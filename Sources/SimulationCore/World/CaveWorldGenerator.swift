@@ -1726,7 +1726,9 @@ public struct CaveWorldGenerator: Sendable {
         // pocket that blocks a passage cannot strand the player.
         // Protect shaft cells (interior + walls) from being carved through.
         let protectedCells = shaftCells.union(shaftWallCells)
-        repairConnectivity(grid: &grid, width: w, height: h, chamberCells: chamberCells, protectedCells: protectedCells)
+        repairConnectivity(grid: &grid, width: w, height: h,
+                           chamberCells: chamberCells, protectedCells: protectedCells,
+                           tunnelWidth: 5, tunnelHeight: 3)
 
         // Restore the containment of the placed hazards after carving.
         sealHazards(grid: &grid, width: w, height: h,
@@ -1838,7 +1840,8 @@ public struct CaveWorldGenerator: Sendable {
                                 from: finalSpawnCell2, to: finalGoalCell2) {
                 carveDirectRoute(grid: &grid, width: w, height: h,
                                  from: finalSpawnCell2, to: finalGoalCell2,
-                                 chamberCells: chamberCells)
+                                 chamberCells: chamberCells,
+                                 tunnelWidth: 5, tunnelHeight: 3)
             }
         }
 
@@ -2844,9 +2847,13 @@ public struct CaveWorldGenerator: Sendable {
     ///   Tunnels will not be carved through these cells to preserve chamber walls.
     /// - Parameter protectedCells: Set of cell indices that must not be carved through
     ///   (e.g., shaft interior + wall ring).
+    /// - Parameter tunnelWidth: Width of the carved tunnel in cells (default 5).
+    /// - Parameter tunnelHeight: Height of the carved tunnel in cells (default 3).
     private func repairConnectivity(grid: inout [[Material]], width: Int, height: Int,
                                     chamberCells: Set<Int> = [],
-                                    protectedCells: Set<Int> = []) {
+                                    protectedCells: Set<Int> = [],
+                                    tunnelWidth: Int = 5,
+                                    tunnelHeight: Int = 3) {
         let empties = groupCells(of: grid, width: width, height: height) { gx, gy in grid[gy][gx] == .empty }
         guard !empties.isEmpty else { return }
         var mainIndex = 0
@@ -2862,27 +2869,19 @@ public struct CaveWorldGenerator: Sendable {
                 continue
             }
             for (cx, cy) in path {
-                let key = cy * width + cx
-                if !chamberCells.contains(key) && !protectedCells.contains(key) {
-                    grid[cy][cx] = .empty
-                    main.insert(key)
-                    // Widen the tunnel so it stays walkable.
-                    if cx + 1 < width - 1 {
-                        let key2 = cy * width + (cx + 1)
-                        if grid[cy][cx + 1] == .solid
-                           && !isProtected(grid, cx + 1, cy, width: width, height: height)
-                           && !chamberCells.contains(key2)
-                           && !protectedCells.contains(key2) {
-                            grid[cy][cx + 1] = .empty
-                        }
-                    }
-                    if cy + 1 < height - 1 {
-                        let key3 = (cy + 1) * width + cx
-                        if grid[cy + 1][cx] == .solid
-                           && !isProtected(grid, cx, cy + 1, width: width, height: height)
-                           && !chamberCells.contains(key3)
-                           && !protectedCells.contains(key3) {
-                            grid[cy + 1][cx] = .empty
+                // Carve a tunnelWidth × tunnelHeight block anchored at (cx, cy).
+                for dx in 0..<tunnelWidth {
+                    for dy in 0..<tunnelHeight {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        // Respect border walls (1-cell margin) and grid bounds.
+                        guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        if !chamberCells.contains(key)
+                           && !protectedCells.contains(key)
+                           && !isProtected(grid, nx, ny, width: width, height: height) {
+                            grid[ny][nx] = .empty
+                            main.insert(key)
                         }
                     }
                 }
@@ -2937,36 +2936,61 @@ public struct CaveWorldGenerator: Sendable {
     }
 
     /// Carves a direct L-shaped route between two grid positions.
+    /// - Parameter tunnelWidth: Width of the carved tunnel in cells (default 5).
+    /// - Parameter tunnelHeight: Height of the carved tunnel in cells (default 3).
     private func carveDirectRoute(grid: inout [[Material]], width: Int, height: Int,
                                   from start: (Int, Int), to goal: (Int, Int),
-                                  chamberCells: Set<Int> = []) {
+                                  chamberCells: Set<Int> = [],
+                                  tunnelWidth: Int = 5,
+                                  tunnelHeight: Int = 3) {
         var x = start.0
         var y = start.1
+        // Horizontal segment
         while x != goal.0 {
-            if y >= 0 && y < height && x >= 0 && x < width {
-                let key = y * width + x
-                if !chamberCells.contains(key) { grid[y][x] = .empty }
-                if y + 1 < height {
-                    let key2 = (y + 1) * width + x
-                    if !chamberCells.contains(key2) { grid[y + 1][x] = .empty }
+            // Carve tunnelWidth × tunnelHeight block at (x, y)
+            for dx in 0..<tunnelWidth {
+                for dy in 0..<tunnelHeight {
+                    let nx = x + dx
+                    let ny = y + dy
+                    guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
+                    let key = ny * width + nx
+                    if !chamberCells.contains(key)
+                       && !isProtected(grid, nx, ny, width: width, height: height) {
+                        grid[ny][nx] = .empty
+                    }
                 }
             }
             x += (goal.0 > x) ? 1 : -1
         }
+        // Vertical segment
         while y != goal.1 {
-            if y >= 0 && y < height && x >= 0 && x < width {
-                let key = y * width + x
-                if !chamberCells.contains(key) { grid[y][x] = .empty }
-                if x + 1 < width {
-                    let key2 = y * width + (x + 1)
-                    if !chamberCells.contains(key2) { grid[y][x + 1] = .empty }
+            // Carve tunnelWidth × tunnelHeight block at (x, y)
+            for dx in 0..<tunnelWidth {
+                for dy in 0..<tunnelHeight {
+                    let nx = x + dx
+                    let ny = y + dy
+                    guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
+                    let key = ny * width + nx
+                    if !chamberCells.contains(key)
+                       && !isProtected(grid, nx, ny, width: width, height: height) {
+                        grid[ny][nx] = .empty
+                    }
                 }
             }
             y += (goal.1 > y) ? 1 : -1
         }
-        if y >= 0 && y < height && x >= 0 && x < width {
-            let key = y * width + x
-            if !chamberCells.contains(key) { grid[y][x] = .empty }
+        // Goal cell
+        for dx in 0..<tunnelWidth {
+            for dy in 0..<tunnelHeight {
+                let nx = x + dx
+                let ny = y + dy
+                guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
+                let key = ny * width + nx
+                if !chamberCells.contains(key)
+                   && !isProtected(grid, nx, ny, width: width, height: height) {
+                    grid[ny][nx] = .empty
+                }
+            }
         }
     }
 

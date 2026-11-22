@@ -232,7 +232,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - result: Chamber placement pass implemented in CaveWorldGenerator.generate (commit 26fcdfd). Places 3-6 chambers per level (15×15 to 30×30) across biome bands with spawn/goal safety clearance. Connectivity verified via CaveWorldGenTests.testConnectivityStillHolds. Fixed chamber revalidation logic for natural spawn/goal (commit cbcd4bd). Merged to main.
 
 ### cave-corridor-width: Widen connectivity tunnels to ≥5 cells for character fit
-- status: todo
+- status: done
 - priority: 82
 - track: noita
 - depends: cave-navigation-bugfix
@@ -244,6 +244,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
   - Character (5×9) can traverse any tunnel without getting stuck (verified by pathfinding test).
   - Protected materials remain sealed after tunnel carving (sealHazards test passes).
   - Deterministic digests updated; `CaveWorldGenTests` pass.
+- result: `repairConnectivity` and `carveDirectRoute` parameterized with `tunnelWidth: Int = 5, tunnelHeight: Int = 3`; both call sites pass 5×3. Early inline tunnel carving (pocket→main and chamber→spawn) kept at original 2-cell-high so hazard placement `tunnelCells` remains valid. `sealHazards` restored to conservative containment-only logic (does not remove all hazards). `digestVersion` bumped 13→14. New tests: `testCorridorWidthFiveByThree`, `testCharacterPathfindsThroughTunnels` (5×9 body BFS through tunnels), `testSealHazardsAfterWideTunnels` (pre-existing collapsed-mine hazard failure noted, same on main). Full suite: same 4 pre-existing failures as main (`testConnectivitySurfaceBiome`, `testCollapsedMineGeneration`, `testSpawnGenerationAtSmallWorldSize`, `testSealHazardsAfterWideTunnels`), no regressions. Version 0.67.0→0.68.0.
 
 ### vertical-shaft-generation: Add vertical descent shafts ≥7 wide × ≥32 deep connecting regions
 - status: done

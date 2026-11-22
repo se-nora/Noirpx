@@ -20,7 +20,7 @@ grep -n 'levitationClimbCap' "$F"                        # line 69
 grep -n 'XCTAssertLessThanOrEqual' "$F"                  # lines 43, 61
 grep -n 'verticalVelocity' "$F"                          # line 69
 grep -n 'maxLevitationEnergy - 5' "$F"                   # 0 hits — must NOT appear (removed by 434e43b)
-grep -n 'maxLevitationEnergy$' "$F"                      # lines 10, 31, 43, 61 (no -5 suffix)
+grep -n 'maxLevitationEnergy$' "$F"                      # 0 hits — no line ends with bare token (all are followed by ")" or " {")
 ```
 
 Line numbers above are guidance only; verbatim strings are the anchors.
@@ -31,37 +31,48 @@ Before every `edit`, re-`read` the file immediately before editing and copy `old
 
 ## Verbatim anchor strings (copied verbatim from current main)
 
-### Anchor 1 — full-energy assertion (line 10)
+### Anchor 1 — full-energy assertion (line 10) — SINGLE occurrence (unique)
 
 ```
         XCTAssertEqual(run.character.levitationEnergy, FixtureCharacter.maxLevitationEnergy)
 ```
 
-### Anchor 2 — recharge-detected condition (line 31)
+### Anchor 2 — recharge-detected condition (line 31) — SINGLE occurrence (unique)
 
 ```
             if run.character.grounded && run.character.levitationEnergy == FixtureCharacter.maxLevitationEnergy {
 ```
 
-### Anchor 3 — energy cap assertion in testHoldJumpRiseFallRechargeCycle (line 43)
+### Anchor 3 — energy cap assertion in testHoldJumpRiseFallRechargeCycle (line 43) — NOT unique alone (occurs twice, lines 43 & 61)
+
+Use this extended unique block (includes preceding comment lines 40–42):
 
 ```
+        // Energy may not deplete at all with wide corridors (no ceiling hits) — that is valid.
+        // With noise scale changes (goal cave-generator-noise-scale), corridors are wider,
+        // so ceiling hits are rare and energy may stay at max.
         XCTAssertLessThanOrEqual(run.character.levitationEnergy, FixtureCharacter.maxLevitationEnergy)
 ```
 
-### Anchor 4 — energy-depletion loop bound in testNoLevitationAtZeroEnergy (line 53)
+### Anchor 4 — energy-depletion loop bound in testNoLevitationAtZeroEnergy (line 53) — SINGLE occurrence (unique)
 
 ```
         for i in 2...FixtureCharacter.maxLevitationEnergy + 5 {
 ```
 
-### Anchor 5 — energy cap assertion in testNoLevitationAtZeroEnergy (line 61)
+### Anchor 5 — energy cap assertion in testNoLevitationAtZeroEnergy (line 61) — NOT unique alone (occurs twice, lines 43 & 61)
+
+Use this extended unique block (includes preceding comment lines 57–60):
 
 ```
+        // Energy depletes only while airborne and below climb cap; character may land early.
+        // Energy may not deplete at all with wide corridors (no ceiling hits) — that is valid.
+        // With noise scale changes (goal cave-generator-noise-scale), corridors are wider,
+        // so ceiling hits are rare and energy may stay at max.
         XCTAssertLessThanOrEqual(run.character.levitationEnergy, FixtureCharacter.maxLevitationEnergy)
 ```
 
-### Anchor 6 — vertical velocity assertion (lines 69–70)
+### Anchor 6 — vertical velocity assertion (lines 69–70) — SINGLE occurrence (unique)
 
 ```
             XCTAssertLessThan(run.character.verticalVelocity, FixtureCharacter.levitationClimbCap,

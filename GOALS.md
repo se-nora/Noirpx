@@ -261,7 +261,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - result: Added shaft placement pass in CaveWorldGenerator with 2-4 shafts (≥7 wide × ≥32 deep), 2-cell solid flank walls, top/bottom caps with center opening, cross-biome-band connectivity, feasibility gate (height≥40,width≥30), 100 attempts per shaft, round-robin band cycling. Digest version bumped to 13. All 33 CaveWorldGenTests pass. Known: testNoLevitationAtZeroEnergy fails (expected side effect of digest change).
 
 ### cave-spawn-room-scaling: Scale spawn pad room to ≥15×15 with combat clearance
-- status: todo
+- status: done
 - priority: 81
 - track: noita
 - depends: cave-navigation-bugfix
@@ -273,6 +273,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
   - Character (5×9) has ≥3 cells clearance on all sides for combat movement.
   - Shaft band (cols 8–14, width 7) unchanged; termination scan works.
   - `CaveSpawnReplayTests` pass with updated layout expectations.
+- result: Expanded spawn room to 17×15 (cols 8–24, rows pf+1…pf+15) with headroom 5; right wall moved to cols 26–27; shaft band 8–14 unchanged. CaveSpawnReplayTests, CaveWorldGenTests, CaveRunTests all pass. Version 0.67.0.
 
 ### cpu-freeze-bugfix: Game freezes at 100% CPU after a few seconds
 - status: todo

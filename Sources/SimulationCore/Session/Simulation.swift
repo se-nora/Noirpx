@@ -529,9 +529,20 @@ public struct Simulation {
 
             var collided = false
             var impactCell = CellPosition(x: 0, y: 0)
+            /// Bresenham step cap: `max(dx, dy)` plus a small guard. Beyond this,
+            /// the tick must stop rather than spin forever on a pathological trace.
+            let stepCap = max(dx, dy) + 4
+            var steps = 0
 
             while true {
                 let cell = CellPosition(x: x, y: y)
+
+                steps += 1
+                guard steps <= stepCap else {
+                    collided = true
+                    impactCell = CellPosition(x: x - sx, y: y - sy)
+                    break
+                }
 
                 if cell != fromCell {
                     if !isInBounds(cell) {

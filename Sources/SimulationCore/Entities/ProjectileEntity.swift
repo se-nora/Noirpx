@@ -100,10 +100,17 @@ public struct ProjectileEntity: Sendable {
         let sx = from.x < to.x ? 1 : -1
         let sy = from.y < to.y ? 1 : -1
         var err = dx - dy
+        /// Bresenham step cap: `max(dx, dy)` is the theoretical maximum, plus a
+        /// small guard for pathological rounding. Beyond this, the tick must stop.
+        let stepCap = max(dx, dy) + 4
+        var steps = 0
 
         while true {
             let cell = CellPosition(x: x, y: y)
             path.append(cell)
+
+            steps += 1
+            guard steps <= stepCap else { return nil }
 
             // Skip the starting cell (already occupied by projectile origin)
             if cell != from {
@@ -190,12 +197,23 @@ public struct ProjectileEntity: Sendable {
         let sx = fromCell.x < toCell.x ? 1 : -1
         let sy = fromCell.y < toCell.y ? 1 : -1
         var err = dx - dy
+        /// Bresenham step cap: `max(dx, dy)` is the theoretical maximum, plus a
+        /// small guard for pathological rounding. Beyond this, the tick must stop.
+        let stepCap = max(dx, dy) + 4
+        var steps = 0
 
         var dugCells: [CellPosition] = []
         let diggable: Set<Material> = [.sand, .ice, .slime, .gunpowder]
 
         while true {
             let cell = CellPosition(x: x, y: y)
+
+            steps += 1
+            guard steps <= stepCap else {
+                // Step cap exceeded: deposit at current cell and stop.
+                moved.formUnion(dugCells)
+                return (nil, dugCells)
+            }
 
             if cell != fromCell {
                 if !canVisit(cell) {

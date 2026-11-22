@@ -8,8 +8,8 @@ internal enum CaveSpawnTemplate {
     static let bodyWidth = FixtureCharacter.width
     /// Character body height (9 cells).
     static let bodyHeight = FixtureCharacter.height
-    /// Headroom above the body inside the room (3 cells).
-    static let headroom = 3
+    /// Headroom above the body inside the room (5 cells, expanded for ≥15 tall room).
+    static let headroom = 5
     /// Wall thickness around the shaft (2 cells).
     static let wallThickness = 2
     /// Shaft interior width (7 cells).
@@ -110,7 +110,7 @@ internal enum CaveSpawnTemplate {
         // Derived row indices
         let bodyTopRow = pf + 1
         let headroomTopRow = bodyTopRow + bodyHeight // pf + 10
-        let ceilingBottomRow = headroomTopRow + headroom + 1 // pf + 14 (inclusive)
+        let ceilingBottomRow = headroomTopRow + headroom + 1 // pf + 16 (inclusive, headroom=5)
 
         // Column constants
         let shaftLeftCol = shaftLeft // 8
@@ -119,16 +119,17 @@ internal enum CaveSpawnTemplate {
         let leftFlankRight = shaftLeftCol - 1 // 7
         let rightFlankLeft = shaftRightCol + 1 // 15
         let rightFlankRight = shaftRightCol + wallThickness // 16
-        let rightWallLeft = bodyLeft + bodyWidth + wallThickness // 22
-        let rightWallRight = rightWallLeft + wallThickness - 1 // 23
         let bodyLeftCol = bodyLeft // 17
         let bodyRightCol = bodyLeft + bodyWidth - 1 // 21
         let roomLeftCol = shaftLeftCol // 8
-        _ = rightWallRight // 23 (right wall right edge, not used directly)
-        // Room interior cols 8...21 (shaft band + wall + body)
-        let roomRightColInterior = bodyRightCol // 21
+        // Room interior cols 8...24 (shaft band + wall + body + 3-cell right clearance)
+        let roomRightColInterior = bodyRightCol + 3 // 24 (≥3 cells right clearance; width = 17)
+        // Room floor at body top row (pf+1); body stands on pad floor at row pf.
         let roomBottomRow = bodyTopRow // pf + 1
-        let roomTopRow = ceilingBottomRow - 1 // pf + 12
+        // Room ceiling one row below ceilingBottomRow (pf+15 → 15 tall interior).
+        let roomTopRow = ceilingBottomRow - 1 // pf + 15 (≥15 tall interior)
+        let rightWallLeft = roomRightColInterior + wallThickness // 26 (outside room interior)
+        let rightWallRight = rightWallLeft + wallThickness - 1 // 27
 
         // Spec formulas: minBottomRow = pf - minShaftDepth + 1 (so descent = minShaftDepth when opening at minBottomRow)
         // capRow = max(pf - maxShaftDepth + 1, minBottomMargin) (so cap descent = maxShaftDepth when not clamped)

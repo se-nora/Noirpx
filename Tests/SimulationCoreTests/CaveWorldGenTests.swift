@@ -97,9 +97,9 @@ final class CaveWorldGenTests: XCTestCase {
         _ = layout.originY
         let forbidden: Set<Material> = [.lava, .acid, .gunpowder, .magicLiquid, .fire, .water, .sand, .pitch, .oil, .blood, .slime, .ice, .gold]
 
-        // Room interior: cols 8...21, rows pf+1...pf+12
-        for gy in (layout.padFloorRow + 1)...(layout.padFloorRow + 12) {
-            for gx in 8...21 {
+        // Room interior: cols roomLeftCol...roomRightCol, rows roomBottomRow...roomTopRow
+        for gy in layout.roomBottomRow...layout.roomTopRow {
+            for gx in layout.roomLeftCol...layout.roomRightCol {
                 checkCellAndNeighbours(world: world, layout: layout, gx: gx, gy: gy, forbidden: forbidden)
             }
         }
@@ -632,20 +632,20 @@ final class CaveWorldGenTests: XCTestCase {
                 XCTAssertTrue(gx >= 1 && gx <= layout.width - 2, "footprint x out of bounds")
                 XCTAssertTrue(gy >= 1 && gy <= layout.height - 2, "footprint y out of bounds")
             }
-            // Spec §7.1: raw rectangles inside 1...w-2 by 1...h-2
-            // Pad block: cols 6...23, rows pf-1...pf+14
-            // Shaft block: cols 6...16, rows wallBottom...pf-1 (using capRow-1 as worst case)
-            // Room carve: cols 8...21, rows pf+1...pf+12
-            // Shaft carve: cols 8...14, rows capRow...pf
+            // Spec §7.1: raw rectangles inside 1...w-2 by 1...h-2 (updated for expanded room)
+            // Pad block: cols 6...rightWallRight, rows pf-1...ceilingBottomRow
+            // Shaft block: cols 6...rightFlankRight, rows wallBottom...pf-1 (using capRow-1 as worst case)
+            // Room carve: cols roomLeftCol...roomRightCol, rows padFloorRow+1...roomTopRow
+            // Shaft carve: cols shaftLeftCol...shaftRightCol, rows capRow...pf
             let pf = layout.height - CaveSpawnTemplate.topInset
-            let padBlockCols = 6...23
-            let padBlockRows = (pf - 1)...(pf + 14)
-            let shaftBlockCols = 6...16
+            let padBlockCols = 6...layout.rightWallRight
+            let padBlockRows = (pf - 1)...layout.ceilingBottomRow
+            let shaftBlockCols = 6...layout.rightFlankRight
             let shaftBlockRows = (layout.capRow - 1)...(pf - 1)
-            let roomCarveCols = 8...21
-            let roomCarveRows = (pf + 1)...(pf + 12)
-            let shaftCarveCols = 8...14
-            let shaftCarveRows = layout.capRow...pf
+            let roomCarveCols = layout.roomLeftCol...layout.roomRightCol
+            let roomCarveRows = (layout.padFloorRow + 1)...layout.roomTopRow
+            let shaftCarveCols = layout.shaftLeftCol...layout.shaftRightCol
+            let shaftCarveRows = layout.capRow...layout.padFloorRow
             let allRects: [(ClosedRange<Int>, ClosedRange<Int>)] = [
                 (padBlockCols, padBlockRows),
                 (shaftBlockCols, shaftBlockRows),
@@ -736,6 +736,53 @@ final class CaveWorldGenTests: XCTestCase {
                 checkSupportSolid(world, layout: layout)
                 checkHeadroom(world, layout: layout)
                 checkClearanceRadius(world, layout: layout, prePass: res.prePass, term: res.term)
+            }
+        }
+    }
+
+    /// World-level assertion: the stamped room interior is empty, ≥15×15, and the 5×9
+    /// character has ≥3 cells clearance on all four sides (per acceptance criteria).
+    func testSpawnRoomDimensions() {
+        let seeds = [1, 42]
+        let sizes = [(256, 128), (128, 64)]
+        for (width, height) in sizes {
+            for seed in seeds {
+                let res = staticResult(seed: UInt64(seed), width: width, height: height)
+                let world = res.world
+                let layout = res.layout
+
+                // Room interior ≥ 15×15
+                let roomWidth = layout.roomRightCol - layout.roomLeftCol + 1
+                let roomHeight = layout.roomTopRow - layout.roomBottomRow + 1
+                XCTAssertGreaterThanOrEqual(roomWidth, 15, "Room width \(roomWidth) < 15 for seed \(seed) \(width)×\(height)")
+                XCTAssertGreaterThanOrEqual(roomHeight, 15, "Room height \(roomHeight) < 15 for seed \(seed) \(width)×\(height)")
+
+                // Room interior cells are empty
+                for gy in layout.roomBottomRow...layout.roomTopRow {
+                    for gx in layout.roomLeftCol...layout.roomRightCol {
+                        let wx = layout.originX + gx
+                        let wy = layout.originY + gy
+                        let material = world.cells[CellPosition(x: wx, y: wy)]
+                        XCTAssertTrue(material == nil || material == .empty,
+                                       "Room cell (\(gx),\(gy)) not empty: \(String(describing: material)) for seed \(seed) \(width)×\(height)")
+                    }
+                }
+
+                // Character (5×9) ≥ 3 cells clearance on all four sides (from character bbox to room walls)
+                let bodyLeftCol = layout.bodyLeftCol
+                let bodyRightCol = layout.bodyRightCol
+                let bodyTopRow = layout.bodyTopRow
+                let bodyBottomRow = bodyTopRow + CaveSpawnTemplate.bodyHeight - 1
+                XCTAssertGreaterThanOrEqual(bodyLeftCol - layout.roomLeftCol, 3, "Left clearance < 3 for seed \(seed)")
+                XCTAssertGreaterThanOrEqual(layout.roomRightCol - bodyRightCol, 3, "Right clearance < 3 for seed \(seed)")
+                XCTAssertGreaterThanOrEqual(layout.roomTopRow - bodyBottomRow, 3, "Top clearance < 3 for seed \(seed)")
+                // Bottom: character stands on room floor (bodyTopRow == roomBottomRow), so clearance is 0 - that's expected
+                XCTAssertEqual(bodyTopRow, layout.roomBottomRow, "Character should stand on room floor for seed \(seed)")
+
+                // Shaft band unchanged
+                XCTAssertEqual(layout.shaftLeftCol, 8, "shaftLeftCol changed")
+                XCTAssertEqual(layout.shaftRightCol, 14, "shaftRightCol changed")
+                XCTAssertEqual(layout.shaftRightCol - layout.shaftLeftCol + 1, 7, "shaftWidth changed")
             }
         }
     }

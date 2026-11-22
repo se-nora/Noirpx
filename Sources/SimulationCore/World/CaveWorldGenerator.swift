@@ -1779,13 +1779,13 @@ public struct CaveWorldGenerator: Sendable {
             }
 
             // 2. Solid shell.
-            // Pad block: cols 6...23, rows pf-1...pf+14
-            for gy in (layout.padFloorRow - 1)...(layout.padFloorRow + 14) {
-                for gx in 6...23 {
+            // Pad block: cols 6...rightWallRight, rows pf-1...ceilingBottomRow
+            for gy in (layout.padFloorRow - 1)...layout.ceilingBottomRow {
+                for gx in 6...layout.rightWallRight {
                     grid[gy][gx] = .solid
                 }
             }
-            // Shaft block: cols 6...16, rows wallBottom...pf-1
+            // Shaft block: cols 6...rightFlankRight, rows wallBottom...pf-1
             // DEBUG: track what we're setting
             var templateShaftSolidCount = 0
             for gy in term.wallBottomRow...(layout.padFloorRow - 1) {
@@ -1797,15 +1797,15 @@ public struct CaveWorldGenerator: Sendable {
             // DEBUG removed
 
             // 3. Carve (empty).
-            // Room: cols 8...21, rows pf+1...pf+12
-            for gy in (layout.padFloorRow + 1)...(layout.padFloorRow + 12) {
-                for gx in 8...21 {
+            // Room: cols roomLeftCol...roomRightCol, rows padFloorRow+1...roomTopRow
+            for gy in (layout.padFloorRow + 1)...layout.roomTopRow {
+                for gx in layout.roomLeftCol...layout.roomRightCol {
                     grid[gy][gx] = .empty
                 }
             }
-            // Shaft and opening: cols 8...14, rows carveBottom...pf
+            // Shaft and opening: cols shaftLeftCol...shaftRightCol, rows carveBottom...pf
             for gy in term.carveBottomRow...layout.padFloorRow {
-                for gx in 8...14 {
+                for gx in layout.shaftLeftCol...layout.shaftRightCol {
                     grid[gy][gx] = .empty
                 }
             }

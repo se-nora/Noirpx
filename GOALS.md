@@ -750,7 +750,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - result: Created docs/goal-runbooks/fix-levitation-edit-failures.md with 6 pre-read-verified verbatim edit anchors from CaveRunLevitationIntegrationTests.swift (lines 10, 31, 43, 53, 61, 69-70) plus grep self-check table. Verified all anchors match current main exactly (74 lines, trailing newline, 0 stale 'maxLevitationEnergy - 5' occurrences). Explosion-bugfix rebase completed cleanly in agent/explosion-bugfix worktree (rebased onto main 03ca435, SPECS conflict resolved keeping theirs, working tree clean). toolreview.py list shows both findings (edit failure on CaveRunLevitationIntegrationTests.swift count 3, runlog safety-radius rebase error count 2) as goal-filed with since_mark 0. Worktree diff on main limited to the new runbook file only; no game source or Tests/ changes.
 
 ### fix-steam-liquid-edit-failures: Fix repeated oldString edit failures in IceBehavior.swift (steam-liquid-bugfix)
-- status: todo
+- status: done
 - priority: 3
 - track: infra
 - depends: none
@@ -760,6 +760,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - acceptance:
   - `toolreview.py list` shows the `pass-tool :: edit :: N: thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {` finding no longer recurses above threshold.
   - steam-liquid-bugfix goal pass completes edit operations on IceBehavior.swift without oldString mismatch errors.
+- result: Created docs/goal-runbooks/fix-steam-liquid-edit-failures.md with 6 pre-read-verified verbatim edit anchors from IceBehavior.swift (canDisplace line 4, resolve signature lines 12-17 with 26-space thermal: indent, heat-threshold line 24, melt write line 28, freeze condition lines 33-35, super.resolve lines 47-50) plus grep self-check table (61 lines, thermal: at line 17 only, 0 hits for 27-space variant). Verified all anchors match current main exactly. toolreview.py list shows the thermal finding as goal-filed with since_mark 0. Worktree diff on main limited to the new runbook file only; no game source or Tests/ changes.
 
 ### vertical-shaft-generation-caveworldgen-edit-failures: Fix repeated oldString edit failures in CaveWorldGenerator.swift (vertical-shaft-generation)
 - status: done

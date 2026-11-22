@@ -1120,8 +1120,8 @@ final class CaveWorldGenTests: XCTestCase {
         }
     }
 
-    /// Verifies repairConnectivity and carveDirectRoute carve tunnels ≥5 cells wide × ≥3 cells tall.
-    func testCorridorWidthFiveByThree() throws {
+    /// Verifies repairConnectivity and carveDirectRoute carve tunnels ≥5 cells wide × ≥9 cells tall.
+    func testCorridorWidthFiveByNine() throws {
         let seeds: [UInt64] = [1, 7, 42, 99, 256]
         for seed in seeds {
             let gen = CaveWorldGenerator(seed: seed, width: 256, height: 128)
@@ -1157,7 +1157,7 @@ final class CaveWorldGenTests: XCTestCase {
 
                     guard component.count >= 15 else { continue }
 
-                    // Check this component contains a run ≥5 wide × ≥3 tall (corridor block).
+                    // Check this component contains a run ≥5 wide × ≥9 tall (corridor block).
                     var rowsByY: [Int: [Int]] = [:]
                     for p in component { rowsByY[p.y, default: []].append(p.x) }
 
@@ -1172,19 +1172,19 @@ final class CaveWorldGenTests: XCTestCase {
                             }
                             let runWidth = sortedX[runEnd] - sortedX[runStart] + 1
                             if runWidth >= 5 {
-                                // Check vertical extent: at least 3 consecutive rows each having cells in this x-range.
+                                // Check vertical extent: at least 9 consecutive rows each having cells in this x-range.
                                 let xRange = sortedX[runStart]...sortedX[runEnd]
                                 var tallRows = 0
                                 for dy in 0..<height {
                                     let rowXs = rowsByY[ty + dy, default: []]
                                     if xRange.allSatisfy({ rowXs.contains($0) }) {
                                         tallRows += 1
-                                        if tallRows >= 3 { break }
+                                        if tallRows >= 9 { break }
                                     } else {
                                         tallRows = 0
                                     }
                                 }
-                                if tallRows >= 3 {
+                                if tallRows >= 9 {
                                     foundCorridor = true
                                     break
                                 }

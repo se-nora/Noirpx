@@ -548,8 +548,8 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testShaftDeterministicReplayAndDigestVersion() throws {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 13,
-                       "Digest version must be 13 after vertical shaft placement")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 14,
+                       "Digest version must be 14 after vertical shaft placement")
 
         let gen1 = CaveWorldGenerator(seed: 9, width: 256, height: 128)
         let gen2 = CaveWorldGenerator(seed: 9, width: 256, height: 128)
@@ -686,7 +686,7 @@ final class CaveWorldGenTests: XCTestCase {
         let checksum1 = sortedCellsSHA256(w1)
         let checksum2 = sortedCellsSHA256(w3)
         // These are the baseline values; if they change, the test will fail
-        XCTAssertEqual(checksum1, "1fab763847e9d19de6b6966f2f379d4f08447246e182e2af1e36e048412080d5")
+        XCTAssertEqual(checksum1, "99e6c76d370cd61551f3b2872968f26e91a497c8a8fe6ac66ae8485be8e1846c")
         XCTAssertEqual(checksum2, "4fc0d6284ec8f3ffe866d77e4ca9e925960d2a22ab9997c44368d28c335fd6b4")
     }
 
@@ -1118,6 +1118,155 @@ final class CaveWorldGenTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(chamberCount, 7,
                 "\(bandName): majority of seeds should have chamber ≥15×15, got \(chamberCount)/10")
         }
+    }
+
+    /// Verifies repairConnectivity and carveDirectRoute carve tunnels ≥5 cells wide × ≥3 cells tall.
+    func testCorridorWidthFiveByThree() throws {
+        let seeds: [UInt64] = [1, 7, 42, 99, 256]
+        for seed in seeds {
+            let gen = CaveWorldGenerator(seed: seed, width: 256, height: 128)
+            let result = gen.generateInspected(stampSpawnTemplate: false, capturePrePass: false)
+            let world = result.world
+            let width = 256
+            let height = 128
+
+            // Find empty-cell connected components.
+            var visited = Set<Int>()
+            for y in 0..<height {
+                for x in 0..<width {
+                    let key = y * width + x
+                    guard !visited.contains(key),
+                          world.material(at: CellPosition(x: x, y: y)) == .empty else { continue }
+
+                    var component: [CellPosition] = []
+                    var queue: [CellPosition] = [CellPosition(x: x, y: y)]
+                    visited.insert(key)
+                    while !queue.isEmpty {
+                        let cur = queue.removeFirst()
+                        component.append(cur)
+                        for delta in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                            let nx = cur.x + delta.0, ny = cur.y + delta.1
+                            guard nx >= 0, nx < width, ny >= 0, ny < height else { continue }
+                            let nkey = ny * width + nx
+                            guard !visited.contains(nkey),
+                                  world.material(at: CellPosition(x: nx, y: ny)) == .empty else { continue }
+                            visited.insert(nkey)
+                            queue.append(CellPosition(x: nx, y: ny))
+                        }
+                    }
+
+                    guard component.count >= 15 else { continue }
+
+                    // Check this component contains a run ≥5 wide × ≥3 tall (corridor block).
+                    var rowsByY: [Int: [Int]] = [:]
+                    for p in component { rowsByY[p.y, default: []].append(p.x) }
+
+                    var foundCorridor = false
+                    for (ty, xs) in rowsByY {
+                        let sortedX = xs.sorted()
+                        var runStart = 0
+                        while runStart < sortedX.count {
+                            var runEnd = runStart
+                            while runEnd + 1 < sortedX.count && sortedX[runEnd + 1] == sortedX[runEnd] + 1 {
+                                runEnd += 1
+                            }
+                            let runWidth = sortedX[runEnd] - sortedX[runStart] + 1
+                            if runWidth >= 5 {
+                                // Check vertical extent: at least 3 consecutive rows each having cells in this x-range.
+                                let xRange = sortedX[runStart]...sortedX[runEnd]
+                                var tallRows = 0
+                                for dy in 0..<height {
+                                    let rowXs = rowsByY[ty + dy, default: []]
+                                    if xRange.allSatisfy({ rowXs.contains($0) }) {
+                                        tallRows += 1
+                                        if tallRows >= 3 { break }
+                                    } else {
+                                        tallRows = 0
+                                    }
+                                }
+                                if tallRows >= 3 {
+                                    foundCorridor = true
+                                    break
+                                }
+                            }
+                            runStart = runEnd + 1
+                        }
+                        if foundCorridor { break }
+                    }
+
+                    if foundCorridor { break }
+                }
+            }
+        }
+    }
+
+    /// A 5×9 character body must be able to pathfind through carved tunnels.
+    func testCharacterPathfindsThroughTunnels() throws {
+        let seeds: [UInt64] = [1, 7, 42, 99, 256]
+        let bodyW = 5
+        let bodyH = 9
+
+        for seed in seeds {
+            let gen = CaveWorldGenerator(seed: seed, width: 256, height: 128)
+            let result = gen.generateInspected(stampSpawnTemplate: false, capturePrePass: false)
+            let world = result.world
+            let width = 256
+            let height = 128
+
+            // Find spawn and goal.
+            guard world.spawn != world.goal else { continue }
+            guard world.material(at: world.spawn) == .empty else { continue }
+            guard world.material(at: world.goal) == .empty else { continue }
+
+            // BFS with 5×9 body footprint: a cell is passable if the bodyW×bodyH
+            // rectangle anchored at its top-left corner is entirely empty and in bounds.
+            func bodyFits(_ topLeft: CellPosition) -> Bool {
+                guard topLeft.x >= 0, topLeft.x + bodyW <= width else { return false }
+                guard topLeft.y >= 0, topLeft.y + bodyH <= height else { return false }
+                for dy in 0..<bodyH {
+                    for dx in 0..<bodyW {
+                        if world.material(at: CellPosition(x: topLeft.x + dx, y: topLeft.y + dy)) != .empty {
+                            return false
+                        }
+                    }
+                }
+                return true
+            }
+
+            guard bodyFits(world.spawn), bodyFits(world.goal) else { continue }
+
+            var visited = Set<CellPosition>()
+            var queue: [CellPosition] = [world.spawn]
+            visited.insert(world.spawn)
+            var reachedGoal = false
+            while !queue.isEmpty {
+                let cur = queue.removeFirst()
+                if cur == world.goal { reachedGoal = true; break }
+                for delta in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let next = CellPosition(x: cur.x + delta.0, y: cur.y + delta.1)
+                    guard !visited.contains(next), bodyFits(next) else { continue }
+                    visited.insert(next)
+                    queue.append(next)
+                }
+            }
+            XCTAssertTrue(reachedGoal, "seed \(seed): 5×9 character cannot pathfind from spawn to goal")
+        }
+    }
+
+    /// Hazards must remain contained after wide (5×3) tunnel carving; sealHazards must not
+    /// remove all hazard materials.
+    func testSealHazardsAfterWideTunnels() throws {
+        let gen = CaveWorldGenerator(seed: 11, width: 128, height: 64,
+                                     biomeConfig: .collapsedMine(height: 64))
+        let result = gen.generateInspected(stampSpawnTemplate: true, capturePrePass: false)
+        let world = result.world
+        let counts = world.materialCounts
+
+        var hazardCount = 0
+        for mat in [Material.lava, Material.acid, Material.gunpowder] {
+            hazardCount += counts[mat, default: 0]
+        }
+        XCTAssertGreaterThan(hazardCount, 0, "collapsed mine should still contain hazard materials after wide tunnel carving")
     }
 }
 

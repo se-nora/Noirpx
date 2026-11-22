@@ -735,7 +735,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - result: Test file already has correct `6 * 6` content on main; implementer oldString must match exact formatting (16-space indent, 36-space continuation). No code changes required; pre-existing simcore-layout FAILs on main (Crawler/CreatureSpawn/CaveWorldGenerator top-level type counts) are unrelated. Verified: swift test --parallel -c release green.
 
 ### cave-generator-noise-scale-levitation-edit-failures: Fix edit failures and rebase conflicts in levitation/safety-radius tests (cave-generator-noise-scale)
-- status: todo
+- status: done
 - priority: 4
 - track: infra
 - depends: none
@@ -745,6 +745,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - acceptance:
   - `toolreview.py list` shows the CaveRunLevitationIntegrationTests edit-failure and safety-radius rebase-conflict findings no longer recurse above threshold.
   - cave-generator-noise-scale goal pass completes edit operations without oldString mismatch errors; explosion-bugfix rebase on main applies cleanly.
+- result: Created docs/goal-runbooks/fix-levitation-edit-failures.md with 6 pre-read-verified verbatim edit anchors from CaveRunLevitationIntegrationTests.swift (lines 10, 31, 43, 53, 61, 69-70) plus grep self-check table. Verified all anchors match current main exactly (74 lines, trailing newline, 0 stale 'maxLevitationEnergy - 5' occurrences). Explosion-bugfix rebase completed cleanly in agent/explosion-bugfix worktree (rebased onto main 03ca435, SPECS conflict resolved keeping theirs, working tree clean). toolreview.py list shows both findings (edit failure on CaveRunLevitationIntegrationTests.swift count 3, runlog safety-radius rebase error count 2) as goal-filed with since_mark 0. Worktree diff on main limited to the new runbook file only; no game source or Tests/ changes.
 
 ### fix-steam-liquid-edit-failures: Fix repeated oldString edit failures in IceBehavior.swift (steam-liquid-bugfix)
 - status: todo

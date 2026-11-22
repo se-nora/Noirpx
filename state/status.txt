@@ -1,0 +1,2 @@
+STATUS: DONE
+BlastFlash/projectiles/debris are presentation-only and not persisted by SaveCodec. Test snapshot comparisons after decode must exclude them. Fixed all remaining test comparisons in SaveCodecTests.swift (lines 109, 182, 218, 253) and SaveResumeTests.swift (assertRunMatches + assertTerminal post-advance comparison). All simulation core tests pass. Version bumped 0.68.0 -> 0.69.0.

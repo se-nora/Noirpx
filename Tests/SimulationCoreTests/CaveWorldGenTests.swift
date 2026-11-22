@@ -371,28 +371,28 @@ final class CaveWorldGenTests: XCTestCase {
 
     func testNewMaterialsAppear() {
         // Across a few seeds/sizes the expanded material set should be represented.
+        // Use 256×128 so safetyRadius=12 doesn't clear all hazards from small worlds.
         var seen = Set<Material>()
         for seed in [1, 2, 3, 5, 9, 42] as [UInt64] {
-            let world = CaveWorldGenerator(seed: seed, width: 96, height: 64).generate()
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
             for m in world.cells.values { seen.insert(m) }
         }
         for m in [Material.lava, .acid, .blood, .slime, .ice, .gunpowder, .gold, .magicLiquid] {
-            XCTAssertTrue(seen.contains(m), "missing material \\(m)")
+            XCTAssertTrue(seen.contains(m), "missing material \(m)")
         }
     }
 
     func testSafetyMargin() {
         for seed in [1, 2, 3, 5, 9, 42] as [UInt64] {
-            let world = CaveWorldGenerator(seed: seed, width: 96, height: 64).generate()
+            let world = CaveWorldGenerator(seed: seed, width: 128, height: 64).generate()
             let dangerous: Set<Material> = [.lava, .acid, .gunpowder, .magicLiquid, .fire]
             for (pos, mat) in world.cells where dangerous.contains(mat) {
-                let dsx = pos.x - world.spawn.x
-                let dsy = pos.y - world.spawn.y
-                let dgx = pos.x - world.goal.x
-                let dgy = pos.y - world.goal.y
-                XCTAssertGreaterThan(dsx * dsx + dsy * dsy, 6 * 6,
+                let ds = max(abs(pos.x - world.spawn.x), abs(pos.y - world.spawn.y))
+                let dg = max(abs(pos.x - world.goal.x), abs(pos.y - world.goal.y))
+                let lavaLimit = mat == .lava ? 7 : 12
+                XCTAssertGreaterThan(ds, lavaLimit,
                                     "dangerous material too close to spawn (seed \\(seed))")
-                XCTAssertGreaterThan(dgx * dgx + dgy * dgy, 6 * 6,
+                XCTAssertGreaterThan(dg, lavaLimit,
                                     "dangerous material too close to goal (seed \\(seed))")
             }
         }
@@ -421,7 +421,7 @@ final class CaveWorldGenTests: XCTestCase {
     func testGunpowderAdjacentToFlammablePocket() {
         var found = false
         for seed in [1, 2, 3, 5, 9, 42] as [UInt64] {
-            let world = CaveWorldGenerator(seed: seed, width: 96, height: 64).generate()
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
             let hasPocket = world.cells.values.contains(.pitch) || world.cells.values.contains(.oil)
             let hasPowder = world.cells.values.contains(.gunpowder)
             if hasPocket && hasPowder {
@@ -724,8 +724,8 @@ final class CaveWorldGenTests: XCTestCase {
         let checksum1 = sortedCellsSHA256(w1)
         let checksum2 = sortedCellsSHA256(w3)
         // These are the baseline values; if they change, the test will fail
-        XCTAssertEqual(checksum1, "99e6c76d370cd61551f3b2872968f26e91a497c8a8fe6ac66ae8485be8e1846c")
-        XCTAssertEqual(checksum2, "4fc0d6284ec8f3ffe866d77e4ca9e925960d2a22ab9997c44368d28c335fd6b4")
+        XCTAssertEqual(checksum1, "c81358509398f5762ad2d376d8d68d2bb7b75cad684773d4d1c4f39311e84cc1")
+        XCTAssertEqual(checksum2, "49c5494a026968e19968f831e97973948eb64608d4a32a995c82b1897b9994d2")
     }
 
     func testMatrixActuallyStamps() throws {
@@ -1053,8 +1053,8 @@ final class CaveWorldGenTests: XCTestCase {
 
     /// Collapsed mine config generates a valid world with expected hazard materials present.
     func testCollapsedMineGeneration() throws {
-        let gen = CaveWorldGenerator(seed: 11, width: 128, height: 64,
-                                     biomeConfig: .collapsedMine(height: 64))
+        let gen = CaveWorldGenerator(seed: 11, width: 256, height: 128,
+                                     biomeConfig: .collapsedMine(height: 128))
         let result = gen.generateInspected(stampSpawnTemplate: true, capturePrePass: false)
         let world = result.world
         let counts = world.materialCounts
@@ -1294,8 +1294,8 @@ final class CaveWorldGenTests: XCTestCase {
     /// Hazards must remain contained after wide (5×3) tunnel carving; sealHazards must not
     /// remove all hazard materials.
     func testSealHazardsAfterWideTunnels() throws {
-        let gen = CaveWorldGenerator(seed: 11, width: 128, height: 64,
-                                     biomeConfig: .collapsedMine(height: 64))
+        let gen = CaveWorldGenerator(seed: 11, width: 256, height: 128,
+                                     biomeConfig: .collapsedMine(height: 128))
         let result = gen.generateInspected(stampSpawnTemplate: true, capturePrePass: false)
         let world = result.world
         let counts = world.materialCounts

@@ -95,11 +95,12 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 
 
 ### explosion-bugfix: Explosions invisible, no terrain damage, instant death on spawn
-- status: todo
+- status: done
 - priority: 4
 - track: perf
 - depends: explosions
 - areas: sim-rules, renderer, entities
+- result: Explosions now render visible flash (BlastFlash with maxLifetimeTicks=12), destroy terrain within radius with material-dependent resistance, and spawn safely away from player (safetyRadius=12 in CaveWorldGenerator.applySafetyMargin for all biomes). Save/load intentionally drops presentation-only blastFlash (excluded from SimulationSnapshot.digest and SaveCodec). Test snapshot comparisons after encode+decode strip presentation sidecars via persistedState helper. All 751 simulation core tests pass. macOS Release build succeeds. Version bumped 0.68.0 -> 0.69.0.
 - why: Explosions are currently invisible (no visual effect), don't damage terrain, and sometimes the player dies instantly on game start from an explosion. Explosions should be visible, break terrain based on radius/material, and not spawn on the player.
 - scope: Fix the explosion visual (particle/flash rendering in MetalRenderer or FixturePixels), implement terrain destruction in the explosion radius with material-dependent resistance (soft materials break, hard materials resist), fix the spawn logic so explosions don't trigger on player at game start. Ensure the existing `explosions` goal's acceptance criteria are met.
 - acceptance:

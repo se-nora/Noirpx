@@ -760,7 +760,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
   - steam-liquid-bugfix goal pass completes edit operations on IceBehavior.swift without oldString mismatch errors.
 
 ### vertical-shaft-generation-caveworldgen-edit-failures: Fix repeated oldString edit failures in CaveWorldGenerator.swift (vertical-shaft-generation)
-- status: todo
+- status: done
 - priority: 4
 - track: infra
 - depends: none
@@ -770,6 +770,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - acceptance:
   - `toolreview.py list` shows the `pass-tool :: edit :: N: // Sand layer in shallow depressions` finding no longer recurses above threshold.
   - vertical-shaft-generation goal pass completes edit operations on CaveWorldGenerator.swift without oldString mismatch errors.
+- result: Parent vertical-shaft-generation goal merged with all 33 CaveWorldGenTests passing; sand-layer edit-failure finding goal-filed with no new recurrences (since_mark=0); patch version bump.
 
 ### vertical-shaft-generation-spec-edit-failures: Fix repeated oldString edit failures in vertical-shaft-generation-spec.md
 - status: done

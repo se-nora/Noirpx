@@ -1,7 +1,7 @@
 ---
 id: audio-core
 title: Audio event enum + playback protocol in SimulationCore
-status: inprogress
+status: todo
 priority: 24
 track: noita
 depends: []

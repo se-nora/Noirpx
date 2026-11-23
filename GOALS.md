@@ -278,7 +278,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - result: Expanded spawn room to 17×15 (cols 8–24, rows pf+1…pf+15) with headroom 5; right wall moved to cols 26–27; shaft band 8–14 unchanged. CaveSpawnReplayTests, CaveWorldGenTests, CaveRunTests all pass. Version 0.67.0.
 
 ### cpu-freeze-bugfix: Game freezes at 100% CPU after a few seconds
-- status: todo
+- status: done
 - priority: 2
 - track: perf
 - depends: sim-hot-loop-allocations
@@ -289,6 +289,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
   - `swift test -c release` completes without hangs.
   - A 10,000-tick headless run finishes in <30s on macOS.
   - No CPU spin in Instruments when idle (no input, no active entities).
+- result: Merged as a1e90d6 (Fix CPU freeze by adding termination caps to Bresenham and liquid-scan loops), with MARKETING_VERSION 0.68.0. Status flipped to done by the 2026-11-23 planning pass; the merge landed earlier without the GOALS.md update.
 
 
 ### levitation-jump-bugfix: Fix levitation activating immediately on jump instead of at max levitation speed
@@ -1360,20 +1361,41 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
   - Tests for summary data; screenshot of the summary.
 - result: Delivered run-summary overlay (HUDLayout.summaryOverlay when outcome == .died) showing depth/level, gold, play time (MM:SS), kills, cause of death, session best level/depth, with New Run and Restart buttons. CaveRun tracks DamageCause, runKills, runStartTick, causeOfDeath, lastDamageCause; kill counting from alive→dead transitions in advanceCreatures; cause set at all death sites (contact, explosion, fire/lava/acid, fall, fall-limit). DisplayListState gains 5 new fields (kills, playTimeTicks, causeOfDeath, sessionBestLevel, sessionBestDepth). GameModel is thin wrapper holding session best and run state; startCaveRun captures previous session best and resets run state; update captures death into session best on .died transition. HostView renders summary VStack + New Run / Restart buttons. HUDRender populates all new fields. RunSummaryTests (4) all pass; HUDLayoutTests pass; GamePresentationTests (123) pass; macOS Debug xcodebuild BUILD SUCCEEDED; app launched locally and summary overlay verified via HUDRender PNG output (summary_died2.png: "RUN ENDED - DIED", Depth 0, Gold 0, Time 00:00, Kills 0, Cause: explosion, Session Best: Level 1 / Depth 0, Restart, New Run). Pre-existing CaveRunLevitationIntegrationTests failures unchanged. MARKETING_VERSION bumped 0.53.0→0.54.0 (Debug+Release).
 
-### world-streaming: Tall cave world with on-demand chunks
+### world-streaming: Noita-scale streamed world with on-demand chunks
 - status: todo
-- priority: 70
+- priority: 21
 - track: noita
-- depends: sim-dirty-rects, biome-descent
+- depends: snapshot-incremental, sim-dirty-rects, biome-descent
 - areas: sim-engine, worldgen
-- why: Noita's world is far larger than the screen. Cave Run is fixed at
-  256 × 128 cells.
-- scope: Generate and allocate chunks on demand around the camera for a much
-  taller run (for example 512 × 4,096 cells), with explicit unload and
-  persistence rules for distant chunks and bounded memory.
+- why: Noita's base map is 35,840 × 24,576 cells (about 880 million) and its
+  main world including sky and hell is 35,840 × 73,728, generated and loaded in
+  512 × 512 chunks with only about a dozen resident at once. Cave Run is a
+  fully materialized 256 × 128 world (32,768 cells), less than one viewport, so
+  every level is a room rather than a place. Raising the resident world alone
+  cannot close a 26,880x area gap.
+- scope: Replace full-world materialization with camera-driven chunk
+  generation and residency for a no longer rectangular-bounded run targeting at
+  least 16,384 × 32,768 cells (about 61% of Noita's base-map area) for the first
+  slice, with the PO allowed to narrow the dimensions if the first slice does
+  not fit the budget. Generate 512 × 512 world-generation chunks
+  deterministically from the run seed and chunk coordinates, independent of
+  visit order, and store simulation in the existing 64 × 64 chunks. Keep
+  resident memory bounded (declare a generation-chunk and cell ceiling), unload
+  distant chunks, regenerate unmodified chunks identically on return, and
+  persist only player-modified chunks. Prioritize generation and simulation by
+  camera distance. Keep the fixed tick, seeded reproducibility, and immutable
+  snapshots.
 - acceptance:
-  - Tests: deterministic on-demand generation, unload/reload equality, memory
-    bound; benchmark shows steady tick time while descending.
+  - A run can descend and travel horizontally across at least 16,384 × 32,768
+    cells without materializing the whole world.
+  - Generating a chunk directly equals generating it after neighbors, after an
+    unload, and after a reload; player modifications survive unload/reload.
+  - Resident memory stays under the declared ceiling during a long descent
+    benchmark, and p95 tick stays within the 8 ms budget.
+  - A deterministic replay test crosses several generation chunks and produces
+    the same digest.
+  - Screenshots show terrain several screens beyond the old world edge.
+  - MARKETING_VERSION minor bump.
 
 ### hud-material-discovery: HUD material discovery and scroll replaces material picker
 - status: done
@@ -1397,7 +1419,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - result: Merged in commit 79961de. All 450 tests pass (swift test --parallel -c release); macOS Debug xcodebuild build succeeds. Click test verified via synthesized mouse events on FocusRingView buttons.
 
 ### displayed-world-scale-1-5x: Show 1.5x more of the world on screen
-- status: todo
+- status: done
 - priority: 15
 - track: noita
 - depends: none
@@ -1764,3 +1786,162 @@ original.
     replays pass for each biome.
   - No species shares a name, silhouette, and palette with another; all names
     and art are original.
+
+### world-scale-baseline: Raise the resident cave world to 1,024 x 512 cells
+- status: todo
+- priority: 20
+- track: noita
+- depends: sim-dirty-rects, sim-benchmark-harness
+- areas: sim-engine, worldgen, host
+- why: Noita's base map is 35,840 x 24,576 cells (about 880 million), so one
+  screen exposes roughly 1/119 of its width. Cave Run is 256 x 128 cells
+  (32,768), smaller than a single 300-cell viewport, so the whole level is
+  visible at once and exploration has no spatial meaning. Generation is clamped
+  at 1,024 x 1,024 and nothing above 256 x 128 has ever been measured in the
+  live app, so the real scale ceiling is unknown.
+- scope: Raise the fully resident gameplay world to 1,024 x 512 cells (16x the
+  area) and scale the spawn pad, descent shaft, chamber and shaft placement,
+  camera bounds, HUD layout, and active-chunk bookkeeping to match. Keep the
+  world fully stamped and deterministic; chunk streaming stays with
+  `world-streaming`. Measure Release p95 tick, peak resident memory, snapshot
+  size, and generation time at 256 x 128, 512 x 256, and 1,024 x 512 and record
+  the table in `docs/interfaces/cave-world-and-cave-run.md`. If 1,024 x 512
+  misses the 8 ms p95 tick budget, land the largest size that holds it and
+  record the measured ceiling instead of hiding the miss.
+- acceptance:
+  - A default new run generates 1,024 x 512 cells with a reachable spawn pad
+    and descent shaft, and the camera/HUD work at that size.
+  - Same seed and size produce an identical world and digest; existing CaveRun
+    and CaveWorldGen tests pass or are updated with stated reasons.
+  - A Release benchmark table records p95 tick, peak memory, snapshot bytes,
+    and generation time for the three sizes on the development Mac.
+  - Screenshots show the player exploring a world several screens across.
+  - MARKETING_VERSION minor bump.
+
+### biome-roster-expansion: Eight distinct main-path biomes
+- status: todo
+- priority: 22
+- track: noita
+- depends: biome-descent, cave-vertical-biome-layers
+- areas: worldgen, sim-rules
+- why: Noita's main path is eight themed biomes plus surface and side areas,
+  each with its own palette, terrain shapes, hazards, and creatures. Cave Run
+  has two configs (`surface` and `collapsed mine`) that mostly rescale the same
+  material-density multipliers, so every level after the first reads as the
+  same cave with different liquids.
+- scope: Define at least eight original biome configs with distinct names,
+  palettes, terrain signatures, and hazard tables, selected deterministically
+  by depth. Examples: mossy surface, coal works, flooded galleries, frozen
+  vault, fungal hollow, ember shafts, crystal vault, and a final laboratory.
+  Give each config its own carve frequency/threshold, chamber shape mix, liquid
+  and powder densities, and transition material. Surface levels include an
+  open sky band above the rock line. No new creature kinds here (see
+  `biome-creature-rosters`).
+- acceptance:
+  - Eight named configs exist and are selected deterministically per seed and
+    depth; the HUD shows the current biome name.
+  - Tests assert each biome's material mix and terrain signature differ from
+    the others and that generation stays connected and reproducible.
+  - Screenshots of every biome.
+  - `docs/interfaces/cave-world-and-cave-run.md` documents the biome table.
+  - MARKETING_VERSION minor bump.
+
+### cave-side-areas: Optional branches, vaults, and secret pockets
+- status: todo
+- priority: 24
+- track: noita
+- depends: biome-descent, vertical-shaft-generation
+- areas: worldgen
+- why: Noita makes the main descent a choice: side biomes, secret rooms, orb
+  chambers, and wand caches reward leaving the shaft. A Cave Run level is one
+  shaft, one spawn corridor, and 3-5 crawlers; there is nothing to find off the
+  route.
+- scope: Generate one to three optional branches per level that leave the main
+  descent and end in a reward room (gold vault, spell cache, flask stash, or a
+  shortcut back up). Add rare sealed pockets that require digging and hold a
+  high-value reward. Placement is seeded, connectivity-checked, and capped so
+  the main route stays readable.
+- acceptance:
+  - Each generated level has its seeded branch count (1-3) and every branch is
+    reachable without digging; sealed pockets are reachable only by digging.
+  - Reward rooms contain the documented reward and cannot overlap the spawn pad,
+    shaft, or sanctuary.
+  - Determinism tests per seed; no branch blocks the main descent.
+  - Screenshots of a branch and a sealed pocket.
+  - MARKETING_VERSION minor bump.
+
+### world-continuous-descent: One continuous world per run
+- status: todo
+- priority: 26
+- track: noita
+- depends: world-streaming, world-scale-baseline, biome-roster-expansion
+- areas: sim-engine, worldgen
+- why: Noita is one contiguous map from the forest to the laboratory; going
+  deeper never reloads the world or teleports the player. Cave Run replaces the
+  whole world and simulation on every level transition, with a separate
+  sanctuary room in between, so depth is an abstraction and nothing the player
+  builds, digs, or leaves behind persists.
+- scope: Stack the biome roster in a single tall streamed world, place
+  sanctuaries in-world at band boundaries instead of swapping to a separate
+  sanctuary world, and make level completion mean reaching the next biome.
+  Preserve the character, wands, perks, health, gold, flask, and modifications
+  to already-visited terrain across the whole run. Keep fixed-tick determinism
+  and bounded resident memory through `world-streaming`.
+- acceptance:
+  - A run owns exactly one world and one simulation from start to death; no
+    regeneration or world swap occurs at a biome boundary.
+  - Walking downward crosses biome bands and in-world sanctuaries without a
+    loading step, and the HUD reports the current biome.
+  - Terrain the player dug or built at the top is still there after reaching
+    the bottom.
+  - Deterministic replay of the same seed and inputs produces the same final
+    digest.
+  - Screenshots of a boundary crossing and an in-world sanctuary.
+  - MARKETING_VERSION minor bump.
+
+### biome-creature-rosters: Per-biome enemies and hazards
+- status: todo
+- priority: 28
+- track: noita
+- depends: creatures, biome-roster-expansion
+- areas: entities
+- why: In Noita a biome is defined as much by what hunts you there as by its
+  materials. Cave Run spawns 3-5 `crawler` creatures in one corridor beside the
+  spawn shaft regardless of biome, so depth changes the palette but not the
+  threat.
+- scope: Add at least three original creature kinds and a per-biome spawn table
+  (kind, count budget, depth scaling, spawn rules). Add biome hazards such as
+  falling ice, spore clouds, ember vents, or rising water, expressed through the
+  existing material and creature systems where possible. Spawns stay seeded,
+  capped, and connected to valid floor cells.
+- acceptance:
+  - Every biome in `biome-roster-expansion` has a documented creature roster
+    and at least one biome where a new creature kind appears.
+  - Spawn counts respect the per-biome budget and never exceed the entity cap.
+  - Deterministic spawns per seed; existing creature tests pass.
+  - Screenshots of at least two new creatures in their biomes.
+  - MARKETING_VERSION minor bump.
+
+### world-map-discovery: Explored-world map for large caves
+- status: todo
+- priority: 32
+- track: noita
+- depends: world-scale-baseline
+- areas: hud, renderer
+- why: Noita's map is what keeps a 35,840-cell-wide world navigable. A
+  256-cell world needs no map; once the world is several screens across the
+  player loses orientation and cannot tell which branches, sanctuaries, and
+  biomes they have already seen.
+- scope: Add a toggleable map overlay derived only from published simulation
+  state: downsample visited cells, reveal as the player explores (fog of war),
+  and mark biome bands, sanctuaries, and discovered points of interest. The
+  renderer reads snapshots and never mutates the world. Persist nothing beyond
+  the run unless saves already own it.
+- acceptance:
+  - Toggling the map shows explored regions growing as the player moves and
+    unexplored regions hidden.
+  - Biome bands, sanctuaries, and discovered reward rooms are marked.
+  - The overlay is derived from the snapshot: no simulation mutation and no
+    digest change from opening the map.
+  - Tests for reveal accumulation and POI marking; screenshot of the overlay.
+  - MARKETING_VERSION minor bump.

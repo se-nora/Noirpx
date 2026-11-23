@@ -117,6 +117,71 @@ public struct Simulation {
         return SimulationSnapshot(tick: tick, seed: seed, randomState: randomState, chunks: published, blastFlash: lastBlastFlash, projectiles: projectiles.map { $0.snapshot() }, debris: debris.map { $0.snapshot() })
     }
 
+    // MARK: - Save / load (Cave Run v2)
+
+    /// Encodes this simulation's current state to the Cave Run v2 save format.
+    /// - Parameters:
+    ///   - digest: The header digest (typically `snapshot.digest`) to embed so
+    ///     decoders can verify material-state integrity.
+    ///   - character: The persisted character state (position, grounded,
+    ///     verticalVelocity, verticalRemainder).
+    /// - Returns: Full file bytes (24-byte NRSV header + v2 payload).
+    /// - Throws: `SaveError` for size-limit violations (oversized chunks,
+    ///   cell entries, commands, or payload).
+    public func encodedCaveRun(
+        digest: UInt64,
+        characterPosition: CellPosition,
+        characterGrounded: Bool,
+        characterVerticalVelocity: Int,
+        characterVerticalRemainder: Int
+    ) throws -> [UInt8] {
+        try SaveCodec().encodeCaveRun(
+            seed: seed,
+            tick: tick,
+            randomState: randomState,
+            digest: digest,
+            chunks: snapshot.chunks,
+            commands: pendingCommands,
+            characterPosition: characterPosition,
+            characterGrounded: characterGrounded,
+            characterVerticalVelocity: characterVerticalVelocity,
+            characterVerticalRemainder: characterVerticalRemainder
+        )
+    }
+
+    /// Replaces this simulation's state with the contents of a v2 Cave Run save
+    /// blob, preserving enqueue order of queued commands.
+    /// - Parameters:
+    ///   - bytes: Full file bytes (24-byte NRSV header + v2 payload).
+    ///   - expectedDigest: Optional digest to verify integrity. If provided,
+    ///     throws `SaveError.digestMismatch` when the restored snapshot's
+    ///     digest does not match.
+    /// - Throws: `SaveError` for any format, version, size, or content
+    ///   violation.
+    public mutating func loadCaveRun(from bytes: [UInt8], expectedDigest: UInt64? = nil) throws {
+        let decoded = try SaveCodec().decodeCaveRun(bytes)
+        if let expectedDigest {
+            guard decoded.storedDigest == expectedDigest else {
+                throw SaveError.digestMismatch(stored: decoded.storedDigest, recomputed: expectedDigest)
+            }
+        }
+        // Build the restored value first, verify its digest against the
+        // stored digest, and only then assign `self`. A corrupt save
+        // must not leave partial state behind.
+        let restored = Simulation(
+            seed: decoded.seed,
+            tick: decoded.tick,
+            randomState: decoded.randomState,
+            chunks: decoded.chunks,
+            commands: decoded.commands
+        )
+        let recomputedDigest = restored.snapshot.digest
+        guard recomputedDigest == decoded.storedDigest else {
+            throw SaveError.digestMismatch(stored: decoded.storedDigest, recomputed: recomputedDigest)
+        }
+        self = restored
+    }
+
     public mutating func enqueue(_ command: SimulationCommand) throws {
         guard command.tick > tick else {
             throw SimulationError.commandTickNotInFuture

@@ -5,7 +5,7 @@ public enum SaveCountField: Equatable, Sendable {
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
 public enum SaveField: Equatable, Sendable {
-    case runSeed, courseRange, coursePosition, characterPosition, characterMotion
+    case runSeed, courseRange, coursePosition, characterPosition, characterGrounded, characterMotion
     case wardenPosition, wardenDirection, wardenPhase, outcome, collected
     case health, facing, pulseCooldown, damageCooldown, damageSource
     case ventCooling, pulseFlash

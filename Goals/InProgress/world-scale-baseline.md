@@ -1,7 +1,7 @@
 ---
 id: world-scale-baseline
 title: Raise the resident cave world to 1,024 x 512 cells
-status: todo
+status: inprogress
 priority: 20
 track: noita
 depends: [sim-dirty-rects, sim-benchmark-harness]

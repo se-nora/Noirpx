@@ -203,7 +203,8 @@ public enum HUDLayout {
 
         // ---- Bottom material pill ----
         let pillText = state.selectedMaterial == .empty ? "Erase" : state.selectedMaterial.wandName
-        let displayText = state.isCasting ? "\(pillText) (casting)" : pillText
+        let radiusText = state.brushRadius > 1 ? " R\(state.brushRadius)" : ""
+        let displayText = state.isCasting ? "\(pillText)\(radiusText) (casting)" : "\(pillText)\(radiusText)"
         let pillTextWidth = BitmapFont.textWidth(displayText)
         let hPad = max(4, fs * 8 / 10)
         let pillWidth = pillTextWidth + 2 * hPad

@@ -89,6 +89,7 @@ public struct DisplayListState: Equatable, Sendable {
 
     // Brush / wand
     public let selectedMaterial: Material
+    public let brushRadius: Int
     public let isCasting: Bool
     public let discoveredMaterials: Set<Material>
     public let wand: Wand
@@ -145,6 +146,7 @@ public struct DisplayListState: Equatable, Sendable {
         collectedBeacons: Int = 0,
         warden: DisplayWarden? = nil,
         selectedMaterial: Material,
+        brushRadius: Int = 1,
         isCasting: Bool,
         discoveredMaterials: Set<Material> = [],
         wand: Wand = Wand(),
@@ -188,6 +190,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.collectedBeacons = collectedBeacons
         self.warden = warden
         self.selectedMaterial = selectedMaterial
+        self.brushRadius = brushRadius
         self.isCasting = isCasting
         self.discoveredMaterials = discoveredMaterials
         self.wand = wand

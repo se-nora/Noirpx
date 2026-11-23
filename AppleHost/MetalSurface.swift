@@ -30,6 +30,7 @@ struct MetalSurface {
     let onNewRun: (() -> Void)?
     let onCycleMaterial: ((Bool) -> Void)?
     let onToggleHUD: (() -> Void)?
+    let onBrushRadiusChanged: ((Int) -> Void)?
 
     func makeCoordinator() -> MetalRenderer {
         let renderer = MetalRenderer(device: device, snapshot: snapshot, character: character,
@@ -51,6 +52,7 @@ struct MetalSurface {
             inputView.onNewRun = onNewRun
             inputView.onCycleMaterial = onCycleMaterial
             inputView.onToggleHUD = onToggleHUD
+            inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask
@@ -61,6 +63,7 @@ struct MetalSurface {
             inputView.onNewRun = onNewRun
             inputView.onCycleMaterial = onCycleMaterial
             inputView.onToggleHUD = onToggleHUD
+            inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask

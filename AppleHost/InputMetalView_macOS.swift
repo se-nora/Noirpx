@@ -24,6 +24,7 @@ final class InputMetalView: MTKView {
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
+    var onBrushRadiusChanged: ((Int) -> Void)?
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
     var lastCell: CellPosition?
@@ -121,6 +122,14 @@ final class InputMetalView: MTKView {
                     return nil
                 }
                 return event
+            }
+            // Minus (27) / Equals (24) - Decrement / Increment brush radius
+            if event.keyCode == 27 || event.keyCode == 24 {
+                if event.type == .keyDown && !event.isARepeat {
+                    let delta = event.keyCode == 24 ? 1 : -1
+                    self.onBrushRadiusChanged?(delta)
+                }
+                return nil
             }
             guard [UInt16(0), 2, 13, 49, 123, 124, 126].contains(event.keyCode) else { return event }
             if event.type == .keyDown && !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
@@ -225,6 +234,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
         view.onToggleHUD = onToggleHUD
+        view.onBrushRadiusChanged = onBrushRadiusChanged
         view.cameraCenter = character.cameraCenter
         view.worldBounds = worldBounds
         configure(view, coordinator: context.coordinator)
@@ -251,6 +261,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
         view.onToggleHUD = onToggleHUD
+        view.onBrushRadiusChanged = onBrushRadiusChanged
         view.cameraCenter = character.cameraCenter
         view.worldBounds = worldBounds
     }

@@ -1,7 +1,7 @@
 ---
 id: magic-liquid-palette-missing
 title: Magic liquid no longer appears in the material draw list
-status: inprogress
+status: todo
 priority: 19
 track: noita
 depends: []

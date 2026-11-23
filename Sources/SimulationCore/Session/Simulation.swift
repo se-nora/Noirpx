@@ -10,6 +10,19 @@ public struct Simulation {
         var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
         var thermalStates = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
         var occupiedCount = 0
+        /// Number of occupied cells whose material `acts` (consumes RNG draws even when resting).
+        /// Chunks with actingCellCount > 0 cannot sleep because resting acting cells
+        /// still draw SplitMix64 each tick, which would diverge the digest.
+        var actingCellCount = 0
+        /// Dirty rectangle in local cell coordinates (inclusive, clamped to [0, 63]).
+        /// nil = chunk is asleep; skip it when collecting positions.
+        var dirtyRect: ChunkRect? = nil
+    }
+
+    /// Axis-aligned rectangle of dirty cells within a chunk, in local coordinates.
+    /// All ranges are inclusive and clamped to [0, chunkWidth - 1].
+    private struct ChunkRect {
+        var minX: Int, maxX: Int, minY: Int, maxY: Int
     }
     public static let chunkWidth = SimulationGrid.chunkSize
     public static let coordinateBounds = -SimulationGrid.coordinateLimit...SimulationGrid.coordinateLimit
@@ -21,6 +34,8 @@ public struct Simulation {
     private var randomState: UInt64
     private var chunks: [ChunkPosition: SimulationChunk] = [:]
     private var commands: [UInt64: [SimulationCommand]] = [:]
+    /// Chunks touched (material or thermal change) this tick — used to preserve dirty rects for next tick.
+    private var touchedChunksThisTick: Set<ChunkPosition> = []
 
     /// Pending explosions queued from material behaviors, processed FIFO after the material pass.
     var pendingExplosions: [ExplosionInput] = []
@@ -67,13 +82,22 @@ public struct Simulation {
             // by validating cellCount <= 4096 per chunk and materializing fixed-size arrays.
             var chunk = SimulationChunk()
             var occupied = 0
+            var acting = 0
             for (index, material) in cells.enumerated() where material != .empty {
                 chunk.cells[index] = material
                 chunk.thermalStates[index] = thermalStates[index]
                 occupied += 1
+                if MaterialBehavior.acts(for: material) {
+                    acting += 1
+                }
             }
             chunk.occupiedCount = occupied
+            chunk.actingCellCount = acting
             if occupied > 0 {
+                // Restored chunks must be awake to simulate — mark the full chunk dirty
+                // and track acting cells so sleep eligibility is correct.
+                chunk.dirtyRect = ChunkRect(minX: 0, maxX: Self.chunkWidth - 1,
+                                            minY: 0, maxY: Self.chunkWidth - 1)
                 self.chunks[position] = chunk
             }
         }
@@ -131,6 +155,7 @@ public struct Simulation {
             tickCommands = Array(tickCommands.prefix(Simulation.maxSpellCommandsPerTick))
         }
 
+        touchedChunksThisTick.removeAll(keepingCapacity: true)
         for command in tickCommands {
             set(command.material, at: command.position)
         }
@@ -142,12 +167,35 @@ public struct Simulation {
         var positions: [CellPosition] = []
         positions.reserveCapacity(chunks.reduce(0) { $0 + $1.value.occupiedCount })
         for (chunk, contents) in chunks where activeChunks?.contains(chunk) ?? true {
-            for (index, cell) in contents.cells.enumerated() where cell != .empty {
-                positions.append(CellPosition(
-                    x: chunk.x * Self.chunkWidth + index % Self.chunkWidth,
-                    y: chunk.y * Self.chunkWidth + index / Self.chunkWidth
-                ))
+            if contents.actingCellCount > 0 {
+                // Acting chunk: every acting cell consumes RNG every tick.
+                // Must scan full chunk to preserve draw order and digest.
+                for y in 0..<Self.chunkWidth {
+                    let rowBase = y * Self.chunkWidth
+                    for x in 0..<Self.chunkWidth {
+                        let index = rowBase + x
+                        guard contents.cells[index] != .empty else { continue }
+                        positions.append(CellPosition(
+                            x: chunk.x * Self.chunkWidth + x,
+                            y: chunk.y * Self.chunkWidth + y
+                        ))
+                    }
+                }
+            } else if let rect = contents.dirtyRect {
+                // Inert chunk with dirty rect: scan only dirty region.
+                for y in rect.minY...rect.maxY {
+                    let rowBase = y * Self.chunkWidth
+                    for x in rect.minX...rect.maxX {
+                        let index = rowBase + x
+                        guard contents.cells[index] != .empty else { continue }
+                        positions.append(CellPosition(
+                            x: chunk.x * Self.chunkWidth + x,
+                            y: chunk.y * Self.chunkWidth + y
+                        ))
+                    }
+                }
             }
+            // Inert chunk with dirtyRect == nil → asleep, skip.
         }
         positions.sort { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
 
@@ -257,6 +305,26 @@ public struct Simulation {
             lastBlastFlash = BlastFlash(cells: [], tick: nextTick)
         }
         // else: keep previous lastBlastFlash and its original tick
+
+        // End of tick: chunks that were not touched this tick go to sleep,
+        // unless they contain acting cells (which consume RNG draws even when resting).
+        // Chunks touched by commands or physics keep their dirty rect so their
+        // effects propagate next tick.
+        // Also wake any acting chunks that are currently asleep (dirtyRect == nil)
+        // — they must run to consume their RNG draws and not diverge the digest.
+        for chunk in chunks.keys {
+            let contents = chunks[chunk]!
+            if !touchedChunksThisTick.contains(chunk) {
+                if contents.actingCellCount == 0 {
+                    chunks[chunk]?.dirtyRect = nil
+                } else if contents.dirtyRect == nil {
+                    // Acting chunk was asleep — wake it with a full rect so all
+                    // its occupied cells are scanned and RNG draws consumed.
+                    chunks[chunk]?.dirtyRect = ChunkRect(minX: 0, maxX: Self.chunkWidth - 1,
+                                                         minY: 0, maxY: Self.chunkWidth - 1)
+                }
+            }
+        }
     }
 
     func isInBounds(_ position: CellPosition) -> Bool {
@@ -279,6 +347,7 @@ public struct Simulation {
         guard material(at: position) != .empty else { return false }
         let (chunk, index) = SimulationGrid.locate(position)
         chunks[chunk]!.thermalStates[index] = state
+        markDirty(at: position)
         return true
     }
 
@@ -300,6 +369,7 @@ public struct Simulation {
         if previous.isIndestructible {
             return
         }
+        touchedChunksThisTick.insert(chunk)
 
         var newThermal = material == .empty ? .zero : thermal
         if material == .steam && thermal == .zero {
@@ -309,16 +379,94 @@ public struct Simulation {
             newThermal = ThermalCellState(heat: 300)
         }
         chunks[chunk]!.thermalStates[index] = newThermal
-        guard previous != material else { return }
+        guard previous != material else {
+            // Thermal-only write: no material change, but thermal changes wake the chunk.
+            markDirty(at: position)
+            return
+        }
         chunks[chunk]!.cells[index] = material
+        markDirty(at: position)
         if previous == .empty {
             chunks[chunk]!.occupiedCount += 1
         } else if material == .empty {
             chunks[chunk]!.occupiedCount -= 1
         }
+        // Track acting cell count for sleep eligibility.
+        if MaterialBehavior.acts(for: previous) {
+            chunks[chunk]!.actingCellCount -= 1
+        }
+        if MaterialBehavior.acts(for: material) {
+            chunks[chunk]!.actingCellCount += 1
+        }
         if chunks[chunk]!.occupiedCount == 0 {
             chunks.removeValue(forKey: chunk)
         }
+    }
+
+    /// Marks `position`'s cell dirty (changed or may change next tick), expanding
+    /// by one cell in all directions and clamping to chunk bounds. If the expanded
+    /// rect touches a chunk edge, the neighbor chunk across that edge is also
+    /// marked dirty so boundary-crossing activity is simulated next tick. Chunks
+    /// created here are lazy — same allocation discipline as `set()`.
+    private mutating func markDirty(at position: CellPosition) {
+        let (chunk, index) = SimulationGrid.locate(position)
+        let localX = index % Self.chunkWidth
+        let localY = index / Self.chunkWidth
+        var rect = chunks[chunk]?.dirtyRect ?? ChunkRect(
+            minX: localX, maxX: localX, minY: localY, maxY: localY)
+        rect.minX = min(rect.minX, localX - 1)
+        rect.maxX = max(rect.maxX, localX + 1)
+        rect.minY = min(rect.minY, localY - 1)
+        rect.maxY = max(rect.maxY, localY + 1)
+        rect.minX = max(rect.minX, 0)
+        rect.maxX = min(rect.maxX, Self.chunkWidth - 1)
+        rect.minY = max(rect.minY, 0)
+        rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
+        chunks[chunk]?.dirtyRect = rect
+
+        // Edge wake: if rect touches a chunk boundary, mark the neighbor dirty too.
+        if rect.minX == 0 {
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunk.x - 1, y: chunk.y), localX: Self.chunkWidth - 1, localY: localY)
+        }
+        if rect.maxX == Self.chunkWidth - 1 {
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunk.x + 1, y: chunk.y), localX: 0, localY: localY)
+        }
+        if rect.minY == 0 {
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunk.x, y: chunk.y - 1), localX: localX, localY: Self.chunkWidth - 1)
+        }
+        if rect.maxY == Self.chunkWidth - 1 {
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunk.x, y: chunk.y + 1), localX: localX, localY: 0)
+        }
+        // Diagonal neighbors: wake corner cells of diagonal chunks when the
+        // rect touches a corner of this chunk.
+        if rect.minX == 0 && rect.minY == 0 {
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunk.x - 1, y: chunk.y - 1), localX: Self.chunkWidth - 1, localY: Self.chunkWidth - 1)
+        }
+        if rect.maxX == Self.chunkWidth - 1 && rect.minY == 0 {
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunk.x + 1, y: chunk.y - 1), localX: 0, localY: Self.chunkWidth - 1)
+        }
+        if rect.minX == 0 && rect.maxY == Self.chunkWidth - 1 {
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunk.x - 1, y: chunk.y + 1), localX: Self.chunkWidth - 1, localY: 0)
+        }
+        if rect.maxX == Self.chunkWidth - 1 && rect.maxY == Self.chunkWidth - 1 {
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunk.x + 1, y: chunk.y + 1), localX: 0, localY: 0)
+        }
+    }
+
+    /// Marks a single cell in a neighbor chunk dirty (used for edge wake).
+    /// Does NOT recursively wake further neighbors.
+    private mutating func markDirtyEdgeNeighbor(chunk: ChunkPosition, localX: Int, localY: Int) {
+        var rect = chunks[chunk]?.dirtyRect ?? ChunkRect(
+            minX: localX, maxX: localX, minY: localY, maxY: localY)
+        rect.minX = min(rect.minX, localX - 1)
+        rect.maxX = max(rect.maxX, localX + 1)
+        rect.minY = min(rect.minY, localY - 1)
+        rect.maxY = max(rect.maxY, localY + 1)
+        rect.minX = max(rect.minX, 0)
+        rect.maxX = min(rect.maxX, Self.chunkWidth - 1)
+        rect.minY = max(rect.minY, 0)
+        rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
+        chunks[chunk]?.dirtyRect = rect
     }
 
     /// Spawns a new projectile from the given blueprint at the origin toward the target.

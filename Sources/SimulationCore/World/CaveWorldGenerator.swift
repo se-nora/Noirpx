@@ -1025,6 +1025,14 @@ public struct CaveWorldGenerator: Sendable {
 
         var grid = [[Material]](repeating: [Material](repeating: .solid, count: w), count: h)
 
+        func countMaterial(_ grid: [[Material]], _ material: Material) -> Int {
+            var c = 0
+            for row in grid {
+                for cell in row where cell == material { c += 1 }
+            }
+            return c
+        }
+
         // Layered value-noise caves: carve empty space where noise is low.
         // Each band supplies its own threshold and frequency; transition rows
         // interpolate between the neighbouring bands.
@@ -1579,7 +1587,8 @@ public struct CaveWorldGenerator: Sendable {
         // Magic liquid: 1-3 single-cell doses buried deep in the rock.
         placeMagicLiquid(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                          spawn: spawnCell, goal: goalCell, budget: &budget,
-                         chamberCells: chamberCells, shaftCells: protectedShaftCells)
+                         chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                         footprint: layout?.maximalFootprint ?? [])
         // DEBUG after magic liquid
         if !placedShafts.isEmpty {
             for (idx, shaft) in placedShafts.enumerated() {
@@ -2271,12 +2280,15 @@ public struct CaveWorldGenerator: Sendable {
 
     /// Places 1-3 single-cell magic liquid doses buried deep inside the rock.
     /// One dose per band, scanned bottom-up. Respects the magicLiquid density
-    /// multiplier and per-band `maxPlacements`.
+    /// multiplier and per-band `maxPlacements`. Skips cells inside `footprint`
+    /// (the spawn template's maximal footprint), since those cells will be
+    /// purged by the template pass and any dose there would be destroyed.
     private func placeMagicLiquid(grid: inout [[Material]], width: Int, height: Int,
                                   originX: Int, originY: Int,
                                   spawn: (Int, Int), goal: (Int, Int),
                                   budget: inout PlacementBudget,
-                                  chamberCells: Set<Int>, shaftCells: Set<Int>) {
+                                  chamberCells: Set<Int>, shaftCells: Set<Int>,
+                                  footprint: Set<Int>) {
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
         let target = 1 + Int(hash2(0xA11C, 0x5EED) % 3) // 1...3 doses
         var placed = 0
@@ -2286,7 +2298,9 @@ public struct CaveWorldGenerator: Sendable {
                 guard grid[gy].indices.contains(gy) else { continue }
                 let info = bandInfo(for: gy, height: height)
                 let mult = effectiveMultiplier(for: .magicLiquid, context: info.context)
-                guard mult > 0 else { continue }
+                if mult <= 0 {
+                    continue
+                }
                 let div = effectiveDivisor(7, multiplier: mult)
                 for gx in 1..<(width - 1) {
                     guard placed < target else { return }
@@ -2299,6 +2313,9 @@ public struct CaveWorldGenerator: Sendable {
                     // Per-band cap.
                     guard canPlace(material: .magicLiquid, index: info.index,
                                    context: info.context, budget: budget) else { continue }
+                    // Skip cells inside the spawn template maximal footprint (they
+                    // will be purged by the template pass).
+                    guard !footprint.contains(gy * width + gx) else { continue }
                     // The dose stays hidden: the surrounding rock is solid for at
                     // least `margin` cells, and the rock below holds the cell the
                     // dose transforms.
@@ -3039,7 +3056,7 @@ public struct CaveWorldGenerator: Sendable {
         }
     }
 
-    /// Clears dangerous material from the spawn and goal safety radius.
+    /// Clears dangerous material from the spawn and goal safety margin.
     private func applySafetyMargin(grid: inout [[Material]], width: Int, height: Int,
                                    spawn: (Int, Int), goal: (Int, Int)) {
         for gy in 0..<height {

@@ -1,7 +1,7 @@
 ---
 id: rigid-bodies
 title: Rigid body entities
-status: planning
+status: todo
 priority: 45
 track: noita
 depends: []

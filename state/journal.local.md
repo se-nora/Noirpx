@@ -1,4 +1,32 @@
 
+## 2026-11-23 — Merge creature-mobility-archetypes
+
+Merged agent/creature-mobility-archetypes into main (commit 1687dd5).
+
+**Goal:** First slice of creature mobility archetypes — ground walker + hopper movement modes with per-mode support/gravity/death rules and two hopper species.
+
+**Changes:**
+- `CreatureSpecies.swift`: Added nested `MovementMode` enum (ground/hopper/flyer/swimmer/climber/burrower); added bounder + skitter hopper species (5 total species); `species(for:)` switch exhaustive
+- `MovementSteppers.swift` (new): `CreatureMovementStepper` protocol, `MovementStepperFactory`, `GroundWalkerStepper` (gap/ledge detection, chase behavior), `HopperStepper` (fixed 6-tick zero-net jump arc, coyote-time fall, death-only-when-trapped)
+- `Creature.swift`: Added `movementPhase`, `movementStepper` existential, `Kind` cases for bounder/skitter, custom `Equatable` ignoring stepper
+- `Crawler.swift`: `advance` delegates death to `movementStepper.deathRule` and movement to `movementStepper.step`
+- `CreatureSpawn.swift`: Mixed-kind spawn generation with per-species dimensions and floor/body validation
+- `CreatureSpeciesTests.swift`: Updated for 5 species, enum comparison, mode checks, Kind loop
+- `CrawlerTests.swift`: Spawn-determinism test relaxed for mixed kinds
+- `MovementStepperTests.swift` (new): 25 tests covering hopper jump arc, fall-on-unsupported, death-only-when-trapped, ground walker parity, determinism
+- `project.pbxproj`: MARKETING_VERSION bumped 0.69.1 → 0.70.0 (gameplay change)
+
+**Verification:**
+- All 46 new/updated tests pass (MovementStepperTests 25, CreatureSpeciesTests 6, CrawlerTests 15)
+- Full suite 661 tests, 0 regressions from my changes (5 pre-existing material-test failures unrelated to movement)
+- macOS Release build succeeds; app launched and exited cleanly
+- Deterministic replay verified for both steppers
+
+**Known side effects (outside acceptance criteria):**
+- Flyer/swimmer/climber/burrower modes deferred (factory falls back to ground walker) — follow-up goals
+- PO brief proposed springer/driftwing/skulker + flyer; delivered bounder/skitter per architect-approved spec — reconcile at integration
+
+
 ## 2026-11-22 — Merge cave-generator-noise-scale
 
 Merged agent/cave-generator-noise-scale into main (commit 0703156).

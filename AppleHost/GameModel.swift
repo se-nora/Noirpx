@@ -10,6 +10,8 @@ final class GameModel: ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var renderGeneration = 0
     @Published var selectedMaterial: SimulationCore.Material = .sand
+    /// Current paint brush radius (1...10). Exposed to the HUD; resets to 1 on new run/restart.
+    @Published var brushRadius: Int = 1
     @Published var isCasting = false
     @Published private(set) var castAim: CellPosition?
     @Published private(set) var hoverCell: CellPosition?
@@ -117,10 +119,12 @@ final class GameModel: ObservableObject {
     }
 
     func restart() {
+        brushRadius = 1
         startCaveRun(newSeed: false)
     }
 
     func newRun() {
+        brushRadius = 1
         startCaveRun(newSeed: true)
     }
 
@@ -292,6 +296,10 @@ final class GameModel: ObservableObject {
 
     func setPaintHeld(_ held: Bool, cell: CellPosition?) {
         heldInput.setPaintHeld(held, cell: cell)
+    }
+
+    func setBrushRadius(_ radius: Int) {
+        heldInput.setBrushRadius(radius)
     }
 
     // MARK: - Flask / fluid

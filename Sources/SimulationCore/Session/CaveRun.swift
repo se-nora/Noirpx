@@ -728,7 +728,8 @@ public struct CaveRun {
     /// Paints a material for the next tick. Disabled after terminal outcome.
     /// Blocking material cannot be painted into the character body.
     public mutating func paint(_ material: Material, at position: CellPosition) throws {
-
+        guard outcome == .playing,
+              !(material.blocksCharacter && character.contains(position)) else { return }
         let (tick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
         guard !overflow else { throw SimulationError.tickOverflow }
         try simulation.enqueue(SimulationCommand(tick: tick, position: position, material: material))

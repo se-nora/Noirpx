@@ -54,6 +54,9 @@ struct HostView: View {
                     onNewRun: { model.newRun() },
                     onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
                     onToggleHUD: { isHUDVisible.toggle() },
+                    onBrushRadiusChanged: { delta in
+                        model.setBrushRadius(model.brushRadius + delta)
+                    },
                 )
                 .id(model.renderGeneration)
                 .ignoresSafeArea()
@@ -128,6 +131,11 @@ struct HostView: View {
                             onThrowFlask: { model.throwFlask() })
                 Text("Paint: drag; keys 1–9, 0 (discovered materials)")
                 Text("Wand: \(model.selectedMaterial.wandName)\(model.isCasting ? " (casting)" : "")")
+                if model.brushRadius > 1 {
+                    Text("Brush radius: \(model.brushRadius)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 // Spell crafting HUD (only presented in safe zones)
                 if model.showCraftingGrid && model.isCraftingAllowed {
                     CraftingHUD(

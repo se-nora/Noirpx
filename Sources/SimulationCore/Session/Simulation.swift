@@ -373,10 +373,10 @@ public struct Simulation {
 
         var newThermal = material == .empty ? .zero : thermal
         if material == .steam && thermal == .zero {
-            newThermal = ThermalCellState(heat: 200)
+            newThermal = ThermalCellState(heat: 1000)
         }
         if material == .lava && thermal == .zero {
-            newThermal = ThermalCellState(heat: 300)
+            newThermal = ThermalCellState(heat: 30000)
         }
         chunks[chunk]!.thermalStates[index] = newThermal
         guard previous != material else {

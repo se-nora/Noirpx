@@ -18,7 +18,7 @@ final class GoldPickupTests: XCTestCase {
     private func makeRun(creatures: [Creature] = [],
                          character: FixtureCharacter? = nil,
                          seed: UInt64 = 42) throws -> CaveRun {
-        let base = try CaveRun(seed: seed)
+        let base = try CaveRun(seed: seed, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let distant = character ?? FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
                                                                           y: base.world.spawn.y - 200))
         return CaveRun(
@@ -106,7 +106,7 @@ final class GoldPickupTests: XCTestCase {
     // MARK: - Creature gold drops
 
     func testCrawlerDropsGoldOnDeath() throws {
-        let base = try CaveRun(seed: 42)
+        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -132,7 +132,7 @@ final class GoldPickupTests: XCTestCase {
     }
 
     func testCrawlerGoldDropCount() throws {
-        let base = try CaveRun(seed: 42)
+        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -162,7 +162,7 @@ final class GoldPickupTests: XCTestCase {
     }
 
     func testGoldDropsDoNotOverwriteBlood() throws {
-        let base = try CaveRun(seed: 42)
+        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])

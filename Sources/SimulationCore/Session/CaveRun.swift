@@ -101,10 +101,10 @@ public struct CaveRun {
     public internal(set) var baseWandManaRegen: [UInt8] = []
 
     /// Creates a new cave run for the given seed and world size.
-    /// Verified sizes are 256×128 and 128×64. Seeds 1, 2, 3, 4, 42, 64 are tested.
+    /// Verified sizes are 256×128, 512×256, 1024×512, and 128×64. Seeds 1, 2, 3, 4, 42, 64 are tested.
     /// - Parameter biomeConfig: Optional biome configuration. Defaults to
     ///   `CaveBiomeConfig.defaultForHeight(height)`.
-    public init(seed: UInt64, width: Int = 256, height: Int = 128, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil) throws {
+    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil) throws {
         self.seed = seed
         self.size = CaveWorldSize(width: width, height: height)
         self.level = level

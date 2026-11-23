@@ -1945,3 +1945,363 @@ original.
     digest change from opening the map.
   - Tests for reveal accumulation and POI marking; screenshot of the overlay.
   - MARKETING_VERSION minor bump.
+
+## Material variance
+
+Baseline on main at `a18ca22`: `Material` has 17 cases, of which `empty` and
+`sanctuaryWall` are not simulated, leaving 15 materials: `solid`, `sand`,
+`water`, `fire`, `pitch`, `oil`, `steam`, `lava`, `acid`, `blood`, `slime`,
+`ice`, `gunpowder`, `gold`, `magicLiquid`. Every behavior is selected by five
+hand-written 17-case switches in `MaterialBehavior` plus
+`MaterialBehavior.forMaterial`. Per-cell state is one `UInt16 heat` plus
+`isBurning`, `burnElapsed`, `fireElapsed`, and `steamDragPhase`. Hardness only
+separates 0/5/10/15/20/30/40/60/90, and every non-liquid barrier is the single
+`solid` material at 90. Liquids share one "like water" movement with two ad hoc
+exceptions (water displaces oil upward, slime acts every third tick); there is
+no density, viscosity, or buoyancy table. Gases are `steam` only. Reactions are
+roughly ten pairs hardcoded inside individual behaviors. There are no stains,
+ingestion effects, alchemy, conduction, teleportation, polymorph, thermal
+diffusion, or charring.
+
+For comparison, the Noita wiki's `Category:Materials` lists 289 entries
+(including property subcategories) with tagged sets of 68 liquids, 19 gases, 93
+solids, 32 burnable, 122 corrodible, 23 chaotic-transmutation, 22 magic-liquid,
+18 food, 13 soluble, and 11 meltable-metal materials. The goals below close the
+structural gap first, then the roster gap. Noita is a mechanics reference only:
+every material name, look, and reaction in Noirpx must be original.
+
+Material ids are stable on-disk state. New cases append to `Material`; existing
+raw values never change. Any goal that changes cell state or reaction rules
+bumps `SimulationSnapshot.digestVersion` and `SaveCodec.rulesVersion` and
+updates `docs/interfaces/materials-reactions.md`, as the completed
+`material-reactions` goal did.
+
+### material-property-catalog: Data-driven material properties replace per-material switches
+- status: todo
+- priority: 47
+- track: noita
+- depends: material-reactions
+- areas: sim-rules
+- why: Adding one material today means editing six switches in
+  `MaterialBehavior` and a palette entry, and each behavior re-implements
+  movement, heat, and hardness in code. Noita reaches its breadth because a
+  material is mostly data: phase, density, viscosity, hardness, ignition,
+  melting/freezing/boiling points, corrodibility, solubility, conductivity,
+  stain effect, and tags. Noirpx has no table to extend.
+- scope: Add a `MaterialProperties` catalog keyed by `Material` holding phase
+  (empty, static, powder, liquid, gas, energy), density, viscosity in ticks per
+  step, hardness, ignition and burnout, melting/freezing/boiling points,
+  corrodibility, solubility, conductivity, diggability, stain effect, and tags.
+  Drive the existing dispatch from the catalog (one lookup or generated
+  switch), delete the duplicated per-method switches, and migrate all 15
+  simulated materials with byte-identical behavior. Keep movement and reaction
+  steppers in their own files so later goals add behavior without another
+  switch.
+- acceptance:
+  - Existing material, reaction, digest, and replay tests pass unchanged after
+    migration.
+  - No per-material `switch` remains outside the catalog and the behavior
+    factory.
+  - Adding a material is one enum case, one catalog row, and one palette entry
+    (plus a new stepper only when its behavior is genuinely new).
+  - A catalog test enumerates every `Material` case and asserts a row exists,
+    ids are stable, and numeric fields are in range.
+
+### material-thermal-model: Conduction, ambient temperature, and generic phase changes
+- status: todo
+- priority: 48
+- track: noita
+- depends: material-property-catalog
+- areas: sim-rules
+- why: Heat is a single number with two thresholds. Lava cools by one per turn
+  regardless of surroundings, ice freezes water probabilistically, steam
+  condenses at a fixed 50, and charring was removed. Noita materials melt,
+  freeze, boil, and condense against per-material points and conduct heat to
+  neighbours, which is what makes fire, ice, and lava read as one system.
+- scope: Add neighbor heat diffusion between occupied cells, per-band ambient
+  temperature, and a generic phase state machine driven by the catalog's
+  melting, freezing, boiling, and condensation points. Replace the hardcoded
+  lava-to-solid, ice-to-water, steam-to-water, and `magicLiquid` cycles with
+  that machine, keeping their current products and rates where already tested.
+  Use hysteresis so a cell cannot oscillate between phases each tick, and cap
+  heat transfers and phase changes per tick.
+- acceptance:
+  - Heat conducts from lava into adjacent rock and water at a bounded rate, and
+    a heat source under ice melts it through the generic machine.
+  - Steam condenses below its threshold; water freezes next to ice in a cold
+    band; lava solidifies when cooled instead of only by its own counter.
+  - No cell oscillates between two phases across consecutive ticks in a
+    long-run test.
+  - Transfer and phase-change caps are enforced and benchmarked; replays are
+    identical; digest and rules versions are bumped and documented.
+
+### material-liquid-roster: Density, viscosity, buoyancy, and a broad liquid set
+- status: todo
+- priority: 49
+- track: noita
+- depends: material-property-catalog, material-thermal-model
+- areas: sim-rules
+- why: All eight liquids behave like water except slime's every-third-tick
+  movement and lava's single step, and layering is one special case (water
+  displaces oil upward). Noita's 68 liquids differ in weight, flow rate,
+  flammability, toxicity, and effect, and they stack by density.
+- scope: Make the catalog's density and viscosity columns drive liquid flow,
+  displacement, and stratification, including buoyancy for light liquids and
+  gases resting on water. Add at least ten original liquids spanning the weight
+  and viscosity classes: a light flammable spirit, a heavy brine, a toxic
+  sludge, a viscous glue or wax, a healing ichor, a freezing coolant, a swamp
+  muck, a conductive quicksilver-like liquid, and two more with distinct
+  reactions. Each declares flammability, corrosion, and stain tags.
+- acceptance:
+  - Two liquids of different density layer in the correct order and do not
+    swap every tick; a heavy liquid sinks through a light one; a viscous
+    liquid moves only at its declared interval.
+  - Every new liquid has a reaction test, a palette entry, and a documented
+    density and viscosity.
+  - Flooded chambers settle without runaway swaps in a long-run test.
+  - Deterministic replay passes; the material pass stays within the existing
+    per-tick performance budget.
+
+### material-gas-roster: Smoke, toxic, flammable, spore, and vapour gases
+- status: todo
+- priority: 50
+- track: noita
+- depends: material-property-catalog, material-thermal-model
+- areas: sim-rules
+- why: `steam` is the only gas, so caves have no atmosphere: no smoke to blind
+  the player, no poison pockets, no gas explosions, no spore clouds. Noita's 19
+  gases are a major source of hazard and emergent fire behavior.
+- scope: Add at least six original gases: smoke (opaque, drifts, fades),
+  toxic gas (damage over time), flammable gas (ignites into a capped flash),
+  spore cloud (grows fungus or applies a status), acid vapour (corrodes),
+  and an inert mist (obscures without damage). Drive rise, drift, ceiling
+  pooling, water dissolution, condensation, dissipation lifetime, and ignition
+  from catalog density and tags instead of the steam-only drag code.
+- acceptance:
+  - Gases rise, spread under ceilings, and pool there instead of escaping
+    straight up through rock.
+  - Flammable gas ignites in a chain with a per-tick cap; toxic gas damages
+    over time; smoke reduces visibility in the rendered capture and fades.
+  - Gases dissolve or condense in water and have finite lifetimes.
+  - Replay is deterministic and the gas pass respects the performance budget.
+
+### material-terrain-tiers: Distinct rock, soil, wood, metal, and ice tiers
+- status: todo
+- priority: 51
+- track: noita
+- depends: material-property-catalog
+- areas: sim-rules, worldgen
+- why: Every wall is `solid` at hardness 90, so digging, explosions, acid, and
+  biome palettes cannot distinguish topsoil from vault rock. Noita's terrain
+  tiers set the difficulty curve: soft soil, sandstone, dense rock, volcanic
+  rock, frozen rock, metal, wood, glass, and bone each respond differently.
+- scope: Add at least eight original solids and powders with distinct hardness,
+  diggability, blast resistance, corrosion, and melt/freeze behavior: topsoil,
+  sandstone, dense rock, volcanic rock, permafrost, coal, wood, metal, glass,
+  and bone. Route digging, dissolution, and explosion resistance through the
+  catalog hardness rather than the single table. Place tiers through the
+  existing `CaveBiomeBand` density schema so `biome-roster-expansion` can
+  reference them; do not add new biome configs here.
+- acceptance:
+  - Digging and explosion tests show distinct outcomes for soft, mid, hard,
+    and metal tiers.
+  - Permafrost melts near heat while dense rock does not; wood and coal burn;
+    acid corrodes tiers at hardness-scaled rates.
+  - Every tier is placed deterministically by at least one existing biome band,
+    and generation stays connected and replayable.
+  - `solid` remains a valid fallback for un-migrated call sites; the migration
+    is documented.
+
+### material-reaction-graph: Tag-based reactions instead of hardcoded pairs
+- status: todo
+- priority: 52
+- track: noita
+- depends: material-property-catalog, material-terrain-tiers, material-liquid-roster
+- areas: sim-rules
+- why: The roughly ten reactions live inside individual behaviors, so only the
+  exact pairs someone coded react. Noita reacts by tags such as corrodible,
+  soluble, burnable, freezable, and meltable, which makes new materials react
+  immediately. Without a graph, the roster goals above would each need more
+  bespoke code.
+- scope: Add a declarative reaction table keyed by material or tag pair with
+  probability, heat delta, products, and per-tick caps. Migrate every existing
+  reaction unchanged, then add tag rules: acid corrodes corrodible materials by
+  hardness, water dissolves soluble ones, fire chars burnable ones, cold freezes
+  freezable ones, and hot metal oxidizes or rusts where configured. Draw
+  randomness from the seeded stream in a fixed order independent of cell
+  iteration order.
+- acceptance:
+  - Every existing reaction is represented in the table and still passes its
+    test.
+  - Tag rules apply to all members without per-material code; a new material
+    with a tag reacts with no code change.
+  - Conservation, single-application, and ordering tests pass; no reaction
+    consumes the same cell twice in one tick.
+  - Replay is deterministic and `docs/interfaces/materials-reactions.md`
+    documents the table and cap rules.
+
+### material-stains-and-coatings: Liquids coat entities and wash off
+- status: todo
+- priority: 53
+- track: noita
+- depends: material-liquid-roster, creature-defenses-and-status
+- areas: sim-rules, player
+- why: Liquids only damage on body overlap. In Noita a liquid coats the player
+  and enemies, confers a status (burning, toxic, slippery, wet), transfers on
+  contact, and washes off in water. That coupling is why flasks, oil, and water
+  matter beyond pouring.
+- scope: Add a stain layer to the player and creatures storing per-material
+  amounts with deterministic decay. Apply stains on liquid overlap and flask
+  throws, map them to the existing creature/player status effects, wash them in
+  water, and transfer them on melee contact. Show active stains on the HUD.
+  Keep creature-specific resistance rules in `creature-defenses-and-status`
+  and consume them here.
+- acceptance:
+  - Oil-coated player ignites from a spark; water washes all stains; toxic
+    stain ticks damage until removed.
+  - Stains transfer from a coated creature to the player on contact and decay
+    deterministically.
+  - The HUD lists active stains and remaining duration.
+  - Replay passes; whether stains enter the save or snapshot digest is
+    documented and tested.
+
+### material-ingestion-effects: Drinking and eating apply timed effects
+- status: todo
+- priority: 54
+- track: noita
+- depends: flasks, material-stains-and-coatings, material-liquid-roster
+- areas: player
+- why: Flasks only collect and pour. In Noita the main reason to carry a
+  liquid is to drink it for a timed effect, which turns the material roster
+  into build choices. Noirpx has no ingestion path at all.
+- scope: Add a drink action from the flask plus eating of solid food materials.
+  Add a per-material effect table with duration, stack rule, and downside,
+  using original effect names (for example ember blood, ironhide, longstep,
+  drift, venom, and stone skin). Respect the existing fire and explosion
+  immunity perks, show timers on the HUD, and cap simultaneous effects.
+- acceptance:
+  - Every ingestible applies its declared deterministic effect for its
+    duration; stacking follows the declared rule.
+  - A poison effect can reduce health to death; water cleanses or has no
+    effect; a beneficial effect measurably changes movement or damage.
+  - The HUD shows active effects and remaining ticks.
+  - Replay passes; screenshots show at least two effects in play.
+
+### material-alchemy-shift: Mixing recipes and a limited fungal shift
+- status: todo
+- priority: 55
+- track: noita
+- depends: material-reaction-graph, material-liquid-roster
+- areas: sim-rules, worldgen
+- why: Noita's alchemy and Fungal Shift rewrite the material palette mid-run,
+  making the world itself a puzzle. Noirpx's 15 materials are fixed for every
+  seed, so exploration cannot change what the world is made of.
+- scope: Add flask and pool mixing recipes that consume two or three declared
+  ingredients and produce one new material, plus one fungal shift per run that
+  converts one material type to another across loaded cells. Recipes appear in
+  the HUD once discovered. Choose the shift deterministically from the run seed
+  and cap converted cells per tick and per run.
+- acceptance:
+  - A recipe table with tests produces each output exactly once from its
+    ingredients and consumes them.
+  - A shift converts existing cells deterministically, updates biome and spawn
+    references, and cannot chain into an unbounded conversion.
+  - The HUD lists discovered recipes and the current shift.
+  - Replay matches for the same seed and inputs; conversion caps are tested.
+
+### material-electricity: Conduction through liquids and metals
+- status: todo
+- priority: 56
+- track: noita
+- depends: material-property-catalog, material-liquid-roster, creature-defenses-and-status
+- areas: sim-rules
+- why: Metal and water are inert. Noita electricity travels through water and
+  conductive metal, shocks the player and creatures, and ignites flammables,
+  which makes wet floors and metal veins tactical.
+- scope: Add a per-cell charge state for catalog-conductive materials and
+  liquids, spark propagation with distance falloff, a per-tick cell cap, shock
+  damage and the electrified status for the player and creatures, ignition of
+  flammables along the path, and a short-lived visual arc. Insulators stop the
+  spread.
+- acceptance:
+  - A spark travels along a water stream and a metal vein and stops at rock or
+    an insulator.
+  - Shock stuns or damages the player and creatures; wet targets take more.
+  - Propagation respects the per-tick cap and benchmark; no unbounded spread.
+  - Replay is deterministic; the arc renders without changing the digest.
+
+### material-teleport-polymorph: Teleport and polymorph liquids
+- status: todo
+- priority: 57
+- track: noita
+- depends: material-stains-and-coatings, material-liquid-roster
+- areas: sim-rules, player
+- why: Noita turns two liquids into movement and transformation mechanics:
+  teleportatium relocates, polymorphine changes what the player is. Noirpx has
+  no material-driven movement or transformation, so its liquids are only
+  hazards and fuel.
+- scope: Add a stable and an unstable teleport liquid that relocate the player
+  or a creature to a deterministic nearby valid cell with a cooldown and
+  fall-safety check, and a polymorph liquid that temporarily transforms the
+  player into an original critter with different collision and movement, no
+  inventory, and a timed or damage-triggered revert. Include creature
+  equivalents and cap relocations per tick.
+- acceptance:
+  - Teleport destinations are supported, non-hazard cells; the unstable
+    variant varies deterministically from the seed.
+  - Polymorph changes collision and movement, hides the inventory, and reverts
+    on timer or damage without losing run state.
+  - No teleport or polymorph sequence can soft-lock the run or place an entity
+    inside rock.
+  - Replay passes; screenshots show both effects.
+
+### material-visual-states: Heat glow, emissive light, transparency, and texture
+- status: todo
+- priority: 58
+- track: noita
+- depends: material-property-catalog, material-thermal-model
+- areas: renderer
+- why: Every material renders as one flat palette color. New liquids, gases,
+  and rock tiers would be unreadable, and heat, burning, and phase are
+  invisible. Noita's materials are legible because lava and fire glow, gases are
+  translucent, liquids shimmer, and solids have texture.
+- scope: Add a per-material render profile: base palette, emissive brightness
+  driven by heat and burning, alpha for gases, surface motion for liquids,
+  deterministic texture noise for powders and solids, freeze and melt tint, and
+  stain overlays on entities. Rendering reads the published snapshot and never
+  mutates the world or changes the digest.
+- acceptance:
+  - Lava and fire glow; gases render semi-transparent; water and ice tint by
+    phase; powder and rock show distinct texture; stains are visible on the
+    player and creatures.
+  - Rendering the same snapshot twice is byte-identical and leaves the digest
+    unchanged.
+  - A fixed-seed capture gallery shows every material in each phase.
+  - No creature or material draw crosses the viewport clip.
+
+### material-roster-breadth: Reach a broad, documented material set across every biome
+- status: todo
+- priority: 59
+- track: noita
+- depends: material-property-catalog, material-thermal-model, material-liquid-roster, material-gas-roster, material-terrain-tiers, material-reaction-graph, material-stains-and-coatings, material-ingestion-effects, material-alchemy-shift, material-electricity, material-teleport-polymorph, material-visual-states
+- areas: sim-rules, docs-interfaces
+- why: The individual goals only pay off if the palette is broad enough that
+  each biome, hazard, and flask choice reads differently. This goal sets and
+  verifies the breadth target so the work does not stop at a handful of
+  reskinned liquids.
+- scope: Fill the roster to at least 48 materials, from 15 simulated today:
+  at least 12 liquids, 8 gases, 20 solids and powders, and 4 reactive or
+  energy materials beyond fire. Give every material a distinct property
+  profile so no two are palette-only reskins, and give every biome at least six
+  materials with no two biomes sharing an identical set. Document the catalog,
+  property matrix, and biome coverage in `docs/interfaces/materials-catalog.md`.
+  This goal adds definitions and tuning, not new mechanics.
+- acceptance:
+  - At least 48 simulated materials exist with the required per-phase counts.
+  - No two materials share an identical property profile, and every biome's
+    material set differs from the others.
+  - `docs/interfaces/materials-catalog.md` lists ids, properties, reactions,
+    and biome placement.
+  - A fixed-seed capture gallery shows every material, and deterministic
+    replays pass for each biome.
+  - No material name, look, or reaction is copied from Noita; all are original.

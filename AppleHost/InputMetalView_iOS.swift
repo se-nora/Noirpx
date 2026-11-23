@@ -18,10 +18,64 @@ final class InputMetalView: MTKView {
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
+    var onBrushRadiusChanged: ((Int) -> Void)?
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
     var lastCell: CellPosition?
     private var activeTouch: UITouch?
+    private var cycleMaterialButtonFrame: CGRect = .zero
+    private var longPressRecognizer: UILongPressGestureRecognizer?
+    private var twoFingerTapRecognizer: UITapGestureRecognizer?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        setupGestureRecognizers()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Update cycle material button frame for gesture targeting
+        cycleMaterialButtonFrame = CGRect(
+            x: bounds.maxX - 80,
+            y: bounds.maxY - 80,
+            width: 64,
+            height: 64
+        )
+    }
+
+    private func setupGestureRecognizers() {
+        // Two-finger tap to decrement brush radius
+        if twoFingerTapRecognizer == nil {
+            let recognizer = UITapGestureRecognizer(target: self, action: #selector(handleTwoFingerTap(_:)))
+            recognizer.numberOfTouchesRequired = 2
+            recognizer.numberOfTapsRequired = 1
+            recognizer.cancelsTouchesInView = true
+            twoFingerTapRecognizer = recognizer
+            addGestureRecognizer(recognizer)
+        }
+
+        // Long press on cycle material button area to increment brush radius
+        if longPressRecognizer == nil {
+            let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
+            recognizer.minimumPressDuration = 0.5
+            recognizer.cancelsTouchesInView = true
+            longPressRecognizer = recognizer
+            addGestureRecognizer(recognizer)
+        }
+    }
+
+    @objc private func handleTwoFingerTap(_ recognizer: UITapGestureRecognizer) {
+        onBrushRadiusChanged?(-1)
+    }
+
+    @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .began else { return }
+        let location = recognizer.location(in: self)
+        // Check if long press is on the cycle material button area
+        if cycleMaterialButtonFrame.contains(location) {
+            onBrushRadiusChanged?(1)
+        }
+    }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard activeTouch == nil, let touch = touches.first else { return }

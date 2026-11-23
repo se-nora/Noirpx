@@ -59,10 +59,6 @@ struct MetalSurface {
         }
         #else
         if let inputView = view as? InputMetalView {
-            inputView.onRestart = onRestart
-            inputView.onNewRun = onNewRun
-            inputView.onCycleMaterial = onCycleMaterial
-            inputView.onToggleHUD = onToggleHUD
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid

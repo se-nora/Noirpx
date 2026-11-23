@@ -299,7 +299,9 @@ final class GameModel: ObservableObject {
     }
 
     func setBrushRadius(_ radius: Int) {
-        heldInput.setBrushRadius(radius)
+        let clamped = max(1, min(10, radius))
+        brushRadius = clamped
+        heldInput.setBrushRadius(clamped)
     }
 
     // MARK: - Flask / fluid
@@ -508,7 +510,7 @@ final class GameModel: ObservableObject {
                 }
 
                 // Held material brush: paint once per tick at the held cursor cell.
-                for (cell, material) in heldInput.paintThisTick(material: selectedMaterial) {
+                for (cell, material) in heldInput.paintThisTick(material: selectedMaterial, activeChunks: activeChunks) {
                     try run.paint(material, at: cell)
                 }
 

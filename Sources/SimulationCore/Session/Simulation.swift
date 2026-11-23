@@ -46,6 +46,9 @@ public struct Simulation {
     /// Projectile paths recorded during the projectile pass; (projectileId, cells).
     /// Reset each tick; session-only data for creature hit detection.
     var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition])] = []
+    /// Optional audio playback delegate. Nil by default; set by the host to receive
+    /// presentation-only audio events during the tick. Must be non-blocking.
+    var audioPlayback: AudioPlayback? = nil
     /// Active projectiles in the simulation. Advanced after material/explosion pass each tick.
     private var projectiles: [ProjectileEntity] = []
     /// Monotonically increasing ID for new projectiles.
@@ -559,7 +562,36 @@ public struct Simulation {
         )
         nextProjectileId &+= 1
         projectiles.append(entity)
+
+        // Emit audio event for spell cast (non-blocking, host handles playback).
+        audioPlayback?.play(.spellCast(origin: origin, spellId: blueprint.id, tick: self.tick))
+
         return entity.id
+    }
+
+    /// Placeholder hook: emits a creature hurt audio event.
+    /// Will be called from CaveRun when creature damage is applied (wired by `audio-creature`).
+    public mutating func emitCreatureHurtAudio(creatureId: UInt64, position: CellPosition, damage: Int) {
+        audioPlayback?.play(.creatureHurt(creatureId: creatureId, position: position, damage: damage, tick: self.tick))
+    }
+
+    /// Placeholder hook: emits a creature death audio event.
+    /// Will be called from CaveRun when a creature dies (wired by `audio-creature`).
+    public mutating func emitCreatureDeathAudio(creatureId: UInt64, position: CellPosition) {
+        audioPlayback?.play(.creatureDeath(creatureId: creatureId, position: position, tick: self.tick))
+    }
+
+    /// Placeholder hook: emits a material contact audio event.
+    /// Will be called from material behavior resolution (wired by `audio-material-contact`).
+    public mutating func emitMaterialContactAudio(material: Material, position: CellPosition, intensity: UInt8) {
+        audioPlayback?.play(.materialContact(material: material, position: position, intensity: intensity, tick: self.tick))
+    }
+
+    /// Placeholder hook: emits an ambient biome bed audio event.
+    /// Will be called from CaveRun.enterSanctuary() / exitSanctuary() / level transition
+    /// (wired by `audio-ambient`).
+    public mutating func emitAmbientBedAudio(biome: String) {
+        audioPlayback?.play(.ambientBed(biome: biome, tick: self.tick))
     }
 
     /// Advances all projectiles for the current tick.
@@ -875,6 +907,9 @@ extension Simulation {
         // Record damage event for this explosion regardless of destruction.
         // Character-proximity health application is deferred to player-health goal.
         lastExplosionDamage = ExplosionDamageEvent(center: input.center, power: input.power, tick: tick)
+
+        // Emit audio event for explosion (non-blocking, host handles playback).
+        audioPlayback?.play(.explosion(center: input.center, power: input.power, tick: tick))
 
         // Cells outside the world bounds, or outside the active region when one is
         // given, are never mutated by an explosion. Presentation-only flash may

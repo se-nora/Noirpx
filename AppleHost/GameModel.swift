@@ -93,12 +93,12 @@ final class GameModel: ObservableObject {
         var level: Int = 1
         init(seed: UInt64 = 42) { self.seed = seed }
         func restart() throws -> CaveRun { 
-            let config = CaveBiomeConfig.defaultForHeight(128)
+            let config = CaveBiomeRoster.config(forLevel: 1, height: 128)
             return try CaveRun(seed: seed, width: 256, height: 128, level: 1, biomeConfig: config)
         }
         mutating func newRun() throws -> CaveRun {
             let next = seed &+ 0x9e3779b97f4a7c15
-            let config = CaveBiomeConfig.defaultForHeight(128)
+            let config = CaveBiomeRoster.config(forLevel: 1, height: 128)
             let run = try CaveRun(seed: next, width: 256, height: 128, level: 1, biomeConfig: config)
             seed = next
             level = 1
@@ -107,7 +107,7 @@ final class GameModel: ObservableObject {
         mutating func advanceLevel() throws -> CaveRun {
             level += 1
             let next = seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
-            let config = caveBiomeConfigForLevel(level, height: 128)
+            let config = CaveBiomeRoster.config(forLevel: level, height: 128)
             let run = try CaveRun(seed: next, width: 256, height: 128, level: level, biomeConfig: config)
             seed = next
             return run

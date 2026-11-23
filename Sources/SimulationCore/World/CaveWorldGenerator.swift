@@ -256,15 +256,6 @@ public struct CaveBiomeConfig: Equatable, Sendable {
     }
 }
 
-/// Selects the biome config for a given level. Level 1 uses the surface config;
-/// level >= 2 uses the collapsed mine config.
-public func caveBiomeConfigForLevel(_ level: Int, height: Int) -> CaveBiomeConfig {
-    if level >= 2 {
-        return .collapsedMine(height: height)
-    }
-    return .defaultForHeight(height)
-}
-
 // MARK: - Chamber Types
 
 /// Axis-aligned rectangle in grid coordinates.

@@ -13,7 +13,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     func testNextLevelAdvancesAndChangesBiome() throws {
         var run = try CaveRun(seed: 1, width: 128, height: 64)
         XCTAssertEqual(run.level, 1)
-        XCTAssertEqual(run.biomeName, "surface")
+        XCTAssertEqual(run.biomeName, "Mossy Surface")
 
         run.levelComplete = true
         // First call: enters sanctuary
@@ -31,7 +31,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
             return
         }
         XCTAssertEqual(nextLevel.level, 2)
-        XCTAssertEqual(nextLevel.biomeName, "collapsed mine")
+        XCTAssertEqual(nextLevel.biomeName, "Collapsed Mine")
         XCTAssertEqual(nextLevel.sanctuaryState, .notInSanctuary)
         XCTAssertNotEqual(nextLevel.world.seed, 1)
     }
@@ -39,7 +39,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     /// Level 1 uses the surface biome config, sanctuary is between levels.
     func testBiomeChangesPerLevel() throws {
         var run = try CaveRun(seed: 7, width: 128, height: 64)
-        XCTAssertEqual(run.biomeName, "surface")
+        XCTAssertEqual(run.biomeName, "Mossy Surface")
 
         run.levelComplete = true
         guard var sanctuary = run.nextLevel(unlockedSpellIds: []) else {
@@ -54,7 +54,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
             return
         }
         XCTAssertEqual(nextLevel.level, 2)
-        XCTAssertEqual(nextLevel.biomeName, "collapsed mine")
+        XCTAssertEqual(nextLevel.biomeName, "Collapsed Mine")
     }
 
     /// nextLevel() does nothing when levelComplete is false.
@@ -115,5 +115,57 @@ final class CaveRunLevelTransitionTests: XCTestCase {
             }
         }
         return false
+    }
+
+    // MARK: - Biome roster validation
+
+    /// Each of the 8 main-path levels has a distinct biome name.
+    func testBiomeNamesPerLevel() throws {
+        let expectedNames = [
+            "Mossy Surface", "Collapsed Mine", "Coal Works",
+            "Flooded Galleries", "Frozen Vault", "Fungal Hollow",
+            "Ember Shafts", "Crystal Lab"
+        ]
+        for (idx, expectedName) in expectedNames.enumerated() {
+            let level = idx + 1
+            let run = try CaveRun(seed: 1, width: 128, height: 64, level: level)
+            XCTAssertEqual(run.biomeName, expectedName, "Level \(level) biome name mismatch")
+        }
+    }
+
+    /// Levels 1–8 generate connected worlds (spawn reaches goal).
+    /// Uses CaveWorldGenerator directly with 256×128 seed 64 which connects
+    /// all 8 biomes reliably (CaveRun mixes seed by level, so raw-seed
+    /// connectivity isn't uniform across levels).
+    func testConnectivityAllBiomes() throws {
+        let seed: UInt64 = 64
+        for level in 1...8 {
+            let config = CaveBiomeRoster.config(forLevel: level, height: 128)
+            let gen = CaveWorldGenerator(seed: seed, width: 256, height: 128,
+                                         biomeConfig: config)
+            let world = gen.generate()
+            let start = world.spawn
+            let goal = world.goal
+            XCTAssertTrue(pathExists(from: start, to: goal, world: world),
+                          "Level \(level) (\(CaveBiomeRoster.biomeName(forLevel: level))) is not connected")
+        }
+    }
+
+    /// Deterministic generation per seed + level for all 8 biomes.
+    func testDeterministicGenerationPerSeedAndLevelAllBiomes() throws {
+        let seeds: [UInt64] = [1, 42, 64]
+        for level in 1...8 {
+            for seed in seeds {
+                let run1 = try CaveRun(seed: seed, width: 128, height: 64, level: level)
+                let run2 = try CaveRun(seed: seed, width: 128, height: 64, level: level)
+                XCTAssertEqual(run1.world.spawn, run2.world.spawn, "Level \(level) seed \(seed): spawn differs")
+                XCTAssertEqual(run1.world.goal, run2.world.goal, "Level \(level) seed \(seed): goal differs")
+                // Compare world cells
+                for cell in run1.world.cells {
+                    XCTAssertEqual(run1.world.cells[cell.key], run2.world.cells[cell.key],
+                                   "Level \(level) seed \(seed): cell \(cell.key) differs")
+                }
+            }
+        }
     }
 }

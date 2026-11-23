@@ -104,6 +104,38 @@ public struct CaveBiomeConfig: Equatable, Sendable {
 Bands are stored bottom-to-top (`bands[0]` = deep/high gy, `bands[last]` = surface/low gy).
 Remainder rows from integer division go to surface first, then underground.
 
+### Main-path biome roster (8 biomes)
+
+`CaveBiomeRoster` (in `Sources/SimulationCore/World/CaveBiomeRoster.swift`) defines
+eight distinct biome configurations for Cave Run main-path levels. Selection is
+deterministic by level: level 1 → biome 1, ..., level 8 → biome 8; levels > 8
+clamp to biome 8.
+
+| Level | Biome Name | Deep Band Signature | Mid Band Signature | Surface Band Signature |
+|-------|------------|---------------------|--------------------|------------------------|
+| 1 | Mossy Surface | slime 2.2×, blood 1.8×, water 1.5× | ice 2.0×, gold 1.5×, slime 1.8× | ice 2.5×, gold 2.0×, slime 1.5× |
+| 2 | Collapsed Mine | lava 3.5×, acid 3.0×, gunpowder 2.5× | pitch 3.0×, oil 2.5×, slime 2.0× | ice 2.5×, gold 1.5×, slime 1.0× |
+| 3 | Coal Works | pitch 3.5×, oil 3.0×, gunpowder 2.8× | pitch 2.5×, oil 2.2×, slime 1.8× | ice 2.2×, gold 1.5×, pitch 1.0× |
+| 4 | Flooded Galleries | water 4.0×, acid 2.5×, slime 2.0× | water 3.0×, slime 2.2×, blood 1.5× | water 2.5×, ice 2.0×, slime 1.5× |
+| 5 | Frozen Vault | ice 4.0×, slime 1.5×, blood 1.2× | ice 3.0×, gold 2.0×, slime 1.8× | ice 3.0×, gold 2.5×, water 1.2× |
+| 6 | Fungal Hollow | slime 3.5×, blood 2.8×, magicLiquid 2.0× | slime 3.0×, blood 2.2×, pitch 1.8× | slime 2.5×, gold 1.5×, magicLiquid 1.2× |
+| 7 | Ember Shafts | lava 4.0×, acid 3.0×, gunpowder 2.5× | lava 3.0×, pitch 2.2×, oil 2.0× | lava 2.0×, gold 1.8×, ice 1.5× |
+| 8 | Crystal Lab | magicLiquid 3.5×, acid 2.5×, gunpowder 2.2× | magicLiquid 3.0×, acid 2.2×, gunpowder 2.0× | magicLiquid 2.5×, gold 2.2×, ice 2.0× |
+
+### API
+
+```swift
+public struct CaveBiomeRoster {
+    public static func config(forLevel level: Int, height: Int) -> CaveBiomeConfig
+    public static func biomeName(forLevel level: Int) -> String
+    public static var biomes: [CaveBiomeConfig]  // all 8 configs at height 128
+    public static let allSpecsCount: Int = 8
+}
+```
+
+Selection is a pure function of level + height; no RNG involved. All configs use
+the existing `CaveBiomeConfig` / `CaveBiomeBand` / `CaveBiomeDensity` types.
+
 ### Transition interpolation
 
 At band boundaries, `transitionRows` (1 or 2) rows linearly interpolate between

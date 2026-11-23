@@ -250,15 +250,31 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Scan the visible chunks of the current snapshot and union any non-empty
-    /// materials into `materialDiscovery`. Skips work once every drawable
-    /// material has been discovered.
+    /// Scan chunks of the current snapshot and union any non-empty
+    /// materials into `materialDiscovery`. Scans all chunks until every
+    /// drawable material has been discovered; thereafter scans only active
+    /// chunks to catch materials that appear during play (spells, paint, etc.).
     private func scanAndDiscover() {
         let drawableSet = Set(MaterialBrush.drawable)
         guard !materialDiscovery.discovered.isSuperset(of: drawableSet) else { return }
-        guard let snapshot, let activeChunks else { return }
+        guard let snapshot else { return }
         var found = Set<SimulationCore.Material>()
-        for chunk in snapshot.chunks where activeChunks.contains(chunk.position) {
+        let allChunks = snapshot.chunks
+        // If not all drawable materials are discovered yet, scan all chunks
+        // to ensure buried/hidden materials (like magic liquid) are found.
+        // Once everything is discovered, fall back to active-chunk-only scans
+        // for performance and to only discover newly-appeared materials.
+        let chunksToScan: [ChunkSnapshot]
+        if let activeChunks {
+            if materialDiscovery.discovered.isSuperset(of: drawableSet) {
+                chunksToScan = allChunks.filter { activeChunks.contains($0.position) }
+            } else {
+                chunksToScan = allChunks
+            }
+        } else {
+            chunksToScan = allChunks
+        }
+        for chunk in chunksToScan {
             for material in chunk.cells where material != .empty {
                 found.insert(material)
             }

@@ -33,4 +33,17 @@ final class MaterialDiscoveryTests: XCTestCase {
             XCTAssertTrue(discovery.isSelectable(material))
         }
     }
+
+    func testMagicLiquidBecomesSelectableWhenDiscovered() {
+        let discovery = MaterialDiscovery(initially: [])
+        discovery.observe([.magicLiquid])
+        XCTAssertTrue(discovery.isSelectable(.magicLiquid))
+        XCTAssertTrue(discovery.selectable.contains(.magicLiquid))
+    }
+
+    func testMagicLiquidNotSelectableBeforeDiscovery() {
+        let discovery = MaterialDiscovery(initially: [])
+        XCTAssertFalse(discovery.isSelectable(.magicLiquid))
+        XCTAssertFalse(discovery.selectable.contains(.magicLiquid))
+    }
 }

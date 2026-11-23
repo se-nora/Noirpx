@@ -50,7 +50,7 @@ segment state; returns `nil` to hide.
 ## Material Discovery & Drawable Contract
 
 - **Drawable materials**: `Material.allCases` minus `.empty` (15 materials). `.empty` maps to the Erase brush only. `.solid` (rock) is drawable and included in cycling.
-- **Discovery**: A material becomes discovered when it appears in the visible viewport (active chunks of the current snapshot) or when the player paints with it. Discovery is tracked in the presentation layer only (`MaterialDiscovery.observe()`), never mutates simulation state, and persists across runs within a session.
+- **Discovery**: A material becomes discovered when it appears anywhere in the generated world (full scan of all chunks until every drawable material has been found) or when the player paints with it. After all drawable materials are discovered, only the visible viewport (active chunks) is scanned for newly appeared materials. Discovery is tracked in the presentation layer only (`MaterialDiscovery.observe()`), never mutates simulation state, and persists across runs within a session.
 - **Selectable palette**: `discovered ∩ drawable`, sorted by `Material.rawValue`. The HUD palette shows Erase first (no keyboard shortcut), then discovered drawable materials.
 - **Keyboard shortcuts**: The first 10 drawable materials receive shortcuts `1`–`9`, `0` (keycodes 18,19,20,21,23,22,26,28,25,29). Remaining materials have no shortcut.
 - **Wand materials**: `WandMaterials.all == MaterialBrush.drawable` (excludes `.empty`). `cycleWandMaterial` filters by the currently discovered set before cycling.

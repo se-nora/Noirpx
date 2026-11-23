@@ -17,7 +17,7 @@ final class CrawlerTests: XCTestCase {
 
     private func makeRun(creatures: [Creature],
                          character: FixtureCharacter? = nil) throws -> CaveRun {
-        let base = try CaveRun(seed: 42)
+        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let distant = character ?? FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
                                                                           y: base.world.spawn.y - 200))
         return CaveRun(
@@ -183,8 +183,8 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testSpawnGenerationDiffersAcrossSeeds() throws {
-        let first = try CaveRun(seed: 42)
-        let other = try CaveRun(seed: 1)
+        let first = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
+        let other = try CaveRun(seed: 1, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         XCTAssertNotEqual(first.creatures.map(\.position), other.creatures.map(\.position))
     }
 
@@ -203,7 +203,7 @@ final class CrawlerTests: XCTestCase {
     // MARK: - Damage integration through CaveRun
 
     func testProjectileHitDamagesAndKillsCrawler() throws {
-        let base = try CaveRun(seed: 42)
+        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -228,7 +228,7 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testExplosionDamageKillsCrawler() throws {
-        let base = try CaveRun(seed: 42)
+        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         var crawler = Creature(id: 1, kind: .crawler, position: spawn)
         crawler.health = 2
@@ -244,7 +244,7 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testExplosionOutOfRangeDoesNotDamage() throws {
-        let base = try CaveRun(seed: 42)
+        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler])
@@ -259,7 +259,7 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testContactDamagesPlayerThroughAdvance() throws {
-        let base = try CaveRun(seed: 42)
+        let base = try CaveRun(seed: 42, width: 256, height: 128)  // Pin to 256×128: test scenario sized for small world; default is now 1024×512
         let spawn = base.world.spawn
         let crawler = Creature(id: 1, kind: .crawler, position: spawn)
         var run = try makeRun(creatures: [crawler], character: base.character)

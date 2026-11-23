@@ -33,8 +33,8 @@ coordinates, row increasing upward):
   cave end; otherwise a solid cap is placed at `capRow`. Descent is at least 32
   cells at 256×128.
 
-**Verified sizes.** 256×128 and 128×64, seeds 1...64. The 32-cell claim is for
-256×128 only. No promise for other sizes.
+**Verified sizes.** 256×128, 128×64, 512×256, and 1024×512, seeds 1...64 (64 seeds at 256×128/128×64; 8 seeds at 512×256/1024×512 for slow-tier matrices).
+The 32-cell shaft descent claim is for 256×128 only. No promise for other sizes.
 
 **Stated limits.**
 - The contract is static, with no promise after painting or material motion.
@@ -93,7 +93,11 @@ public struct CaveBiomeConfig: Equatable, Sendable {
 }
 ```
 
-### Default bands (height = 128)
+### Default bands (height = 128; bands scale proportionally to height)
+
+At height 512 (default): surface top third ≈ rows 0–170, underground middle ≈ 171–341,
+deep bottom third ≈ 342–511. `CaveBiomeRoster.config(forLevel:height:)` scales band
+proportions to any fitting height.
 
 | Band | Rows | Key Multipliers |
 |------|------|-----------------|
@@ -148,7 +152,7 @@ neighbouring bands:
 
 ```swift
 CaveWorldGenerator(seed: UInt64, width: Int, height: Int, biomeConfig: CaveBiomeConfig? = nil)
-CaveRun.init(seed: UInt64, width: Int = 256, height: Int = 128, biomeConfig: CaveBiomeConfig? = nil) throws
+CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: CaveBiomeConfig? = nil) throws
 ```
 
 ### Safety guarantees
@@ -407,11 +411,40 @@ Same `(seed, level)` → identical sanctuary world + identical shop inventory.
   the canonical 60-idle / 7-walk-left / fall script; descent ≥ 32 cells.
 - `small` (128 × 64): seeds 1, 2, 3, 4, 42, 64 complete without falling
   the same script.
-- Mutation tests (seed 42, 256 × 128):
-  - Plug at `padFloorRow-10` → test harness `insufficientDescent(10)`.
-  - Narrow shaft (cols 8–10 solid) → test harness `insufficientDescent(0)`.
-  - Embedded solid block at spawn body → test harness `bodyOverlap` at tick 1 postPhysics.
-  - MagicLiquid at spawn body → test harness `harmfulBody` at tick 1 postPhysics.
+- `medium` (512 × 256): seeds 1, 2, 3, 4, 42, 64 complete without falling
+  the same script.
+- `large` (1024 × 512): seeds 1, 2, 3, 4, 42, 64 complete without falling
+  the same script.
+
+## Release benchmark table
+
+Measured on the development Mac (Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2),
+Release build (`swift run -c release SimBenchmark`), 600 measured ticks per scene,
+camera following character through active chunks, p95 tick ≤ 8 ms budget.
+
+| Scene | Size | p95 tick (µs) | peak memory (MiB) | snapshot bytes (MiB) | gen time (ms) |
+|-------|------|---------------|-------------------|----------------------|---------------|
+| idle_cave_256x128 | 256 × 128 | 1,276 | 49 | 0.06 | 0 |
+| cave_run_256x128 | 256 × 128 | 1,167 | 49 | 0.06 | 0 |
+| idle_cave_512x256 | 512 × 256 | 4,556 | 52 | 0.25 | 0 |
+| cave_run_512x256 | 512 × 256 | 5,147 | 52 | 0.25 | 0 |
+| idle_cave_1024x512 | 1024 × 512 | 13,113 | 63 | 1.00 | 0 |
+| cave_run_1024x512 | 1024 × 512 | 12,682 | 68 | 1.00 | 0 |
+
+**Budget note:** The 8 ms p95 tick budget is met at 256×128 and 512×256.
+At 1024×512 the p95 tick is ~12.7 ms (exceeds budget). The largest size that
+holds the budget is **512×256**; its measured ceiling is 5.1 ms p95 tick.
+
+Screenshots from the macOS app at 1024×512 show the player at the spawn pad,
+descending the shaft, and exploring horizontally several screens away from
+spawn. (Attach: `spawn.png`, `shaft.png`, `exploration.png`.)
+
+### Shaft edge cases (test harness)
+
+- Plug at `padFloorRow-10` → test harness `insufficientDescent(10)`.
+- Narrow shaft (cols 8–10 solid) → test harness `insufficientDescent(0)`.
+- Embedded solid block at spawn body → test harness `bodyOverlap` at tick 1 postPhysics.
+- MagicLiquid at spawn body → test harness `harmfulBody` at tick 1 postPhysics.
 
 ### Paint rules
 

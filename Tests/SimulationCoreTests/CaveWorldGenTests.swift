@@ -461,14 +461,17 @@ final class CaveWorldGenTests: XCTestCase {
         XCTAssertFalse(counts.isEmpty)
     }
 
-    // MARK: - New static tests for template (seeds 1...64 at 256×128 and 128×64)
+    // MARK: - New static tests for template (seeds 1...64 at 256×128 and 128×64,
+    // 1...8 at 1024×512 to bound slow-tier time and memory)
+
+    private func matrixSeedCount(width: Int) -> Int { width == 1024 ? 8 : 64 }
 
     func testSpawnContractMatrix() throws {
         try skipUnlessSlowTier()
         var comboCount = 0
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
-            for seed in 1...64 {
+            for seed in 1...matrixSeedCount(width: width) {
                 comboCount += 1
                 let res = staticResult(seed: UInt64(seed), width: width, height: height)
                 let world = res.world
@@ -495,21 +498,21 @@ final class CaveWorldGenTests: XCTestCase {
                 XCTAssertTrue(5 * gy >= 3 * height, "spawn not in top 40%: gy=\(gy), h=\(height)")
             }
         }
-        XCTAssertEqual(comboCount, 128, "Expected 128 seed×size combos")
+        XCTAssertEqual(comboCount, 136, "Expected 136 seed×size combos (64+64+8)")
     }
 
     func testShaftContractMatrix() throws {
         try skipUnlessSlowTier()
         var comboCount = 0
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
-            for seed in 1...64 {
+            for seed in 1...matrixSeedCount(width: width) {
                 comboCount += 1
                 let res = staticResult(seed: UInt64(seed), width: width, height: height)
                 checkShaftContract(world: res.world, prePass: res.prePass, layout: res.layout, term: res.term)
             }
         }
-        XCTAssertEqual(comboCount, 128, "Expected 128 seed×size combos")
+        XCTAssertEqual(comboCount, 136, "Expected 136 seed×size combos (64+64+8)")
     }
 
     func testShaftDescent32At256x128() throws {
@@ -521,6 +524,21 @@ final class CaveWorldGenTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(res.term.descent, 32, "Descent < 32 for seed \(seed) at 256×128")
         }
         XCTAssertEqual(comboCount, 64, "Expected 64 seeds")
+    }
+
+    /// The "descent shaft reaches a usable depth" contract holds at the new
+    /// large size too: the stamped pad/shaft template keeps its fixed 32–48 cell
+    /// depth regardless of world height, so `termination.descent >= 32` must hold
+    /// for seeds 1...8 at 1024×512.
+    func testShaftDescent32At1024x512() throws {
+        try skipUnlessSlowTier()
+        var comboCount = 0
+        for seed in 1...8 {
+            comboCount += 1
+            let res = staticResult(seed: UInt64(seed), width: 1024, height: 512)
+            XCTAssertGreaterThanOrEqual(res.term.descent, 32, "Descent < 32 for seed \(seed) at 1024×512")
+        }
+        XCTAssertEqual(comboCount, 8, "Expected 8 seeds")
     }
 
     // MARK: - Vertical shaft placement (goal: vertical-shaft-generation)
@@ -604,38 +622,38 @@ final class CaveWorldGenTests: XCTestCase {
     func testFootprintContainmentMatrix() throws {
         try skipUnlessSlowTier()
         var comboCount = 0
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
-            for seed in 1...64 {
+            for seed in 1...matrixSeedCount(width: width) {
                 comboCount += 1
                 let res = staticResult(seed: UInt64(seed), width: width, height: height)
                 checkFootprintContainment(world: res.world, prePass: res.prePass, layout: res.layout, term: res.term)
             }
         }
-        XCTAssertEqual(comboCount, 128, "Expected 128 seed×size combos")
+        XCTAssertEqual(comboCount, 136, "Expected 136 seed×size combos (64+64+8)")
     }
 
     func testNoNewExposureMatrix() throws {
         try skipUnlessSlowTier()
         var comboCount = 0
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
-            for seed in 1...64 {
+            for seed in 1...matrixSeedCount(width: width) {
                 comboCount += 1
                 let res = staticResult(seed: UInt64(seed), width: width, height: height)
                 checkNoNewExposure(world: res.world, prePass: res.prePass, layout: res.layout)
             }
         }
-        XCTAssertEqual(comboCount, 128, "Expected 128 seed×size combos")
+        XCTAssertEqual(comboCount, 136, "Expected 136 seed×size combos (64+64+8)")
     }
 
     func testDeterminismMatrix() throws {
         try skipUnlessSlowTier()
         var comboCount = 0
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
             var seenCells = Set<[CellPosition: Material]>()
-            for seed in 1...64 {
+            for seed in 1...matrixSeedCount(width: width) {
                 comboCount += 1
                 let gen1 = CaveWorldGenerator(seed: UInt64(seed), width: width, height: height)
                 let gen2 = CaveWorldGenerator(seed: UInt64(seed), width: width, height: height)
@@ -647,9 +665,9 @@ final class CaveWorldGenTests: XCTestCase {
                 // Track cells dictionaries for pairwise distinctness
                 seenCells.insert(w1.cells)
             }
-            XCTAssertEqual(seenCells.count, 64, "Cells dictionaries not pairwise distinct for \(width)×\(height)")
+            XCTAssertEqual(seenCells.count, matrixSeedCount(width: width), "Cells dictionaries not pairwise distinct for \(width)×\(height)")
         }
-        XCTAssertEqual(comboCount, 128, "Expected 128 seed×size combos")
+        XCTAssertEqual(comboCount, 136, "Expected 136 seed×size combos (64+64+8)")
     }
 
     func testFitsPredicate() {
@@ -731,9 +749,9 @@ final class CaveWorldGenTests: XCTestCase {
     func testMatrixActuallyStamps() throws {
         try skipUnlessSlowTier()
         var comboCount = 0
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
-            for seed in 1...64 {
+            for seed in 1...matrixSeedCount(width: width) {
                 comboCount += 1
                 let res = staticResult(seed: UInt64(seed), width: width, height: height)
                 let layout = res.layout
@@ -741,14 +759,14 @@ final class CaveWorldGenTests: XCTestCase {
                 XCTAssertEqual(res.world.spawn.y, layout.originY + layout.spawnCell.1, "Template not stamped for seed \(seed) \(width)×\(height)")
             }
         }
-        XCTAssertEqual(comboCount, 128, "Expected 128 seed×size combos")
+        XCTAssertEqual(comboCount, 136, "Expected 136 seed×size combos (64+64+8)")
     }
 
     // MARK: - Default-tier spot checks
 
     func testDeterminismSpotCheck() {
         let seeds = [1, 42]
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
             for seed in seeds {
                 let gen1 = CaveWorldGenerator(seed: UInt64(seed), width: width, height: height)
@@ -764,7 +782,7 @@ final class CaveWorldGenTests: XCTestCase {
 
     func testSpawnContractSpotCheck() {
         let seeds = [1, 42]
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
             for seed in seeds {
                 let res = staticResult(seed: UInt64(seed), width: width, height: height)
@@ -782,7 +800,7 @@ final class CaveWorldGenTests: XCTestCase {
     /// character has ≥3 cells clearance on all four sides (per acceptance criteria).
     func testSpawnRoomDimensions() {
         let seeds = [1, 42]
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
             for seed in seeds {
                 let res = staticResult(seed: UInt64(seed), width: width, height: height)
@@ -827,7 +845,7 @@ final class CaveWorldGenTests: XCTestCase {
 
     func testShaftFootprintExposureStampsSpotCheck() {
         let seeds = [1, 42]
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
             for seed in seeds {
                 let res = staticResult(seed: UInt64(seed), width: width, height: height)
@@ -846,7 +864,7 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testSyntheticTermination() {
-        let sizes = [(256, 128), (128, 64)]
+        let sizes = [(256, 128), (128, 64), (1024, 512)]
         for (width, height) in sizes {
             guard let layout = CaveSpawnTemplate.layout(width: width, height: height) else {
                 XCTFail("Layout missing for \(width)×\(height)")
@@ -972,7 +990,7 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testBiomeDeterministicReplay() throws {
-        let sizes: [(Int, Int)] = [(256, 128), (128, 64)]
+        let sizes: [(Int, Int)] = [(256, 128), (128, 64), (1024, 512)]
         let seeds: [UInt64] = [1, 42, 64]
         for seed in seeds {
             for (width, height) in sizes {

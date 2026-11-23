@@ -325,3 +325,188 @@ final class CaveRunScene: BenchmarkScene {
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
 }
+
+// MARK: - Scene 6: idle cave 512x256
+
+/// CaveRun(seed: 1, 512 x 256) with no input (horizontal = 0, jump = false).
+final class IdleCave512x256Scene: BenchmarkScene {
+    let name = "idle_cave_512x256"
+    let warmUpCount = 10
+    let measuredCount = 600
+    let recreatesViewportEachTick = true
+
+    private var run: CaveRun
+
+    init() throws {
+        self.run = try CaveRun(seed: 1, width: 512, height: 256)
+    }
+
+    func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
+        try run.advance(horizontal: horizontal, jump: jump, activeChunks: activeChunks)
+        guard run.outcome == .playing else {
+            throw BenchmarkError.sceneNotPlaying(scene: name, tick: run.simulation.snapshot.tick)
+        }
+    }
+
+    func currentViewport() throws -> FixtureViewport {
+        let center = run.character.cameraCenter
+        guard let vp = FixtureViewport(drawableWidth: 480, drawableHeight: 270,
+                                       center: center, longEdgeCells: 200) else {
+            throw BenchmarkError.viewportCreationFailed
+        }
+        return vp
+    }
+
+    var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var character: FixtureCharacter? { run.character }
+    var finalDigest: UInt64 { run.simulation.snapshot.digest }
+    func validate() throws {}
+}
+
+// MARK: - Scene 7: cave run 512x256
+
+/// CaveRun(seed: 42, 512 x 256) with a scripted 600-tick input array.
+final class CaveRun512x256Scene: BenchmarkScene {
+    let name = "cave_run_512x256"
+    let warmUpCount = 0
+    let measuredCount = 600
+    let recreatesViewportEachTick = true
+
+    private var run: CaveRun
+    private let inputs: [BenchmarkInput]
+
+    init() throws {
+        self.run = try CaveRun(seed: 42, width: 512, height: 256)
+        var inputs = [BenchmarkInput]()
+        inputs.reserveCapacity(600)
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 120))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: -1, jump: false), count: 120))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 0, jump: false), count: 120))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 120))
+        inputs.append(BenchmarkInput(horizontal: 1, jump: true))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 59))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 0, jump: false), count: 60))
+        precondition(inputs.count == 600)
+        self.inputs = inputs
+    }
+
+    func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
+        try run.advance(horizontal: horizontal, jump: jump, activeChunks: activeChunks)
+        guard run.outcome == .playing else {
+            throw BenchmarkError.sceneNotPlaying(scene: name, tick: run.simulation.snapshot.tick)
+        }
+    }
+
+    func currentViewport() throws -> FixtureViewport {
+        let center = run.character.cameraCenter
+        guard let vp = FixtureViewport(drawableWidth: 480, drawableHeight: 270,
+                                       center: center, longEdgeCells: 200) else {
+            throw BenchmarkError.viewportCreationFailed
+        }
+        return vp
+    }
+
+    func input(for index: Int) -> BenchmarkInput {
+        inputs[index]
+    }
+
+    var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var character: FixtureCharacter? { run.character }
+    var finalDigest: UInt64 { run.simulation.snapshot.digest }
+    func validate() throws {}
+}
+
+// MARK: - Scene 8: idle cave 1024x512
+
+/// CaveRun(seed: 1, 1024 x 512) with no input (horizontal = 0, jump = false).
+final class IdleCave1024x512Scene: BenchmarkScene {
+    let name = "idle_cave_1024x512"
+    let warmUpCount = 10
+    let measuredCount = 600
+    let recreatesViewportEachTick = true
+
+    private var run: CaveRun
+
+    init() throws {
+        self.run = try CaveRun(seed: 1, width: 1024, height: 512)
+    }
+
+    func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
+        try run.advance(horizontal: horizontal, jump: jump, activeChunks: activeChunks)
+        guard run.outcome == .playing else {
+            throw BenchmarkError.sceneNotPlaying(scene: name, tick: run.simulation.snapshot.tick)
+        }
+    }
+
+    func currentViewport() throws -> FixtureViewport {
+        let center = run.character.cameraCenter
+        guard let vp = FixtureViewport(drawableWidth: 480, drawableHeight: 270,
+                                       center: center, longEdgeCells: 200) else {
+            throw BenchmarkError.viewportCreationFailed
+        }
+        return vp
+    }
+
+    var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var character: FixtureCharacter? { run.character }
+    var finalDigest: UInt64 { run.simulation.snapshot.digest }
+    func validate() throws {}
+}
+
+// MARK: - Scene 9: cave run 1024x512
+
+/// CaveRun(seed: 42, 1024 x 512) with a scripted 600-tick input array.
+final class CaveRun1024x512Scene: BenchmarkScene {
+    let name = "cave_run_1024x512"
+    let warmUpCount = 0
+    let measuredCount = 600
+    let recreatesViewportEachTick = true
+
+    private var run: CaveRun
+    private let inputs: [BenchmarkInput]
+
+    init() throws {
+        self.run = try CaveRun(seed: 42, width: 1024, height: 512)
+        var inputs = [BenchmarkInput]()
+        inputs.reserveCapacity(600)
+        // Bounded lateral movement (±20 cells around spawn) so the character
+        // stays on the solid spawn pad and does not wander into terrain that
+        // may drop the character at this large size. Same total movement
+        // workload as the other sizes.
+        for _ in 0..<9 {
+            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 20))
+            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: -1, jump: false), count: 20))
+            inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 0, jump: false), count: 20))
+        }
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 20))
+        inputs.append(BenchmarkInput(horizontal: 1, jump: true))
+        inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 0, jump: false), count: 39))
+        precondition(inputs.count == 600)
+        self.inputs = inputs
+    }
+
+    func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
+        try run.advance(horizontal: horizontal, jump: jump, activeChunks: activeChunks)
+        guard run.outcome == .playing else {
+            throw BenchmarkError.sceneNotPlaying(scene: name, tick: run.simulation.snapshot.tick)
+        }
+    }
+
+    func currentViewport() throws -> FixtureViewport {
+        let center = run.character.cameraCenter
+        guard let vp = FixtureViewport(drawableWidth: 480, drawableHeight: 270,
+                                       center: center, longEdgeCells: 200) else {
+            throw BenchmarkError.viewportCreationFailed
+        }
+        return vp
+    }
+
+    func input(for index: Int) -> BenchmarkInput {
+        inputs[index]
+    }
+
+    var snapshot: SimulationSnapshot { run.simulation.snapshot }
+    var character: FixtureCharacter? { run.character }
+    var finalDigest: UInt64 { run.simulation.snapshot.digest }
+    func validate() throws {}
+}

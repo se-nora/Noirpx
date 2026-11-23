@@ -1,0 +1,44 @@
+# Goals
+
+One Markdown file per goal. The folder is the status:
+
+| Folder | Meaning |
+|---|---|
+| `Planning/` | An idea being refined; not ready to dispatch yet. |
+| `Todo/` | Ready to dispatch when its dependencies and areas allow. |
+| `InProgress/` | Claimed by a running loop pass. |
+| `Blocked/` | Needs a human decision. |
+| `Dropped/` | Deliberately not doing it. |
+| `Merged/` | Delivered, named `<version>.<id>.md`. |
+
+A goal file is YAML frontmatter followed by `## Why`, `## Scope`, `##
+Acceptance`, and, once delivered, `## Result`:
+
+```markdown
+---
+id: example-goal
+title: Short imperative title
+status: todo
+priority: 30
+track: noita
+depends: [other-goal]
+blocked-by: []
+areas: [sim-rules]
+---
+
+## Why
+...
+```
+
+- `id` matches the file name and the branch `agent/<id>`; lowercase kebab-case.
+- `priority` is a fleet-wide rank; lower numbers dispatch first.
+- `depends` are goal ids that must be done first.
+- `areas` are coarse ownership tags; two goals sharing one never run together.
+- `blocked-by` is free text: the external fact or decision that blocks it.
+
+Grouped goals keep a folder named after the id with a matching file, for
+example `Goals/Todo/Audio/Audio.md` (`id: audio`) next to its sub-goals.
+
+The loop claims a goal by moving its file to `InProgress/`. Delivery moves it
+to `Merged/<version>.<id>.md` and fills `## Result`. Do not move these files by
+hand while the loop runs: the integration worktree on `main` owns them.

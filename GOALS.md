@@ -1455,7 +1455,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - result: Merged in commit 79961de. All 450 tests pass (swift test --parallel -c release); macOS Debug xcodebuild build succeeds. Click test verified via synthesized mouse events on FocusRingView buttons.
 
 ### material-brush-radius: Adjustable pen radius for material painting
-- status: todo
+- status: done
 - priority: 23
 - track: noita
 - depends: none
@@ -1481,6 +1481,14 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
   - Deterministic replay: same input sequence produces the same cells.
   - HUD shows the current radius and keys change it; screenshot at radius > 1.
   - Existing paint/discovery tests pass.
+- result: Merged in commit be60d17. BrushFootprint.cells(center:radius:activeChunks:)
+  clips to active chunks via ChunkPosition(cell:); GameModel.update uses
+  heldInput.paintThisTick(material:activeChunks:) with GameModel.brushRadius
+  synced in setBrushRadius (clamped 1...10). iOS two-finger tap decrements,
+  long-press on cycle-material button increments. All 146 GamePresentationTests
+  pass; pre-existing SimulationCore failures (ExplosionPrimitiveTests,
+  MaterialExpansionTests, StoneFireproofTests) unrelated. macOS Debug and
+  iOS Simulator xcodebuild BUILD SUCCEEDED. MARKETING_VERSION 0.70.0 → 0.71.0.
 
 ### displayed-world-scale-1-5x: Show 1.5x more of the world on screen
 - status: done

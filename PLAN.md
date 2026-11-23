@@ -33,20 +33,21 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 7. **Scale and performance.** Large worlds that simulate only what is active,
    at a steady 60 ticks/second, on Mac and iPhone.
 
-## Current state (main, v0.33.0, 2026-11-18)
+## Current state (main, v0.69.0, 2026-11-23)
 
 - **App:** the macOS/iOS app runs **Cave Run**: a seeded 256 × 128-cell cave
   with a spawn pad and a descent shaft, a following camera, character
   movement and jumping, material painting (hold to paint), wand casting
   toward the cursor (hold right mouse on macOS), mana and cooldown, a spell
   crafting grid available only outside active play, material discovery that
-  grows the brush palette, a hideable HUD, and restart / new-run. The only
-  outcomes are playing and "fell".
+  grows the brush palette, a hideable HUD, and restart / new-run. The outcomes
+  are playing and died (contact, explosion, fire, lava, acid, fall damage, or
+  falling below the limit).
 - **Simulation core (`SimulationCore`):** a deterministic, single-owner,
   fixed-tick grid of 64 × 64 chunks with seeded RNG, ordered commands, and a
-  stable digest. Sixteen materials: empty, rock (`solid`), sand, water, fire,
-  pitch, oil, steam, lava, acid, blood, slime, ice, gunpowder, gold, and magic
-  liquid. Implemented behavior includes falling powders, flowing liquids with
+  stable digest. Seventeen materials: empty, rock (`solid`), sand, water, fire,
+  pitch, oil, steam, lava, acid, blood, slime, ice, gunpowder, gold, magic
+  liquid, and sanctuary wall. Implemented behavior includes falling powders, flowing liquids with
   discrete density displacement, rising steam, heat transfer, ignition,
   burning and burnout of pitch and oil, quenching, and diagonal heat. Many of
   the newer materials only move; they do not yet react with each other.
@@ -74,11 +75,30 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | --- | --- | --- |
 | Living material world | 16 materials, heat, burning, density | Reactions between materials (`material-reactions`), explosions (`explosions`), flying debris (`particles-debris`), rigid bodies (not yet queued) |
 | Spellcraft | Recipes, mana, cooldown, crafting grid, instant ray-cast | Projectiles (`projectile-entities`), wand stats and modifiers (`wand-stats`), terrain-shaping spells (`digging-spells`) |
-| Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), gold drops (`gold-pickups`) |
-| Descent and run structure | One shaft, restart/new run | Levels and biomes (`biome-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
+| Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
+| Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio (not yet queued) |
-| Scale and performance | 256 × 128 world, full scans and snapshots | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), tall streamed world (`world-streaming`) |
+| Scale and performance | 256 × 128 fully resident world, full scans and snapshots | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), Noita-scale streamed world (`world-streaming`), explored-world map (`world-map-discovery`) |
+
+### World scale: Noita versus Noirpx
+
+Noita's base map is 35,840 × 24,576 world pixels (about 880 million cells);
+its main world including sky and hell is 35,840 × 73,728 (about 2.64 billion).
+The map is split into 512 × 512 generation chunks that load around the camera
+(about a dozen resident), while simulation runs on 64 × 64 chunks with dirty
+rects. One screen shows roughly 320 × 180 cells, so the base map is about 119
+screens wide and 145 tall.
+
+Cave Run is 256 × 128 cells (32,768) with a 300-cell viewport long edge: less
+than one screen wide and less than one screen tall, so the entire level is
+visible at once. Generation is clamped at 1,024 × 1,024 (1,048,576 cells), still
+840x smaller than Noita's base map. The area ratio is 26,880x against the base
+map and 80,640x against the main world. Closing that gap is not a parameter
+tweak: it requires streaming (`world-streaming`), a continuous run
+(`world-continuous-descent`), navigation aids (`world-map-discovery`), and
+content per biome (`biome-roster-expansion`, `cave-side-areas`,
+`biome-creature-rosters`).
 
 Infrastructure goals that unblock parallel work come first: a warm-build check
 script (`checks-warm-builds`), a fast default test tier (`test-suite-speed`),

@@ -1415,3 +1415,352 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
     longEdgeCells values).
   - MARKETING_VERSION bumped (minor, visual change).
 - result: Added LiveViewport.longEdgeCells = 300 in InputMetalView.swift; updated MetalRenderer.draw, InputMetalView.cell, GameModel.updateActiveChunks. All tests pass; macOS Debug xcodebuild BUILD SUCCEEDED; MARKETING_VERSION 0.64.0→0.65.0.
+
+## Creature variance
+
+Baseline on main at 0e0c0f4: Noirpx has exactly one creature kind (crawler),
+a fixed 4×3 body, a ground-only horizontal state machine, 3–5 spawns per cave,
+a flat red rectangle for rendering, and no ranged attacks, defenses, status
+effects, factions, corpses, worms, summons, or bosses. The goals below add the
+missing Noita-like variance axes from that baseline. Creature state is session
+state today (not in `SimulationSnapshot.digest` or `SaveCodec`); keep new
+creature state deterministic and session-scoped unless a goal says otherwise.
+Noita is a mechanics reference only: every species, name, and look must be
+original.
+
+### creature-species-framework: Data-driven species catalog replaces per-kind switches
+- status: todo
+- priority: 33
+- track: noita
+- depends: creatures
+- areas: entities
+- why: Every creature property is a `switch kind` in `Creature.swift`, so
+  adding a species means editing a dozen functions and rebuilding the module.
+  Noita's roster varies in size, body plan, speed, attack, defense, and loot;
+  Noirpx cannot reach that breadth without a species table.
+- scope: Introduce a `CreatureSpecies` catalog holding body size, max health,
+  movement mode, attack mode, defense profile, detection/leash radii, loot
+  table, spawn tags, and palette key. Replace the per-kind metadata switches
+  with catalog lookup. Migrate the crawler with byte-identical behavior and
+  add two original ground species that reuse the existing walker AI. Keep AI
+  and movement steppers in their own files so later goals extend behavior
+  without touching the catalog.
+- acceptance:
+  - The crawler's stats, AI transitions, damage, drops, and deterministic
+    replay tests are unchanged.
+  - No per-kind `switch` remains in `Creature` for metadata; adding a species
+    is a catalog entry plus (only if needed) a new movement/attack stepper.
+  - Three species are spawnable and each has distinct size, health, speed,
+    detection, and loot.
+  - A test enumerates the catalog and asserts unique ids and valid fields.
+
+### creature-mobility-archetypes: Walkers, hoppers, flyers, swimmers, climbers, burrowers
+- status: todo
+- priority: 34
+- track: noita
+- depends: creature-species-framework
+- areas: entities
+- why: Every Noirpx creature is ground-bound and dies when unsupported. Noita
+  creatures fly, hop, swim, crawl on walls, and tunnel through terrain, and
+  that movement variety changes how caves and hazards are read.
+- scope: Add movement modes to the species catalog and per-mode steppers:
+  ground walker (current), hopper (jump arcs and ledge traversal), flyer
+  (hover, obstacle avoidance, no gravity), swimmer (moves only in liquids,
+  flounders on land), wall/ceiling climber, and soft-terrain burrower. Define
+  support, gravity, drowning, and death rules per mode instead of the current
+  universal `canStand` death. Ship at least five original species across modes.
+- acceptance:
+  - Each mode has tests for support, gravity, terrain blocking, and death
+    rules; flyers do not fall, swimmers require liquid, climbers traverse a
+    wall, burrowers move through soft material.
+  - A mixed-mode level spawns each species on valid terrain under a fixed seed.
+  - Same seed and inputs replay identically for every mode.
+  - Capture proof shows at least three movement modes in generated caves.
+
+### creature-ai-pathfinding: Cave-aware chase, ambush, and leash behavior
+- status: todo
+- priority: 35
+- track: noita
+- depends: creature-species-framework
+- areas: entities
+- why: The current chase only steps left or right on the same row, so a
+  creature below the player or across a shaft stalls. Noita enemies navigate
+  tunnels, drop down shafts, and ambush from side passages.
+- scope: Replace horizontal-only chase with a bounded, deterministic search
+  (BFS or flow field) over loaded, walkable cells, including jumps, drops, and
+  mode-specific traversal. Cache paths and cap searched cells per tick so one
+  creature cannot scan the world. Add leash, give-up, ambush, and patrol-route
+  behavior. Pathfinding reads the published snapshot and never mutates terrain.
+- acceptance:
+  - A ground chaser spawned at the pad descends a shaft and reaches the player
+    within a bounded tick count for a fixed seed.
+  - A flyer and a climber reach targets separated by a wall or floor.
+  - Per-tick path search is capped and benchmarked; no full-world scan.
+  - Leash and give-up tests pass; deterministic replay is unchanged for the
+    same seed and inputs.
+
+### creature-attack-archetypes: Ranged, charging, exploding, turret, support, and coward attacks
+- status: todo
+- priority: 36
+- track: noita
+- depends: creature-species-framework, projectile-entities
+- areas: entities, spells
+- why: The crawler only deals contact damage. Noita's threat variety comes
+  from enemies that shoot, charge, explode, guard a spot, heal allies, or run
+  away, and each telegraphs differently.
+- scope: Add attack modes to the species catalog: melee, aimed bolt, burst,
+  charge dash, suicide blast, stationary turret, ally healer, and coward/flee.
+  Reuse `ProjectileEntity`, explosion primitives, and the material command path
+  for attacks. Add cooldowns, line-of-sight checks, wind-up telegraphs, and
+  friendly fire. Ship at least five original species covering these modes.
+- acceptance:
+  - Each attack mode has a deterministic test for wind-up, damage, cooldown,
+    and target rules.
+  - Projectiles are visible, simulated, and damage the player once; solid rock
+    blocks line of sight.
+  - Every ranged or charging attack has a visible telegraph of at least three
+    ticks before damage.
+  - Healers heal allies but not the player; cowards flee below a health
+    threshold; exploders damage terrain and themselves.
+  - Same seed and inputs replay identically.
+
+### creature-defenses-and-status: Damage types, resistances, armor, and status effects
+- status: todo
+- priority: 37
+- track: noita
+- depends: creature-species-framework, material-reactions
+- areas: sim-rules
+- why: Every Noirpx creature takes the same damage from every source. Noita
+  creatures are fleshy, armored, mechanical, or elemental, and burn, freeze,
+  get poisoned, or conduct electricity differently.
+- scope: Add damage types (physical, fire, acid, electric, frost, explosive,
+  poison) and a per-species resistance/immunity/weakness profile plus optional
+  armor or shield points. Add creature status effects: burning, wet, frozen,
+  poisoned, electrified, stunned, and berserk, with durations, sources,
+  interactions (water quenches, frost freezes wet, electricity conducts through
+  wet), and deterministic ticks. Keep player status effects out of this goal.
+- acceptance:
+  - A resistance matrix test covers every damage type against fleshy, armored,
+    mechanical, and elemental profiles.
+  - Fire-immune creatures survive lava; mechanical creatures ignore poison but
+    are weak to electric; armored creatures reduce physical damage until armor
+    breaks.
+  - Wet plus electric stuns; water removes burning; frozen creatures cannot
+    move or attack until thawed.
+  - Status tick order and durations replay identically; snapshot digest rules
+    are documented and tested.
+
+### creature-material-trails: Elemental auras and terrain-changing creatures
+- status: todo
+- priority: 38
+- track: noita
+- depends: creature-species-framework, creature-defenses-and-status, material-reactions
+- areas: sim-rules
+- why: Noita creatures change the world around them: firebugs ignite oil,
+  acid slimes leave acid, frost creatures freeze water, and burrowers leave
+  rubble. That coupling is a large part of the material-simulation fantasy.
+- scope: Give species optional emission and consumption profiles: fire aura
+  ignites flammables, acid trail writes acid, frost aura freezes water, slime
+  trail writes slime, burrower leaves rubble, and some creatures drink or burn
+  liquids. Route all writes through the ordinary command path, cap cells per
+  tick and per level, and keep the reaction deterministic.
+- acceptance:
+  - A fire creature ignites an oil pool; an acid creature leaves a damaging
+    trail; a frost creature freezes a shallow pool; a burrower leaves rubble.
+  - Per-tick and per-run write caps are enforced and tested.
+  - Terrain writes are deterministic for the same seed and do not consume the
+    simulation RNG at different rates.
+  - At least two species have material interactions that damage or block the
+    player.
+
+### creature-factions-and-packs: Factions, infighting, pack alerts, and morale
+- status: todo
+- priority: 39
+- track: noita
+- depends: creature-species-framework, creature-ai-pathfinding
+- areas: entities
+- why: Noita creatures belong to factions and fight each other; packs retaliate
+  together, and some wildlife is neutral until provoked. Noirpx creatures only
+  know the player.
+- scope: Add a faction id and a relation matrix (hostile, neutral, allied), pack
+  and group ids, alert propagation when a member is attacked, and morale rules
+  (flee at low health, enrage on ally death). Include neutral wildlife and at
+  least two mutually hostile factions. Creature-vs-creature damage uses the
+  same damage/status path as player damage.
+- acceptance:
+  - Two hostile factions fight when placed in range; same-faction creatures do
+    not damage each other unless friendly fire is enabled.
+  - Attacking one pack member alerts nearby allies within a radius; a neutral
+    creature ignores the player until attacked.
+  - Low-health morale causes retreat for cowardly species and enrage for
+    aggressive species.
+  - Pack fights replay identically and do not stall the tick loop.
+
+### creature-spawn-ecology: Biome and depth spawn tables with packs and budgets
+- status: todo
+- priority: 40
+- track: noita
+- depends: creature-species-framework, cave-vertical-biome-layers, biome-descent
+- areas: worldgen
+- why: Cave Run always spawns 3–5 crawlers regardless of depth or biome.
+  Noita's danger comes from different ecologies per layer, with packs, rare
+  species, and density that rises as you descend.
+- scope: Replace `generateCreatureSpawns` with weighted per-biome and per-depth
+  spawn tables driven by species spawn tags. Support size tiers, group/pack
+  sizes, rare species, a per-level population budget that scales with depth,
+  and hard exclusions for the spawn pad, sanctuary, and descent corridor.
+  Spawns stay deterministic from seed and level index.
+- acceptance:
+  - Each biome has a distinct species distribution; the same seed and level
+    index produce identical spawns and the same digest inputs.
+  - Population count scales with depth within the budget; surface, mid, and
+    deep levels differ in species mix and group size.
+  - No spawn occurs inside the spawn-pad safety radius, sanctuary, or descent
+    corridor.
+  - Tests cover ten seeds per biome for valid floors, uniqueness, and budget.
+  - Spawn generation stays within the level-generation performance budget.
+
+### creature-visual-identity: Per-species silhouettes, palettes, and hit feedback
+- status: todo
+- priority: 41
+- track: noita
+- depends: creature-species-framework
+- areas: renderer
+- why: Every Noirpx creature is the same red rectangle, so the player cannot
+  read species, threat, or state at a glance. Noita's silhouettes and palettes
+  carry most of its creature variety.
+- scope: Render each species from a small body mask and palette keyed by the
+  catalog, with idle/move/attack animation frames, a hit flash, a wind-up
+  telegraph, and a death burst or corpse color. Keep rendering a pure function
+  of published session state; do not mutate the world. Reuse the existing
+  capture path for proof images.
+- acceptance:
+  - No two species share both silhouette and palette; a fixed-seed capture
+    shows a gallery of at least six visually distinct species.
+  - Idle, movement, attack wind-up, and hit frames are distinguishable for
+    each animated species.
+  - Rendering the same state twice is byte-identical and does not change the
+    snapshot digest.
+  - Capture tests assert creature pixels in expected regions and that no
+    creature draw crosses the viewport clip.
+
+### creature-corpse-loot-carry: Corpses, loot tables, and carried wands
+- status: todo
+- priority: 42
+- track: noita
+- depends: creature-species-framework, creature-attack-archetypes, gold-pickups, wand-stats, flasks
+- areas: entities
+- why: Noirpx creatures vanish into blood and five gold cells. Noita leaves
+  physical corpses, varied loot, and humanoid enemies that carry and use wands
+  and flasks, which ties combat to the material and wand systems.
+- scope: Add a corpse entity or cell footprint that settles, can burn or be
+  destroyed, and emits species-specific blood/gibs. Add per-species loot tables
+  for gold, flasks, and wands. Humanoid species carry a wand or flask, use it
+  through the existing attack path, and drop it on death for the player to pick
+  up. Keep drops deterministic and capped.
+- acceptance:
+  - Corpses settle on terrain, burn, and leave a visible remains footprint;
+    blood/gib output is species-specific.
+  - Loot tables produce deterministic gold, flask, or wand drops and never
+    duplicate a carried item.
+  - A wand-carrying creature casts through its carried wand and drops it on
+    death; the player can pick it up.
+  - Same seed and inputs replay identically; drop counts respect caps.
+
+### creature-segmented-worms: Multi-segment burrowers that tunnel through terrain
+- status: todo
+- priority: 43
+- track: noita
+- depends: creature-species-framework, creature-mobility-archetypes
+- areas: entities
+- why: Noita's worms are moving terrain events: they tunnel through rock, have
+  segmented bodies, and force the player to move. Noirpx has no burrowing
+  creature and no body that spans more than one collision box.
+- scope: Add a segmented creature body with a head and following segments, each
+  with its own collision and contact damage. The head tunnels through materials
+  by hardness, with small and large size tiers and per-tick terrain-write caps.
+  Segments follow the head's trail and can be blocked or left behind. Route
+  terrain removal through the existing command path and keep the creature
+  bounds-safe.
+- acceptance:
+  - A small worm tunnels through sand and soft rock but is blocked by hard
+    rock; a large worm tunnels through hard rock.
+  - Segments follow the head, deal contact damage, and never occupy the same
+    cell twice.
+  - Terrain writes are capped per tick and per worm, and the world cannot be
+    fully consumed by one worm.
+  - Deterministic replay and a steady tick-time benchmark pass.
+
+### creature-splitting-summons: Splitting bodies, nests, and summoners
+- status: todo
+- priority: 44
+- track: noita
+- depends: creature-species-framework, creature-attack-archetypes, creature-spawn-ecology
+- areas: entities
+- why: Noita's slimes split, nests emit waves, and summoners create minions.
+  These create escalation and reward target prioritization; Noirpx death is
+  always a full stop.
+- scope: Add split-on-death species that become smaller bodies with lower
+  health and loot, spawner nests that emit a capped number of creatures, and
+  summoner species that call temporary minions. Use deterministic ids from the
+  run seed and a per-level population cap so chains terminate. Nests are
+  destructible and stop spawning when destroyed.
+- acceptance:
+  - Split species produce the configured number and size of children exactly
+    once, with no duplicate loot.
+  - Nests respect a population cap and stop when destroyed; summoners expire
+    their minions after a fixed duration.
+  - No split/summon chain can grow the population without bound.
+  - Deterministic replay covers split, nest, and summon sequences.
+
+### creature-boss-encounters: A multi-phase boss with an arena and health bar
+- status: todo
+- priority: 45
+- track: noita
+- depends: creature-species-framework, creature-attack-archetypes, creature-ai-pathfinding, biome-descent
+- areas: entities, worldgen, hud
+- why: Noita's bosses anchor a layer: a unique arena, telegraphed phases, adds,
+  and a visible health bar. Noirpx levels end at a shaft goal with no
+  antagonist.
+- scope: Add one original multi-phase boss for a deep biome: a sealed arena
+  generated in that biome, phase transitions at health thresholds, several
+  telegraphed attacks, summoned adds, a boss health bar in the HUD, and a
+  defeat reward that opens the descent. Boss state is session state and must
+  replay deterministically.
+- acceptance:
+  - The boss changes behavior at least twice at health thresholds, with
+    distinct telegraphed attacks per phase.
+  - The HUD shows a boss bar with current/max health only while the boss is
+    engaged.
+  - Defeating the boss opens the descent and drops a reward; dying resets the
+    encounter on a new run.
+  - The arena is sealed, contains no random spawns, and is reachable from the
+    level.
+  - Deterministic replay and a capture of the arena with the boss bar pass.
+
+### creature-roster-breadth: Reach a varied bestiary across every biome
+- status: todo
+- priority: 46
+- track: noita
+- depends: creature-species-framework, creature-mobility-archetypes, creature-attack-archetypes, creature-defenses-and-status, creature-factions-and-packs, creature-spawn-ecology, creature-visual-identity, creature-corpse-loot-carry, creature-segmented-worms, creature-splitting-summons, creature-boss-encounters
+- areas: entities, docs-interfaces
+- why: The individual mechanics only pay off if the roster is broad enough
+  that each biome reads differently. This goal sets and verifies the actual
+  breadth target so the work does not stop at three reskinned walkers.
+- scope: Fill the roster to at least eighteen original species spanning the
+  movement, attack, defense, faction, and loot axes. Tune per-biome weights so
+  every biome spawns at least four species with distinct silhouettes, and
+  document the roster and coverage matrix in `docs/interfaces/creatures.md`.
+  This goal adds species definitions and tuning, not new mechanics; missing
+  mechanics belong to their own goal.
+- acceptance:
+  - At least eighteen species exist, each with a unique combination of
+    movement, attack, defense, faction, size, and loot profile.
+  - Every biome spawns at least four species, and no two biomes share the same
+    species set.
+  - `docs/interfaces/creatures.md` lists every species, its stats, spawn tags,
+    and the coverage matrix.
+  - A fixed-seed capture gallery shows every species, and deterministic
+    replays pass for each biome.
+  - No species shares a name, silhouette, and palette with another; all names
+    and art are original.

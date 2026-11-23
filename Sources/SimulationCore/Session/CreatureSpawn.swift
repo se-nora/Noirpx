@@ -23,9 +23,9 @@ internal struct SplitMix64 {
     }
 }
 
-/// Crawler dimensions used for spawn validation.
-private let crawlerWidth = 4
-private let crawlerHeight = 3
+/// Crawler dimensions used for spawn validation, drawn from the species catalog.
+private let crawlerWidth = species(for: .crawler).width
+private let crawlerHeight = species(for: .crawler).height
 
 /// Generates deterministic creature spawns for a new CaveRun.
 ///

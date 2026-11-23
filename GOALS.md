@@ -1515,7 +1515,7 @@ Noita is a mechanics reference only: every species, name, and look must be
 original.
 
 ### creature-species-framework: Data-driven species catalog replaces per-kind switches
-- status: todo
+- status: done
 - priority: 33
 - track: noita
 - depends: creatures
@@ -1539,6 +1539,13 @@ original.
   - Three species are spawnable and each has distinct size, health, speed,
     detection, and loot.
   - A test enumerates the catalog and asserts unique ids and valid fields.
+- result: Added Sources/SimulationCore/Session/CreatureSpecies.swift with the
+  CreatureSpecies catalog (crawler byte-identical 4×3/HP3/interval6/detect30/
+  leash45/contact1/cooldown30/explosion2/projectile1/blood3/gold5 plus original
+  walker species basher and scuttler), replaced all per-kind switches in
+  Creature.swift with catalog lookups, updated CreatureSpawn.swift to use
+  species dimensions, added CreatureSpeciesTests (6 tests). All 15 CrawlerTests
+  pass unchanged; new catalog tests pass. MARKETING_VERSION 0.69.0→0.69.1.
 
 ### creature-mobility-archetypes: Walkers, hoppers, flyers, swimmers, climbers, burrowers
 - status: todo

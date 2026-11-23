@@ -11,7 +11,8 @@ material simulation, and where runs end in permadeath.
 Noita is a gameplay inspiration only. Use original names, assets, levels,
 spells, and code; take inspiration from genre mechanics, not content.
 
-The work queue that implements this plan is [GOALS.md](GOALS.md). Interface
+The work queue that implements this plan is the [Goals/](Goals/) tree (one
+file per goal; [GOALS.md](GOALS.md) is a pointer). Interface
 contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 [README.md](README.md); collaboration rules are in [AGENTS.md](AGENTS.md).
 
@@ -71,7 +72,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 
 ## Gap analysis toward Noita-like play
 
-| Pillar | Have | Missing (goal ids in GOALS.md) |
+| Pillar | Have | Missing (goal ids in Goals/) |
 | --- | --- | --- |
 | Living material world | 16 materials, heat, burning, density | Reactions between materials (`material-reactions`), explosions (`explosions`), flying debris (`particles-debris`), rigid bodies (not yet queued) |
 | Spellcraft | Recipes, mana, cooldown, crafting grid, instant ray-cast | Projectiles (`projectile-entities`), wand stats and modifiers (`wand-stats`), terrain-shaping spells (`digging-spells`) |
@@ -255,7 +256,7 @@ asset only for a demonstrated need, and record the decision here.
 
 ## Milestones
 
-Milestones group goals; GOALS.md is the executable queue.
+Milestones group goals; the `Goals/` tree is the executable queue.
 
 - **M0–M2 Foundation, deterministic prototype, renderable hosts — done
   locally.** Package, hosts, contracts, deterministic core with tests, Metal
@@ -283,10 +284,10 @@ Milestones group goals; GOALS.md is the executable queue.
 Use the branch/worktree process in [AGENTS.md](AGENTS.md): one owner per goal
 branch and worktree under `/Users/nora/Noirpx-worktrees`, a single integrator
 for `main` at a time, and agreed interfaces before dependent branches start.
-Goals in GOALS.md that share an `areas` value never run concurrently; goals
+Goals in `Goals/` that share an `areas` value never run concurrently; goals
 with disjoint areas may run in parallel. A goal is done when its checks pass,
-its documentation and contracts are updated, its GOALS.md entry is marked
-`done`, and it is merged into `main`.
+its documentation and contracts are updated, and it is merged into `main`;
+delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
 ## Open decisions and risks
 

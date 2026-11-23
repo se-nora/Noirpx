@@ -7,7 +7,8 @@ descent rendered with Metal and advanced at a fixed 60 ticks per second.
 
 - [Development plan](PLAN.md): vision, current state, gap analysis,
   performance budgets and baselines, architecture invariants.
-- [Goal queue](GOALS.md): the prioritized, dependency-annotated work queue.
+- [Goal queue](Goals/): the prioritized, dependency-annotated work queue, one
+  file per goal (the folder is the status). [GOALS.md](GOALS.md) is a pointer.
 - [Interface contracts](INTERFACES.md): simulation, material, save, spell,
   and host contracts.
 - [Agent instructions](AGENTS.md): collaboration, worktrees, integration.
@@ -50,7 +51,7 @@ flow and settle by density (water sinks through oil, sand through both),
 steam rises, fire heats neighbors and ignites pitch and oil, and water
 quenches hot or burning fuel. See [INTERFACES.md](INTERFACES.md) for exact
 rules and ordering. Many of the newer materials do not yet react with each
-other; see [GOALS.md](GOALS.md).
+other; see the [goal queue](Goals/).
 
 ### Other core content
 

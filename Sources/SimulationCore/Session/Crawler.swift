@@ -38,8 +38,8 @@ extension Creature {
 
         if damageCooldown > 0 { damageCooldown -= 1 }
 
-        // Ground-bound creatures buried by terrain or left without support die.
-        guard canStand(at: position, bounds: bounds, materialAt: materialAt) else {
+        // Per-mode death rule (ground walker: unsupported; hopper: trapped in solid).
+        guard !movementStepper.deathRule(at: position, bounds: bounds, materialAt: materialAt) else {
             remove()
             result.died = true
             return result
@@ -67,7 +67,11 @@ extension Creature {
         // Move on the cadence for active states.
         phase += 1
         if state == .wander || state == .chase, phase % moveInterval == 0 {
-            step(bounds: bounds, materialAt: materialAt, characterPosition: characterPosition)
+            // Delegate to per-mode stepper for movement.
+            position = movementStepper.step(into: position, direction: &direction,
+                                           movementPhase: &movementPhase,
+                                           bounds: bounds, materialAt: materialAt,
+                                           characterPosition: characterPosition, state: state)
         }
 
         // Apply material damage at the (possibly new) position.
@@ -156,40 +160,6 @@ extension Creature {
                 stateTicks = 0
             }
         }
-    }
-
-    private mutating func step(bounds: ClosedRange<Int>,
-                               materialAt: (CellPosition) -> Material,
-                               characterPosition: CellPosition) {
-        var moveDirection = direction
-        if state == .chase {
-            let dx = characterCenter(characterPosition).x - center.x
-            moveDirection = dx == 0 ? 0 : (dx > 0 ? 1 : -1)
-            if moveDirection != 0 { direction = moveDirection }
-        }
-        guard moveDirection != 0 else { return }
-
-        let candidate = CellPosition(x: position.x + moveDirection, y: position.y)
-        if canStand(at: candidate, bounds: bounds, materialAt: materialAt) {
-            position = candidate
-        } else if state == .wander {
-            // Reverse at a wall or ledge so the patrol does not stall.
-            direction = -direction
-        }
-    }
-
-    private func canStand(at p: CellPosition,
-                          bounds: ClosedRange<Int>,
-                          materialAt: (CellPosition) -> Material) -> Bool {
-        for dx in 0..<width {
-            let x = p.x + dx
-            guard bounds.contains(x) else { return false }
-            guard materialAt(CellPosition(x: x, y: p.y - 1)).blocksCharacter else { return false }
-            for dy in 0..<height where materialAt(CellPosition(x: x, y: p.y + dy)).blocksCharacter {
-                return false
-            }
-        }
-        return true
     }
 
     private func chebyshev(_ a: CellPosition, _ b: CellPosition) -> Int {

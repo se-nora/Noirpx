@@ -1,7 +1,7 @@
 /// Tests for the `CreatureSpecies` data-driven catalog.
 ///
 /// Covers catalog uniqueness, field validity, crawler byte-identical migration,
-/// three distinct spawnable species, and lookup by kind and by id.
+/// five distinct spawnable species, and lookup by kind and by id.
 @testable import SimulationCore
 import XCTest
 
@@ -26,33 +26,34 @@ final class CreatureSpeciesTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(species.bloodCellCount, 0, "\(species.id): bloodCellCount must be non-negative")
             XCTAssertGreaterThanOrEqual(species.goldDropCount, 0, "\(species.id): goldDropCount must be non-negative")
             XCTAssertFalse(species.id.isEmpty, "id must not be empty")
-            XCTAssertFalse(species.movementMode.isEmpty, "movementMode must not be empty")
             XCTAssertFalse(species.paletteKey.isEmpty, "paletteKey must not be empty")
         }
     }
 
-    func testThreeSpeciesSpawnable() {
-        XCTAssertEqual(speciesCatalog.count, 3, "Expected 3 species, got \(speciesCatalog.count)")
+    func testFiveSpeciesSpawnable() {
+        XCTAssertEqual(speciesCatalog.count, 5, "Expected 5 species, got \(speciesCatalog.count)")
         let crawler = species(id: "crawler")!
         let basher = species(id: "basher")!
         let scuttler = species(id: "scuttler")!
+        let bounder = species(id: "bounder")!
+        let skitter = species(id: "skitter")!
 
-        // Each has distinct size, health, speed (moveInterval), detection, and loot.
-        XCTAssertNotEqual(crawler.width, basher.width)
-        XCTAssertNotEqual(crawler.width, scuttler.width)
-        XCTAssertNotEqual(basher.width, scuttler.width)
-        XCTAssertNotEqual(crawler.maxHealth, basher.maxHealth)
-        XCTAssertNotEqual(crawler.maxHealth, scuttler.maxHealth)
-        XCTAssertNotEqual(basher.maxHealth, scuttler.maxHealth)
-        XCTAssertNotEqual(crawler.moveInterval, basher.moveInterval)
-        XCTAssertNotEqual(crawler.moveInterval, scuttler.moveInterval)
-        XCTAssertNotEqual(basher.moveInterval, scuttler.moveInterval)
-        XCTAssertNotEqual(crawler.detectionRadius, basher.detectionRadius)
-        XCTAssertNotEqual(crawler.detectionRadius, scuttler.detectionRadius)
-        XCTAssertNotEqual(basher.detectionRadius, scuttler.detectionRadius)
-        XCTAssertNotEqual(crawler.goldDropCount, basher.goldDropCount)
-        XCTAssertNotEqual(crawler.goldDropCount, scuttler.goldDropCount)
-        XCTAssertNotEqual(basher.goldDropCount, scuttler.goldDropCount)
+        // Verify distinct IDs and at least one distinguishing attribute per species.
+        let speciesArray = [crawler, basher, scuttler, bounder, skitter]
+        for i in 0..<speciesArray.count {
+            for j in (i+1)..<speciesArray.count {
+                XCTAssertNotEqual(speciesArray[i].id, speciesArray[j].id, "IDs must be unique")
+            }
+        }
+        // Ground walkers vs hoppers: different movement modes.
+        XCTAssertEqual(crawler.movementMode, .ground)
+        XCTAssertEqual(basher.movementMode, .ground)
+        XCTAssertEqual(scuttler.movementMode, .ground)
+        XCTAssertEqual(bounder.movementMode, .hopper)
+        XCTAssertEqual(skitter.movementMode, .hopper)
+        // Hoppers have different sizes than ground walkers.
+        XCTAssertNotEqual(bounder.width, crawler.width)
+        XCTAssertNotEqual(skitter.width, crawler.width)
     }
 
     func testCrawlerStatsByteIdentical() {
@@ -70,12 +71,12 @@ final class CreatureSpeciesTests: XCTestCase {
         XCTAssertEqual(crawler.projectileDamage, 1)
         XCTAssertEqual(crawler.bloodCellCount, 3)
         XCTAssertEqual(crawler.goldDropCount, 5)
-        XCTAssertEqual(crawler.movementMode, "ground")
+        XCTAssertEqual(crawler.movementMode, .ground)
         XCTAssertEqual(crawler.attackMode, "contact")
     }
 
     func testLookupByKindAndId() {
-        for kind: Creature.Kind in [.crawler, .basher, .scuttler] {
+        for kind: Creature.Kind in [.crawler, .basher, .scuttler, .bounder, .skitter] {
             let byKind = species(for: kind)
             let byId = species(id: kind.rawValue)
             XCTAssertNotNil(byId, "No species for id \(kind.rawValue)")

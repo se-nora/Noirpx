@@ -1,10 +1,10 @@
 import Foundation
 
 /// A deterministic, ground-bound hostile entity in a CaveRun session.
-public struct Creature: Equatable, Sendable {
+public struct Creature: Sendable {
     /// The kind of creature; maps to a `CreatureSpecies` catalog entry.
     public enum Kind: String, Equatable, Sendable {
-        case crawler, basher, scuttler
+        case crawler, basher, scuttler, bounder, skitter
     }
 
     /// AI state.
@@ -28,12 +28,17 @@ public struct Creature: Equatable, Sendable {
     public var damageCooldown: Int = 0
     public var burning: Bool = false
     public var lastDamageSource: DamageSource? = nil
+    /// Cadence counter reused by per-mode steppers (e.g. hopper hop cycle).
+    public var movementPhase: Int = 0
+    /// Per-mode stepper resolved from the species catalog at creation.
+    public var movementStepper: any CreatureMovementStepper
 
     public init(id: UInt64, kind: Kind, position: CellPosition) {
         self.id = id
         self.kind = kind
         self.position = position
         self.health = species(for: kind).maxHealth
+        self.movementStepper = MovementStepperFactory.stepper(for: species(for: kind))
     }
 
     /// Whether the creature is alive.
@@ -124,5 +129,23 @@ public struct Creature: Equatable, Sendable {
             case .acid: return false
             }
         }
+    }
+}
+
+/// Equatable ignoring the per-mode stepper (determined by kind).
+extension Creature: Equatable {
+    public static func == (lhs: Creature, rhs: Creature) -> Bool {
+        lhs.id == rhs.id &&
+        lhs.kind == rhs.kind &&
+        lhs.position == rhs.position &&
+        lhs.state == rhs.state &&
+        lhs.direction == rhs.direction &&
+        lhs.health == rhs.health &&
+        lhs.phase == rhs.phase &&
+        lhs.stateTicks == rhs.stateTicks &&
+        lhs.damageCooldown == rhs.damageCooldown &&
+        lhs.burning == rhs.burning &&
+        lhs.lastDamageSource == rhs.lastDamageSource &&
+        lhs.movementPhase == rhs.movementPhase
     }
 }

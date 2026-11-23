@@ -4,6 +4,16 @@ import Foundation
 /// metadata methods so adding a species is a catalog entry, not a dozen
 /// function edits.
 public struct CreatureSpecies: Equatable, Sendable {
+    /// Movement mode for the species.
+    public enum MovementMode: String, Equatable, Sendable, CaseIterable {
+        case ground
+        case hopper
+        case flyer
+        case swimmer
+        case climber
+        case burrower
+    }
+
     /// Stable catalog key.
     public let id: String
     /// Body width in cells.
@@ -30,8 +40,8 @@ public struct CreatureSpecies: Equatable, Sendable {
     public let bloodCellCount: Int
     /// Number of gold nugget cells to drop on death.
     public let goldDropCount: Int
-    /// Movement mode identifier (e.g. "ground").
-    public let movementMode: String
+    /// Movement mode for this species.
+    public let movementMode: MovementMode
     /// Attack mode identifier (e.g. "contact").
     public let attackMode: String
     /// Defense profile identifier (e.g. "soft", "armored").
@@ -53,7 +63,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         contactDamage: 1, materialDamageCooldown: 30,
         explosionDamage: 2, projectileDamage: 1,
         bloodCellCount: 3, goldDropCount: 5,
-        movementMode: "ground", attackMode: "contact",
+        movementMode: .ground, attackMode: "contact",
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.crawler"
     ),
@@ -64,7 +74,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         contactDamage: 2, materialDamageCooldown: 40,
         explosionDamage: 3, projectileDamage: 2,
         bloodCellCount: 5, goldDropCount: 8,
-        movementMode: "ground", attackMode: "contact",
+        movementMode: .ground, attackMode: "contact",
         defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.basher"
     ),
@@ -75,9 +85,33 @@ public let speciesCatalog: [CreatureSpecies] = [
         contactDamage: 1, materialDamageCooldown: 20,
         explosionDamage: 1, projectileDamage: 1,
         bloodCellCount: 2, goldDropCount: 3,
-        movementMode: "ground", attackMode: "contact",
+        movementMode: .ground, attackMode: "contact",
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.scuttler"
+    ),
+    /// Bounder: a hopper species that arcs forward over small gaps and ledges.
+    CreatureSpecies(
+        id: "bounder",
+        width: 3, height: 3, maxHealth: 3, moveInterval: 7,
+        detectionRadius: 30, loseInterestRadius: 45,
+        contactDamage: 1, materialDamageCooldown: 30,
+        explosionDamage: 2, projectileDamage: 1,
+        bloodCellCount: 3, goldDropCount: 5,
+        movementMode: .hopper, attackMode: "contact",
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        paletteKey: "creature.bounder"
+    ),
+    /// Skitter: a fast, short hopper that skitters across ledges.
+    CreatureSpecies(
+        id: "skitter",
+        width: 2, height: 2, maxHealth: 2, moveInterval: 5,
+        detectionRadius: 28, loseInterestRadius: 42,
+        contactDamage: 1, materialDamageCooldown: 25,
+        explosionDamage: 2, projectileDamage: 1,
+        bloodCellCount: 2, goldDropCount: 4,
+        movementMode: .hopper, attackMode: "contact",
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        paletteKey: "creature.skitter"
     ),
 ]
 
@@ -87,6 +121,8 @@ public func species(for kind: Creature.Kind) -> CreatureSpecies {
     case .crawler: return speciesCatalog[0]
     case .basher:  return speciesCatalog[1]
     case .scuttler:return speciesCatalog[2]
+    case .bounder: return speciesCatalog[3]
+    case .skitter: return speciesCatalog[4]
     }
 }
 

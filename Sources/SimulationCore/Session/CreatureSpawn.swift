@@ -23,10 +23,6 @@ internal struct SplitMix64 {
     }
 }
 
-/// Crawler dimensions used for spawn validation, drawn from the species catalog.
-private let crawlerWidth = species(for: .crawler).width
-private let crawlerHeight = species(for: .crawler).height
-
 /// Generates deterministic creature spawns for a new CaveRun.
 ///
 /// Candidates are validated against the **final** stamped world so a spawn can
@@ -40,7 +36,7 @@ private let crawlerHeight = species(for: .crawler).height
 ///   - layout: The precomputed spawn template layout.
 ///   - termination: The termination result (for descent/fallLimit).
 ///   - materialAt: Material lookup for a world cell `(x, y)`.
-/// - Returns: 3–5 crawler spawns on valid floor cells.
+/// - Returns: 3–5 spawns on valid terrain per species mode.
 internal func generateCreatureSpawns(
     seed: UInt64,
     width: Int,
@@ -52,56 +48,61 @@ internal func generateCreatureSpawns(
     // RNG seeded from world seed + a salt so spawns are independent of material RNG.
     var rng = SplitMix64(seed: seed ^ 0xC0FFEE_C0FFEE)
 
-    // Candidate positions in world coordinates (lower-left of the 4x3 body).
-    var candidates: [CellPosition] = []
-
     let spawnX = layout.worldX(layout.spawnCell.0)
     let spawnY = layout.worldY(layout.spawnCell.1)
     let fallLimit = spawnY - termination.descent - 4
 
-    // Vertical corridor kept clear around the descent shaft (body width + margin).
     let shaftLeft = layout.worldX(layout.shaftLeftCol)
     let shaftRight = layout.worldX(layout.shaftRightCol)
-    let corridorLeft = shaftLeft - crawlerWidth - 2
-    let corridorRight = shaftRight + crawlerWidth + 2
 
-    // Build candidates by scanning grid rows (gy=0 is the bottom row).
-    for gy in 1..<(height - 1) {
-        for gx in 1..<(width - 1) {
-            let wx = layout.worldX(gx)
-            let wy = layout.worldY(gy)
+    // Build a mixed pool of kinds to spawn (ground + hopper).
+    let spawnableKinds: [Creature.Kind] = [.crawler, .basher, .scuttler, .bounder, .skitter]
 
-            // Spawn below the spawn pad (which is near the top of the world).
-            if wy > layout.worldY(layout.padFloorRow) - 5 { continue }
+    var candidates: [(pos: CellPosition, kind: Creature.Kind)] = []
 
-            // Keep the descent corridor clear for deterministic cave runs.
-            if wx + crawlerWidth > corridorLeft, wx <= corridorRight { continue }
+    // Build candidates by scanning grid rows for each kind.
+    for kind in spawnableKinds {
+        let species = species(for: kind)
+        let corridorLeft = shaftLeft - species.width - 2
+        let corridorRight = shaftRight + species.width + 2
 
-            // Must have solid floor under the entire width.
-            var hasFloor = true
-            for dx in 0..<crawlerWidth {
-                let floor = materialAt(wx + dx, wy - 1)
-                if floor == .empty || !floor.blocksCharacter { hasFloor = false; break }
-            }
-            if !hasFloor { continue }
+        for gy in 1..<(height - 1) {
+            for gx in 1..<(width - 1) {
+                let wx = layout.worldX(gx)
+                let wy = layout.worldY(gy)
 
-            // Body cells must all be empty in the final world.
-            var bodyClear = true
-            for dy in 0..<crawlerHeight {
-                for dx in 0..<crawlerWidth {
-                    if materialAt(wx + dx, wy + dy) != .empty { bodyClear = false; break }
+                // Spawn below the spawn pad (which is near the top of the world).
+                if wy > layout.worldY(layout.padFloorRow) - 5 { continue }
+
+                // Keep the descent corridor clear for deterministic cave runs.
+                if wx + species.width > corridorLeft, wx <= corridorRight { continue }
+
+                // Must have solid floor under the entire width (ground/hopper both need floor).
+                var hasFloor = true
+                for dx in 0..<species.width {
+                    let floor = materialAt(wx + dx, wy - 1)
+                    if floor == .empty || !floor.blocksCharacter { hasFloor = false; break }
                 }
-                if !bodyClear { break }
+                if !hasFloor { continue }
+
+                // Body cells must all be empty in the final world.
+                var bodyClear = true
+                for dy in 0..<species.height {
+                    for dx in 0..<species.width {
+                        if materialAt(wx + dx, wy + dy) != .empty { bodyClear = false; break }
+                    }
+                    if !bodyClear { break }
+                }
+                if !bodyClear { continue }
+
+                // Distance from the character spawn (Chebyshev ≥ 10).
+                if max(abs(wx - spawnX), abs(wy - spawnY)) < 10 { continue }
+
+                // Above the fall limit with a small margin.
+                if wy <= fallLimit + 2 { continue }
+
+                candidates.append((CellPosition(x: wx, y: wy), kind))
             }
-            if !bodyClear { continue }
-
-            // Distance from the character spawn (Chebyshev ≥ 10).
-            if max(abs(wx - spawnX), abs(wy - spawnY)) < 10 { continue }
-
-            // Above the fall limit with a small margin.
-            if wy <= fallLimit + 2 { continue }
-
-            candidates.append(CellPosition(x: wx, y: wy))
         }
     }
 
@@ -115,23 +116,23 @@ internal func generateCreatureSpawns(
 
     // Pick 3–5 spawns with minimum separation (Chebyshev ≥ 8).
     let targetCount = 3 + Int(rng.next() % 3)
-    var selected: [CellPosition] = []
+    var selected: [CreatureSpawn] = []
     selected.reserveCapacity(targetCount)
 
-    for pos in candidates {
+    for (pos, kind) in candidates {
         var tooClose = false
         for s in selected {
-            if max(abs(pos.x - s.x), abs(pos.y - s.y)) < 8 {
+            if max(abs(pos.x - s.position.x), abs(pos.y - s.position.y)) < 8 {
                 tooClose = true
                 break
             }
         }
         if !tooClose {
-            selected.append(pos)
+            selected.append(CreatureSpawn(position: pos, kind: kind))
             if selected.count == targetCount { break }
         }
     }
 
     // If we found fewer than 3, return what we have (edge-case worlds).
-    return selected.map { CreatureSpawn(position: $0, kind: .crawler) }
+    return selected
 }

@@ -45,6 +45,42 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 
 ## Infrastructure
 
+### magic-liquid-palette-missing: Magic liquid no longer appears in the material draw list
+- status: todo
+- priority: 19
+- track: noita
+- depends: none
+- areas: hud, worldgen
+- why: The player reports that magic liquid disappeared from the material draw
+  list, so it can no longer be painted. The palette is discovery-driven
+  (`MaterialBrush.drawable` -> `MaterialDiscovery.selectable` ->
+  `HUDLayout`/`HostView`), and magic liquid is still a `Material` case with a
+  palette color, so the cause is either that caves no longer contain it, that
+  discovery never observes it, or that the palette filters it out.
+- scope: Reproduce on latest `main` with a fixed seed and an in-app observation
+  of the palette. Instrument each link in the chain: `MaterialBrush.drawable`
+  (derived from `Material.allCases`), `MaterialDiscovery.selectable`,
+  `GameModel.scanAndDiscover` (active-chunk-only scan and early exit),
+  `HUDLayout` palette construction, and `HostView`/`HUDControls` wiring. Check
+  the generator placement path (`placeMagicLiquid` and the per-band
+  `CaveBiomeDensity` entries) and the `canPlace`/`dangerous` guards to see
+  whether magic liquid is generated, diluted, or rejected. Use `git log`/
+  `git bisect` over the presentation, generator, and discovery commits to
+  identify the regression (or document that this is an intended content
+  removal that was never surfaced to the player). Fix the root cause so magic
+  liquid appears in the list when present in the world and can be selected and
+  painted.
+- acceptance:
+  - The root cause is reported with file and commit; no speculative fix.
+  - A generated cave at a fixed seed places magic liquid again (or the goal
+    records the deliberate removal and the fix is a replacement material).
+  - Seeing or painting magic liquid adds it to the palette, and selecting it
+    paints it, verified in the running app plus a regression test for the
+    discovery -> selectable -> palette path and for generator placement.
+  - No other material drops out of the palette; existing discovery tests pass.
+  - MARKETING_VERSION minor bump if appearance changes; screenshot of the
+    palette containing magic liquid.
+
 ### capture-hud-fix: Investigate and fix HUD missing in CaptureComparison videos
 - status: done
 - priority: 4
@@ -1418,6 +1454,34 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
   - Cave Run plays with the new HUD; no separate picker view remains (screenshot).
 - result: Merged in commit 79961de. All 450 tests pass (swift test --parallel -c release); macOS Debug xcodebuild build succeeds. Click test verified via synthesized mouse events on FocusRingView buttons.
 
+### material-brush-radius: Adjustable pen radius for material painting
+- status: todo
+- priority: 23
+- track: noita
+- depends: none
+- areas: host, hud, sim-engine
+- why: Painting is exactly one cell per tick at the cursor, so drawing a pool,
+  wall, or patch means dragging across every cell. Noita-style terrain editing
+  needs a brush size, and the current one-cell rule is encoded in
+  `HeldInput.paintThisTick` and the single-position `CaveRun.paint`/
+  `BeaconRun.paint` APIs.
+- scope: Add an adjustable pen radius (1...N, default 1) shared by mouse and
+  touch painting, including erase. Build the footprint deterministically (a
+  centered circle or diamond, stable sorted cell order), clip to world bounds
+  and the active chunks, and enqueue all cells for the same tick through the
+  existing command path, deduped. Keep blocking-material protection: no cell of
+  a blocking material may be placed inside the character or warden body.
+  Expose the radius in the HUD and bind increment/decrement to keys (and a
+  compact touch affordance); radius 1 must behave exactly like today. Painting
+  remains a simulation input, not a new simulation rule; no digest change.
+- acceptance:
+  - Radius 1 produces the identical command set as today (test).
+  - An N-cell radius paints exactly the in-footprint cells, clips at world
+    bounds and inactive chunks, and never paints the character body.
+  - Deterministic replay: same input sequence produces the same cells.
+  - HUD shows the current radius and keys change it; screenshot at radius > 1.
+  - Existing paint/discovery tests pass.
+
 ### displayed-world-scale-1-5x: Show 1.5x more of the world on screen
 - status: done
 - priority: 15
@@ -1975,6 +2039,47 @@ raw values never change. Any goal that changes cell state or reaction rules
 bumps `SimulationSnapshot.digestVersion` and `SaveCodec.rulesVersion` and
 updates `docs/interfaces/materials-reactions.md`, as the completed
 `material-reactions` goal did.
+
+### material-initial-values: Move per-material initial values into the material behavior
+- status: todo
+- priority: 31
+- track: infra
+- depends: none
+- areas: sim-rules
+- why: Editing one material currently means grepping several files, and one
+  material's values can disagree across code paths. Initial heat is seeded in
+  both `Simulation.set` (steam 1000, lava 30000) and `ResidentSimulation.set`
+  (steam 200, lava 300); quench heat 200 is repeated in `LavaBehavior`,
+  `FireBehavior`, and `FlammableBehavior`; phase thresholds 50 sit in
+  `SteamBehavior` and `IceBehavior`; hardness, movement cadence, and ignition
+  data live in yet other files. `material-property-catalog` will later lift a
+  catalog over these values, so they should first have one declaration point
+  per material.
+- scope: Make each material's behavior the authoritative place for its
+  per-material constants. Add a behavior hook for the initial thermal state
+  (heat and flags) and use it from both `Simulation.set` and
+  `ResidentSimulation.set`, removing the hardcoded steam/lava seeds and the
+  duplicated quench constants. Hoist repeated thresholds and rates into named
+  constants on the responsible behavior (`LavaBehavior`, `SteamBehavior`,
+  `IceBehavior`, `FireBehavior`, `FlammableBehavior`, plus hardness and
+  movement parameters where they are still implied by shared helpers).
+  Reconcile the Simulation vs ResidentSimulation seed divergence by either
+  keeping explicit per-mode values with named constants and a why-comment, or
+  unifying them and pinning the chosen values with tests. Do not move renderer
+  palette/colors into the simulation core; only simulation-affecting values are
+  in scope. Preserve effective behavior (no digest/rules bump) unless a
+  divergence fix intentionally changes it, in which case bump
+  `digestVersion`/`rulesVersion` and document it.
+- acceptance:
+  - One material's initial heat, phase thresholds, and reaction outputs can be
+    changed by editing only that material's behavior file.
+  - No initial-heat or phase-threshold literal remains in `Simulation.swift` or
+    `ResidentSimulation.swift`; the two paths seed through the same hook.
+  - A test asserts the effective initial thermal state and hardness for every
+    material in both Simulation and ResidentSimulation.
+  - Existing material, reaction, replay, and digest tests pass; any intentional
+    behavior change is called out in the result with the bump.
+  - `swift test` green.
 
 ### material-property-catalog: Data-driven material properties replace per-material switches
 - status: todo

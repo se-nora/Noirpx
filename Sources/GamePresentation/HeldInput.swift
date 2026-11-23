@@ -32,9 +32,9 @@ public struct HeldInput: Equatable, Sendable {
 
     /// Material paint to enqueue this tick: one entry per footprint cell, centered on
     /// `paintCell`. Radius 1 yields exactly `[paintCell]` (identical to before).
-    public func paintThisTick(material: SimulationCore.Material) -> [(CellPosition, SimulationCore.Material)] {
+    public func paintThisTick(material: SimulationCore.Material, activeChunks: ChunkRegion? = nil) -> [(CellPosition, SimulationCore.Material)] {
         guard paintHeld, let paintCell else { return [] }
-        return BrushFootprint.cells(center: paintCell, radius: brushRadius)
+        return BrushFootprint.cells(center: paintCell, radius: brushRadius, activeChunks: activeChunks)
             .map { ($0, material) }
     }
 
@@ -55,8 +55,8 @@ public struct HeldInput: Equatable, Sendable {
 public enum BrushFootprint {
     /// Cells whose Chebyshev distance from `center` is strictly less than `radius`
     /// (i.e., `max(|dx|,|dy|) < radius`), clipped to the simulation coordinate bounds,
-    /// sorted by (y, x), deduped.
-    public static func cells(center: CellPosition, radius: Int) -> [CellPosition] {
+    /// optionally further clipped to `activeChunks`, sorted by (y, x), deduped.
+    public static func cells(center: CellPosition, radius: Int, activeChunks: ChunkRegion? = nil) -> [CellPosition] {
         let r = max(1, radius)
         var seen: Set<CellPosition> = []
         var cells: [CellPosition] = []
@@ -70,6 +70,11 @@ public enum BrushFootprint {
                 guard Simulation.coordinateBounds.contains(x),
                       Simulation.coordinateBounds.contains(y) else { continue }
                 let cell = CellPosition(x: x, y: y)
+                // Clip to activeChunks if provided
+                if let activeChunks {
+                    let chunkPos = ChunkPosition(cell: cell)
+                    guard activeChunks.contains(chunkPos) else { continue }
+                }
                 guard seen.insert(cell).inserted else { continue }
                 cells.append(cell)
             }

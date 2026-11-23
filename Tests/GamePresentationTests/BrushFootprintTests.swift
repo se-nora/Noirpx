@@ -78,4 +78,81 @@ final class BrushFootprintTests: XCTestCase {
         let center = CellPosition(x: 5, y: 5)
         XCTAssertEqual(BrushFootprint.cells(center: center, radius: 0), [center])
     }
+
+    // MARK: - Active chunks clipping
+
+    func testActiveChunksClippingExcludesOutsideCells() {
+        // Chunk size is 64, so chunk (0,0) covers cells (0..63, 0..63)
+        // A 3x3 footprint centered at (0,0) covers cells (-1..1, -1..1)
+        // Only cells (0,0), (1,0), (0,1), (1,1) are in chunk (0,0)
+        let center = CellPosition(x: 0, y: 0)
+        let activeChunks = ChunkRegion(x: 0...0, y: 0...0)
+        let cells = BrushFootprint.cells(center: center, radius: 2, activeChunks: activeChunks)
+        XCTAssertEqual(cells.count, 4, "only 4 cells should be in chunk (0,0)")
+        // Verify the expected cells are present
+        let expectedCells: Set<CellPosition> = [
+            CellPosition(x: 0, y: 0), CellPosition(x: 1, y: 0),
+            CellPosition(x: 0, y: 1), CellPosition(x: 1, y: 1)
+        ]
+        XCTAssertEqual(Set(cells), expectedCells, "cells in chunk (0,0) should be (0,0), (1,0), (0,1), (1,1)")
+    }
+
+    func testActiveChunksClippingExcludesCellsOutsideRegion() {
+        // Chunk size is 64, so chunk (0,0) covers cells (0..63, 0..63)
+        // Center at (62, 0) with radius 2 covers cells x=61..63, y=-1..1 (3x3 = 9 cells)
+        // y=-1 is in chunk y=-1 (excluded), y=0 and y=1 are in chunk y=0 (included)
+        // x=61,62,63 are all in chunk x=0 (included)
+        let center = CellPosition(x: 62, y: 0)
+        let activeChunks = ChunkRegion(x: 0...0, y: 0...0) // only chunk (0,0)
+        let cells = BrushFootprint.cells(center: center, radius: 2, activeChunks: activeChunks)
+        let expectedCells: Set<CellPosition> = [
+            CellPosition(x: 61, y: 0), CellPosition(x: 62, y: 0), CellPosition(x: 63, y: 0),
+            CellPosition(x: 61, y: 1), CellPosition(x: 62, y: 1), CellPosition(x: 63, y: 1)
+        ]
+        XCTAssertEqual(Set(cells), expectedCells, "only cells in chunk (0,0) survive")
+        XCTAssertEqual(cells.count, 6, "6 cells should survive activeChunks clipping")
+    }
+
+    func testActiveChunksEmptyRegionReturnsEmpty() {
+        let center = CellPosition(x: 0, y: 0)
+        // Use a chunk region far away from center to test empty result
+        let activeChunks = ChunkRegion(x: 100...100, y: 100...100)
+        let cells = BrushFootprint.cells(center: center, radius: 2, activeChunks: activeChunks)
+        XCTAssertTrue(cells.isEmpty, "activeChunks far from center should return empty footprint")
+    }
+
+    func testActiveChunksNilBehavesLikeNoClipping() {
+        let center = CellPosition(x: 0, y: 0)
+        let cellsWithNil = BrushFootprint.cells(center: center, radius: 2, activeChunks: nil)
+        let cellsWithout = BrushFootprint.cells(center: center, radius: 2)
+        XCTAssertEqual(cellsWithNil, cellsWithout, "nil activeChunks should behave like no clipping")
+    }
+
+    func testActiveChunksRadiusOneEquivalence() {
+        // Radius 1 should still return only center, regardless of activeChunks
+        // as long as center is in activeChunks
+        let center = CellPosition(x: 0, y: 0)
+        let activeChunks = ChunkRegion(x: 0...0, y: 0...0)
+        let cells = BrushFootprint.cells(center: center, radius: 1, activeChunks: activeChunks)
+        XCTAssertEqual(cells, [center], "radius 1 with activeChunks must equal center only")
+    }
+
+    // MARK: - Negative coordinates
+
+    /// Floor-division chunk mapping must match SimulationGrid.locate for negative cells.
+    /// Cell (-1, 0) maps to chunk (-1, 0), not chunk (0, 0).
+    func testNegativeCoordinateChunkMapping() {
+        let center = CellPosition(x: -1, y: -1)
+        let activeChunks = ChunkRegion(x: -1 ... -1, y: -1 ... -1)
+        let cells = BrushFootprint.cells(center: center, radius: 1, activeChunks: activeChunks)
+        XCTAssertEqual(cells, [center], "negative center cell maps to its own chunk and survives")
+    }
+
+    /// Cells in a negative chunk should be excluded by activeChunks clipping.
+    func testActiveChunksClipsNegativeCoordinates() {
+        let center = CellPosition(x: -1, y: 0)
+        let activeChunks = ChunkRegion(x: 0 ... 0, y: 0 ... 0) // chunk (0,0) only
+        let cells = BrushFootprint.cells(center: center, radius: 1, activeChunks: activeChunks)
+        XCTAssertTrue(cells.isEmpty, "negative center cell with positive-only activeChunks yields empty")
+    }
 }

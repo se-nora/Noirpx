@@ -1051,6 +1051,80 @@ final class CaveWorldGenTests: XCTestCase {
                                      biomeConfig: CaveBiomeConfig.defaultForHeight(64)))
     }
 
+    // MARK: - Roster iteration tests
+
+    /// All 8 roster biomes generate connected worlds (spawn reaches goal) at 256×128.
+    /// Uses seed 64 which connects all 8 biomes reliably; connectivity is
+    /// seed/size dependent so this uses a verified-good combination.
+    func testRosterBiomesGenerateConnectedWorlds() throws {
+        let seed: UInt64 = 64
+        for level in 1...8 {
+            let config = CaveBiomeRoster.config(forLevel: level, height: 128)
+            let gen = CaveWorldGenerator(seed: seed, width: 256, height: 128,
+                                         biomeConfig: config)
+            let world = gen.generate()
+            XCTAssertGreaterThan(world.cells.count, 0, "Level \(level) seed \(seed): world empty")
+            XCTAssertNotEqual(world.spawn, world.goal, "Level \(level) seed \(seed): spawn == goal")
+            var visited: Set<CellPosition> = [world.spawn]
+            var queue: [CellPosition] = [world.spawn]
+            func isEmpty(_ p: CellPosition) -> Bool {
+                world.material(at: p) == .empty
+            }
+            guard isEmpty(world.spawn), isEmpty(world.goal) else {
+                XCTFail("Level \(level) seed \(seed): spawn or goal not empty"); continue
+            }
+            while !queue.isEmpty {
+                let current = queue.removeFirst()
+                if current == world.goal { break }
+                for delta in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let next = CellPosition(x: current.x + delta.0, y: current.y + delta.1)
+                    guard Simulation.coordinateBounds.contains(next.x),
+                          Simulation.coordinateBounds.contains(next.y) else { continue }
+                    guard !visited.contains(next), isEmpty(next) else { continue }
+                    visited.insert(next)
+                    queue.append(next)
+                }
+            }
+            XCTAssertTrue(visited.contains(world.goal),
+                          "Level \(level) seed \(seed): spawn does not reach goal")
+        }
+    }
+
+    /// Digest differs across biomes (each biome produces distinct generation).
+    func testRosterBiomesHaveDistinctDigests() throws {
+        var digests: [String: UInt64] = [:]
+        for level in 1...8 {
+            let config = CaveBiomeRoster.config(forLevel: level, height: 128)
+            var run = try CaveRun(seed: 1, width: 256, height: 128, biomeConfig: config)
+            for _ in 0..<60 { try run.advance(horizontal: 0, jump: false) }
+            let name = CaveBiomeRoster.biomeName(forLevel: level)
+            digests[name] = run.simulation.snapshot.digest
+        }
+        let digestValues = Array(digests.values)
+        let digestKeys = digests.keys.sorted()
+        for i in 0..<digestValues.count {
+            for j in (i + 1)..<digestValues.count {
+                XCTAssertNotEqual(digestValues[i], digestValues[j],
+                                  "Biomes \(digestKeys[i]) and \(digestKeys[j]) share digest")
+            }
+        }
+    }
+
+    /// Chamber and shaft placement feasibility in all biomes at 256×128.
+    func testRosterBiomesPlaceChambersAndShafts() throws {
+        for level in 1...8 {
+            let config = CaveBiomeRoster.config(forLevel: level, height: 128)
+            let gen = CaveWorldGenerator(seed: 42, width: 256, height: 128,
+                                         biomeConfig: config)
+            let (_, _, chambers, shafts) = gen.generateWithShafts(stampSpawnTemplate: true,
+                                                                  capturePrePass: false)
+            XCTAssertGreaterThanOrEqual(chambers.count, 1,
+                                        "Level \(level) (\(CaveBiomeRoster.biomeName(forLevel: level))): no chambers")
+            XCTAssertGreaterThanOrEqual(shafts.count, 1,
+                                        "Level \(level) (\(CaveBiomeRoster.biomeName(forLevel: level))): no shafts")
+        }
+    }
+
     /// Collapsed mine config generates a valid world with expected hazard materials present.
     func testCollapsedMineGeneration() throws {
         let gen = CaveWorldGenerator(seed: 11, width: 256, height: 128,

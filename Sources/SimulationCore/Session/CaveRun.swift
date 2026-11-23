@@ -114,8 +114,8 @@ public struct CaveRun {
         let generationSeed = level == 1 ? seed : seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
 
         // Determine biome config and name
-        let effectiveBiomeConfig = biomeConfig ?? caveBiomeConfigForLevel(level, height: height)
-        let biomeName = Self.biomeName(for: level, height: height, biomeConfig: effectiveBiomeConfig)
+        let effectiveBiomeConfig = biomeConfig ?? CaveBiomeRoster.config(forLevel: level, height: height)
+        let biomeName = CaveBiomeRoster.biomeName(forLevel: level)
         self.biomeName = biomeName
 
         let generator = CaveWorldGenerator(seed: generationSeed, width: width, height: height, biomeConfig: effectiveBiomeConfig)
@@ -537,7 +537,7 @@ public struct CaveRun {
 
         // Generate the actual next level.
         let nextLevelIndex = sanctuaryLevel
-        let newConfig = caveBiomeConfigForLevel(nextLevelIndex, height: size.height)
+        let newConfig = CaveBiomeRoster.config(forLevel: nextLevelIndex, height: size.height)
         let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
         guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
                                       level: nextLevelIndex, biomeConfig: newConfig) else { return nil }
@@ -716,13 +716,6 @@ public struct CaveRun {
         case .acid: return .acid
         default: return .contact
         }
-    }
-
-    /// Derives the biome name for a level from the effective biome config.
-    /// Level 1 → surface ("surface"), level >= 2 → collapsed mine ("collapsed mine").
-    static func biomeName(for level: Int, height: Int, biomeConfig: CaveBiomeConfig) -> String {
-        if level >= 2 { return "collapsed mine" }
-        return "surface"
     }
 
     /// Paints a material for the next tick. Disabled after terminal outcome.

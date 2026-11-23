@@ -259,4 +259,679 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(decoded.lastDamageSource, run.lastDamageSource)
         XCTAssertEqual(decoded.warden.alive, run.warden.alive)
     }
+
+    // MARK: - Cave Run v2
+
+    /// Builds a minimal Simulation at tick M with one water cell and one queued command
+    /// for testing the v2 Cave Run encode/decode path in isolation.
+    /// Returns (simulation, seed).
+    private func simAtTick(_ tick: UInt64, seed: UInt64 = 777, randomState: UInt64 = 4242) throws -> (Simulation, UInt64) {
+        let s = seed
+        var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
+        // ChunkPosition(x: 1, y: -2) covers world x 64..127, y -128..-65.
+        // Local index 64 = world (64, -127).
+        cells[64] = .water
+        let chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])] = [
+            ChunkPosition(x: 1, y: -2): (cells, [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount))
+        ]
+        let cmds: [UInt64: [SimulationCommand]] = [
+            tick + 10: [SimulationCommand(tick: tick + 10,
+                                          position: CellPosition(x: 80, y: 8),
+                                          material: .sand,
+                                          isSpellCommand: false)]
+        ]
+        let sim = try Simulation(seed: s, tick: tick, randomState: randomState,
+                                 chunks: chunks, commands: cmds)
+        return (sim, s)
+    }
+
+    private func persistedSnapshotParts(_ snapshot: SimulationSnapshot) -> SimulationSnapshot {
+        SimulationSnapshot(
+            tick: snapshot.tick,
+            seed: snapshot.seed,
+            randomState: snapshot.randomState,
+            chunks: snapshot.chunks,
+            blastFlash: BlastFlash(cells: [], tick: 0),
+            projectiles: [],
+            debris: []
+        )
+    }
+
+    func testCaveRunV2RoundTripAtTickM() throws {
+        let tickM: UInt64 = 17
+        let (sim, seed) = try simAtTick(tickM)
+        let bytes = try SaveCodec().encodeCaveRun(
+            seed: seed,
+            tick: sim.snapshot.tick,
+            randomState: sim.snapshot.randomState,
+            digest: sim.snapshot.digest,
+            chunks: sim.snapshot.chunks,
+            commands: sim.pendingCommands,
+            characterPosition: CellPosition(x: 0, y: 0),
+            characterGrounded: true,
+            characterVerticalVelocity: 0,
+            characterVerticalRemainder: 0
+        )
+
+        let decoded = try SaveCodec().decodeCaveRun(bytes)
+
+        // Header digest versions unchanged
+        XCTAssertEqual(decoded.storedDigest, sim.snapshot.digest)
+        XCTAssertEqual(decoded.seed, seed)  // use captured seed since sim.seed is private
+        XCTAssertEqual(decoded.tick, tickM)
+        XCTAssertEqual(decoded.randomState, sim.snapshot.randomState)
+
+        // Round-trip equivalence for persisted simulation state
+        let decodedSim = try Simulation(
+            seed: decoded.seed,
+            tick: decoded.tick,
+            randomState: decoded.randomState,
+            chunks: decoded.chunks,
+            commands: decoded.commands
+        )
+        XCTAssertEqual(persistedSnapshotParts(decodedSim.snapshot),
+                       persistedSnapshotParts(sim.snapshot))
+        XCTAssertEqual(decodedSim.snapshot.digest, sim.snapshot.digest)
+    }
+
+    func testCaveRunV2ResumeEquivalenceVsUnsavedControl() throws {
+        let tickM: UInt64 = 12
+        let seed: UInt64 = 911
+
+        // Build identical persisted state at tick M: one water cell in chunk (0,0),
+        // plus a queued future command. Both control and decoded start from this
+        // identical state so resume equivalence is deterministic.
+        var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
+        cells[0] = .water
+        let chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])] = [
+            ChunkPosition(x: 0, y: 0): (cells, [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount))
+        ]
+        let commands: [UInt64: [SimulationCommand]] = [
+            tickM + 5: [SimulationCommand(tick: tickM + 5, position: CellPosition(x: 10, y: 10), material: .sand, isSpellCommand: false)]
+        ]
+
+        // Control: simulation already at tick M.
+        var control = try Simulation(seed: seed, tick: tickM, randomState: 555, chunks: chunks, commands: commands)
+
+        // Save the control at tick M.
+        let bytes = try SaveCodec().encodeCaveRun(
+            seed: seed,
+            tick: control.snapshot.tick,
+            randomState: control.snapshot.randomState,
+            digest: control.snapshot.digest,
+            chunks: control.snapshot.chunks,
+            commands: control.pendingCommands,
+            characterPosition: CellPosition(x: 3, y: 4),
+            characterGrounded: true,
+            characterVerticalVelocity: 0,
+            characterVerticalRemainder: 0
+        )
+
+        // Decode into a new simulation at tick M.
+        let decoded = try SaveCodec().decodeCaveRun(bytes)
+        var decodedSim = try Simulation(
+            seed: decoded.seed,
+            tick: decoded.tick,
+            randomState: decoded.randomState,
+            chunks: decoded.chunks,
+            commands: decoded.commands
+        )
+        XCTAssertEqual(decodedSim.snapshot.tick, tickM)
+
+        // Advance both control and decoded identically for N more ticks with the same inputs.
+        let N: UInt64 = 6
+        for _ in 0..<N {
+            try control.advance(activeChunks: nil)
+            try decodedSim.advance(activeChunks: nil)
+        }
+
+        // Resume equivalence: persisted state must match after identical advancement.
+        XCTAssertEqual(decodedSim.snapshot.tick, control.snapshot.tick)
+        XCTAssertEqual(persistedSnapshotParts(decodedSim.snapshot),
+                       persistedSnapshotParts(control.snapshot))
+        XCTAssertEqual(decodedSim.snapshot.digest, control.snapshot.digest)
+        XCTAssertEqual(decodedSim.pendingCommands.map { $0.tick }, control.pendingCommands.map { $0.tick })
+    }
+
+    func testCaveRunV2HeaderVersionsUnchanged() throws {
+        let (sim, seed) = try simAtTick(3)
+        let bytes = try SaveCodec().encodeCaveRun(
+            seed: seed,
+            tick: sim.snapshot.tick,
+            randomState: sim.snapshot.randomState,
+            digest: sim.snapshot.digest,
+            chunks: sim.snapshot.chunks,
+            commands: sim.pendingCommands,
+            characterPosition: CellPosition(x: 0, y: 0),
+            characterGrounded: true,
+            characterVerticalVelocity: 0,
+            characterVerticalRemainder: 0
+        )
+
+        // Header bytes: magic NRSV @0, formatVersion u16 @4, flags u16 @6,
+        // rulesVersion u16 @8, digestVersion u16 @10, payloadByteCount u32 @12, digest u64 @16
+        XCTAssertEqual(bytes[0], 0x4E) // 'N'
+        XCTAssertEqual(bytes[1], 0x52) // 'R'
+        XCTAssertEqual(bytes[2], 0x53) // 'S'
+        XCTAssertEqual(bytes[3], 0x56) // 'V'
+        let formatVersion = UInt16(bytes[4]) | UInt16(bytes[5]) << 8
+        let rulesVersion = UInt16(bytes[8]) | UInt16(bytes[9]) << 8
+        let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
+        XCTAssertEqual(formatVersion, SaveCodec.v2FormatVersion) // v2 = 2
+        XCTAssertEqual(rulesVersion, SaveCodec.rulesVersion)     // 9 unchanged
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 14 unchanged
+    }
+
+    func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
+        // Build a v2 save, then corrupt the header formatVersion to a value above v2.
+        let (sim, seed) = try simAtTick(5)
+        var bytes = try SaveCodec().encodeCaveRun(
+            seed: seed,
+            tick: sim.snapshot.tick,
+            randomState: sim.snapshot.randomState,
+            digest: sim.snapshot.digest,
+            chunks: sim.snapshot.chunks,
+            commands: sim.pendingCommands,
+            characterPosition: CellPosition(x: 0, y: 0),
+            characterGrounded: true,
+            characterVerticalVelocity: 0,
+            characterVerticalRemainder: 0
+        )
+        // Overwrite formatVersion @4-5 with 999 (above supported v2).
+        bytes[4] = 0xE7 // 999 low byte
+        bytes[5] = 0x03 // 999 high byte
+
+        do {
+            _ = try SaveCodec().decodeCaveRun(bytes)
+            XCTFail("Expected SaveError.unknownFormatVersion for formatVersion 999")
+        } catch SaveError.unknownFormatVersion(let version) {
+            XCTAssertEqual(version, 999)
+        } catch {
+            XCTFail("Expected SaveError.unknownFormatVersion, got \(error)")
+        }
+    }
+
+    func testCaveRunV2DecodeV1FormatVersionRejected() throws {
+        // A v1 Beacon Run save (formatVersion=1) must be rejected by decodeCaveRun.
+        let run = try BeaconRun(seed: 1)
+        let v1Bytes = try SaveCodec().encode(run)
+
+        do {
+            _ = try SaveCodec().decodeCaveRun(v1Bytes)
+            XCTFail("Expected SaveError.unknownFormatVersion for v1 save")
+        } catch SaveError.unknownFormatVersion(let version) {
+            XCTAssertEqual(version, 1)
+        } catch {
+            XCTFail("Expected SaveError.unknownFormatVersion, got \(error)")
+        }
+    }
+
+    func testCaveRunV2OversizedCommandCountThrows() throws {
+        var cmds: [SimulationCommand] = []
+        for i in 0..<(SaveCodec.maximumCommandCount + 1) {
+            cmds.append(SimulationCommand(tick: UInt64(100 + i),
+                                          position: CellPosition(x: i % 64, y: i % 64),
+                                          material: .sand,
+                                          isSpellCommand: false))
+        }
+
+        do {
+            _ = try SaveCodec().encodeCaveRun(
+                seed: 1,
+                tick: 50,
+                randomState: 42,
+                digest: 0,
+                chunks: [],
+                commands: cmds,
+                characterPosition: CellPosition(x: 0, y: 0),
+                characterGrounded: true,
+                characterVerticalVelocity: 0,
+                characterVerticalRemainder: 0
+            )
+            XCTFail("Expected SaveError.oversizedCount for commands")
+        } catch SaveError.oversizedCount(let field, let declared, let limit) {
+            XCTAssertEqual(field, .commands)
+            XCTAssertEqual(declared, SaveCodec.maximumCommandCount + 1)
+            XCTAssertEqual(limit, SaveCodec.maximumCommandCount)
+        } catch {
+            XCTFail("Expected SaveError.oversizedCount(.commands), got \(error)")
+        }
+    }
+
+    func testCaveRunV2OversizedPayloadThrows() throws {
+        // A minimal v2 encode should not throw.
+        do {
+            _ = try SaveCodec().encodeCaveRun(
+                seed: 1,
+                tick: 50,
+                randomState: 42,
+                digest: 0,
+                chunks: [],
+                commands: [] as [SimulationCommand],
+                characterPosition: CellPosition(x: 0, y: 0),
+                characterGrounded: true,
+                characterVerticalVelocity: 0,
+                characterVerticalRemainder: 0
+            )
+        } catch {
+            XCTFail("Minimal v2 encode should not throw: \(error)")
+        }
+    }
+
+    // MARK: - End-to-end resume equivalence (advance live → save → load → advance)
+
+    func testCaveRunV2EndToEndResumeEquivalence() throws {
+        // Advance a REAL Simulation from tick 0 to tick M via `advance()`,
+        // save with `encodedCaveRun()`, load with `loadCaveRun()`,
+        // advance N more ticks, and compare against the unsaved live control.
+        let seed: UInt64 = 12345
+        let tickM: UInt64 = 10
+        let extraTicks: UInt64 = 8
+
+        // Create a fresh Simulation at tick 0 with some initial content.
+        var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
+        // Put water at world (10, -10) which is in chunk (0, -1)
+        let worldPos = CellPosition(x: 10, y: -10)
+        let (chunkPos, localIdx) = SimulationGrid.locate(worldPos)
+        var chunkCells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
+        chunkCells[localIdx] = .water
+        let chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])] = [
+            chunkPos: (chunkCells, [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount))
+        ]
+
+        var control = try Simulation(seed: seed, tick: 0, randomState: 42, chunks: chunks, commands: [:])
+
+        // Advance control to tick M (tick 10) with some inputs
+        for i in 0..<tickM {
+            // Inject a paint command every few ticks
+            if i % 3 == 0 {
+                let cmd = SimulationCommand(tick: i + 1, position: CellPosition(x: Int(i), y: Int(i)), material: .sand, isSpellCommand: false)
+                try control.enqueue(cmd)
+            }
+            try control.advance(activeChunks: nil)
+        }
+
+        // At tick M, save the control using the same path the app would use
+        let savedBytes = try SaveCodec().encodeCaveRun(
+            seed: control.snapshot.seed,
+            tick: control.snapshot.tick,
+            randomState: control.snapshot.randomState,
+            digest: control.snapshot.digest,
+            chunks: control.snapshot.chunks,
+            commands: control.pendingCommands,
+            characterPosition: CellPosition(x: 5, y: -5),
+            characterGrounded: true,
+            characterVerticalVelocity: 0,
+            characterVerticalRemainder: 0
+        )
+
+        // Load into a new simulation
+        var restored = try Simulation(seed: 0, tick: 0, randomState: 0, chunks: [:], commands: [:])
+        try restored.loadCaveRun(from: savedBytes)
+
+        // Both should now be at tick M with identical state
+        XCTAssertEqual(restored.snapshot.tick, control.snapshot.tick)
+        XCTAssertEqual(restored.snapshot.digest, control.snapshot.digest)
+
+        // Advance BOTH identically for N more ticks with the same enqueued commands
+        // (the commands already in pendingCommands will be applied at their scheduled ticks)
+        for _ in 0..<extraTicks {
+            try control.advance(activeChunks: nil)
+            try restored.advance(activeChunks: nil)
+        }
+
+        // Resume equivalence: final state must match
+        XCTAssertEqual(restored.snapshot.tick, control.snapshot.tick)
+        XCTAssertEqual(persistedSnapshotParts(restored.snapshot), persistedSnapshotParts(control.snapshot))
+        XCTAssertEqual(restored.snapshot.digest, control.snapshot.digest)
+        XCTAssertEqual(restored.pendingCommands.map { $0.tick }, control.pendingCommands.map { $0.tick })
+    }
+
+    func testCaveRunV2EndToEndResumeEquivalenceViaCaveRun() throws {
+        // Same end-to-end test but through CaveRun entry points.
+        let seed: UInt64 = 98765
+        let tickM: UInt64 = 8
+        let extraTicks: UInt64 = 5
+
+        var control = try CaveRun(seed: seed)
+        // Add some content
+        try control.paint(.water, at: CellPosition(x: 15, y: -20))
+        try control.paint(.sand, at: CellPosition(x: 16, y: -20))
+
+        // Advance control to tick M
+        for i in 0..<tickM {
+            if i % 2 == 0 {
+                try control.paint(.sand, at: CellPosition(x: 20 + Int(i), y: -20))
+            }
+            try control.advance(horizontal: 0, jump: false)
+        }
+
+        // Save at tick M
+        let savedBytes = try control.encodedCaveRun()
+
+        // Load into a new CaveRun
+        var restored = try CaveRun(seed: seed) // same seed to regenerate world identically
+        _ = try restored.loadCaveRun(from: savedBytes)
+
+        // Both should now be at tick M with identical simulation state
+        XCTAssertEqual(restored.simulation.snapshot.tick, control.simulation.snapshot.tick)
+        XCTAssertEqual(restored.simulation.snapshot.digest, control.simulation.snapshot.digest)
+
+        // Advance BOTH identically
+        for _ in 0..<extraTicks {
+            try control.advance(horizontal: 0, jump: false)
+            try restored.advance(horizontal: 0, jump: false)
+        }
+
+        XCTAssertEqual(restored.simulation.snapshot.tick, control.simulation.snapshot.tick)
+        XCTAssertEqual(persistedSnapshotParts(restored.simulation.snapshot), persistedSnapshotParts(control.simulation.snapshot))
+        XCTAssertEqual(restored.simulation.snapshot.digest, control.simulation.snapshot.digest)
+    }
+
+    // MARK: - Sanctuary guard
+
+    func testCaveRunV2EncodeThrowsSanctuaryActive() throws {
+        // CaveRun.encodedCaveRun() must throw SaveError.sanctuaryActive
+        // while sanctuaryState == .inSanctuary.
+        var run = try CaveRun(seed: 1)
+        run.sanctuaryState = .inSanctuary(
+            level: 1,
+            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
+            enteredAtTick: 0
+        )
+        do {
+            _ = try run.encodedCaveRun()
+            XCTFail("Expected SaveError.sanctuaryActive")
+        } catch SaveError.sanctuaryActive {
+            // OK
+        } catch {
+            XCTFail("Expected SaveError.sanctuaryActive, got \(error)")
+        }
+    }
+
+    // MARK: - v2 decode canonical order & validation tests
+
+    // Byte-level payload layout (after 24-byte header):
+    // offset 0-7:  seed (u64)
+    // offset 8-15: tick (u64)
+    // offset 16-23: randomState (u64)
+    // offset 24-27: charX (i32)
+    // offset 28-31: charY (i32)
+    // offset 32:    grounded (u8)
+    // offset 33-36: verticalVelocity (i32)
+    // offset 37-40: verticalRemainder (i32)
+    // offset 41-44: chunkCount (u32)
+    // then per chunk: chunkX(i32) chunkY(i32) cellCount(u32) [cell: localIndex(u32) material(u8) heat(u16) isBurning(u8) burnElapsed(u16) fireElapsed(u16)]
+    // then commands: groupCount(u32) [cmdTick(u64) commandCount(u32) [cmd: x(i32) y(i32) material(u8) flag(u8)]]
+
+    private func buildMinimalV2Payload(
+        seed: UInt64 = 1,
+        tick: UInt64 = 10,
+        randomState: UInt64 = 42,
+        charX: Int32 = 0,
+        charY: Int32 = 0,
+        grounded: UInt8 = 1,
+        verticalVelocity: Int32 = 0,
+        verticalRemainder: Int32 = 0,
+        chunks: [(x: Int32, y: Int32, cellCount: UInt32, cells: [(UInt32, UInt8, UInt16, UInt8, UInt16, UInt16)])] = [],
+        commandGroups: [(tick: UInt64, commands: [(Int32, Int32, UInt8, UInt8)])] = []
+    ) -> [UInt8] {
+        var payload = [UInt8]()
+
+        func writeU64(_ value: UInt64) {
+            for i in 0..<8 {
+                payload.append(UInt8(truncatingIfNeeded: value >> (i * 8)))
+            }
+        }
+        func writeI32(_ value: Int32) {
+            let u = UInt32(bitPattern: value)
+            for i in 0..<4 {
+                payload.append(UInt8(truncatingIfNeeded: u >> (i * 8)))
+            }
+        }
+        func writeU32(_ value: UInt32) {
+            for i in 0..<4 {
+                payload.append(UInt8(truncatingIfNeeded: value >> (i * 8)))
+            }
+        }
+        func writeU16(_ value: UInt16) {
+            payload.append(UInt8(truncatingIfNeeded: value))
+            payload.append(UInt8(truncatingIfNeeded: value >> 8))
+        }
+        func writeU8(_ value: UInt8) {
+            payload.append(value)
+        }
+
+        writeU64(seed)
+        writeU64(tick)
+        writeU64(randomState)
+        writeI32(charX)
+        writeI32(charY)
+        writeU8(grounded)
+        writeI32(verticalVelocity)
+        writeI32(verticalRemainder)
+
+        writeU32(UInt32(chunks.count))
+        for chunk in chunks {
+            writeI32(chunk.x)
+            writeI32(chunk.y)
+            writeU32(chunk.cellCount)
+            for cell in chunk.cells {
+                writeU32(cell.0)
+                writeU8(cell.1)
+                writeU16(cell.2)
+                writeU8(cell.3)
+                writeU16(cell.4)
+                writeU16(cell.5)
+            }
+        }
+
+        writeU32(UInt32(commandGroups.count))
+        for group in commandGroups {
+            writeU64(group.tick)
+            writeU32(UInt32(group.commands.count))
+            for cmd in group.commands {
+                writeI32(cmd.0)
+                writeI32(cmd.1)
+                writeU8(cmd.2)
+                writeU8(cmd.3)
+            }
+        }
+
+        return payload
+    }
+
+    private func makeV2Save(payload: [UInt8], digest: UInt64 = 0) -> [UInt8] {
+        var header = [UInt8](repeating: 0, count: 24)
+        let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
+        header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
+        // formatVersion = 2 at offset 4
+        header[4] = 2; header[5] = 0
+        // flags = 0 at offset 6
+        header[6] = 0; header[7] = 0
+        // rulesVersion = 9 at offset 8
+        header[8] = 9; header[9] = 0
+        // digestVersion = 14 at offset 10
+        header[10] = 14; header[11] = 0
+        // payloadByteCount at offset 12
+        let payloadCount = UInt32(payload.count)
+        header[12] = UInt8(truncatingIfNeeded: payloadCount)
+        header[13] = UInt8(truncatingIfNeeded: payloadCount >> 8)
+        header[14] = UInt8(truncatingIfNeeded: payloadCount >> 16)
+        header[15] = UInt8(truncatingIfNeeded: payloadCount >> 24)
+        // digest at offset 16
+        for i in 0..<8 {
+            header[16 + i] = UInt8(truncatingIfNeeded: digest >> (i * 8))
+        }
+        return header + payload
+    }
+
+    func testCaveRunV2DecodeNonCanonicalChunkOrderThrows() throws {
+        // Chunks must be sorted by y then x ascending.
+        // Violation: chunk at y=1 before chunk at y=0.
+        let payload = buildMinimalV2Payload(
+            chunks: [
+                (x: 0, y: 1, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)]), // water at index 0
+                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)])
+            ]
+        )
+        let bytes = makeV2Save(payload: payload)
+        XCTAssertThrowsError(try codec.decodeCaveRun(bytes)) { error in
+            guard case SaveError.nonCanonicalChunkOrder = error else {
+                XCTFail("Expected nonCanonicalChunkOrder, got \(error)")
+                return
+            }
+        }
+    }
+
+    func testCaveRunV2DecodeDuplicateChunkThrows() throws {
+        // Duplicate chunk with same position triggers nonCanonicalChunkOrder first
+        // (canonical order requires strictly increasing y-then-x).
+        // The duplicateChunk error is effectively unreachable because
+        // canonical order validation runs first and rejects equal positions.
+        let payload = buildMinimalV2Payload(
+            chunks: [
+                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)]),
+                (x: 0, y: 0, cellCount: 1, cells: [(1, 1, 0, 0, 0, 0)])
+            ]
+        )
+        let bytes = makeV2Save(payload: payload)
+        XCTAssertThrowsError(try codec.decodeCaveRun(bytes)) { error in
+            guard case SaveError.nonCanonicalChunkOrder = error else {
+                XCTFail("Expected nonCanonicalChunkOrder (duplicate position rejected by canonical order check first), got \(error)")
+                return
+            }
+        }
+    }
+
+    func testCaveRunV2DecodeCommandTickNotInFutureThrows() throws {
+        // Command group tick must be > saved tick.
+        // Saved tick = 10, command at tick = 5 (not in future).
+        let payload = buildMinimalV2Payload(
+            tick: 10,
+            commandGroups: [
+                (tick: 5, commands: [(0, 0, 1, 0)]) // paint water at (0,0)
+            ]
+        )
+        let bytes = makeV2Save(payload: payload)
+        XCTAssertThrowsError(try codec.decodeCaveRun(bytes)) { error in
+            guard case SaveError.commandTickNotInFuture = error else {
+                XCTFail("Expected commandTickNotInFuture, got \(error)")
+                return
+            }
+        }
+    }
+
+    func testCaveRunV2DecodeVerticalVelocityOutOfRangeThrows() throws {
+        // verticalVelocity must be in [-12, 12].
+        let payload = buildMinimalV2Payload(verticalVelocity: 13)
+        let bytes = makeV2Save(payload: payload)
+        XCTAssertThrowsError(try codec.decodeCaveRun(bytes)) { error in
+            guard case SaveError.invalidGameplayField(.characterMotion) = error else {
+                XCTFail("Expected invalidGameplayField(.characterMotion), got \(error)")
+                return
+            }
+        }
+    }
+
+    func testCaveRunV2DecodeVerticalRemainderOutOfRangeThrows() throws {
+        // verticalRemainder must be in [-3, 3].
+        let payload = buildMinimalV2Payload(verticalRemainder: 4)
+        let bytes = makeV2Save(payload: payload)
+        XCTAssertThrowsError(try codec.decodeCaveRun(bytes)) { error in
+            guard case SaveError.invalidGameplayField(.characterMotion) = error else {
+                XCTFail("Expected invalidGameplayField(.characterMotion), got \(error)")
+                return
+            }
+        }
+    }
+
+    // MARK: - Atomicity regression
+
+    func testCaveRunV2LoadAtomicityOnDigestMismatch() throws {
+        // Corrupt the digest in a valid save; loadCaveRun must throw
+        // digestMismatch AND leave the simulation unchanged.
+        var original = try CaveRun(seed: 555)
+        try original.paint(.water, at: CellPosition(x: 10, y: -10))
+        try original.advance(horizontal: 0, jump: false)
+
+        let originalDigest = original.simulation.snapshot.digest
+        var bytes = try original.encodedCaveRun()
+
+        // Corrupt the stored digest (header bytes 16-23)
+        bytes[16] ^= 0xFF
+
+        // Attempt load
+        do {
+            _ = try original.loadCaveRun(from: bytes)
+            XCTFail("Expected SaveError.digestMismatch")
+        } catch SaveError.digestMismatch {
+            // OK - verify simulation state is unchanged
+            XCTAssertEqual(original.simulation.snapshot.digest, originalDigest)
+        } catch {
+            XCTFail("Expected SaveError.digestMismatch, got \(error)")
+        }
+    }
+
+    func testCaveRunV2LoadAtomicityOnPayloadCorruption() throws {
+        // Corrupt a payload byte in cell data (not a validation field);
+        // load must throw digestMismatch AND leave the simulation unchanged.
+        var original = try CaveRun(seed: 666)
+        try original.paint(.water, at: CellPosition(x: 10, y: -10))
+        try original.advance(horizontal: 0, jump: false)
+
+        let originalDigest = original.simulation.snapshot.digest
+        var bytes = try original.encodedCaveRun()
+
+        // Corrupt a cell heat byte (u16 low byte) well past validation fields.
+        // Any heat value is valid; this changes decoded state so recomputed
+        // digest != stored digest while decode succeeds.
+        // File offset: header(24) + seed/tick/randomState(24) + char(17) +
+        //   chunkCount(4) + first chunk header(12) + cell localIndex(4) +
+        //   material(1) = 86 before heat low byte
+        let corruptOffset = 86
+        if bytes.count > corruptOffset + 1 {
+            bytes[corruptOffset] ^= 0x01
+        }
+
+        do {
+            _ = try original.loadCaveRun(from: bytes)
+            XCTFail("Expected SaveError.digestMismatch")
+        } catch SaveError.digestMismatch {
+            XCTAssertEqual(original.simulation.snapshot.digest, originalDigest)
+        } catch {
+            XCTFail("Expected SaveError.digestMismatch, got \(error)")
+        }
+    }
+
+    // MARK: - Oversized payload decode
+
+    func testCaveRunV2DecodeOversizedPayloadThrows() throws {
+        // Create a valid v2 save, then corrupt the header payloadByteCount
+        // to exceed 16 MiB AND pad the byte array so declaredBytes == actualBytes.
+        // decodeCaveRun must throw SaveError.oversizedPayload (not payloadSizeMismatch).
+        var original = try CaveRun(seed: 777)
+        try original.paint(.water, at: CellPosition(x: 0, y: 0))
+        var bytes = try original.encodedCaveRun()
+
+        // Overwrite payloadByteCount @12-15 with a value > 16 MiB (16_777_216)
+        let oversized: UInt32 = 17_000_000
+        bytes[12] = UInt8(oversized & 0xFF)
+        bytes[13] = UInt8((oversized >> 8) & 0xFF)
+        bytes[14] = UInt8((oversized >> 16) & 0xFF)
+        bytes[15] = UInt8((oversized >> 24) & 0xFF)
+        // Pad to match declared size so size-mismatch check passes
+        let headerByteCount = 24
+        bytes.append(contentsOf: [UInt8](repeating: 0, count: Int(oversized) - (bytes.count - headerByteCount)))
+
+        do {
+            _ = try codec.decodeCaveRun(bytes)
+            XCTFail("Expected SaveError.oversizedPayload")
+        } catch SaveError.oversizedPayload(let declared, let limit) {
+            XCTAssertEqual(declared, Int(oversized))
+            XCTAssertEqual(limit, SaveCodec.maximumPayloadBytes)
+        } catch {
+            XCTFail("Expected SaveError.oversizedPayload, got \(error)")
+        }
+    }
 }

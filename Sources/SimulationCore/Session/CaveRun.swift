@@ -891,4 +891,67 @@ public struct CaveRun {
         self.biomeName = biomeName
         self.levelComplete = levelComplete
     }
+
+    // MARK: - Save / load (Cave Run v2)
+
+    /// Encodes this cave run's simulation state to a v2 save file.
+    /// Persists: Simulation seed, tick, randomState, all chunks with
+    /// thermal state, queued commands, and character state.
+    /// Does NOT persist: world (regenerated from seed), creatures, wands,
+    /// flask, health, gold, perks, level, outcome, sanctuary state.
+    /// - Returns: Full file bytes (24-byte NRSV header + v2 payload).
+    /// - Throws: `SaveError` for size-limit violations or if sanctuary
+    ///   state is active (sanctuary is not persisted).
+    public func encodedCaveRun() throws -> [UInt8] {
+        guard sanctuaryState == .notInSanctuary else {
+            throw SaveError.sanctuaryActive
+        }
+        return try simulation.encodedCaveRun(
+            digest: simulation.snapshot.digest,
+            characterPosition: character.position,
+            characterGrounded: character.grounded,
+            characterVerticalVelocity: character.verticalVelocity,
+            characterVerticalRemainder: character.verticalRemainder
+        )
+    }
+
+    /// Replaces this cave run's simulation state from a v2 save blob.
+    /// Reconstructs the simulation from the saved snapshot; character state
+    /// is restored from the save; non-persisted fields (creatures, wands,
+    /// flask, health, gold, perks, level, biome, sanctuary) are NOT
+    /// restored and remain at their current values (or defaults for a new run).
+    /// - Parameter bytes: A v2 save blob from `encodedCaveRun()`.
+    /// - Throws: `SaveError` for any format, version, size, or content
+    ///   violation.
+    /// - Returns: A new `FixtureCharacter` reconstructed from the save
+    ///   (caller should assign to `character`).
+    public mutating func loadCaveRun(from bytes: [UInt8]) throws -> FixtureCharacter {
+        let decoded = try SaveCodec().decodeCaveRun(bytes)
+        // Build the candidate simulation from decoded data, verify its
+        // digest matches the stored digest, and only then assign to
+        // `simulation`. This avoids double-decoding and ensures a corrupt
+        // save never leaves partial/untrusted state behind.
+        var candidate = simulation
+        candidate = Simulation(
+            seed: decoded.seed,
+            tick: decoded.tick,
+            randomState: decoded.randomState,
+            chunks: decoded.chunks,
+            commands: decoded.commands
+        )
+        let recomputedDigest = candidate.snapshot.digest
+        guard recomputedDigest == decoded.storedDigest else {
+            throw SaveError.digestMismatch(stored: decoded.storedDigest, recomputed: recomputedDigest)
+        }
+        simulation = candidate
+        // Return restored character state (position, grounded, verticalVelocity, verticalRemainder)
+        // fallStartY, levitationEnergy, perks, lastLandingImpactVelocity are runtime-only defaults.
+        let restored = FixtureCharacter(
+            position: decoded.character.position,
+            grounded: decoded.character.grounded,
+            verticalVelocity: decoded.character.verticalVelocity,
+            verticalRemainder: decoded.character.verticalRemainder
+        )
+        return restored
+    }
 }

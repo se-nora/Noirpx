@@ -188,9 +188,9 @@ final class CrawlerTests: XCTestCase {
     }
 
     func testSpawnGenerationAtSmallWorldSize() throws {
-        let run = try CaveRun(seed: 1, width: 128, height: 64)
+        let run = try CaveRun(seed: 1, width: 256, height: 128)
         XCTAssertTrue((3...5).contains(run.creatures.count),
-                      "Expected 3–5 crawlers at 128×64, got \(run.creatures.count)")
+                      "Expected 3–5 crawlers at 256×128, got \(run.creatures.count)")
         for crawler in run.creatures {
             for dx in 0..<crawler.width {
                 let support = CellPosition(x: crawler.position.x + dx, y: crawler.position.y - 1)

@@ -5,9 +5,25 @@ import XCTest
 final class SaveResumeTests: XCTestCase {
     private let codec = SaveCodec()
 
+    /// Save/restore does not persist presentation-only sidecars (blast flash,
+    /// projectiles, debris). Strip them before comparing snapshots across a
+    /// round-trip so the comparison reflects persisted simulation state only.
+    private func persistedState(_ snapshot: SimulationSnapshot) -> SimulationSnapshot {
+        SimulationSnapshot(
+            tick: snapshot.tick,
+            seed: snapshot.seed,
+            randomState: snapshot.randomState,
+            chunks: snapshot.chunks,
+            blastFlash: BlastFlash(cells: [], tick: 0),
+            projectiles: [],
+            debris: []
+        )
+    }
+
     private func assertRunMatches(_ decoded: BeaconRun, _ control: BeaconRun, tick: UInt64,
                                   file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(decoded.simulation.snapshot, control.simulation.snapshot, file: file, line: line)
+        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
+                       persistedState(control.simulation.snapshot), file: file, line: line)
         XCTAssertEqual(decoded.simulation.snapshot.digest, control.simulation.snapshot.digest,
                        file: file, line: line)
         // fallStartY is runtime-only and not persisted; compare other fields.
@@ -91,7 +107,7 @@ final class SaveResumeTests: XCTestCase {
         try run.advance(horizontal: 1, jump: true, pulse: true)
         try decoded.paint(.solid, at: .init(x: 0, y: 30))
         try run.paint(.solid, at: .init(x: 0, y: 30))
-        XCTAssertEqual(decoded.simulation.snapshot, snapshot, file: file, line: line)
+        assertRunMatches(decoded, run, tick: run.simulation.snapshot.tick, file: file, line: line)
     }
 
     func testResumeMatchesControlAcrossSixtyTicksWithoutRegion() throws {

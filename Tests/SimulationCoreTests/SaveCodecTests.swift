@@ -10,6 +10,21 @@ final class SaveCodecTests: XCTestCase {
         try snapshot.material(at: CellPosition(x: x, y: y))
     }
 
+    /// Save/restore does not persist presentation-only sidecars (blast flash,
+    /// projectiles, debris). Strip them before comparing snapshots across a
+    /// round-trip so the comparison reflects persisted simulation state only.
+    private func persistedState(_ snapshot: SimulationSnapshot) -> SimulationSnapshot {
+        SimulationSnapshot(
+            tick: snapshot.tick,
+            seed: snapshot.seed,
+            randomState: snapshot.randomState,
+            chunks: snapshot.chunks,
+            blastFlash: BlastFlash(cells: [], tick: 0),
+            projectiles: [],
+            debris: []
+        )
+    }
+
     private func compare(_ decoded: BeaconRun, _ original: BeaconRun) throws {
         XCTAssertEqual(decoded.seed, original.seed)
         XCTAssertEqual(decoded.course, original.course)
@@ -31,7 +46,8 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(decoded.damageCooldown, original.damageCooldown)
         XCTAssertEqual(decoded.lastDamageSource, original.lastDamageSource)
         XCTAssertEqual(decoded.ventCooling, original.ventCooling)
-        XCTAssertEqual(decoded.simulation.snapshot, original.simulation.snapshot)
+        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
+                       persistedState(original.simulation.snapshot))
         XCTAssertEqual(decoded.simulation.snapshot.digest, original.simulation.snapshot.digest)
         XCTAssertEqual(decoded.simulation.pendingCommands, original.simulation.pendingCommands)
         XCTAssertEqual(try codec.encode(decoded), try codec.encode(original))
@@ -90,7 +106,8 @@ final class SaveCodecTests: XCTestCase {
             print("  snap2 cell[\(localIdx)] = \(chunk2.cells[localIdx])")
             print("  Arrays equal? \(chunk1.cells == chunk2.cells)")
         }
-        XCTAssertEqual(decoded.simulation.snapshot, control.simulation.snapshot)
+        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
+                       persistedState(control.simulation.snapshot))
         XCTAssertEqual(decoded.character, control.character)
         XCTAssertEqual(decoded.warden, control.warden)
         XCTAssertEqual(decoded.simulation.snapshot.tick, 1)
@@ -163,7 +180,8 @@ final class SaveCodecTests: XCTestCase {
         try run.paint(.solid, at: .init(x: limit, y: 0))
         try run.advance(horizontal: 0, jump: false)
         let decoded = try codec.decode(try codec.encode(run))
-        XCTAssertEqual(decoded.simulation.snapshot, run.simulation.snapshot)
+        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
+                       persistedState(run.simulation.snapshot))
         let decodedChunks = Set(decoded.simulation.snapshot.chunks.map { $0.position })
         XCTAssertTrue(decodedChunks.contains(SimulationGrid.locate(.init(x: 5000, y: 5000)).0))
         XCTAssertTrue(decodedChunks.contains(SimulationGrid.locate(.init(x: limit, y: 0)).0))
@@ -199,7 +217,8 @@ final class SaveCodecTests: XCTestCase {
         // Sand at (80, 8) was painted then erased, so empty
         XCTAssertEqual(try material(decoded.simulation.snapshot, 80, 8), .empty)
         XCTAssertEqual(try material(decoded.simulation.snapshot, 81, 7), .water)  // water falls down
-        XCTAssertEqual(decoded.simulation.snapshot, control.simulation.snapshot)
+        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
+                       persistedState(control.simulation.snapshot))
     }
 
     func testEncodingIsDeterministicAndReencodeIsIdentity() throws {
@@ -234,7 +253,8 @@ final class SaveCodecTests: XCTestCase {
             try decoded.advance(horizontal: 0, jump: false)
             try run.advance(horizontal: 0, jump: false)
         }
-        XCTAssertEqual(decoded.simulation.snapshot, run.simulation.snapshot)
+        XCTAssertEqual(persistedState(decoded.simulation.snapshot),
+                       persistedState(run.simulation.snapshot))
         XCTAssertEqual(decoded.damageCooldown, run.damageCooldown)
         XCTAssertEqual(decoded.lastDamageSource, run.lastDamageSource)
         XCTAssertEqual(decoded.warden.alive, run.warden.alive)

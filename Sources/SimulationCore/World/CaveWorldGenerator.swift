@@ -476,7 +476,7 @@ public struct CaveWorldGenerator: Sendable {
 
     /// Dangerous materials never sit within this many cells (Chebyshev
     /// distance) of the spawn or the goal.
-    private static let safetyRadius = 6
+    private static let safetyRadius = 12
     /// Lava pools keep at least this many cells (Chebyshev distance) away from
     /// the spawn and the goal.
     private static let lavaRadius = 8
@@ -603,7 +603,7 @@ public struct CaveWorldGenerator: Sendable {
                 if overlaps { continue }
 
                 // Validate: safety radius from template spawn/goal
-                let safetyRadius = 6
+                let safetyRadius = Self.safetyRadius
                 let spawnGX = spawn.0 - originX
                 let spawnGY = spawn.1 - originY
                 let goalGX = goal.0 - originX
@@ -976,7 +976,7 @@ public struct CaveWorldGenerator: Sendable {
         chambers: inout [CaveChamber],
         chamberCells: inout Set<Int>
     ) {
-        let safetyRadius = 6
+        let safetyRadius = Self.safetyRadius
         // spawn/goal are already grid coordinates (0..w-1, 0..h-1)
         let spawnGX = spawn.0
         let spawnGY = spawn.1
@@ -1725,15 +1725,25 @@ public struct CaveWorldGenerator: Sendable {
         // Tunnel carving (connectivity repair) runs after the material pass so a
         // pocket that blocks a passage cannot strand the player.
         // Protect shaft cells (interior + walls) from being carved through.
-        let protectedCells = shaftCells.union(shaftWallCells)
+        // Also protect the shaft scan area (rows capRow…minBottomRow, cols
+        // shaftLeftCol…shaftRightCol plus one row above minBottomRow) so that
+        // repairConnectivity cannot create extra openings that the template
+        // termination scan would misread as a shallower shaft opening.
+        var protectedCells = shaftCells.union(shaftWallCells)
+        if let layout = layout {
+            let scanTop = min(h - 1, layout.minBottomRow + 1)
+            let scanBottom = max(0, layout.capRow)
+            let scanLeft = max(0, layout.shaftLeftCol)
+            let scanRight = min(w - 1, layout.shaftRightCol)
+            for gy in scanBottom...scanTop {
+                for gx in scanLeft...scanRight {
+                    protectedCells.insert(gy * w + gx)
+                }
+            }
+        }
         repairConnectivity(grid: &grid, width: w, height: h,
                            chamberCells: chamberCells, protectedCells: protectedCells,
-                           tunnelWidth: 5, tunnelHeight: 3)
-
-        // Restore the containment of the placed hazards after carving.
-        sealHazards(grid: &grid, width: w, height: h,
-                    lavaCells: lavaCells, gunpowderCells: gunpowderCells,
-                    shaftCells: protectedCells)
+                           tunnelWidth: 5, tunnelHeight: 9)
 
         // Template pass: stamp the spawn pad and shaft as the LAST material pass.
         var finalSpawnCell2 = spawnCell
@@ -1812,6 +1822,13 @@ public struct CaveWorldGenerator: Sendable {
                 }
             }
 
+            // Track the template-carved shaft cells so sealHazards doesn't fill them back in.
+            for gy in term.carveBottomRow...layout.padFloorRow {
+                for gx in layout.shaftLeftCol...layout.shaftRightCol {
+                    protectedCells.insert(gy * w + gx)
+                }
+            }
+
             // Template spawn overrides natural spawn.
             finalSpawnCell2 = layout.spawnCell
             // Goal was already chosen outside footprint; keep it.
@@ -1831,19 +1848,29 @@ public struct CaveWorldGenerator: Sendable {
             }
         }
 
-        // Post-template connectivity: if the template changed spawn/goal,
-        // ensure they remain connected via empty cells. Collapsed mine only.
-        if layout != nil, isCollapsedMineBiome {
+        // Post-template connectivity + safety margin: run for ALL biomes so the
+        // final template spawn/goal are protected from dangerous materials
+        // regardless of biome. Collapsed mine used to be the only one; now the
+        // margin clears {lava, acid, gunpowder, magicLiquid, fire} within
+        // safetyRadius of finalSpawnCell/finalGoalCell for every biome.
+        if layout != nil {
             applySafetyMargin(grid: &grid, width: w, height: h,
                              spawn: finalSpawnCell2, goal: finalGoalCell2)
             if !emptyPathExists(grid: grid, width: w, height: h,
                                 from: finalSpawnCell2, to: finalGoalCell2) {
                 carveDirectRoute(grid: &grid, width: w, height: h,
                                  from: finalSpawnCell2, to: finalGoalCell2,
-                                 chamberCells: chamberCells,
-                                 tunnelWidth: 5, tunnelHeight: 3)
+                                 chamberCells: chamberCells, protectedCells: protectedCells,
+                                 tunnelWidth: 5, tunnelHeight: 9)
             }
         }
+
+        // Restore the containment of the placed hazards after all tunnel carving
+        // (carveDirectRoute runs after repairConnectivity, so sealHazards must run
+        // last to cover both carving passes).
+        sealHazards(grid: &grid, width: w, height: h,
+                    lavaCells: lavaCells, gunpowderCells: gunpowderCells,
+                    shaftCells: protectedCells)
 
         // The border walls and the spawn/goal cells survive every carve.
         enforceBorders(grid: &grid, width: w, height: h)
@@ -2848,12 +2875,12 @@ public struct CaveWorldGenerator: Sendable {
     /// - Parameter protectedCells: Set of cell indices that must not be carved through
     ///   (e.g., shaft interior + wall ring).
     /// - Parameter tunnelWidth: Width of the carved tunnel in cells (default 5).
-    /// - Parameter tunnelHeight: Height of the carved tunnel in cells (default 3).
+    /// - Parameter tunnelHeight: Height of the carved tunnel in cells (default 9 to fit 5×9 character).
     private func repairConnectivity(grid: inout [[Material]], width: Int, height: Int,
                                     chamberCells: Set<Int> = [],
                                     protectedCells: Set<Int> = [],
                                     tunnelWidth: Int = 5,
-                                    tunnelHeight: Int = 3) {
+                                    tunnelHeight: Int = 9) {
         let empties = groupCells(of: grid, width: width, height: height) { gx, gy in grid[gy][gx] == .empty }
         guard !empties.isEmpty else { return }
         var mainIndex = 0
@@ -2937,12 +2964,13 @@ public struct CaveWorldGenerator: Sendable {
 
     /// Carves a direct L-shaped route between two grid positions.
     /// - Parameter tunnelWidth: Width of the carved tunnel in cells (default 5).
-    /// - Parameter tunnelHeight: Height of the carved tunnel in cells (default 3).
+    /// - Parameter tunnelHeight: Height of the carved tunnel in cells (default 9 to fit 5×9 character).
     private func carveDirectRoute(grid: inout [[Material]], width: Int, height: Int,
                                   from start: (Int, Int), to goal: (Int, Int),
                                   chamberCells: Set<Int> = [],
+                                  protectedCells: Set<Int> = [],
                                   tunnelWidth: Int = 5,
-                                  tunnelHeight: Int = 3) {
+                                  tunnelHeight: Int = 9) {
         var x = start.0
         var y = start.1
         // Horizontal segment
@@ -2955,6 +2983,7 @@ public struct CaveWorldGenerator: Sendable {
                     guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
                     let key = ny * width + nx
                     if !chamberCells.contains(key)
+                       && !protectedCells.contains(key)
                        && !isProtected(grid, nx, ny, width: width, height: height) {
                         grid[ny][nx] = .empty
                     }
@@ -2972,6 +3001,7 @@ public struct CaveWorldGenerator: Sendable {
                     guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
                     let key = ny * width + nx
                     if !chamberCells.contains(key)
+                       && !protectedCells.contains(key)
                        && !isProtected(grid, nx, ny, width: width, height: height) {
                         grid[ny][nx] = .empty
                     }
@@ -2987,6 +3017,7 @@ public struct CaveWorldGenerator: Sendable {
                 guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
                 let key = ny * width + nx
                 if !chamberCells.contains(key)
+                   && !protectedCells.contains(key)
                    && !isProtected(grid, nx, ny, width: width, height: height) {
                     grid[ny][nx] = .empty
                 }

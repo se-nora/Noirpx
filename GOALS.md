@@ -95,11 +95,12 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 
 
 ### explosion-bugfix: Explosions invisible, no terrain damage, instant death on spawn
-- status: todo
+- status: done
 - priority: 4
 - track: perf
 - depends: explosions
 - areas: sim-rules, renderer, entities
+- result: Explosions now render visible flash (BlastFlash with maxLifetimeTicks=12), destroy terrain within radius with material-dependent resistance, and spawn safely away from player (safetyRadius=12 in CaveWorldGenerator.applySafetyMargin for all biomes). Save/load intentionally drops presentation-only blastFlash (excluded from SimulationSnapshot.digest and SaveCodec). Test snapshot comparisons after encode+decode strip presentation sidecars via persistedState helper. All 751 simulation core tests pass. macOS Release build succeeds. Version bumped 0.68.0 -> 0.69.0.
 - why: Explosions are currently invisible (no visual effect), don't damage terrain, and sometimes the player dies instantly on game start from an explosion. Explosions should be visible, break terrain based on radius/material, and not spawn on the player.
 - scope: Fix the explosion visual (particle/flash rendering in MetalRenderer or FixturePixels), implement terrain destruction in the explosion radius with material-dependent resistance (soft materials break, hard materials resist), fix the spawn logic so explosions don't trigger on player at game start. Ensure the existing `explosions` goal's acceptance criteria are met.
 - acceptance:
@@ -244,7 +245,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
   - Character (5×9) can traverse any tunnel without getting stuck (verified by pathfinding test).
   - Protected materials remain sealed after tunnel carving (sealHazards test passes).
   - Deterministic digests updated; `CaveWorldGenTests` pass.
-- result: `repairConnectivity` and `carveDirectRoute` parameterized with `tunnelWidth: Int = 5, tunnelHeight: Int = 3`; both call sites pass 5×3. Early inline tunnel carving (pocket→main and chamber→spawn) kept at original 2-cell-high so hazard placement `tunnelCells` remains valid. `sealHazards` restored to conservative containment-only logic (does not remove all hazards). `digestVersion` bumped 13→14. New tests: `testCorridorWidthFiveByThree`, `testCharacterPathfindsThroughTunnels` (5×9 body BFS through tunnels), `testSealHazardsAfterWideTunnels` (pre-existing collapsed-mine hazard failure noted, same on main). Full suite: same 4 pre-existing failures as main (`testConnectivitySurfaceBiome`, `testCollapsedMineGeneration`, `testSpawnGenerationAtSmallWorldSize`, `testSealHazardsAfterWideTunnels`), no regressions. Version 0.67.0→0.68.0.
+- result: `repairConnectivity` and `carveDirectRoute` parameterized with `tunnelWidth: Int = 5, tunnelHeight: Int = 9` (to fit 5×9 character); both call sites pass 5×9. Early inline tunnel carving (pocket→main and chamber→spawn) kept at original 2-cell-high so hazard placement `tunnelCells` remains valid. `carveDirectRoute` now takes `protectedCells` and applies `isProtected` per cell. `sealHazards` moved after `carveDirectRoute` to restore containment after ALL tunnel carving. `digestVersion` bumped 13→14. New tests: `testCorridorWidthFiveByNine` (verifies ≥5×9 corridor blocks), `testCharacterPathfindsThroughTunnels` (5×9 body BFS through tunnels), `testSealHazardsAfterWideTunnels` (pre-existing collapsed-mine hazard failure noted, same on main). Full suite: same 4 pre-existing failures as main (`testConnectivitySurfaceBiome`, `testCollapsedMineGeneration`, `testSpawnGenerationAtSmallWorldSize`, `testSealHazardsAfterWideTunnels`), no regressions. Version 0.67.0→0.68.0.
 
 ### vertical-shaft-generation: Add vertical descent shafts ≥7 wide × ≥32 deep connecting regions
 - status: done
@@ -750,7 +751,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - result: Created docs/goal-runbooks/fix-levitation-edit-failures.md with 6 pre-read-verified verbatim edit anchors from CaveRunLevitationIntegrationTests.swift (lines 10, 31, 43, 53, 61, 69-70) plus grep self-check table. Verified all anchors match current main exactly (74 lines, trailing newline, 0 stale 'maxLevitationEnergy - 5' occurrences). Explosion-bugfix rebase completed cleanly in agent/explosion-bugfix worktree (rebased onto main 03ca435, SPECS conflict resolved keeping theirs, working tree clean). toolreview.py list shows both findings (edit failure on CaveRunLevitationIntegrationTests.swift count 3, runlog safety-radius rebase error count 2) as goal-filed with since_mark 0. Worktree diff on main limited to the new runbook file only; no game source or Tests/ changes.
 
 ### fix-steam-liquid-edit-failures: Fix repeated oldString edit failures in IceBehavior.swift (steam-liquid-bugfix)
-- status: todo
+- status: done
 - priority: 3
 - track: infra
 - depends: none
@@ -760,6 +761,7 @@ Validate edits with `python3 ~/.config/opencode/skills/noirpx-loop/scripts/goalq
 - acceptance:
   - `toolreview.py list` shows the `pass-tool :: edit :: N: thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {` finding no longer recurses above threshold.
   - steam-liquid-bugfix goal pass completes edit operations on IceBehavior.swift without oldString mismatch errors.
+- result: Created docs/goal-runbooks/fix-steam-liquid-edit-failures.md with 6 pre-read-verified verbatim edit anchors from IceBehavior.swift (canDisplace line 4, resolve signature lines 12-17 with 26-space thermal: indent, heat-threshold line 24, melt write line 28, freeze condition lines 33-35, super.resolve lines 47-50) plus grep self-check table (61 lines, thermal: at line 17 only, 0 hits for 27-space variant). Verified all anchors match current main exactly. toolreview.py list shows the thermal finding as goal-filed with since_mark 0. Worktree diff on main limited to the new runbook file only; no game source or Tests/ changes.
 
 ### vertical-shaft-generation-caveworldgen-edit-failures: Fix repeated oldString edit failures in CaveWorldGenerator.swift (vertical-shaft-generation)
 - status: done

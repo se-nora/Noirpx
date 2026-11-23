@@ -42,7 +42,7 @@ public struct Simulation {
     /// Explosion damage event from the completed tick; read by CaveRun for health application (deferred to player-health goal).
     var lastExplosionDamage: ExplosionDamageEvent?
     /// Presentation-only blast flash cells from the completed tick; excluded from digest.
-    var lastBlastFlash: BlastFlash = BlastFlash(cells: [])
+    var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
     /// Projectile paths recorded during the projectile pass; (projectileId, cells).
     /// Reset each tick; session-only data for creature hit detection.
     var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition])] = []
@@ -278,20 +278,33 @@ public struct Simulation {
         // leak across ticks (save/restore would silently lose them).
         var explodedCells: Set<CellPosition> = []
         var blastCellCount = 0
+        var allFlashCells: [CellPosition] = []
         let blastFlashCells = processPendingExplosions(tick: nextTick, explodedCells: &explodedCells, blastCellCount: &blastCellCount, activeChunks: activeChunks)
-        lastBlastFlash = BlastFlash(cells: blastFlashCells)
+        allFlashCells.append(contentsOf: blastFlashCells)
         pendingExplosions.removeAll()
 
         // Union blast-affected cells into moved to prevent double-update in this tick.
         moved.formUnion(explodedCells)
 
-        // PROJECTILE PASS: advance projectiles after explosions, before tick publish
-        advanceProjectiles(tick: nextTick, moved: &moved, activeChunks: activeChunks)
+        // PROJECTILE PASS: advance projectiles after explosions, before tick publish.
+        // Returns projectile-triggered flash cells for accumulation into allFlashCells.
+        let projectileFlashCells = advanceProjectiles(tick: nextTick, moved: &moved, activeChunks: activeChunks)
+        allFlashCells.append(contentsOf: projectileFlashCells)
 
         // DEBRIS PASS: advance debris particles after projectiles, before tick publish
         advanceDebris(tick: nextTick, moved: &moved, activeChunks: activeChunks)
 
         tick = nextTick
+
+        // Flash retention rule: replace lastBlastFlash only when new flash cells
+        // exist this tick; otherwise keep previous flash and its original tick;
+        // clear when expired (nextTick - tick >= maxLifetimeTicks).
+        if !allFlashCells.isEmpty {
+            lastBlastFlash = BlastFlash(cells: allFlashCells.sorted { ($0.y, $0.x) < ($1.y, $1.x) }, tick: nextTick)
+        } else if nextTick - lastBlastFlash.tick >= BlastFlash.maxLifetimeTicks {
+            lastBlastFlash = BlastFlash(cells: [], tick: nextTick)
+        }
+        // else: keep previous lastBlastFlash and its original tick
 
         // End of tick: chunks that were not touched this tick go to sleep,
         // unless they contain acting cells (which consume RNG draws even when resting).
@@ -488,8 +501,8 @@ public struct Simulation {
     /// Handles standard projectiles, digging projectiles, and explosive projectiles.
     /// Explosions from projectiles are enqueued to `pendingExplosions` and drained
     /// within the same tick (bounded by maxChainDepth) so gunpowder chains process immediately.
-    mutating func advanceProjectiles(tick: UInt64, moved: inout Set<CellPosition>, activeChunks: ChunkRegion?) {
-        guard !projectiles.isEmpty else { return }
+    mutating func advanceProjectiles(tick: UInt64, moved: inout Set<CellPosition>, activeChunks: ChunkRegion?) -> [CellPosition] {
+        guard !projectiles.isEmpty else { return [] }
 
         // Material lookup closure
         let materialAt: (CellPosition) -> Material = { pos in
@@ -580,6 +593,7 @@ public struct Simulation {
         var localExplodedCells: Set<CellPosition> = []
         var localBlastCellCount = 0
         var depth = 0
+        var allProjectileFlashCells: [CellPosition] = []
         while !pendingExplosions.isEmpty && depth < maxChainDepth {
             let input = pendingExplosions.removeFirst()
             let result = applyExplosion(
@@ -588,10 +602,11 @@ public struct Simulation {
                 blastCellCount: &localBlastCellCount,
                 activeChunks: activeChunks
             )
-            lastBlastFlash = BlastFlash(cells: lastBlastFlash.cells + result.blastFlash)
+            allProjectileFlashCells.append(contentsOf: result.blastFlash)
             depth += 1
         }
         moved.formUnion(localExplodedCells)
+        return allProjectileFlashCells.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
     /// Advances all debris particles for the current tick.

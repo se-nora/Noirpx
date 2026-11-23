@@ -265,4 +265,5 @@ extension MetalSurface: NSViewRepresentable {
         view.cameraCenter = character.cameraCenter
         view.worldBounds = worldBounds
     }
+}
 #endif

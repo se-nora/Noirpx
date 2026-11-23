@@ -833,7 +833,7 @@ final class GamePresentationTests: XCTestCase {
         )
         let snapshot = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: []),
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [projectile],
             debris: []
         )
@@ -865,13 +865,13 @@ final class GamePresentationTests: XCTestCase {
         )
         let snapshotWithProjectile = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: []),
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [projectile],
             debris: []
         )
         let snapshotWithoutProjectile = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: []),
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
             debris: []
         )
@@ -895,7 +895,7 @@ final class GamePresentationTests: XCTestCase {
         )
         let snapshot = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: []),
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [projectile],
             debris: []
         )
@@ -918,13 +918,13 @@ final class GamePresentationTests: XCTestCase {
         )
         let baseline = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: []),
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
             debris: []
         )
         let withProjectile = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: []),
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [projectile],
             debris: []
         )
@@ -934,13 +934,13 @@ final class GamePresentationTests: XCTestCase {
     func testBlastFlashExcludedFromDigest() throws {
         let baseline = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: []),
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
             debris: []
         )
         let withFlash = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: [CellPosition(x: 5, y: 5)]),
+            chunks: [], blastFlash: BlastFlash(cells: [CellPosition(x: 5, y: 5)], tick: 0),
             projectiles: [],
             debris: []
         )
@@ -952,7 +952,7 @@ final class GamePresentationTests: XCTestCase {
         let flashCell = CellPosition(x: 0, y: 0)
         let snapshot = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: [flashCell]),
+            chunks: [], blastFlash: BlastFlash(cells: [flashCell], tick: 0),
             projectiles: [],
             debris: []
         )
@@ -964,7 +964,8 @@ final class GamePresentationTests: XCTestCase {
         let pixel = Array(frame.pixels[offset..<offset + 4])
 
         let expected = FixturePixels.materialColor(.fire).littleEndian
-        let expectedBytes = [UInt8(expected & 0xff), UInt8((expected >> 8) & 0xff), UInt8((expected >> 16) & 0xff), UInt8((expected >> 24) & 0xff)]
+        // Age=1 flash alpha=233 over dark background 0xff1f140f -> alpha-composited:
+        let expectedBytes = [UInt8(61), UInt8(77), UInt8(233), UInt8(255)]
         XCTAssertEqual(pixel, expectedBytes, "Flash cell should tint with flash color")
     }
 
@@ -973,13 +974,13 @@ final class GamePresentationTests: XCTestCase {
         let farOutside = CellPosition(x: 10_000, y: 10_000)
         let snapshotWithFlash = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: [farOutside]),
+            chunks: [], blastFlash: BlastFlash(cells: [farOutside], tick: 1),
             projectiles: [],
             debris: []
         )
         let snapshotWithoutFlash = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
-            chunks: [], blastFlash: BlastFlash(cells: []),
+            chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
             debris: []
         )

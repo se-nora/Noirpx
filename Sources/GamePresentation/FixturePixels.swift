@@ -315,15 +315,54 @@ public enum FixturePixels {
             }
         }
 
-        // Blast flash overlay (presentation only): draw flash cells in flash
-        // color, clipped to the viewport. Excluded from the snapshot digest
-        // and save format.
+        // Blast flash overlay (presentation only): age-based fade + shockwave
+        // ring, CPU alpha-composited over existing pixels because MetalRenderer
+        // discards alpha (fragmentMain returns float4(..., 1.0)).
+        // Excluded from the snapshot digest and save format.
         let flashColor = materialColor(.fire)
-        for cell in snapshot.blastFlash.cells {
-            let x = cell.x - viewport.center.x + width / 2
-            let y = height / 2 - 1 - cell.y + viewport.center.y
-            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-            pixels[y * width + x] = flashColor.littleEndian
+        let flashAge = Int(snapshot.tick) - Int(snapshot.blastFlash.tick)
+        let flashTtl = Int(BlastFlash.maxLifetimeTicks)
+        if flashAge >= 0, flashAge < flashTtl, !snapshot.blastFlash.cells.isEmpty {
+            let alpha: UInt8 = UInt8(255 * (flashTtl - flashAge) / flashTtl)
+            let inv = 255 - Int(alpha)
+            let fr = Int(flashColor & 0xFF)
+            let fg = Int((flashColor >> 8) & 0xFF)
+            let fb = Int((flashColor >> 16) & 0xFF)
+            let shockwaveRadius = Float(flashAge) * 8.0
+            for cell in snapshot.blastFlash.cells {
+                let cx = cell.x - viewport.center.x + width / 2
+                let cy = height / 2 - 1 - cell.y + viewport.center.y
+                guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
+                // CPU alpha-blend flash over existing pixel.
+                let index = cy * width + cx
+                let existing = pixels[index]
+                pixels[index] = UInt32(
+                    min(255, fr + Int(existing & 0xFF) * inv / 255) |
+                    (min(255, fg + Int((existing >> 8) & 0xFF) * inv / 255) << 8) |
+                    (min(255, fb + Int((existing >> 16) & 0xFF) * inv / 255) << 16) |
+                    (255 << 24)
+                )
+                // Shockwave ring: outline at shockwaveRadius around flash cell.
+                let rInt = Int(shockwaveRadius.rounded())
+                if rInt > 0 {
+                    for dy in -rInt...rInt {
+                        for dx in -rInt...rInt {
+                            let dist = hypot(Float(dx), Float(dy))
+                            guard dist <= Float(rInt), dist > Float(rInt - 1) else { continue }
+                            let rx = cx + dx, ry = cy + dy
+                            guard (0..<width).contains(rx), (0..<height).contains(ry) else { continue }
+                            let rindex = ry * width + rx
+                            let re = pixels[rindex]
+                            pixels[rindex] = UInt32(
+                                min(255, fr + Int(re & 0xFF) * inv / 255) |
+                                (min(255, fg + Int((re >> 8) & 0xFF) * inv / 255) << 8) |
+                                (min(255, fb + Int((re >> 16) & 0xFF) * inv / 255) << 16) |
+                                (255 << 24)
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         return (pixels.withUnsafeBytes { Array($0) }, renderedChunks)

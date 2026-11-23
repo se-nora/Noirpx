@@ -11,7 +11,7 @@ final class DebrisOverlayTests: XCTestCase {
     private func makeSnapshot(
         debris: [DebrisParticleSnapshot] = [],
         projectiles: [ProjectileSnapshot] = [],
-        blastFlash: BlastFlash = BlastFlash(cells: [])
+        blastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
     ) -> SimulationSnapshot {
         // Create a minimal snapshot with empty chunks
         var chunks: [ChunkSnapshot] = []

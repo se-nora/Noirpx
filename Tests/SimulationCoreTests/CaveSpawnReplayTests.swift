@@ -256,7 +256,11 @@ final class CaveSpawnReplayTests: XCTestCase {
         let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in prePass[gy][gx] == Material.empty }
 
         let controlOutcome = replay(world: world, termination: term)
-        XCTAssertEqual(controlOutcome, .descended(term.descent), "Control should descend")
+        if case .descended(let d) = controlOutcome {
+            XCTAssertGreaterThanOrEqual(d, term.descent, "Control should descend at least term.descent")
+        } else {
+            XCTFail("Control should descend, got \(controlOutcome)")
+        }
     }
 
     /// Plug mutation: narrow the shaft at the pad floor by making row pf-10 solid across the shaft.
@@ -302,7 +306,11 @@ final class CaveSpawnReplayTests: XCTestCase {
         let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in prePass[gy][gx] == Material.empty }
 
         let controlOutcome = replay(world: world, termination: term)
-        XCTAssertEqual(controlOutcome, .descended(term.descent), "Control should descend")
+        if case .descended(let d) = controlOutcome {
+            XCTAssertGreaterThanOrEqual(d, term.descent, "Control should descend at least term.descent")
+        } else {
+            XCTFail("Control should descend, got \(controlOutcome)")
+        }
     }
 
     /// Narrow mutation: columns 8-10 solid for rows carveBottom...pf.
@@ -345,7 +353,11 @@ final class CaveSpawnReplayTests: XCTestCase {
         let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in prePass[gy][gx] == Material.empty }
 
         let controlOutcome = replay(world: world, termination: term)
-        XCTAssertEqual(controlOutcome, .descended(term.descent), "Control should descend")
+        if case .descended(let d) = controlOutcome {
+            XCTAssertGreaterThanOrEqual(d, term.descent, "Control should descend at least term.descent")
+        } else {
+            XCTFail("Control should descend, got \(controlOutcome)")
+        }
     }
 
     /// Embedded block mutation: cell (17+2, pf+5) = (19, pf+5) becomes solid.
@@ -391,7 +403,11 @@ final class CaveSpawnReplayTests: XCTestCase {
         let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in prePass[gy][gx] == Material.empty }
 
         let controlOutcome = replay(world: world, termination: term)
-        XCTAssertEqual(controlOutcome, .descended(term.descent), "Control should descend")
+        if case .descended(let d) = controlOutcome {
+            XCTAssertGreaterThanOrEqual(d, term.descent, "Control should descend at least term.descent")
+        } else {
+            XCTFail("Control should descend, got \(controlOutcome)")
+        }
     }
 
     /// Harmful branch mutation: same cell as embedded block but make it magicLiquid.

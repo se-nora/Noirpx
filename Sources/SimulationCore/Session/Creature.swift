@@ -2,9 +2,9 @@ import Foundation
 
 /// A deterministic, ground-bound hostile entity in a CaveRun session.
 public struct Creature: Equatable, Sendable {
-    /// The kind of creature; only `crawler` exists in the first slice.
+    /// The kind of creature; maps to a `CreatureSpecies` catalog entry.
     public enum Kind: String, Equatable, Sendable {
-        case crawler
+        case crawler, basher, scuttler
     }
 
     /// AI state.
@@ -33,7 +33,7 @@ public struct Creature: Equatable, Sendable {
         self.id = id
         self.kind = kind
         self.position = position
-        self.health = Self.maxHealth(for: kind)
+        self.health = species(for: kind).maxHealth
     }
 
     /// Whether the creature is alive.
@@ -45,69 +45,29 @@ public struct Creature: Equatable, Sendable {
     }
 
     /// Width of the collision box (cells).
-    public var width: Int { Self.width(for: kind) }
+    public var width: Int { species(for: kind).width }
     /// Height of the collision box (cells).
-    public var height: Int { Self.height(for: kind) }
+    public var height: Int { species(for: kind).height }
     /// Maximum health for this kind.
-    public var maxHealth: Int { Self.maxHealth(for: kind) }
+    public var maxHealth: Int { species(for: kind).maxHealth }
     /// Ticks between movement steps.
-    public var moveInterval: Int { Self.moveInterval(for: kind) }
+    public var moveInterval: Int { species(for: kind).moveInterval }
     /// Chebyshev radius at which the creature detects the player.
-    public var detectionRadius: Int { Self.detectionRadius(for: kind) }
+    public var detectionRadius: Int { species(for: kind).detectionRadius }
     /// Chebyshev radius at which the creature loses interest.
-    public var loseInterestRadius: Int { Self.loseInterestRadius(for: kind) }
+    public var loseInterestRadius: Int { species(for: kind).loseInterestRadius }
     /// Contact damage per tick when attacking.
-    public var contactDamage: Int { Self.contactDamage(for: kind) }
+    public var contactDamage: Int { species(for: kind).contactDamage }
     /// Ticks between material damage hits.
-    public var materialDamageCooldown: Int { Self.materialDamageCooldown(for: kind) }
+    public var materialDamageCooldown: Int { species(for: kind).materialDamageCooldown }
     /// Damage from explosion (radius ≤ 4 from center).
-    public var explosionDamage: Int { Self.explosionDamage(for: kind) }
+    public var explosionDamage: Int { species(for: kind).explosionDamage }
     /// Damage from a projectile hit.
-    public var projectileDamage: Int { Self.projectileDamage(for: kind) }
+    public var projectileDamage: Int { species(for: kind).projectileDamage }
     /// Number of blood cells to emit on death.
-    public var bloodCellCount: Int { Self.bloodCellCount(for: kind) }
+    public var bloodCellCount: Int { species(for: kind).bloodCellCount }
     /// Number of gold nugget cells to drop on death.
-    public var goldDropCount: Int { Self.goldDropCount(for: kind) }
-
-    // MARK: - Per-kind metadata
-
-    private static func width(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 4 }
-    }
-    private static func height(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 3 }
-    }
-    private static func maxHealth(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 3 }
-    }
-    private static func moveInterval(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 6 }
-    }
-    private static func detectionRadius(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 30 }
-    }
-    private static func loseInterestRadius(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 45 }
-    }
-    private static func contactDamage(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 1 }
-    }
-    private static func materialDamageCooldown(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 30 }
-    }
-    private static func explosionDamage(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 2 }
-    }
-    private static func projectileDamage(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 1 }
-    }
-    private static func bloodCellCount(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 3 }
-    }
-    /// Number of gold nugget cells dropped on death.
-    private static func goldDropCount(for kind: Kind) -> Int {
-        switch kind { case .crawler: return 5 }
-    }
+    public var goldDropCount: Int { species(for: kind).goldDropCount }
 
     // MARK: - Collision queries
 

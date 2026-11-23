@@ -20,9 +20,14 @@ func nowMicroseconds() -> UInt64 {
 }
 
 func runScene(_ scene: any BenchmarkScene, measuredTicks: Int) throws -> (
-    tickSamples: [UInt64], publishSamples: [UInt64], rasterSamples: [UInt64]
+    tickSamples: [UInt64], publishSamples: [UInt64], rasterSamples: [UInt64],
+    genTimeMs: UInt64, snapshotBytes: UInt64, peakMemoryMiB: UInt64
 ) {
+    // Generation time: wall-clock around scene init is outside this function;
+    // measure init-to-first-tick here as world-gen + stamping cost.
+    let genStart = nowMicroseconds()
     try scene.prepare()
+    let genTimeMs = (nowMicroseconds() - genStart) / 1_000
 
     // Un-timed warm-up ticks bring the scene to a steady state before measuring.
     // The viewport is rebuilt before every warm-up advance too, so warm-up runs
@@ -71,8 +76,12 @@ func runScene(_ scene: any BenchmarkScene, measuredTicks: Int) throws -> (
         rasterSamples.append(t3 - t2)
     }
 
+    let snapshotBytes = SnapshotMetrics.estimatedBytes(scene.snapshot)
+    let peakMemoryMiB = SnapshotMetrics.peakMemoryMiB()
+
     try scene.validate()
-    return (tickSamples, publishSamples, rasterSamples)
+    return (tickSamples, publishSamples, rasterSamples,
+            genTimeMs, snapshotBytes, peakMemoryMiB)
 }
 
 func printUsage() {
@@ -104,11 +113,16 @@ func main() throws {
         try WaterOilPoolScene(),
         try FireOilBurnScene(),
         try IdleCaveScene(),
-        try CaveRunScene()
+        try CaveRunScene(),
+        try IdleCave512x256Scene(),
+        try CaveRun512x256Scene(),
+        try IdleCave1024x512Scene(),
+        try CaveRun1024x512Scene(),
     ]
 
     for scene in scenes {
-        let (tickSamples, publishSamples, rasterSamples) =
+        let (tickSamples, publishSamples, rasterSamples,
+             genTimeMs, snapshotBytes, peakMemoryMiB) =
             try runScene(scene, measuredTicks: scene.measuredCount)
         let tick = Metrics.percentiles(tickSamples)
         let publish = Metrics.percentiles(publishSamples)
@@ -116,7 +130,8 @@ func main() throws {
         print(
             "SCENE=\(scene.name) TICKS=\(tickSamples.count) P50_TICK_US=\(tick.p50) " +
             "P95_TICK_US=\(tick.p95) MAX_TICK_US=\(tick.max) " +
-            "PUBLISH_US=\(publish.p50) RASTER_US=\(raster.p50)"
+            "PUBLISH_US=\(publish.p50) RASTER_US=\(raster.p50) " +
+            "GEN_TIME_MS=\(genTimeMs) SNAPSHOT_BYTES=\(snapshotBytes) PEAK_MEM_MIB=\(peakMemoryMiB)"
         )
         if digestEnabled {
             print("SCENE=\(scene.name) DIGEST=\(String(format: "%016llx", scene.finalDigest))")

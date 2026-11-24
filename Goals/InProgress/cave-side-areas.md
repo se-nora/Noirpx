@@ -1,7 +1,7 @@
 ---
 id: cave-side-areas
 title: Optional branches, vaults, and secret pockets
-status: todo
+status: inprogress
 priority: 24
 track: noita
 depends: [biome-descent, vertical-shaft-generation]

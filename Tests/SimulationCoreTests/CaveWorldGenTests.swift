@@ -742,7 +742,8 @@ final class CaveWorldGenTests: XCTestCase {
         let checksum1 = sortedCellsSHA256(w1)
         let checksum2 = sortedCellsSHA256(w3)
         // These are the baseline values; if they change, the test will fail
-        XCTAssertEqual(checksum1, "36e59353cf476e27bbe45b5ac982a41514a173fdd5f36ec06da57c5b5e73a579")
+        // Updated after BranchGenerator corridor start offset change (6→8) to clear 2-cell flank walls.
+        XCTAssertEqual(checksum1, "6a0f1d75108ed5b510255e81449a5d97c0a1cb2d7ab29f0d5136cba30464867d")
         XCTAssertEqual(checksum2, "49c5494a026968e19968f831e97973948eb64608d4a32a995c82b1897b9994d2")
     }
 
@@ -1444,6 +1445,30 @@ final class CaveWorldGenTests: XCTestCase {
                 let hasReward = BranchType.allCases.contains(branch.type)
                 XCTAssertTrue(hasReward, "unknown branch type \(branch.type)")
                 XCTAssertEqual(branch.corridorCells.count, 3 * branch.corridorCells.count / 3, "corridor cell count not divisible by 3 (expected 3-wide)")
+            }
+        }
+    }
+
+    /// Regression: branch corridors must not overwrite shaft flank walls.
+    /// The 2-cell flank walls at center±7 must remain solid when branches are generated.
+    func testBranchDoesNotOverwriteShaftFlanks() throws {
+        let seed: UInt64 = 7
+        let width = 256, height = 128
+        let gen = CaveWorldGenerator(seed: seed, width: width, height: height)
+        let result = gen.generateWithShafts(stampSpawnTemplate: true, capturePrePass: false)
+        let shafts = result.shafts
+        let world = result.world
+        XCTAssertFalse(world.branches.isEmpty, "seed \(seed): no branches generated")
+
+        for (i, shaft) in shafts.enumerated() {
+            for gy in shaft.interiorTop...shaft.interiorBottom {
+                // Two-cell solid flank walls on each side of the interior.
+                for gx in [shaft.interiorLeft - 2, shaft.interiorLeft - 1,
+                           shaft.interiorRight + 1, shaft.interiorRight + 2] {
+                    let pos = CellPosition(x: -width / 2 + gx, y: -height / 2 + gy)
+                    XCTAssertEqual(world.material(at: pos), .solid,
+                                   "seed \(seed) shaft \(i): flank (\(gx),\(gy)) not solid")
+                }
             }
         }
     }

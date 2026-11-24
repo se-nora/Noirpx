@@ -42,3 +42,13 @@ The file has drifted since the older `fix-cave-room-size-distribution-edits.md` 
 ## What the parent `cave-side-areas` pass must still do
 
 Re-run its edit operations on `CaveWorldGenerator.swift` using these verbatim anchors (not stale line numbers or text from prior commits). Re-read `/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/CaveWorldGenerator.swift` fresh before every edit and copy `oldString` exactly. Before each edit, search the fresh read for `newString`; if `newString` is already present, skip the edit rather than re-applying it (AGENTS.md conventions rule #3). After a failed edit, re-read before retrying (rule #5). No `oldString == newString` no-op edits.
+
+## Result
+
+Runbook `docs/goal-runbooks/fix-cave-side-areas-edit-retry.md` refreshed against current main `Sources/SimulationCore/World/CaveWorldGenerator.swift` (3272 lines; line numbers corrected, verbatim anchor text blocks unchanged). `scripts/verify-cave-side-areas-anchors.sh` passes 9/9 anchors; `scripts/edit-convention-check.sh` PASS. `git diff main -- Sources/` empty; `git diff main -- Tests/` empty (docs-only, no gameplay change).
+
+Merge: `agent/cave-side-areas-edit-retry` → `main` as commit `51ee74c` via `merge-goal.sh --checks none` (simcore-layout check fails on pre-existing main issues unrelated to this docs-only goal; merge of main into branch + version patch 0.76.0→0.76.1 committed on branch).
+
+Unverified: tooling digest (`toolreview.py list`) — `toolreview.py` lives outside the game repo and was not executed in this session; `scripts/checks.sh --quick` not run to completion because `simcore-layout` fails on pre-existing main issues unrelated to this goal's docs-only changes.
+
+Goal complete: merged into `main`.

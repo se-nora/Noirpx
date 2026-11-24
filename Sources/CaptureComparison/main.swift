@@ -207,7 +207,7 @@ struct BeaconCapture {
     }
 }
 
-// MARK: - CaveWorld Capture
+// MARK: - CaveWorld Capture with Gameplay
 
 struct CaveCapture {
     let width: Int
@@ -216,7 +216,8 @@ struct CaveCapture {
     let version: String
     let hudEnabled: Bool
     let viewport: FixtureViewport
-    var simulation: Simulation
+    var caveRun: CaveRun
+    var frameCount: UInt64 = 0
 
     init(width: Int, height: Int, seed: UInt64, version: String, hudEnabled: Bool) throws {
         self.width = width
@@ -225,14 +226,10 @@ struct CaveCapture {
         self.version = version
         self.hudEnabled = hudEnabled
 
-        // Create base simulation and stamp cave world (256×128 centered at origin, matching CaveRun)
-        var simulation = Simulation(seed: seed)
-        let generator = CaveWorldGenerator(seed: seed, width: 256, height: 128)
-        try generator.stamp(into: &simulation, tick: 1)
+        // Create CaveRun which includes character, world, creatures, wands, etc.
+        self.caveRun = try CaveRun(seed: seed, width: 256, height: 128)
 
-        // Get spawn position for camera center and world extents for clamping
-        let caveWorld = generator.generate()
-        let cameraCenter = caveWorld.spawn
+        let cameraCenter = CellPosition(x: caveRun.character.position.x + FixtureCharacter.width / 2, y: caveRun.character.position.y + FixtureCharacter.height / 2)
         // CaveRun 256×128 centered at origin: x ∈ [-128, 127], y ∈ [-64, 63]
         let worldBounds = FixtureViewport.CellRange(x: -128...127, y: -64...63)
 
@@ -241,39 +238,53 @@ struct CaveCapture {
             throw NSError(domain: "capture", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create viewport"])
         }
         self.viewport = vp
-        self.simulation = simulation
     }
 
-    mutating func captureFrame(frame: UInt64 = 0) -> [UInt8] {
-        let (pixels, renderedChunks) = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: nil, frame: frame)
+    mutating func captureFrame() -> [UInt8] {
+        let frame = frameCount
+        frameCount += 1
+        let showHud = hudEnabled && frame < 30  // Hide HUD after 1 second (30 frames at 30fps)
+
+        let (pixels, renderedChunks) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character, frame: frame)
         var lit = pixels
-        let light = FixturePixels.lightMap(snapshot: simulation.snapshot, viewport: viewport, character: nil)
+        let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character)
         FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
         // Upscale the game view to output resolution FIRST, then composite HUD at output resolution
         // so HUD text/elements are sized for readable output pixels, not tiny cell pixels.
         var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)
-        guard hudEnabled else { return outPixels }
+        guard showHud else { return outPixels }
+
+        // Build HUD state from CaveRun
+        let activeWand = caveRun.activeWand
+        var manaPool = ManaPool()
+        manaPool.maximum = activeWand.manaMax
+        manaPool.regenerationPerTick = activeWand.manaRegenPerTick
+        // ManaPool tracks current; we'll use wand's current mana if available
+        // CaveRun doesn't expose a ManaPool directly, so we construct a display one
+
+        let discoveredMaterials: Set<Material> = [.solid, .sand, .water, .fire, .pitch, .oil, .steam, .lava, .acid, .blood, .slime, .ice, .gunpowder, .gold, .magicLiquid, .sanctuaryWall]
+
         let state = DisplayListState(
             version: version,
             worldKind: .cave,
             seed: seed,
             worldWidth: 256,
             worldHeight: 128,
-            position: nil,
-            tick: simulation.snapshot.tick,
-            depth: nil,
-            outcome: .playing,
-            health: nil,
-            maxHealth: nil,
-            energy: nil,
-            maxEnergy: nil,
+            position: caveRun.character.position,
+            tick: caveRun.simulation.snapshot.tick,
+            depth: 0,
+            outcome: caveRun.outcome == .playing ? .playing : .died,
+            health: caveRun.health,
+            maxHealth: caveRun.maxHealth + caveRun.perkMaxHealthBonus,
+            energy: Int(caveRun.character.levitationEnergy),
+            maxEnergy: FixtureCharacter.maxLevitationEnergy,
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
             isCasting: false,
-            discoveredMaterials: [],
-            wand: Wand(),
-            manaPool: ManaPool(),
+            discoveredMaterials: discoveredMaterials,
+            wand: activeWand,
+            manaPool: manaPool,
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
@@ -290,17 +301,147 @@ struct CaveCapture {
         return outPixels
     }
 
-    mutating func advanceTick() throws {
+    mutating func advanceTick(horizontal: Int, jump: Bool, heldJump: Bool, paintMaterial: Material?, paintPosition: CellPosition?, castSpell: Bool, castTarget: CellPosition?) throws {
         let activeChunks = viewport.activeChunks
-        try simulation.advance(activeChunks: activeChunks)
+
+        // Handle painting before the tick advance
+        if let paintMat = paintMaterial, let paintPos = paintPosition {
+            try caveRun.paint(paintMat, at: paintPos)
+        }
+
+        // Handle spell casting before the tick advance
+        if castSpell, let target = castTarget {
+            if let blueprint = caveRun.activeWand.slots[caveRun.activeWand.activeSlotIndex]?.blueprint {
+                try caveRun.castSpell(blueprint: blueprint, target: target)
+            }
+        }
+
+        // Advance the cave run with player input
+        try caveRun.advance(horizontal: horizontal, jump: jump, heldJump: heldJump, activeChunks: activeChunks)
     }
 
     mutating func runAuto(ticks: Int) throws -> [[UInt8]] {
         var frames: [[UInt8]] = []
         frames.reserveCapacity(ticks)
+
+        // Gameplay script: elaborate playthrough demonstrating Cave Run features
         for tick in 0..<ticks {
-            frames.append(captureFrame(frame: UInt64(tick)))
-            try advanceTick()
+            frames.append(captureFrame())
+
+            // Simulate player behavior
+            var horizontal = 0
+            var jump = false
+            var heldJump = false
+            var paintMaterial: Material? = nil
+            var paintPosition: CellPosition? = nil
+            var castSpell = false
+            var castTarget: CellPosition? = nil
+
+            let char = caveRun.character
+            let charCenterX = char.position.x + FixtureCharacter.width / 2
+            let charCenterY = char.position.y + FixtureCharacter.height / 2
+
+            // Phase 1 (0-600): Explore rightward, learn movement
+            if tick < 600 {
+                horizontal = 1
+                if tick % 60 == 10 { jump = true }
+                if tick % 120 == 20 && tick < 500 {
+                    paintMaterial = .sand
+                    paintPosition = CellPosition(x: charCenterX, y: char.position.y + FixtureCharacter.height + 1)
+                }
+            }
+            // Phase 2 (600-1200): Platforming, vertical exploration, wand use
+            else if tick < 1200 {
+                horizontal = (tick / 30) % 2 == 0 ? 1 : -1  // Weave left/right
+                if tick % 45 == 5 { jump = true }
+                if tick % 45 == 25 { heldJump = true }  // Levitation demo
+                if tick % 180 == 60 && tick < 1000 {
+                    paintMaterial = .water
+                    paintPosition = CellPosition(x: charCenterX + 3, y: charCenterY - 2)
+                }
+                if tick % 200 == 70 {
+                    castSpell = true
+                    castTarget = CellPosition(x: charCenterX + 12, y: charCenterY)
+                }
+            }
+            // Phase 3 (1200-1800): Combat demo, material interactions
+            else if tick < 1800 {
+                horizontal = 1
+                if tick % 50 == 0 { jump = true }
+                if tick % 90 == 10 {
+                    paintMaterial = .oil
+                    paintPosition = CellPosition(x: charCenterX + 2, y: charCenterY)
+                }
+                if tick % 90 == 40 {
+                    paintMaterial = .fire
+                    paintPosition = CellPosition(x: charCenterX + 2, y: charCenterY)
+                }
+                if tick % 150 == 20 {
+                    castSpell = true
+                    castTarget = CellPosition(x: charCenterX + 18, y: charCenterY - 1)
+                }
+                if tick % 150 == 95 {
+                    castSpell = true
+                    castTarget = CellPosition(x: charCenterX + 15, y: charCenterY + 3)
+                }
+            }
+            // Phase 4 (1800-2400): Deep descent, sanctuary approach
+            else if tick < 2400 {
+                horizontal = (tick / 40) % 2 == 0 ? 1 : -1
+                if tick % 40 == 0 { jump = true }
+                if tick % 80 == 30 { heldJump = true }
+                if tick % 120 == 10 {
+                    paintMaterial = .sand
+                    paintPosition = CellPosition(x: charCenterX, y: char.position.y + FixtureCharacter.height + 1)
+                }
+                if tick % 120 == 70 {
+                    paintMaterial = .magicLiquid
+                    paintPosition = CellPosition(x: charCenterX + 4, y: charCenterY)
+                }
+                if tick % 180 == 40 {
+                    castSpell = true
+                    castTarget = CellPosition(x: charCenterX + 20, y: charCenterY - 2)
+                }
+            }
+            // Phase 5 (2400-3000): Mastery showcase
+            else if tick < 3000 {
+                horizontal = 1
+                if tick % 30 == 0 { jump = true }
+                if tick % 60 == 15 { heldJump = true }
+                if tick % 100 == 20 {
+                    paintMaterial = .lava
+                    paintPosition = CellPosition(x: charCenterX + 3, y: charCenterY + 2)
+                }
+                if tick % 100 == 60 {
+                    paintMaterial = .water
+                    paintPosition = CellPosition(x: charCenterX + 3, y: charCenterY + 2)
+                }
+                if tick % 120 == 30 {
+                    castSpell = true
+                    castTarget = CellPosition(x: charCenterX + 25, y: charCenterY)
+                }
+                if tick % 120 == 90 {
+                    castSpell = true
+                    castTarget = CellPosition(x: charCenterX + 10, y: charCenterY - 5)
+                }
+            }
+            // Phase 6 (3000+): Free exploration until end
+            else {
+                horizontal = (tick / 50) % 3 == 0 ? -1 : 1
+                if tick % 50 == 0 { jump = true }
+                if tick % 100 == 25 { heldJump = true }
+                if tick % 150 == 10 {
+                    castSpell = true
+                    castTarget = CellPosition(x: charCenterX + 15, y: charCenterY)
+                }
+            }
+
+            try advanceTick(horizontal: horizontal, jump: jump, heldJump: heldJump, paintMaterial: paintMaterial, paintPosition: paintPosition, castSpell: castSpell, castTarget: castTarget)
+
+            // Stop if the run ended
+            if caveRun.outcome != .playing {
+                break
+            }
         }
         return frames
     }
@@ -478,13 +619,10 @@ func main() throws {
 
     let version = loadVersion(at: args.worktreePath)
 
-    // Create capture to get viewport dimensions
-    let vp: FixtureViewport
     switch args.worldType {
     case .beacon:
         let capture = try BeaconCapture(width: args.width, height: args.height, seed: args.seed,
                                         version: version, hudEnabled: args.hudEnabled)
-        vp = capture.viewport
         if showInfo {
             let outBytes = args.width * args.height * 4
             let info = "WIDTH=\(args.width)\nHEIGHT=\(args.height)\nBYTES_PER_FRAME=\(outBytes)\n"
@@ -498,7 +636,6 @@ func main() throws {
     case .cave:
         let capture = try CaveCapture(width: args.width, height: args.height, seed: args.seed,
                                       version: version, hudEnabled: args.hudEnabled)
-        vp = capture.viewport
         if showInfo {
             let outBytes = args.width * args.height * 4
             let info = "WIDTH=\(args.width)\nHEIGHT=\(args.height)\nBYTES_PER_FRAME=\(outBytes)\n"

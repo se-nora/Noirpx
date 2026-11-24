@@ -1,9 +1,19 @@
 /// Quick idle cave benchmark to verify p95 tick ≤ 8 ms.
 @testable import SimulationCore
+import Darwin
 import GamePresentation
 import XCTest
 
 final class IdleCaveBenchTests: XCTestCase {
+    /// Returns CPU time for the current thread. Uses CLOCK_THREAD_CPUTIME_ID
+    /// (not CLOCK_PROCESS_CPUTIME_ID) because we measure per-tick CPU cost on
+    /// the calling thread, which avoids noise from other threads and matches
+    /// the single-threaded simulation advance path.
+    private func threadCpuTimeNanos() -> UInt64 {
+        let ns = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        if ns == 0 { fatalError("clock_gettime_nsec_np returned 0") }
+        return ns
+    }
     func testIdleCavePerformance() throws {
         var run = try CaveRun(seed: 1, width: 256, height: 128)
         let center = run.character.cameraCenter
@@ -14,9 +24,9 @@ final class IdleCaveBenchTests: XCTestCase {
 
         var samples: [UInt64] = []
         for _ in 0..<600 {
-            let start = DispatchTime.now().uptimeNanoseconds
+            let start = threadCpuTimeNanos()
             try run.advance(horizontal: 0, jump: false, activeChunks: vp.activeChunks)
-            let elapsed = DispatchTime.now().uptimeNanoseconds - start
+            let elapsed = threadCpuTimeNanos() - start
             samples.append(elapsed / 1_000)
         }
         samples.sort()

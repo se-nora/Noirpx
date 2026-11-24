@@ -1,7 +1,7 @@
 ---
 id: host-frame-telemetry
 title: Live host frame and tick telemetry in the diagnostics sheet
-status: todo
+status: inprogress
 priority: 4
 track: perf
 depends: []

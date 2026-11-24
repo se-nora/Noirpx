@@ -1,7 +1,7 @@
 ---
 id: biome-creature-rosters
 title: Per-biome enemies and hazards
-status: inprogress
+status: todo
 priority: 28
 track: noita
 depends: [creatures, biome-roster-expansion]

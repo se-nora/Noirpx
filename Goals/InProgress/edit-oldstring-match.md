@@ -1,7 +1,7 @@
 ---
 id: edit-oldstring-match
 title: Resolve ambiguous edit oldString matches in goal passes
-status: todo
+status: inprogress
 priority: 26
 track: infra
 depends: [cave-side-areas-edit-retry, cave-side-areas-branchgenerator-edit-retry]

@@ -8,29 +8,29 @@ Status: committed deliverable of goal `cave-side-areas-edit-retry` (infra/tests-
 
 `Sources/SimulationCore/World/CaveWorldGenerator.swift` — target path relative to the repo root.
 
-Reference (current main): `/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/CaveWorldGenerator.swift` — verified 3115 lines in this session, file ends with a newline.
+Reference (current main): `/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/CaveWorldGenerator.swift` — verified 3272 lines in this session, file ends with a newline.
 
 ## Self-check grep table (run against the current main file before any edit)
 
 ```sh
 F=/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/CaveWorldGenerator.swift
-grep -c '' "$F"                                          # 3115 (file ends with newline)
-grep -n '// MARK: - Chamber Types' "$F"                  # line 259 (single occurrence)
-grep -n 'public struct CaveChamber' "$F"                 # line 286 (single occurrence)
-grep -n 'public struct CaveShaft' "$F"                   # line 301 (single occurrence)
-grep -n 'private func placeChambers(' "$F"                # line 493 (def), line 1206 (call)
-grep -n 'private func placeShafts(' "$F"                  # line 661 (def), line 1313 (call)
-grep -n 'private func revalidateChambers(' "$F"           # line 959 (def), line 1889 (call)
-grep -n 'private func generateFull(' "$F"                # line 1020 (single occurrence)
-grep -n 'func generateInspected(' "$F"                    # line 1997 (single occurrence)
-grep -n 'public func generateWithChambers(' "$F"          # line 2005 (single occurrence)
-grep -n 'public func generateWithShafts(' "$F"           # line 2013 (single occurrence)
-grep -n '// MARK: - Connectivity' "$F"                   # line 2850 (single occurrence)
-grep -n '// MARK: - Stamping' "$F"                       # line 3080 (single occurrence)
-grep -n 'var protectedCells = shaftCells.union' "$F"     # line 1732 (single occurrence)
-grep -n 'revalidateChambers(' "$F"                       # line 959 (def) + line 1889 (call)
-grep -c '// DEBUG: check shaft bottom' "$F"              # 15 occurrences (repeated DEBUG blocks)
-grep -n 'placeBlood(grid: &grid' "$F"                    # line 2783 (call in pipeline)
+grep -c '' "$F"                                          # 3272 (file ends with newline)
+grep -n '// MARK: - Chamber Types' "$F"                  # line 261 (single occurrence)
+grep -n 'public struct CaveChamber' "$F"                 # line 288 (single occurrence)
+grep -n 'public struct CaveShaft' "$F"                   # line 303 (single occurrence)
+grep -n 'private func placeChambers(' "$F"                # line 495 (def), line 1208 (call)
+grep -n 'private func placeShafts(' "$F"                  # line 663 (def), line 1315 (call)
+grep -n 'private func revalidateChambers(' "$F"           # line 961 (def), line 1955 (call)
+grep -n 'private func generateFull(' "$F"                # line 1022 (single occurrence)
+grep -n 'func generateInspected(' "$F"                    # line 2018 (single occurrence)
+grep -n 'public func generateWithChambers(' "$F"          # line 2026 (single occurrence)
+grep -n 'public func generateWithShafts(' "$F"           # line 2034 (single occurrence)
+grep -n '// MARK: - Connectivity' "$F"                   # line 2895 (single occurrence)
+grep -n '// MARK: - Stamping' "$F"                       # line 3237 (single occurrence)
+grep -n 'var protectedCells = shaftCells.union' "$F"     # line 1762 (single occurrence)
+grep -n 'revalidateChambers(' "$F"                       # line 961 (def) + line 1955 (call)
+grep -c '// DEBUG: check shaft bottom' "$F"              # 5 occurrences (repeated DEBUG blocks)
+grep -n 'placeBlood(grid: &grid' "$F"                    # line 1738 (call in pipeline)
 ```
 
 Line numbers above are guidance only; verbatim strings are the anchors.
@@ -41,7 +41,7 @@ Before every `edit`, re-`read` the file immediately before editing and copy `old
 
 ## Verbatim anchor strings (copied verbatim from current main)
 
-### Anchor 1 — `CaveChamber` struct (line 286) — SINGLE occurrence (unique)
+### Anchor 1 — `CaveChamber` struct (line 288) — SINGLE occurrence (unique)
 
 ```
 /// A placed chamber with its interior bounds and biome band index.
@@ -60,7 +60,7 @@ public struct CaveChamber: Equatable, Sendable {
 }
 ```
 
-### Anchor 2 — `CaveShaft` struct (line 301) — SINGLE occurrence (unique)
+### Anchor 2 — `CaveShaft` struct (line 303) — SINGLE occurrence (unique)
 
 ```
 /// A placed vertical descent shaft with its interior bounds and wall ring.
@@ -91,7 +91,7 @@ public struct CaveShaft: Equatable, Sendable {
 }
 ```
 
-### Anchor 3 — `placeChambers` call site in `generateFull` (lines 1206–1220) — includes `chamberCells: &chamberCells`
+### Anchor 3 — `placeChambers` call site in `generateFull` (lines 1208–1222) — includes `chamberCells: &chamberCells`
 
 ```
             placeChambers(
@@ -110,7 +110,7 @@ public struct CaveShaft: Equatable, Sendable {
             )
 ```
 
-### Anchor 4 — `placeShafts` call site in `generateFull` (lines 1313–1330) — includes `chambers: placedChambers`
+### Anchor 4 — `placeShafts` call site in `generateFull` (lines 1315–1332) — includes `chambers: placedChambers`
 
 ```
         placeShafts(
@@ -133,13 +133,13 @@ public struct CaveShaft: Equatable, Sendable {
         )
 ```
 
-### Anchor 5 — `protectedCells` variable (line 1732) — SINGLE occurrence (unique)
+### Anchor 5 — `protectedCells` variable (line 1762) — SINGLE occurrence (unique)
 
 ```
         var protectedCells = shaftCells.union(shaftWallCells)
 ```
 
-### Anchor 6 — `revalidateChambers` call site (lines 1889–1900) — SINGLE occurrence
+### Anchor 6 — `revalidateChambers` call site (lines 1955–1969) — SINGLE occurrence
 
 ```
         if !placedChambers.isEmpty && layout != nil {
@@ -157,7 +157,7 @@ public struct CaveShaft: Equatable, Sendable {
         }
 ```
 
-### Anchor 7 — `generateInspected` / `generateWithChambers` / `generateWithShafts` signatures (lines 1997–2017) — three signatures, each unique
+### Anchor 7 — `generateInspected` / `generateWithChambers` / `generateWithShafts` signatures (lines 2018–2038) — three signatures, each unique
 
 ```
     func generateInspected(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?) {
@@ -165,7 +165,7 @@ public struct CaveShaft: Equatable, Sendable {
     public func generateWithShafts(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?, chambers: [CaveChamber], shafts: [CaveShaft]) {
 ```
 
-### Anchor 8 — `// MARK: - Connectivity` (line 2850) — SINGLE occurrence (unique insertion point)
+### Anchor 8 — `// MARK: - Connectivity` (line 2895) — SINGLE occurrence (unique insertion point)
 
 ```
     // MARK: - Connectivity
@@ -173,7 +173,7 @@ public struct CaveShaft: Equatable, Sendable {
     /// True when open space connects two grid positions.
 ```
 
-### Anchor 9 — `// MARK: - Stamping` (line 3080) — SINGLE occurrence (unique)
+### Anchor 9 — `// MARK: - Stamping` (line 3237) — SINGLE occurrence (unique)
 
 ```
     // MARK: - Stamping

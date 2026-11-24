@@ -444,7 +444,7 @@ public struct Simulation {
             newThermal = ThermalCellState(heat: 1000)
         }
         if material == .lava && thermal == .zero {
-            newThermal = ThermalCellState(heat: 30000)
+            newThermal = ThermalCellState(heat: 300)
         }
         chunks[chunk]!.thermalStates[index] = newThermal
         guard previous != material else {

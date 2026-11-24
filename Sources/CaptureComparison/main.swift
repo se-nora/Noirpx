@@ -217,6 +217,7 @@ struct CaveCapture {
     let hudEnabled: Bool
     let viewport: FixtureViewport
     var caveRun: CaveRun
+    var frameCount: UInt64 = 0
 
     init(width: Int, height: Int, seed: UInt64, version: String, hudEnabled: Bool) throws {
         self.width = width
@@ -239,7 +240,11 @@ struct CaveCapture {
         self.viewport = vp
     }
 
-    mutating func captureFrame(frame: UInt64 = 0) -> [UInt8] {
+    mutating func captureFrame() -> [UInt8] {
+        let frame = frameCount
+        frameCount += 1
+        let showHud = hudEnabled && frame < 30  // Hide HUD after 1 second (30 frames at 30fps)
+
         let (pixels, renderedChunks) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character, frame: frame)
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character)
@@ -247,7 +252,7 @@ struct CaveCapture {
         // Upscale the game view to output resolution FIRST, then composite HUD at output resolution
         // so HUD text/elements are sized for readable output pixels, not tiny cell pixels.
         var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)
-        guard hudEnabled else { return outPixels }
+        guard showHud else { return outPixels }
 
         // Build HUD state from CaveRun
         let activeWand = caveRun.activeWand
@@ -321,7 +326,7 @@ struct CaveCapture {
 
         // Gameplay script: elaborate playthrough demonstrating Cave Run features
         for tick in 0..<ticks {
-            frames.append(captureFrame(frame: UInt64(tick)))
+            frames.append(captureFrame())
 
             // Simulate player behavior
             var horizontal = 0

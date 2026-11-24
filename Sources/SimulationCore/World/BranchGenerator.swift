@@ -307,12 +307,13 @@ public struct BranchGenerator: Sendable {
         }
 
         // Corridor path: 3 cells wide
-        // Start 8 cells away from anchor to clear shaft walls
+        // Start 12 cells away from anchor to clear shaft walls
         // (max shaft width 10 -> half-width 5, 2-cell flank walls at center±7,
-        // offset 8 starts 2 cells beyond the outer wall).
+        // offset 12 keeps the 3-wide corridor ≥1 cell clear of outer flank walls
+        // even for edge anchors: anchor(center-4) + 12 - 1 > center+7).
         var corridorPath: [(Int, Int)] = []
-        var cx = ax + dirX * 8
-        var cy = ay + dirY * 8
+        var cx = ax + dirX * 12
+        var cy = ay + dirY * 12
 
         // Step 1: Validate entire corridor path before carving
         var failedAt: Int? = nil

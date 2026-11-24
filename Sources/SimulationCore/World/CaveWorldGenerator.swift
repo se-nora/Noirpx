@@ -1901,9 +1901,29 @@ public struct CaveWorldGenerator: Sendable {
                 // Uses BFS to find path around protected cells. Only runs if needed.
                 if !emptyPathExists(grid: grid, width: w, height: h,
                                     from: (shaftBottomX, shaftBottomY), to: finalGoalCell2) {
+                    // For the template case, also protect the template shaft's flank walls
+                    // (cols 6,7,15,16 from capRow-1 to padFloorRow-1) and the support cells
+                    // under the body (padFloorRow, bodyLeftCol...bodyRightCol) which must
+                    // stay solid for the spawn contract.
+                    var netProtectedCells = connectivityProtectedCells
+                    if stampSpawnTemplate {
+                        let flankCols = [layout.leftFlankLeft, layout.leftFlankRight,
+                                         layout.rightFlankLeft, layout.rightFlankRight]
+                        let wallTopRow = layout.capRow - 1
+                        let wallBottomRow = layout.padFloorRow - 1
+                        for gy in wallTopRow...wallBottomRow {
+                            for gx in flankCols {
+                                netProtectedCells.insert(gy * w + gx)
+                            }
+                        }
+                        // Protect support cells under the body at padFloorRow
+                        for gx in layout.bodyLeftCol...layout.bodyRightCol {
+                            netProtectedCells.insert(layout.padFloorRow * w + gx)
+                        }
+                    }
                     carveConnectedRoute(grid: &grid, width: w, height: h,
                                         from: (shaftBottomX, shaftBottomY), to: finalGoalCell2,
-                                        chamberCells: chamberCells, protectedCells: connectivityProtectedCells,
+                                        chamberCells: chamberCells, protectedCells: netProtectedCells,
                                         tunnelWidth: 3, tunnelHeight: 3)
                 }
             }

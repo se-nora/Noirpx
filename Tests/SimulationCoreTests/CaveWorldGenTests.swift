@@ -742,8 +742,8 @@ final class CaveWorldGenTests: XCTestCase {
         let checksum1 = sortedCellsSHA256(w1)
         let checksum2 = sortedCellsSHA256(w3)
         // These are the baseline values; if they change, the test will fail
-        // Updated after BranchGenerator corridor start offset change (6→8) to clear 2-cell flank walls.
-        XCTAssertEqual(checksum1, "6a0f1d75108ed5b510255e81449a5d97c0a1cb2d7ab29f0d5136cba30464867d")
+        // Updated after BranchGenerator corridor start offset change (8→12) to clear 2-cell flank walls.
+        XCTAssertEqual(checksum1, "34b8244cf5fc957d2484614e93b92dbff1955d424fb9a7497a733e8ac37597be")
         XCTAssertEqual(checksum2, "49c5494a026968e19968f831e97973948eb64608d4a32a995c82b1897b9994d2")
     }
 

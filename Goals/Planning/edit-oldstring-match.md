@@ -1,8 +1,7 @@
-<!-- filed 2026-11-24T17:15:41+0100; findings: pass-tool :: edit :: N: } -->
 ---
 id: edit-oldstring-match
 title: Resolve ambiguous edit oldString matches in goal passes
-status: todo
+status: planning
 priority: 26
 track: infra
 depends: []

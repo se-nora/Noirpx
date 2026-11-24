@@ -419,7 +419,7 @@ final class SaveCodecTests: XCTestCase {
         let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
         XCTAssertEqual(formatVersion, SaveCodec.v2FormatVersion) // v2 = 2
         XCTAssertEqual(rulesVersion, SaveCodec.rulesVersion)     // 9 unchanged
-        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 14 unchanged
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 15 unchanged
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
@@ -751,8 +751,8 @@ final class SaveCodecTests: XCTestCase {
         header[6] = 0; header[7] = 0
         // rulesVersion = 9 at offset 8
         header[8] = 9; header[9] = 0
-        // digestVersion = 14 at offset 10
-        header[10] = 14; header[11] = 0
+        // digestVersion = 15 at offset 10
+        header[10] = 15; header[11] = 0
         // payloadByteCount at offset 12
         let payloadCount = UInt32(payload.count)
         header[12] = UInt8(truncatingIfNeeded: payloadCount)

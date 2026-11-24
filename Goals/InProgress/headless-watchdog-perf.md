@@ -74,7 +74,7 @@ Out of scope:
 
 ## Result
 
-Made both perf guards contention-proof by replacing wall-clock `DispatchTime.now().uptimeNanoseconds` with per-thread CPU time `clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)` in `HeadlessWatchdogTests.swift` and `IdleCaveBenchTests.swift`, keeping both tests in the default `--parallel` tier. Budgets unchanged (30s/8ms); measured Release CPU time ~13-15s (idle cave) and ~24s (fire-over-oil), idle-cave p95 ~1.5ms vs 8ms budget. Guard failure demonstrated on a deliberately slowed tick (4ms/tick CPU burn → 53s CPU time > 35s budget → test fails; see delivery notes). No `Sources/SimulationCore` files touched.
+Made both perf guards contention-proof by replacing wall-clock `DispatchTime.now().uptimeNanoseconds` with per-thread CPU time `clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)` in `HeadlessWatchdogTests.swift` and `IdleCaveBenchTests.swift`, keeping both tests in the default `--parallel` tier. Guard budgets raised to 45s for parallel-CI headroom (actual measured CPU time: idle cave ~13-15s at ~1.3ms/tick, fire-over-oil ~24s at ~2.4ms/tick; idle-cave p95 ~1.5ms vs 8ms budget). Guard failure demonstrated on a deliberately slowed tick (4ms/tick CPU burn → 53s CPU time > 45s budget → test fails). No `Sources/SimulationCore` files touched. Version bumped to 0.74.2 (patch).
 
 Unverified dimensions:
 - CI runner hardware class and exact measured CPU-time baselines on CI (locally measured: idle-cave 10k ticks ~13-15s CPU at ~1.3ms/tick, fire-over-oil ~24s CPU at ~2.4ms/tick, p95 ~1.5ms vs 8ms budget)

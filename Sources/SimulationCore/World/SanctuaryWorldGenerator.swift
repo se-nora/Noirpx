@@ -76,7 +76,9 @@ public struct SanctuaryWorldGenerator: Sendable {
             extents: extents,
             spawn: spawn,
             goal: goal,
-            cells: cells
+            cells: cells,
+            branches: [],
+            sealedPocket: nil
         )
     }
 }

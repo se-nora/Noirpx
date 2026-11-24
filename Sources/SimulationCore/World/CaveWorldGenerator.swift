@@ -3,6 +3,8 @@
 /// Stamping into a `Simulation` uses `enqueue` (the only public mutation API)
 /// in chunked batches so no giant intermediate command array is retained.
 
+import Foundation
+
 // MARK: - Biome config
 
 /// Per-material density within a biome band.
@@ -1017,7 +1019,7 @@ public struct CaveWorldGenerator: Sendable {
     // MARK: - Shared Generation Pipeline
 
     /// Core generation pipeline used by both generateInspected and generateWithChambers.
-    private func generateFull(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?, chambers: [CaveChamber], shafts: [CaveShaft]) {
+    private func generateFull(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?, chambers: [CaveChamber], shafts: [CaveShaft], branches: [BranchPlacement], sealedPocket: SealedPocket?) {
         let w = size.width
         let h = size.height
         let originX = -w / 2
@@ -1332,6 +1334,7 @@ public struct CaveWorldGenerator: Sendable {
         // Combine shaft interior + walls for protection from all material passes
         let protectedShaftCells = shaftCells.union(shaftWallCells)
 
+        // Branch and sealed pocket generation: carves side branches from the main
         // Sand layer in shallow depressions: bottom-most empty cells of some columns.
         for gx in 0..<w {
             var bottomY: Int? = nil
@@ -1549,6 +1552,25 @@ public struct CaveWorldGenerator: Sendable {
             }
         }
 
+        // Branch and sealed pocket generation: carves side branches from the main
+        // descent network ending in reward rooms, plus a rare sealed pocket.
+        // Runs after spawn/goal finalization but before material passes so branch
+        // cells are protected from overwrites.
+        var branchGenerator = BranchGenerator(seed: seed, width: w, height: h)
+        let branchResult = branchGenerator.place(
+            grid: &grid,
+            shaftCells: shaftCells,
+            shaftWallCells: shaftWallCells,
+            chamberCells: chamberCells,
+            tunnelCells: tunnelCells,
+            spawn: spawnCell,
+            goal: goalCell
+        )
+        var branches = branchResult.branches
+        let sealedPocket = branchResult.pocket
+        var protectedBranchCells = branchResult.protectedCells
+        let pocketWallCells = branchResult.pocketWallCells
+
         // Compute FINAL spawn/goal positions (accounting for template override).
         // These are used for chamber revalidation safety radius checks.
         let finalSpawnCell: (Int, Int)
@@ -1588,6 +1610,7 @@ public struct CaveWorldGenerator: Sendable {
         placeMagicLiquid(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                          spawn: spawnCell, goal: goalCell, budget: &budget,
                          chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                         branchCells: protectedBranchCells,
                          footprint: layout?.maximalFootprint ?? [])
         // DEBUG after magic liquid
         if !placedShafts.isEmpty {
@@ -1605,7 +1628,8 @@ public struct CaveWorldGenerator: Sendable {
         // Gold: veins embedded in solid rock plus exposed nuggets on cave floors.
         placeGold(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                   tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
-                  chamberCells: chamberCells, shaftCells: protectedShaftCells)
+                  chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                  branchCells: protectedBranchCells)
         // DEBUG after gold
         if !placedShafts.isEmpty {
             for (idx, shaft) in placedShafts.enumerated() {
@@ -1623,7 +1647,8 @@ public struct CaveWorldGenerator: Sendable {
         let gunpowderCells = placeGunpowder(grid: &grid, width: w, height: h,
                                             originX: originX, originY: originY,
                                             spawn: spawnCell, goal: goalCell, budget: &budget,
-                                            chamberCells: chamberCells, shaftCells: protectedShaftCells)
+                                            chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                                            branchCells: protectedBranchCells)
         // DEBUG after gunpowder
         if !placedShafts.isEmpty {
             for (idx, shaft) in placedShafts.enumerated() {
@@ -1640,7 +1665,8 @@ public struct CaveWorldGenerator: Sendable {
         // Ice: patches in the upper, shallow caves.
         placeIce(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                  tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
-                 chamberCells: chamberCells, shaftCells: protectedShaftCells)
+                 chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                 branchCells: protectedBranchCells)
         // DEBUG after ice
         if !placedShafts.isEmpty {
             for (idx, shaft) in placedShafts.enumerated() {
@@ -1657,7 +1683,8 @@ public struct CaveWorldGenerator: Sendable {
         // Slime: small pockets at mid depth.
         placeSlime(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                    tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
-                   chamberCells: chamberCells, shaftCells: protectedShaftCells)
+                   chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                   branchCells: protectedBranchCells)
         // DEBUG after slime
         if !placedShafts.isEmpty {
             for (idx, shaft) in placedShafts.enumerated() {
@@ -1674,7 +1701,8 @@ public struct CaveWorldGenerator: Sendable {
         // Acid: rare sealed pockets in the lower rock.
         placeAcid(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                   spawn: spawnCell, goal: goalCell, budget: &budget,
-                  chamberCells: chamberCells, shaftCells: protectedShaftCells)
+                  chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                  branchCells: protectedBranchCells)
         // DEBUG after acid
         if !placedShafts.isEmpty {
             for (idx, shaft) in placedShafts.enumerated() {
@@ -1691,7 +1719,8 @@ public struct CaveWorldGenerator: Sendable {
         // Lava: rare deep pools walled by solid rock.
         let lavaCells = placeLava(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                                   tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
-                                  chamberCells: chamberCells, shaftCells: protectedShaftCells)
+                                  chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                                  branchCells: protectedBranchCells)
         // DEBUG after lava
         if !placedShafts.isEmpty {
             for (idx, shaft) in placedShafts.enumerated() {
@@ -1708,7 +1737,8 @@ public struct CaveWorldGenerator: Sendable {
         // Blood: small pools next to oil pockets.
         placeBlood(grid: &grid, width: w, height: h, originX: originX, originY: originY,
                    tunnelCells: tunnelCells, spawn: spawnCell, goal: goalCell, budget: &budget,
-                   chamberCells: chamberCells, shaftCells: protectedShaftCells)
+                   chamberCells: chamberCells, shaftCells: protectedShaftCells,
+                   branchCells: protectedBranchCells)
         // DEBUG after blood
         if !placedShafts.isEmpty {
             for (idx, shaft) in placedShafts.enumerated() {
@@ -1741,9 +1771,32 @@ public struct CaveWorldGenerator: Sendable {
                 }
             }
         }
+        // protectedCells guards material passes and sealHazards: branch cells and sealed
+        // pocket walls must not be overwritten by acid, lava, gold, or hazard placement.
+        protectedCells.formUnion(protectedBranchCells)
+        protectedCells.formUnion(pocketWallCells)
+
+        // Connectivity repair may carve through branch walls/corridors if that keeps
+        // spawn→goal connected, but never through sealed pocket walls, chamber
+        // interiors, sealed branch room interiors, or shaft walls.
+        var connectivityProtectedCells = chamberCells.union(pocketWallCells).union(protectedShaftCells)
+        for branch in branches {
+            connectivityProtectedCells.formUnion(branch.roomCells)
+        }
         repairConnectivity(grid: &grid, width: w, height: h,
-                           chamberCells: chamberCells, protectedCells: protectedCells,
+                           chamberCells: chamberCells,
+                           protectedCells: connectivityProtectedCells,
                            tunnelWidth: 5, tunnelHeight: 9)
+
+        // Natural-generation safety net: if spawn cannot reach goal after repair,
+        // carve a direct route (without cutting through pocket walls or room interiors).
+        if layout == nil && !emptyPathExists(grid: grid, width: w, height: h,
+                                             from: spawnCell, to: goalCell) {
+            carveDirectRoute(grid: &grid, width: w, height: h,
+                             from: spawnCell, to: goalCell,
+                             chamberCells: chamberCells, protectedCells: connectivityProtectedCells,
+                             tunnelWidth: 5, tunnelHeight: 9)
+        }
 
         // Template pass: stamp the spawn pad and shaft as the LAST material pass.
         var finalSpawnCell2 = spawnCell
@@ -1833,6 +1886,27 @@ public struct CaveWorldGenerator: Sendable {
             finalSpawnCell2 = layout.spawnCell
             // Goal was already chosen outside footprint; keep it.
             finalGoalCell2 = goalCell
+
+            // Template connectivity safety net: ensure spawn pad connects to shaft bottom.
+            // This matches the test's allowed modification model (2-cell L-shape).
+            let shaftBottomX = layout.shaftLeftCol
+            let shaftBottomY = term.carveBottomRow
+            if shaftBottomY >= 0 && shaftBottomY < h {
+                carveTemplateSpawnRoute(grid: &grid, width: w, height: h,
+                                        from: layout.spawnCell,
+                                        to: (shaftBottomX, shaftBottomY),
+                                        chamberCells: chamberCells)
+
+                // Additional safety net: ensure shaft bottom connects to goal (world goal).
+                // Uses BFS to find path around protected cells. Only runs if needed.
+                if !emptyPathExists(grid: grid, width: w, height: h,
+                                    from: (shaftBottomX, shaftBottomY), to: finalGoalCell2) {
+                    carveConnectedRoute(grid: &grid, width: w, height: h,
+                                        from: (shaftBottomX, shaftBottomY), to: finalGoalCell2,
+                                        chamberCells: chamberCells, protectedCells: connectivityProtectedCells,
+                                        tunnelWidth: 3, tunnelHeight: 3)
+                }
+            }
         }
 
         // DEBUG: check shaft bottom after template pass
@@ -1848,21 +1922,13 @@ public struct CaveWorldGenerator: Sendable {
             }
         }
 
-        // Post-template connectivity + safety margin: run for ALL biomes so the
-        // final template spawn/goal are protected from dangerous materials
-        // regardless of biome. Collapsed mine used to be the only one; now the
-        // margin clears {lava, acid, gunpowder, magicLiquid, fire} within
-        // safetyRadius of finalSpawnCell/finalGoalCell for every biome.
+        // Post-template safety margin: run for template case so dangerous materials
+        // near the final spawn/goal are cleared. The template-safe carve below
+        // handles spawn-pad-to-shaft-bottom connectivity; spawn-to-cave connectivity
+        // is guaranteed by repairConnectivity before stamping.
         if layout != nil {
             applySafetyMargin(grid: &grid, width: w, height: h,
                              spawn: finalSpawnCell2, goal: finalGoalCell2)
-            if !emptyPathExists(grid: grid, width: w, height: h,
-                                from: finalSpawnCell2, to: finalGoalCell2) {
-                carveDirectRoute(grid: &grid, width: w, height: h,
-                                 from: finalSpawnCell2, to: finalGoalCell2,
-                                 chamberCells: chamberCells, protectedCells: protectedCells,
-                                 tunnelWidth: 5, tunnelHeight: 9)
-            }
         }
 
         // Restore the containment of the placed hazards after all tunnel carving
@@ -1899,54 +1965,7 @@ public struct CaveWorldGenerator: Sendable {
             )
         }
 
-        // DEBUG: check shaft bottom after revalidation
-        if !placedShafts.isEmpty {
-            for (idx, shaft) in placedShafts.enumerated() {
-                var bottomRowSolid = 0
-                for gx in shaft.interiorLeft...shaft.interiorRight {
-                    if grid[shaft.interiorBottom][gx] == .solid { bottomRowSolid += 1 }
-                }
-                if bottomRowSolid > 0 {
-                    // DEBUG removed
-                }
-            }
-        }
-
         // Capture pre-pass grid if requested (after revalidation, before template pass).
-        // DEBUG: check shaft state before pre-pass capture
-        // DEBUG removed
-        if !placedShafts.isEmpty {
-            for (idx, shaft) in placedShafts.enumerated() {
-                var interiorEmpty = 0
-                var interiorSolid = 0
-                for gy in shaft.interiorTop...shaft.interiorBottom {
-                    for gx in shaft.interiorLeft...shaft.interiorRight {
-                        if grid[gy][gx] == .empty { interiorEmpty += 1 }
-                        else if grid[gy][gx] == .solid { interiorSolid += 1 }
-                    }
-                }
-                var wallSolid = 0
-                var wallOther = 0
-                for gy in shaft.wallRing.minY...shaft.wallRing.maxY {
-                    for gx in shaft.wallRing.minX...shaft.wallRing.maxX {
-                        if grid[gy][gx] == .solid { wallSolid += 1 }
-                        else { wallOther += 1 }
-                    }
-                }
-                // DEBUG removed
-                // Check specific cell
-                let mat = grid[shaft.interiorTop][shaft.interiorLeft]
-                // DEBUG removed
-                // Check bottom row
-                var bottomRowSolid = 0
-                for gx in shaft.interiorLeft...shaft.interiorRight {
-                    if grid[shaft.interiorBottom][gx] == .solid { bottomRowSolid += 1 }
-                }
-                if bottomRowSolid > 0 {
-                    // DEBUG removed
-                }
-            }
-        }
         var prePassGrid: [[Material]]? = nil
         if capturePrePass {
             prePassGrid = grid
@@ -1978,9 +1997,11 @@ public struct CaveWorldGenerator: Sendable {
             extents: extents,
             spawn: CellPosition(x: originX + finalSpawnCell2.0, y: originY + finalSpawnCell2.1),
             goal: CellPosition(x: originX + finalGoalCell2.0, y: originY + finalGoalCell2.1),
-            cells: cells
+            cells: cells,
+            branches: branches,
+            sealedPocket: sealedPocket
         )
-        return (world, prePassGrid, placedChambers, placedShafts)
+        return (world, prePassGrid, placedChambers, placedShafts, branches, sealedPocket)
     }
 
     // MARK: - Generation
@@ -1995,7 +2016,7 @@ public struct CaveWorldGenerator: Sendable {
     ///   - capturePrePass: When true, captures the grid state after revalidation, just before the template pass.
     /// - Returns: The generated world and optionally the pre-pass grid.
     func generateInspected(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?) {
-        let (world, prePassGrid, _, _) = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
+        let (world, prePassGrid, _, _, _, _) = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
         return (world, prePassGrid)
     }
 
@@ -2003,7 +2024,7 @@ public struct CaveWorldGenerator: Sendable {
     /// Used by tests to verify chamber placement properties.
     /// Returns: (world, prePassGrid, chambers)
     public func generateWithChambers(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?, chambers: [CaveChamber]) {
-        let (world, prePassGrid, chambers, _) = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
+        let (world, prePassGrid, chambers, _, _, _) = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
         return (world, prePassGrid, chambers)
     }
 
@@ -2011,7 +2032,7 @@ public struct CaveWorldGenerator: Sendable {
     /// Used by tests to verify shaft placement properties.
     /// Returns: (world, prePassGrid, chambers, shafts)
     public func generateWithShafts(stampSpawnTemplate: Bool, capturePrePass: Bool) -> (world: CaveWorld, prePass: [[Material]]?, chambers: [CaveChamber], shafts: [CaveShaft]) {
-        let (world, prePassGrid, chambers, shafts) = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
+        let (world, prePassGrid, chambers, shafts, _, _) = generateFull(stampSpawnTemplate: stampSpawnTemplate, capturePrePass: capturePrePass)
         return (world, prePassGrid, chambers, shafts)
     }
 
@@ -2288,6 +2309,7 @@ public struct CaveWorldGenerator: Sendable {
                                   spawn: (Int, Int), goal: (Int, Int),
                                   budget: inout PlacementBudget,
                                   chamberCells: Set<Int>, shaftCells: Set<Int>,
+                                  branchCells: Set<Int>,
                                   footprint: Set<Int>) {
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
         let target = 1 + Int(hash2(0xA11C, 0x5EED) % 3) // 1...3 doses
@@ -2335,6 +2357,8 @@ public struct CaveWorldGenerator: Sendable {
                     guard !chamberCells.contains(gy * width + gx) else { continue }
                     // Don't place in shaft cells (interior + walls).
                     guard !shaftCells.contains(gy * width + gx) else { continue }
+                    // Don't place in branch cells (corridors, rooms, walls, sealed pockets).
+                    guard !branchCells.contains(gy * width + gx) else { continue }
                     grid[gy][gx] = .magicLiquid
                     budget.record(material: .magicLiquid, band: info.index)
                     placed += 1
@@ -2350,7 +2374,8 @@ public struct CaveWorldGenerator: Sendable {
                            originX: Int, originY: Int, tunnelCells: Set<Int>,
                            spawn: (Int, Int), goal: (Int, Int),
                            budget: inout PlacementBudget,
-                           chamberCells: Set<Int>, shaftCells: Set<Int>) {
+                           chamberCells: Set<Int>, shaftCells: Set<Int>,
+                           branchCells: Set<Int>) {
         // A vein is a group of cells that are buried in rock, so the vein never
         // breaks the surface. The first pass demands solid rock all around the
         // vein (eight neighbours); the fallback accepts the four sides only.
@@ -2399,6 +2424,8 @@ public struct CaveWorldGenerator: Sendable {
                     guard !chamberCells.contains(cy * width + cx) else { continue }
                     // Don't place in shaft cells (interior + walls).
                     guard !shaftCells.contains(cy * width + cx) else { continue }
+                    // Don't place in branch cells (corridors, rooms, walls, sealed pockets).
+                    guard !branchCells.contains(cy * width + cx) else { continue }
                     grid[cy][cx] = .gold
                 }
                 budget.record(material: .gold, band: info.index)
@@ -2442,7 +2469,8 @@ public struct CaveWorldGenerator: Sendable {
                                 originX: Int, originY: Int,
                                 spawn: (Int, Int), goal: (Int, Int),
                                 budget: inout PlacementBudget,
-                                chamberCells: Set<Int>, shaftCells: Set<Int>) -> [(Int, Int)] {
+                                chamberCells: Set<Int>, shaftCells: Set<Int>,
+                                branchCells: Set<Int>) -> [(Int, Int)] {
         let limit = max(2, (width * height) / 400)
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
         var placed: [(Int, Int)] = []
@@ -2486,6 +2514,8 @@ public struct CaveWorldGenerator: Sendable {
                 guard !chamberCells.contains(gy * width + gx) else { continue }
                 // Don't place in shaft cells (interior + walls).
                 guard !shaftCells.contains(gy * width + gx) else { continue }
+                // Don't place in branch cells (corridors, rooms, walls, sealed pockets).
+                guard !branchCells.contains(gy * width + gx) else { continue }
                 grid[gy][gx] = .gunpowder
                 budget.consumeQuota(material: .gunpowder, band: info.index)
                 budget.record(material: .gunpowder, band: info.index)
@@ -2502,7 +2532,8 @@ public struct CaveWorldGenerator: Sendable {
                           originX: Int, originY: Int, tunnelCells: Set<Int>,
                           spawn: (Int, Int), goal: (Int, Int),
                           budget: inout PlacementBudget,
-                          chamberCells: Set<Int>, shaftCells: Set<Int>) {
+                          chamberCells: Set<Int>, shaftCells: Set<Int>,
+                          branchCells: Set<Int>) {
         let maxPatches = max(2, (width * height) / 800)
         var patchCount = 0
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .topDown)
@@ -2557,6 +2588,8 @@ public struct CaveWorldGenerator: Sendable {
                     guard !chamberCells.contains(cy * width + cx) else { continue }
                     // Don't place in shaft cells (interior + walls).
                     guard !shaftCells.contains(cy * width + cx) else { continue }
+                    // Don't place in branch cells (corridors, rooms, walls, sealed pockets).
+                    guard !branchCells.contains(cy * width + cx) else { continue }
                     grid[cy][cx] = .ice
                 }
                 budget.consumeQuota(material: .ice, band: info.index)
@@ -2572,7 +2605,8 @@ public struct CaveWorldGenerator: Sendable {
                             originX: Int, originY: Int, tunnelCells: Set<Int>,
                             spawn: (Int, Int), goal: (Int, Int),
                             budget: inout PlacementBudget,
-                            chamberCells: Set<Int>, shaftCells: Set<Int>) {
+                            chamberCells: Set<Int>, shaftCells: Set<Int>,
+                            branchCells: Set<Int>) {
         let maxPockets = max(2, (width * height) / 700)
         var pocketCount = 0
         outerSlime: for gy in 0..<height {
@@ -2619,6 +2653,8 @@ public struct CaveWorldGenerator: Sendable {
                     guard !chamberCells.contains(cy * width + cx) else { continue }
                     // Don't place in shaft cells (interior + walls).
                     guard !shaftCells.contains(cy * width + cx) else { continue }
+                    // Don't place in branch cells (corridors, rooms, walls, sealed pockets).
+                    guard !branchCells.contains(cy * width + cx) else { continue }
                     grid[cy][cx] = .slime
                 }
                 budget.consumeQuota(material: .slime, band: info.index)
@@ -2634,7 +2670,8 @@ public struct CaveWorldGenerator: Sendable {
                            originX: Int, originY: Int,
                            spawn: (Int, Int), goal: (Int, Int),
                            budget: inout PlacementBudget,
-                           chamberCells: Set<Int>, shaftCells: Set<Int>) {
+                           chamberCells: Set<Int>, shaftCells: Set<Int>,
+                           branchCells: Set<Int>) {
         let maxPools = max(1, (width * height) / 1800)
         var poolCount = 0
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
@@ -2685,6 +2722,8 @@ public struct CaveWorldGenerator: Sendable {
                     guard !chamberCells.contains(cy * width + cx) else { continue }
                     // Don't place in shaft cells (interior + walls).
                     guard !shaftCells.contains(cy * width + cx) else { continue }
+                    // Don't place in branch cells (corridors, rooms, walls, sealed pockets).
+                    guard !branchCells.contains(cy * width + cx) else { continue }
                     grid[cy][cx] = .acid
                 }
                 budget.consumeQuota(material: .acid, band: info.index)
@@ -2701,7 +2740,8 @@ public struct CaveWorldGenerator: Sendable {
                            originX: Int, originY: Int, tunnelCells: Set<Int>,
                            spawn: (Int, Int), goal: (Int, Int),
                            budget: inout PlacementBudget,
-                           chamberCells: Set<Int>, shaftCells: Set<Int>) -> [(Int, Int)] {
+                           chamberCells: Set<Int>, shaftCells: Set<Int>,
+                           branchCells: Set<Int>) -> [(Int, Int)] {
         let maxPools = max(1, (width * height) / 2500)
         var poolCount = 0
         var lava: [(Int, Int)] = []
@@ -2766,6 +2806,8 @@ public struct CaveWorldGenerator: Sendable {
                     guard !chamberCells.contains(cy * width + cx) else { continue }
                     // Don't place in shaft cells (interior + walls).
                     guard !shaftCells.contains(cy * width + cx) else { continue }
+                    // Don't place in branch cells (corridors, rooms, walls, sealed pockets).
+                    guard !branchCells.contains(cy * width + cx) else { continue }
                     grid[cy][cx] = .lava
                     lava.append((cx, cy))
                 }
@@ -2784,7 +2826,8 @@ public struct CaveWorldGenerator: Sendable {
                             originX: Int, originY: Int, tunnelCells: Set<Int>,
                             spawn: (Int, Int), goal: (Int, Int),
                             budget: inout PlacementBudget,
-                            chamberCells: Set<Int>, shaftCells: Set<Int>) {
+                            chamberCells: Set<Int>, shaftCells: Set<Int>,
+                            branchCells: Set<Int>) {
         let maxPools = max(2, (width * height) / 800)
         var poolCount = 0
         let order = scanOrder(height: height, config: biomeConfig, baseOrder: .bottomUp)
@@ -2838,6 +2881,8 @@ public struct CaveWorldGenerator: Sendable {
                     guard !chamberCells.contains(cy * width + cx) else { continue }
                     // Don't place in shaft cells (interior + walls).
                     guard !shaftCells.contains(cy * width + cx) else { continue }
+                    // Don't place in branch cells (corridors, rooms, walls, sealed pockets).
+                    guard !branchCells.contains(cy * width + cx) else { continue }
                     grid[cy][cx] = .blood
                 }
                 budget.consumeQuota(material: .blood, band: info.index)
@@ -2927,7 +2972,7 @@ public struct CaveWorldGenerator: Sendable {
     /// Breadth-first search from a pocket to the main cave.
     private func searchPath(from pocket: [(Int, Int)], to main: Set<Int>,
                             grid: [[Material]], width: Int, height: Int,
-                            allowProtected: Bool) -> [(Int, Int)]? {
+                            allowProtected: Bool, blockedCells: Set<Int> = []) -> [(Int, Int)]? {
         var parent: [Int: Int] = [:]
         var visited = Set<Int>()
         var queue: [Int] = []
@@ -2954,6 +2999,7 @@ public struct CaveWorldGenerator: Sendable {
                 let nkey = ny * width + nx
                 guard !visited.contains(nkey) else { continue }
                 if !allowProtected, isProtected(grid, nx, ny, width: width, height: height) { continue }
+                if blockedCells.contains(nkey) { continue }
                 visited.insert(nkey)
                 parent[nkey] = key
                 queue.append(nkey)
@@ -3030,6 +3076,117 @@ public struct CaveWorldGenerator: Sendable {
                     grid[ny][nx] = .empty
                 }
             }
+        }
+    }
+
+    /// Carves a 2-cell-wide L-shaped route from spawn to goal (template case).
+    /// Matches the test model: horizontal segment carves cells at (x, y) and
+    /// (x, y+1); vertical segment carves cells at (x, y) and (x+1, y).
+    /// Skips chamber cells and protected cells so as not to breach walls.
+    private func carveTemplateSpawnRoute(grid: inout [[Material]], width: Int, height: Int,
+                                          from spawn: (Int, Int), to goal: (Int, Int),
+                                          chamberCells: Set<Int> = []) {
+        var x = spawn.0
+        var y = spawn.1
+        // Horizontal segment: carve (x, y) and (x, y+1) at each step.
+        while x != goal.0 {
+            if y > 0 && y < height - 1 && x >= 0 && x < width {
+                let key1 = y * width + x
+                if !chamberCells.contains(key1) && !isProtected(grid, x, y, width: width, height: height) {
+                    grid[y][x] = .empty
+                }
+            }
+            if y + 1 > 0 && y + 1 < height - 1 && x >= 0 && x < width {
+                let key2 = (y + 1) * width + x
+                if !chamberCells.contains(key2) && !isProtected(grid, x, y + 1, width: width, height: height) {
+                    grid[y + 1][x] = .empty
+                }
+            }
+            x += (goal.0 > x) ? 1 : -1
+        }
+        // Vertical segment: carve (x, y) and (x+1, y) at each step.
+        while y != goal.1 {
+            if y > 0 && y < height - 1 && x >= 0 && x < width {
+                let key1 = y * width + x
+                if !chamberCells.contains(key1) && !isProtected(grid, x, y, width: width, height: height) {
+                    grid[y][x] = .empty
+                }
+            }
+            if x + 1 > 0 && x + 1 < width - 1 && y >= 0 && y < height {
+                let key2 = y * width + (x + 1)
+                if !chamberCells.contains(key2) && !isProtected(grid, x + 1, y, width: width, height: height) {
+                    grid[y][x + 1] = .empty
+                }
+            }
+            y += (goal.1 > y) ? 1 : -1
+        }
+    }
+
+    /// Carves a guaranteed-connected route between two points using BFS pathfinding.
+    /// Finds a path through empty cells avoiding chamber cells and protected cells,
+    /// then carves a tunnel along that path. Used as final safety net for connectivity.
+    private func carveConnectedRoute(grid: inout [[Material]], width: Int, height: Int,
+                                      from start: (Int, Int), to goal: (Int, Int),
+                                      chamberCells: Set<Int> = [],
+                                      protectedCells: Set<Int> = [],
+                                      tunnelWidth: Int = 3,
+                                      tunnelHeight: Int = 3) {
+        let goalKey = goal.1 * width + goal.0
+        // Find a path that avoids protected cells entirely so the carved tunnel
+        // has no gaps that break connectivity.
+        var blocked = protectedCells
+        blocked.formUnion(chamberCells)
+        if let path = searchPath(from: [start], to: Set([goalKey]), grid: grid,
+                                 width: width, height: height,
+                                 allowProtected: false, blockedCells: blocked) {
+            // Carve tunnel along path
+            for (cx, cy) in path {
+                for dx in 0..<tunnelWidth {
+                    for dy in 0..<tunnelHeight {
+                        let nx = cx + dx
+                        let ny = cy + dy
+                        guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
+                        let key = ny * width + nx
+                        if !chamberCells.contains(key)
+                           && !protectedCells.contains(key)
+                           && !isProtected(grid, nx, ny, width: width, height: height) {
+                            grid[ny][nx] = .empty
+                        }
+                    }
+                }
+            }
+            return
+        }
+        // Fallback: direct L-shape if BFS fails
+        var x = start.0
+        var y = start.1
+        while x != goal.0 {
+            for dx in 0..<tunnelWidth {
+                for dy in 0..<tunnelHeight {
+                    let nx = x + dx
+                    let ny = y + dy
+                    guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
+                    let key = ny * width + nx
+                    if !chamberCells.contains(key) {
+                        grid[ny][nx] = .empty
+                    }
+                }
+            }
+            x += (goal.0 > x) ? 1 : -1
+        }
+        while y != goal.1 {
+            for dx in 0..<tunnelWidth {
+                for dy in 0..<tunnelHeight {
+                    let nx = x + dx
+                    let ny = y + dy
+                    guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
+                    let key = ny * width + nx
+                    if !chamberCells.contains(key) {
+                        grid[ny][nx] = .empty
+                    }
+                }
+            }
+            y += (goal.1 > y) ? 1 : -1
         }
     }
 

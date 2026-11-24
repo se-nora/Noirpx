@@ -371,7 +371,9 @@ final class CaveRunTests: XCTestCase {
             extents: world.extents,
             spawn: world.spawn,
             goal: world.goal,
-            cells: mutatedCells
+            cells: mutatedCells,
+            branches: world.branches,
+            sealedPocket: world.sealedPocket
         )
 
         // Build simulation with mutated world
@@ -474,7 +476,8 @@ final class CaveRunTests: XCTestCase {
         }
         let mutatedWorld = CaveWorld(
             seed: world.seed, size: world.size, extents: world.extents,
-            spawn: world.spawn, goal: world.goal, cells: mutatedCells
+            spawn: world.spawn, goal: world.goal, cells: mutatedCells,
+            branches: world.branches, sealedPocket: world.sealedPocket
         )
 
         var simulation = Simulation(seed: 42)

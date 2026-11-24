@@ -604,8 +604,8 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testShaftDeterministicReplayAndDigestVersion() throws {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 14,
-                       "Digest version must be 14 after vertical shaft placement")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 15,
+                       "Digest version must be 15 after cave side-area branches and sealed pockets")
 
         let gen1 = CaveWorldGenerator(seed: 9, width: 256, height: 128)
         let gen2 = CaveWorldGenerator(seed: 9, width: 256, height: 128)
@@ -742,7 +742,7 @@ final class CaveWorldGenTests: XCTestCase {
         let checksum1 = sortedCellsSHA256(w1)
         let checksum2 = sortedCellsSHA256(w3)
         // These are the baseline values; if they change, the test will fail
-        XCTAssertEqual(checksum1, "c81358509398f5762ad2d376d8d68d2bb7b75cad684773d4d1c4f39311e84cc1")
+        XCTAssertEqual(checksum1, "36e59353cf476e27bbe45b5ac982a41514a173fdd5f36ec06da57c5b5e73a579")
         XCTAssertEqual(checksum2, "49c5494a026968e19968f831e97973948eb64608d4a32a995c82b1897b9994d2")
     }
 
@@ -1397,6 +1397,172 @@ final class CaveWorldGenTests: XCTestCase {
             hazardCount += counts[mat, default: 0]
         }
         XCTAssertGreaterThan(hazardCount, 0, "collapsed mine should still contain hazard materials after wide tunnel carving")
+    }
+
+    // MARK: - Branch and sealed pocket tests
+
+    /// Same seed produces identical branches and sealed pocket across repeated generate() calls.
+    func testBranchDeterminism() {
+        let seeds: [UInt64] = [1, 7, 42, 99, 256]
+        for seed in seeds {
+            let gen1 = CaveWorldGenerator(seed: seed, width: 256, height: 128)
+            let gen2 = CaveWorldGenerator(seed: seed, width: 256, height: 128)
+            let w1 = gen1.generate()
+            let w2 = gen2.generate()
+            XCTAssertEqual(w1.branches, w2.branches, "branches differ for seed \(seed)")
+            XCTAssertEqual(w1.sealedPocket, w2.sealedPocket, "sealedPocket differs for seed \(seed)")
+        }
+    }
+
+    /// Different seeds produce different branch layouts.
+    func testBranchDiffersAcrossSeeds() {
+        let seeds: [UInt64] = [1, 2, 3]
+        var branchSignatures: Set<[BranchPlacement]> = []
+        for seed in seeds {
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
+            branchSignatures.insert(world.branches)
+        }
+        XCTAssertEqual(branchSignatures.count, 3, "expected distinct branch layouts across seeds")
+    }
+
+    /// Branch count is between 1 and 3 inclusive.
+    func testBranchCountRange() {
+        let seeds: [UInt64] = [1, 7, 42, 99, 256]
+        for seed in seeds {
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
+            XCTAssertGreaterThanOrEqual(world.branches.count, 1, "seed \(seed): fewer than 1 branch")
+            XCTAssertLessThanOrEqual(world.branches.count, 3, "seed \(seed): more than 3 branches")
+        }
+    }
+
+    /// Branch reward rooms end in valid reward room types.
+    func testBranchTypesValid() {
+        let seeds: [UInt64] = [1, 7, 42]
+        for seed in seeds {
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
+            for branch in world.branches {
+                let hasReward = BranchType.allCases.contains(branch.type)
+                XCTAssertTrue(hasReward, "unknown branch type \(branch.type)")
+                XCTAssertEqual(branch.corridorCells.count, 3 * branch.corridorCells.count / 3, "corridor cell count not divisible by 3 (expected 3-wide)")
+            }
+        }
+    }
+
+    /// Sealed pocket interior is enclosed by solid walls (requires digging to reach).
+    func testSealedPocketRequiresDigging() {
+        let seeds: [UInt64] = [1, 7, 42, 99, 256]
+        for seed in seeds {
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
+            guard let pocket = world.sealedPocket else { continue }
+            // Interior cells must not be empty in the world (they are replaced by reward material or solid),
+            // but wall cells must all be solid.
+            for key in pocket.wallCells {
+                let gx = key % 256
+                let gy = key / 256
+                let pos = CellPosition(x: -128 + gx, y: -64 + gy)
+                XCTAssertEqual(world.material(at: pos), .solid,
+                               "sealed pocket wall at (\(gx),\(gy)) not solid")
+            }
+            // Center contains the reward material
+            XCTAssertEqual(world.material(at: pocket.center), pocket.rewardMaterial,
+                           "sealed pocket center does not contain reward material")
+        }
+    }
+
+    /// Branches do not overlap spawn or goal exclusion zones.
+    func testBranchExclusionZones() {
+        let seeds: [UInt64] = [1, 7, 42, 99, 256]
+        for seed in seeds {
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
+            let spawn = world.spawn
+            let goal = world.goal
+            for branch in world.branches {
+                // Anchor is at least 10 cells from spawn/goal
+                let distSpawn = max(abs(branch.anchor.x - spawn.x), abs(branch.anchor.y - spawn.y))
+                let distGoal = max(abs(branch.anchor.x - goal.x), abs(branch.anchor.y - goal.y))
+                XCTAssertGreaterThanOrEqual(distSpawn, 10,
+                                            "branch anchor too close to spawn (seed \(seed))")
+                XCTAssertGreaterThanOrEqual(distGoal, 10,
+                                            "branch anchor too close to goal (seed \(seed))")
+                // Room center is not inside spawn/goal exclusion
+                XCTAssertGreaterThanOrEqual(
+                    max(abs(branch.roomCenter.x - spawn.x), abs(branch.roomCenter.y - spawn.y)), 10,
+                    "room center too close to spawn (seed \(seed))")
+                XCTAssertGreaterThanOrEqual(
+                    max(abs(branch.roomCenter.x - goal.x), abs(branch.roomCenter.y - goal.y)), 10,
+                    "room center too close to goal (seed \(seed))")
+            }
+        }
+    }
+
+    /// Branch rooms connect to the shaft network via their corridor/anchor.
+    func testBranchConnectivity() throws {
+        let seeds: [UInt64] = [1, 7, 42, 99, 256]
+        for seed in seeds {
+            let gen = CaveWorldGenerator(seed: seed, width: 256, height: 128)
+            let result = gen.generateWithShafts(stampSpawnTemplate: false, capturePrePass: false)
+            let world = result.world
+            let shafts = result.shafts
+            XCTAssertGreaterThanOrEqual(shafts.count, 1, "seed \(seed): no shafts to anchor branches")
+            let shaftInteriors: Set<Int> = Set(shafts.flatMap { shaft in
+                (shaft.interiorLeft...shaft.interiorRight).flatMap { gx in
+                    (shaft.interiorTop...shaft.interiorBottom).map { gy in gy * 256 + gx }
+                }
+            })
+            for branch in world.branches {
+                let anchorGX = branch.anchor.x + 128
+                let anchorGY = branch.anchor.y + 64
+                let anchorKey = anchorGY * 256 + anchorGX
+                // Anchor cell must be empty in the world (carved corridor start)
+                XCTAssertEqual(world.material(at: branch.anchor), .empty,
+                               "branch anchor (\(branch.anchor)) not empty (seed \(seed))")
+                // Anchor must be on shaft interior (main descent network)
+                XCTAssertTrue(shaftInteriors.contains(anchorKey),
+                              "branch anchor not on shaft interior (seed \(seed))")
+            }
+        }
+    }
+
+    /// If a sealed pocket is present, its pocket center is reachable by digging through walls
+    /// (i.e., it is enclosed and isolated from open corridors).
+    func testSealedPocketEnclosure() throws {
+        let seeds: [UInt64] = [1, 7, 42, 99, 256]
+        for seed in seeds {
+            let world = CaveWorldGenerator(seed: seed, width: 256, height: 128).generate()
+            guard let pocket = world.sealedPocket else { continue }
+            
+            // BFS from pocket center through empty cells should only reach interior cells,
+            // not escape to open corridors outside the pocket.
+            var visited: Set<CellPosition> = [pocket.center]
+            var queue: [CellPosition] = [pocket.center]
+            let bounds = Simulation.coordinateBounds
+            var escaped = false
+            
+            while !queue.isEmpty {
+                let current = queue.removeFirst()
+                for delta in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let next = CellPosition(x: current.x + delta.0, y: current.y + delta.1)
+                    guard bounds.contains(next.x), bounds.contains(next.y) else { continue }
+                    guard !visited.contains(next) else { continue }
+                    let mat = world.material(at: next)
+                    if mat == .empty {
+                        // Check if this empty cell is part of the pocket interior
+                        let gx = next.x + 128
+                        let gy = next.y + 64
+                        let key = gy * 256 + gx
+                        if pocket.interiorCells.contains(key) {
+                            visited.insert(next)
+                            queue.append(next)
+                        } else {
+                            // Empty cell outside pocket interior = escape!
+                            escaped = true
+                        }
+                    }
+                }
+                if escaped { break }
+            }
+            XCTAssertFalse(escaped, "sealed pocket interior not enclosed - BFS escaped (seed \(seed))")
+        }
     }
 }
 

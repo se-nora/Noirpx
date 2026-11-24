@@ -8,12 +8,12 @@ Status: committed deliverable of goal `cave-side-areas-branchgenerator-edit-retr
 
 `Sources/SimulationCore/World/BranchGenerator.swift` — target path relative to the repo root.
 
-Reference (current main): `/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/BranchGenerator.swift` — verified 627 lines in this session, file ends with a newline.
+Reference (current main): `Sources/SimulationCore/World/BranchGenerator.swift` — verified 627 lines in this session, file ends with a newline.
 
 ## Self-check grep table (run against the current main file before any edit)
 
 ```sh
-F=/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/BranchGenerator.swift
+F=Sources/SimulationCore/World/BranchGenerator.swift
 grep -c '' "$F"                                          # 627 (file ends with newline)
 grep -n 'public enum BranchType:' "$F"                    # line 8 (single occurrence)
 grep -n 'public struct BranchPlacement:' "$F"             # line 16 (single occurrence)
@@ -292,4 +292,4 @@ The script checks the anchors against the current `Sources/SimulationCore/World/
 
 ## What the parent `cave-side-areas` pass must still do
 
-Re-run its edit operations on `BranchGenerator.swift` using these verbatim anchors (not stale line numbers or text from prior commits). Re-read `/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/BranchGenerator.swift` fresh before every edit and copy `oldString` exactly. Before each edit, search the fresh read for `newString`; if `newString` is already present, skip the edit rather than re-applying it (AGENTS.md conventions rule #3). After a failed edit, re-read before retrying (rule #5). No `oldString == newString` no-op edits.
+Re-run its edit operations on `BranchGenerator.swift` using these verbatim anchors (not stale line numbers or text from prior commits). Re-read `Sources/SimulationCore/World/BranchGenerator.swift` fresh before every edit and copy `oldString` exactly. Before each edit, search the fresh read for `newString`; if `newString` is already present, skip the edit rather than re-applying it (AGENTS.md conventions rule #3). After a failed edit, re-read before retrying (rule #5). No `oldString == newString` no-op edits.

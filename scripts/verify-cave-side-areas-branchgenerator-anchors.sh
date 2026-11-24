@@ -5,7 +5,8 @@
 
 set -euo pipefail
 
-REF_FILE="/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/BranchGenerator.swift"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REF_FILE="${1:-$SCRIPT_DIR/../Sources/SimulationCore/World/BranchGenerator.swift}"
 
 if [[ ! -f "$REF_FILE" ]]; then
     echo "ERROR: Reference file not found: $REF_FILE" >&2
@@ -16,10 +17,10 @@ echo "Verifying cave-side-areas-branchgenerator anchors against current main: $R
 echo
 
 # Use Python for reliable multiline matching
-python3 << 'PYEOF'
+python3 - "$REF_FILE" << 'PYEOF'
 import sys
 
-with open("/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/World/BranchGenerator.swift") as f:
+with open(sys.argv[1]) as f:
     content = f.read()
 
 # Anchor 1: BranchType enum

@@ -1,7 +1,7 @@
 ---
 id: headless-watchdog-perf
 title: Make headless watchdog and idle-cave perf guards contention-proof in CI
-status: inprogress
+status: todo
 priority: 18
 track: infra
 depends: []

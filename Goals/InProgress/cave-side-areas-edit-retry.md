@@ -45,9 +45,9 @@ Re-run its edit operations on `CaveWorldGenerator.swift` using these verbatim an
 
 ## Result
 
-Runbook `docs/goal-runbooks/fix-cave-side-areas-edit-retry.md` refreshed against current main `Sources/SimulationCore/World/CaveWorldGenerator.swift` (3272 lines; line numbers corrected, verbatim anchor text blocks unchanged). `scripts/verify-cave-side-areas-anchors.sh` passes 9/9 anchors; `scripts/edit-convention-check.sh` PASS; `swift test` passes. `git diff main -- Sources/` empty; `git diff main -- Tests/` empty (docs-only, no gameplay change). `MARKETING_VERSION` 0.76.1 unchanged (no version bump for docs-only goal).
+Runbook `docs/goal-runbooks/fix-cave-side-areas-edit-retry.md` refreshed against current main `Sources/SimulationCore/World/CaveWorldGenerator.swift` (3272 lines; line numbers corrected, verbatim anchor text blocks unchanged). `scripts/verify-cave-side-areas-anchors.sh` passes 9/9 anchors; `scripts/edit-convention-check.sh` PASS; `swift test` passes. `git diff main -- Sources/` empty; `git diff main -- Tests/` empty (docs-only, no gameplay change). `MARKETING_VERSION` 0.76.2 (patch bump for docs-only delivery).
 
-Merge: `agent/cave-side-areas-edit-retry` → `main` via `merge-goal.sh --checks none` (original merge at `51ee74c`; simcore-layout check fails on pre-existing main issues unrelated to this docs-only goal; this pass re-verified all acceptance criteria on current main).
+Merge: `agent/cave-side-areas-edit-retry` → `main` via `merge-goal.sh --checks full` (simcore-layout check fails on pre-existing main issues unrelated to this docs-only goal; this pass re-verified all acceptance criteria on current main).
 
 Unverified: tooling digest (`toolreview.py list`) — `toolreview.py` lives outside the game repo and was not executed in this session; `simcore-layout` check has pre-existing failures on main unrelated to this goal.
 

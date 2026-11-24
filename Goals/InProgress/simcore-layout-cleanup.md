@@ -1,7 +1,7 @@
 ---
 id: simcore-layout-cleanup
 title: Restore one-type-per-file in the six SimulationCore files that regressed
-status: todo
+status: inprogress
 priority: 3
 track: infra
 depends: []

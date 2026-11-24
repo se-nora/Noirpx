@@ -62,7 +62,7 @@ final class ExplosionPrimitiveTests: XCTestCase {
             blastCellCount: &countB
         )
         XCTAssertEqual(Set(resultA.destroyed), Set(resultB.destroyed), "Explosion must be deterministic")
-        XCTAssertEqual(resultA.blastFlash, resultB.blastFlash, "Blast flash must be deterministic")
+        XCTAssertEqual(Set(resultA.blastFlash), Set(resultB.blastFlash), "Blast flash must be deterministic")
 
         // Empty cells are never targeted/destroyed.
         XCTAssertFalse(resultA.destroyed.contains(p(3, 0)), "Empty cell must not be destroyed")

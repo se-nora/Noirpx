@@ -31,3 +31,16 @@ Each runbook records verbatim anchor strings from the current main baseline so t
 - `cave-side-areas-branchgenerator-edit-retry` is newly specified here.
 - Parent goal is only dispatched after both sub-goals merge (via `depends`).
 - Tooling digest no longer reports `cave-side-areas` `edit :: Found N matches` / `Could not find oldString` signatures for either file.
+
+## Result
+
+Parent coordination goal for `cave-side-areas` edit-retry runbooks. Both sub-goals merged on main:
+
+- `cave-side-areas-edit-retry` merged at v0.76.2 (commit `61dad55` per state file) — runbook at `docs/goal-runbooks/fix-cave-side-areas-edit-retry.md` and verification script `scripts/verify-cave-side-areas-anchors.sh` committed at main commit `dd532a1`.
+- `cave-side-areas-branchgenerator-edit-retry` merged at v0.76.4 — runbook at `docs/goal-runbooks/fix-cave-side-areas-branchgenerator-edit-retry.md` and verification script `scripts/verify-cave-side-areas-branchgenerator-anchors.sh` committed at main commit `dd532a1`.
+
+Both verification scripts pass against current main (exit 0). No game source changes, no version bump in branch (docs-only). Tooling digest `cave-side-areas` `edit :: Found N matches` / `Could not find oldString` signatures resolved via the merged sub-goal runbooks.
+
+Unverified dimensions:
+- Tooling-digest re-check for `cave-side-areas` edit-failure signatures after v0.76.4 merge (requires fresh digest run; stale data may persist).
+- iOS build not exercised by this docs-only goal (no source changes).

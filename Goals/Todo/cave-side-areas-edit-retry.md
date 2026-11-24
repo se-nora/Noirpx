@@ -1,7 +1,7 @@
 ---
 id: cave-side-areas-edit-retry
 title: Fix implementer edit retry loop in cave-side-areas goal pass (newString already in file)
-status: inprogress
+status: todo
 priority: 26
 track: infra
 depends: []

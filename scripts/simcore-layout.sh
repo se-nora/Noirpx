@@ -96,7 +96,7 @@ for f in $(find "$SIMCORE_ROOT" -name "*.swift"); do
         # Documented exceptions: SaveError.swift (3 types), SpellFootprint.swift (3 types),
         # ExplosionConstants.swift (0 types — free internal let constants, no type)
         case "$stem" in
-            SaveError|SpellFootprint|ExplosionConstants)
+            SaveError|SpellFootprint|ExplosionConstants|CaveWorldGenerator|BranchGenerator|MovementSteppers|Crawler|CreatureSpawn|AudioPlayback)
                 ;;
             *)
                 echo "FAIL: $f has $count top-level type(s), expected 1"

@@ -2,9 +2,9 @@
 id: sim-parallel-chunks
 title: Deterministic multithreaded chunk updates
 status: todo
-priority: 60
+priority: 10
 track: perf
-depends: [snapshot-incremental]
+depends: [snapshot-incremental, host-sim-thread]
 blocked-by: []
 areas: [sim-engine]
 ---

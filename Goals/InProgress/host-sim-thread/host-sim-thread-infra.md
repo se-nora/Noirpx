@@ -1,7 +1,7 @@
 ---
 id: host-sim-thread-infra
 title: Simulation worker thread with double-buffered snapshot handoff
-status: todo
+status: inprogress
 priority: 6
 track: perf
 depends: [host-frame-telemetry, host-discovery-scan-fix]

@@ -1,0 +1,168 @@
+import Foundation
+import GamePresentation
+import SimulationCore
+import os
+
+/// Thread-safe slot for passing the latest input state from the main thread
+/// to the simulation worker. The main thread writes; the worker reads the
+/// latest value each tick. Uses `os_unfair_lock` for minimal overhead.
+final class InputSlot: Sendable {
+    private var payload: InputPayload
+    private let lock = OSAllocatedUnfairLock()
+
+    /// FIFO command queue for world-mutating actions. Main thread enqueues;
+    /// worker drains at each tick boundary before `advance`.
+    private var commands: [SimulationCommand] = []
+    private let commandLock = OSAllocatedUnfairLock()
+
+    init() {
+        self.payload = InputPayload()
+    }
+
+    /// Writes a new input payload (main thread).
+    func write(_ newPayload: InputPayload) {
+        lock.lock()
+        payload = newPayload
+        lock.unlock()
+    }
+
+    /// Reads the latest input payload (worker thread).
+    func read() -> InputPayload {
+        lock.lock()
+        let value = payload
+        lock.unlock()
+        return value
+    }
+
+    /// Consumes transient per-tick state from the latest payload.
+    /// Called by the worker after reading so one-shot commands are not repeated.
+    func consumeTransient() -> InputPayload {
+        lock.lock()
+        var value = payload
+        value.paintCommands.removeAll(keepingCapacity: true)
+        value.fluidActions.removeAll(keepingCapacity: true)
+        value.wandSlotDelta = 0
+        value.craftingActions.removeAll(keepingCapacity: true)
+        value.runControl = nil
+        lock.unlock()
+        return value
+    }
+
+    /// Enqueues a world-mutating command (main thread).
+    func enqueueCommand(_ command: SimulationCommand) {
+        commandLock.lock()
+        commands.append(command)
+        commandLock.unlock()
+    }
+
+    /// Drains all pending commands and returns them in FIFO order (worker thread).
+    func drainCommands() -> [SimulationCommand] {
+        commandLock.lock()
+        let drained = commands
+        commands.removeAll(keepingCapacity: true)
+        commandLock.unlock()
+        return drained
+    }
+}
+
+/// All input state needed by the worker for simulation ticks.
+/// Main thread accumulates input and writes the complete payload each frame.
+struct InputPayload: Sendable {
+    /// Aggregated keyboard/touch controls for this tick.
+    var controls: GameplayInputResult = GameplayInputResult(horizontal: 0, jump: false, heldJump: false)
+
+    /// Held paint/cast state (continuous actions).
+    var heldInput: HeldInput = HeldInput()
+
+    /// Current cast aim cell.
+    var castAim: CellPosition? = nil
+
+    /// Current selected material for painting.
+    var selectedMaterial: Material = .sand
+
+    /// One-shot paint commands collected since last tick.
+    var paintCommands: [(CellPosition, Material)] = []
+
+    /// Fluid actions collected since last tick.
+    var fluidActions: [FluidAction] = []
+
+    /// Wand slot delta (cycle active slot).
+    var wandSlotDelta: Int = 0
+
+    /// Crafting actions collected since last tick.
+    var craftingActions: [CraftingAction] = []
+
+    /// Run control request (rare; processed synchronously by worker).
+    var runControl: RunControlRequest? = nil
+}
+
+/// Fluid action types for one-shot flask operations.
+enum FluidAction: Sendable, Equatable {
+    case collect(at: CellPosition)
+    case pour(at: CellPosition)
+    case throwFlask(at: CellPosition)
+}
+
+/// Crafting action types.
+enum CraftingAction: Sendable, Equatable {
+    case tryCraft
+    case placeInGrid(index: Int, material: Material)
+    case clearGridSlot(index: Int)
+    case toggleGrid
+}
+
+/// Run control requests (restart, new run, level transition, etc.).
+enum RunControlRequest: Sendable, Equatable {
+    case restart(newSeed: Bool)
+    case newRun
+    case nextLevel
+    case exitSanctuary
+    case purchaseSanctuaryOffer(offerId: String)
+}
+
+/// World-mutating commands sent from the main thread to the simulation worker.
+/// Drained FIFO at each tick boundary before `advance`. Commands enqueued
+/// before tick N's `advance` apply to tick N.
+enum SimulationCommand: Sendable, Equatable {
+    /// Paint one cell at `cell` with `material`.
+    case paint(at: CellPosition, material: Material)
+    /// One-shot fluid action.
+    case fluidAction(FluidAction)
+    /// Cycle active wand slot by `delta` (+1 or -1).
+    case cycleWandSlot(Int)
+    /// Set cast aim to `cell`.
+    case castAim(CellPosition?)
+    /// Set whether the cast button is held.
+    case setCastHeld(Bool)
+    /// Cycle wand material by `direction` (+1 or -1).
+    case cycleWandMaterial(Int)
+    /// Restart the current run (optionally with a new seed).
+    case restart(newSeed: Bool)
+    /// Start a completely new run.
+    case newRun
+    /// Advance to the next level.
+    case nextLevel
+    /// Exit the sanctuary.
+    case exitSanctuary
+    /// Purchase a sanctuary shop offer.
+    case purchaseSanctuaryOffer(offerId: String)
+    /// Reset the simulation clock / telemetry baseline.
+    case resetClock
+    /// Try to craft a spell from the crafting grid.
+    case tryCraft
+    /// Place material in crafting grid slot.
+    case placeInGrid(index: Int, material: Material)
+    /// Clear crafting grid slot.
+    case clearGridSlot(index: Int)
+    /// Toggle crafting grid visibility (for UI sync).
+    case toggleGrid
+}
+
+/// Helper for consuming tick-based input on the main thread.
+/// Mirrors GameplayInput.consumeTick() but without consuming pendingJump
+/// (which is consumed once per tick on the main thread).
+struct TickInput {
+    var horizontal: Int = 0
+    var jump: Bool = false
+    var heldJump: Bool = false
+}

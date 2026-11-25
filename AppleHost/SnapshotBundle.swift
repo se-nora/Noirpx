@@ -1,0 +1,264 @@
+import Foundation
+import GamePresentation
+import SimulationCore
+
+/// Complete immutable state published by the simulation worker each tick.
+/// Contains the full `SimulationSnapshot` plus session-only state (character,
+/// creatures, flask, HUD fields) needed by the main thread for rendering,
+/// UI, and telemetry. All fields are `Sendable` so the bundle can be safely
+/// transferred across the thread boundary via the double buffer.
+public struct SnapshotBundle: Sendable {
+    /// The core simulation snapshot (chunks, blastFlash, projectiles, debris).
+    public let snapshot: SimulationSnapshot
+
+    /// Character presentation state.
+    public let character: FixtureCharacter
+
+    /// All creatures in the current run (session-only, not in snapshot digest).
+    public let creatures: [Creature]
+
+    /// Flask state (session-only).
+    public let flask: Flask
+
+    /// Health and max health.
+    public let health: Int
+    public let maxHealth: Int
+
+    /// Levitation energy of the character.
+    public let levitationEnergy: Int
+
+    /// Run gold collected.
+    public let runGold: Int
+
+    /// Run kills count.
+    public let runKills: Int
+
+    /// Current level index (1-based).
+    public let level: Int
+
+    /// Biome name for the current level.
+    public let biomeName: String
+
+    /// Sanctuary state.
+    public let sanctuaryState: SanctuaryState
+
+    /// Active perks for this run.
+    public let activePerks: Set<PerkType>
+
+    /// The active wand (wands[0]).
+    public let activeWand: Wand
+
+    /// The secondary wand (wands[1]), if present.
+    public let secondaryWand: Wand?
+
+    /// Current mana available for casting.
+    public let mana: Int
+
+    /// Maximum mana for the active wand.
+    public let maxMana: Int
+
+    /// Whether casting is currently in progress (WandController castState == .casting).
+    public let isCasting: Bool
+
+    /// Whether the current level is complete (goal reached).
+    public let isLevelComplete: Bool
+
+    /// Current simulation tick (completed tick count).
+    public let tick: UInt64
+
+    /// Run outcome.
+    public let outcome: CaveRun.Outcome
+
+    /// Cause of death if outcome == .died.
+    public let causeOfDeath: CaveRun.DamageCause?
+
+    /// World bounds for viewport calculation.
+    public let worldBounds: FixtureViewport.CellRange?
+
+    /// World size (width x height in cells).
+    public let worldSize: (width: Int, height: Int)
+
+    /// World spawn Y (top of the cave), used to compute depth on main thread.
+    public let worldSpawnY: Int
+
+    /// Worker telemetry: tick time in microseconds (advance only).
+    public let tickTimeUs: UInt64
+
+    /// Worker telemetry: publish time in microseconds (bundle construction + double-buffer write).
+    public let publishTimeUs: UInt64
+
+    /// Total simulation steps executed since run start (for sim/wall ratio).
+    public let totalSteps: UInt64
+
+    /// Simulator's view of sim-vs-wall ratio (steps due / expected steps).
+    /// Matches FixedTickScheduler.simulatedToWallRatio (1.0 = on time).
+    public let simulatedToWallRatio: Double
+
+    /// Seed of the current run.
+    public let seed: UInt64
+
+        public init(
+        snapshot: SimulationSnapshot,
+        character: FixtureCharacter,
+        creatures: [Creature],
+        flask: Flask,
+        health: Int,
+        maxHealth: Int,
+        levitationEnergy: Int,
+        runGold: Int,
+        runKills: Int,
+        level: Int,
+        biomeName: String,
+        sanctuaryState: SanctuaryState,
+        activePerks: Set<PerkType>,
+        activeWand: Wand,
+        secondaryWand: Wand?,
+        mana: Int,
+        maxMana: Int,
+        isCasting: Bool,
+        isLevelComplete: Bool,
+        tick: UInt64,
+        outcome: CaveRun.Outcome,
+        causeOfDeath: CaveRun.DamageCause?,
+        worldBounds: FixtureViewport.CellRange?,
+        worldSize: (width: Int, height: Int),
+        worldSpawnY: Int,
+        tickTimeUs: UInt64,
+        publishTimeUs: UInt64,
+        totalSteps: UInt64,
+        simulatedToWallRatio: Double,
+        seed: UInt64
+    ) {
+        self.snapshot = snapshot
+        self.character = character
+        self.creatures = creatures
+        self.flask = flask
+        self.health = health
+        self.maxHealth = maxHealth
+        self.levitationEnergy = levitationEnergy
+        self.runGold = runGold
+        self.runKills = runKills
+        self.level = level
+        self.biomeName = biomeName
+        self.sanctuaryState = sanctuaryState
+        self.activePerks = activePerks
+        self.activeWand = activeWand
+        self.secondaryWand = secondaryWand
+        self.mana = mana
+        self.maxMana = maxMana
+        self.isCasting = isCasting
+        self.isLevelComplete = isLevelComplete
+        self.tick = tick
+        self.outcome = outcome
+        self.causeOfDeath = causeOfDeath
+        self.worldBounds = worldBounds
+        self.worldSize = worldSize
+        self.worldSpawnY = worldSpawnY
+        self.tickTimeUs = tickTimeUs
+        self.publishTimeUs = publishTimeUs
+        self.totalSteps = totalSteps
+        self.simulatedToWallRatio = simulatedToWallRatio
+        self.seed = seed
+    }
+
+    /// Creates an empty bundle for initialization (no active run).
+    public static var empty: SnapshotBundle {
+        SnapshotBundle(
+            snapshot: SimulationSnapshot(
+                tick: 0,
+                seed: 0,
+                randomState: 0,
+                chunks: [],
+                blastFlash: BlastFlash(cells: [], tick: 0),
+                projectiles: [],
+                debris: []
+            ),
+            character: FixtureCharacter(position: CellPosition(x: 0, y: 0)),
+            creatures: [],
+            flask: Flask(),
+            health: 3,
+            maxHealth: 3,
+            levitationEnergy: FixtureCharacter.maxLevitationEnergy,
+            runGold: 0,
+            runKills: 0,
+            level: 1,
+            biomeName: "surface",
+            sanctuaryState: .notInSanctuary,
+            activePerks: [],
+            activeWand: Wand(),
+            secondaryWand: nil,
+            mana: 0,
+            maxMana: 0,
+            isCasting: false,
+            isLevelComplete: false,
+            tick: 0,
+            outcome: .playing,
+            causeOfDeath: nil,
+            worldBounds: nil,
+            worldSize: (0, 0),
+            worldSpawnY: 0,
+            tickTimeUs: 0,
+            publishTimeUs: 0,
+            totalSteps: 0,
+            simulatedToWallRatio: 1.0,
+            seed: 0
+        )
+    }
+
+    /// Creates a bundle from a `CaveRun` and worker telemetry.
+    public static func from(
+        _ run: CaveRun,
+        wandController: WandController,
+        tickTimeUs: UInt64,
+        publishTimeUs: UInt64,
+        totalSteps: UInt64,
+        simulatedToWallRatio: Double,
+        worldBounds: FixtureViewport.CellRange?
+    ) -> SnapshotBundle {
+        let activeWand = run.wands[safe: 0] ?? Wand()
+        let secondaryWand = run.wands[safe: 1]
+
+        return SnapshotBundle(
+            snapshot: run.simulation.snapshot,
+            character: run.character,
+            creatures: run.creatures,
+            flask: run.flask,
+            health: run.health,
+            maxHealth: run.maxHealth + run.perkMaxHealthBonus,
+            levitationEnergy: run.character.levitationEnergy,
+            runGold: run.runGold,
+            runKills: run.runKills,
+            level: run.level,
+            biomeName: run.biomeName,
+            sanctuaryState: run.sanctuaryState,
+            activePerks: run.activePerks,
+            activeWand: activeWand,
+            secondaryWand: secondaryWand,
+            mana: Int(wandController.manaPool.current),
+            maxMana: Int(wandController.manaPool.maximum),
+            isCasting: {
+                if case .casting = wandController.castState { return true }
+                return false
+            }(),
+            isLevelComplete: run.isLevelComplete,
+            tick: run.currentTick,
+            outcome: run.outcome,
+            causeOfDeath: run.causeOfDeath,
+            worldBounds: worldBounds,
+            worldSize: (run.world.size.width, run.world.size.height),
+            worldSpawnY: run.world.spawn.y,
+            tickTimeUs: tickTimeUs,
+            publishTimeUs: publishTimeUs,
+            totalSteps: totalSteps,
+            simulatedToWallRatio: simulatedToWallRatio,
+            seed: run.seed
+        )
+    }
+}
+
+/// Safe array access extension.
+private extension Array {
+    subscript(safe index: Int) -> Element? {
+        indices.contains(index) ? self[index] : nil
+    }
+}

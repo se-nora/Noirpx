@@ -1,6 +1,7 @@
 /// Converts host-provided monotonic timestamps into fixed simulation steps.
 public struct FixedTickScheduler {
-    private let interval: Double
+    /// Fixed simulation interval in seconds (e.g., 1/60).
+    public let interval: Double
     private let maximumSteps: Int
     private var previousTime: Double?
     private var accumulated = 0.0
@@ -15,6 +16,12 @@ public struct FixedTickScheduler {
     public var simulatedToWallRatio: Double {
         guard totalWallTime > 0 else { return 0 }
         return Double(totalSteps) * interval / totalWallTime
+    }
+
+    /// Seconds until the next tick is due given currently accumulated time.
+    /// Bounded to [0, interval].
+    public var timeUntilNextStep: Double {
+        max(0, interval - accumulated)
     }
 
     public init(ticksPerSecond: Double = 60, maximumSteps: Int = 4) {

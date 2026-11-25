@@ -11,6 +11,24 @@ public struct SimulationSnapshot: Equatable, Sendable {
     /// Presentation-only debris particles from the completed tick. Excluded from digest.
     public let debris: [DebrisParticleSnapshot]
 
+    public init(
+        tick: UInt64,
+        seed: UInt64,
+        randomState: UInt64,
+        chunks: [ChunkSnapshot],
+        blastFlash: BlastFlash,
+        projectiles: [ProjectileSnapshot],
+        debris: [DebrisParticleSnapshot]
+    ) {
+        self.tick = tick
+        self.seed = seed
+        self.randomState = randomState
+        self.chunks = chunks
+        self.blastFlash = blastFlash
+        self.projectiles = projectiles
+        self.debris = debris
+    }
+
     public static let digestVersion: UInt64 = 15
 
     public func material(at position: CellPosition) throws -> Material {

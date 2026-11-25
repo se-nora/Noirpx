@@ -16,9 +16,10 @@ final class IceBehavior: MovingBehavior, @unchecked Sendable {
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                           material: (CellPosition) -> Material,
-                          moved: Set<CellPosition>,
+                          moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+        var moved = moved
         let neighbors8 = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
         let hasHeatSource = neighbors8.contains { dx, dy in
             let t = CellPosition(x: source.x + dx, y: source.y + dy)
@@ -48,9 +49,10 @@ final class IceBehavior: MovingBehavior, @unchecked Sendable {
                 action.thermalWrites.append((target, .zero))
             }
         }
+        moved.formUnion(action.moved)
         let movement = super.resolve(source: source, current: .ice, destinations: destinations,
                                      direction: direction, maximumY: maximumY, canVisit: canVisit,
-                                     material: material, moved: moved.union(action.moved),
+                                     material: material, moved: moved,
                                      secondary: secondary, thermal: thermal)
         if movement.moved.isEmpty {
             action.thermalWrites.append((source, state))

@@ -46,7 +46,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 10
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         // Advance 1 tick
@@ -80,7 +80,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 10
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         // Advance 1 tick
@@ -115,7 +115,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 10
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         // Advance - should hit solid at (2,0)
@@ -146,7 +146,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 10
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         // Custom canVisit that enforces boundary at x=1024
@@ -184,7 +184,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 1 // Expires on next advance
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         // Advance - lifetime becomes 0, should deposit
@@ -227,7 +227,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 1
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         particle.advance(
@@ -257,7 +257,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 1
         )
 
-        var moved2 = Set<CellPosition>()
+        var moved2 = MovedTracker(recordingPositions: true)
         particle2.advance(
             canVisit: { sim2.isInBounds($0) && (activeChunks == nil || activeChunks!.contains(SimulationGrid.locate($0).0)) },
             materialAt: { sim2.material(at: $0) },
@@ -295,7 +295,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 10
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         // Advance until collision or expiry
@@ -307,7 +307,7 @@ final class DebrisParticleTests: XCTestCase {
                 moved: &moved,
                 activeChunks: activeChunks
             )
-            if moved.contains(where: { sim.material(at: $0) == .sand }) { break }
+            if particle.lifetimeTicks == 0 { break }
         }
 
         // Verify sand was deposited exactly once
@@ -332,7 +332,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 10
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         // Advance - should hit solid at (2,0), deposit at (1,0) or (3,0)
@@ -370,7 +370,7 @@ final class DebrisParticleTests: XCTestCase {
             lifetimeTicks: 1
         )
 
-        var moved = Set<CellPosition>()
+        var moved = MovedTracker(recordingPositions: true)
         let activeChunks: ChunkRegion? = nil
 
         particle.advance(
@@ -395,7 +395,7 @@ extension DebrisParticle {
         canVisit: (CellPosition) -> Bool,
         materialAt: (CellPosition) -> Material,
         setMaterial: @escaping (Material, CellPosition) -> Void,
-        moved: inout Set<CellPosition>,
+        moved: inout MovedTracker,
         activeChunks: ChunkRegion?
     ) {
         // Replicate the core logic from Simulation.advanceDebris for unit testing
@@ -516,7 +516,7 @@ extension DebrisParticle {
     }
 
     private func depositMaterial(_ material: Material, at impact: CellPosition,
-                                 moved: inout Set<CellPosition>,
+                                 moved: inout MovedTracker,
                                  materialAt: (CellPosition) -> Material,
                                  setMaterial: (Material, CellPosition) -> Void) {
         if impact.x >= -1024 && impact.x <= 1024 && impact.y >= -1024 && impact.y <= 1024,

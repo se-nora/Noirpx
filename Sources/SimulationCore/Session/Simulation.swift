@@ -27,6 +27,11 @@ public struct Simulation {
         /// goes to sleep. Matches the former `touchedChunksThisTick` set semantics
         /// exactly (idempotent within a tick, invalidated when the tick advances).
         var lastTouchedTick: UInt64 = 0
+        /// Per-cell moved stamp for the in-progress tick.
+        /// Lazily allocated on first insert; size == SimulationGrid.cellCount.
+        /// stamp[index] == currentTick means the cell was moved this tick.
+        /// nil = no cells moved in this chunk this tick (not allocated).
+        var movedStamp: [UInt64]? = nil
     }
 
     /// Axis-aligned rectangle of dirty cells within a chunk, in local coordinates.
@@ -317,90 +322,95 @@ public struct Simulation {
             set(command.material, at: command.position)
         }
 
-        // Snapshot occupied cells at start of tick in global y-then-x order.
-        // This matches the legacy positions.sort() order exactly, preserving the
-        // settle cascade and moved-set semantics. One allocation per tick, not
-        // per cell.
-        var positions: [CellPosition] = []
-        var totalOccupied = 0
-        for chunk in chunks where chunk != nil { totalOccupied += chunk!.occupiedCount }
-        for chunk in overflowChunks.values { totalOccupied += chunk.occupiedCount }
-        positions.reserveCapacity(totalOccupied)
+        // Build position stream in chunk-row-band-major order:
+        // Collect active chunks, sort by (chunkY, chunkX), then iterate local y-then-x.
+        // This yields exact global y-then-x order without per-cell sorting.
+        typealias ActiveChunk = (pos: ChunkPosition, contents: SimulationChunk, isActing: Bool, dirtyRect: ChunkRect?)
+        var activeChunksList: [ActiveChunk] = []
 
         // In-rect chunks from flat array
         for (slot, contents) in chunks.enumerated() {
             guard let contents else { continue }
             let chunkX = worldRect.x.lowerBound + slot % worldRect.width
             let chunkY = worldRect.y.lowerBound + slot / worldRect.width
-            let chunk = ChunkPosition(x: chunkX, y: chunkY)
-            guard activeChunks?.contains(chunk) ?? true else { continue }
-
-            if contents.actingCellCount > 0 {
-                // Acting chunk: every acting cell consumes RNG every tick.
-                // Must scan full chunk to preserve draw order and digest.
-                for y in 0..<Self.chunkWidth {
-                    let rowBase = y * Self.chunkWidth
-                    for x in 0..<Self.chunkWidth {
-                        let index = rowBase + x
-                        guard contents.cells[index] != .empty else { continue }
-                        positions.append(CellPosition(
-                            x: chunkX * Self.chunkWidth + x,
-                            y: chunkY * Self.chunkWidth + y
-                        ))
-                    }
-                }
-            } else if let rect = contents.dirtyRect {
-                // Inert chunk with dirty rect: scan only dirty region.
-                for y in rect.minY...rect.maxY {
-                    let rowBase = y * Self.chunkWidth
-                    for x in rect.minX...rect.maxX {
-                        let index = rowBase + x
-                        guard contents.cells[index] != .empty else { continue }
-                        positions.append(CellPosition(
-                            x: chunkX * Self.chunkWidth + x,
-                            y: chunkY * Self.chunkWidth + y
-                        ))
-                    }
-                }
-            }
-            // Inert chunk with dirtyRect == nil → asleep, skip.
+            let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
+            guard activeChunks?.contains(chunkPos) ?? true else { continue }
+            activeChunksList.append((chunkPos, contents, contents.actingCellCount > 0, contents.dirtyRect))
         }
 
         // Overflow chunks from dictionary
-        for (chunk, contents) in overflowChunks {
-            guard activeChunks?.contains(chunk) ?? true else { continue }
+        for (chunkPos, contents) in overflowChunks {
+            guard activeChunks?.contains(chunkPos) ?? true else { continue }
+            activeChunksList.append((chunkPos, contents, contents.actingCellCount > 0, contents.dirtyRect))
+        }
 
-            if contents.actingCellCount > 0 {
-                for y in 0..<Self.chunkWidth {
-                    let rowBase = y * Self.chunkWidth
-                    for x in 0..<Self.chunkWidth {
-                        let index = rowBase + x
-                        guard contents.cells[index] != .empty else { continue }
-                        positions.append(CellPosition(
-                            x: chunk.x * Self.chunkWidth + x,
-                            y: chunk.y * Self.chunkWidth + y
-                        ))
-                    }
-                }
-            } else if let rect = contents.dirtyRect {
-                for y in rect.minY...rect.maxY {
-                    let rowBase = y * Self.chunkWidth
-                    for x in rect.minX...rect.maxX {
-                        let index = rowBase + x
-                        guard contents.cells[index] != .empty else { continue }
-                        positions.append(CellPosition(
-                            x: chunk.x * Self.chunkWidth + x,
-                            y: chunk.y * Self.chunkWidth + y
-                        ))
-                    }
-                }
+        // Sort chunks by (chunkY, chunkX) for global y-then-x order.
+        activeChunksList.sort { ($0.pos.y, $0.pos.x) < ($1.pos.y, $1.pos.x) }
+
+        // Cells are processed in chunk-row-band-major order:
+        // chunkY (outer) → localY → chunkX (chunks within row) → localX.
+        // This reproduces the exact global y-then-x order of the old collect+sort
+        // without building a sorted [CellPosition] array.
+
+        // Pre-allocate movedStamp for every chunk that will appear in this tick's
+        // position stream. SimulationChunk is a class, so mutating through a
+        // reference is visible via the same object held by chunks/overflowChunks.
+        for entry in activeChunksList {
+            if entry.contents.movedStamp == nil {
+                entry.contents.movedStamp = [UInt64](repeating: 0, count: SimulationGrid.cellCount)
             }
         }
 
-        positions.sort { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
-
-        var moved: Set<CellPosition> = []
-        moved.reserveCapacity(positions.count)
+        // Shared MovedTracker backed by per-chunk stamp arrays.
+        // Use UnsafeMutablePointer to live chunk storage so mid-pass allocations are visible.
+        let chunksPtr = UnsafeMutablePointer<[SimulationChunk?]>(&chunks)
+        let overflowChunksPtr = UnsafeMutablePointer<[ChunkPosition: SimulationChunk]>(&overflowChunks)
+        let currentTick = nextTick
+        let worldRectContains = worldRect.contains
+        // Single source of truth for per-cell stamp access via live chunk storage.
+        // Both paths (CellPosition and fast chunk-local) share this logic so they
+        // never diverge. Reads see mutations from earlier cells because the pointers
+        // point at the live `chunks`/`overflowChunks` storage.
+        let stampContains: (ChunkPosition, Int) -> Bool = { [chunksPtr, overflowChunksPtr, worldRect, worldRectContains, currentTick] chunkPos, localIndex in
+            if worldRectContains(chunkPos) {
+                let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
+                    + (chunkPos.x - worldRect.x.lowerBound)
+                guard let chunk = chunksPtr.pointee[slot], let stamp = chunk.movedStamp else { return false }
+                return stamp[localIndex] == currentTick
+            } else {
+                guard let chunk = overflowChunksPtr.pointee[chunkPos], let stamp = chunk.movedStamp else { return false }
+                return stamp[localIndex] == currentTick
+            }
+        }
+        let stampInsert: (ChunkPosition, Int) -> Void = { [chunksPtr, overflowChunksPtr, worldRect, worldRectContains, currentTick] chunkPos, localIndex in
+            if worldRectContains(chunkPos) {
+                let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
+                    + (chunkPos.x - worldRect.x.lowerBound)
+                guard let chunk = chunksPtr.pointee[slot] else { return }
+                if chunk.movedStamp == nil {
+                    chunk.movedStamp = [UInt64](repeating: 0, count: SimulationGrid.cellCount)
+                }
+                chunk.movedStamp![localIndex] = currentTick
+            } else {
+                guard let chunk = overflowChunksPtr.pointee[chunkPos] else { return }
+                if chunk.movedStamp == nil {
+                    chunk.movedStamp = [UInt64](repeating: 0, count: SimulationGrid.cellCount)
+                }
+                chunk.movedStamp![localIndex] = currentTick
+            }
+        }
+        var moved = MovedTracker(
+            containsCheck: { pos in
+                let (chunkPos, localIndex) = SimulationGrid.locate(pos)
+                return stampContains(chunkPos, localIndex)
+            },
+            insertCell: { pos in
+                let (chunkPos, localIndex) = SimulationGrid.locate(pos)
+                stampInsert(chunkPos, localIndex)
+            },
+            containsFast: stampContains,
+            insertFast: stampInsert
+        )
 
         // Reset explosion damage for this tick.
         lastExplosionDamage = nil
@@ -414,62 +424,119 @@ public struct Simulation {
                 && (activeChunks?.contains(SimulationGrid.locate(pos).0) ?? true)
         }
 
-        for position in positions where !moved.contains(position) {
-            let cellMaterial = material(at: position)
-            guard cellMaterial != .empty else { continue }
-
-            guard MaterialBehavior.acts(for: cellMaterial) else { continue }
-            let usesDir = MaterialBehavior.usesDirection(for: cellMaterial)
-            let direction = usesDir ? (nextRandom() & 1 == 0 ? -1 : 1) : 0
-
-            // Per-cell closures capturing live self (struct value) so material reads
-            // reflect mutations from earlier cells this tick. canVisit is hoisted
-            // above since it has no state dependency.
-            let materialAt = { material(at: $0) }
-            let thermalAt = { thermalUnchecked(at: $0) }
-
-            let destinations = MaterialBehavior.destinations(
-                for: cellMaterial,
-                source: position,
-                direction: direction,
-                canVisit: canVisit,
-                materialAt: materialAt
-            )
-
-            let secondary = MaterialBehavior.secondaryDestinations(
-                for: cellMaterial,
-                source: position,
-                direction: direction,
-                canVisit: canVisit,
-                materialAt: materialAt
-            )
-
-            let action = MaterialBehavior.resolve(
-                for: cellMaterial,
-                source: position,
-                current: cellMaterial,
-                destinations: destinations,
-                direction: direction,
-                maximumY: Self.coordinateBounds.upperBound,
-                canVisit: canVisit,
-                materialAt: materialAt,
-                moved: moved,
-                secondary: secondary,
-                thermal: thermalAt
-            )
-
-            let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
-                ($0.destination, thermalUnchecked(at: $0.source))
-            })
-            for (writePos, writeMat) in action.writes {
-                let state = transfers[writePos] ?? thermalUnchecked(at: writePos)
-                set(writeMat, at: writePos, thermal: state)
+        // Per-tick material/thermal readers backed by live chunk storage pointers.
+        // Hoisted out of the cell loop: capturing the pointers (not `self`) avoids
+        // copying the whole Simulation struct twice per acting cell. Reads see
+        // mutations from earlier cells because the pointers point at the live
+        // `chunks`/`overflowChunks` storage.
+        let materialAt: (CellPosition) -> Material = { [chunksPtr, overflowChunksPtr, worldRect] pos in
+            let (chunkPos, index) = SimulationGrid.locate(pos)
+            if worldRect.contains(chunkPos) {
+                let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
+                    + (chunkPos.x - worldRect.x.lowerBound)
+                return chunksPtr.pointee[slot]?.cells[index] ?? .empty
             }
-            for (writePos, state) in action.thermalWrites {
-                set(material(at: writePos), at: writePos, thermal: state)
+            return overflowChunksPtr.pointee[chunkPos]?.cells[index] ?? .empty
+        }
+        let thermalAt: (CellPosition) -> ThermalCellState = { [chunksPtr, overflowChunksPtr, worldRect] pos in
+            let (chunkPos, index) = SimulationGrid.locate(pos)
+            if worldRect.contains(chunkPos) {
+                let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
+                    + (chunkPos.x - worldRect.x.lowerBound)
+                return chunksPtr.pointee[slot]?.thermalStates[index] ?? .zero
             }
-            moved.formUnion(action.moved)
-            pendingExplosions.append(contentsOf: action.explosions)
+            return overflowChunksPtr.pointee[chunkPos]?.thermalStates[index] ?? .zero
+        }
+
+        // Process cells in chunk-row-band-major order: chunkY → localY → chunkX → localX.
+// Groups chunks by chunkY for band-major iteration, reproducing exact
+// global y-then-x order without a collect+sort pass.
+        var chunksByY: [Int: [ActiveChunk]] = [:]
+        for entry in activeChunksList {
+            chunksByY[entry.pos.y, default: []].append(entry)
+        }
+        let sortedChunkYs = chunksByY.keys.sorted()
+
+        for chunkY in sortedChunkYs {
+            let chunksAtRow = chunksByY[chunkY]! // already sorted by chunkX
+            for localY in 0..<Self.chunkWidth {
+                let rowBase = localY * Self.chunkWidth
+                for entry in chunksAtRow {
+                    let chunkX = entry.pos.x
+                    let contents = entry.contents
+                    let isActing = entry.isActing
+                    let dirtyRect = entry.dirtyRect
+                    let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
+
+                    // Determine if this localY is in the scan range for this chunk.
+                    let xRange: Range<Int>
+                    if isActing {
+                        xRange = 0..<Self.chunkWidth
+                    } else if let rect = dirtyRect, rect.minY <= localY && localY <= rect.maxY {
+                        xRange = rect.minX..<(rect.maxX + 1)
+                    } else {
+                        continue // asleep or dirty rect doesn't cover this row
+                    }
+
+                    for localX in xRange {
+                        let index = rowBase + localX
+                        guard contents.cells[index] != .empty else { continue }
+                        guard !moved.containsFast(chunkPos: chunkPos, localIndex: index) else { continue }
+                        let position = CellPosition(
+                            x: chunkX * Self.chunkWidth + localX,
+                            y: chunkY * Self.chunkWidth + localY
+                        )
+                        let cellMaterial = contents.cells[index]
+
+                        guard MaterialBehavior.acts(for: cellMaterial) else { continue }
+                        let usesDir = MaterialBehavior.usesDirection(for: cellMaterial)
+                        let direction = usesDir ? (nextRandom() & 1 == 0 ? -1 : 1) : 0
+
+                        let destinations = MaterialBehavior.destinations(
+                            for: cellMaterial,
+                            source: position,
+                            direction: direction,
+                            canVisit: canVisit,
+                            materialAt: materialAt
+                        )
+
+                        let secondary = MaterialBehavior.secondaryDestinations(
+                            for: cellMaterial,
+                            source: position,
+                            direction: direction,
+                            canVisit: canVisit,
+                            materialAt: materialAt
+                        )
+
+                        let action = MaterialBehavior.resolve(
+                            for: cellMaterial,
+                            source: position,
+                            current: cellMaterial,
+                            destinations: destinations,
+                            direction: direction,
+                            maximumY: Self.coordinateBounds.upperBound,
+                            canVisit: canVisit,
+                            materialAt: materialAt,
+                            moved: moved,
+                            secondary: secondary,
+                            thermal: thermalAt
+                        )
+
+                        let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
+                            ($0.destination, thermalUnchecked(at: $0.source))
+                        })
+                        for (writePos, writeMat) in action.writes {
+                            let state = transfers[writePos] ?? thermalUnchecked(at: writePos)
+                            set(writeMat, at: writePos, thermal: state)
+                        }
+                        for (writePos, state) in action.thermalWrites {
+                            set(material(at: writePos), at: writePos, thermal: state)
+                        }
+                        moved.formUnion(action.moved)
+                        pendingExplosions.append(contentsOf: action.explosions)
+                    }
+                }
+            }
         }
 
         // Process pending explosions FIFO after material pass, before tick publish.
@@ -484,7 +551,7 @@ public struct Simulation {
         pendingExplosions.removeAll()
 
         // Union blast-affected cells into moved to prevent double-update in this tick.
-        moved.formUnion(explodedCells)
+        moved.formUnion(Array(explodedCells))
 
         // PROJECTILE PASS: advance projectiles after explosions, before tick publish.
         // Returns projectile-triggered flash cells for accumulation into allFlashCells.
@@ -754,7 +821,7 @@ public struct Simulation {
     /// Handles standard projectiles, digging projectiles, and explosive projectiles.
     /// Explosions from projectiles are enqueued to `pendingExplosions` and drained
     /// within the same tick (bounded by maxChainDepth) so gunpowder chains process immediately.
-    mutating func advanceProjectiles(tick: UInt64, moved: inout Set<CellPosition>, activeChunks: ChunkRegion?) -> [CellPosition] {
+    mutating func advanceProjectiles(tick: UInt64, moved: inout MovedTracker, activeChunks: ChunkRegion?) -> [CellPosition] {
         guard !projectiles.isEmpty else { return [] }
 
         // Material lookup closure
@@ -858,7 +925,7 @@ public struct Simulation {
             allProjectileFlashCells.append(contentsOf: result.blastFlash)
             depth += 1
         }
-        moved.formUnion(localExplodedCells)
+        moved.formUnion(Array(localExplodedCells))
         return allProjectileFlashCells.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
@@ -867,7 +934,7 @@ public struct Simulation {
     /// Deposits material on collision or lifetime expiry (conservation invariant:
     /// every spawned particle deposits exactly once, unless all 9 neighborhood
     /// cells are occupied).
-    mutating func advanceDebris(tick: UInt64, moved: inout Set<CellPosition>, activeChunks: ChunkRegion?) {
+    mutating func advanceDebris(tick: UInt64, moved: inout MovedTracker, activeChunks: ChunkRegion?) {
         guard !debris.isEmpty else { return }
 
         // Per-tick cap: keep lowest IDs for determinism.

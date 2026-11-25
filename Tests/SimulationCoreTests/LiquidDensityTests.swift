@@ -161,7 +161,7 @@ final class LiquidDensityTests: XCTestCase {
         let action = MaterialBehavior.sand.resolve(
             source: source, current: .sand, destinations: [target], direction: 1,
             maximumY: 1, canVisit: { $0.x >= 0 && $0.y >= 0 && $0.y <= 1 },
-            material: material, moved: [], secondary: [], thermal: { _ in .zero }
+            material: material, moved: .empty, secondary: [], thermal: { _ in .zero }
         )
         XCTAssertTrue(action.writes.isEmpty)
         XCTAssertNil(MaterialMovement.displacedLiquidDestination(

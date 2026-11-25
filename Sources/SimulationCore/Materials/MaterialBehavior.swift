@@ -162,7 +162,7 @@ class MaterialBehavior: @unchecked Sendable {
         maximumY: Int,
         canVisit: (CellPosition) -> Bool,
         materialAt: (CellPosition) -> Material,
-        moved: Set<CellPosition>,
+        moved: MovedTracker,
         secondary: [CellPosition],
         thermal: (CellPosition) -> ThermalCellState
     ) -> MaterialAction {
@@ -248,7 +248,7 @@ class MaterialBehavior: @unchecked Sendable {
     func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                  direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                  material: (CellPosition) -> Material,
-                 moved: Set<CellPosition>,
+                 moved: MovedTracker,
                  secondary: [CellPosition] = [],
                  thermal: (CellPosition) -> ThermalCellState = { _ in .zero }) -> MaterialAction {
         MaterialAction()

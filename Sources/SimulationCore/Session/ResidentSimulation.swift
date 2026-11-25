@@ -65,7 +65,11 @@ public struct ResidentSimulation {
             let right = priority($1, focus: focusChunk)
             return left == right ? Self.chunkOrder($0, $1) : left < right
         }
-        var moved: Set<CellPosition> = []
+        var movedSet = Set<CellPosition>()
+        var moved = MovedTracker(
+            containsCheck: { pos in movedSet.contains(pos) },
+            insertCell: { pos in movedSet.insert(pos) }
+        )
         var pendingExplosions: [ExplosionInput] = []
         var index = 0
         var batchesProcessed = 0
@@ -134,7 +138,7 @@ public struct ResidentSimulation {
             var blastCellCount = 0
             processResidentExplosions(tick: nextTick, pending: &pendingExplosions,
                                       explodedCells: &explodedCells, blastCellCount: &blastCellCount)
-            moved.formUnion(explodedCells)
+            moved.formUnion(Array(explodedCells))
         }
 
         tick = nextTick

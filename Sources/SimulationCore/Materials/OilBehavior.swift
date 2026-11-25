@@ -20,9 +20,10 @@ final class OilBehavior: FlammableBehavior, @unchecked Sendable {
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
-                          material: (CellPosition) -> Material, moved: Set<CellPosition>,
+                          material: (CellPosition) -> Material, moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+        var moved = moved
         var reaction = super.resolve(source: source, current: current, destinations: secondary,
                                      direction: direction, maximumY: maximumY, canVisit: canVisit,
                                      material: material, moved: moved, secondary: [], thermal: thermal)
@@ -35,10 +36,11 @@ final class OilBehavior: FlammableBehavior, @unchecked Sendable {
         if reaction.moved.contains(source) || isBurnout || isWaterReaction {
             return reaction
         }
+        moved.formUnion(reaction.moved)
         let movement = Self.movement.resolve(
             source: source, current: current, destinations: destinations, direction: direction,
             maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved.union(reaction.moved), secondary: [], thermal: thermal
+            moved: moved, secondary: [], thermal: thermal
         )
         if let destination = movement.thermalTransfers.first?.destination {
             reaction.thermalWrites = reaction.thermalWrites.map {

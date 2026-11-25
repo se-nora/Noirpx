@@ -66,7 +66,7 @@ class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
 
     func spread(destinations: [CellPosition], age: UInt16, canVisit: (CellPosition) -> Bool,
                 material: (CellPosition) -> Material, thermal: (CellPosition) -> ThermalCellState,
-                moved: Set<CellPosition>, action: inout MaterialAction) {
+                moved: MovedTracker, action: inout MaterialAction) {
         guard age >= 2 else { return }
         let eligible = destinations.filter {
             !moved.contains($0) && !thermal($0).isBurning

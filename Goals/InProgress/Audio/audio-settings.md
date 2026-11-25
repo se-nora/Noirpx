@@ -1,7 +1,7 @@
 ---
 id: audio-settings
 title: Master/music/sfx volume, mute, persistence
-status: todo
+status: inprogress
 priority: 24
 track: noita
 depends: [audio-host-engine]

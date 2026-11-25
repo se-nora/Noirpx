@@ -114,7 +114,7 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
-                          material: (CellPosition) -> Material, moved: Set<CellPosition>,
+                          material: (CellPosition) -> Material, moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
         // 1. Get current thermal state and cool by 1.

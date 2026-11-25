@@ -164,7 +164,7 @@ public struct ProjectileEntity: Sendable {
         canVisit: (CellPosition) -> Bool,
         materialAt: (CellPosition) -> Material,
         blueprint: ProjectileBlueprint,
-        moved: inout Set<CellPosition>
+        moved: inout MovedTracker
     ) -> (impactCell: CellPosition?, dugCells: [CellPosition]) {
         guard !hasImpacted, lifetimeTicks > 0 else { return (nil, []) }
 

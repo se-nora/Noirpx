@@ -25,9 +25,10 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                           material: (CellPosition) -> Material,
-                          moved: Set<CellPosition>,
+                          moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+        var moved = moved
         // Blood + slime mixing: adjacent blood and slime consume each other
         // with seeded probability (direction gate + coordinate hash).
         // Both become empty; no new material IDs; no digest drift.
@@ -56,10 +57,11 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
         if reaction.moved.contains(source) || isBurnout || isWaterReaction {
             return reaction
         }
+        moved.formUnion(reaction.moved)
         let movement = Self.movement.resolve(
             source: source, current: .blood, destinations: destinations, direction: direction,
             maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved.union(reaction.moved), secondary: [], thermal: thermal)
+            moved: moved, secondary: [], thermal: thermal)
         if let destination = movement.thermalTransfers.first?.destination {
             reaction.thermalWrites = reaction.thermalWrites.map {
                 ($0.0 == source ? destination : $0.0, $0.1)

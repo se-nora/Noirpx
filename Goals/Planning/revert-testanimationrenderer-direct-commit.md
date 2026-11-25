@@ -1,8 +1,7 @@
-<!-- filed 2026-11-25T15:42:10+0100; findings: - -->
 ---
 id: revert-testanimationrenderer-direct-commit
 title: Revert direct commit e8d5f39205 on integration-main (TestAnimationRenderer)
-status: todo
+status: planning
 priority: 14
 track: infra
 depends: []

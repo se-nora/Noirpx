@@ -1,7 +1,7 @@
 ---
 id: audio-assets
 title: Sound asset bundle + loading
-status: todo
+status: inprogress
 priority: 24
 track: noita
 depends: [audio-host-engine]

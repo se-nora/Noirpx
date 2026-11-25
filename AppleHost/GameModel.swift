@@ -144,8 +144,9 @@ final class GameModel: ObservableObject {
 
     /// Last non-nil hover cell for fluid interaction when hover clears (iOS touch end).
     private var lastHoverCell: CellPosition?
-    /// Viewport used for world map visible-cell range (updated each frame).
-    private var currentViewport: FixtureViewport?
+    /// Viewport dimensions (columns/rows) from last renderer callback; updated on resize.
+    private var viewportColumns: Int?
+    private var viewportRows: Int?
     /// The cell at which flask actions target (hover cell or last known hover).
     private var flaskAimCell: CellPosition? {
         hoverCell ?? lastHoverCell
@@ -400,7 +401,8 @@ final class GameModel: ObservableObject {
     }
 
     func setViewport(_ viewport: FixtureViewport) {
-        currentViewport = viewport
+        viewportColumns = viewport.columns
+        viewportRows = viewport.rows
         simulationWorker.writeViewport(viewport)
     }
 
@@ -521,10 +523,16 @@ final class GameModel: ObservableObject {
                                     worldHeight: bounds.y.upperBound - bounds.y.lowerBound + 1,
                                     blockSize: 4)
             }
-            if let viewport = currentViewport {
+            if let columns = viewportColumns, let rows = viewportRows {
                 let biomeConfig = CaveBiomeRoster.config(forLevel: bundle.level, height: bundle.worldSize.height)
+                // Derive the visible cell range from the live camera center each tick
+                // (columns/rows only change on resize) so map reveal follows the player.
+                let center = bundle.character.cameraCenter
+                let visibleCells = FixtureViewport.visibleCellRange(center: center,
+                                                                    columns: columns,
+                                                                    rows: rows)
                 worldMap?.update(snapshot: bundle.snapshot,
-                                 visibleCells: viewport.visibleCellRange,
+                                 visibleCells: visibleCells,
                                  biomeConfig: biomeConfig,
                                  spawn: bundle.worldSpawn,
                                  goal: bundle.worldGoal)

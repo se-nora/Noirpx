@@ -21,6 +21,10 @@ public struct WorldMap: Equatable, Sendable {
     public let worldMinX: Int
     public let worldMinY: Int
 
+    /// World dimensions in cells (used to convert generation-band rows to world Y).
+    public let worldWidth: Int
+    public let worldHeight: Int
+
     /// One bit per map cell (row-major: `my * mapWidth + mx`).
     public private(set) var revealed: [UInt64]
     /// Per-map-cell POI bitmask; same layout as `revealed`.
@@ -36,6 +40,7 @@ public struct WorldMap: Equatable, Sendable {
         case magicLiquid = 2
         case sanctuaryWall = 4
         case spawnPad = 8
+        case goal = 16
         // biomeBoundary is encoded in biomeBoundaryRows, not poiFlags
     }
 
@@ -52,6 +57,8 @@ public struct WorldMap: Equatable, Sendable {
         self.blockSize = blockSize
         self.worldMinX = worldMinX
         self.worldMinY = worldMinY
+        self.worldWidth = worldWidth
+        self.worldHeight = worldHeight
         self.mapWidth = (worldWidth + blockSize - 1) / blockSize
         self.mapHeight = (worldHeight + blockSize - 1) / blockSize
         let count = mapWidth * mapHeight
@@ -124,12 +131,16 @@ public struct WorldMap: Equatable, Sendable {
         if let last = lastUpdatedTick, snapshot.tick <= last { return }
 
         // Record biome boundary rows from the config.
-        // biomeConfig.bands use generation coordinates (0 = bottom), convert to world Y.
-        // Generation row 0 maps to worldMinY (which is -height/2 for centered world).
+        // biomeConfig.bands ordered bottom-to-top: [deep, mid, surface].
+        // Generation coords: 0 = top of world, h-1 = bottom.
+        // World Y increases upward (worldMinY = bottom, worldMaxY = top).
+        // Band boundary between band i-1 (deeper) and band i (shallower) occurs at
+        // generation row gy = bands[i].rowRange.upperBound + 1 = bands[i-1].rowRange.lowerBound.
+        // Convert to world Y: worldY = worldMinY + (worldHeight - 1 - gy).
         if let config = biomeConfig {
-            for i in 0..<max(config.bands.count - 1, 0) {
-                let boundaryGenY = config.bands[i].rowRange.upperBound
-                let boundaryWorldY = worldMinY + boundaryGenY
+            for i in 1..<config.bands.count {
+                let boundaryGenY = config.bands[i].rowRange.upperBound + 1
+                let boundaryWorldY = worldMinY + (worldHeight - 1 - boundaryGenY)
                 let my = mapY(forWorldY: boundaryWorldY)
                 if my >= 0, my < mapHeight { biomeBoundaryRows.insert(my) }
             }
@@ -181,7 +192,7 @@ public struct WorldMap: Equatable, Sendable {
                     flags |= POI.spawnPad.rawValue
                 }
                 if contains(worldX: goal.x, worldY: goal.y, bx0: bx0, by0: by0) {
-                    // Goal shaft not in brief; record for future use if needed.
+                    flags |= POI.goal.rawValue
                 }
                 poiFlags[idx] |= flags
             }

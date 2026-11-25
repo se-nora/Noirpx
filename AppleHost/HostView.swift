@@ -16,12 +16,13 @@ struct WorldMapView: View {
             let scaleX = geo.size.width / CGFloat(mapWidth)
             let scaleY = geo.size.height / CGFloat(mapHeight)
             let scale = min(scaleX, scaleY)
-            let cellW = max(scale, 1)
-            let cellH = max(scale, 1)
-            let drawW = cellW * CGFloat(mapWidth)
-            let drawH = cellH * CGFloat(mapHeight)
-            let offsetX = (geo.size.width - drawW) / 2
-            let offsetY = (geo.size.height - drawH) / 2
+            // Compute integer cell size first to avoid grid overflow.
+            let cellW = max(Int(scale.rounded()), 1)
+            let cellH = max(Int(scale.rounded()), 1)
+            let drawW = cellW * mapWidth
+            let drawH = cellH * mapHeight
+            let offsetX = (geo.size.width - CGFloat(drawW)) / 2
+            let offsetY = (geo.size.height - CGFloat(drawH)) / 2
 
             Canvas { context, size in
                 // Dark backdrop
@@ -33,7 +34,7 @@ struct WorldMapView: View {
                 // Map border
                 let borderRect = CGRect(
                     x: offsetX - 2, y: offsetY - 2,
-                    width: drawW + 4, height: drawH + 4
+                    width: CGFloat(drawW) + 4, height: CGFloat(drawH) + 4
                 )
                 context.stroke(
                     Path(borderRect),
@@ -41,73 +42,68 @@ struct WorldMapView: View {
                     lineWidth: 2
                 )
 
-                // Draw each explored map cell
+                // Draw fog backdrop once (covers the whole map area).
+                let fog = Color(red: 5/255, green: 5/255, blue: 10/255, opacity: 1.0)
+                context.fill(
+                    Path(CGRect(x: offsetX, y: offsetY, width: CGFloat(drawW), height: CGFloat(drawH))),
+                    with: .color(fog)
+                )
+
+                // Draw each explored map cell.
+                // Coalesce horizontal runs of equal color into single fills to avoid
+                // per-cell Path allocations; world bottom (my=0) at bottom of map area.
                 for my in 0..<mapHeight {
+                    let drawY = offsetY + CGFloat(mapHeight - 1 - my) * CGFloat(cellH)
+                    var runStart: Int?
+                    var runColor: Color?
+                    func flushRun(endX: Int) {
+                        guard let start = runStart, let color = runColor else { return }
+                        let lineW = CGFloat(endX - start) * CGFloat(cellW)
+                        context.fill(
+                            Path(CGRect(x: offsetX + CGFloat(start) * CGFloat(cellW),
+                                        y: drawY, width: lineW, height: CGFloat(cellH))),
+                            with: .color(color)
+                        )
+                    }
                     for mx in 0..<mapWidth {
                         let explored = map.isRevealed(mx: mx, my: my)
-                        let rect = CGRect(
-                            x: offsetX + CGFloat(mx) * cellW,
-                            y: offsetY + CGFloat(my) * cellH,
-                            width: cellW,
-                            height: cellH
+                        let color: Color? = explored ? mapCellColor(map: map, mx: mx, my: my) : nil
+                        if let c = color, c == runColor {
+                            // Continue run.
+                            continue
+                        }
+                        // Color changed — close current run and open new one.
+                        flushRun(endX: mx)
+                        runStart = explored ? mx : nil
+                        runColor = color
+                    }
+                    flushRun(endX: mapWidth)
+                }
+
+                // Biome boundary lines (horizontal segments across explored cells in boundary rows).
+                for my in 0..<mapHeight where map.isBiomeBoundaryRow(my: my) {
+                    let drawY = offsetY + CGFloat(mapHeight - 1 - my) * CGFloat(cellH) - 1 // top edge of the map row
+                    var runStart: Int?
+                    for mx in 0..<mapWidth {
+                        if map.isRevealed(mx: mx, my: my) {
+                            if runStart == nil { runStart = mx }
+                        } else if let start = runStart {
+                            let lineX = offsetX + CGFloat(start) * CGFloat(cellW)
+                            let lineW = CGFloat(mx - start) * CGFloat(cellW)
+                            context.fill(
+                                Path(CGRect(x: lineX, y: drawY, width: lineW, height: 1)),
+                                with: .color(Color(white: 0.7, opacity: 1.0))
+                            )
+                            runStart = nil
+                        }
+                    }
+                    if let start = runStart {
+                        let lineX = offsetX + CGFloat(start) * CGFloat(cellW)
+                        let lineW = CGFloat(mapWidth - start) * CGFloat(cellW)
+                        context.fill(
+                            Path(CGRect(x: lineX, y: drawY, width: lineW, height: 1)),
+                            with: .color(Color(white: 0.7, opacity: 1.0))
                         )
-
-                        if explored {
-                            let color = mapCellColor(map: map, mx: mx, my: my)
-                            context.fill(
-                                Path(rect),
-                                with: .color(color)
-                            )
-                        } else {
-                            // Fog
-                            context.fill(
-                                Path(rect),
-                                with: .color(Color(red: 5/255, green: 5/255, blue: 10/255, opacity: 1.0))
-                            )
-                        }
-
-                        // POI marker on explored cells
-                        if explored {
-                            let flags = map.poi(mx: mx, my: my)
-                            if flags != 0 {
-                                let dotSize = max(cellW / 3, 2)
-                                let dotX = offsetX + CGFloat(mx) * cellW + (cellW - dotSize) / 2
-                                let dotY = offsetY + CGFloat(my) * cellH + (cellH - dotSize) / 2
-                                let dotColor = poiColor(flags: flags)
-                                context.fill(
-                                    Path(CGRect(x: dotX, y: dotY, width: dotSize, height: dotSize)),
-                                    with: .color(dotColor)
-                                )
-                            }
-                        }
-
-                        // Biome boundary line (horizontal segment across explored cells in this row)
-                        if my > 0, map.isBiomeBoundaryRow(my: my) {
-                            var runStart: Int?
-                            for mx in 0..<mapWidth {
-                                if map.isRevealed(mx: mx, my: my) {
-                                    if runStart == nil { runStart = mx }
-                                } else if let start = runStart {
-                                    let lineX = offsetX + CGFloat(start) * cellW
-                                    let lineY = offsetY + CGFloat(my) * cellH - 1
-                                    let lineW = CGFloat(mx - start) * cellW
-                                    context.fill(
-                                        Path(CGRect(x: lineX, y: lineY, width: lineW, height: 1)),
-                                        with: .color(Color(white: 0.7, opacity: 1.0))
-                                    )
-                                    runStart = nil
-                                }
-                            }
-                            if let start = runStart {
-                                let lineX = offsetX + CGFloat(start) * cellW
-                                let lineY = offsetY + CGFloat(my) * cellH - 1
-                                let lineW = CGFloat(mapWidth - start) * cellW
-                                context.fill(
-                                    Path(CGRect(x: lineX, y: lineY, width: lineW, height: 1)),
-                                    with: .color(Color(white: 0.7, opacity: 1.0))
-                                )
-                            }
-                        }
                     }
                 }
 
@@ -116,11 +112,12 @@ struct WorldMapView: View {
                     let charMapX = map.mapX(forWorldX: pos.x)
                     let charMapY = map.mapY(forWorldY: pos.y)
                     if charMapX >= 0, charMapX < mapWidth, charMapY >= 0, charMapY < mapHeight {
+                        let drawY = offsetY + CGFloat(mapHeight - 1 - charMapY) * CGFloat(cellH)
                         let charRect = CGRect(
-                            x: offsetX + CGFloat(charMapX) * cellW + cellW / 4,
-                            y: offsetY + CGFloat(charMapY) * cellH + cellH / 4,
-                            width: max(cellW / 2, 1),
-                            height: max(cellH / 2, 1)
+                            x: offsetX + CGFloat(charMapX) * CGFloat(cellW) + CGFloat(cellW) / 4,
+                            y: drawY + CGFloat(cellH) / 4,
+                            width: max(CGFloat(cellW) / 2, 1),
+                            height: max(CGFloat(cellH) / 2, 1)
                         )
                         context.fill(
                             Path(charRect),
@@ -147,6 +144,7 @@ struct WorldMapView: View {
         if flags & WorldMap.POI.magicLiquid.rawValue != 0 { return Color(red: 0.0, green: 0.8, blue: 1.0) }
         if flags & WorldMap.POI.sanctuaryWall.rawValue != 0 { return Color.yellow }
         if flags & WorldMap.POI.spawnPad.rawValue != 0 { return Color.orange }
+        if flags & WorldMap.POI.goal.rawValue != 0 { return Color(red: 1.0, green: 0.0, blue: 1.0) }
         return .white
     }
 }

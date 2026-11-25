@@ -3,7 +3,7 @@ import GamePresentation
 import SimulationCore
 
 /// Headless HUD renderer. Builds a DisplayList from state and writes a PNG.
-/// Usage: HUDRender --ref <sha> --out <png> [--seed N] [--tick N] [--width W] [--height H] [--material M] [--json <path>]
+/// Usage: HUDRender --ref <sha> --out <png> [--seed N] [--tick N] [--width W] [--height H] [--material M] [--json <path>] [--map]
 struct HUDRender {
     static let version = "0.44.0"
 
@@ -17,6 +17,7 @@ struct HUDRender {
         var height = 270
         var material: Material = .sand
         var jsonPath: String?
+        var includeMap = false
 
         var i = args.startIndex
         while i < args.endIndex {
@@ -54,6 +55,8 @@ struct HUDRender {
                 i = args.index(after: i)
                 guard i < args.endIndex else { usageError("Missing value for --json") }
                 jsonPath = args[i]
+            case "--map":
+                includeMap = true
             case "-h", "--help":
                 printUsage()
                 return
@@ -72,7 +75,8 @@ struct HUDRender {
             state = try buildState(
                 seed: seed,
                 tick: tick,
-                material: material
+                material: material,
+                includeMap: includeMap
             )
         } catch {
             fatalError("Failed to build state: \(error)")
@@ -154,7 +158,8 @@ struct HUDRender {
     private static func buildState(
         seed: UInt64,
         tick: UInt64,
-        material: Material
+        material: Material,
+        includeMap: Bool
     ) throws -> DisplayListState {
         // Create CaveRun which sets up world + simulation + character
         var run = try CaveRun(seed: seed, width: 256, height: 128)
@@ -169,6 +174,27 @@ struct HUDRender {
         switch run.outcome {
         case .playing: displayOutcome = .playing
         case .died: displayOutcome = .died
+        }
+
+        // Build optional WorldMap for headless rendering
+        var worldMap: WorldMap?
+        if includeMap {
+            var map = WorldMap(worldMinX: 0, worldMinY: 0,
+                               worldWidth: run.size.width, worldHeight: run.size.height,
+                               blockSize: 4)
+            let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: run.size.height)
+            // Use initial viewport around spawn for the map reveal
+            let spawn = run.world.spawn
+            let viewportRange = FixtureViewport.CellRange(
+                x: spawn.x - 256 ... spawn.x + 255,
+                y: spawn.y - 128 ... spawn.y + 127
+            )
+            map.update(snapshot: run.simulation.snapshot,
+                       visibleCells: viewportRange,
+                       biomeConfig: biomeConfig,
+                       spawn: run.world.spawn,
+                       goal: run.world.goal)
+            worldMap = map
         }
 
         // Build DisplayListState from CaveRun
@@ -212,7 +238,8 @@ struct HUDRender {
             hoveredMaterialName: material.wandName,
             hudVisible: true,
             controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: includeMap),
+            worldMap: worldMap
         )
     }
 
@@ -239,6 +266,7 @@ struct HUDRender {
           --height <H>      Canvas height (default: 270)
           --material <M>    Selected material rawValue (default: 2 = sand)
           --json <path>     Write action-tag provenance JSON
+          --map             Include world map overlay
           -h, --help        Show this help
         """)
     }

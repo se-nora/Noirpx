@@ -121,6 +121,11 @@ public struct FixtureViewport {
 
     /// World cell range the camera currently shows (row 0 = top).
     public var visibleCellRange: FixtureViewport.CellRange {
+        FixtureViewport.visibleCellRange(center: center, columns: columns, rows: rows)
+    }
+
+    /// Compute visible cell range from center and viewport dimensions without constructing a full viewport.
+    public static func visibleCellRange(center: CellPosition, columns: Int, rows: Int) -> FixtureViewport.CellRange {
         FixtureViewport.CellRange(
             x: center.x - columns / 2 ... center.x + columns - 1 - columns / 2,
             y: center.y + rows / 2 - rows ... center.y + rows / 2 - 1

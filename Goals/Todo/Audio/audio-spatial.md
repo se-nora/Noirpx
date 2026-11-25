@@ -1,7 +1,7 @@
 ---
 id: audio-spatial
 title: Listener-relative panning/distance attenuation
-status: inprogress
+status: todo
 priority: 24
 track: noita
 depends: [audio-host-engine]

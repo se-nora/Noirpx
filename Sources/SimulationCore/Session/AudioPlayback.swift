@@ -11,9 +11,3 @@ public protocol AudioPlayback: Sendable {
     /// Play an audio event. Non-blocking, safe to call from the simulation tick.
     func play(_ event: AudioEvent)
 }
-
-/// No-op `AudioPlayback` implementation for testing and headless runs.
-public struct NoopAudioPlayback: AudioPlayback {
-    public init() {}
-    public func play(_ event: AudioEvent) {}
-}

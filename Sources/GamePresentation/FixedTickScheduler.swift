@@ -5,6 +5,18 @@ public struct FixedTickScheduler {
     private var previousTime: Double?
     private var accumulated = 0.0
 
+    /// Total simulation steps executed since the last reset (for sim/vs-wall ratio).
+    public private(set) var totalSteps: UInt64 = 0
+    /// Total wall-clock seconds elapsed since the last reset (for sim/vs-wall ratio).
+    public private(set) var totalWallTime: Double = 0
+    /// Sim-vs-wall clock ratio = totalSimulatedSeconds / totalWallSeconds.
+    /// 1.0 means simulation time matches wall-clock time. Less than 1.0 means
+    /// the scheduler capped step execution behind real time.
+    public var simulatedToWallRatio: Double {
+        guard totalWallTime > 0 else { return 0 }
+        return Double(totalSteps) * interval / totalWallTime
+    }
+
     public init(ticksPerSecond: Double = 60, maximumSteps: Int = 4) {
         precondition(ticksPerSecond.isFinite && ticksPerSecond > 0)
         precondition(maximumSteps > 0)
@@ -16,6 +28,8 @@ public struct FixedTickScheduler {
     public mutating func reset() {
         previousTime = nil
         accumulated = 0
+        totalSteps = 0
+        totalWallTime = 0
     }
 
     public mutating func steps(at time: Double) -> Int {
@@ -29,8 +43,10 @@ public struct FixedTickScheduler {
             self.previousTime = time
             return 0
         }
+        let delta = time - previousTime
         self.previousTime = time
-        accumulated += time - previousTime
+        accumulated += delta
+        totalWallTime += delta
         let tolerance = max(time.ulp, previousTime.ulp) * 2
         let available = ((accumulated + tolerance) / interval).rounded(.down)
         let steps = available >= Double(maximumSteps) ? maximumSteps : Int(available)
@@ -43,6 +59,7 @@ public struct FixedTickScheduler {
         } else {
             accumulated = max(0, accumulated - Double(steps) * interval)
         }
+        totalSteps += UInt64(steps)
         return steps
     }
 }

@@ -24,8 +24,8 @@ struct HostView: View {
                 MetalSurface(
                     device: device,
                     snapshot: snapshot,
-                    character: model.caveRun?.character ?? FixtureCharacter(),
-                    creatures: model.caveRun?.creatures ?? [],
+                    character: model.character ?? FixtureCharacter(),
+                    creatures: model.creatures,
                     worldBounds: model.worldBounds,
                     onFPS: { model.framesPerSecond = $0 },
                     onRenderedChunks: { model.renderedChunks = $0 },
@@ -77,38 +77,41 @@ struct HostView: View {
                 Text("NOIRPX  v\(version)").fontWeight(.bold)
                 Text("CAVE RUN").fontWeight(.bold)
 
-                if let run = model.caveRun {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("A/D or ←/→ move • Space/↑ jump")
-                        Text("Drag paints material • [ ] cycle material")
-                        Text("R restart • N new run")
+                // Read all run state from GameModel's published properties (front buffer)
+                let bundle = model.currentBundle
+                let character = model.character
+                let snapshot = model.snapshot
+                let depth = (character != nil) ? model.worldSpawnY - character!.position.y : 0
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("A/D or ←/→ move • Space/↑ jump")
+                    Text("Drag paints material • [ ] cycle material")
+                    Text("R restart • N new run")
+                }
+                Text("Seed \(model.seed)")
+                Text("Size \(model.worldSize.0)×\(model.worldSize.1)")
+                if let character = model.character {
+                    Text("Pos (\(character.position.x), \(character.position.y))")
+                }
+                Text("Tick \(model.snapshot?.tick ?? 0)")
+                Text("Depth \(depth)")
+                Text("Gold \(model.runGold)")
+                if model.outcome == .died {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("RUN ENDED — DIED")
+                            .foregroundStyle(.red)
+                            .fontWeight(.bold)
+                        Text("Level \(model.level) • \(model.biomeName)")
+                        Text("Depth \(depth)")
+                        Text("Gold \(model.runGold)")
+                        Text("Time \(formatPlayTime(model.playTimeTicks))")
+                        Text("Kills \(model.runKills)")
+                        Text("Cause: \(model.causeOfDeath ?? "unknown")")
+                        Text("Session Best: Level \(model.sessionBestLevel) / Depth \(model.sessionBestDepth)")
+                            .fontWeight(.bold)
                     }
-                    Text("Seed \(run.seed)")
-                    Text("Size \(run.size.width)×\(run.size.height)")
-                    let pos = run.character.position
-                    Text("Pos (\(pos.x), \(pos.y))")
-                    Text("Tick \(run.simulation.snapshot.tick)")
-                    let depth = run.world.spawn.y - run.character.position.y
-                    Text("Depth \(depth)")
-                    Text("Gold \(run.runGold)")
-                    if run.outcome == .died {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("RUN ENDED — DIED")
-                                .foregroundStyle(.red)
-                                .fontWeight(.bold)
-                            Text("Level \(run.level) • \(run.biomeName)")
-                            let depth = run.world.spawn.y - run.character.position.y
-                            Text("Depth \(depth)")
-                            Text("Gold \(run.runGold)")
-                            Text("Time \(formatPlayTime(model.playTimeTicks))")
-                            Text("Kills \(run.runKills)")
-                            Text("Cause: \(model.causeOfDeath ?? "unknown")")
-                            Text("Session Best: Level \(model.sessionBestLevel) / Depth \(model.sessionBestDepth)")
-                                .fontWeight(.bold)
-                        }
-                    } else {
-                        Text("Descend the shaft.")
-                    }
+                } else {
+                    Text("Descend the shaft.")
                 }
 
                 HUDControls(selected: model.selectedMaterial,
@@ -120,12 +123,12 @@ struct HostView: View {
                             onToggleSpellCrafting: { model.toggleCraftingGrid() },
                             showSpellCrafting: model.showCraftingGrid,
                             showSpellCraftingAllowed: model.isCraftingAllowed,
-                            wand: model.wandController.wand,
-                            manaPool: model.wandController.manaPool,
+                            wand: model.activeWand,
+                            manaPool: model.manaPool,
                             onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
-                            health: model.caveRun?.health,
-                            maxHealth: model.caveRun?.maxHealth,
-                            energy: model.caveRun?.character.levitationEnergy,
+                            health: model.health,
+                            maxHealth: model.maxHealth,
+                            energy: model.levitationEnergy,
                             maxEnergy: FixtureCharacter.maxLevitationEnergy,
                             flaskContents: model.flaskContents,
                             flaskCapacity: model.flaskCapacity,
@@ -281,8 +284,8 @@ struct DiagnosticsView: View {
             Text("Tick: \(model.snapshot.map { String($0.tick) } ?? "unavailable")")
             Text("Chunks rendered: \(model.renderedChunks.map(String.init) ?? "unavailable")")
             Text("Chunks allocated: \(model.snapshot.map { String($0.chunks.count) } ?? "unavailable")")
-            if let run = model.caveRun {
-                Text("Character: \(run.character.position.x), \(run.character.position.y)")
+            if let character = model.character {
+                Text("Character: \(character.position.x), \(character.position.y)")
             } else {
                 Text("Character: unavailable")
             }

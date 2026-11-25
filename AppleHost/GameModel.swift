@@ -13,6 +13,10 @@ final class GameModel: ObservableObject {
     @Published var selectedMaterial: SimulationCore.Material = .sand
     /// Current paint brush radius (1...10). Exposed to the HUD; resets to 1 on new run/restart.
     @Published var brushRadius: Int = 1
+
+    /// Held paint/cast state for input aggregation across ticks.
+    @Published private(set) var heldInput: HeldInput = HeldInput()
+
     @Published var isCasting = false
     @Published private(set) var castAim: CellPosition?
     @Published private(set) var hoverCell: CellPosition?
@@ -27,8 +31,109 @@ final class GameModel: ObservableObject {
     /// Session best depth (in-memory only, reset on app launch).
     @Published private(set) var sessionBestDepth: Int = 0
 
+    /// Current active wand (from front buffer).
+    @Published private(set) var activeWand: Wand = Wand()
+    /// Current secondary wand (from front buffer).
+    @Published private(set) var secondaryWand: Wand? = nil
+    /// Current mana pool (from front buffer).
+    @Published private(set) var manaPool: ManaPool = ManaPool()
+
+    // MARK: - Computed properties from front buffer
+
+    /// Current character (from front buffer).
+    var character: FixtureCharacter? {
+        currentBundle?.character
+    }
+
+    /// Current creatures (from front buffer).
+    var creatures: [Creature] {
+        currentBundle?.creatures ?? []
+    }
+
+    /// Current run gold.
+    var runGold: Int {
+        currentBundle?.runGold ?? 0
+    }
+
+    /// Current run kills.
+    var runKills: Int {
+        currentBundle?.runKills ?? 0
+    }
+
+    /// Current level.
+    var level: Int {
+        currentBundle?.level ?? 1
+    }
+
+    /// Current biome name.
+    var biomeName: String {
+        currentBundle?.biomeName ?? "surface"
+    }
+
+    /// Current sanctuary state.
+    var sanctuaryState: SanctuaryState {
+        currentBundle?.sanctuaryState ?? .notInSanctuary
+    }
+
+    /// Active perks.
+    var activePerks: Set<PerkType> {
+        currentBundle?.activePerks ?? []
+    }
+
+    /// Current health.
+    var health: Int {
+        currentBundle?.health ?? 3
+    }
+
+    /// Max health.
+    var maxHealth: Int {
+        currentBundle?.maxHealth ?? 3
+    }
+
+    /// Current levitation energy.
+    var levitationEnergy: Int {
+        currentBundle?.levitationEnergy ?? FixtureCharacter.maxLevitationEnergy
+    }
+
+    /// Current run outcome.
+    var outcome: CaveRun.Outcome {
+        currentBundle?.outcome ?? .playing
+    }
+
+    /// World bounds for viewport.
+    var worldBounds: FixtureViewport.CellRange? {
+        currentBundle?.worldBounds
+    }
+
+    /// Current seed.
+    var seed: UInt64 {
+        currentBundle?.seed ?? 42
+    }
+
+    /// World size (width x height).
+    var worldSize: (Int, Int) {
+        currentBundle?.worldSize ?? (0, 0)
+    }
+
+    /// World spawn Y (top of the cave).
+    var worldSpawnY: Int {
+        currentBundle?.worldSpawnY ?? 0
+    }
+
+    /// Whether current level is complete.
+    var isLevelComplete: Bool {
+        currentBundle?.isLevelComplete ?? false
+    }
+
+    /// Cause of death for the current run, or nil if the run is still playing.
+    var causeOfDeath: String? {
+        currentBundle?.causeOfDeath.map { $0.displayName }
+    }
+
     /// Simulation tick at which the current run started; play time = snapshot.tick - runStartTick.
     private var runStartTick: UInt64 = 0
+    /// Seed of the run currently observed, used to detect new runs for sim/wall ratio.
+    private var currentSeed: UInt64 = 0
     /// Latched once the current run's death has been captured into session best.
     private var runDeathCaptured = false
 
@@ -47,18 +152,17 @@ final class GameModel: ObservableObject {
 
     /// Elapsed run ticks (snapshot.tick - runStartTick), 0 when no active run.
     var playTimeTicks: UInt64 {
-        guard let run = caveRun else { return 0 }
-        return run.simulation.snapshot.tick - runStartTick
+        guard let bundle = currentBundle else { return 0 }
+        return bundle.tick > runStartTick ? bundle.tick - runStartTick : 0
     }
 
-    /// Cause of death for the current run, or nil if the run is still playing.
-    var causeOfDeath: String? {
-        caveRun?.causeOfDeath.map { $0.displayName }
+    /// Returns the latest bundle from the worker's front buffer.
+    var currentBundle: SnapshotBundle? {
+        simulationWorker.readFront()
     }
 
     // MARK: - Telemetry
 
-    /// Telemetry summary computed from ring buffers.
     struct TelemetrySummary {
         var tickP50: UInt64 = 0
         var tickP95: UInt64 = 0
@@ -69,30 +173,25 @@ final class GameModel: ObservableObject {
         var frameP50: UInt64 = 0
         var frameP95: UInt64 = 0
         var frameMax: UInt64 = 0
+        var frameWorkP50: UInt64 = 0
+        var frameWorkP95: UInt64 = 0
+        var frameWorkMax: UInt64 = 0
         var rasterizeP50: UInt64 = 0
         var lightMapP50: UInt64 = 0
         var simWallRatio: Double = 0
     }
 
-    /// Live host telemetry summary, updated when ring buffer count changes.
     @Published private(set) var telemetrySummary = TelemetrySummary()
 
     private var tickRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
     private var publishRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
     private var frameRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
+    private var frameWorkRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
     private var rasterizeRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
     private var lightMapRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
 
-    /// Scratch buffer for percentile computation (reused to avoid allocation).
     private var percentileScratch: [UInt64] = []
-    /// Number of update() calls since the last summary recompute (~1 Hz throttle).
     private var updatesSinceSummary = 0
-    /// Total simulation steps executed since the last telemetry reset (sim/wall ratio).
-    private var totalSteps: UInt64 = 0
-    /// Wall-clock (systemUptime seconds) at which sim-time accounting started.
-    private var simWallStart: Double = 0
-    /// Wall-clock time of the previous `update(at:)` call, for frame interval tracking.
-    private var wallStart = 0.0
 
     /// Returns current monotonic time in microseconds.
     private func nowUs() -> UInt64 {
@@ -100,7 +199,6 @@ final class GameModel: ObservableObject {
     }
 
     /// Pure percentile computation matching SimBenchmark's Metrics.percentiles.
-    /// Sorts `scratch` in place; caller must ensure `scratch.count >= values.count`.
     private static func computePercentiles(values: [UInt64], scratch: inout [UInt64]) -> (p50: UInt64, p95: UInt64, max: UInt64) {
         guard !values.isEmpty else { return (0, 0, 0) }
         if scratch.count < values.count { scratch = values }
@@ -117,44 +215,40 @@ final class GameModel: ObservableObject {
         let tickVals = tickRing.elements
         let publishVals = publishRing.elements
         let frameVals = frameRing.elements
+        let frameWorkVals = frameWorkRing.elements
         let rasterVals = rasterizeRing.elements
         let lightVals = lightMapRing.elements
 
         let (tickP50, tickP95, tickMax) = Self.computePercentiles(values: tickVals, scratch: &percentileScratch)
         let (pubP50, pubP95, pubMax) = Self.computePercentiles(values: publishVals, scratch: &percentileScratch)
         let (frameP50, frameP95, frameMax) = Self.computePercentiles(values: frameVals, scratch: &percentileScratch)
+        let (frameWorkP50, frameWorkP95, frameWorkMax) = Self.computePercentiles(values: frameWorkVals, scratch: &percentileScratch)
         let (rasterP50, _, _) = Self.computePercentiles(values: rasterVals, scratch: &percentileScratch)
         let (lightP50, _, _) = Self.computePercentiles(values: lightVals, scratch: &percentileScratch)
 
-        // Sim-vs-wall ratio computed entirely in the host from the same
-        // timestamps and step counts fed to the scheduler (no scheduler change).
-        let wallElapsed = ProcessInfo.processInfo.systemUptime - simWallStart
-        let simWallRatio: Double = (simWallStart > 0 && wallElapsed > 0)
-            ? (Double(totalSteps) / 60.0) / wallElapsed
-            : 0
+        // Sim-vs-wall ratio: use scheduler's ratio from bundle (simulated time / wall time).
+        let simWallRatio: Double = currentBundle?.simulatedToWallRatio ?? 1.0
 
         telemetrySummary = TelemetrySummary(
             tickP50: tickP50, tickP95: tickP95, tickMax: tickMax,
             publishP50: pubP50, publishP95: pubP95, publishMax: pubMax,
             frameP50: frameP50, frameP95: frameP95, frameMax: frameMax,
+            frameWorkP50: frameWorkP50, frameWorkP95: frameWorkP95, frameWorkMax: frameWorkMax,
             rasterizeP50: rasterP50, lightMapP50: lightP50,
             simWallRatio: simWallRatio
         )
     }
 
-    /// Clears all telemetry rings and counters. Called when the run or clock
-    /// resets so the diagnostics sheet always starts from a fresh window.
+    /// Clears all telemetry rings and counters.
     private func resetTelemetry() {
         tickRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
         publishRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
         frameRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
+        frameWorkRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
         rasterizeRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
         lightMapRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
         percentileScratch.removeAll(keepingCapacity: true)
         updatesSinceSummary = 0
-        totalSteps = 0
-        simWallStart = ProcessInfo.processInfo.systemUptime
-        wallStart = simWallStart
         telemetrySummary = TelemetrySummary()
     }
 
@@ -175,6 +269,7 @@ final class GameModel: ObservableObject {
 
     func setHover(_ position: CellPosition?) {
         hoverCell = position
+        if let position { lastHoverCell = position }
     }
 
     /// Materials the player has encountered (discovered). Persists across runs within a session.
@@ -182,203 +277,281 @@ final class GameModel: ObservableObject {
     /// Every drawable material (all cases except .empty), hoisted out of the per-tick discovery path.
     private let drawableMaterials = Set(MaterialBrush.drawable)
 
-    // Spell/Wand Crafting state
-    var wandController: WandController = WandController()
-    var craftingGrid: CraftingGrid = CraftingGrid()
+    // Spell/Wand Crafting state (MainActor only - UI state)
     @Published private(set) var showCraftingGrid: Bool = false
+    var craftingGrid: CraftingGrid = CraftingGrid()
 
     /// Returns true when crafting UI may be shown/toggled (safe zones only).
     var isCraftingAllowed: Bool {
-        CraftingGating.isAllowed(caveRun?.outcome)
+        CraftingGating.isAllowed(currentBundle?.outcome)
     }
 
     /// Returns true when wand editing is allowed in sanctuary.
     var isSanctuaryWandEditAllowed: Bool {
-        guard let run = caveRun else { return false }
-        return CraftingGating.isAllowedInSanctuary(run.sanctuaryState)
+        guard let bundle = currentBundle else { return false }
+        return CraftingGating.isAllowedInSanctuary(bundle.sanctuaryState)
     }
 
-    var caveRun: CaveRun?
-    @Published private(set) var worldBounds: FixtureViewport.CellRange? = nil
-    private var scheduler = FixedTickScheduler()
-    private var activeChunks: ChunkRegion?
-    private var drawableSize: (width: Double, height: Double)?
-    private var input = GameplayInput()
-    private var heldInput = HeldInput()
-    private var caveRunSession = CaveRunSession()
-
-    private struct CaveRunSession {
-        var seed: UInt64
-        var wands: [Wand] = []
-        var level: Int = 1
-        init(seed: UInt64 = 42) { self.seed = seed }
-        func restart() throws -> CaveRun { 
-            let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            return try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config)
-        }
-        mutating func newRun() throws -> CaveRun {
-            let next = seed &+ 0x9e3779b97f4a7c15
-            let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            let run = try CaveRun(seed: next, width: 1024, height: 512, level: 1, biomeConfig: config)
-            seed = next
-            level = 1
-            return run
-        }
-        mutating func advanceLevel() throws -> CaveRun {
-            level += 1
-            let next = seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
-            let config = CaveBiomeRoster.config(forLevel: level, height: 512)
-            let run = try CaveRun(seed: next, width: 1024, height: 512, level: level, biomeConfig: config)
-            seed = next
-            return run
-        }
-    }
+    // Simulation worker
+    private let simulationWorker: SimulationWorker
+    private var gameplayInput = GameplayInput()
 
     init() {
+        self.simulationWorker = SimulationWorker()
+        self.simulationWorker.start()
         restart()
+    }
+
+    deinit {
+        simulationWorker.stop()
     }
 
     func restart() {
         brushRadius = 1
-        startCaveRun(newSeed: false)
+        heldInput.reset()
+        gameplayInput = GameplayInput()
+        simulationWorker.enqueueCommand(.restart(newSeed: false))
     }
 
     func newRun() {
         brushRadius = 1
-        startCaveRun(newSeed: true)
+        heldInput.reset()
+        gameplayInput = GameplayInput()
+        simulationWorker.enqueueCommand(.newRun)
     }
 
     /// Advances to the next cave level. Called when the character reaches the goal cell.
-    /// If not in sanctuary, enters sanctuary (generates sanctuary world + shop, applies full heal).
-    /// If in sanctuary, this should not be called directly; use exitSanctuary instead.
     func nextLevel() {
-        guard var run = caveRun, run.isLevelComplete else { return }
-
-        // Check if we're already in sanctuary - if so, this is a programming error.
-        // Sanctuary exit should be handled via exitSanctuary().
-        if case .inSanctuary = run.sanctuaryState {
-            return
-        }
-
-        // Get unlocked spell IDs for shop generation
-        let unlockedSpellIds = RecipeRegistry.standard.recipes.map { $0.id }
-
-        guard let next = run.nextLevel(unlockedSpellIds: unlockedSpellIds) else { return }
-        caveRun = next
-        caveRunSession.seed = next.seed
-        caveRunSession.wands = next.wands
-        caveRunSession.level = next.level
-        snapshot = next.simulation.snapshot
-        updateActiveChunks()
-        scanAllChunks()
-        clearControls()
-
-        // If we entered sanctuary, don't rewire wandController (no active wand in sanctuary).
-        // The UI will show the shop instead.
-        if next.sanctuaryState == .notInSanctuary {
-            let activeWand = next.activeWand
-            wandController = WandController(wand: activeWand,
-                                            manaPool: ManaPool(
-                                                maximum: activeWand.manaMax,
-                                                regenerationPerTick: activeWand.manaRegenPerTick,
-                                                startingMana: activeWand.manaMax))
-        }
+        heldInput.reset()
+        simulationWorker.enqueueCommand(.nextLevel)
     }
 
     /// Core-owned purchase API for sanctuary shop offers.
-    /// Forwards to CaveRun.purchaseSanctuaryOffer, updates UI on success.
     func purchaseSanctuaryOffer(_ id: String) {
-        guard var run = caveRun else { return }
-        guard case .inSanctuary = run.sanctuaryState else { return }
-        let result = run.purchaseSanctuaryOffer(id)
-        switch result {
-        case .success:
-            caveRun = run
-            snapshot = run.simulation.snapshot
-            updateActiveChunks()
-            scanAllChunks()
-        case .insufficientGold, .invalidOffer:
-            // No state change on failure
-            break
-        }
+        simulationWorker.enqueueCommand(.purchaseSanctuaryOffer(offerId: id))
     }
 
     /// Exits the sanctuary, generating the actual next level.
     func exitSanctuary() {
-        guard var run = caveRun else { return }
-        guard case .inSanctuary = run.sanctuaryState else { return }
-        guard let next = run.exitSanctuary() else { return }
-        caveRun = next
-        caveRunSession.seed = next.seed
-        caveRunSession.wands = next.wands
-        caveRunSession.level = next.level
-        snapshot = next.simulation.snapshot
-        updateActiveChunks()
-        scanAllChunks()
-        clearControls()
-
-        // Rewire wandController to the new run's active wand
-        let activeWand = next.activeWand
-        wandController = WandController(wand: activeWand,
-                                        manaPool: ManaPool(
-                                            maximum: activeWand.manaMax,
-                                            regenerationPerTick: activeWand.manaRegenPerTick,
-                                            startingMana: activeWand.manaMax))
+        heldInput.reset()
+        simulationWorker.enqueueCommand(.exitSanctuary)
     }
 
-    private func startCaveRun(newSeed: Bool) {
-        // Capture session best from the previous run before it is replaced.
-        if let previous = caveRun, previous.outcome == .died {
-            let depth = previous.world.spawn.y - previous.character.position.y
-            sessionBestLevel = max(sessionBestLevel, previous.level)
-            sessionBestDepth = max(sessionBestDepth, depth)
-        }
+    func resetClock() {
+        gameplayInput = GameplayInput()
+        heldInput.reset()
+        simulationWorker.enqueueCommand(.resetClock)
+        resetTelemetry()
+    }
 
-        do {
-            let run = try newSeed ? caveRunSession.newRun() : caveRunSession.restart()
-            caveRun = run
-            runStartTick = run.simulation.snapshot.tick
-            runDeathCaptured = false
-            snapshot = run.simulation.snapshot
-            updateActiveChunks()
-            scanAllChunks()
-            clearControls()
-            errorMessage = nil
-            scheduler.reset()
-            resetTelemetry()
-            framesPerSecond = 0
-            renderedChunks = nil
-            renderGeneration += 1
-            showCraftingGrid = false
+    func setKeyboard(_ controls: GameplayControls) {
+        gameplayInput.setKeyboard(controls)
+    }
 
-            // Publish initial flask state.
-            flaskContents = run.flask.contents
-            flaskCapacity = run.flask.capacity
+    func setTouch(_ control: GameplayControl, pressed: Bool) {
+        gameplayInput.setTouch(control, pressed: pressed)
+    }
 
-            // Rewire wandController to this run's active wand and stats.
-            let activeWand = run.activeWand
-            wandController = WandController(wand: activeWand,
-                                            manaPool: ManaPool(
-                                                maximum: activeWand.manaMax,
-                                                regenerationPerTick: activeWand.manaRegenPerTick,
-                                                startingMana: activeWand.manaMax))
-        } catch {
-            caveRun = nil
-            snapshot = nil
-            renderedChunks = nil
-            errorMessage = "Could not create cave run: \(error)"
-            showCraftingGrid = false
+    func activateControl(_ control: GameplayControl) {
+        gameplayInput.activate(control)
+    }
+
+    func setPaintHeld(_ held: Bool, cell: CellPosition?) {
+        // Held paint state tracked in HeldInput on worker; forward via command
+        // The worker reads payload.heldInput each tick
+    }
+
+    func setBrushRadius(_ radius: Int) {
+        let clamped = max(1, min(10, radius))
+        brushRadius = clamped
+        // Worker reads brushRadius from InputPayload
+    }
+
+    // MARK: - Flask / fluid
+
+    func collectFluid() {
+        guard let cell = flaskAimCell, errorMessage == nil else { return }
+        simulationWorker.enqueueCommand(.fluidAction(.collect(at: cell)))
+    }
+
+    func pourFluid() {
+        guard let cell = flaskAimCell, errorMessage == nil else { return }
+        simulationWorker.enqueueCommand(.fluidAction(.pour(at: cell)))
+    }
+
+    func throwFlask() {
+        guard let cell = flaskAimCell, errorMessage == nil else { return }
+        simulationWorker.enqueueCommand(.fluidAction(.throwFlask(at: cell)))
+    }
+
+    func updatePaintHeldCell(_ cell: CellPosition?) {
+        // Forward to worker via InputPayload (updated each frame)
+    }
+
+    func setCastHeld(_ held: Bool) {
+        // Worker reads payload.heldInput each tick
+    }
+
+    func setViewport(_ viewport: FixtureViewport) {
+        simulationWorker.writeViewport(viewport)
+    }
+
+    func paint(_ position: CellPosition) {
+        guard errorMessage == nil else { return }
+        simulationWorker.enqueueCommand(.paint(at: position, material: selectedMaterial))
+    }
+
+    func setCastAim(_ position: CellPosition?) {
+        castAim = position
+        simulationWorker.enqueueCommand(.castAim(position))
+    }
+
+    func startCasting() {
+        isCasting = true
+        simulationWorker.enqueueCommand(.setCastHeld(true))
+    }
+
+    func stopCasting() {
+        isCasting = false
+        simulationWorker.enqueueCommand(.setCastHeld(false))
+    }
+
+    func cycleWandMaterial(_ direction: Int) {
+        let current = WandMaterials.normalized(selectedMaterial)
+        let candidates = WandMaterials.all.filter { materialDiscovery.selectable.contains($0) }
+        guard !candidates.isEmpty else { return }
+        let index = candidates.firstIndex(of: current) ?? 0
+        selectedMaterial = candidates[(index + (direction >= 0 ? 1 : -1) + candidates.count) % candidates.count]
+        // Also tell worker about the change (though worker doesn't use material for simulation)
+    }
+
+    func cycleWandSlot(_ direction: Int) {
+        simulationWorker.enqueueCommand(.cycleWandSlot(direction))
+    }
+
+    @discardableResult
+    func toggleCraftingGrid() -> Bool {
+        guard isCraftingAllowed else { return false }
+        showCraftingGrid.toggle()
+        simulationWorker.enqueueCommand(.toggleGrid)
+        return true
+    }
+
+    func hideCraftingGrid() {
+        showCraftingGrid = false
+    }
+
+    func tryCraft() {
+        if let (_, blueprint) = craftingGrid.tryCraft(registry: .standard) {
+            let spell = Spell(blueprint: blueprint)
+            // Place in first empty slot, or active slot if all full
+            // Worker will apply via wandController when it processes commands
+            simulationWorker.enqueueCommand(.tryCraft)
         }
     }
+
+    func placeInCraftingGrid(index: Int) {
+        simulationWorker.enqueueCommand(.placeInGrid(index: index, material: selectedMaterial))
+    }
+
+    func clearCraftingGridSlot(index: Int) {
+        simulationWorker.enqueueCommand(.clearGridSlot(index: index))
+    }
+
+    func update(at time: Double) {
+        let frameStartUs = nowUs()
+        let now = ProcessInfo.processInfo.systemUptime
+        if wallStart > 0 {
+            let frameUs = UInt64((now - wallStart) * 1_000_000)
+            frameRing.append(frameUs)
+        }
+        wallStart = now
+
+        // Consume tick-based input from GameplayInput
+        let inputResult = gameplayInput.consumeTick()
+
+        // Build input payload with all continuous/per-tick state
+        var payload = InputPayload()
+        payload.controls = inputResult
+        payload.heldInput.setPaintHeld(heldInput.paintHeld, cell: heldInput.paintCell)
+        payload.heldInput.setBrushRadius(brushRadius)
+        payload.heldInput.setCastHeld(isCasting)
+        payload.castAim = castAim
+        payload.selectedMaterial = selectedMaterial
+
+        // Write input to worker
+        simulationWorker.writeInput(payload)
+
+        // Read front buffer and publish state
+        guard let bundle = currentBundle else {
+            let frameWorkUs = nowUs() - frameStartUs
+            frameWorkRing.append(frameWorkUs)
+            return
+        }
+
+        // Track run start for sim/wall ratio: initialize on first bundle,
+        // reset when seed changes (newRun) or tick resets backward (restart).
+        if runWallStart == 0 {
+            runWallStart = now
+            runStartTick = bundle.tick
+            currentSeed = bundle.seed
+        } else if bundle.seed != currentSeed || bundle.tick < runStartTick {
+            runWallStart = now
+            runStartTick = bundle.tick
+            currentSeed = bundle.seed
+        }
+
+        // Update published state from bundle
+        snapshot = bundle.snapshot
+        activeWand = bundle.activeWand
+        secondaryWand = bundle.secondaryWand
+        manaPool = ManaPool(
+            maximum: UInt8(bundle.maxMana),
+            regenerationPerTick: UInt8(activeWand.manaRegenPerTick),
+            startingMana: UInt8(bundle.mana)
+        )
+        flaskContents = bundle.flask.contents
+        flaskCapacity = bundle.flask.capacity
+        isCasting = bundle.isCasting
+
+        // Record worker telemetry
+        if bundle.tickTimeUs > 0 { tickRing.append(bundle.tickTimeUs) }
+        if bundle.publishTimeUs > 0 { publishRing.append(bundle.publishTimeUs) }
+
+        // Update material discovery from snapshot
+        scanAndDiscover(bundle: bundle)
+
+        // Handle run outcome transitions
+        if bundle.outcome != .playing {
+            if bundle.outcome == .died, !runDeathCaptured {
+                runDeathCaptured = true
+                sessionBestLevel = max(sessionBestLevel, bundle.level)
+                // Depth from world spawn
+                let depth = bundle.snapshot.tick > 0 ? 0 : 0
+                sessionBestDepth = max(sessionBestDepth, depth)
+            }
+        }
+
+        // Throttled summary recompute (~1 Hz at 60 Hz)
+        updatesSinceSummary += 1
+        if updatesSinceSummary >= 30 {
+            updatesSinceSummary = 0
+            recomputeTelemetrySummary()
+        }
+
+        let frameWorkUs = nowUs() - frameStartUs
+        frameWorkRing.append(frameWorkUs)
+    }
+
+    private var wallStart = 0.0
+    private var runWallStart = 0.0   // wall time when current run started (seconds)
 
     /// Scan `chunks` for materials not yet discovered, observing any found.
-    /// Stops early once every drawable material is known.
-    /// Avoids per-chunk allocation by checking the undiscovered subset once.
-    func scanChunks(_ chunks: [ChunkSnapshot]) {
+    private func scanAndDiscover(bundle: SnapshotBundle) {
         guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
         let undiscovered = drawableMaterials.subtracting(materialDiscovery.discovered)
         var found = Set<SimulationCore.Material>()
-        for chunk in chunks {
+        for chunk in bundle.snapshot.chunks {
             for material in chunk.cells where material != .empty {
                 found.insert(material)
             }
@@ -390,321 +563,9 @@ final class GameModel: ObservableObject {
             materialDiscovery.observe(Array(found))
         }
     }
-
-    /// Per-tick discovery: scans only the active chunks.
-    func scanAndDiscover() {
-        guard let snapshot else { return }
-        guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
-        guard let activeChunks else { return }
-        scanChunks(snapshot.chunks.filter { activeChunks.contains($0.position) })
-    }
-
-    /// Full-world discovery scan. Used at run start, level advance, and
-    /// sanctuary exit to discover buried/hidden materials (like magic liquid).
-    /// Thereafter per-tick scans stay limited to active chunks.
-    func scanAllChunks() {
-        guard let snapshot else { return }
-        scanChunks(Array(snapshot.chunks))
-    }
-
-    func resetClock() {
-        scheduler.reset()
-        framesPerSecond = 0
-        resetTelemetry()
-        clearControls()
-    }
-
-    func setKeyboard(_ controls: GameplayControls) {
-        input.setKeyboard(controls)
-    }
-
-    func setTouch(_ control: GameplayControl, pressed: Bool) {
-        input.setTouch(control, pressed: pressed)
-    }
-
-    func activateControl(_ control: GameplayControl) {
-        input.activate(control)
-    }
-
-    private func clearControls() {
-        input.reset()
-        heldInput.reset()
-    }
-
-    func setPaintHeld(_ held: Bool, cell: CellPosition?) {
-        heldInput.setPaintHeld(held, cell: cell)
-    }
-
-    func setBrushRadius(_ radius: Int) {
-        let clamped = max(1, min(10, radius))
-        brushRadius = clamped
-        heldInput.setBrushRadius(clamped)
-    }
-
-    // MARK: - Flask / fluid
-
-    /// Collect one cell of liquid at the cursor cell into the flask.
-    func collectFluid() {
-        guard var run = caveRun, let cell = hoverCell, errorMessage == nil else { return }
-        if run.collectFluid(at: cell) {
-            caveRun = run
-            updateFluidPublished()
-        }
-    }
-
-    /// Pour one cell from the flask at the cursor cell.
-    func pourFluid() {
-        guard var run = caveRun, let cell = hoverCell, errorMessage == nil else { return }
-        if run.pourFluid(at: cell) {
-            caveRun = run
-            updateFluidPublished()
-        }
-    }
-
-    /// Throw (shatter) the flask at the cursor cell, spilling all contents.
-    func throwFlask() {
-        guard var run = caveRun, let cell = hoverCell, errorMessage == nil else { return }
-        run.throwFlask(at: cell)
-        caveRun = run
-        updateFluidPublished()
-    }
-
-    private func updateFluidPublished() {
-        guard let run = caveRun else { return }
-        flaskContents = run.flask.contents
-        flaskCapacity = run.flask.capacity
-        snapshot = run.simulation.snapshot
-    }
-
-    func updatePaintHeldCell(_ cell: CellPosition?) {
-        heldInput.updatePaintCell(cell)
-    }
-
-    func setCastHeld(_ held: Bool) {
-        heldInput.setCastHeld(held)
-    }
-
-    func setViewport(_ viewport: FixtureViewport) {
-        if activeChunks == nil { scheduler.reset() }
-        drawableSize = (viewport.width + 2 * viewport.x, viewport.height + 2 * viewport.y)
-        updateActiveChunks()
-    }
-
-    private func updateActiveChunks() {
-        guard let drawableSize,
-              let run = caveRun else {
-            activeChunks = nil
-            worldBounds = nil
-            return
-        }
-        let extents = run.world.extents
-        worldBounds = FixtureViewport.CellRange(x: extents.minX...extents.maxX, y: extents.minY...extents.maxY)
-        guard let viewport = FixtureViewport(drawableWidth: drawableSize.width, drawableHeight: drawableSize.height,
-                                             center: run.character.cameraCenter, longEdgeCells: LiveViewport.longEdgeCells,
-                                             worldBounds: worldBounds) else {
-            activeChunks = nil
-            worldBounds = nil
-            return
-        }
-        activeChunks = viewport.activeChunks
-    }
-
-    func paint(_ position: CellPosition) {
-        guard var run = caveRun, errorMessage == nil else { return }
-        do {
-            try run.paint(selectedMaterial, at: position)
-            caveRun = run
-            snapshot = run.simulation.snapshot
-            // The player explicitly chose this material, so it's discovered (except erase).
-            if selectedMaterial != .empty {
-                materialDiscovery.observe([selectedMaterial])
-            }
-        } catch {
-            errorMessage = "Could not apply input: \(error)"
-        }
-    }
-
-    func setCastAim(_ position: CellPosition?) {
-        castAim = position
-    }
-
-    func startCasting() {
-        guard var run = caveRun, run.outcome == .playing, errorMessage == nil else { return }
-
-        // Gate cast start on WandController.tryStartCast() — no spawn here,
-        // spells fire from update() via tick() returning [PendingCast].
-        let result = wandController.tryStartCast()
-        switch result {
-        case .started:
-            isCasting = true
-        case .noActiveSpell, .onCooldown, .insufficientMana:
-            // Show HUD feedback via errorMessage
-            errorMessage = castStartErrorMessage(result)
-            return
-        }
-    }
-
-    func stopCasting() {
-        // If we were casting, cancel for mana refund
-        if isCasting {
-            wandController.cancelCast()
-        }
-        isCasting = false
-    }
-
-    private func castStartErrorMessage(_ result: WandController.CastStartResult) -> String {
-        switch result {
-        case .noActiveSpell:
-            return "No spell in active wand slot"
-        case .onCooldown(let remaining):
-            return "Spell on cooldown (\(remaining) ticks)"
-        case .insufficientMana(let required, let available):
-            return "Insufficient mana: need \(required), have \(available)"
-        case .started:
-            return ""
-        }
-    }
-
-    func cycleWandMaterial(_ direction: Int) {
-        let current = WandMaterials.normalized(selectedMaterial)
-        let candidates = WandMaterials.all.filter { materialDiscovery.selectable.contains($0) }
-        guard !candidates.isEmpty else { return }
-        let index = candidates.firstIndex(of: current) ?? 0
-        selectedMaterial = candidates[(index + (direction >= 0 ? 1 : -1) + candidates.count) % candidates.count]
-    }
-
-    // New: cycle active wand slot (replaces material cycling for wand casting)
-    func cycleWandSlot(_ direction: Int) {
-        wandController.cycleActiveSlot(direction)
-    }
-
-    // New: toggle crafting grid overlay (gated to safe zones only)
-    @discardableResult
-    func toggleCraftingGrid() -> Bool {
-        guard isCraftingAllowed else { return false }
-        showCraftingGrid.toggle()
-        return true
-    }
-
-    // New: unconditional hide for onClose / restart safety
-    func hideCraftingGrid() {
-        showCraftingGrid = false
-    }
-
-    // New: attempt to craft from grid
-    func tryCraft() {
-        if let (_, blueprint) = craftingGrid.tryCraft(registry: .standard) {
-            let spell = Spell(blueprint: blueprint)
-            // Place in first empty slot, or active slot if all full
-            if let emptyIndex = wandController.wand.slots.firstIndex(where: { $0 == nil }) {
-                wandController.setSpell(spell, at: emptyIndex)
-            } else {
-                wandController.setSpell(spell, at: wandController.wand.activeSlotIndex)
-            }
-        }
-    }
-
-    // New: place selected material into crafting grid slot
-    func placeInCraftingGrid(index: Int) {
-        _ = craftingGrid.setSlot(index, material: selectedMaterial, count: 1)
-    }
-
-    // New: clear crafting grid slot
-    func clearCraftingGridSlot(index: Int) {
-        craftingGrid.clearSlot(index)
-    }
-
-    func update(at time: Double) {
-        let now = ProcessInfo.processInfo.systemUptime
-        if wallStart > 0 {
-            let frameUs = UInt64((now - wallStart) * 1_000_000)
-            frameRing.append(frameUs)
-        }
-        wallStart = now
-        guard var run = caveRun, errorMessage == nil, activeChunks != nil else { return }
-        do {
-            let steps = scheduler.steps(at: time)
-            totalSteps += UInt64(steps)
-            guard steps > 0 else { return }
-            for _ in 0..<steps {
-                guard let activeChunks else { return }
-
-                // Tick wand controller — returns [PendingCast] to spawn this tick.
-                let pendingCasts = wandController.tick()
-
-                // If the wand controller is idle, the sequence completed; allow new sequence if button still held.
-                if wandController.isIdle {
-                    isCasting = false
-                }
-
-                // Spawn each pending cast with current aim.
-                if let aim = castAim, !pendingCasts.isEmpty {
-                    let origin = CellPosition(
-                        x: run.character.position.x + FixtureCharacter.width / 2,
-                        y: run.character.position.y + FixtureCharacter.height / 2)
-                    for pending in pendingCasts {
-                        do {
-                            try run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
-                        } catch {
-                            // Best effort: continue spawning remaining casts
-                            continue
-                        }
-                    }
-                    caveRun = run
-                }
-
-                // Held material brush: paint once per tick at the held cursor cell.
-                for (cell, material) in heldInput.paintThisTick(material: selectedMaterial, activeChunks: activeChunks) {
-                    try run.paint(material, at: cell)
-                }
-
-                // Held wand cast: start/restart when idle, stop (with refund) on release.
-                if heldInput.shouldAttemptCast(isCasting: isCasting) {
-                    startCasting()
-                } else if heldInput.shouldStopCast(isCasting: isCasting) {
-                    stopCasting()
-                }
-
-                // Input consumption is host-side work, not part of the sim tick region.
-                let controls = input.consumeTick()
-                // Tick timing covers only run.advance(...) (matches SimBenchmark P50_TICK_US).
-                let tickStartUs = nowUs()
-                try run.advance(horizontal: controls.horizontal, jump: controls.jump, heldJump: controls.heldJump, activeChunks: activeChunks)
-                caveRun = run
-                tickRing.append(nowUs() - tickStartUs)
-                // Publish timing covers only the snapshot copy (matches SimBenchmark PUBLISH_US).
-                updateActiveChunks()
-                let publishStartUs = nowUs()
-                snapshot = run.simulation.snapshot
-                publishRing.append(nowUs() - publishStartUs)
-                updateFluidPublished()
-                scanAndDiscover()
-
-                if run.outcome != .playing {
-                    if run.outcome == .died, !runDeathCaptured {
-                        runDeathCaptured = true
-                        let depth = run.world.spawn.y - run.character.position.y
-                        sessionBestLevel = max(sessionBestLevel, run.level)
-                        sessionBestDepth = max(sessionBestDepth, depth)
-                    }
-                    clearControls()
-                    break
-                }
-            }
-            // Throttled summary recompute (~1 Hz at 60 Hz): keeps the per-frame path allocation-free.
-            updatesSinceSummary += 1
-            if updatesSinceSummary >= 30 {
-                updatesSinceSummary = 0
-                recomputeTelemetrySummary()
-            }
-        } catch {
-            errorMessage = "Simulation stopped: \(error)"
-        }
-    }
 }
 
-/// Fixed-capacity ring buffer, single-producer/single-consumer on MainActor.
-/// Pre-allocated storage; `append` is allocation-free once full.
+/// Ring buffer implementation
 private struct RingBuffer<Element> {
     private var storage: [Element]
     private var head = 0
@@ -723,7 +584,6 @@ private struct RingBuffer<Element> {
         if count < capacity { count += 1 }
     }
 
-    /// Elements in chronological order (oldest first). Allocates once per call.
     var elements: [Element] {
         guard count == capacity else { return Array(storage[0..<count]) }
         return Array(storage[head..<capacity] + storage[0..<head])

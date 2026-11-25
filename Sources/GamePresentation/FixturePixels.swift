@@ -303,9 +303,11 @@ public enum FixturePixels {
             pixels[y * width + x] = color.littleEndian
         }
 
-        // Draw creatures as colored rects (crawler = dark red, brighter when attacking).
+        // Draw creatures in per-kind palette colors (from speciesCatalog paletteKey).
+        // Brighter when attacking.
         for creature in creatures where creature.alive {
-            let color: UInt32 = creature.state == .attack ? 0xffcc4444 : 0xffaa3333
+            let base = creatureColor(kind: creature.kind)
+            let color: UInt32 = creature.state == .attack ? lighter(color: base) : base
             for dy in 0..<creature.height {
                 for dx in 0..<creature.width {
                     let x = creature.position.x + dx - viewport.center.x + width / 2
@@ -483,5 +485,32 @@ public enum FixturePixels {
             basePixels[baseIdx + 2] = UInt8(min(255, max(0, Int((bb * ambient + lb) * 255))))
             // alpha unchanged
         }
+    }
+
+    /// Per-kind base palette color by paletteKey (ABGR little-endian UInt32).
+    private static let creatureColorsByPaletteKey: [String: UInt32] = [
+        "creature.crawler":      0xff556677,
+        "creature.basher":       0xff884411,
+        "creature.scuttler":     0xffcc8822,
+        "creature.bounder":      0xff7744aa,
+        "creature.skitter":      0xffdd4433,
+        "creature.emberwing":    0xffff7700,
+        "creature.slimeskimmer": 0xff00cc66,
+        "creature.crystalstalker": 0xff44aa88,
+    ]
+
+    /// Returns the base palette color for a creature kind.
+    static func creatureColor(kind: Creature.Kind) -> UInt32 {
+        let key = species(for: kind).paletteKey
+        return creatureColorsByPaletteKey[key] ?? 0xff888888
+    }
+
+    /// Returns a brighter variant of the given ARGB color (used when attacking).
+    static func lighter(color: UInt32) -> UInt32 {
+        let a = (color >> 24) & 0xff
+        let r = min(255, Int((color >> 16) & 0xff) + 40)
+        let g = min(255, Int((color >> 8) & 0xff) + 40)
+        let b = min(255, Int(color & 0xff) + 40)
+        return (a << 24) | (UInt32(r) << 16) | (UInt32(g) << 8) | UInt32(b)
     }
 }

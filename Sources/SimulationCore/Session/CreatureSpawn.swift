@@ -58,21 +58,21 @@ internal func generateCreatureSpawns(
     let shaftLeft = layout.worldX(layout.shaftLeftCol)
     let shaftRight = layout.worldX(layout.shaftRightCol)
 
-    // Compute per-kind effective budget with depth scaling
-    typealias BudgetEntry = (kind: Creature.Kind, budget: Int, rules: [String], depthScale: Double)
+    // Per-kind roster entries with raw budget (effective budget computed after band analysis).
+    typealias BudgetEntry = (kind: Creature.Kind, budget: Int, rules: [String], depthScaling: Double)
     let budgetEntries: [BudgetEntry] = roster.map { entry in
-        let depthScale = computeDepthScale(entry, biomeBands, height)
-        let effectiveBudget = Int((Double(entry.countBudget) * depthScale).rounded())
-        return (entry.kind, effectiveBudget, entry.spawnRules, depthScale)
+        (entry.kind, entry.countBudget, entry.spawnRules, entry.depthScaling)
     }
 
-    // Build candidates per kind (filtered by rules)
-    var candidates: [(pos: CellPosition, kind: Creature.Kind)] = []
-    for (kind, budget, rules, depthScale) in budgetEntries {
+    // Build candidates per kind (filtered by rules), tracking band index for depth scaling.
+    typealias Candidate = (pos: CellPosition, kind: Creature.Kind, bandIndex: Int)
+    var candidatesByKind: [Creature.Kind: [Candidate]] = [:]
+    for (kind, _, rules, depthScaling) in budgetEntries {
         let species = species(for: kind)
         let corridorLeft = shaftLeft - species.width - 2
         let corridorRight = shaftRight + species.width + 2
 
+        var kindCandidates: [Candidate] = []
         for gy in 1..<(height - 1) {
             for gx in 1..<(width - 1) {
                 let wx = layout.worldX(gx)
@@ -119,67 +119,120 @@ internal func generateCreatureSpawns(
                     continue
                 }
 
-                candidates.append((CellPosition(x: wx, y: wy), kind))
+                // Determine which biome band this candidate falls into.
+                // biomeBands are bottom-to-top: [deep, mid, surface]. gy increases top-to-bottom.
+                // Find the band whose rowRange contains gy.
+                var bandIndex = biomeBands.count - 1 // default to surface
+                for (idx, band) in biomeBands.enumerated() {
+                    if band.rowRange.contains(gy) {
+                        bandIndex = idx
+                        break
+                    }
+                }
+
+                kindCandidates.append((CellPosition(x: wx, y: wy), kind, bandIndex))
             }
         }
+        candidatesByKind[kind] = kindCandidates
     }
 
-    // Deterministic shuffle (Fisher-Yates).
-    if candidates.count > 1 {
-        for i in (1..<candidates.count).reversed() {
-            let j = Int(rng.next() % UInt64(i + 1))
-            candidates.swapAt(i, j)
+    // Compute per-kind effective budget using average band weight of its candidates.
+    // Base band weights: deep=1.0, mid=0.8, surface=0.6 (for 3 bands).
+    // For N bands: weight[i] = max(0.2, 1.0 - 0.2 * (N - 1 - i)) where i=0 is deep.
+    let N = biomeBands.count
+    func baseWeight(forBandIndex i: Int) -> Double {
+        guard N > 0 else { return 1.0 }
+        let w = 1.0 - 0.2 * Double(N - 1 - i)
+        return max(0.2, w)
+    }
+
+    // For each kind, find which bands have candidates, average their weights.
+    var kindEffectiveBudget: [Creature.Kind: Int] = [:]
+    for (kind, budget, _, depthScaling) in budgetEntries {
+        let cands = candidatesByKind[kind] ?? []
+        if cands.isEmpty {
+            kindEffectiveBudget[kind] = 0
+            continue
         }
+        let bandIndices = Set(cands.map { $0.bandIndex })
+        let avgWeight = bandIndices.map { baseWeight(forBandIndex: $0) }.reduce(0, +) / Double(bandIndices.count)
+        let eff = Int((Double(budget) * depthScaling * avgWeight).rounded())
+        kindEffectiveBudget[kind] = max(0, eff)
     }
 
-    // Pick up to sum of budgets, respecting global entity cap (20)
-    let totalBudget = budgetEntries.reduce(0) { $0 + $1.budget }
-    let targetCount = min(totalBudget, 20)
+    // Global cap adjustment: if sum(effectiveBudgets) > 20, scale proportionally.
+    let totalEffBudget = kindEffectiveBudget.values.reduce(0, +)
+    if totalEffBudget > 20 {
+        let scale = 20.0 / Double(totalEffBudget)
+        var scaled: [Creature.Kind: Int] = [:]
+        var fractional: [Creature.Kind: Double] = [:]
+        for (kind, b) in kindEffectiveBudget {
+            let exact = Double(b) * scale
+            scaled[kind] = Int(exact.rounded(.down))
+            fractional[kind] = exact - Double(scaled[kind]!)
+        }
+        var remaining = 20 - scaled.values.reduce(0, +)
+        // Largest remainder first
+        for kind in fractional.keys.sorted(by: { fractional[$0]! > fractional[$1]! }) {
+            if remaining > 0 {
+                scaled[kind]! += 1
+                remaining -= 1
+            }
+        }
+        kindEffectiveBudget = scaled
+    }
+
+    // Per-kind deterministic shuffle (Fisher-Yates, roster order for RNG stream).
+    for (kind, budget, _, _) in budgetEntries {
+        var cands = candidatesByKind[kind] ?? []
+        if cands.count > 1 {
+            for i in (1..<cands.count).reversed() {
+                let j = Int(rng.next() % UInt64(i + 1))
+                cands.swapAt(i, j)
+            }
+        }
+        candidatesByKind[kind] = cands
+    }
+
+    // Round-robin selection across kinds in roster order.
+    let entityCap = 20
+    var kindSelectedCounts: [Creature.Kind: Int] = [:]
     var selected: [CreatureSpawn] = []
-    selected.reserveCapacity(targetCount)
+    selected.reserveCapacity(entityCap)
 
-    for (pos, kind) in candidates {
-        var tooClose = false
-        for s in selected {
-            if max(abs(pos.x - s.position.x), abs(pos.y - s.position.y)) < 8 {
-                tooClose = true
-                break
+    var roundRobinIndex = 0
+    while selected.count < entityCap {
+        var anySelectedThisRound = false
+        for (kind, _, _, _) in budgetEntries {
+            let budget = kindEffectiveBudget[kind] ?? 0
+            let count = kindSelectedCounts[kind] ?? 0
+            if count >= budget { continue }
+
+            var cands = candidatesByKind[kind] ?? []
+            while !cands.isEmpty {
+                let cand = cands.removeFirst()
+                var tooClose = false
+                for s in selected {
+                    if max(abs(cand.pos.x - s.position.x), abs(cand.pos.y - s.position.y)) < 8 {
+                        tooClose = true
+                        break
+                    }
+                }
+                if !tooClose {
+                    selected.append(CreatureSpawn(position: cand.pos, kind: kind))
+                    kindSelectedCounts[kind] = count + 1
+                    candidatesByKind[kind] = cands
+                    anySelectedThisRound = true
+                    break
+                }
             }
+            if selected.count == entityCap { break }
         }
-        if !tooClose {
-            selected.append(CreatureSpawn(position: pos, kind: kind))
-            if selected.count == targetCount { break }
-        }
+        if !anySelectedThisRound { break } // no kind can select more
+        roundRobinIndex += 1
     }
 
-    // If we found fewer than target, return what we have (edge-case worlds).
     return selected
-}
-
-/// Compute depth scaling multiplier based on biome band.
-/// Deep band = 1.0 × depthScaling, mid = 0.8 × depthScaling, surface = 0.6 × depthScaling.
-private func computeDepthScale(
-    _ entry: CreatureRosterEntry,
-    _ biomeBands: [CaveBiomeBand],
-    _ height: Int
-) -> Double {
-    guard !biomeBands.isEmpty else { return 1.0 }
-    // Bands are stored bottom-to-top (deep=0, surface=last).
-    let deepCount = biomeBands.count >= 1 ? 1 : 0
-    let midCount = biomeBands.count >= 2 ? 1 : 0
-    let surfaceCount = biomeBands.count >= 3 ? 1 : 0
-    // For simplicity, apply scaling based on which band the entry's kind prefers.
-    // We use the band proportion: deep=1.0, mid=0.8, surface=0.6
-    let bandScale: Double
-    if deepCount > 0 && midCount == 0 {
-        bandScale = 1.0
-    } else if deepCount > 0 && midCount > 0 && surfaceCount == 0 {
-        bandScale = 0.8
-    } else {
-        // 3 bands: deep=1.0, mid=0.8, surface=0.6
-        bandScale = 0.8 // average for mid-heavy roster; per-biome override if needed
-    }
-    return entry.depthScaling * bandScale
 }
 
 /// Validate spawn rules against the final stamped world.
@@ -265,57 +318,4 @@ private func satisfiesRules(
         }
     }
     return true
-}
-
-/// Test-only helper: creates a simple synthetic world with solid floor and calls
-/// `generateCreatureSpawns` with the provided roster. Returns the spawns.
-/// - Parameters:
-///   - seed: RNG seed.
-///   - roster: Creature roster entries.
-///   - width: World width.
-///   - height: World height.
-/// - Returns: Selected spawns.
-internal func generateTestSpawns(
-    seed: UInt64,
-    roster: [CreatureRosterEntry],
-    width: Int = 256,
-    height: Int = 128
-) -> [CreatureSpawn] {
-    // Simple flat world: solid floor at y=0, empty above.
-    let materialAt: (_ x: Int, _ y: Int) -> Material = { x, y in
-        if y <= 0 { return .solid }
-        return .empty
-    }
-
-    // Create a minimal layout for the given world size.
-    guard let layout = CaveSpawnTemplate.layout(width: width, height: height) else {
-        return []
-    }
-
-    // Simple termination: open cave with descent ~height/2
-    let termination = CaveSpawnTemplate.Termination(
-        kind: .openCave,
-        carveBottomRow: layout.height - 4,
-        wallBottomRow: layout.height - 5,
-        descent: layout.height - 4
-    )
-
-    // Single deep band for testing (full height)
-    let biomeBands: [CaveBiomeBand] = [
-        CaveBiomeBand(
-            name: "test deep",
-            rowRange: -height / 2 ... height / 2
-        )
-    ]
-
-    return generateCreatureSpawns(
-        seed: seed,
-        width: width,
-        height: height,
-        layout: layout,
-        termination: termination,
-        materialAt: materialAt,
-        roster: roster,
-        biomeBands: biomeBands
-    )
 }

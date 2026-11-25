@@ -165,10 +165,17 @@ final class CrawlerTests: XCTestCase {
                           "Unexpected kind \(crawler.kind)")
             XCTAssertEqual(crawler.health, crawler.maxHealth)
 
+            let species = SimulationCore.species(for: crawler.kind)
+            let isLiquidKind = species.movementMode == .swimmer
             for dx in 0..<crawler.width {
                 let support = CellPosition(x: crawler.position.x + dx, y: crawler.position.y - 1)
-                XCTAssertTrue(first.world.material(at: support).blocksCharacter,
-                              "Crawler \(index) missing floor at \(support)")
+                if isLiquidKind {
+                    XCTAssertNotEqual(first.world.material(at: support), .empty,
+                                      "\(crawler.kind) \(index) missing floor at \(support)")
+                } else {
+                    XCTAssertTrue(first.world.material(at: support).blocksCharacter,
+                                  "\(crawler.kind) \(index) missing floor at \(support)")
+                }
             }
             for cell in crawler.bodyCells {
                 XCTAssertEqual(first.world.material(at: cell), .empty,

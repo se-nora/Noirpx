@@ -56,6 +56,22 @@ segment state; returns `nil` to hide.
 - **Wand materials**: `WandMaterials.all == MaterialBrush.drawable` (excludes `.empty`). `cycleWandMaterial` filters by the currently discovered set before cycling.
 - **Automatic derivation**: Adding a new case to `Material` automatically makes it drawable (via `MaterialBrush.drawable` and `WandMaterials.all`). Name, color, and behavior mappings remain compile-enforced manual additions in `WandCasting.swift` (`wandName`), `HUDControls.swift` (`materialColor`), `FixturePixels.swift` (color), and simulation reaction code.
 
+## Explored World Map Overlay
+
+- **Toggle**: `M` key (macOS) or on-screen button next to HUD eye button (iOS). Does not affect Tab/HUD, pause, or scheduler baseline.
+- **Overlay**: Full-screen, semi-transparent dark backdrop with 256×128 map grid (blockSize 4 for 1,024×512 world). Drawn via `HUDLayout` for headless renderer and SwiftUI `Canvas` for macOS app.
+- **Data source**: Presentation-only `WorldMap` struct (like `MaterialDiscovery`), built from immutable `SimulationSnapshot` + `FixtureViewport.visibleCellRange`. Never mutates simulation; snapshot digest unchanged.
+- **Reveal**: Monotonic per-tick. Each tick, cells inside the current camera viewport are revealed. Keyed to `snapshot.tick` for deterministic replay; repeated same tick is idempotent.
+- **POIs on explored cells only**:
+  - Gold → yellow marker
+  - Magic liquid → cyan marker
+  - Sanctuary wall → yellow marker (in sanctuary band)
+  - Biome band boundaries → horizontal gray lines at band transitions
+  - Spawn pad → orange marker
+  - Player position → green marker ("you are here")
+- **Reset**: `WorldMap` state cleared on Restart, New Run, and level advance (new seed or tick reset). Not persisted across app sessions.
+- **Legend**: Top-left inside map border shows Gold, Magic Liquid, Sanctuary, Biome, Spawn, Goal.
+
 ### Sanctuary Shop UI
 
 When `DisplayListState.inSanctuary == true`, `HUDLayout.gameUI()` renders the sanctuary shop instead of the normal HUD:

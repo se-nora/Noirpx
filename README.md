@@ -33,6 +33,7 @@ the same seed, New Run advances the seed deterministically.
 | F | Cycle the selected material |
 | [ / ] | Cycle wand slot |
 | C | Toggle the spell crafting grid (only outside active play) |
+| M | Toggle the explored-world map overlay |
 | R / N | Restart (same seed) / New Run |
 | Tab | Show or hide the HUD |
 
@@ -156,7 +157,7 @@ worktree:
 ```sh
 swift build -c release --product CaptureComparison
 .build/release/CaptureComparison --ref HEAD --worktree <scratch-worktree> \
-  --world-type cave --ticks 240 --width 640 --height 360 > frames.rgba
+  --world-type cave --ticks 1800 --width 640 --height 360 > frames.rgba
 ```
 
 ### Benchmarks

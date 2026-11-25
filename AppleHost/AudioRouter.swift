@@ -1,0 +1,202 @@
+import Foundation
+import SimulationCore
+
+/// Hardware-free audio routing layer.
+///
+/// Maps `AudioEvent` → `SoundID`, owns persisted volume/mute state, and
+/// computes `effectiveVolume(for:)` at play time. No AVAudioEngine, no
+/// actors, no queues — all mutable state is behind one `NSLock` so it can be
+/// read synchronously from any thread (including the fixed simulation tick).
+///
+/// Conforms to `Sendable` via a plain `final class` with lock-protected state
+/// (not `@MainActor`, not `ObservableObject`): the `AudioPlayback` contract
+/// requires `play(_:)` to be callable synchronously from any thread, and a
+/// `@MainActor` witness cannot be invoked synchronously off the main actor.
+public final class AudioRouter: Sendable {
+
+    public enum SoundID: Hashable, Sendable {
+        case explosionLow
+        case explosionMedium
+        case explosionHigh
+        case spellCast
+        case creatureHurt
+        case creatureDeath
+        case materialContact
+        case ambientBed
+    }
+
+    /// Storage for persisted volume/mute settings. Inject an in-memory fake
+    /// for tests so real `UserDefaults` is never touched.
+    public protocol AudioSettingsStorage: Sendable {
+        func float(forKey key: String) -> Float
+        func bool(forKey key: String) -> Bool
+        func set(_ value: Float, forKey key: String)
+        func set(_ value: Bool, forKey key: String)
+        func registerFloatDefaults(_ defaults: [String: Float])
+        func registerBoolDefaults(_ defaults: [String: Bool])
+    }
+
+    // Persistence keys — namespaced to avoid collision with other keys.
+    private enum Keys {
+        static let masterVolume = "noirpx.audio.masterVolume"
+        static let sfxVolume = "noirpx.audio.sfxVolume"
+        static let musicVolume = "noirpx.audio.musicVolume"
+        static let muted = "noirpx.audio.muted"
+    }
+
+    // Defaults for a fresh install (never silent — fixes the silent-default bug).
+    private enum Defaults {
+        static let masterVolume: Float = 1.0
+        static let sfxVolume: Float = 1.0
+        static let musicVolume: Float = 1.0
+        static let muted = false
+    }
+
+    /// Injectable test sink: captures `(soundID, effectiveVolume)` pairs.
+    /// `AudioEngine.drainPending` invokes this in `.skipped` mode. Production
+    /// leaves it `nil` and uses real AVAudioEngine scheduling instead.
+    private var _sink: (@Sendable (SoundID, Float) -> Void)?
+
+    public var sink: (@Sendable (SoundID, Float) -> Void)? {
+        get { lock.withLock { _sink } }
+        set { lock.withLock { _sink = newValue } }
+    }
+
+    private let storage: AudioSettingsStorage
+    private let lock = NSLock()
+
+    // Clamped 0...1. Read/written under `lock`.
+    private var _masterVolume: Float
+    private var _sfxVolume: Float
+    private var _musicVolume: Float
+    private var _muted: Bool
+
+    public init(storage: AudioSettingsStorage) {
+        self.storage = storage
+        storage.registerFloatDefaults([
+            Keys.masterVolume: Defaults.masterVolume,
+            Keys.sfxVolume: Defaults.sfxVolume,
+            Keys.musicVolume: Defaults.musicVolume,
+        ])
+        storage.registerBoolDefaults([Keys.muted: Defaults.muted])
+        self._masterVolume = Self.clamp(storage.float(forKey: Keys.masterVolume))
+        self._sfxVolume = Self.clamp(storage.float(forKey: Keys.sfxVolume))
+        self._musicVolume = Self.clamp(storage.float(forKey: Keys.musicVolume))
+        self._muted = storage.bool(forKey: Keys.muted)
+    }
+
+    // MARK: - Volume / mute (public API, thread-safe)
+
+    public var masterVolume: Float { lock.withLock { _masterVolume } }
+    public var sfxVolume: Float { lock.withLock { _sfxVolume } }
+    public var musicVolume: Float { lock.withLock { _musicVolume } }
+    public var isMuted: Bool { lock.withLock { _muted } }
+
+    public func setMasterVolume(_ volume: Float) {
+        let clamped = Self.clamp(volume)
+        lock.withLock { _masterVolume = clamped }
+        storage.set(clamped, forKey: Keys.masterVolume)
+    }
+
+    public func setSfxVolume(_ volume: Float) {
+        let clamped = Self.clamp(volume)
+        lock.withLock { _sfxVolume = clamped }
+        storage.set(clamped, forKey: Keys.sfxVolume)
+    }
+
+    public func setMusicVolume(_ volume: Float) {
+        let clamped = Self.clamp(volume)
+        lock.withLock { _musicVolume = clamped }
+        storage.set(clamped, forKey: Keys.musicVolume)
+    }
+
+    public func setMuted(_ muted: Bool) {
+        lock.withLock { _muted = muted }
+        storage.set(muted, forKey: Keys.muted)
+    }
+
+    /// Computes the effective volume for a `SoundID` at play time, under the
+    /// lock, so the value enqueued with the event is the value in effect when
+    /// the event arrived. `muted` → 0.
+    public func effectiveVolume(for soundID: SoundID) -> Float {
+        lock.withLock {
+            guard !_muted else { return 0 }
+            let channel: Float
+            switch soundID {
+            case .ambientBed: channel = _musicVolume
+            default: channel = _sfxVolume
+            }
+            return Self.clamp(_masterVolume * channel)
+        }
+    }
+
+    // MARK: - Event → SoundID mapping (pure, deterministic)
+
+    /// Maps an `AudioEvent` to a `SoundID`. Explosion power is bucketed here;
+    /// raw power is not stored on `SoundID`.
+    public func soundID(for event: AudioEvent) -> SoundID {
+        switch event {
+        case .explosion(_, let power, _):
+            if power < 100 { return .explosionLow }
+            if power < 300 { return .explosionMedium }
+            return .explosionHigh
+        case .spellCast: return .spellCast
+        case .creatureHurt: return .creatureHurt
+        case .creatureDeath: return .creatureDeath
+        case .materialContact: return .materialContact
+        case .ambientBed: return .ambientBed
+        }
+    }
+
+    // MARK: - Private
+
+    private static func clamp(_ v: Float) -> Float {
+        v < 0 ? 0 : v > 1 ? 1 : v
+    }
+}
+
+/// `UserDefaults`-backed `AudioSettingsStorage` for production.
+final class UserDefaultsStorage: AudioRouter.AudioSettingsStorage {
+    private let defaults: UserDefaults
+
+    init(_ defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    func float(forKey key: String) -> Float { defaults.float(forKey: key) }
+    func bool(forKey key: String) -> Bool { defaults.bool(forKey: key) }
+    func set(_ value: Float, forKey key: String) { defaults.set(value, forKey: key) }
+    func set(_ value: Bool, forKey key: String) { defaults.set(value, forKey: key) }
+    func registerFloatDefaults(_ defaults: [String: Float]) {
+        self.defaults.register(defaults: defaults.mapValues { $0 })
+    }
+    func registerBoolDefaults(_ defaults: [String: Bool]) {
+        self.defaults.register(defaults: defaults.mapValues { $0 })
+    }
+}
+
+/// In-memory `AudioSettingsStorage` for tests. Never touches real defaults.
+final class InMemoryAudioSettingsStorage: AudioRouter.AudioSettingsStorage {
+    private let lock = NSLock()
+    private var floats: [String: Float] = [:]
+    private var bools: [String: Bool] = [:]
+
+    func float(forKey key: String) -> Float { lock.withLock { floats[key] ?? 0 } }
+    func bool(forKey key: String) -> Bool { lock.withLock { bools[key] ?? false } }
+    func set(_ value: Float, forKey key: String) { lock.withLock { floats[key] = value } }
+    func set(_ value: Bool, forKey key: String) { lock.withLock { bools[key] = value } }
+    func registerFloatDefaults(_ defaults: [String: Float]) {
+        lock.withLock {
+            for (key, value) in defaults where floats[key] == nil {
+                floats[key] = value
+            }
+        }
+    }
+    func registerBoolDefaults(_ defaults: [String: Bool]) {
+        lock.withLock {
+            for (key, value) in defaults where bools[key] == nil {
+                bools[key] = value
+            }
+        }
+    }
+}

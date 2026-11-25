@@ -21,6 +21,7 @@ final class InputMetalView: MTKView {
     var onNewRun: (() -> Void)?
     var onCycleMaterial: ((Bool) -> Void)?
     var onToggleHUD: (() -> Void)?
+    var onToggleWorldMap: (() -> Void)?
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
@@ -118,6 +119,16 @@ final class InputMetalView: MTKView {
                 if event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
                     if event.type == .keyDown && !event.isARepeat {
                         self.onToggleHUD?()
+                    }
+                    return nil
+                }
+                return event
+            }
+            // M (46) - Toggle world map
+            if event.keyCode == 46 {
+                if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                    if event.type == .keyDown && !event.isARepeat {
+                        self.onToggleWorldMap?()
                     }
                     return nil
                 }

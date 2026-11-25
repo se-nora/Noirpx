@@ -30,6 +30,7 @@ struct MetalSurface {
     let onNewRun: (() -> Void)?
     let onCycleMaterial: ((Bool) -> Void)?
     let onToggleHUD: (() -> Void)?
+    let onToggleWorldMap: (() -> Void)?
     let onBrushRadiusChanged: ((Int) -> Void)?
     let onRasterizeTime: (UInt64) -> Void
     let onLightMapTime: (UInt64) -> Void
@@ -58,6 +59,7 @@ struct MetalSurface {
             inputView.onNewRun = onNewRun
             inputView.onCycleMaterial = onCycleMaterial
             inputView.onToggleHUD = onToggleHUD
+            inputView.onToggleWorldMap = onToggleWorldMap
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid

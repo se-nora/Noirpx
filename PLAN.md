@@ -79,7 +79,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
-| Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio (not yet queued) |
+| Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); assets/spatial/ambient/settings pending |
 | Scale and performance | 256 × 128 fully resident world, full scans and snapshots | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), Noita-scale streamed world (`world-streaming`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
@@ -235,6 +235,25 @@ baseline here when it lands.
   display frequency cannot change tick results.
 - UI, lighting, effects, and audio consume game state; they are not sources
   of physics.
+- **Snapshot ownership (host-side):** The simulation worker thread owns the
+  authoritative `CaveRun` and advances it at fixed ticks. Each tick produces
+  an immutable `SnapshotBundle` (containing `SimulationSnapshot`,
+  session-only state, and worker telemetry) published via a lock-protected
+  double buffer (`DoubleBuffer<SnapshotBundle>`). The main thread copies the
+  front buffer under a briefly shared lock and never waits for a tick to
+  complete; the renderer consumes that snapshot copy to drive `MetalRenderer`
+  draw calls. **The renderer never mutates the authoritative grid** —
+  `SimulationSnapshot` is a value type with `Sendable` chunks. Core simulation
+  state (including creatures) is produced by the worker and shipped in the
+  bundle; only presentation-only state (HUD, world map, particles) is derived
+  on the main thread from the immutable snapshot. World-mutating commands
+  flow from main to worker through a tick-indexed command queue
+  (`InputSlot` / `TickCommandQueue`), applied in FIFO order before each
+  `CaveRun.advance`. The main thread also supplies the viewport
+  (`SimulationWorker.writeViewport`) which bounds `activeChunks` and thus
+  determines which regions advance — this is a deliberate simulation input, not
+  a renderer mutation. This ensures a single simulation owner, deterministic
+  tick order, and that the renderer itself never mutates state.
 
 ### Platform and lifecycle
 
@@ -301,5 +320,6 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   simulation runs on several threads.
 - Thermal throttling, touch ergonomics, and suspension can change
   feasibility on iPhone. iOS currently lacks wand casting in Cave Run.
+- **iOS audio session category:** `.ambient` with `.mixWithOthers` (non-interrupting, mixes with other apps' audio). Recorded here as an open decision — may need adjustment for spatial/ambient goals.
 - Scope can grow without bound. Each goal must be the smallest coherent,
   mergeable step; protect a playable, stable build on `main`.

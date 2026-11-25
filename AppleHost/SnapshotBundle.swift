@@ -81,6 +81,12 @@ public struct SnapshotBundle: Sendable {
     /// World spawn Y (top of the cave), used to compute depth on main thread.
     public let worldSpawnY: Int
 
+    /// World spawn cell, used by the presentation-only world map to mark the spawn POI.
+    public let worldSpawn: CellPosition
+
+    /// World goal cell, used by the presentation-only world map to mark the goal POI.
+    public let worldGoal: CellPosition
+
     /// Worker telemetry: tick time in microseconds (advance only).
     public let tickTimeUs: UInt64
 
@@ -123,6 +129,8 @@ public struct SnapshotBundle: Sendable {
         worldBounds: FixtureViewport.CellRange?,
         worldSize: (width: Int, height: Int),
         worldSpawnY: Int,
+        worldSpawn: CellPosition,
+        worldGoal: CellPosition,
         tickTimeUs: UInt64,
         publishTimeUs: UInt64,
         totalSteps: UInt64,
@@ -154,6 +162,8 @@ public struct SnapshotBundle: Sendable {
         self.worldBounds = worldBounds
         self.worldSize = worldSize
         self.worldSpawnY = worldSpawnY
+        self.worldSpawn = worldSpawn
+        self.worldGoal = worldGoal
         self.tickTimeUs = tickTimeUs
         self.publishTimeUs = publishTimeUs
         self.totalSteps = totalSteps
@@ -197,6 +207,8 @@ public struct SnapshotBundle: Sendable {
             worldBounds: nil,
             worldSize: (0, 0),
             worldSpawnY: 0,
+            worldSpawn: CellPosition(x: 0, y: 0),
+            worldGoal: CellPosition(x: 0, y: 0),
             tickTimeUs: 0,
             publishTimeUs: 0,
             totalSteps: 0,
@@ -247,6 +259,8 @@ public struct SnapshotBundle: Sendable {
             worldBounds: worldBounds,
             worldSize: (run.world.size.width, run.world.size.height),
             worldSpawnY: run.world.spawn.y,
+            worldSpawn: run.world.spawn,
+            worldGoal: run.world.goal,
             tickTimeUs: tickTimeUs,
             publishTimeUs: publishTimeUs,
             totalSteps: totalSteps,

@@ -38,6 +38,26 @@ final class GameModel: ObservableObject {
     /// Current mana pool (from front buffer).
     @Published private(set) var manaPool: ManaPool = ManaPool()
 
+    // MARK: - Audio HUD mirrors
+
+    /// Master volume (0...1). Mirrors `AudioRouter.masterVolume`; the setter
+    /// forwards to the router so the next `play()` uses the new value.
+    @Published var masterVolume: Float = 1.0 {
+        didSet { audioRouter.setMasterVolume(masterVolume) }
+    }
+    /// SFX channel volume (0...1). Mirrors `AudioRouter.sfxVolume`.
+    @Published var sfxVolume: Float = 1.0 {
+        didSet { audioRouter.setSfxVolume(sfxVolume) }
+    }
+    /// Music channel volume (0...1). Mirrors `AudioRouter.musicVolume`.
+    @Published var musicVolume: Float = 1.0 {
+        didSet { audioRouter.setMusicVolume(musicVolume) }
+    }
+    /// Global mute. Mirrors `AudioRouter.isMuted`; silences all output.
+    @Published var isMuted: Bool = false {
+        didSet { audioRouter.setMuted(isMuted) }
+    }
+
     // MARK: - Computed properties from front buffer
 
     /// Current character (from front buffer).
@@ -105,6 +125,11 @@ final class GameModel: ObservableObject {
         currentBundle?.worldBounds
     }
 
+    /// World map overlay state (presentation-only, never affects digest).
+    @Published var showWorldMap: Bool = false
+    /// Built from bundle snapshot + viewport each tick; nil when no active run.
+    @Published private(set) var worldMap: WorldMap? = nil
+
     /// Current seed.
     var seed: UInt64 {
         currentBundle?.seed ?? 42
@@ -139,6 +164,9 @@ final class GameModel: ObservableObject {
 
     /// Last non-nil hover cell for fluid interaction when hover clears (iOS touch end).
     private var lastHoverCell: CellPosition?
+    /// Viewport dimensions (columns/rows) from last renderer callback; updated on resize.
+    private var viewportColumns: Int?
+    private var viewportRows: Int?
     /// The cell at which flask actions target (hover cell or last known hover).
     private var flaskAimCell: CellPosition? {
         hoverCell ?? lastHoverCell
@@ -296,9 +324,33 @@ final class GameModel: ObservableObject {
     private let simulationWorker: SimulationWorker
     private var gameplayInput = GameplayInput()
 
+    /// Host-side audio engine: created once in `init()`, injected into the
+    /// simulation worker so every new `CaveRun` receives it via
+    /// `setAudioPlayback` (set before `start()` and on every run-control command).
+    private let audioEngine = AudioEngine()
+    private let audioRouter: AudioRouter
+
+    /// Target tick for per-tick commands. The worker drains commands with
+    /// `targetTick <= totalSteps + 1`, so the next tick to apply is one beyond
+    /// the last published `totalSteps`. Run-control commands use targetTick 0.
+    private var nextTargetTick: UInt64 {
+        (currentBundle?.totalSteps ?? 0) + 1
+    }
+
     init() {
+        self.audioRouter = audioEngine.router
         self.simulationWorker = SimulationWorker()
-        self.simulationWorker.start()
+
+        // Inject audio engine into worker BEFORE starting, so the first run gets it.
+        simulationWorker.setAudioPlayback(audioEngine)
+        simulationWorker.start()
+
+        // Mirror persisted audio state into HUD-published properties.
+        masterVolume = audioRouter.masterVolume
+        sfxVolume = audioRouter.sfxVolume
+        musicVolume = audioRouter.musicVolume
+        isMuted = audioRouter.isMuted
+
         restart()
     }
 
@@ -310,37 +362,37 @@ final class GameModel: ObservableObject {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
-        simulationWorker.enqueueCommand(.restart(newSeed: false))
+        simulationWorker.enqueueCommand(.restart(newSeed: false), targetTick: 0)
     }
 
     func newRun() {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
-        simulationWorker.enqueueCommand(.newRun)
+        simulationWorker.enqueueCommand(.newRun, targetTick: 0)
     }
 
     /// Advances to the next cave level. Called when the character reaches the goal cell.
     func nextLevel() {
         heldInput.reset()
-        simulationWorker.enqueueCommand(.nextLevel)
+        simulationWorker.enqueueCommand(.nextLevel, targetTick: 0)
     }
 
     /// Core-owned purchase API for sanctuary shop offers.
     func purchaseSanctuaryOffer(_ id: String) {
-        simulationWorker.enqueueCommand(.purchaseSanctuaryOffer(offerId: id))
+        simulationWorker.enqueueCommand(.purchaseSanctuaryOffer(offerId: id), targetTick: 0)
     }
 
     /// Exits the sanctuary, generating the actual next level.
     func exitSanctuary() {
         heldInput.reset()
-        simulationWorker.enqueueCommand(.exitSanctuary)
+        simulationWorker.enqueueCommand(.exitSanctuary, targetTick: 0)
     }
 
     func resetClock() {
         gameplayInput = GameplayInput()
         heldInput.reset()
-        simulationWorker.enqueueCommand(.resetClock)
+        simulationWorker.enqueueCommand(.resetClock, targetTick: 0)
         resetTelemetry()
     }
 
@@ -357,8 +409,7 @@ final class GameModel: ObservableObject {
     }
 
     func setPaintHeld(_ held: Bool, cell: CellPosition?) {
-        // Held paint state tracked in HeldInput on worker; forward via command
-        // The worker reads payload.heldInput each tick
+        heldInput.setPaintHeld(held, cell: cell)
     }
 
     func setBrushRadius(_ radius: Int) {
@@ -371,49 +422,49 @@ final class GameModel: ObservableObject {
 
     func collectFluid() {
         guard let cell = flaskAimCell, errorMessage == nil else { return }
-        simulationWorker.enqueueCommand(.fluidAction(.collect(at: cell)))
+        simulationWorker.enqueueCommand(.fluidAction(.collect(at: cell)), targetTick: nextTargetTick)
     }
 
     func pourFluid() {
         guard let cell = flaskAimCell, errorMessage == nil else { return }
-        simulationWorker.enqueueCommand(.fluidAction(.pour(at: cell)))
+        simulationWorker.enqueueCommand(.fluidAction(.pour(at: cell)), targetTick: nextTargetTick)
     }
 
     func throwFlask() {
         guard let cell = flaskAimCell, errorMessage == nil else { return }
-        simulationWorker.enqueueCommand(.fluidAction(.throwFlask(at: cell)))
+        simulationWorker.enqueueCommand(.fluidAction(.throwFlask(at: cell)), targetTick: nextTargetTick)
     }
 
     func updatePaintHeldCell(_ cell: CellPosition?) {
-        // Forward to worker via InputPayload (updated each frame)
+        heldInput.updatePaintCell(cell)
     }
 
     func setCastHeld(_ held: Bool) {
-        // Worker reads payload.heldInput each tick
+        heldInput.setCastHeld(held)
     }
 
     func setViewport(_ viewport: FixtureViewport) {
+        viewportColumns = viewport.columns
+        viewportRows = viewport.rows
         simulationWorker.writeViewport(viewport)
     }
 
     func paint(_ position: CellPosition) {
         guard errorMessage == nil else { return }
-        simulationWorker.enqueueCommand(.paint(at: position, material: selectedMaterial))
+        simulationWorker.enqueueCommand(.paint(at: position, material: selectedMaterial), targetTick: nextTargetTick)
     }
 
     func setCastAim(_ position: CellPosition?) {
         castAim = position
-        simulationWorker.enqueueCommand(.castAim(position))
+        simulationWorker.enqueueCommand(.castAim(position), targetTick: nextTargetTick)
     }
 
     func startCasting() {
-        isCasting = true
-        simulationWorker.enqueueCommand(.setCastHeld(true))
+        heldInput.setCastHeld(true)
     }
 
     func stopCasting() {
-        isCasting = false
-        simulationWorker.enqueueCommand(.setCastHeld(false))
+        heldInput.setCastHeld(false)
     }
 
     func cycleWandMaterial(_ direction: Int) {
@@ -426,14 +477,14 @@ final class GameModel: ObservableObject {
     }
 
     func cycleWandSlot(_ direction: Int) {
-        simulationWorker.enqueueCommand(.cycleWandSlot(direction))
+        simulationWorker.enqueueCommand(.cycleWandSlot(direction), targetTick: nextTargetTick)
     }
 
     @discardableResult
     func toggleCraftingGrid() -> Bool {
         guard isCraftingAllowed else { return false }
         showCraftingGrid.toggle()
-        simulationWorker.enqueueCommand(.toggleGrid)
+        simulationWorker.enqueueCommand(.toggleGrid, targetTick: nextTargetTick)
         return true
     }
 
@@ -446,16 +497,16 @@ final class GameModel: ObservableObject {
             let spell = Spell(blueprint: blueprint)
             // Place in first empty slot, or active slot if all full
             // Worker will apply via wandController when it processes commands
-            simulationWorker.enqueueCommand(.tryCraft)
+            simulationWorker.enqueueCommand(.tryCraft, targetTick: nextTargetTick)
         }
     }
 
     func placeInCraftingGrid(index: Int) {
-        simulationWorker.enqueueCommand(.placeInGrid(index: index, material: selectedMaterial))
+        simulationWorker.enqueueCommand(.placeInGrid(index: index, material: selectedMaterial), targetTick: nextTargetTick)
     }
 
     func clearCraftingGridSlot(index: Int) {
-        simulationWorker.enqueueCommand(.clearGridSlot(index: index))
+        simulationWorker.enqueueCommand(.clearGridSlot(index: index), targetTick: nextTargetTick)
     }
 
     func update(at time: Double) {
@@ -475,7 +526,7 @@ final class GameModel: ObservableObject {
         payload.controls = inputResult
         payload.heldInput.setPaintHeld(heldInput.paintHeld, cell: heldInput.paintCell)
         payload.heldInput.setBrushRadius(brushRadius)
-        payload.heldInput.setCastHeld(isCasting)
+        payload.heldInput.setCastHeld(heldInput.castHeld)
         payload.castAim = castAim
         payload.selectedMaterial = selectedMaterial
 
@@ -499,6 +550,34 @@ final class GameModel: ObservableObject {
             runWallStart = now
             runStartTick = bundle.tick
             currentSeed = bundle.seed
+            // Run restarted or new run — clear world map.
+            worldMap = nil
+            showWorldMap = false
+        }
+
+        // World map: initialize on first bundle, update each tick.
+        if let bounds = bundle.worldBounds {
+            if worldMap == nil {
+                worldMap = WorldMap(worldMinX: bounds.x.lowerBound,
+                                    worldMinY: bounds.y.lowerBound,
+                                    worldWidth: bounds.x.upperBound - bounds.x.lowerBound + 1,
+                                    worldHeight: bounds.y.upperBound - bounds.y.lowerBound + 1,
+                                    blockSize: 4)
+            }
+            if let columns = viewportColumns, let rows = viewportRows {
+                let biomeConfig = CaveBiomeRoster.config(forLevel: bundle.level, height: bundle.worldSize.height)
+                // Derive the visible cell range from the live camera center each tick
+                // (columns/rows only change on resize) so map reveal follows the player.
+                let center = bundle.character.cameraCenter
+                let visibleCells = FixtureViewport.visibleCellRange(center: center,
+                                                                    columns: columns,
+                                                                    rows: rows)
+                worldMap?.update(snapshot: bundle.snapshot,
+                                 visibleCells: visibleCells,
+                                 biomeConfig: biomeConfig,
+                                 spawn: bundle.worldSpawn,
+                                 goal: bundle.worldGoal)
+            }
         }
 
         // Update published state from bundle

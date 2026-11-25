@@ -42,11 +42,13 @@ public struct DisplayOverlayVisibility: Equatable, Sendable {
     public let stats: Bool
     public let help: Bool
     public let crafting: Bool
+    public let map: Bool
 
-    public init(stats: Bool, help: Bool, crafting: Bool) {
+    public init(stats: Bool, help: Bool, crafting: Bool, map: Bool = false) {
         self.stats = stats
         self.help = help
         self.crafting = crafting
+        self.map = map
     }
 }
 
@@ -110,6 +112,7 @@ public struct DisplayListState: Equatable, Sendable {
     public let hudVisible: Bool
     public let controls: DisplayControlScheme
     public let overlays: DisplayOverlayVisibility
+    public let worldMap: WorldMap?
 
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
@@ -160,7 +163,8 @@ public struct DisplayListState: Equatable, Sendable {
         hoveredMaterialName: String? = nil,
         hudVisible: Bool = true,
         controls: DisplayControlScheme = .keyboard,
-        overlays: DisplayOverlayVisibility = DisplayOverlayVisibility(stats: false, help: false, crafting: false),
+        overlays: DisplayOverlayVisibility = DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
+        worldMap: WorldMap? = nil,
         sanctuaryState: SanctuaryState? = nil,
         sanctuaryShopInventory: SanctuaryShopInventory? = nil
     ) {
@@ -205,6 +209,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.hudVisible = hudVisible
         self.controls = controls
         self.overlays = overlays
+        self.worldMap = worldMap
         self.sanctuaryState = sanctuaryState
         self.sanctuaryShopInventory = sanctuaryShopInventory
     }

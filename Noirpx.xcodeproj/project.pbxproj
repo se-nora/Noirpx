@@ -27,6 +27,21 @@
 		A10000000000000000000014 /* AudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* AudioEngineTests.swift */; };
 		A10000000000000000000015 /* SimulationCore in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000001 /* SimulationCore */; };
 		A10000000000000000000016 /* GamePresentation in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000002 /* GamePresentation */; };
+		A10000000000000000000018 /* AudioAssetLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000017 /* AudioAssetLoader.swift */; };
+		A10000000000000000000019 /* explosion-low.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000018 /* explosion-low.caf */; };
+		A1000000000000000000001a /* explosion-medium.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000019 /* explosion-medium.caf */; };
+		A1000000000000000000001b /* explosion-high.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001a /* explosion-high.caf */; };
+		A1000000000000000000001c /* spell.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001b /* spell.caf */; };
+		A1000000000000000000001d /* spell-fireball.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001c /* spell-fireball.caf */; };
+		A1000000000000000000001e /* creature-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001d /* creature-hurt.caf */; };
+		A1000000000000000000001f /* creature-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001e /* creature-death.caf */; };
+		A10000000000000000000020 /* material-contact.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000001f /* material-contact.caf */; };
+		A10000000000000000000021 /* water-splash.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000020 /* water-splash.caf */; };
+		A10000000000000000000022 /* fire-crackle.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000021 /* fire-crackle.caf */; };
+		A10000000000000000000023 /* ambient-surface.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000022 /* ambient-surface.caf */; };
+		A10000000000000000000024 /* ambient-mine.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000023 /* ambient-mine.caf */; };
+		A10000000000000000000025 /* AudioManifest.json in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000024 /* AudioManifest.json */; };
+		A10000000000000000000026 /* AudioAssetLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000025 /* AudioAssetLoaderTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -48,6 +63,21 @@
 		A20000000000000000000013 /* AudioRouterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRouterTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000014 /* AudioEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000015 /* AppleHostTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = AppleHostTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000017 /* AudioAssetLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHost/AudioAssetLoader.swift; sourceTree = "<group>"; };
+		A20000000000000000000018 /* explosion-low.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/explosion-low.caf; sourceTree = "<group>"; };
+		A20000000000000000000019 /* explosion-medium.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/explosion-medium.caf; sourceTree = "<group>"; };
+		A2000000000000000000001a /* explosion-high.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/explosion-high.caf; sourceTree = "<group>"; };
+		A2000000000000000000001b /* spell.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/spell.caf; sourceTree = "<group>"; };
+		A2000000000000000000001c /* spell-fireball.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/spell-fireball.caf; sourceTree = "<group>"; };
+		A2000000000000000000001d /* creature-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000001e /* creature-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000001f /* material-contact.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/material-contact.caf; sourceTree = "<group>"; };
+		A20000000000000000000020 /* water-splash.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/water-splash.caf; sourceTree = "<group>"; };
+		A20000000000000000000021 /* fire-crackle.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/fire-crackle.caf; sourceTree = "<group>"; };
+		A20000000000000000000022 /* ambient-surface.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/ambient-surface.caf; sourceTree = "<group>"; };
+		A20000000000000000000023 /* ambient-mine.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/ambient-mine.caf; sourceTree = "<group>"; };
+		A20000000000000000000024 /* AudioManifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AppleHost/Resources/Audio/AudioManifest.json; sourceTree = "<group>"; };
+		A20000000000000000000025 /* AudioAssetLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHostTests/AudioAssetLoaderTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -69,6 +99,28 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+/* Begin PBXResourcesBuildPhase section */
+		A60000000000000000000012 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000019 /* explosion-low.caf in Resources */,
+				A1000000000000000000001a /* explosion-medium.caf in Resources */,
+				A1000000000000000000001b /* explosion-high.caf in Resources */,
+				A1000000000000000000001c /* spell.caf in Resources */,
+				A1000000000000000000001d /* spell-fireball.caf in Resources */,
+				A1000000000000000000001e /* creature-hurt.caf in Resources */,
+				A1000000000000000000001f /* creature-death.caf in Resources */,
+				A10000000000000000000020 /* material-contact.caf in Resources */,
+				A10000000000000000000021 /* water-splash.caf in Resources */,
+				A10000000000000000000022 /* fire-crackle.caf in Resources */,
+				A10000000000000000000023 /* ambient-surface.caf in Resources */,
+				A10000000000000000000024 /* ambient-mine.caf in Resources */,
+				A10000000000000000000025 /* AudioManifest.json in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -119,6 +171,14 @@
 			path = AppleHostTests;
 			sourceTree = "<group>";
 		};
+		A40000000000000000000012 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000018 /* explosion-low.caf */, A20000000000000000000019 /* explosion-medium.caf */, A2000000000000000000001a /* explosion-high.caf */, A2000000000000000000001b /* spell.caf */, A2000000000000000000001c /* spell-fireball.caf */, A2000000000000000000001d /* creature-hurt.caf */, A2000000000000000000001e /* creature-death.caf */, A2000000000000000000001f /* material-contact.caf */, A20000000000000000000020 /* water-splash.caf */, A20000000000000000000021 /* fire-crackle.caf */, A20000000000000000000022 /* ambient-surface.caf */, A20000000000000000000023 /* ambient-mine.caf */, A20000000000000000000024 /* AudioManifest.json */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -128,6 +188,7 @@
 			buildPhases = (
 				A60000000000000000000001 /* Sources */,
 				A30000000000000000000001 /* Frameworks */,
+				A60000000000000000000012 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -236,6 +297,7 @@
 				A10000000000000000000011 /* SimulationWorker.swift in Sources */,
 				A10000000000000000000017 /* AudioEngine.swift in Sources */,
 				A10000000000000000000012 /* AudioRouter.swift in Sources */,
+				A10000000000000000000018 /* AudioAssetLoader.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -245,6 +307,7 @@
 			files = (
 				A10000000000000000000013 /* AudioRouterTests.swift in Sources */,
 				A10000000000000000000014 /* AudioEngineTests.swift in Sources */,
+				A10000000000000000000026 /* AudioAssetLoaderTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

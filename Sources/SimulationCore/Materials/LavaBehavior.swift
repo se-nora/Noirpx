@@ -35,7 +35,7 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                           material: (CellPosition) -> Material,
-                          moved: Set<CellPosition>,
+                          moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
         var action = MaterialAction()

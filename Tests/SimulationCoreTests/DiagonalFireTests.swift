@@ -44,7 +44,7 @@ final class DiagonalFireTests: XCTestCase {
         XCTAssertEqual(destinations, targets)
         func action(age: UInt16) -> MaterialAction {
             fire.resolve(source: origin, current: .fire, destinations: destinations, direction: 0,
-                         maximumY: 10, canVisit: { _ in true }, material: material, moved: [], secondary: [],
+                         maximumY: 10, canVisit: { _ in true }, material: material, moved: .empty, secondary: [],
                          thermal: { $0 == origin ? .init(fireElapsed: age - 1) : .zero })
         }
         XCTAssertEqual(action(age: 1).thermalWrites.count, 1)
@@ -58,12 +58,12 @@ final class DiagonalFireTests: XCTestCase {
         XCTAssertEqual(diagonal, [corner])
         let throughCorner = fire.resolve(source: origin, current: .fire, destinations: diagonal,
                                          direction: 0, maximumY: 10, canVisit: { _ in true },
-                                         material: { blocked[$0] ?? .empty }, moved: [], secondary: [],
+                                         material: { blocked[$0] ?? .empty }, moved: .empty, secondary: [],
                                          thermal: { $0 == origin ? .init(fireElapsed: 1) : .zero })
         XCTAssertEqual(throughCorner.thermalWrites.first(where: { $0.0 == corner })?.1.heat, 40)
         let warmer = fire.resolve(source: origin, current: .fire, destinations: destinations,
                                   direction: 0, maximumY: 10, canVisit: { _ in true },
-                                  material: material, moved: [], secondary: [],
+                                  material: material, moved: .empty, secondary: [],
                                   thermal: { $0 == origin ? .init(fireElapsed: 1) : .init(heat: $0 == corner ? 20 : 0) })
         XCTAssertEqual(warmer.moved, [corner])
     }
@@ -80,7 +80,7 @@ final class DiagonalFireTests: XCTestCase {
                 let action = behavior.resolve(source: origin, current: source,
                                               destinations: source == .oil ? [] : reactions,
                                               direction: 0, maximumY: 10, canVisit: { _ in true },
-                                              material: material, moved: [], secondary: reactions,
+                                              material: material, moved: .empty, secondary: reactions,
                                               thermal: { $0 == origin ? self.ready(source) : .zero })
                 XCTAssertEqual(action.thermalWrites.first(where: { $0.0 == corner })?.1.heat, 40)
             }
@@ -113,7 +113,7 @@ final class DiagonalFireTests: XCTestCase {
             XCTAssertEqual(reaction, [target])
             let action = behavior.resolve(source: source, current: flame, destinations: flame == .oil ? [] : reaction + [corner],
                                           direction: 0, maximumY: 10, canVisit: { _ in true }, material: material,
-                                          moved: [], secondary: reaction + [corner],
+                                          moved: .empty, secondary: reaction + [corner],
                                           thermal: { $0 == source ? self.ready(flame) : .zero })
             XCTAssertEqual(action.moved, [target])
             XCTAssertTrue(action.writes.isEmpty)
@@ -122,7 +122,7 @@ final class DiagonalFireTests: XCTestCase {
             withEdge[edge] = .water
             let quench = behavior.resolve(source: source, current: flame, destinations: flame == .oil ? [] : reaction + [corner, edge],
                                           direction: 0, maximumY: 10, canVisit: { _ in true },
-                                          material: { withEdge[$0] ?? .empty }, moved: [],
+                                          material: { withEdge[$0] ?? .empty }, moved: .empty,
                                           secondary: reaction + [corner, edge],
                                           thermal: { $0 == source ? self.ready(flame) : .zero })
             // New behavior: water at edge becomes steam, flame creates steam instead of spreading

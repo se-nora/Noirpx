@@ -35,7 +35,7 @@ final class MaterialBehaviorTests: XCTestCase {
                                       .init(x: 1, y: 0), .init(x: -1, y: 0)])
         let action = sand.resolve(source: origin, current: .sand, destinations: sandTargets,
                                   direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: material, moved: [])
+                                  material: material, moved: .empty)
         XCTAssertEqual(action.writes.map(\.0), [origin, below, .init(x: 1, y: -1)])
         XCTAssertEqual(action.writes.map(\.1), [.empty, .sand, .water])
         XCTAssertEqual(action.moved, [below, .init(x: 1, y: -1)])
@@ -53,7 +53,7 @@ final class MaterialBehaviorTests: XCTestCase {
         XCTAssertEqual(targets, [left, right])
         let action = fire.resolve(source: origin, current: .fire, destinations: targets, direction: 0,
                                   maximumY: 10, canVisit: { _ in true },
-                                  material: { committedWorld[$0] ?? .empty }, moved: [])
+                                  material: { committedWorld[$0] ?? .empty }, moved: .empty)
         XCTAssertTrue(action.writes.isEmpty)
         XCTAssertEqual(action.thermalWrites.map(\.0), [origin])
         XCTAssertEqual(action.thermalWrites[0].1.fireElapsed, 1)
@@ -67,7 +67,7 @@ final class MaterialBehaviorTests: XCTestCase {
         // direction == 1 and (source.x & 3) == 0 → reaction fires
         let action = blood.resolve(source: source, current: .blood, destinations: [],
                                    direction: 1, maximumY: 10, canVisit: { _ in true },
-                                   material: { world[$0] ?? .empty }, moved: [],
+                                   material: { world[$0] ?? .empty }, moved: .empty,
                                    secondary: [], thermal: { _ in .zero })
         XCTAssertEqual(action.writes.map(\.1), [.empty, .empty])
         XCTAssertEqual(action.moved, [source, slime])
@@ -80,7 +80,7 @@ final class MaterialBehaviorTests: XCTestCase {
         let blood = MaterialBehavior.forMaterial(.blood)
         let action = blood.resolve(source: source, current: .blood, destinations: [],
                                    direction: 1, maximumY: 10, canVisit: { _ in true },
-                                   material: { world[$0] ?? .empty }, moved: [],
+                                   material: { world[$0] ?? .empty }, moved: .empty,
                                    secondary: [], thermal: { _ in .zero })
         XCTAssertTrue(action.writes.isEmpty)
     }
@@ -93,7 +93,7 @@ final class MaterialBehaviorTests: XCTestCase {
         // direction == -1 → gate blocks, no reaction
         let action = blood.resolve(source: source, current: .blood, destinations: [],
                                    direction: -1, maximumY: 10, canVisit: { _ in true },
-                                   material: { world[$0] ?? .empty }, moved: [],
+                                   material: { world[$0] ?? .empty }, moved: .empty,
                                    secondary: [], thermal: { _ in .zero })
         XCTAssertTrue(action.writes.isEmpty)
     }
@@ -105,7 +105,7 @@ final class MaterialBehaviorTests: XCTestCase {
         let blood = MaterialBehavior.forMaterial(.blood)
         let action = blood.resolve(source: source, current: .blood, destinations: [],
                                    direction: 1, maximumY: 10, canVisit: { _ in true },
-                                   material: { world[$0] ?? .empty }, moved: [],
+                                   material: { world[$0] ?? .empty }, moved: .empty,
                                    secondary: [], thermal: { _ in .zero })
         XCTAssertTrue(action.writes.isEmpty)
     }
@@ -117,7 +117,7 @@ final class MaterialBehaviorTests: XCTestCase {
         let acid = MaterialBehavior.forMaterial(.acid)
         let action = acid.resolve(source: source, current: .acid, destinations: [],
                                   direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: [],
+                                  material: { world[$0] ?? .empty }, moved: .empty,
                                   secondary: [], thermal: { _ in .zero })
         XCTAssertEqual(action.writes.map(\.1), [.empty, .empty])
         XCTAssertEqual(action.moved, [source, otherAcid])
@@ -130,7 +130,7 @@ final class MaterialBehaviorTests: XCTestCase {
         let blockedSide = CellPosition(x: 1, y: 0)
         let movement = sand.resolve(source: origin, current: .sand, destinations: [diagonal, alternative],
                                     direction: 1, maximumY: 10, canVisit: { _ in true },
-                                    material: { $0 == blockedSide ? .solid : .empty }, moved: [])
+                                    material: { $0 == blockedSide ? .solid : .empty }, moved: .empty)
         XCTAssertEqual(movement.writes.map(\.0), [origin, alternative])
 
         let pitch = CellPosition(x: -1, y: 0)
@@ -139,7 +139,7 @@ final class MaterialBehaviorTests: XCTestCase {
         let world: [CellPosition: Material] = [pitch: .pitch, water: .water]
         let action = fire.resolve(source: origin, current: .fire, destinations: [pitch, water],
                                   direction: 0, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: [])
+                                  material: { world[$0] ?? .empty }, moved: .empty)
         // Fire creates steam at water position (in writes), fire ages but does not extinguish
         // (thermal state in thermalWrites).
         XCTAssertEqual(action.writes.map(\.1), [Material.steam])

@@ -358,7 +358,7 @@ extension SanctuaryTests {
             lifetimeTicks: 100
         )
 
-        var moved: Set<CellPosition> = []
+        var moved = MovedTracker.empty
         var sim = sanctuary.simulation
         let canVisit: (CellPosition) -> Bool = { pos in
             sim.isInBounds(pos)

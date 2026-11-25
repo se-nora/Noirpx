@@ -87,7 +87,7 @@ final class MaterialExpansionTests: XCTestCase {
         let acid = MaterialBehavior.forMaterial(.acid)
         let action = acid.resolve(source: source, current: .acid, destinations: [],
                                   direction: 1, maximumY: 10, canVisit: { _ in true },
-                                  material: { world[$0] ?? .empty }, moved: [],
+                                  material: { world[$0] ?? .empty }, moved: .empty,
                                   secondary: [], thermal: { _ in .zero })
         XCTAssertEqual(action.writes.map(\.1), [.empty, .empty])
         XCTAssertEqual(action.moved, [source, target])
@@ -96,7 +96,7 @@ final class MaterialExpansionTests: XCTestCase {
         let world2: [CellPosition: Material] = [target: .solid]
         let action2 = acid.resolve(source: source, current: .acid, destinations: [],
                                    direction: 1, maximumY: 10, canVisit: { _ in true },
-                                   material: { world2[$0] ?? .empty }, moved: [],
+                                   material: { world2[$0] ?? .empty }, moved: .empty,
                                    secondary: [], thermal: { _ in .zero })
         XCTAssertEqual(action2.writes.map(\.1), [.empty, .empty])
         XCTAssertEqual(action2.moved, [source, target])
@@ -110,7 +110,7 @@ final class MaterialExpansionTests: XCTestCase {
         let ice = MaterialBehavior.forMaterial(.ice)
         let action = ice.resolve(source: source, current: .ice, destinations: [],
                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                 material: { world[$0] ?? .empty }, moved: [],
+                                 material: { world[$0] ?? .empty }, moved: .empty,
                                  secondary: [], thermal: { _ in ThermalCellState(heat: 0) })
         XCTAssertEqual(action.writes.map(\.1), [.ice])
         XCTAssertEqual(action.moved, [target])
@@ -126,7 +126,7 @@ final class MaterialExpansionTests: XCTestCase {
         let ice = MaterialBehavior.forMaterial(.ice)
         let action = ice.resolve(source: source, current: .ice, destinations: [],
                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                 material: { world[$0] ?? .empty }, moved: [],
+                                 material: { world[$0] ?? .empty }, moved: .empty,
                                  secondary: [], thermal: { _ in ThermalCellState(heat: 0) })
         // 1 water cell → 1 ice cell, conservation preserved
         XCTAssertEqual(action.writes.map(\.1), [.ice])
@@ -141,7 +141,7 @@ final class MaterialExpansionTests: XCTestCase {
         let ice = MaterialBehavior.forMaterial(.ice)
         let action = ice.resolve(source: source, current: .ice, destinations: [],
                                  direction: 1, maximumY: 10, canVisit: { _ in true },
-                                 material: { world[$0] ?? .empty }, moved: [],
+                                 material: { world[$0] ?? .empty }, moved: .empty,
                                  secondary: [], thermal: { _ in ThermalCellState(heat: 10) })
         // heat > 0 blocks freezing: no write at target
         XCTAssertFalse(action.writes.contains { $0.0 == target && $0.1 == .ice })

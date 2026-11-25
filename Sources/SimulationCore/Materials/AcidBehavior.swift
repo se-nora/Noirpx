@@ -9,7 +9,7 @@ final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                           material: (CellPosition) -> Material,
-                          moved: Set<CellPosition>,
+                          moved: MovedTracker,
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
         let cardinals = [(0, -1), (-1, 0), (1, 0), (0, 1)]

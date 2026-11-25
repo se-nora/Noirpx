@@ -228,7 +228,7 @@ final class OilTests: XCTestCase {
         let behavior = MaterialBehavior.forMaterial(.oil)
         let action = behavior.resolve(source: p(0), current: .oil, destinations: [],
                                       direction: 1, maximumY: 10, canVisit: { _ in true },
-                                      material: { $0 == self.p(1) ? .water : .empty }, moved: [],
+                                      material: { $0 == self.p(1) ? .water : .empty }, moved: .empty,
                                       secondary: [p(1)])
         // Cold oil doesn't react with water
         XCTAssertTrue(action.writes.isEmpty)

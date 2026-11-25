@@ -1,7 +1,7 @@
 ---
 id: revert-stray-journal-commit
 title: Revert direct journal commit 7bd411f655 on integration-main
-status: todo
+status: inprogress
 priority: 13
 track: infra
 depends: []

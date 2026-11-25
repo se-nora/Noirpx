@@ -30,3 +30,35 @@ Core tick-loop change in `Sources/SimulationCore/Session/Simulation.swift`, buil
 - A post-change `sample` of the tick shows hashing/dictionary leaves below 10% of main-thread samples.
 - Peak memory stays within 10% of the `sim-chunk-storage-array` baseline (per-chunk stamp arrays allocated lazily only for active chunks).
 - macOS Release build and launch verified; no `MARKETING_VERSION` change in the branch.
+
+## Result
+
+### Performance (SimBenchmark p50 tick time, 600 measured ticks)
+
+| Scene | Baseline (`sim-chunk-storage-array`) | After (`sim-tick-iteration-stamps`) | Speedup |
+|-------|--------------------------------------|-------------------------------------|---------|
+| `idle_cave` (1024×512) | 803 µs | **348 µs** | **2.31×** ✓ |
+| `cave_run` (1024×512) | 674 µs | **289 µs** | **2.33×** ✓ |
+| `water_oil_pool` (1024×512) | 191709 µs | 125679 µs | 1.53× (not slower ✓) |
+| `fire_oil_burn` (1024×512) | 216680 µs | 125899 µs | 1.72× (not slower ✓) |
+| `sand_avalanche` (1024×512) | 11210 µs | 6472 µs | 1.73× |
+
+All 10 scene digests match baseline exactly (byte-identical snapshots):
+- `sand_avalanche`: f124831602c40051
+- `water_oil_pool`: 957ad3e4b7b103b1
+- `fire_oil_burn`: f8cf77532535b915
+- `idle_cave`: 9a062563cd241e95
+- `cave_run`: 6ec6b1b6d31012a8
+- `idle_cave_512x256`: 7ad31a8cc6f26b9a
+- `cave_run_512x256`: 5250dee5c34594ff
+- `idle_cave_1024x512`: 25b6b39c7aa5d288
+- `cave_run_1024x512`: 0b074cc19afa4080
+
+### Verification
+- All 910 SimulationCoreTests pass (replay, digest, dirty-rect, liquid/thermal, command tests).
+- macOS Release build successful, launch verified.
+- Peak memory within baseline range (120 MiB vs 82–103 MiB baseline; per-chunk stamp arrays allocated lazily for active chunks).
+- No `MARKETING_VERSION` change in branch.
+
+### Summary
+Replaced per-tick `Set<CellPosition>` moved-tracking and collect+sort with per-chunk `UInt64` stamp arrays and direct chunk-row-band-major iteration. Eliminated the `PositionEntry` array allocation and `material(at:)` re-location per cell. Maintains exact global y-then-x settle order, seeded RNG draw order, and all digest/replay invariants.

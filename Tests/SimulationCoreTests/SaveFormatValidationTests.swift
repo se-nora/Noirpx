@@ -226,13 +226,13 @@ final class SaveFormatValidationTests: XCTestCase {
         assertThrows(oversizedCellBytes, SaveError.invalidCellEntry(chunk: ChunkPosition(x: 1, y: 1), localIndex: 0))
 
         // unknown material - build save with 1 cell, corrupt material byte
-        // Use 17 since 16 is now sanctuaryWall
+        // Use 18 since 17 is now crystal (0-17 are valid materials)
         var mat = buildSaveWithChunks([
             (ChunkPosition(x: 1, y: 1), [CellEntry(localIndex: 0, material: .sand)])
         ])
         let matOffset = cellCountOffset + 4 + 4
-        mat[matOffset] = 17
-        assertThrows(mat, SaveError.unknownMaterial(17))
+        mat[matOffset] = 18
+        assertThrows(mat, SaveError.unknownMaterial(18))
 
         // empty material in sparse entry
         var empty = buildSaveWithChunks([
@@ -331,8 +331,8 @@ final class SaveFormatValidationTests: XCTestCase {
 
         // unknown command material
         var badMat = bytes
-        badMat[firstCommandOffset + 16] = 17 // material byte (tick(8) + x(4) + y(4) + material(1))
-        assertThrows(badMat, SaveError.unknownMaterial(17))
+        badMat[firstCommandOffset + 16] = 18 // material byte (tick(8) + x(4) + y(4) + material(1))
+        assertThrows(badMat, SaveError.unknownMaterial(18))
 
         // command position out of range
         var oobCmd = bytes

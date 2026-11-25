@@ -199,13 +199,16 @@ public struct CaveRun {
     private mutating func spawnCreatures(layout: CaveSpawnTemplate.Layout,
                                          termination: CaveSpawnTemplate.Termination,
                                          materialAt: (_ x: Int, _ y: Int) -> Material) {
+        let biomeConfig = CaveBiomeRoster.config(forLevel: level, height: size.height)
         let spawns = generateCreatureSpawns(
             seed: seed,
             width: size.width,
             height: size.height,
             layout: layout,
             termination: termination,
-            materialAt: materialAt
+            materialAt: materialAt,
+            roster: biomeConfig.creatureRoster,
+            biomeBands: biomeConfig.bands
         )
         for spawn in spawns {
             creatures.append(Creature(id: nextCreatureId, kind: spawn.kind, position: spawn.position))

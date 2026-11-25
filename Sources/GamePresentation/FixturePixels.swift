@@ -172,6 +172,7 @@ public enum FixturePixels {
         case .gold:     return 0xff33ccff
         case .magicLiquid: return 0xffcc3399
         case .sanctuaryWall: return 0xff808080
+        case .crystal: return 0xff9966ff
         }
     }
 

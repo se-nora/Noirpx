@@ -113,16 +113,55 @@ public let speciesCatalog: [CreatureSpecies] = [
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.skitter"
     ),
+    /// Emberwing: a flyer that hovers near heat sources and drips embers.
+    CreatureSpecies(
+        id: "emberwing",
+        width: 3, height: 3, maxHealth: 4, moveInterval: 8,
+        detectionRadius: 40, loseInterestRadius: 60,
+        contactDamage: 1, materialDamageCooldown: 20,
+        explosionDamage: 1, projectileDamage: 1,
+        bloodCellCount: 2, goldDropCount: 4,
+        movementMode: .flyer, attackMode: "contact",
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air", "fire"],
+        paletteKey: "creature.emberwing"
+    ),
+    /// Slimeskimmer: a swimmer that drifts through slime and water.
+    CreatureSpecies(
+        id: "slimeskimmer",
+        width: 3, height: 2, maxHealth: 2, moveInterval: 5,
+        detectionRadius: 25, loseInterestRadius: 40,
+        contactDamage: 1, materialDamageCooldown: 15,
+        explosionDamage: 1, projectileDamage: 1,
+        bloodCellCount: 1, goldDropCount: 3,
+        movementMode: .swimmer, attackMode: "contact",
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["liquid", "slime"],
+        paletteKey: "creature.slimeskimmer"
+    ),
+    /// Crystalstalker: a climber that clings to crystal and ice formations.
+    CreatureSpecies(
+        id: "crystalstalker",
+        width: 4, height: 3, maxHealth: 5, moveInterval: 9,
+        detectionRadius: 35, loseInterestRadius: 50,
+        contactDamage: 2, materialDamageCooldown: 30,
+        explosionDamage: 2, projectileDamage: 1,
+        bloodCellCount: 3, goldDropCount: 6,
+        movementMode: .climber, attackMode: "contact",
+        defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["solid", "crystal"],
+        paletteKey: "creature.crystalstalker"
+    ),
 ]
 
 /// Look up a species by creature kind.
 public func species(for kind: Creature.Kind) -> CreatureSpecies {
     switch kind {
-    case .crawler: return speciesCatalog[0]
-    case .basher:  return speciesCatalog[1]
-    case .scuttler:return speciesCatalog[2]
-    case .bounder: return speciesCatalog[3]
-    case .skitter: return speciesCatalog[4]
+    case .crawler:      return speciesCatalog[0]
+    case .basher:       return speciesCatalog[1]
+    case .scuttler:     return speciesCatalog[2]
+    case .bounder:      return speciesCatalog[3]
+    case .skitter:      return speciesCatalog[4]
+    case .emberwing:    return speciesCatalog[5]
+    case .slimeskimmer: return speciesCatalog[6]
+    case .crystalstalker: return speciesCatalog[7]
     }
 }
 

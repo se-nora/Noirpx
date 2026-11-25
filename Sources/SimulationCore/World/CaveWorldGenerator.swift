@@ -24,6 +24,28 @@ public struct CaveBiomeDensity: Equatable, Sendable {
     }
 }
 
+/// One entry in a biome's creature roster: which kinds may spawn, their
+/// per-run budget, depth scaling, and spawn-rule constraints.
+public struct CreatureRosterEntry: Equatable, Sendable {
+    /// The creature kind this entry governs.
+    public let kind: Creature.Kind
+    /// Maximum spawns of this kind per run (before the global entity cap).
+    public let countBudget: Int
+    /// Multiplier applied per biome band depth (1.0 = uniform).
+    public let depthScaling: Double
+    /// Spawn rules that restrict placement (e.g., "validFloor", "nearLava", "inSlime", "onCeiling").
+    public let spawnRules: [String]
+
+    public init(kind: Creature.Kind, countBudget: Int, depthScaling: Double = 1.0, spawnRules: [String] = ["validFloor"]) {
+        precondition(countBudget >= 0, "countBudget must be >= 0")
+        precondition(depthScaling > 0, "depthScaling must be > 0")
+        self.kind = kind
+        self.countBudget = countBudget
+        self.depthScaling = depthScaling
+        self.spawnRules = spawnRules
+    }
+}
+
 /// One vertical biome band.
 public struct CaveBiomeBand: Equatable, Sendable {
     public let name: String
@@ -64,8 +86,10 @@ public struct CaveBiomeConfig: Equatable, Sendable {
     public let bands: [CaveBiomeBand]
     /// Number of transition rows at each band boundary (1 or 2).
     public let transitionRows: Int
+    /// Creature roster for this biome config.
+    public let creatureRoster: [CreatureRosterEntry]
 
-    public init(bands: [CaveBiomeBand], transitionRows: Int = 1) {
+    public init(bands: [CaveBiomeBand], transitionRows: Int = 1, creatureRoster: [CreatureRosterEntry] = []) {
         precondition(bands.count >= 1, "at least one band required")
         if bands.count >= 2 {
             for i in 0..<(bands.count - 1) {
@@ -75,6 +99,7 @@ public struct CaveBiomeConfig: Equatable, Sendable {
         }
         self.bands = bands
         self.transitionRows = max(1, min(2, transitionRows))
+        self.creatureRoster = creatureRoster
     }
 
     /// Creates the default three-band configuration for the given world height.
@@ -165,7 +190,7 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             maxVeins: 2
         )
 
-        let config = CaveBiomeConfig(bands: [deep, underground, surface], transitionRows: 1)
+        let config = CaveBiomeConfig(bands: [deep, underground, surface], transitionRows: 1, creatureRoster: [])
         precondition(config.bands.first?.rowRange.upperBound == h - 1 && config.bands.last?.rowRange.lowerBound == 0,
                      "Bands must cover [0, h-1]")
         return config
@@ -251,7 +276,7 @@ public struct CaveBiomeConfig: Equatable, Sendable {
             maxVeins: 3
         )
 
-        let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1)
+        let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1, creatureRoster: [])
         precondition(config.bands.first?.rowRange.upperBound == h - 1 && config.bands.last?.rowRange.lowerBound == 0,
                      "Bands must cover [0, h-1]")
         return config

@@ -1,7 +1,7 @@
 ---
 id: snapshot-incremental
 title: Publish and upload only changed chunks
-status: inprogress
+status: todo
 priority: 9
 track: perf
 depends: [sim-dirty-rects]

@@ -3,6 +3,21 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
     override var hardness: Int { 20 }
+
+    /// Heat deposited into water when lava quenches it to steam.
+    static let quenchSteamHeat: UInt16 = 200
+
+    /// Heat transferred to a neighbor per processing tick.
+    static let heatingAmount: UInt16 = 40
+
+    /// Heat lost per processed tick while hot.
+    static let coolingRate: UInt16 = 1
+
+    override func initialThermalState(mode: MaterialBehavior.ThermalSeedMode) -> ThermalCellState {
+        // Lava seeds identically in both simulation modes.
+        ThermalCellState(heat: 300)
+    }
+
     func canDisplace(_ material: Material, dy: Int) -> Bool { false }
 
     override func destinations(source: CellPosition, direction: Int,
@@ -31,7 +46,7 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
             action.writes.append((waterPos, .steam))
             action.moved.append(source)
             action.moved.append(waterPos)
-            action.thermalWrites.append((waterPos, ThermalCellState(heat: 200)))
+            action.thermalWrites.append((waterPos, ThermalCellState(heat: Self.quenchSteamHeat)))
             action.thermalWrites.append((source, .zero))
             return action
         }
@@ -47,7 +62,7 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
                 action.thermalWrites.append((target, ThermalCellState()))
             } else if m == .pitch || m == .oil || m == .blood {
                 let reaction = MaterialBehavior.forMaterial(m).receiveHeat(
-                    at: target, state: thermal(target), amount: 40,
+                    at: target, state: thermal(target), amount: Self.heatingAmount,
                     canVisit: canVisit, material: material)
                 action.writes.append(contentsOf: reaction.writes)
                 action.thermalTransfers.append(contentsOf: reaction.thermalTransfers)
@@ -55,7 +70,7 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
                 action.moved.append(contentsOf: reaction.moved)
             }
         }
-        if state.heat > 0 { state.heat -= 1 }
+        if state.heat > 0 { state.heat -= Self.coolingRate }
         if state.heat == 0 {
             action.writes.append((source, .solid))
             action.moved.append(source)

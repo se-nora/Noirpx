@@ -1,6 +1,9 @@
 final class FireBehavior: FlameBehavior, @unchecked Sendable {
     override var hardness: Int { 0 }
 
+    /// Fire created by explosion conversion: hot and burning immediately.
+    static let explosionFireThermalState = ThermalCellState(heat: 300, isBurning: true)
+
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                           material: (CellPosition) -> Material,
@@ -14,7 +17,7 @@ final class FireBehavior: FlameBehavior, @unchecked Sendable {
             // Fire + water creates steam at water position; fire remains and ages
             action.writes.append((water, .steam))
             action.moved.append(water)
-            action.thermalWrites.append((water, ThermalCellState(heat: 200)))
+            action.thermalWrites.append((water, ThermalCellState(heat: Self.steamQuenchHeat)))
             if state.fireElapsed >= 32 {
                 action.writes.append((source, .empty))
             } else {

@@ -202,11 +202,8 @@ public struct ResidentSimulation {
         let (chunk, index) = Self.locate(position, width: chunkWidth)
         let previous = chunks[chunk]?[index] ?? .empty
         var newThermal = material == .empty ? ThermalCellState.zero : thermal
-        if material == .steam && thermal == .zero {
-            newThermal = ThermalCellState(heat: 200)
-        }
-        if material == .lava && thermal == .zero {
-            newThermal = ThermalCellState(heat: 300)
+        if thermal == .zero {
+            newThermal = MaterialBehavior.forMaterial(material).initialThermalState(mode: .resident)
         }
         let oldThermal = thermalChunks[chunk]?[index] ?? .zero
         guard previous != material || oldThermal != newThermal else { return }
@@ -336,9 +333,9 @@ public struct ResidentSimulation {
 
                 let newThermal: ThermalCellState
                 if newMaterial == .fire {
-                    newThermal = ThermalCellState(heat: 300, isBurning: true)
+                    newThermal = FireBehavior.explosionFireThermalState
                 } else if newMaterial == .steam {
-                    newThermal = ThermalCellState(heat: 200)
+                    newThermal = SteamBehavior.explosionSteamThermalState
                 } else {
                     newThermal = .zero
                 }

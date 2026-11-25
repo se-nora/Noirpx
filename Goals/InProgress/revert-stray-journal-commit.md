@@ -21,3 +21,8 @@ On a feature branch from integration-main: revert commit 7bd411f655 (restoring s
 - goalq validate on main exits 0.
 - The merge is performed through merge-goal.sh (integration lock held), not by a direct commit on main.
 - Do not send Telegram messages; the supervisor does that from the status file.
+
+## Result
+
+Reverted commit 7bd411f655 ("journal: record sim-chunk-storage-array merge") on integration-main. state/journal.local.md is restored to its pre-commit content (the sim-chunk-storage-array journal entry added by 7bd411f655 was already reverted by commit 2347a03 on main; no Sources/ or Tests/ changes; MARKETING_VERSION untouched). Merged through scripts/merge-goal.sh with the integration lock held.
+Unverified dimensions: none.

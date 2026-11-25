@@ -1,7 +1,7 @@
 ---
 id: sim-chunk-storage-array
 title: Replace hashed chunk storage with array-indexed chunks (storage only)
-status: todo
+status: inprogress
 priority: 7
 track: perf
 depends: []

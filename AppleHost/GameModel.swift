@@ -1,4 +1,5 @@
 import Combine
+import Foundation
 import GamePresentation
 import SimulationCore
 
@@ -55,12 +56,131 @@ final class GameModel: ObservableObject {
         caveRun?.causeOfDeath.map { $0.displayName }
     }
 
+    // MARK: - Telemetry
+
+    /// Telemetry summary computed from ring buffers.
+    struct TelemetrySummary {
+        var tickP50: UInt64 = 0
+        var tickP95: UInt64 = 0
+        var tickMax: UInt64 = 0
+        var publishP50: UInt64 = 0
+        var publishP95: UInt64 = 0
+        var publishMax: UInt64 = 0
+        var frameP50: UInt64 = 0
+        var frameP95: UInt64 = 0
+        var frameMax: UInt64 = 0
+        var rasterizeP50: UInt64 = 0
+        var lightMapP50: UInt64 = 0
+        var simWallRatio: Double = 0
+    }
+
+    /// Live host telemetry summary, updated when ring buffer count changes.
+    @Published private(set) var telemetrySummary = TelemetrySummary()
+
+    private var tickRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
+    private var publishRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
+    private var frameRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
+    private var rasterizeRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
+    private var lightMapRing = RingBuffer<UInt64>(capacity: 600, defaultValue: 0)
+
+    /// Scratch buffer for percentile computation (reused to avoid allocation).
+    private var percentileScratch: [UInt64] = []
+    /// Number of update() calls since the last summary recompute (~1 Hz throttle).
+    private var updatesSinceSummary = 0
+    /// Total simulation steps executed since the last telemetry reset (sim/wall ratio).
+    private var totalSteps: UInt64 = 0
+    /// Wall-clock (systemUptime seconds) at which sim-time accounting started.
+    private var simWallStart: Double = 0
+    /// Wall-clock time of the previous `update(at:)` call, for frame interval tracking.
+    private var wallStart = 0.0
+
+    /// Returns current monotonic time in microseconds.
+    private func nowUs() -> UInt64 {
+        UInt64(ProcessInfo.processInfo.systemUptime * 1_000_000)
+    }
+
+    /// Pure percentile computation matching SimBenchmark's Metrics.percentiles.
+    /// Sorts `scratch` in place; caller must ensure `scratch.count >= values.count`.
+    private static func computePercentiles(values: [UInt64], scratch: inout [UInt64]) -> (p50: UInt64, p95: UInt64, max: UInt64) {
+        guard !values.isEmpty else { return (0, 0, 0) }
+        if scratch.count < values.count { scratch = values }
+        else { scratch.replaceSubrange(0..<values.count, with: values) }
+        scratch.sort()
+        let count = values.count
+        let p50Index = min(max(count / 2, 0), count - 1)
+        let p95Index = min(max(Int(Double(count) * 0.95), 0), count - 1)
+        return (scratch[p50Index], scratch[p95Index], scratch[count - 1])
+    }
+
+    /// Recomputes telemetrySummary from ring buffers (called when sample count changes).
+    private func recomputeTelemetrySummary() {
+        let tickVals = tickRing.elements
+        let publishVals = publishRing.elements
+        let frameVals = frameRing.elements
+        let rasterVals = rasterizeRing.elements
+        let lightVals = lightMapRing.elements
+
+        let (tickP50, tickP95, tickMax) = Self.computePercentiles(values: tickVals, scratch: &percentileScratch)
+        let (pubP50, pubP95, pubMax) = Self.computePercentiles(values: publishVals, scratch: &percentileScratch)
+        let (frameP50, frameP95, frameMax) = Self.computePercentiles(values: frameVals, scratch: &percentileScratch)
+        let (rasterP50, _, _) = Self.computePercentiles(values: rasterVals, scratch: &percentileScratch)
+        let (lightP50, _, _) = Self.computePercentiles(values: lightVals, scratch: &percentileScratch)
+
+        // Sim-vs-wall ratio computed entirely in the host from the same
+        // timestamps and step counts fed to the scheduler (no scheduler change).
+        let wallElapsed = ProcessInfo.processInfo.systemUptime - simWallStart
+        let simWallRatio: Double = (simWallStart > 0 && wallElapsed > 0)
+            ? (Double(totalSteps) / 60.0) / wallElapsed
+            : 0
+
+        telemetrySummary = TelemetrySummary(
+            tickP50: tickP50, tickP95: tickP95, tickMax: tickMax,
+            publishP50: pubP50, publishP95: pubP95, publishMax: pubMax,
+            frameP50: frameP50, frameP95: frameP95, frameMax: frameMax,
+            rasterizeP50: rasterP50, lightMapP50: lightP50,
+            simWallRatio: simWallRatio
+        )
+    }
+
+    /// Clears all telemetry rings and counters. Called when the run or clock
+    /// resets so the diagnostics sheet always starts from a fresh window.
+    private func resetTelemetry() {
+        tickRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
+        publishRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
+        frameRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
+        rasterizeRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
+        lightMapRing = RingBuffer(capacity: 600, defaultValue: UInt64(0))
+        percentileScratch.removeAll(keepingCapacity: true)
+        updatesSinceSummary = 0
+        totalSteps = 0
+        simWallStart = ProcessInfo.processInfo.systemUptime
+        wallStart = simWallStart
+        telemetrySummary = TelemetrySummary()
+    }
+
+    /// Called by MetalRenderer to record rasterize time (µs).
+    func recordRasterizeTime(_ us: UInt64) {
+        rasterizeRing.append(us)
+    }
+
+    /// Called by MetalRenderer to record lightMap time (µs).
+    func recordLightMapTime(_ us: UInt64) {
+        lightMapRing.append(us)
+    }
+
+    /// Called by MetalRenderer to record frame interval (µs).
+    func recordFrameInterval(_ us: UInt64) {
+        frameRing.append(us)
+    }
+
     func setHover(_ position: CellPosition?) {
         hoverCell = position
     }
 
     /// Materials the player has encountered (discovered). Persists across runs within a session.
     @Published private(set) var materialDiscovery = MaterialDiscovery()
+    /// Every drawable material (all cases except .empty), hoisted out of the per-tick discovery path.
+    private let drawableMaterials = Set(MaterialBrush.drawable)
 
     // Spell/Wand Crafting state
     var wandController: WandController = WandController()
@@ -150,7 +270,7 @@ final class GameModel: ObservableObject {
         caveRunSession.level = next.level
         snapshot = next.simulation.snapshot
         updateActiveChunks()
-        scanAndDiscover()
+        scanAllChunks()
         clearControls()
 
         // If we entered sanctuary, don't rewire wandController (no active wand in sanctuary).
@@ -176,7 +296,7 @@ final class GameModel: ObservableObject {
             caveRun = run
             snapshot = run.simulation.snapshot
             updateActiveChunks()
-            scanAndDiscover()
+            scanAllChunks()
         case .insufficientGold, .invalidOffer:
             // No state change on failure
             break
@@ -194,7 +314,7 @@ final class GameModel: ObservableObject {
         caveRunSession.level = next.level
         snapshot = next.simulation.snapshot
         updateActiveChunks()
-        scanAndDiscover()
+        scanAllChunks()
         clearControls()
 
         // Rewire wandController to the new run's active wand
@@ -221,10 +341,11 @@ final class GameModel: ObservableObject {
             runDeathCaptured = false
             snapshot = run.simulation.snapshot
             updateActiveChunks()
-            scanAndDiscover()
+            scanAllChunks()
             clearControls()
             errorMessage = nil
             scheduler.reset()
+            resetTelemetry()
             framesPerSecond = 0
             renderedChunks = nil
             renderGeneration += 1
@@ -250,35 +371,18 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Scan chunks of the current snapshot and union any non-empty
-    /// materials into `materialDiscovery`. Scans all chunks until every
-    /// drawable material has been discovered; thereafter scans only active
-    /// chunks to catch materials that appear during play (spells, paint, etc.).
-    private func scanAndDiscover() {
-        let drawableSet = Set(MaterialBrush.drawable)
-        guard !materialDiscovery.discovered.isSuperset(of: drawableSet) else { return }
-        guard let snapshot else { return }
+    /// Scan `chunks` for materials not yet discovered, observing any found.
+    /// Stops early once every drawable material is known.
+    /// Avoids per-chunk allocation by checking the undiscovered subset once.
+    func scanChunks(_ chunks: [ChunkSnapshot]) {
+        guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
+        let undiscovered = drawableMaterials.subtracting(materialDiscovery.discovered)
         var found = Set<SimulationCore.Material>()
-        let allChunks = snapshot.chunks
-        // If not all drawable materials are discovered yet, scan all chunks
-        // to ensure buried/hidden materials (like magic liquid) are found.
-        // Once everything is discovered, fall back to active-chunk-only scans
-        // for performance and to only discover newly-appeared materials.
-        let chunksToScan: [ChunkSnapshot]
-        if let activeChunks {
-            if materialDiscovery.discovered.isSuperset(of: drawableSet) {
-                chunksToScan = allChunks.filter { activeChunks.contains($0.position) }
-            } else {
-                chunksToScan = allChunks
-            }
-        } else {
-            chunksToScan = allChunks
-        }
-        for chunk in chunksToScan {
+        for chunk in chunks {
             for material in chunk.cells where material != .empty {
                 found.insert(material)
             }
-            if drawableSet.isSubset(of: found.union(materialDiscovery.discovered)) {
+            if undiscovered.isSubset(of: found) {
                 break
             }
         }
@@ -287,9 +391,26 @@ final class GameModel: ObservableObject {
         }
     }
 
+    /// Per-tick discovery: scans only the active chunks.
+    func scanAndDiscover() {
+        guard let snapshot else { return }
+        guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
+        guard let activeChunks else { return }
+        scanChunks(snapshot.chunks.filter { activeChunks.contains($0.position) })
+    }
+
+    /// Full-world discovery scan. Used at run start, level advance, and
+    /// sanctuary exit to discover buried/hidden materials (like magic liquid).
+    /// Thereafter per-tick scans stay limited to active chunks.
+    func scanAllChunks() {
+        guard let snapshot else { return }
+        scanChunks(Array(snapshot.chunks))
+    }
+
     func resetClock() {
         scheduler.reset()
         framesPerSecond = 0
+        resetTelemetry()
         clearControls()
     }
 
@@ -494,9 +615,16 @@ final class GameModel: ObservableObject {
     }
 
     func update(at time: Double) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if wallStart > 0 {
+            let frameUs = UInt64((now - wallStart) * 1_000_000)
+            frameRing.append(frameUs)
+        }
+        wallStart = now
         guard var run = caveRun, errorMessage == nil, activeChunks != nil else { return }
         do {
             let steps = scheduler.steps(at: time)
+            totalSteps += UInt64(steps)
             guard steps > 0 else { return }
             for _ in 0..<steps {
                 guard let activeChunks else { return }
@@ -537,13 +665,21 @@ final class GameModel: ObservableObject {
                     stopCasting()
                 }
 
+                // Input consumption is host-side work, not part of the sim tick region.
                 let controls = input.consumeTick()
+                // Tick timing covers only run.advance(...) (matches SimBenchmark P50_TICK_US).
+                let tickStartUs = nowUs()
                 try run.advance(horizontal: controls.horizontal, jump: controls.jump, heldJump: controls.heldJump, activeChunks: activeChunks)
                 caveRun = run
+                tickRing.append(nowUs() - tickStartUs)
+                // Publish timing covers only the snapshot copy (matches SimBenchmark PUBLISH_US).
                 updateActiveChunks()
+                let publishStartUs = nowUs()
                 snapshot = run.simulation.snapshot
+                publishRing.append(nowUs() - publishStartUs)
                 updateFluidPublished()
                 scanAndDiscover()
+
                 if run.outcome != .playing {
                     if run.outcome == .died, !runDeathCaptured {
                         runDeathCaptured = true
@@ -555,8 +691,44 @@ final class GameModel: ObservableObject {
                     break
                 }
             }
+            // Throttled summary recompute (~1 Hz at 60 Hz): keeps the per-frame path allocation-free.
+            updatesSinceSummary += 1
+            if updatesSinceSummary >= 30 {
+                updatesSinceSummary = 0
+                recomputeTelemetrySummary()
+            }
         } catch {
             errorMessage = "Simulation stopped: \(error)"
         }
     }
+}
+
+/// Fixed-capacity ring buffer, single-producer/single-consumer on MainActor.
+/// Pre-allocated storage; `append` is allocation-free once full.
+private struct RingBuffer<Element> {
+    private var storage: [Element]
+    private var head = 0
+    private var count = 0
+    let capacity: Int
+
+    init(capacity: Int, defaultValue: Element) {
+        precondition(capacity > 0)
+        self.capacity = capacity
+        self.storage = Array(repeating: defaultValue, count: capacity)
+    }
+
+    mutating func append(_ element: Element) {
+        storage[head] = element
+        head = (head + 1) % capacity
+        if count < capacity { count += 1 }
+    }
+
+    /// Elements in chronological order (oldest first). Allocates once per call.
+    var elements: [Element] {
+        guard count == capacity else { return Array(storage[0..<count]) }
+        return Array(storage[head..<capacity] + storage[0..<head])
+    }
+
+    var isEmpty: Bool { count == 0 }
+    var currentCount: Int { count }
 }

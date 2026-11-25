@@ -12,10 +12,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private let onRenderedChunks: (Int) -> Void
     private let onError: (String) -> Void
     private let onViewport: (FixtureViewport) -> Void
+    private let onRasterizeTime: (UInt64) -> Void
+    private let onLightMapTime: (UInt64) -> Void
+    private let onFrameTime: (UInt64) -> Void
     private var lastDrawableSize: CGSize?
     private var lastRenderedChunks: Int?
     private var fpsStart = ProcessInfo.processInfo.systemUptime
     private var frameCount = 0
+    private var lastFrameStart: Double?
     var snapshot: SimulationSnapshot
     var character: FixtureCharacter
     var creatures: [Creature] = []
@@ -25,6 +29,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
          onFPS: @escaping (Double) -> Void,
          onRenderedChunks: @escaping (Int) -> Void,
          onError: @escaping (String) -> Void, onViewport: @escaping (FixtureViewport) -> Void,
+         onRasterizeTime: @escaping (UInt64) -> Void,
+         onLightMapTime: @escaping (UInt64) -> Void,
+         onFrameTime: @escaping (UInt64) -> Void,
          worldBounds: FixtureViewport.CellRange? = nil) {
         self.device = device
         self.snapshot = snapshot
@@ -34,6 +41,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         self.onRenderedChunks = onRenderedChunks
         self.onError = onError
         self.onViewport = onViewport
+        self.onRasterizeTime = onRasterizeTime
+        self.onLightMapTime = onLightMapTime
+        self.onFrameTime = onFrameTime
         super.init()
         do {
             guard let queue = device.makeCommandQueue() else {
@@ -54,10 +64,27 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
+        let frameStart = ProcessInfo.processInfo.systemUptime
+
+        // Record frame interval even if we early-return below: skipped frames
+        // must not silently drop interval samples.
+        let frameIntervalUs: UInt64?
+        if let last = lastFrameStart {
+            frameIntervalUs = UInt64((frameStart - last) * 1_000_000)
+        } else {
+            frameIntervalUs = nil
+        }
+        lastFrameStart = frameStart
+
         guard let viewport = FixtureViewport(drawableWidth: Double(view.drawableSize.width),
                                              drawableHeight: Double(view.drawableSize.height),
                                              center: character.cameraCenter, longEdgeCells: LiveViewport.longEdgeCells,
-                                             worldBounds: worldBounds) else { return }
+                                             worldBounds: worldBounds) else {
+            if let interval = frameIntervalUs {
+                onFrameTime(interval)
+            }
+            return
+        }
         if lastDrawableSize != view.drawableSize {
             lastDrawableSize = view.drawableSize
             DispatchQueue.main.async { [onViewport] in onViewport(viewport) }
@@ -78,8 +105,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
         // Drive shimmer from the simulation tick so the same snapshot always
         // rasterizes to the same pixels, independent of display callback count.
+        let rasterStart = ProcessInfo.processInfo.systemUptime
         let frame = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character,
                                             creatures: creatures, frame: snapshot.tick)
+        let lightStart = ProcessInfo.processInfo.systemUptime
         var mutablePixels = frame.pixels
         mutablePixels.withUnsafeBytes { bytes in
             texture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
@@ -89,11 +118,19 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         // Emissive+player light map with radial falloff (deterministic, snapshot-only).
         let lightPixels = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character)
+        let lightEnd = ProcessInfo.processInfo.systemUptime
         lightPixels.withUnsafeBytes { bytes in
             lightTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
                                  mipmapLevel: 0, withBytes: bytes.baseAddress!,
                                  bytesPerRow: viewport.columns * 4)
         }
+
+        // Per-frame telemetry callbacks (synchronous — draw runs on main thread).
+        let rasterMicros = UInt64((lightStart - rasterStart) * 1_000_000)
+        let lightMicros = UInt64((lightEnd - lightStart) * 1_000_000)
+        if let interval = frameIntervalUs { onFrameTime(interval) }
+        onRasterizeTime(rasterMicros)
+        onLightMapTime(lightMicros)
 
         encoder.setViewport(MTLViewport(originX: viewport.x, originY: viewport.y,
                                         width: viewport.width, height: viewport.height, znear: 0, zfar: 1))

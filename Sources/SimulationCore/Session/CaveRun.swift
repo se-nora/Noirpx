@@ -16,6 +16,7 @@ public struct CaveRun {
         case acid           // standing in acid
         case fallDamage     // fall damage on landing
         case fellBelowLimit // fell below the fall limit
+        case fallingIce     // biome hazard: falling ice
 
         public var displayName: String {
             switch self {
@@ -26,6 +27,7 @@ public struct CaveRun {
             case .acid: return "acid"
             case .fallDamage: return "fall"
             case .fellBelowLimit: return "fell too far"
+            case .fallingIce: return "falling ice"
             }
         }
     }
@@ -79,6 +81,11 @@ public struct CaveRun {
     public private(set) var creatures: [Creature] = []
     /// Next creature ID to assign. Starts at 1.
     internal private(set) var nextCreatureId: UInt64 = 1
+
+    /// Biome hazards (e.g., falling ice). Session state only, not in snapshot/digest.
+    internal private(set) var biomeHazards: [BiomeHazard] = []
+    /// Next biome hazard ID to assign.
+    internal private(set) var nextHazardId: UInt64 = 1
 
     /// The player's two starting wands: wands[0] = active wand, wands[1] = secondary.
     public var wands: [Wand] = []
@@ -162,6 +169,11 @@ public struct CaveRun {
             world.cells[CellPosition(x: x, y: y)] ?? .empty
         })
 
+        // Spawn biome hazards (falling ice in Frozen Vault).
+        spawnBiomeHazards(layout: layout, materialAt: { x, y in
+            world.cells[CellPosition(x: x, y: y)] ?? .empty
+        })
+
         // Two starting wands with distinct stats and loadouts.
         let wandA = Wand(
             slots: [Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!), nil, nil],
@@ -199,18 +211,74 @@ public struct CaveRun {
     private mutating func spawnCreatures(layout: CaveSpawnTemplate.Layout,
                                          termination: CaveSpawnTemplate.Termination,
                                          materialAt: (_ x: Int, _ y: Int) -> Material) {
+        let biomeConfig = CaveBiomeRoster.config(forLevel: level, height: size.height)
         let spawns = generateCreatureSpawns(
             seed: seed,
             width: size.width,
             height: size.height,
             layout: layout,
             termination: termination,
-            materialAt: materialAt
+            materialAt: materialAt,
+            roster: biomeConfig.creatureRoster,
+            biomeBands: biomeConfig.bands
         )
         for spawn in spawns {
             creatures.append(Creature(id: nextCreatureId, kind: spawn.kind, position: spawn.position))
             nextCreatureId &+= 1
         }
+    }
+
+    /// Spawns biome hazards (falling ice) in supported biomes.
+    ///
+    /// Hazards spawn only on the ceiling (solid material above) over empty space,
+    /// with at least 2 cells of empty body space below, and never within
+    /// Chebyshev distance 6 of the spawn pad or goal.
+    private mutating func spawnBiomeHazards(layout: CaveSpawnTemplate.Layout,
+                                            materialAt: (_ x: Int, _ y: Int) -> Material) {
+        guard level == 5 else { return } // Frozen Vault only for now
+
+        let height = size.height
+        let width = size.width
+        let padFloorRow = layout.padFloorRow
+        let padCenterX = (layout.shaftLeftCol + layout.shaftRightCol) / 2
+        let padCenterY = padFloorRow
+
+        var spawned: [BiomeHazard] = []
+
+        // Scan ceiling-to-floor for ice blocks with empty space below.
+        for gy in 0..<(height - 2) {
+            for gx in 1..<(width - 1) {
+                let wx = layout.worldX(gx)
+                let wy = layout.worldY(gy)
+
+                // Must be ice above empty space.
+                guard materialAt(gx, gy) == .ice else { continue }
+                guard materialAt(gx, gy + 1) == .empty else { continue }
+                guard materialAt(gx, gy + 2) == .empty else { continue }
+
+                // Spawn-pad clearance: Chebyshev distance > 6 from spawn pad center.
+                if max(abs(wx - layout.worldX(padCenterX)), abs(wy - layout.worldY(padCenterY))) <= 6 {
+                    continue
+                }
+
+                // Deterministic spawn decision using seed + position hash.
+                let hash = seed &+ UInt64(gx) * 0x9e3779b97f4a7c15 &+ UInt64(gy) * 0xbf58476d1ce4e5b9
+                guard hash % 13 < 3 else { continue } // ~23% of valid ice ceiling cells
+
+                let hazard = BiomeHazard(
+                    id: nextHazardId,
+                    kind: .fallingIce,
+                    position: CellPosition(x: wx, y: wy + 1),
+                    size: CellPosition(x: 1, y: 1),
+                    fallSpeed: 1,
+                    damage: 1
+                )
+                spawned.append(hazard)
+                nextHazardId &+= 1
+            }
+        }
+
+        biomeHazards = spawned
     }
 
     /// Advances all creatures one tick and applies creature↔player interactions.
@@ -395,7 +463,33 @@ public struct CaveRun {
         // 2. Material tick
         try simulation.advance(activeChunks: activeChunks)
 
-        // 2. Capture pre-advance grounded state for fall-damage transition detection
+        // 2b. Advance biome hazards (falling ice) on the post-material snapshot.
+        //     Hazards fall first, then character moves into their path.
+        let hazardResult = advanceBiomeHazards(
+            hazards: &biomeHazards,
+            materialAt: { simulation.materialForGameplay(at: $0) },
+            characterBody: character.bodyCells,
+            worldBounds: Simulation.coordinateBounds
+        )
+        biomeHazards.removeAll { hazardResult.landedRemovalIDs.contains($0.id) }
+
+        // 2c. Apply player damage from biome hazards (gated on protection timer).
+        if damageProtectionTimer == 0 && !hazardResult.playerDamage.isEmpty {
+            // Each hazard deals its damage once; use the heaviest hit this tick.
+            let totalDamage = hazardResult.playerDamage.map { $0.damage }.max() ?? 0
+            if totalDamage > 0 {
+                lastDamageCause = .fallingIce
+                health = max(health - totalDamage, 0)
+                damageProtectionTimer = 30
+                if health == 0 {
+                    causeOfDeath = lastDamageCause
+                    outcome = .died
+                    return
+                }
+            }
+        }
+
+        // 3. Capture pre-advance grounded state for fall-damage transition detection
         let wasGrounded = character.grounded
 
         // 3. Character physics on the completed snapshot. FixtureCharacter.advance

@@ -30,16 +30,19 @@ final class CreatureSpeciesTests: XCTestCase {
         }
     }
 
-    func testFiveSpeciesSpawnable() {
-        XCTAssertEqual(speciesCatalog.count, 5, "Expected 5 species, got \(speciesCatalog.count)")
+    func testEightSpeciesSpawnable() {
+        XCTAssertEqual(speciesCatalog.count, 8, "Expected 8 species, got \(speciesCatalog.count)")
         let crawler = species(id: "crawler")!
         let basher = species(id: "basher")!
         let scuttler = species(id: "scuttler")!
         let bounder = species(id: "bounder")!
         let skitter = species(id: "skitter")!
+        let emberwing = species(id: "emberwing")!
+        let slimeskimmer = species(id: "slimeskimmer")!
+        let crystalstalker = species(id: "crystalstalker")!
 
         // Verify distinct IDs and at least one distinguishing attribute per species.
-        let speciesArray = [crawler, basher, scuttler, bounder, skitter]
+        let speciesArray = [crawler, basher, scuttler, bounder, skitter, emberwing, slimeskimmer, crystalstalker]
         for i in 0..<speciesArray.count {
             for j in (i+1)..<speciesArray.count {
                 XCTAssertNotEqual(speciesArray[i].id, speciesArray[j].id, "IDs must be unique")
@@ -51,6 +54,10 @@ final class CreatureSpeciesTests: XCTestCase {
         XCTAssertEqual(scuttler.movementMode, .ground)
         XCTAssertEqual(bounder.movementMode, .hopper)
         XCTAssertEqual(skitter.movementMode, .hopper)
+        // New species with distinct modes
+        XCTAssertEqual(emberwing.movementMode, .flyer)
+        XCTAssertEqual(slimeskimmer.movementMode, .swimmer)
+        XCTAssertEqual(crystalstalker.movementMode, .climber)
         // Hoppers have different sizes than ground walkers.
         XCTAssertNotEqual(bounder.width, crawler.width)
         XCTAssertNotEqual(skitter.width, crawler.width)
@@ -76,7 +83,7 @@ final class CreatureSpeciesTests: XCTestCase {
     }
 
     func testLookupByKindAndId() {
-        for kind: Creature.Kind in [.crawler, .basher, .scuttler, .bounder, .skitter] {
+        for kind: Creature.Kind in [.crawler, .basher, .scuttler, .bounder, .skitter, .emberwing, .slimeskimmer, .crystalstalker] {
             let byKind = species(for: kind)
             let byId = species(id: kind.rawValue)
             XCTAssertNotNil(byId, "No species for id \(kind.rawValue)")

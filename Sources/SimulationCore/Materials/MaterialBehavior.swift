@@ -38,6 +38,7 @@ class MaterialBehavior: @unchecked Sendable {
         case .gold: return gold
         case .magicLiquid: return magicLiquid
         case .sanctuaryWall: return sanctuaryWall
+        case .crystal: return sanctuaryWall
         }
     }
 
@@ -63,6 +64,7 @@ class MaterialBehavior: @unchecked Sendable {
         case .gold: return gold.acts
         case .magicLiquid: return magicLiquid.acts
         case .sanctuaryWall: return sanctuaryWall.acts
+        case .crystal: return sanctuaryWall.acts
         }
     }
 
@@ -86,6 +88,7 @@ class MaterialBehavior: @unchecked Sendable {
         case .gold: return gold.usesDirection
         case .magicLiquid: return magicLiquid.usesDirection
         case .sanctuaryWall: return sanctuaryWall.usesDirection
+        case .crystal: return sanctuaryWall.usesDirection
         }
     }
 
@@ -115,6 +118,7 @@ class MaterialBehavior: @unchecked Sendable {
         case .gold: return gold.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
         case .magicLiquid: return magicLiquid.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
         case .sanctuaryWall: return sanctuaryWall.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
+        case .crystal: return sanctuaryWall.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
         }
     }
 
@@ -144,6 +148,7 @@ class MaterialBehavior: @unchecked Sendable {
         case .gold: return gold.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
         case .magicLiquid: return magicLiquid.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
         case .sanctuaryWall: return sanctuaryWall.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
+        case .crystal: return sanctuaryWall.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
         }
     }
 
@@ -179,6 +184,7 @@ class MaterialBehavior: @unchecked Sendable {
         case .gold: return gold.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
         case .magicLiquid: return magicLiquid.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
         case .sanctuaryWall: return sanctuaryWall.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
+        case .crystal: return sanctuaryWall.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
         }
     }
 
@@ -187,6 +193,27 @@ class MaterialBehavior: @unchecked Sendable {
     var ignitionThreshold: UInt16? { nil }
     /// Blast resistance: higher = harder to destroy. 0 means never targeted.
     var hardness: Int { 0 }
+
+    // MARK: - Initial thermal state
+
+    /// Which simulation is placing a fresh cell and asking for its initial
+    /// thermal state. Kept internal to SimulationCore; renderer and
+    /// presentation never see it.
+    enum ThermalSeedMode {
+        /// `Simulation` (fixed-tick, digest-pinned replay).
+        case deterministic
+        /// `ResidentSimulation` (parallel resident world).
+        case resident
+    }
+
+    /// Initial thermal state for a freshly placed cell of this material.
+    /// Default is `.zero` (cold, not burning). Override per material so a
+    /// material's initial heat/flags live in exactly one file — its behavior
+    /// file.
+    ///
+    /// - Note: Only applied when the caller passes the default `.zero` thermal
+    ///   state; an explicit thermal value always wins.
+    func initialThermalState(mode: ThermalSeedMode) -> ThermalCellState { .zero }
 
     func heated(_ state: ThermalCellState, amount: UInt16) -> ThermalCellState {
         guard let threshold = ignitionThreshold, !state.isBurning else { return state }

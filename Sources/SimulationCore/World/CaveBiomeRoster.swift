@@ -19,6 +19,7 @@ public struct CaveBiomeRoster: Sendable {
         let deepCarve: (threshold: Double, frequency: Double, maxPools: Int, maxPockets: Int, maxVeins: Int)
         let midCarve: (threshold: Double, frequency: Double, maxPools: Int, maxPockets: Int, maxVeins: Int)
         let surfaceCarve: (threshold: Double, frequency: Double, maxPools: Int, maxPockets: Int, maxVeins: Int)
+        let creatureRoster: [CreatureRosterEntry]
     }
 
     // MARK: - Eight biome specs
@@ -62,7 +63,13 @@ public struct CaveBiomeRoster: Sendable {
         ],
         deepCarve:    (0.36, 0.03, 4, 4, 4),
         midCarve:     (0.32, 0.025, 3, 5, 3),
-        surfaceCarve: (0.35, 0.02, 2, 3, 2)
+        surfaceCarve: (0.35, 0.02, 2, 3, 2),
+        creatureRoster: [
+            CreatureRosterEntry(kind: .crawler, countBudget: 3, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .scuttler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .bounder, countBudget: 1, depthScaling: 0.8, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .slimeskimmer, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor", "inSlime"]),
+        ]
     )
 
     // Level 2 — Collapsed Mine (preserves existing collapsedMine exactly)
@@ -104,7 +111,13 @@ public struct CaveBiomeRoster: Sendable {
         ],
         deepCarve:    (0.30, 0.04, 6, 8, 6),
         midCarve:     (0.32, 0.03, 5, 6, 4),
-        surfaceCarve: (0.32, 0.025, 3, 4, 2)
+        surfaceCarve: (0.32, 0.025, 3, 4, 2),
+        creatureRoster: [
+            CreatureRosterEntry(kind: .basher, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "nearLava"]),
+            CreatureRosterEntry(kind: .skitter, countBudget: 1, depthScaling: 0.5, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .emberwing, countBudget: 1, depthScaling: 0.8, spawnRules: ["validFloor", "nearLava", "air"]),
+        ]
     )
 
     // Level 3 — Coal Works
@@ -144,7 +157,12 @@ public struct CaveBiomeRoster: Sendable {
         ],
         deepCarve:    (0.28, 0.05, 5, 6, 7),
         midCarve:     (0.32, 0.04, 4, 5, 5),
-        surfaceCarve: (0.34, 0.025, 2, 3, 3)
+        surfaceCarve: (0.34, 0.025, 2, 3, 3),
+        creatureRoster: [
+            CreatureRosterEntry(kind: .basher, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .bounder, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .emberwing, countBudget: 1, depthScaling: 0.5, spawnRules: ["validFloor", "nearLava", "air"]),
+        ]
     )
 
     // Level 4 — Flooded Galleries
@@ -184,7 +202,12 @@ public struct CaveBiomeRoster: Sendable {
         ],
         deepCarve:    (0.34, 0.03, 6, 4, 3),
         midCarve:     (0.32, 0.025, 5, 5, 3),
-        surfaceCarve: (0.34, 0.02, 4, 3, 2)
+        surfaceCarve: (0.34, 0.02, 4, 3, 2),
+        creatureRoster: [
+            CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .scuttler, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .slimeskimmer, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "inSlime"]),
+        ]
     )
 
     // Level 5 — Frozen Vault
@@ -222,7 +245,12 @@ public struct CaveBiomeRoster: Sendable {
         ],
         deepCarve:    (0.32, 0.08, 2, 3, 2),
         midCarve:     (0.30, 0.07, 2, 3, 2),
-        surfaceCarve: (0.34, 0.04, 2, 2, 1)
+        surfaceCarve: (0.34, 0.04, 2, 2, 1),
+        creatureRoster: [
+            CreatureRosterEntry(kind: .basher, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .crawler, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .crystalstalker, countBudget: 1, depthScaling: 0.8, spawnRules: ["validFloor", "onCeiling", "inIce"]),
+        ]
     )
 
     // Level 6 — Fungal Hollow
@@ -261,7 +289,11 @@ public struct CaveBiomeRoster: Sendable {
         ],
         deepCarve:    (0.32, 0.03, 3, 6, 4),
         midCarve:     (0.30, 0.025, 3, 5, 3),
-        surfaceCarve: (0.34, 0.02, 2, 3, 2)
+        surfaceCarve: (0.34, 0.02, 2, 3, 2),
+        creatureRoster: [
+            CreatureRosterEntry(kind: .scuttler, countBudget: 3, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .slimeskimmer, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "inSlime"]),
+        ]
     )
 
     // Level 7 — Ember Shafts
@@ -300,7 +332,11 @@ public struct CaveBiomeRoster: Sendable {
         ],
         deepCarve:    (0.28, 0.03, 4, 4, 5),
         midCarve:     (0.30, 0.025, 3, 3, 4),
-        surfaceCarve: (0.34, 0.02, 2, 2, 2)
+        surfaceCarve: (0.34, 0.02, 2, 2, 2),
+        creatureRoster: [
+            CreatureRosterEntry(kind: .basher, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .emberwing, countBudget: 2, depthScaling: 1.2, spawnRules: ["validFloor", "nearLava", "air"]),
+        ]
     )
 
     // Level 8 — Crystal Lab
@@ -339,7 +375,11 @@ public struct CaveBiomeRoster: Sendable {
         ],
         deepCarve:    (0.34, 0.025, 4, 3, 4),
         midCarve:     (0.32, 0.02, 3, 2, 3),
-        surfaceCarve: (0.32, 0.02, 2, 2, 2)
+        surfaceCarve: (0.32, 0.02, 2, 2, 2),
+        creatureRoster: [
+            CreatureRosterEntry(kind: .bounder, countBudget: 1, depthScaling: 1.0, spawnRules: ["validFloor"]),
+            CreatureRosterEntry(kind: .crystalstalker, countBudget: 2, depthScaling: 1.0, spawnRules: ["validFloor", "onCeiling", "inCrystal"]),
+        ]
     )
 
     // Ordered roster (index 0 = level 1)
@@ -437,7 +477,7 @@ public struct CaveBiomeRoster: Sendable {
             maxVeins: spec.surfaceCarve.maxVeins
         )
 
-        let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1)
+        let config = CaveBiomeConfig(bands: [deep, mid, surface], transitionRows: 1, creatureRoster: spec.creatureRoster)
         // Precondition: bands cover [0, h-1]
         precondition(config.bands.first?.rowRange.upperBound == h - 1 && config.bands.last?.rowRange.lowerBound == 0,
                      "Biome \(spec.name) bands must cover [0, h-1] at height \(h)")

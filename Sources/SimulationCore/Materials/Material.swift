@@ -17,6 +17,7 @@ public enum Material: UInt8, CaseIterable, Sendable {
     case gold = 14
     case magicLiquid = 15
     case sanctuaryWall = 16
+    case crystal = 17
 
     /// Whether this material cannot be destroyed by paint, dig, or explosion.
     /// Only `sanctuaryWall` is indestructible.
@@ -29,7 +30,7 @@ public enum Material: UInt8, CaseIterable, Sendable {
 
     public var blocksCharacter: Bool {
         switch self {
-        case .solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall: return true
+        case .solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal: return true
         case .empty, .water, .fire, .oil, .steam, .lava, .acid, .blood, .slime, .magicLiquid: return false
         }
     }

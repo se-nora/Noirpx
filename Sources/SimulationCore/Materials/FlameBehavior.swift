@@ -1,6 +1,10 @@
 // Shared by stationary flames and burning flammable cells. Candidate order is
 // rotated by source age, but an already heated target is completed first.
 class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
+    /// Heat deposited into water when a flame/flammable cell is quenched to steam.
+    /// Shared by FireBehavior and FlammableBehavior; one declaration point.
+    static let steamQuenchHeat: UInt16 = 200
+
     /// The eight surrounding cells, shared by the heat and charring rules.
     static let neighborOffsets: [(Int, Int)] = [
         (-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)

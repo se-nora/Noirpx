@@ -4,8 +4,10 @@ public struct CaveBiomeConfig: Equatable, Sendable {
     public let bands: [CaveBiomeBand]
     /// Number of transition rows at each band boundary (1 or 2).
     public let transitionRows: Int
+    /// Creature roster for this biome config.
+    public let creatureRoster: [CreatureRosterEntry]
 
-    public init(bands: [CaveBiomeBand], transitionRows: Int = 1) {
+    public init(bands: [CaveBiomeBand], transitionRows: Int = 1, creatureRoster: [CreatureRosterEntry] = []) {
         precondition(bands.count >= 1, "at least one band required")
         if bands.count >= 2 {
             for i in 0..<(bands.count - 1) {
@@ -15,6 +17,7 @@ public struct CaveBiomeConfig: Equatable, Sendable {
         }
         self.bands = bands
         self.transitionRows = max(1, min(2, transitionRows))
+        self.creatureRoster = creatureRoster
     }
 
     /// Creates the default three-band configuration for the given world height.

@@ -14,7 +14,8 @@ final class MaterialExpansionTests: XCTestCase {
         XCTAssertEqual(Material.gold.rawValue, 14)
         XCTAssertEqual(Material.magicLiquid.rawValue, 15)
         XCTAssertEqual(Material.sanctuaryWall.rawValue, 16)
-        XCTAssertEqual(Material.allCases.count, 17)
+        XCTAssertEqual(Material.crystal.rawValue, 17)
+        XCTAssertEqual(Material.allCases.count, 18)
     }
 
     func testLavaMovesAndCools() throws {

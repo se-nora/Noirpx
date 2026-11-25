@@ -11,7 +11,7 @@ class FlammableBehavior: FlameBehavior, @unchecked Sendable {
             targetState.isBurning = false
             targetState.heat = 0
             return MaterialAction(writes: [(water, .steam)], moved: [water, target],
-                                  thermalWrites: [(water, ThermalCellState(heat: 200)), (target, targetState)])
+                                  thermalWrites: [(water, ThermalCellState(heat: Self.steamQuenchHeat)), (target, targetState)])
         }
         return super.receiveHeat(at: target, state: state, amount: amount,
                                  canVisit: canVisit, material: material)

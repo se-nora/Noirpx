@@ -1,7 +1,7 @@
 ---
 id: host-discovery-scan-fix
 title: Stop the per-tick full-world material discovery scan
-status: todo
+status: inprogress
 priority: 5
 track: perf
 depends: []

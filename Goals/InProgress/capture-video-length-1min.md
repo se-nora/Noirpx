@@ -1,7 +1,7 @@
 ---
 id: capture-video-length-1min
 title: Increase comparison video default duration to 1 minute
-status: todo
+status: inprogress
 priority: 15
 track: tooling
 depends: []

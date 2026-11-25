@@ -1,7 +1,7 @@
 ---
 id: harden-merge-bump-policy
 title: Harden merge-goal.sh to reject patch bumps on app-source merges
-status: todo
+status: inprogress
 priority: 14
 track: infra
 depends: []

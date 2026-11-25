@@ -1,7 +1,7 @@
 ---
 id: sim-tick-iteration-stamps
 title: Deterministic row-major tick iteration with per-chunk stamps instead of sets
-status: todo
+status: inprogress
 priority: 8
 track: perf
 depends: [sim-chunk-storage-array]

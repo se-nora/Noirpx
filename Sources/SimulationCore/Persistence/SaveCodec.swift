@@ -601,10 +601,12 @@ public struct SaveCodec: Sendable {
         )
 
         // Build simulation
+        let worldRect = ChunkRegion(x: -8...7, y: -8...7)
         let simulation = Simulation(
             seed: seed,
             tick: tick,
             randomState: randomState,
+            worldRect: worldRect,
             chunks: chunks,
             commands: commands
         )

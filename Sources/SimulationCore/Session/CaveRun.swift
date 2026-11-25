@@ -931,11 +931,16 @@ public struct CaveRun {
         // digest matches the stored digest, and only then assign to
         // `simulation`. This avoids double-decoding and ensures a corrupt
         // save never leaves partial/untrusted state behind.
+        // Use default worldRect (same as Simulation.init(seed:) default) since
+        // the save format does not encode worldRect; restored simulations
+        // use the same default bounded region.
+        let worldRect = ChunkRegion(x: -8...7, y: -8...7)
         var candidate = simulation
         candidate = Simulation(
             seed: decoded.seed,
             tick: decoded.tick,
             randomState: decoded.randomState,
+            worldRect: worldRect,
             chunks: decoded.chunks,
             commands: decoded.commands
         )

@@ -1,7 +1,7 @@
 ---
 id: host-sim-thread
 title: Run the simulation on its own thread with double-buffered snapshot handoff
-status: todo
+status: inprogress
 priority: 6
 track: perf
 depends: [host-sim-thread-infra, host-sim-thread-input, host-sim-thread-verify]

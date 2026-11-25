@@ -1,7 +1,7 @@
 ---
 id: revert-capturecomparison-direct-commit
 title: Revert direct commit 6754247b7e on integration-main (CaptureComparison)
-status: todo
+status: inprogress
 priority: 12
 track: infra
 depends: []

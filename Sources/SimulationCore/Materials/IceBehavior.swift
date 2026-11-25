@@ -1,5 +1,9 @@
 final class IceBehavior: MovingBehavior, @unchecked Sendable {
     override var hardness: Int { 40 }
+
+    /// Heat threshold above which ice melts to water. One declaration point.
+    static let meltThreshold: UInt16 = 50
+
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .water || material == .oil
     }
@@ -21,7 +25,7 @@ final class IceBehavior: MovingBehavior, @unchecked Sendable {
             guard canVisit(t) else { return false }
             let m = material(t)
             if m == .fire || m == .lava { return true }
-            return thermal(t).heat > 50
+            return thermal(t).heat > Self.meltThreshold
         }
         var action = MaterialAction()
         if hasHeatSource {

@@ -15,6 +15,30 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
     override var usesDirection: Bool { true }
     override var hardness: Int { 0 }
 
+    /// Condensation threshold: steam condenses to water when its heat drops
+    /// below this after cooling. One declaration point per material.
+    static let condensationThreshold: UInt16 = 50
+
+    /// Drag intervals (ticks per cell at 60Hz): air/empty=8 (~8 cells/sec),
+    /// water=15 (~4 cells/sec), oil=12 (~5 cells/sec).
+    static let dragIntervalAir: UInt16 = 8
+    static let dragIntervalWater: UInt16 = 15
+    static let dragIntervalOil: UInt16 = 12
+
+    override func initialThermalState(mode: MaterialBehavior.ThermalSeedMode) -> ThermalCellState {
+        // Deterministic Simulation seeds steam hotter than ResidentSimulation.
+        // Keep the divergence explicit (per-mode named constants + why-comment)
+        // so `material-property-catalog` can later lift a single catalog value.
+        // Effective behavior is preserved: neither path changes.
+        switch mode {
+        case .deterministic: return ThermalCellState(heat: 1000)
+        case .resident: return ThermalCellState(heat: 200)
+        }
+    }
+
+    /// Steam created by explosion conversion: warm but not burning.
+    static let explosionSteamThermalState = ThermalCellState(heat: 200)
+
     // Steam does not use base canDisplace; we handle displacement entirely in resolve.
     override func canDisplace(_ material: Material, dy: Int) -> Bool { false }
 
@@ -49,9 +73,9 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
 
     private func dragInterval(for material: Material) -> UInt16 {
         switch material {
-        case .water: return 15
-        case .oil: return 12
-        default: return 8 // air/empty and other
+        case .water: return SteamBehavior.dragIntervalWater
+        case .oil: return SteamBehavior.dragIntervalOil
+        default: return SteamBehavior.dragIntervalAir // air/empty and other
         }
     }
 
@@ -98,7 +122,7 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
         if state.heat > 0 { state.heat -= 1 }
 
         // 2. Condensation takes precedence over movement.
-        if state.heat < 50 {
+        if state.heat < Self.condensationThreshold {
             return MaterialAction(
                 writes: [(source, .water)],
                 moved: [source],

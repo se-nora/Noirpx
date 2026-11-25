@@ -440,11 +440,8 @@ public struct Simulation {
         touchedChunksThisTick.insert(chunk)
 
         var newThermal = material == .empty ? .zero : thermal
-        if material == .steam && thermal == .zero {
-            newThermal = ThermalCellState(heat: 1000)
-        }
-        if material == .lava && thermal == .zero {
-            newThermal = ThermalCellState(heat: 300)
+        if thermal == .zero {
+            newThermal = MaterialBehavior.forMaterial(material).initialThermalState(mode: .deterministic)
         }
         chunks[chunk]!.thermalStates[index] = newThermal
         guard previous != material else {
@@ -990,9 +987,9 @@ extension Simulation {
                 // Destroy the cell (or convert).
                 let newThermal: ThermalCellState
                 if newMaterial == .fire {
-                    newThermal = ThermalCellState(heat: 300, isBurning: true)
+                    newThermal = FireBehavior.explosionFireThermalState
                 } else if newMaterial == .steam {
-                    newThermal = ThermalCellState(heat: 200)
+                    newThermal = SteamBehavior.explosionSteamThermalState
                 } else {
                     newThermal = .zero
                 }

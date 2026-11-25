@@ -1,7 +1,7 @@
 ---
 id: material-initial-values
 title: Move per-material initial values into the material behavior
-status: todo
+status: inprogress
 priority: 31
 track: infra
 depends: []

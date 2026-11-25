@@ -33,6 +33,7 @@ the same seed, New Run advances the seed deterministically.
 | F | Cycle the selected material |
 | [ / ] | Cycle wand slot |
 | C | Toggle the spell crafting grid (only outside active play) |
+| M | Toggle the explored-world map overlay |
 | R / N | Restart (same seed) / New Run |
 | Tab | Show or hide the HUD |
 

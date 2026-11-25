@@ -1,7 +1,7 @@
 ---
 id: simcore-layout-version-bump
 title: simcore-layout-cleanup merge shipped patch bump instead of minor
-status: todo
+status: inprogress
 priority: 25
 track: infra
 depends: []

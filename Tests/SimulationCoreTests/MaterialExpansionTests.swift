@@ -227,6 +227,7 @@ final class MaterialExpansionTests: XCTestCase {
         var thermals = [ThermalCellState](repeating: .zero, count: 4096)
         thermals[0] = ThermalCellState(heat: 300)
         let sim = Simulation(seed: 42, tick: 0, randomState: 42,
+                             worldRect: ChunkRegion(x: -8...7, y: -8...7),
                              chunks: [ChunkPosition(x: 0, y: 0): (cells: cells, thermalStates: thermals)],
                              commands: [:])
         let course = BeaconCourse(seed: 42)

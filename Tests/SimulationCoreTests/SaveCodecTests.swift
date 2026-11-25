@@ -281,6 +281,7 @@ final class SaveCodecTests: XCTestCase {
                                           isSpellCommand: false)]
         ]
         let sim = try Simulation(seed: s, tick: tick, randomState: randomState,
+                                 worldRect: ChunkRegion(x: -8...7, y: -8...7),
                                  chunks: chunks, commands: cmds)
         return (sim, s)
     }
@@ -326,6 +327,7 @@ final class SaveCodecTests: XCTestCase {
             seed: decoded.seed,
             tick: decoded.tick,
             randomState: decoded.randomState,
+            worldRect: ChunkRegion(x: -8...7, y: -8...7),
             chunks: decoded.chunks,
             commands: decoded.commands
         )
@@ -351,7 +353,9 @@ final class SaveCodecTests: XCTestCase {
         ]
 
         // Control: simulation already at tick M.
-        var control = try Simulation(seed: seed, tick: tickM, randomState: 555, chunks: chunks, commands: commands)
+        var control = try Simulation(seed: seed, tick: tickM, randomState: 555,
+                                     worldRect: ChunkRegion(x: -8...7, y: -8...7),
+                                     chunks: chunks, commands: commands)
 
         // Save the control at tick M.
         let bytes = try SaveCodec().encodeCaveRun(
@@ -373,6 +377,7 @@ final class SaveCodecTests: XCTestCase {
             seed: decoded.seed,
             tick: decoded.tick,
             randomState: decoded.randomState,
+            worldRect: ChunkRegion(x: -8...7, y: -8...7),
             chunks: decoded.chunks,
             commands: decoded.commands
         )
@@ -539,7 +544,9 @@ final class SaveCodecTests: XCTestCase {
             chunkPos: (chunkCells, [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount))
         ]
 
-        var control = try Simulation(seed: seed, tick: 0, randomState: 42, chunks: chunks, commands: [:])
+        var control = try Simulation(seed: seed, tick: 0, randomState: 42,
+                                     worldRect: ChunkRegion(x: -8...7, y: -8...7),
+                                     chunks: chunks, commands: [:])
 
         // Advance control to tick M (tick 10) with some inputs
         for i in 0..<tickM {
@@ -566,7 +573,7 @@ final class SaveCodecTests: XCTestCase {
         )
 
         // Load into a new simulation
-        var restored = try Simulation(seed: 0, tick: 0, randomState: 0, chunks: [:], commands: [:])
+        var restored = try Simulation(seed: 0, tick: 0, randomState: 0, worldRect: ChunkRegion(x: -8...7, y: -8...7), chunks: [:], commands: [:])
         try restored.loadCaveRun(from: savedBytes)
 
         // Both should now be at tick M with identical state

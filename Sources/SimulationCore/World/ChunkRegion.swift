@@ -8,6 +8,15 @@ public struct ChunkRegion: Equatable, Sendable {
         self.y = y
     }
 
+    /// Number of chunk columns in the rectangle.
+    public var width: Int { x.count }
+
+    /// Number of chunk rows in the rectangle.
+    public var height: Int { y.count }
+
+    /// Total number of chunk slots in the rectangle.
+    public var chunkCount: Int { x.count * y.count }
+
     public func contains(_ position: ChunkPosition) -> Bool {
         x.contains(position.x) && y.contains(position.y)
     }

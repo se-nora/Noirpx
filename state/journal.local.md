@@ -1,3 +1,28 @@
+## 2026-11-25 — Merge sim-chunk-storage-array
+
+Merged agent/sim-chunk-storage-array into main (commit f00b17b).
+
+**Goal:** Replace dictionary-based chunk storage in `Simulation` with a bounded flat array indexed by chunk coordinates inside `worldRect`, plus a small overflow dictionary for out-of-rect writes, while keeping digests, snapshot layout, settle order, and RNG draw order identical.
+
+**Changes:**
+- `Sources/SimulationCore/Session/Simulation.swift`: Core storage change — flat array `chunks:[SimulationChunk?]` sized `worldRect.chunkCount`, indexed by `slot = (chunk.y - y.lowerBound) * width + (chunk.x - x.lowerBound)`; `SimulationChunk` changed to `final class` for mutation propagation; `overflowChunks` dictionary for out-of-rect writes; `touchedChunksThisTick` Set replaced with per-chunk `lastTouchedTick: UInt64` stamp; `isAdvancing` flag gates stamping during advance.
+- `Sources/SimulationCore/World/ChunkRegion.swift`: Added `width`, `height`, `chunkCount` computed properties.
+- `Sources/SimulationCore/Persistence/SaveCodec.swift`: Decode path threads `worldRect` into restoring initializer.
+- `Sources/SimulationCore/Session/CaveRun.swift`: `loadCaveRun` passes `worldRect` when constructing restored `Simulation`.
+- Tests updated for new `worldRect` param in restoring initializer: `SaveCodecTests`, `SaveFormatValidationTests`, `MaterialExpansionTests`.
+- No `MARKETING_VERSION` change in branch; bumped to 0.83.0 at integration (minor, app sources touched).
+
+**Verification:**
+- Build succeeds (SimulationCore target + macOS Debug xcodebuild via checks.sh --full).
+- SaveResumeTests 4/4 passed (digest mismatch resolved); BeaconCourseTests all passed; BeaconHazardTests all passed; full SimulationCoreTests suite all passed except pre-existing perf benchmark failures (HeadlessWatchdogTests, IdleCaveBenchTests also fail on integration-main — not caused by this change).
+- All replay, digest, dirty-rect, and liquid/thermal tests pass; serial and restored worlds produce byte-identical snapshots.
+
+**Unverified dimensions (deferred to follow-up `sim-tick-iteration-stamps`):**
+- Peak memory within 10% of baseline; world creation time within 10%.
+- `SimBenchmark` at 1024×512 no-regression.
+
+**Known side effects (outside acceptance criteria):**
+- Reviewer noted minor findings: `chunkCount` can trap on pathological ranges; redundant `guard var contents` + re-assignment now that `SimulationChunk` is a class; `chunkMutating(at:create:false)!` force-unwrap safe by construction but fragile; `worldRect` is public but undocumented in `docs/interfaces` (core-grid-commands.md still says `Simulation(seed:)` which remains accurate via default).
 
 ## 2026-11-23 — Merge creature-mobility-archetypes
 
@@ -26,7 +51,6 @@ Merged agent/creature-mobility-archetypes into main (commit 1687dd5).
 - Flyer/swimmer/climber/burrower modes deferred (factory falls back to ground walker) — follow-up goals
 - PO brief proposed springer/driftwing/skulker + flyer; delivered bounder/skitter per architect-approved spec — reconcile at integration
 
-
 ## 2026-11-22 — Merge cave-generator-noise-scale
 
 Merged agent/cave-generator-noise-scale into main (commit 0703156).
@@ -51,7 +75,6 @@ Merged agent/cave-generator-noise-scale into main (commit 0703156).
 - CrawlerTests/testSpawnGenerationAtSmallWorldSize (2 crawlers instead of 3–5)
 - CaveRunLevelTransitionTests/testConnectivitySurfaceBiome (seed 11 spawn cannot reach goal)
 
-
 ## 2026-11-22 — Merge sim-hot-loop-allocations
 
 Merged agent/sim-hot-loop-allocations into main (commit 10b75d3).
@@ -74,4 +97,3 @@ Merged agent/sim-hot-loop-allocations into main (commit 10b75d3).
 - Benchmark p50 tick time does not meet PLAN.md recorded baselines on clean main — pre-existing regression between 8ff122e and current main (clean main shows same catastrophic performance as the feature branch). Baselines documented in PLAN.md at 8ff122e carry v0.34.0 numeric provenance.
 
 **Duplicate files removed:** Root-level copies of BeaconCourse.swift, BeaconRun.swift, CastStartResult.swift, CaveRun.swift, CaveSpawnTemplate.swift, CellPosition.swift, ChunkPosition.swift, ChunkSnapshot.swift, CraftingGrid.swift, CraftingSlot.swift, FixtureCharacter.swift, HeadlessFixture.swift, ManaPool.swift, Material.swift, MaterialBehavior.swift, MaterialMovement.swift, ProjectileBlueprint.swift, Recipe.swift, RecipeRegistry.swift, ResidentSimulation.swift, SaveCodec.swift, SaveError.swift, Simulation.swift, SimulationCommand.swift, SimulationError.swift, SimulationGrid.swift, SimulationSnapshot.swift, Spell.swift, SpellFootprint.swift, ThermalCellState.swift, Wand.swift, WandController.swift, ChimeWarden.swift, WorldGeneration.swift (all had canonical copies in subdirectories after the file-layout refactor).
-

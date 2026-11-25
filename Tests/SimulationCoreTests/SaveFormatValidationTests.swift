@@ -686,7 +686,7 @@ final class SaveFormatValidationTests: XCTestCase {
         for cmd in commands {
             cmdDict[cmd.tick, default: []].append(SimulationCommand(tick: cmd.tick, position: cmd.position, material: cmd.material))
         }
-        let sim = Simulation(seed: seed, tick: tick, randomState: randomState, chunks: chunkDict, commands: cmdDict)
+        let sim = Simulation(seed: seed, tick: tick, randomState: randomState, worldRect: ChunkRegion(x: -8...7, y: -8...7), chunks: chunkDict, commands: cmdDict)
         let digest = sim.snapshot.digest
         writeU64(digest, into: &header, at: 16)
 

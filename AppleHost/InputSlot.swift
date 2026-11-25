@@ -10,9 +10,10 @@ final class InputSlot: Sendable {
     private var payload: InputPayload
     private let lock = OSAllocatedUnfairLock()
 
-    /// FIFO command queue for world-mutating actions. Main thread enqueues;
-    /// worker drains at each tick boundary before `advance`.
-    private var commands: [SimulationCommand] = []
+    /// Tick-indexed FIFO command queue for world-mutating actions. Main thread
+    /// enqueues with a target tick; worker drains only commands due at that
+    /// tick before `advance`. Uses `os_unfair_lock` for minimal overhead.
+    private var commands = TickCommandQueue<SimulationCommand>()
     private let commandLock = OSAllocatedUnfairLock()
 
     init() {
@@ -36,30 +37,40 @@ final class InputSlot: Sendable {
 
     /// Consumes transient per-tick state from the latest payload.
     /// Called by the worker after reading so one-shot commands are not repeated.
+    /// Also clears one-shot `controls.jump` edge while preserving `heldJump`.
     func consumeTransient() -> InputPayload {
         lock.lock()
         var value = payload
+        // Clear one-shot edge, keep held state
+        value.controls = GameplayInputResult(
+            horizontal: value.controls.horizontal,
+            jump: false,
+            heldJump: value.controls.heldJump
+        )
         value.paintCommands.removeAll(keepingCapacity: true)
         value.fluidActions.removeAll(keepingCapacity: true)
         value.wandSlotDelta = 0
         value.craftingActions.removeAll(keepingCapacity: true)
         value.runControl = nil
+        // Persist the cleared payload so catch-up ticks don't re-apply one-shots
+        payload = value
         lock.unlock()
         return value
     }
 
-    /// Enqueues a world-mutating command (main thread).
-    func enqueueCommand(_ command: SimulationCommand) {
+    /// Enqueues a world-mutating command with a target tick (main thread).
+    /// The command is applied by the worker when its tick reaches `targetTick`.
+    func enqueueCommand(_ command: SimulationCommand, targetTick: UInt64) {
         commandLock.lock()
-        commands.append(command)
+        commands.enqueue(command, targetTick: targetTick)
         commandLock.unlock()
     }
 
-    /// Drains all pending commands and returns them in FIFO order (worker thread).
-    func drainCommands() -> [SimulationCommand] {
+    /// Drains commands whose `targetTick <= upToTick` in FIFO order
+    /// (worker thread).
+    func drainCommands(upToTick: UInt64) -> [SimulationCommand] {
         commandLock.lock()
-        let drained = commands
-        commands.removeAll(keepingCapacity: true)
+        let drained = commands.drain(upToTick: upToTick)
         commandLock.unlock()
         return drained
     }

@@ -79,7 +79,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Hostile caves | One scripted Beacon Run enemy | Creature framework and cave enemies (`creatures`), per-biome rosters (`biome-creature-rosters`), gold drops (`gold-pickups`) |
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
-| Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio (not yet queued) |
+| Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); assets/spatial/ambient/settings pending |
 | Scale and performance | 256 × 128 fully resident world, full scans and snapshots | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), Noita-scale streamed world (`world-streaming`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
@@ -320,5 +320,6 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   simulation runs on several threads.
 - Thermal throttling, touch ergonomics, and suspension can change
   feasibility on iPhone. iOS currently lacks wand casting in Cave Run.
+- **iOS audio session category:** `.ambient` with `.mixWithOthers` (non-interrupting, mixes with other apps' audio). Recorded here as an open decision — may need adjustment for spatial/ambient goals.
 - Scope can grow without bound. Each goal must be the smallest coherent,
   mergeable step; protect a playable, stable build on `main`.

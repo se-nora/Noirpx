@@ -55,12 +55,12 @@
 - Follow the repository's existing patterns and the milestone acceptance
   criteria. Prefer small, testable changes and add focused tests for behavior,
   boundaries, deterministic replay, and regressions as relevant.
-- For each implementation iteration that changes the app's behavior or
-  appearance, increment the app's minor marketing version once before
-  building (for example, 0.1.0 becomes 0.2.0), resetting the patch component
-  to zero. Changes with no visual or gameplay effect (documentation,
-  refactoring, internal cleanups, tests-only) may instead use a patch bump
-  (`scripts/bump-version.sh --patch`). Keep `MARKETING_VERSION` consistent
+- `MARKETING_VERSION` changes only at integration, when a change merges into
+  `main`: `scripts/merge-goal.sh` sets it once per merge, a minor bump (patch
+  reset to zero) when the change touched app sources and a patch bump for
+  documentation, refactoring, internal cleanups, and tests-only changes. Do not
+  bump the version inside a feature branch; branch-side bumps only cause
+  collisions when several goals merge. Keep `MARKETING_VERSION` consistent
   across the app's Debug and Release build configurations.
 - For now, run applicable automated checks locally, build the macOS app, and
   launch it locally after each implementation iteration. Report the results and

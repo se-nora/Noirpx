@@ -4,43 +4,6 @@
 
 import Foundation
 
-/// Type of reward room at the end of a branch.
-public enum BranchType: Equatable, Sendable, CaseIterable, Hashable {
-    case goldVault      // Dense gold veins
-    case spellCache     // Magic liquid pool (placeholder for spell pedestal)
-    case flaskStash     // Concentrated magic liquid
-    case shortcutUp     // Vertical shaft connecting back toward spawn
-}
-
-/// Geometry of a placed branch.
-public struct BranchPlacement: Equatable, Sendable, Hashable {
-    /// Connection point on the main cave/shaft network.
-    public let anchor: CellPosition
-    /// Corridor cells (empty, 3 cells wide).
-    public let corridorCells: Set<Int>
-    /// Reward room interior cells (empty).
-    public let roomCells: Set<Int>
-    /// Reward room wall cells (solid).
-    public let wallCells: Set<Int>
-    /// Center of the reward room.
-    public let roomCenter: CellPosition
-    /// Type of reward room.
-    public let type: BranchType
-}
-
-/// A sealed pocket: small enclosed cavity requiring digging.
-/// Contains a high-value reward inside solid walls.
-public struct SealedPocket: Equatable, Sendable {
-    /// Pocket center.
-    public let center: CellPosition
-    /// Solid wall cells forming the enclosure.
-    public let wallCells: Set<Int>
-    /// Interior empty/reward cells (accessible only by digging).
-    public let interiorCells: Set<Int>
-    /// Reward material inside the pocket.
-    public let rewardMaterial: Material
-}
-
 /// Generates side branches and sealed pockets for a cave level.
 /// All placement is deterministic from the seed and world size.
 public struct BranchGenerator: Sendable {
@@ -307,12 +270,13 @@ public struct BranchGenerator: Sendable {
         }
 
         // Corridor path: 3 cells wide
-        // Start 8 cells away from anchor to clear shaft walls
+        // Start 12 cells away from anchor to clear shaft walls
         // (max shaft width 10 -> half-width 5, 2-cell flank walls at center±7,
-        // offset 8 starts 2 cells beyond the outer wall).
+        // offset 12 keeps the 3-wide corridor ≥1 cell clear of outer flank walls
+        // even for edge anchors: anchor(center-4) + 12 - 1 > center+7).
         var corridorPath: [(Int, Int)] = []
-        var cx = ax + dirX * 8
-        var cy = ay + dirY * 8
+        var cx = ax + dirX * 12
+        var cy = ay + dirY * 12
 
         // Step 1: Validate entire corridor path before carving
         var failedAt: Int? = nil
@@ -598,30 +562,5 @@ public struct BranchGenerator: Sendable {
         }
 
         return nil
-    }
-}
-
-/// Deterministic shuffler using the same hash function.
-struct DeterministicShuffler: RandomNumberGenerator {
-    var seed: UInt64
-    var counter: UInt64 = 0
-
-    mutating func next() -> UInt64 {
-        var z = seed &+ counter &* 0x9e3779b97f4a7c15
-        z = (z ^ (z >> 30)) &* 0xbf58476d1ce4e5b9
-        z = (z ^ (z >> 27)) &* 0x94d049bb133111eb
-        counter &+= 1
-        return z ^ (z >> 31)
-    }
-}
-
-extension Array {
-    mutating func shuffle(using rng: inout DeterministicShuffler) {
-        var n = count
-        while n > 1 {
-            let i = Int(rng.next() % UInt64(n))
-            n -= 1
-            swapAt(i, n)
-        }
     }
 }

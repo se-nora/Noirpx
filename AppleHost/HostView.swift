@@ -57,6 +57,9 @@ struct HostView: View {
                     onBrushRadiusChanged: { delta in
                         model.setBrushRadius(model.brushRadius + delta)
                     },
+                    onRasterizeTime: { model.recordRasterizeTime($0) },
+                    onLightMapTime: { model.recordLightMapTime($0) },
+                    onFrameTime: { model.recordFrameInterval($0) },
                 )
                 .id(model.renderGeneration)
                 .ignoresSafeArea()
@@ -272,7 +275,7 @@ struct DiagnosticsView: View {
     let dismiss: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Diagnostics").font(.headline)
             Text("Submitted FPS: \(model.framesPerSecond, specifier: "%.1f")")
             Text("Tick: \(model.snapshot.map { String($0.tick) } ?? "unavailable")")
@@ -283,10 +286,22 @@ struct DiagnosticsView: View {
             } else {
                 Text("Character: unavailable")
             }
+            // Telemetry (last 600 samples)
+            let t = model.telemetrySummary
+            if t.tickP50 > 0 || t.frameP50 > 0 {
+                Divider()
+                Text("Telemetry (last 600 samples)").font(.headline)
+                Text("Tick:        p50=\(t.tickP50)µs  p95=\(t.tickP95)µs  max=\(t.tickMax)µs")
+                Text("Publish:     p50=\(t.publishP50)µs  p95=\(t.publishP95)µs  max=\(t.publishMax)µs")
+                Text("Frame:       p50=\(t.frameP50)µs  p95=\(t.frameP95)µs  max=\(t.frameMax)µs")
+                Text("Rasterize:   p50=\(t.rasterizeP50)µs")
+                Text("LightMap:    p50=\(t.lightMapP50)µs")
+                Text("Sim/Wall:    \(t.simWallRatio, specifier: "%.3f")x")
+            }
             Button("Done", action: dismiss)
         }
         .font(.system(.body, design: .monospaced))
         .padding(24)
-        .frame(minWidth: 280, alignment: .leading)
+        .frame(minWidth: 320, alignment: .leading)
     }
 }

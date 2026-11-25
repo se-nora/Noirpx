@@ -1,7 +1,7 @@
 ---
 id: host-sim-thread-input
 title: Input queue and world swap on the simulation worker
-status: todo
+status: inprogress
 priority: 7
 track: perf
 depends: [host-sim-thread-infra]

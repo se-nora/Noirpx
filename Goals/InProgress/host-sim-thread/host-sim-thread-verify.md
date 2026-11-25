@@ -1,7 +1,7 @@
 ---
 id: host-sim-thread-verify
 title: Telemetry numbers, TSan audit, and documentation for sim threading
-status: todo
+status: inprogress
 priority: 8
 track: perf
 depends: [host-sim-thread-input]

@@ -10,9 +10,9 @@ import AppKit
 ///
 /// `play(_:)` is called synchronously from the fixed simulation tick on any
 /// thread. It is non-blocking: lock the router, map the event → `SoundID`,
-/// compute `effectiveVolume` at play time, enqueue into the bounded pending
-/// buffer, and dispatch `audioQueue.async`. Returns immediately (< 1 ms per
-/// call even under burst).
+/// compute `effectiveVolume` at play time, resolve the asset buffer, enqueue
+/// into the bounded pending buffer, and dispatch `audioQueue.async`. Returns
+/// immediately (< 1 ms per call even under burst).
 ///
 /// All `AVAudioEngine` mutations happen exclusively on `audioQueue`, so the
 /// engine is a single-owner thread (serial queue). `AudioRouter` state is
@@ -33,12 +33,27 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private struct PendingItem: Sendable {
         let soundID: AudioRouter.SoundID
         let volume: Float
+        let buffer: AVAudioPCMBuffer?
     }
 
     static let pendingCap = 256
 
     let router: AudioRouter
     private let engineStartMode: EngineStartMode
+    private let assetLoader: AudioAssetLoader
+    // Manifest: SoundID key → asset filename (without extension), loaded from
+    // AudioManifest.json in the bundle. Fallback naming convention used if
+    // the manifest is missing or lacks an entry.
+    private var manifest: [String: String] = [:]
+    // Manifest defaults: key → fallback asset name (e.g. "ambientBed" → "ambient-surface").
+    private var manifestDefaults: [String: String] = [:]
+    // Spell-specific buffers keyed by spellId (loaded on demand). Protected by
+    // cacheLock since play() may call buffer(for:) from any thread.
+    private var spellBuffers: [String: AVAudioPCMBuffer] = [:]
+    // Biome-specific ambient buffers keyed by biome name (loaded on demand).
+    private var ambientBuffers: [String: AVAudioPCMBuffer] = [:]
+    // Protects spellBuffers and ambientBuffers against concurrent play() calls.
+    private let cacheLock = NSLock()
 
     // Serial queue owning every AVAudioEngine mutation.
     private let audioQueue = DispatchQueue(label: "noirpx.audio.engine", qos: .userInitiated)
@@ -56,7 +71,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private let sfxMixer = AVAudioMixerNode()
     private let musicMixer = AVAudioMixerNode()
     private var players: [AudioRouter.SoundID: AVAudioPlayerNode] = [:]
-    private var buffers: [AudioRouter.SoundID: AVAudioPCMBuffer] = [:]
     private var graphConfigured = false
     private var started = false
     private var failed = false
@@ -74,14 +88,71 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     )!
 
     init(router: AudioRouter = AudioRouter(storage: UserDefaultsStorage()),
-         engineStartMode: EngineStartMode = .real) {
+         engineStartMode: EngineStartMode = .real,
+         assetLoader: AudioAssetLoader = AudioAssetLoader()) {
         self.router = router
         self.engineStartMode = engineStartMode
+        self.assetLoader = assetLoader
+        self.manifest = Self.loadManifest(from: assetLoader.bundle)
+        self.manifestDefaults = Self.loadDefaults(from: assetLoader.bundle)
 
         if engineStartMode == .real {
             setupAudioSession()
         }
         registerLifecycleObservers()
+
+        // Pre-warm the asset cache on audioQueue so the first play() never
+        // blocks the fixed simulation tick on a synchronous file read/decode.
+        if engineStartMode == .real {
+            audioQueue.async { [weak self] in self?.preloadAssets() }
+        }
+    }
+
+    private static func loadManifest(from bundle: Bundle) -> [String: String] {
+        var result: [String: String] = [:]
+        guard let url = bundle.url(forResource: "AudioManifest", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let assets = json["assets"] as? [String: String] else {
+            return result
+        }
+        for (key, filename) in assets {
+            result[key] = filename.replacingOccurrences(of: ".caf", with: "")
+        }
+        return result
+    }
+
+    private static func loadDefaults(from bundle: Bundle) -> [String: String] {
+        var result: [String: String] = [:]
+        guard let url = bundle.url(forResource: "AudioManifest", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let defaults = json["defaults"] as? [String: String] else {
+            return result
+        }
+        for (key, filename) in defaults {
+            result[key] = filename.replacingOccurrences(of: ".caf", with: "")
+        }
+        return result
+    }
+
+    /// Pre-loads every manifest asset onto the audio queue so play() hits
+    // a cached buffer on the tick thread.
+    private func preloadAssets() {
+        for soundID in AudioRouter.SoundID.allCases {
+            let assetName: String
+            switch soundID {
+            case .explosionLow:   assetName = manifest["explosionLow"]   ?? "explosion-low"
+            case .explosionMedium: assetName = manifest["explosionMedium"] ?? "explosion-medium"
+            case .explosionHigh:   assetName = manifest["explosionHigh"]   ?? "explosion-high"
+            case .spellCast:      assetName = manifest["spellCast"]      ?? "spell"
+            case .creatureHurt:   assetName = manifest["creatureHurt"]   ?? "creature-hurt"
+            case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
+            case .materialContact:assetName = manifest["materialContact"] ?? "material-contact"
+            case .ambientBed:     assetName = manifestDefaults["ambientBed"] ?? manifest["ambientBed"] ?? "ambient-surface"
+            }
+            let _ = assetLoader.load(named: assetName)
+        }
     }
 
     deinit {
@@ -95,15 +166,87 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         // Volume computed at play time, under the router lock: the value
         // enqueued with the event is the value in effect when it arrived.
         let volume = router.effectiveVolume(for: soundID)
+        // Resolve buffer for this event (spell/ambient specifics handled here).
+        let buffer = buffer(for: event, soundID: soundID)
+
+        // Missing asset → silent no-op with logged warning.
+        // In .skipped mode, buffers aren't needed for sink path; only warn if asset missing.
+        if buffer == nil {
+            logMissingAsset(event: event, soundID: soundID)
+            if engineStartMode == .real {
+                return
+            }
+            // .skipped: enqueue anyway (nil buffer) so sink fires with soundID/volume.
+        }
 
         pendingLock.lock()
-        pending.append(PendingItem(soundID: soundID, volume: volume))
+        pending.append(PendingItem(soundID: soundID, volume: volume, buffer: buffer))
         if pending.count > Self.pendingCap {
             pending.removeFirst(pending.count - Self.pendingCap) // drop-oldest
         }
         pendingLock.unlock()
 
         audioQueue.async { [weak self] in self?.drainPending() }
+    }
+
+    /// Resolve the buffer for an event, handling spell/biome specifics.
+    private func buffer(for event: AudioEvent, soundID: AudioRouter.SoundID) -> AVAudioPCMBuffer? {
+        switch event {
+        case .spellCast(_, let spellId, _):
+            // Try spell-specific buffer first, fall back to default spell buffer.
+            cacheLock.lock()
+            if let cached = spellBuffers[spellId] {
+                cacheLock.unlock()
+                return cached
+            }
+            cacheLock.unlock()
+            let assetName = manifest["spell\(spellId.prefix(1).uppercased())\(spellId.dropFirst())"]
+                ?? manifest["spellCast"]
+                ?? "spell"
+            let buffer = assetLoader.load(named: assetName)
+            cacheLock.lock()
+            if buffer != nil { spellBuffers[spellId] = buffer }
+            cacheLock.unlock()
+            return buffer
+
+        case .ambientBed(let biome, _):
+            // Try biome-specific buffer, fall back to default ambient.
+            cacheLock.lock()
+            if let cached = ambientBuffers[biome] {
+                cacheLock.unlock()
+                return cached
+            }
+            cacheLock.unlock()
+            let assetName = manifestDefaults["ambient\(biome.prefix(1).uppercased())\(biome.dropFirst())"]
+                ?? manifest["ambient\(biome.prefix(1).uppercased())\(biome.dropFirst())"]
+                ?? manifestDefaults["ambientBed"]
+                ?? manifest["ambientBed"]
+                ?? "ambient-surface"
+            let buffer = assetLoader.load(named: assetName)
+            cacheLock.lock()
+            if buffer != nil { ambientBuffers[biome] = buffer }
+            cacheLock.unlock()
+            return buffer
+
+        default:
+            // Load via asset loader (works in both .real and .skipped modes).
+            let assetName: String
+            switch soundID {
+            case .explosionLow:   assetName = manifest["explosionLow"]   ?? "explosion-low"
+            case .explosionMedium: assetName = manifest["explosionMedium"] ?? "explosion-medium"
+            case .explosionHigh:   assetName = manifest["explosionHigh"]   ?? "explosion-high"
+            case .spellCast:      assetName = manifest["spellCast"]      ?? "spell"
+            case .creatureHurt:   assetName = manifest["creatureHurt"]   ?? "creature-hurt"
+            case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
+            case .materialContact:assetName = manifest["materialContact"] ?? "material-contact"
+            case .ambientBed:     assetName = manifest["ambientBed"]     ?? "ambient-surface"
+            }
+            return assetLoader.load(named: assetName)
+        }
+    }
+
+    private func logMissingAsset(event: AudioEvent, soundID: AudioRouter.SoundID) {
+        print("[AudioEngine] Missing asset for event \(event), soundID \(soundID) — silent no-op")
     }
 
     // MARK: - Test-accessible internals
@@ -148,13 +291,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             guard started else { return }
             configureGraphIfNeeded()
             for item in items {
-                schedule(item.soundID, volume: item.volume)
+                schedule(item.soundID, volume: item.volume, buffer: item.buffer)
             }
         }
     }
 
-    private func schedule(_ soundID: AudioRouter.SoundID, volume: Float) {
-        guard let buffer = buffers[soundID] else { return }
+    private func schedule(_ soundID: AudioRouter.SoundID, volume: Float, buffer: AVAudioPCMBuffer?) {
+        guard let buffer else { return }
         let player: AVAudioPlayerNode
         if let existing = players[soundID] {
             player = existing
@@ -168,7 +311,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         // Per-player volume keeps each event's captured gain independent even
         // when players are reused across plays of the same SoundID.
         player.volume = volume
-        player.scheduleBuffer(buffer, at: nil, options: [], completionHandler: nil)
+        let options: AVAudioPlayerNodeBufferOptions = soundID == .ambientBed ? [.loops] : []
+        player.scheduleBuffer(buffer, at: nil, options: options, completionHandler: nil)
         if !player.isPlaying {
             player.play()
         }
@@ -189,11 +333,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         engine.attach(musicMixer)
         engine.connect(sfxMixer, to: engine.mainMixerNode, format: bufferFormat)
         engine.connect(musicMixer, to: engine.mainMixerNode, format: bufferFormat)
-
-        for soundID in AudioRouter.SoundID.allCases {
-            guard let buffer = bufferFor(soundID) else { continue }
-            buffers[soundID] = buffer
-        }
     }
 
     private func startIfNeeded() {
@@ -302,38 +441,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 self.failed = true
             }
         }
-    }
-
-    // MARK: - Synthetic buffer table (deterministic, no RNG)
-
-    private func bufferFor(_ soundID: AudioRouter.SoundID) -> AVAudioPCMBuffer? {
-        switch soundID {
-        case .explosionLow:   return makeToneBuffer(frequency: 110, duration: 0.050, amplitude: 0.30)
-        case .explosionMedium: return makeToneBuffer(frequency: 90,  duration: 0.050, amplitude: 0.35)
-        case .explosionHigh:   return makeToneBuffer(frequency: 70,  duration: 0.050, amplitude: 0.40)
-        case .spellCast:      return makeToneBuffer(frequency: 660, duration: 0.030, amplitude: 0.20)
-        case .creatureHurt:   return makeToneBuffer(frequency: 330, duration: 0.040, amplitude: 0.25)
-        case .creatureDeath:  return makeToneBuffer(frequency: 220, duration: 0.050, amplitude: 0.30)
-        case .materialContact:return makeToneBuffer(frequency: 880, duration: 0.020, amplitude: 0.15)
-        case .ambientBed:     return makeToneBuffer(frequency: 55,  duration: 0.050, amplitude: 0.10)
-        }
-    }
-
-    /// A decaying sine burst — deterministic, no RNG, allocated once per ID.
-    private func makeToneBuffer(frequency: Double, duration: Double, amplitude: Float) -> AVAudioPCMBuffer? {
-        let frameCount = AVAudioFrameCount(bufferFormat.sampleRate * duration)
-        guard frameCount > 0,
-              let buffer = AVAudioPCMBuffer(pcmFormat: bufferFormat, frameCapacity: frameCount) else { return nil }
-        buffer.frameLength = frameCount
-        guard let channel = buffer.floatChannelData?[0] else { return nil }
-        let sampleRate = bufferFormat.sampleRate
-        let decay = duration * 0.25
-        for i in 0..<Int(frameCount) {
-            let t = Double(i) / sampleRate
-            let envelope = exp(-t / max(decay, 0.001))
-            channel[i] = amplitude * Float(sin(2.0 * .pi * frequency * t) * envelope)
-        }
-        return buffer
     }
 }
 

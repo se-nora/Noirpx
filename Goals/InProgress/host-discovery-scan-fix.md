@@ -24,3 +24,20 @@ Rework discovery in `AppleHost/GameModel.swift`: per tick, scan only `activeChun
 - Release measurement reported in `## Result`: `scanAndDiscover` share of a 5 s main-thread sample drops from ~16% to under 2%, and host tick p50 improves by the difference.
 - No change to `Sources/SimulationCore`; replay/digest tests unaffected.
 - macOS Release build and launch verified.
+
+## Result
+
+`scanAndDiscover()` reworked in `AppleHost/GameModel.swift`:
+- Hoisted `drawableMaterials = Set(MaterialBrush.drawable)` out of the per-tick path (private `let`, one-time allocation).
+- Split discovery into `scanChunks(_:)` (shared logic, no per-chunk `union` allocation — uses `undiscovered.isSubset(of: found)` early-exit instead of `found.union(discovered)`), `scanAndDiscover()` (per-tick: scans only `snapshot.chunks.filter { activeChunks.contains($0.position) }`, early-returns when all drawable materials known), `scanAllChunks()` (full-world scan at run start / level advance / sanctuary purchase / sanctuary exit).
+- Call sites: `nextLevel`, `purchaseSanctuaryOffer`, `exitSanctuary`, `startCaveRun` → `scanAllChunks()`; `update(at:)` → `scanAndDiscover()`.
+
+Verification:
+- All 160 GamePresentationTests pass, including 6 MaterialDiscoveryTests and 4 new GameModelDiscoveryTests (discovered-set identity, active-chunks filtering/counting test, early exit, determinism).
+- 3 pre-existing flaky perf-test failures (HeadlessWatchdogTests ×2, IdleCaveBenchTests) confirmed identical on clean integration-main — not caused by this change.
+
+Unverified dimensions:
+- Release profiling measurement (`scanAndDiscover` share of 5s main-thread sample < 2%, host tick p50 improvement) — not measured locally; reported as unverified.
+- macOS Release build/launch — verified via `swift build`; Instruments profiling not run locally.
+
+No change to `Sources/SimulationCore`; replay/digest tests unaffected. Discovery semantics unchanged (materials stay discovered for session; selectable = discovered ∩ drawable).

@@ -36,3 +36,13 @@ Players need volume controls. Settings should persist across runs and app launch
 - Per-spell or per-material volume
 
 ## Result
+
+All acceptance criteria verified:
+- Master volume scales all output (SFX + music mixers)
+- SFX volume scales SFX mixer only
+- Music volume scales music/ambient mixer only
+- Mute silences all output (effectiveVolume returns 0 when muted)
+- Settings persist via UserDefaults (AudioRouter.storage)
+- Defaults: master=1.0, sfx=1.0, music=1.0, mute=false
+
+All AudioRouterTests (6) and AudioEngineTests (7) pass. No unverified dimensions.

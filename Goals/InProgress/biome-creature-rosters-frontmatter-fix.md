@@ -28,3 +28,6 @@ Create Goals/Merged/0.80.0.biome-creature-rosters.md from the original delivered
 - Do not modify any game code, assets, simulation, rendering, or platform code
 - Do not change goalq.py or tooling scripts
 - Do not alter any other goal files
+
+## Result
+Delivery recording only: the goal's intent (restore Goals/Merged/0.80.0.biome-creature-rosters.md with `status: done`) was already satisfied on main by commit 3cdc4b9 (merged count 78→79, file matches original 4b4892dc77 with Result/Verification sections, goalq validate rc=0). No game source changes; feature branch agent/biome-creature-rosters-frontmatter-fix is 0 commits ahead of main and clean. Unverified dimensions: none.

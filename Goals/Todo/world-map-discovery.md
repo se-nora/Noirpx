@@ -1,7 +1,7 @@
 ---
 id: world-map-discovery
 title: Explored-world map for large caves
-status: inprogress
+status: todo
 priority: 32
 track: noita
 depends: [world-scale-baseline]

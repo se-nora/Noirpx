@@ -1,7 +1,7 @@
 ---
 id: biome-creature-rosters-frontmatter-fix
 title: Restore biome-creature-rosters Merged goal file with correct done status
-status: todo
+status: inprogress
 priority: 30
 track: infra
 depends: []

@@ -1053,4 +1053,14 @@ public struct CaveRun {
         )
         return restored
     }
+
+    /// Injects a host-side `AudioPlayback` into this run's simulation so the
+    /// fixed tick can emit `AudioEvent`s to the host engine. Additive: the
+    /// engine reference lives inside `simulation.audioPlayback`, which is
+    /// sidecar state excluded from the snapshot digest and never saved, so
+    /// injecting (or copying the run struct) never changes replay/save
+    /// determinism.
+    public mutating func setAudioPlayback(_ playback: AudioPlayback?) {
+        simulation.audioPlayback = playback
+    }
 }

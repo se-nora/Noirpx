@@ -34,7 +34,7 @@ func parseArgs() -> ParsedArgs? {
     let args = CommandLine.arguments.dropFirst()
     var ref: String?
     var seed: UInt64 = 42
-    var ticks: Int = 1800
+    var ticks: Int = 300
     var fps: Int = 30
     var width: Int = 800
     var height: Int = 450
@@ -577,7 +577,7 @@ func printUsage() {
 Usage: CaptureComparison --ref <git-ref> --seed <uint64> --ticks <int> --fps <int> --width <int> --height <int> [--worktree <path>] [--world-type beacon|cave] [--hud] [--out <path>] [--info]
   --ref           Git ref to checkout (branch, tag, commit)
   --seed          Simulation seed (default: 42)
-  --ticks         Ticks to simulate (default: 1800)
+  --ticks         Ticks to simulate (default: 300)
   --fps           Output video FPS (default: 30)
   --width         Video width (default: 800)
   --height        Video height (default: 450)

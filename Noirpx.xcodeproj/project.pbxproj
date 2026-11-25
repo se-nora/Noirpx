@@ -15,6 +15,10 @@
 		A10000000000000000000008 /* InputMetalView_iOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* InputMetalView_iOS.swift */; };
 		A10000000000000000000009 /* InputMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* InputMetalView.swift */; };
 		A1000000000000000000000A /* MetalRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* MetalRenderer.swift */; };
+		A1000000000000000000000B /* DoubleBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* DoubleBuffer.swift */; };
+		A1000000000000000000000D /* SnapshotBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* SnapshotBundle.swift */; };
+		A1000000000000000000000F /* InputSlot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* InputSlot.swift */; };
+		A10000000000000000000011 /* SimulationWorker.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* SimulationWorker.swift */; };
 		A10000000000000000000002 /* SimulationCore in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000001 /* SimulationCore */; };
 		A10000000000000000000003 /* GamePresentation in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000002 /* GamePresentation */; };
 /* End PBXBuildFile section */
@@ -28,6 +32,10 @@
 		A20000000000000000000007 /* InputMetalView_iOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMetalView_iOS.swift; sourceTree = "<group>"; };
 		A20000000000000000000008 /* InputMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMetalView.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* MetalRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRenderer.swift; sourceTree = "<group>"; };
+		A2000000000000000000000C /* DoubleBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubleBuffer.swift; sourceTree = "<group>"; };
+		A2000000000000000000000E /* SnapshotBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotBundle.swift; sourceTree = "<group>"; };
+		A20000000000000000000010 /* InputSlot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSlot.swift; sourceTree = "<group>"; };
+		A20000000000000000000012 /* SimulationWorker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulationWorker.swift; sourceTree = "<group>"; };
 		A20000000000000000000002 /* Noirpx.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Noirpx.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -63,6 +71,10 @@
 				A20000000000000000000007 /* InputMetalView_iOS.swift */,
 				A20000000000000000000008 /* InputMetalView.swift */,
 				A20000000000000000000009 /* MetalRenderer.swift */,
+				A2000000000000000000000C /* DoubleBuffer.swift */,
+				A2000000000000000000000E /* SnapshotBundle.swift */,
+				A20000000000000000000010 /* InputSlot.swift */,
+				A20000000000000000000012 /* SimulationWorker.swift */,
 			);
 			path = AppleHost;
 			sourceTree = "<group>";
@@ -146,6 +158,10 @@
 				A10000000000000000000008 /* InputMetalView_iOS.swift in Sources */,
 				A10000000000000000000009 /* InputMetalView.swift in Sources */,
 				A1000000000000000000000A /* MetalRenderer.swift in Sources */,
+				A1000000000000000000000B /* DoubleBuffer.swift in Sources */,
+				A1000000000000000000000D /* SnapshotBundle.swift in Sources */,
+				A1000000000000000000000F /* InputSlot.swift in Sources */,
+				A10000000000000000000011 /* SimulationWorker.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -183,7 +199,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.83.3;
+				MARKETING_VERSION = 0.84.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -207,7 +223,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-				MARKETING_VERSION = 0.83.3;
+				MARKETING_VERSION = 0.84.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;

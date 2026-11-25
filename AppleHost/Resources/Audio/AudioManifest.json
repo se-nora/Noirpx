@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "assets": {
+    "explosionLow": "explosion-low.caf",
+    "explosionMedium": "explosion-medium.caf",
+    "explosionHigh": "explosion-high.caf",
+    "spellCast": "spell.caf",
+    "spellFireball": "spell-fireball.caf",
+    "creatureHurt": "creature-hurt.caf",
+    "creatureDeath": "creature-death.caf",
+    "materialContact": "material-contact.caf",
+    "waterSplash": "water-splash.caf",
+    "fireCrackle": "fire-crackle.caf",
+    "ambientSurface": "ambient-surface.caf",
+    "ambientMine": "ambient-mine.caf"
+  },
+  "defaults": {
+    "spell": "spell.caf",
+    "ambient": "ambient-surface.caf"
+  }
+}

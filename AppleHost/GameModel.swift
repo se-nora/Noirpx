@@ -105,6 +105,11 @@ final class GameModel: ObservableObject {
         currentBundle?.worldBounds
     }
 
+    /// World map overlay state (presentation-only, never affects digest).
+    @Published var showWorldMap: Bool = false
+    /// Built from bundle snapshot + viewport each tick; nil when no active run.
+    @Published private(set) var worldMap: WorldMap? = nil
+
     /// Current seed.
     var seed: UInt64 {
         currentBundle?.seed ?? 42
@@ -139,6 +144,9 @@ final class GameModel: ObservableObject {
 
     /// Last non-nil hover cell for fluid interaction when hover clears (iOS touch end).
     private var lastHoverCell: CellPosition?
+    /// Viewport dimensions (columns/rows) from last renderer callback; updated on resize.
+    private var viewportColumns: Int?
+    private var viewportRows: Int?
     /// The cell at which flask actions target (hover cell or last known hover).
     private var flaskAimCell: CellPosition? {
         hoverCell ?? lastHoverCell
@@ -399,6 +407,8 @@ final class GameModel: ObservableObject {
     }
 
     func setViewport(_ viewport: FixtureViewport) {
+        viewportColumns = viewport.columns
+        viewportRows = viewport.rows
         simulationWorker.writeViewport(viewport)
     }
 
@@ -503,6 +513,34 @@ final class GameModel: ObservableObject {
             runWallStart = now
             runStartTick = bundle.tick
             currentSeed = bundle.seed
+            // Run restarted or new run — clear world map.
+            worldMap = nil
+            showWorldMap = false
+        }
+
+        // World map: initialize on first bundle, update each tick.
+        if let bounds = bundle.worldBounds {
+            if worldMap == nil {
+                worldMap = WorldMap(worldMinX: bounds.x.lowerBound,
+                                    worldMinY: bounds.y.lowerBound,
+                                    worldWidth: bounds.x.upperBound - bounds.x.lowerBound + 1,
+                                    worldHeight: bounds.y.upperBound - bounds.y.lowerBound + 1,
+                                    blockSize: 4)
+            }
+            if let columns = viewportColumns, let rows = viewportRows {
+                let biomeConfig = CaveBiomeRoster.config(forLevel: bundle.level, height: bundle.worldSize.height)
+                // Derive the visible cell range from the live camera center each tick
+                // (columns/rows only change on resize) so map reveal follows the player.
+                let center = bundle.character.cameraCenter
+                let visibleCells = FixtureViewport.visibleCellRange(center: center,
+                                                                    columns: columns,
+                                                                    rows: rows)
+                worldMap?.update(snapshot: bundle.snapshot,
+                                 visibleCells: visibleCells,
+                                 biomeConfig: biomeConfig,
+                                 spawn: bundle.worldSpawn,
+                                 goal: bundle.worldGoal)
+            }
         }
 
         // Update published state from bundle

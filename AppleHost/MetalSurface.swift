@@ -31,11 +31,17 @@ struct MetalSurface {
     let onCycleMaterial: ((Bool) -> Void)?
     let onToggleHUD: (() -> Void)?
     let onBrushRadiusChanged: ((Int) -> Void)?
+    let onRasterizeTime: (UInt64) -> Void
+    let onLightMapTime: (UInt64) -> Void
+    let onFrameTime: (UInt64) -> Void
 
     func makeCoordinator() -> MetalRenderer {
         let renderer = MetalRenderer(device: device, snapshot: snapshot, character: character,
                       onFPS: onFPS,
                       onRenderedChunks: onRenderedChunks, onError: onError, onViewport: onViewport,
+                      onRasterizeTime: onRasterizeTime,
+                      onLightMapTime: onLightMapTime,
+                      onFrameTime: onFrameTime,
                       worldBounds: worldBounds)
         renderer.creatures = creatures
         return renderer

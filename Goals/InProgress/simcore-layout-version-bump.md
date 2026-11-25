@@ -56,4 +56,13 @@ Out of scope:
 
 ## Result
 
-Written at delivery: a short merge summary and the unverified dimensions.
+- Config repo changes:
+  - New `scripts/classify-merge.sh` — hardened detection: `git -c core.quotePath=false diff --name-only --no-renames` classifies `minor`/`patch`, exits non-zero on git error (fail closed).
+  - `scripts/merge-goal.sh` — `bump_version()` no longer detects inline; mode is resolved pre-merge via `classify-merge.sh` (respecting `--bump minor|patch|none` overrides) and passed to `bump_version()`. Fail-closed aborts before merge on classifier error.
+  - `scripts/process-commits.sh` — line 71 `files_of()` hardened with same `--no-renames` and `core.quotePath=false` flags so the watchdog and enforcer classify identically.
+  - New `scripts/test-classify-merge.sh` — 16 regression tests pass (rename Sources→docs, non-ASCII paths, deep paths, empty diff, chmod-only, bad-ref fail-closed, post-merge equivalence).
+- Old regression test `scripts/test-bump-version.sh` also retained: 21/21 pass (version computation + classification mirroring merge-goal.sh logic).
+- No game source changes. Project checks pass (`scripts/checks.sh --quick`). `goalq.py validate` passes (130 goals).
+- `process-commits.sh` historical FLAGs remain for pre-existing bad merges (cannot rewrite history); forward-looking logic is correct.
+- Config repo committed: `8bdfcee` (process: harden merge-goal.sh app-source detection against rename/quotePath holes).
+- Unverified: no real merge performed in this pass — end-to-end behavior on actual integration unproven until next app-source merge lands.

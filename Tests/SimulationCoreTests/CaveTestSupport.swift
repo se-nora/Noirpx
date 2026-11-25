@@ -147,6 +147,7 @@ func asciiDump(
         case .gold: c = "$"
         case .magicLiquid: c = "M"
         case .sanctuaryWall: c = "#"
+        case .crystal: c = "C"
         }
         return prefix.isEmpty ? c : "*"
     }

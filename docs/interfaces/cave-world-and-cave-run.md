@@ -126,6 +126,44 @@ clamp to biome 8.
 | 7 | Ember Shafts | lava 4.0×, acid 3.0×, gunpowder 2.5× | lava 3.0×, pitch 2.2×, oil 2.0× | lava 2.0×, gold 1.8×, ice 1.5× |
 | 8 | Crystal Lab | magicLiquid 3.5×, acid 2.5×, gunpowder 2.2× | magicLiquid 3.0×, acid 2.2×, gunpowder 2.0× | magicLiquid 2.5×, gold 2.2×, ice 2.0× |
 
+### Per-biome creature rosters
+
+`CaveBiomeRoster` defines eight biome configurations, each with a creature roster.
+`CreatureRosterEntry` (in `Sources/SimulationCore/World/CaveWorldGenerator.swift`) specifies:
+
+- `kind: Creature.Kind` — species to spawn
+- `countBudget: Int` — max individuals of this kind (before depth scaling)
+- `depthScaling: Double` — base weight; actual weight per candidate uses band depth (deep=1.0, mid=0.8, surface=0.6)
+- `spawnRules: [String]` — filters: `ground` (solid floor), `liquid` (water/slime/blood), `air` (empty below), `solid` (ice/crystal), `fire` (lava/heat)
+
+The generator builds per-kind candidate pools filtered by `spawnRules`, then selects via round-robin across kinds in roster order, enforcing per-kind effective budget (budget × depthScaling × bandWeight). Global cap: 20 creatures per run.
+
+| Biome | Kind | Count Budget | Depth Scaling | Spawn Rules |
+|-------|------|--------------|---------------|-------------|
+| 1. Mossy Surface | crawler | 4 | 1.0 | ground |
+| | scuttler | 6 | 1.0 | ground |
+| | slimeskimmer | 3 | 1.0 | liquid |
+| 2. Collapsed Mine | basher | 3 | 1.0 | ground |
+| | bounder | 4 | 1.0 | ground |
+| 3. Coal Works | crawler | 3 | 1.0 | ground |
+| | basher | 2 | 1.0 | ground |
+| | skitter | 4 | 1.0 | ground |
+| 4. Flooded Galleries | slimeskimmer | 5 | 1.0 | liquid |
+| | scuttler | 3 | 1.0 | ground |
+| | bounder | 2 | 1.0 | ground |
+| 5. Frozen Vault | crystalstalker | 4 | 1.0 | solid |
+| | crawler | 3 | 1.0 | ground |
+| | skitter | 2 | 1.0 | ground |
+| 6. Fungal Hollow | slimeskimmer | 4 | 1.0 | liquid |
+| | scuttler | 4 | 1.0 | ground |
+| | bounder | 2 | 1.0 | ground |
+| 7. Ember Shafts | emberwing | 4 | 1.0 | air, fire |
+| | basher | 2 | 1.0 | ground |
+| | skitter | 2 | 1.0 | ground |
+| 8. Crystal Lab | crystalstalker | 4 | 1.0 | solid |
+| | emberwing | 2 | 1.0 | air |
+| | skitter | 2 | 1.0 | ground |
+
 ### API
 
 ```swift

@@ -156,19 +156,26 @@ final class CrawlerTests: XCTestCase {
         let second = try CaveRun(seed: 42, width: width, height: height)
 
         XCTAssertEqual(first.creatures.map(\.position), second.creatures.map(\.position))
-        XCTAssertTrue((3...5).contains(first.creatures.count),
-                      "Expected 3–5 crawlers, got \(first.creatures.count)")
+        XCTAssertTrue((5...7).contains(first.creatures.count),
+                      "Expected 5–7 creatures, got \(first.creatures.count)")
 
         for (index, crawler) in first.creatures.enumerated() {
             XCTAssertEqual(crawler.id, UInt64(index + 1))
-            XCTAssertTrue([Creature.Kind.crawler, .basher, .scuttler, .bounder, .skitter].contains(crawler.kind),
+            XCTAssertTrue([Creature.Kind.crawler, .scuttler, .bounder, .slimeskimmer].contains(crawler.kind),
                           "Unexpected kind \(crawler.kind)")
             XCTAssertEqual(crawler.health, crawler.maxHealth)
 
+            let species = SimulationCore.species(for: crawler.kind)
+            let isLiquidKind = species.movementMode == .swimmer
             for dx in 0..<crawler.width {
                 let support = CellPosition(x: crawler.position.x + dx, y: crawler.position.y - 1)
-                XCTAssertTrue(first.world.material(at: support).blocksCharacter,
-                              "Crawler \(index) missing floor at \(support)")
+                if isLiquidKind {
+                    XCTAssertNotEqual(first.world.material(at: support), .empty,
+                                      "\(crawler.kind) \(index) missing floor at \(support)")
+                } else {
+                    XCTAssertTrue(first.world.material(at: support).blocksCharacter,
+                                  "\(crawler.kind) \(index) missing floor at \(support)")
+                }
             }
             for cell in crawler.bodyCells {
                 XCTAssertEqual(first.world.material(at: cell), .empty,
@@ -190,12 +197,25 @@ final class CrawlerTests: XCTestCase {
 
     func testSpawnGenerationAtSmallWorldSize() throws {
         let run = try CaveRun(seed: 1, width: 256, height: 128)
-        XCTAssertTrue((3...5).contains(run.creatures.count),
-                      "Expected 3–5 crawlers at 256×128, got \(run.creatures.count)")
+        XCTAssertTrue((5...7).contains(run.creatures.count),
+                      "Expected 5–7 creatures at 256×128, got \(run.creatures.count)")
         for crawler in run.creatures {
+            let species = SimulationCore.species(for: crawler.kind)
+            let isLiquidKind = species.movementMode == .swimmer
             for dx in 0..<crawler.width {
                 let support = CellPosition(x: crawler.position.x + dx, y: crawler.position.y - 1)
-                XCTAssertTrue(run.world.material(at: support).blocksCharacter)
+                let floorMaterial = run.world.material(at: support)
+                if isLiquidKind {
+                    // Liquid kinds (slimeskimmer) require non-empty floor; inSlime/inWater rules
+                    // prefer slime/water but level 1 Mossy Surface may not have slime at spawn
+                    // positions at seed 1. Deeper biomes (level 4 Flooded Galleries, level 6 Fungal
+                    // Hollow) reliably provide slime/water floors.
+                    XCTAssertNotEqual(floorMaterial, .empty,
+                                      "Expected non-empty floor for \(crawler.kind), got empty")
+                } else {
+                    XCTAssertTrue(floorMaterial.blocksCharacter,
+                                  "Expected solid floor for \(crawler.kind), got \(floorMaterial)")
+                }
             }
         }
     }

@@ -5,6 +5,7 @@ public struct Creature: Sendable {
     /// The kind of creature; maps to a `CreatureSpecies` catalog entry.
     public enum Kind: String, Equatable, Sendable {
         case crawler, basher, scuttler, bounder, skitter
+        case emberwing, slimeskimmer, crystalstalker
     }
 
     /// AI state.

@@ -75,3 +75,19 @@ Merged agent/sim-hot-loop-allocations into main (commit 10b75d3).
 
 **Duplicate files removed:** Root-level copies of BeaconCourse.swift, BeaconRun.swift, CastStartResult.swift, CaveRun.swift, CaveSpawnTemplate.swift, CellPosition.swift, ChunkPosition.swift, ChunkSnapshot.swift, CraftingGrid.swift, CraftingSlot.swift, FixtureCharacter.swift, HeadlessFixture.swift, ManaPool.swift, Material.swift, MaterialBehavior.swift, MaterialMovement.swift, ProjectileBlueprint.swift, Recipe.swift, RecipeRegistry.swift, ResidentSimulation.swift, SaveCodec.swift, SaveError.swift, Simulation.swift, SimulationCommand.swift, SimulationError.swift, SimulationGrid.swift, SimulationSnapshot.swift, Spell.swift, SpellFootprint.swift, ThermalCellState.swift, Wand.swift, WandController.swift, ChimeWarden.swift, WorldGeneration.swift (all had canonical copies in subdirectories after the file-layout refactor).
 
+## 2026-11-25T21:38:00 — sim-tick-iteration-stamps merged
+
+Goal `sim-tick-iteration-stamps` (agent/sim-tick-iteration-stamps) merged to main at 12662b9.
+
+### Changes
+- Replaced per-tick `Set<CellPosition>` moved-tracking and collect+sort with per-chunk `UInt64` stamp arrays and direct chunk-row-band-major iteration.
+- Eliminated `PositionEntry` array allocation and `material(at:)` re-location per cell.
+- idle_cave p50: 803 µs → 348 µs (2.31× faster)
+- cave_run p50: 674 µs → 289 µs (2.33× faster)
+- water_oil_pool p50: 191709 µs → 125679 µs (1.53×, not slower)
+- fire_oil_burn p50: 216680 µs → 125899 µs (1.72×, not slower)
+- All 10 scene digests match baseline exactly (byte-identical snapshots).
+- All 910 SimulationCoreTests pass (replay, digest, dirty-rect, liquid/thermal, command tests).
+- No MARKETING_VERSION change in branch; merge-goal.sh bumped patch 0.91.2→0.91.3.
+
+Files modified: Simulation.swift, MovedTracker.swift

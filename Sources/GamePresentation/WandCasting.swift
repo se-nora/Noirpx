@@ -121,6 +121,7 @@ public extension SimulationCore.Material {
         case .gold: return "Gold"
         case .magicLiquid: return "Magic liquid"
         case .sanctuaryWall: return "Sanctuary wall"
+        case .crystal: return "Crystal"
         }
     }
 }

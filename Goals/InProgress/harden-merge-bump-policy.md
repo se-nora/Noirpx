@@ -32,3 +32,7 @@ Do not change Sources/ or Tests/ code; game sources untouched.
 - Existing unit tests pass; new unit test covers the detection logic
 - goalq validate on main exits 0
 - The merge lands through merge-goal.sh with the integration lock held, not as a direct commit on main
+
+## Result
+
+Hardened merge-goal.sh's bump_version() to reject `patch` bumps when the post-merge main diff touches app sources (`Sources/` or `AppleHost/`). Added `app_sources_touched()` helper that fails closed on git error and rejects patch with `error: app-source changes require minor or major bump; patch not allowed`, listing offending paths. `minor`/`major` modes proceed for app-source diffs; `patch` still allowed for docs/scripts/Tests/Goals/project.pbxproj. No game-repo changes; MARKETING_VERSION untouched on the branch (set once per merge on main by merge-goal.sh). Verified: test-bump-version.sh 33/33, test-classify-merge.sh 16/16, test-merge-goal-e2e.sh 5/5, goalq validate exits 0. Skills-repo commit 254911f. Unverified: end-to-end merge-goal.sh --checks full delivery on main has not yet run.

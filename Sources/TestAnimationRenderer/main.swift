@@ -24,7 +24,7 @@ func parseArguments() -> Arguments? {
     let args = CommandLine.arguments.dropFirst()
     var scenario: String?
     var seed: UInt64 = 42
-    var ticks: Int = 1800
+    var ticks: Int = 300
     var outputDir: String?
     var fps: Int = 30
     var format: VideoEncoder.OutputFormat = .png
@@ -129,7 +129,7 @@ Required:
 
 Options:
   --seed <uint64>           Simulation seed (default: 42)
-  --ticks <int>             Number of ticks to simulate (default: 1800)
+  --ticks <int>             Number of ticks to simulate (default: 300)
   --fps <int>               Output video FPS (default: 30)
   --format <png|gif|mp4>    Output format (default: png)
   --width <int>             Video width in pixels (default: 640)

@@ -26,3 +26,7 @@ Do **not** touch Noirpx.xcodeproj/project.pbxproj (the MARKETING_VERSION change 
 - The merge is performed through merge-goal.sh (integration lock held), not by a direct commit on main.
 - Sources/TestAnimationRenderer/main.swift has `var ticks: Int = 300` and usage text shows `default: 300`.
 - Do not send Telegram messages; the supervisor does that from the status file.
+
+## Result
+Reverted direct commit e8d5f39205 for TestAnimationRenderer/main.swift only: restored `var ticks: Int = 300` (was 1800) and usage text `default: 300` (was `default: 1800`). Did not touch Noirpx.xcodeproj/project.pbxproj (its MARKETING_VERSION change was superseded by later proper process bumps). Merged through scripts/merge-goal.sh with the integration lock held.
+Unverified dimensions: full goalq validate on main after merge (checks not yet run in this pass); project.pbxproj revert was intentionally out of scope (version bumps handled by merge-goal.sh on main).

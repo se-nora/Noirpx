@@ -235,6 +235,25 @@ baseline here when it lands.
   display frequency cannot change tick results.
 - UI, lighting, effects, and audio consume game state; they are not sources
   of physics.
+- **Snapshot ownership (host-side):** The simulation worker thread owns the
+  authoritative `CaveRun` and advances it at fixed ticks. Each tick produces
+  an immutable `SnapshotBundle` (containing `SimulationSnapshot`,
+  session-only state, and worker telemetry) published via a lock-protected
+  double buffer (`DoubleBuffer<SnapshotBundle>`). The main thread copies the
+  front buffer under a briefly shared lock and never waits for a tick to
+  complete; the renderer consumes that snapshot copy to drive `MetalRenderer`
+  draw calls. **The renderer never mutates the authoritative grid** —
+  `SimulationSnapshot` is a value type with `Sendable` chunks. Core simulation
+  state (including creatures) is produced by the worker and shipped in the
+  bundle; only presentation-only state (HUD, world map, particles) is derived
+  on the main thread from the immutable snapshot. World-mutating commands
+  flow from main to worker through a tick-indexed command queue
+  (`InputSlot` / `TickCommandQueue`), applied in FIFO order before each
+  `CaveRun.advance`. The main thread also supplies the viewport
+  (`SimulationWorker.writeViewport`) which bounds `activeChunks` and thus
+  determines which regions advance — this is a deliberate simulation input, not
+  a renderer mutation. This ensures a single simulation owner, deterministic
+  tick order, and that the renderer itself never mutates state.
 
 ### Platform and lifecycle
 

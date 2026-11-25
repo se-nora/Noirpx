@@ -457,6 +457,7 @@ struct DiagnosticsView: View {
                 Text("Tick:        p50=\(t.tickP50)µs  p95=\(t.tickP95)µs  max=\(t.tickMax)µs")
                 Text("Publish:     p50=\(t.publishP50)µs  p95=\(t.publishP95)µs  max=\(t.publishMax)µs")
                 Text("Frame:       p50=\(t.frameP50)µs  p95=\(t.frameP95)µs  max=\(t.frameMax)µs")
+                Text("FrameWork:   p50=\(t.frameWorkP50)µs  p95=\(t.frameWorkP95)µs  max=\(t.frameWorkMax)µs")
                 Text("Rasterize:   p50=\(t.rasterizeP50)µs")
                 Text("LightMap:    p50=\(t.lightMapP50)µs")
                 Text("Sim/Wall:    \(t.simWallRatio, specifier: "%.3f")x")

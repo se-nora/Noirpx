@@ -45,3 +45,7 @@ app bundle and available to `AudioEngine`.
 - Dynamic music transitions
 
 ## Result
+
+Delivered: 12 original .caf assets (3.68 MB total) + AudioManifest.json in AppleHost/Resources/Audio/; Resources build phase added to Noirpx target so assets copy to bundle root; AudioAssetLoader.swift loads buffers from bundle (44.1 kHz mono float32), caches, returns nil on missing; AudioEngine.play() resolves buffers via loader with spellId/biome fallbacks, missing asset → silent no-op + DEBUG warning; AudioAssetLoaderTests (7) + AudioEngineTests (7) + AudioRouterTests (7) pass; scripts/checks.sh --full green; macOS app builds and launches locally.
+
+Unverified dimensions: iOS build not exercised; physical device audio quality not assessed (local Mac only); per-asset format assertions only for explosion-low (other assets rely on identical generation params); buffer scheduling in .real mode not directly asserted (only .skipped sink soundID/volume); ambientBed biome "surface" routing not explicitly tested (test uses "cave", fallback verified); manifest `defaults` block present but not read by AudioEngine (hardcoded fallbacks used instead — harmless for now).

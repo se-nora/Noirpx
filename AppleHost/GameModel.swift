@@ -179,6 +179,8 @@ final class GameModel: ObservableObject {
 
     /// Materials the player has encountered (discovered). Persists across runs within a session.
     @Published private(set) var materialDiscovery = MaterialDiscovery()
+    /// Every drawable material (all cases except .empty), hoisted out of the per-tick discovery path.
+    private let drawableMaterials = Set(MaterialBrush.drawable)
 
     // Spell/Wand Crafting state
     var wandController: WandController = WandController()
@@ -268,7 +270,7 @@ final class GameModel: ObservableObject {
         caveRunSession.level = next.level
         snapshot = next.simulation.snapshot
         updateActiveChunks()
-        scanAndDiscover()
+        scanAllChunks()
         clearControls()
 
         // If we entered sanctuary, don't rewire wandController (no active wand in sanctuary).
@@ -294,7 +296,7 @@ final class GameModel: ObservableObject {
             caveRun = run
             snapshot = run.simulation.snapshot
             updateActiveChunks()
-            scanAndDiscover()
+            scanAllChunks()
         case .insufficientGold, .invalidOffer:
             // No state change on failure
             break
@@ -312,7 +314,7 @@ final class GameModel: ObservableObject {
         caveRunSession.level = next.level
         snapshot = next.simulation.snapshot
         updateActiveChunks()
-        scanAndDiscover()
+        scanAllChunks()
         clearControls()
 
         // Rewire wandController to the new run's active wand
@@ -339,7 +341,7 @@ final class GameModel: ObservableObject {
             runDeathCaptured = false
             snapshot = run.simulation.snapshot
             updateActiveChunks()
-            scanAndDiscover()
+            scanAllChunks()
             clearControls()
             errorMessage = nil
             scheduler.reset()
@@ -369,41 +371,40 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Scan chunks of the current snapshot and union any non-empty
-    /// materials into `materialDiscovery`. Scans all chunks until every
-    /// drawable material has been discovered; thereafter scans only active
-    /// chunks to catch materials that appear during play (spells, paint, etc.).
-    private func scanAndDiscover() {
-        let drawableSet = Set(MaterialBrush.drawable)
-        guard !materialDiscovery.discovered.isSuperset(of: drawableSet) else { return }
-        guard let snapshot else { return }
+    /// Scan `chunks` for materials not yet discovered, observing any found.
+    /// Stops early once every drawable material is known.
+    /// Avoids per-chunk allocation by checking the undiscovered subset once.
+    func scanChunks(_ chunks: [ChunkSnapshot]) {
+        guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
+        let undiscovered = drawableMaterials.subtracting(materialDiscovery.discovered)
         var found = Set<SimulationCore.Material>()
-        let allChunks = snapshot.chunks
-        // If not all drawable materials are discovered yet, scan all chunks
-        // to ensure buried/hidden materials (like magic liquid) are found.
-        // Once everything is discovered, fall back to active-chunk-only scans
-        // for performance and to only discover newly-appeared materials.
-        let chunksToScan: [ChunkSnapshot]
-        if let activeChunks {
-            if materialDiscovery.discovered.isSuperset(of: drawableSet) {
-                chunksToScan = allChunks.filter { activeChunks.contains($0.position) }
-            } else {
-                chunksToScan = allChunks
-            }
-        } else {
-            chunksToScan = allChunks
-        }
-        for chunk in chunksToScan {
+        for chunk in chunks {
             for material in chunk.cells where material != .empty {
                 found.insert(material)
             }
-            if drawableSet.isSubset(of: found.union(materialDiscovery.discovered)) {
+            if undiscovered.isSubset(of: found) {
                 break
             }
         }
         if !found.isEmpty {
             materialDiscovery.observe(Array(found))
         }
+    }
+
+    /// Per-tick discovery: scans only the active chunks.
+    func scanAndDiscover() {
+        guard let snapshot else { return }
+        guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
+        guard let activeChunks else { return }
+        scanChunks(snapshot.chunks.filter { activeChunks.contains($0.position) })
+    }
+
+    /// Full-world discovery scan. Used at run start, level advance, and
+    /// sanctuary exit to discover buried/hidden materials (like magic liquid).
+    /// Thereafter per-tick scans stay limited to active chunks.
+    func scanAllChunks() {
+        guard let snapshot else { return }
+        scanChunks(Array(snapshot.chunks))
     }
 
     func resetClock() {

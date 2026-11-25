@@ -47,7 +47,7 @@ Current Noirpx creatures are ground-bound and die when unsupported (`canStand` d
 4. **Spawns** — `generateCreatureSpawns` produces 3–5 creatures of mixed modes on valid terrain for a fixed seed; each spawn's mode validates against its own rules.
 5. **Tests pass** — New test files `HopperTests.swift`, `FlyerTests.swift`, `CreatureMobilityTests.swift` (mixed spawn + replay) in default tier (< 3 s each). Existing `CrawlerTests` (15 tests) and `CreatureSpeciesTests` (6 tests) pass unchanged.
 6. **Replay determinism** — Slow-tier matrix (64 seeds × 2 sizes) shows zero divergence for each mode.
-7. **Capture** — `CaptureComparison --ticks 240 --seed <fixed>` renders frames showing ground, hopper, and flyer creatures moving distinctly in the same cave.
+7. **Capture** — `CaptureComparison --ticks 1800 --seed <fixed>` renders frames showing ground, hopper, and flyer creatures moving distinctly in the same cave.
 
 ## EVIDENCE REQUIRED
 - Diff showing `CreatureSpecies.swift` (enum, 6 species), new `MovementMode.swift`, `HopperStepper.swift`, `FlyerStepper.swift`, updated `Creature.swift` (dispatch), updated `CreatureSpawn.swift`.

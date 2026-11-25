@@ -157,7 +157,7 @@ worktree:
 ```sh
 swift build -c release --product CaptureComparison
 .build/release/CaptureComparison --ref HEAD --worktree <scratch-worktree> \
-  --world-type cave --ticks 240 --width 640 --height 360 > frames.rgba
+  --world-type cave --ticks 1800 --width 640 --height 360 > frames.rgba
 ```
 
 ### Benchmarks

@@ -36,9 +36,7 @@ final class SimulationWorker {
     private var isRunning = false
     private var shouldStop = false
 
-    // Run control (main thread signals, worker processes, main thread waits)
-    private var pendingRunControl: RunControlRequest?
-    private var runControlSemaphore: DispatchSemaphore?
+
 
     init() {
         self.doubleBuffer = DoubleBuffer(initial: .empty)
@@ -89,40 +87,9 @@ final class SimulationWorker {
         doubleBuffer.read()
     }
 
-    // Run control requests (block until acknowledged)
-    func requestRestart(newSeed: Bool) {
-        performRunControl(.restart(newSeed: newSeed))
-    }
-
-    func requestNewRun() {
-        performRunControl(.newRun)
-    }
-
-    func requestNextLevel() {
-        performRunControl(.nextLevel)
-    }
-
-    func requestExitSanctuary() {
-        performRunControl(.exitSanctuary)
-    }
-
-    func requestPurchaseSanctuaryOffer(_ offerId: String) {
-        performRunControl(.purchaseSanctuaryOffer(offerId: offerId))
-    }
-
-    /// Enqueues a world-mutating command (main thread).
-    func enqueueCommand(_ command: SimulationCommand) {
-        inputSlot.enqueueCommand(command)
-    }
-
-    private func performRunControl(_ request: RunControlRequest) {
-        let semaphore = DispatchSemaphore(value: 0)
-        condition.lock()
-        pendingRunControl = request
-        runControlSemaphore = semaphore
-        condition.unlock()
-        condition.broadcast()
-        semaphore.wait() // Block until worker signals completion
+    /// Enqueues a world-mutating command with a target tick (main thread).
+    func enqueueCommand(_ command: SimulationCommand, targetTick: UInt64) {
+        inputSlot.enqueueCommand(command, targetTick: targetTick)
     }
 
     // MARK: - Worker Thread Loop
@@ -146,17 +113,6 @@ final class SimulationWorker {
                 break
             }
 
-            // Check for pending run control request first (highest priority)
-            if let request = pendingRunControl {
-                pendingRunControl = nil
-                let semaphore = runControlSemaphore
-                runControlSemaphore = nil
-                condition.unlock()
-                processRunControlRequest(request)
-                semaphore?.signal()
-                continue
-            }
-
             // Wait until the scheduled fire time if we're ahead (sim keeps up).
             // If we're behind (sim lags), don't sleep; loop immediately to catch up.
             let now = ProcessInfo.processInfo.systemUptime
@@ -170,8 +126,11 @@ final class SimulationWorker {
             let steps = scheduler.steps(at: fireTime)
             condition.unlock()
 
-            // Always drain commands (restart/newRun can create caveRun even when steps == 0)
-            drainAndProcessCommands()
+            // Drain once when no steps are due so run-control commands are never starved.
+            // When steps > 0, each `advanceRun` drains and consumes transient input once per tick.
+            if steps == 0 {
+                drainAndProcessCommands(upToTick: totalSteps + 1)
+            }
 
             if steps > 0, caveRun != nil {
                 for _ in 0..<steps {
@@ -183,60 +142,34 @@ final class SimulationWorker {
         }
     }
 
-    /// Drains and processes FIFO commands (restart, newRun, etc.). May create caveRun.
-    private func drainAndProcessCommands() {
-        // Drain pending commands first (restart/newRun can create caveRun)
-        let commands = inputSlot.drainCommands()
+    /// Drains and processes commands due at or before `upToTick`.
+    /// Run-control commands (restart/newRun/nextLevel/exitSanctuary) have targetTick=0
+    /// and are applied immediately. Other commands apply when targetTick == upToTick.
+    private func drainAndProcessCommands(upToTick: UInt64) {
+        let commands = inputSlot.drainCommands(upToTick: upToTick)
         for command in commands {
             switch command {
             case .restart(let newSeed):
-                do {
-                    let newRun = try newSeed ? caveRunSession.newRun() : caveRunSession.restart()
-                    caveRun = newRun
-                    currentSeed = newRun.seed
-                    runStartTick = newRun.currentTick
-                    runDeathCaptured = false
-                    scheduler.reset()
-                    totalSteps = 0
-                    let activeWand = newRun.wands[0]
-                    wandController = WandController(
-                        wand: activeWand,
-                        manaPool: ManaPool(
-                            maximum: activeWand.manaMax,
-                            regenerationPerTick: activeWand.manaRegenPerTick,
-                            startingMana: activeWand.manaMax
-                        )
-                    )
-                } catch {
-                    doubleBuffer.write(.empty)
-                    return
-                }
-
+                applyRunControl { try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }
             case .newRun:
-                do {
-                    let newRun = try caveRunSession.newRun()
-                    caveRun = newRun
-                    currentSeed = newRun.seed
-                    runStartTick = newRun.currentTick
-                    runDeathCaptured = false
-                    scheduler.reset()
-                    totalSteps = 0
-                    let activeWand = newRun.wands[0]
-                    wandController = WandController(
-                        wand: activeWand,
-                        manaPool: ManaPool(
-                            maximum: activeWand.manaMax,
-                            regenerationPerTick: activeWand.manaRegenPerTick,
-                            startingMana: activeWand.manaMax
-                        )
-                    )
-                } catch {
-                    doubleBuffer.write(.empty)
-                    return
+                applyRunControl { try caveRunSession.newRun() }
+            case .nextLevel:
+                if var run = caveRun, run.isLevelComplete,
+                   case .notInSanctuary = run.sanctuaryState {
+                    let unlockedSpellIds = RecipeRegistry.standard.recipes.map { $0.id }
+                    applyRunControl { run.nextLevel(unlockedSpellIds: unlockedSpellIds) }
                 }
-
+            case .exitSanctuary:
+                if var run = caveRun, case .inSanctuary = run.sanctuaryState {
+                    applyRunControl { run.exitSanctuary() }
+                }
+            case .purchaseSanctuaryOffer(let offerId):
+                if var run = caveRun, case .inSanctuary = run.sanctuaryState {
+                    _ = run.purchaseSanctuaryOffer(offerId)
+                    applyRunControl { run }
+                }
             default:
-                // Other commands require existing caveRun
+                // Regular commands require existing caveRun
                 if var run = caveRun {
                     applyCommand(command, run: &run)
                     caveRun = run
@@ -245,36 +178,108 @@ final class SimulationWorker {
         }
     }
 
+    /// Applies a run-control command that produces a new `CaveRun`. Writes a
+    /// baseline bundle immediately so the main thread sees the new world
+    /// within the same frame (no visual stutter).
+    private func applyRunControl(_ makeRun: () throws -> CaveRun?) {
+        do {
+            guard let newRun = try makeRun() else { return }
+            applyNewRun(newRun)
+        } catch {
+            doubleBuffer.write(.empty)
+        }
+    }
+
+    private func applyNewRun(_ newRun: CaveRun) {
+        caveRun = newRun
+        currentSeed = newRun.seed
+        runStartTick = newRun.currentTick
+        runDeathCaptured = false
+        scheduler.reset()
+        totalSteps = 0
+        if case .notInSanctuary = newRun.sanctuaryState {
+            let activeWand = newRun.wands[0]
+            wandController = WandController(
+                wand: activeWand,
+                manaPool: ManaPool(
+                    maximum: activeWand.manaMax,
+                    regenerationPerTick: activeWand.manaRegenPerTick,
+                    startingMana: activeWand.manaMax
+                )
+            )
+        }
+        // Publish baseline bundle immediately
+        let bundle = SnapshotBundle.from(
+            newRun,
+            wandController: wandController ?? WandController(),
+            tickTimeUs: 0,
+            publishTimeUs: 0,
+            totalSteps: 0,
+            simulatedToWallRatio: scheduler.simulatedToWallRatio,
+            worldBounds: computeWorldBounds(run: newRun)
+        )
+        doubleBuffer.write(bundle)
+    }
+
     /// Advances the simulation by one tick and publishes the bundle.
+    /// Consumes transient input exactly once per tick via `consumeTransient()` so
+    /// one-shot commands (jump edge, paintCommands, fluidActions, wandSlotDelta,
+    /// craftingActions) do not repeat on catch-up ticks. Drains commands due at or
+    /// before the next worker tick (`totalSteps + 1`).
     private func advanceRun() {
         guard var run = caveRun else { return }
 
-        // Read latest input payload for continuous / per-tick state
-        let payload = inputSlot.read()
+        // Consume transient input exactly once per tick.
+        let payload = inputSlot.consumeTransient()
         let controls = payload.controls
 
         // Compute active chunks from worker's viewport + character camera center
         let activeChunks = computeActiveChunks(run: run)
 
-        // Tick wand controller
-        if var wandController = wandController {
-            let pendingCasts = wandController.tick()
+        // Held cast: start a cast sequence when held & not already casting.
+        // tryStartCast's .idle guard plus cooldown already prevents double-fire.
+        let isCasting: Bool
+        if var wc = wandController {
+            isCasting = !wc.isIdle
+            if payload.heldInput.shouldAttemptCast(isCasting: isCasting) {
+                let _ = wc.tryStartCast()
+            }
+            self.wandController = wc
+        } else {
+            isCasting = false
+        }
 
-            // Spawn pending casts if aim is set
-            if let aim = payload.castAim, !pendingCasts.isEmpty {
-                let origin = CellPosition(
-                    x: run.character.position.x + FixtureCharacter.width / 2,
-                    y: run.character.position.y + FixtureCharacter.height / 2
-                )
-                for pending in pendingCasts {
-                    do {
-                        try run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
-                    } catch {
-                        continue
-                    }
-                }
+        // Tick wand controller (handles cast delay / recharge state machine)
+        var pendingCasts: [WandController.PendingCast] = []
+        if var wc = wandController {
+            pendingCasts = wc.tick()
+            self.wandController = wc
+        }
+
+        // Release path: cancel cast when held is released mid-sequence
+        if payload.heldInput.shouldStopCast(isCasting: isCasting),
+           var wc = wandController {
+            wc.cancelCast()
+            self.wandController = wc
+        }
+
+        // Spawn pending casts if aim is set
+        if let aim = payload.castAim, !pendingCasts.isEmpty {
+            let origin = CellPosition(
+                x: run.character.position.x + FixtureCharacter.width / 2,
+                y: run.character.position.y + FixtureCharacter.height / 2
+            )
+            for pending in pendingCasts {
+                run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
             }
         }
+
+        // Drain commands due at or before the next worker tick.
+        drainAndProcessCommands(upToTick: totalSteps + 1)
+
+        // Re-fetch run after drain (run-control may have replaced it)
+        guard let newRun = caveRun else { return }
+        run = newRun
 
         // Process held paint actions
         for (cell, material) in payload.heldInput.paintThisTick(
@@ -284,9 +289,7 @@ final class SimulationWorker {
             try? run.paint(material, at: cell)
         }
 
-        // Process one-shot paint commands (from commands queue)
-        // (already applied above via drainCommands, but payload.paintCommands
-        //  may also carry paint from the payload path)
+        // Process one-shot paint commands carried in payload
         for (cell, material) in payload.paintCommands {
             try? run.paint(material, at: cell)
         }
@@ -304,8 +307,9 @@ final class SimulationWorker {
         }
 
         // Process wand slot delta
-        if payload.wandSlotDelta != 0, var wandController = wandController {
-            wandController.cycleActiveSlot(payload.wandSlotDelta)
+        if payload.wandSlotDelta != 0, var wc = wandController {
+            wc.cycleActiveSlot(payload.wandSlotDelta)
+            self.wandController = wc
         }
 
         // Tick the simulation
@@ -320,7 +324,7 @@ final class SimulationWorker {
         } catch {
             let errorBundle = SnapshotBundle.from(
                 run,
-                wandController: wandController!,
+                wandController: wandController ?? WandController(),
                 tickTimeUs: nowUs() - tickStartUs,
                 publishTimeUs: 0,
                 totalSteps: totalSteps + 1,
@@ -342,7 +346,7 @@ final class SimulationWorker {
         let publishStartUs = nowUs()
         let bundle = SnapshotBundle.from(
             run,
-            wandController: wandController!,
+            wandController: wandController ?? WandController(),
             tickTimeUs: tickTimeUs,
             publishTimeUs: nowUs() - publishStartUs,
             totalSteps: totalSteps,
@@ -358,6 +362,9 @@ final class SimulationWorker {
 
     /// Applies a world-mutating command to the run. Called on the worker thread
     /// before each tick's `advance`. Commands are applied in FIFO order.
+    /// Run-control commands (.restart, .newRun, .nextLevel, .exitSanctuary,
+    /// .purchaseSanctuaryOffer) are handled in `drainAndProcessCommands` and
+    /// are not passed here.
     private func applyCommand(_ command: SimulationCommand, run: inout CaveRun) {
         switch command {
         case .paint(at: let cell, material: let material):
@@ -382,6 +389,8 @@ final class SimulationWorker {
 
         case .setCastHeld(let held):
             // Cast held state lives in HeldInput (read from payload each tick).
+            // This command remains a no-op to avoid double-fire; the payload
+            // path drives held cast via heldInput.shouldAttemptCast.
             break
 
         case .cycleWandMaterial(let direction):
@@ -405,233 +414,15 @@ final class SimulationWorker {
             // Crafting grid clearing is UI-only state.
             break
 
-        case .restart(let newSeed):
-            do {
-                run = try newSeed ? caveRunSession.newRun() : caveRunSession.restart()
-                currentSeed = run.seed
-                runStartTick = run.currentTick
-                runDeathCaptured = false
-                scheduler.reset()
-                totalSteps = 0
-                let activeWand = run.wands[0]
-                wandController = WandController(
-                    wand: activeWand,
-                    manaPool: ManaPool(
-                        maximum: activeWand.manaMax,
-                        regenerationPerTick: activeWand.manaRegenPerTick,
-                        startingMana: activeWand.manaMax
-                    )
-                )
-            } catch {
-                doubleBuffer.write(.empty)
-                return
-            }
-
-        case .newRun:
-            do {
-                run = try caveRunSession.newRun()
-                currentSeed = run.seed
-                runStartTick = run.currentTick
-                runDeathCaptured = false
-                scheduler.reset()
-                totalSteps = 0
-                let activeWand = run.wands[0]
-                wandController = WandController(
-                    wand: activeWand,
-                    manaPool: ManaPool(
-                        maximum: activeWand.manaMax,
-                        regenerationPerTick: activeWand.manaRegenPerTick,
-                        startingMana: activeWand.manaMax
-                    )
-                )
-            } catch {
-                doubleBuffer.write(.empty)
-                return
-            }
-
-        case .nextLevel:
-            guard run.isLevelComplete else { return }
-            guard case .notInSanctuary = run.sanctuaryState else { return }
-
-            let unlockedSpellIds = RecipeRegistry.standard.recipes.map { $0.id }
-            if let next = run.nextLevel(unlockedSpellIds: unlockedSpellIds) {
-                run = next
-                currentSeed = next.seed
-                runStartTick = next.currentTick
-                runDeathCaptured = false
-                scheduler.reset()
-                totalSteps = 0
-                if next.sanctuaryState == .notInSanctuary {
-                    let activeWand = next.activeWand
-                    wandController = WandController(
-                        wand: activeWand,
-                        manaPool: ManaPool(
-                            maximum: activeWand.manaMax,
-                            regenerationPerTick: activeWand.manaRegenPerTick,
-                            startingMana: activeWand.manaMax
-                        )
-                    )
-                }
-            }
-
-        case .exitSanctuary:
-            guard case .inSanctuary = run.sanctuaryState else { return }
-            if let next = run.exitSanctuary() {
-                run = next
-                currentSeed = next.seed
-                runStartTick = next.currentTick
-                runDeathCaptured = false
-                scheduler.reset()
-                totalSteps = 0
-                let activeWand = next.activeWand
-                wandController = WandController(
-                    wand: activeWand,
-                    manaPool: ManaPool(
-                        maximum: activeWand.manaMax,
-                        regenerationPerTick: activeWand.manaRegenPerTick,
-                        startingMana: activeWand.manaMax
-                    )
-                )
-            }
-
-        case .purchaseSanctuaryOffer(let offerId):
-            guard case .inSanctuary = run.sanctuaryState else { return }
-            _ = run.purchaseSanctuaryOffer(offerId)
-
         case .resetClock:
             scheduler.reset()
             totalSteps = 0
             runStartTick = run.currentTick
+
+        case .restart, .newRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer:
+            // Handled in drainAndProcessCommands; should not reach here.
+            break
         }
-    }
-
-    // MARK: - Run Control Processing
-
-    /// Processes a run control request. Called on the worker thread while holding
-    /// no locks (the caller already released the condition lock).
-    private func processRunControlRequest(_ request: RunControlRequest) {
-        guard var run = caveRun else { return }
-
-        var localRun = run
-        var localWandController = wandController
-        var localTotalSteps = totalSteps
-        var localRunStartTick = runStartTick
-        var localCurrentSeed = currentSeed
-        var localRunDeathCaptured = runDeathCaptured
-
-        switch request {
-        case .restart(let newSeed):
-            do {
-                localRun = try newSeed ? caveRunSession.newRun() : caveRunSession.restart()
-                localCurrentSeed = localRun.seed
-                localRunStartTick = localRun.currentTick
-                localRunDeathCaptured = false
-                scheduler.reset()
-                localTotalSteps = 0
-                let activeWand = localRun.wands[0]
-                localWandController = WandController(
-                    wand: activeWand,
-                    manaPool: ManaPool(
-                        maximum: activeWand.manaMax,
-                        regenerationPerTick: activeWand.manaRegenPerTick,
-                        startingMana: activeWand.manaMax
-                    )
-                )
-            } catch {
-                doubleBuffer.write(.empty)
-                return
-            }
-
-        case .newRun:
-            do {
-                localRun = try caveRunSession.newRun()
-                localCurrentSeed = localRun.seed
-                localRunStartTick = localRun.currentTick
-                localRunDeathCaptured = false
-                scheduler.reset()
-                localTotalSteps = 0
-                let activeWand = localRun.wands[0]
-                localWandController = WandController(
-                    wand: activeWand,
-                    manaPool: ManaPool(
-                        maximum: activeWand.manaMax,
-                        regenerationPerTick: activeWand.manaRegenPerTick,
-                        startingMana: activeWand.manaMax
-                    )
-                )
-            } catch {
-                doubleBuffer.write(.empty)
-                return
-            }
-
-        case .nextLevel:
-            guard localRun.isLevelComplete else { return }
-            guard case .notInSanctuary = localRun.sanctuaryState else { return }
-
-            let unlockedSpellIds = RecipeRegistry.standard.recipes.map { $0.id }
-            if let next = localRun.nextLevel(unlockedSpellIds: unlockedSpellIds) {
-                localRun = next
-                localCurrentSeed = next.seed
-                localRunStartTick = next.currentTick
-                localRunDeathCaptured = false
-                scheduler.reset()
-                localTotalSteps = 0
-                if next.sanctuaryState == .notInSanctuary {
-                    let activeWand = next.activeWand
-                    localWandController = WandController(
-                        wand: activeWand,
-                        manaPool: ManaPool(
-                            maximum: activeWand.manaMax,
-                            regenerationPerTick: activeWand.manaRegenPerTick,
-                            startingMana: activeWand.manaMax
-                        )
-                    )
-                }
-            }
-
-        case .exitSanctuary:
-            guard case .inSanctuary = localRun.sanctuaryState else { return }
-            if let next = localRun.exitSanctuary() {
-                localRun = next
-                localCurrentSeed = next.seed
-                localRunStartTick = next.currentTick
-                localRunDeathCaptured = false
-                scheduler.reset()
-                localTotalSteps = 0
-                let activeWand = next.activeWand
-                localWandController = WandController(
-                    wand: activeWand,
-                    manaPool: ManaPool(
-                        maximum: activeWand.manaMax,
-                        regenerationPerTick: activeWand.manaRegenPerTick,
-                        startingMana: activeWand.manaMax
-                    )
-                )
-            }
-
-        case .purchaseSanctuaryOffer(let offerId):
-            guard case .inSanctuary = localRun.sanctuaryState else { return }
-            _ = localRun.purchaseSanctuaryOffer(offerId)
-        }
-
-        caveRun = localRun
-        wandController = localWandController
-        totalSteps = localTotalSteps
-        runStartTick = localRunStartTick
-        currentSeed = localCurrentSeed
-        runDeathCaptured = localRunDeathCaptured
-
-        // Publish updated state immediately
-        let bundle = SnapshotBundle.from(
-            localRun,
-            wandController: localWandController!,
-            tickTimeUs: 0,
-            publishTimeUs: 0,
-            totalSteps: totalSteps,
-            simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            worldBounds: computeWorldBounds(run: localRun)
-        )
-        doubleBuffer.write(bundle)
     }
 
     // MARK: - Helpers

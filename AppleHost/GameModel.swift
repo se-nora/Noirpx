@@ -304,6 +304,13 @@ final class GameModel: ObservableObject {
     private let simulationWorker: SimulationWorker
     private var gameplayInput = GameplayInput()
 
+    /// Target tick for per-tick commands. The worker drains commands with
+    /// `targetTick <= totalSteps + 1`, so the next tick to apply is one beyond
+    /// the last published `totalSteps`. Run-control commands use targetTick 0.
+    private var nextTargetTick: UInt64 {
+        (currentBundle?.totalSteps ?? 0) + 1
+    }
+
     init() {
         self.simulationWorker = SimulationWorker()
         self.simulationWorker.start()
@@ -318,37 +325,37 @@ final class GameModel: ObservableObject {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
-        simulationWorker.enqueueCommand(.restart(newSeed: false))
+        simulationWorker.enqueueCommand(.restart(newSeed: false), targetTick: 0)
     }
 
     func newRun() {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
-        simulationWorker.enqueueCommand(.newRun)
+        simulationWorker.enqueueCommand(.newRun, targetTick: 0)
     }
 
     /// Advances to the next cave level. Called when the character reaches the goal cell.
     func nextLevel() {
         heldInput.reset()
-        simulationWorker.enqueueCommand(.nextLevel)
+        simulationWorker.enqueueCommand(.nextLevel, targetTick: 0)
     }
 
     /// Core-owned purchase API for sanctuary shop offers.
     func purchaseSanctuaryOffer(_ id: String) {
-        simulationWorker.enqueueCommand(.purchaseSanctuaryOffer(offerId: id))
+        simulationWorker.enqueueCommand(.purchaseSanctuaryOffer(offerId: id), targetTick: 0)
     }
 
     /// Exits the sanctuary, generating the actual next level.
     func exitSanctuary() {
         heldInput.reset()
-        simulationWorker.enqueueCommand(.exitSanctuary)
+        simulationWorker.enqueueCommand(.exitSanctuary, targetTick: 0)
     }
 
     func resetClock() {
         gameplayInput = GameplayInput()
         heldInput.reset()
-        simulationWorker.enqueueCommand(.resetClock)
+        simulationWorker.enqueueCommand(.resetClock, targetTick: 0)
         resetTelemetry()
     }
 
@@ -365,8 +372,7 @@ final class GameModel: ObservableObject {
     }
 
     func setPaintHeld(_ held: Bool, cell: CellPosition?) {
-        // Held paint state tracked in HeldInput on worker; forward via command
-        // The worker reads payload.heldInput each tick
+        heldInput.setPaintHeld(held, cell: cell)
     }
 
     func setBrushRadius(_ radius: Int) {
@@ -379,25 +385,25 @@ final class GameModel: ObservableObject {
 
     func collectFluid() {
         guard let cell = flaskAimCell, errorMessage == nil else { return }
-        simulationWorker.enqueueCommand(.fluidAction(.collect(at: cell)))
+        simulationWorker.enqueueCommand(.fluidAction(.collect(at: cell)), targetTick: nextTargetTick)
     }
 
     func pourFluid() {
         guard let cell = flaskAimCell, errorMessage == nil else { return }
-        simulationWorker.enqueueCommand(.fluidAction(.pour(at: cell)))
+        simulationWorker.enqueueCommand(.fluidAction(.pour(at: cell)), targetTick: nextTargetTick)
     }
 
     func throwFlask() {
         guard let cell = flaskAimCell, errorMessage == nil else { return }
-        simulationWorker.enqueueCommand(.fluidAction(.throwFlask(at: cell)))
+        simulationWorker.enqueueCommand(.fluidAction(.throwFlask(at: cell)), targetTick: nextTargetTick)
     }
 
     func updatePaintHeldCell(_ cell: CellPosition?) {
-        // Forward to worker via InputPayload (updated each frame)
+        heldInput.updatePaintCell(cell)
     }
 
     func setCastHeld(_ held: Bool) {
-        // Worker reads payload.heldInput each tick
+        heldInput.setCastHeld(held)
     }
 
     func setViewport(_ viewport: FixtureViewport) {
@@ -408,22 +414,20 @@ final class GameModel: ObservableObject {
 
     func paint(_ position: CellPosition) {
         guard errorMessage == nil else { return }
-        simulationWorker.enqueueCommand(.paint(at: position, material: selectedMaterial))
+        simulationWorker.enqueueCommand(.paint(at: position, material: selectedMaterial), targetTick: nextTargetTick)
     }
 
     func setCastAim(_ position: CellPosition?) {
         castAim = position
-        simulationWorker.enqueueCommand(.castAim(position))
+        simulationWorker.enqueueCommand(.castAim(position), targetTick: nextTargetTick)
     }
 
     func startCasting() {
-        isCasting = true
-        simulationWorker.enqueueCommand(.setCastHeld(true))
+        heldInput.setCastHeld(true)
     }
 
     func stopCasting() {
-        isCasting = false
-        simulationWorker.enqueueCommand(.setCastHeld(false))
+        heldInput.setCastHeld(false)
     }
 
     func cycleWandMaterial(_ direction: Int) {
@@ -436,14 +440,14 @@ final class GameModel: ObservableObject {
     }
 
     func cycleWandSlot(_ direction: Int) {
-        simulationWorker.enqueueCommand(.cycleWandSlot(direction))
+        simulationWorker.enqueueCommand(.cycleWandSlot(direction), targetTick: nextTargetTick)
     }
 
     @discardableResult
     func toggleCraftingGrid() -> Bool {
         guard isCraftingAllowed else { return false }
         showCraftingGrid.toggle()
-        simulationWorker.enqueueCommand(.toggleGrid)
+        simulationWorker.enqueueCommand(.toggleGrid, targetTick: nextTargetTick)
         return true
     }
 
@@ -456,16 +460,16 @@ final class GameModel: ObservableObject {
             let spell = Spell(blueprint: blueprint)
             // Place in first empty slot, or active slot if all full
             // Worker will apply via wandController when it processes commands
-            simulationWorker.enqueueCommand(.tryCraft)
+            simulationWorker.enqueueCommand(.tryCraft, targetTick: nextTargetTick)
         }
     }
 
     func placeInCraftingGrid(index: Int) {
-        simulationWorker.enqueueCommand(.placeInGrid(index: index, material: selectedMaterial))
+        simulationWorker.enqueueCommand(.placeInGrid(index: index, material: selectedMaterial), targetTick: nextTargetTick)
     }
 
     func clearCraftingGridSlot(index: Int) {
-        simulationWorker.enqueueCommand(.clearGridSlot(index: index))
+        simulationWorker.enqueueCommand(.clearGridSlot(index: index), targetTick: nextTargetTick)
     }
 
     func update(at time: Double) {
@@ -485,7 +489,7 @@ final class GameModel: ObservableObject {
         payload.controls = inputResult
         payload.heldInput.setPaintHeld(heldInput.paintHeld, cell: heldInput.paintCell)
         payload.heldInput.setBrushRadius(brushRadius)
-        payload.heldInput.setCastHeld(isCasting)
+        payload.heldInput.setCastHeld(heldInput.castHeld)
         payload.castAim = castAim
         payload.selectedMaterial = selectedMaterial
 

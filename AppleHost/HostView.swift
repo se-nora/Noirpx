@@ -4,6 +4,153 @@ import MetalKit
 import SimulationCore
 import SwiftUI
 
+/// Full-screen world map overlay rendered via SwiftUI Canvas.
+struct WorldMapView: View {
+    let map: WorldMap
+    let playerWorldPos: CellPosition?
+
+    var body: some View {
+        GeometryReader { geo in
+            let mapWidth = map.mapWidth
+            let mapHeight = map.mapHeight
+            let scaleX = geo.size.width / CGFloat(mapWidth)
+            let scaleY = geo.size.height / CGFloat(mapHeight)
+            let scale = min(scaleX, scaleY)
+            let cellW = max(scale, 1)
+            let cellH = max(scale, 1)
+            let drawW = cellW * CGFloat(mapWidth)
+            let drawH = cellH * CGFloat(mapHeight)
+            let offsetX = (geo.size.width - drawW) / 2
+            let offsetY = (geo.size.height - drawH) / 2
+
+            Canvas { context, size in
+                // Dark backdrop
+                context.fill(
+                    Path(CGRect(origin: .zero, size: size)),
+                    with: .color(Color(red: 10/255, green: 10/255, blue: 20/255, opacity: 0.96))
+                )
+
+                // Map border
+                let borderRect = CGRect(
+                    x: offsetX - 2, y: offsetY - 2,
+                    width: drawW + 4, height: drawH + 4
+                )
+                context.stroke(
+                    Path(borderRect),
+                    with: .color(Color(white: 0.63, opacity: 1.0)),
+                    lineWidth: 2
+                )
+
+                // Draw each explored map cell
+                for my in 0..<mapHeight {
+                    for mx in 0..<mapWidth {
+                        let explored = map.isRevealed(mx: mx, my: my)
+                        let rect = CGRect(
+                            x: offsetX + CGFloat(mx) * cellW,
+                            y: offsetY + CGFloat(my) * cellH,
+                            width: cellW,
+                            height: cellH
+                        )
+
+                        if explored {
+                            let color = mapCellColor(map: map, mx: mx, my: my)
+                            context.fill(
+                                Path(rect),
+                                with: .color(color)
+                            )
+                        } else {
+                            // Fog
+                            context.fill(
+                                Path(rect),
+                                with: .color(Color(red: 5/255, green: 5/255, blue: 10/255, opacity: 1.0))
+                            )
+                        }
+
+                        // POI marker on explored cells
+                        if explored {
+                            let flags = map.poi(mx: mx, my: my)
+                            if flags != 0 {
+                                let dotSize = max(cellW / 3, 2)
+                                let dotX = offsetX + CGFloat(mx) * cellW + (cellW - dotSize) / 2
+                                let dotY = offsetY + CGFloat(my) * cellH + (cellH - dotSize) / 2
+                                let dotColor = poiColor(flags: flags)
+                                context.fill(
+                                    Path(CGRect(x: dotX, y: dotY, width: dotSize, height: dotSize)),
+                                    with: .color(dotColor)
+                                )
+                            }
+                        }
+
+                        // Biome boundary line (horizontal segment across explored cells in this row)
+                        if my > 0, map.isBiomeBoundaryRow(my: my) {
+                            var runStart: Int?
+                            for mx in 0..<mapWidth {
+                                if map.isRevealed(mx: mx, my: my) {
+                                    if runStart == nil { runStart = mx }
+                                } else if let start = runStart {
+                                    let lineX = offsetX + CGFloat(start) * cellW
+                                    let lineY = offsetY + CGFloat(my) * cellH - 1
+                                    let lineW = CGFloat(mx - start) * cellW
+                                    context.fill(
+                                        Path(CGRect(x: lineX, y: lineY, width: lineW, height: 1)),
+                                        with: .color(Color(white: 0.7, opacity: 1.0))
+                                    )
+                                    runStart = nil
+                                }
+                            }
+                            if let start = runStart {
+                                let lineX = offsetX + CGFloat(start) * cellW
+                                let lineY = offsetY + CGFloat(my) * cellH - 1
+                                let lineW = CGFloat(mapWidth - start) * cellW
+                                context.fill(
+                                    Path(CGRect(x: lineX, y: lineY, width: lineW, height: 1)),
+                                    with: .color(Color(white: 0.7, opacity: 1.0))
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Character marker
+                if let pos = playerWorldPos {
+                    let charMapX = map.mapX(forWorldX: pos.x)
+                    let charMapY = map.mapY(forWorldY: pos.y)
+                    if charMapX >= 0, charMapX < mapWidth, charMapY >= 0, charMapY < mapHeight {
+                        let charRect = CGRect(
+                            x: offsetX + CGFloat(charMapX) * cellW + cellW / 4,
+                            y: offsetY + CGFloat(charMapY) * cellH + cellH / 4,
+                            width: max(cellW / 2, 1),
+                            height: max(cellH / 2, 1)
+                        )
+                        context.fill(
+                            Path(charRect),
+                            with: .color(Color(red: 0, green: 1, blue: 0.5, opacity: 1.0))
+                        )
+                    }
+                }
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    private func mapCellColor(map: WorldMap, mx: Int, my: Int) -> Color {
+        let flags = map.poi(mx: mx, my: my)
+        if flags & WorldMap.POI.gold.rawValue != 0 { return Color(red: 1.0, green: 0.85, blue: 0.0) }
+        if flags & WorldMap.POI.magicLiquid.rawValue != 0 { return Color(red: 0.0, green: 0.8, blue: 1.0) }
+        if flags & WorldMap.POI.sanctuaryWall.rawValue != 0 { return Color.yellow }
+        if flags & WorldMap.POI.spawnPad.rawValue != 0 { return Color.orange }
+        return Color(red: 200/255, green: 180/255, blue: 120/255, opacity: 1.0)
+    }
+
+    private func poiColor(flags: UInt8) -> Color {
+        if flags & WorldMap.POI.gold.rawValue != 0 { return Color(red: 1.0, green: 0.85, blue: 0.0) }
+        if flags & WorldMap.POI.magicLiquid.rawValue != 0 { return Color(red: 0.0, green: 0.8, blue: 1.0) }
+        if flags & WorldMap.POI.sanctuaryWall.rawValue != 0 { return Color.yellow }
+        if flags & WorldMap.POI.spawnPad.rawValue != 0 { return Color.orange }
+        return .white
+    }
+}
+
 struct HostView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = GameModel()
@@ -54,6 +201,7 @@ struct HostView: View {
                     onNewRun: { model.newRun() },
                     onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
                     onToggleHUD: { isHUDVisible.toggle() },
+                    onToggleWorldMap: { model.showWorldMap.toggle() },
                     onBrushRadiusChanged: { delta in
                         model.setBrushRadius(model.brushRadius + delta)
                     },
@@ -65,6 +213,12 @@ struct HostView: View {
                 .ignoresSafeArea()
             } else {
                 Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
+            }
+
+            if model.showWorldMap, let worldMap = model.worldMap {
+                WorldMapView(map: worldMap,
+                             playerWorldPos: model.character?.position)
+                .ignoresSafeArea()
             }
 
             if isHUDVisible {
@@ -181,6 +335,14 @@ struct HostView: View {
                             .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
                     }
                     .accessibilityLabel(isHUDVisible ? "Hide HUD" : "Show HUD")
+                    Button(action: { model.showWorldMap.toggle() }) {
+                        Image(systemName: model.showWorldMap ? "map.fill" : "map")
+                            .font(.title2.bold())
+                            .frame(width: 64, height: 64)
+                            .foregroundStyle(.white)
+                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .accessibilityLabel(model.showWorldMap ? "Hide World Map" : "Show World Map")
                 }
                 .padding()
             }

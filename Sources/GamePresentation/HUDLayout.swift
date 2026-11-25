@@ -297,6 +297,14 @@ public enum HUDLayout {
         if state.overlays.help {
             list.append(contentsOf: GuideLayout.helpOverlay(width: width, height: height, state: state).items)
         }
+        // ---- World map overlay ----
+        if state.overlays.map, let map = state.worldMap {
+            list.append(contentsOf: WorldMapOverlay.makeItems(
+                map: map,
+                screenRect: DisplayRect(x: 0, y: 0, width: width, height: height),
+                playerWorldPos: state.position
+            ))
+        }
 
         // ---- Death summary overlay (full screen, dimmed) ----
         if state.outcome == .died {

@@ -253,4 +253,69 @@ final class AudioPlaybackHookTests: XCTestCase {
             XCTAssertEqual(biome, "test biome")
         } else { XCTFail("Event 3 should be ambientBed") }
     }
+
+    /// Digest parity: injecting an AudioPlayback must not change the
+    /// SimulationSnapshot.digest. Two runs with identical input and seed
+    /// (one with MockAudioPlayback, one with nil) must produce identical
+    /// digests at every tick — audio is presentation-only sidecar state.
+    func testDigestParityWithAudioPlayback() throws {
+        // Run A: with MockAudioPlayback
+        var simA = Simulation(seed: 42)
+        let mock = MockAudioPlayback()
+        simA.audioPlayback = mock
+
+        // Set up identical initial state for both runs
+        for x in 0..<16 {
+            for y in 0..<16 {
+                simA.set(.sand, at: p(x, y), thermal: .zero)
+            }
+        }
+
+        var explodedA: Set<CellPosition> = []
+        var blastA = 0
+
+        // Run B: without AudioPlayback (nil)
+        var simB = Simulation(seed: 42)
+
+        for x in 0..<16 {
+            for y in 0..<16 {
+                simB.set(.sand, at: p(x, y), thermal: .zero)
+            }
+        }
+
+        var explodedB: Set<CellPosition> = []
+        var blastB = 0
+
+        // Advance both simulations for several ticks, checking digest at each tick
+        for tick in 1...10 {
+            // Run A: apply explosion and advance
+            _ = simA.applyExplosion(
+                input: ExplosionInput(center: p(8, 8), radius: 2, power: 200),
+                tick: UInt64(tick),
+                explodedCells: &explodedA,
+                blastCellCount: &blastA
+            )
+            try simA.advance()
+            let digestA = simA.snapshot.digest
+
+            // Run B: identical operations, no audio playback
+            _ = simB.applyExplosion(
+                input: ExplosionInput(center: p(8, 8), radius: 2, power: 200),
+                tick: UInt64(tick),
+                explodedCells: &explodedB,
+                blastCellCount: &blastB
+            )
+            try simB.advance()
+            let digestB = simB.snapshot.digest
+
+            XCTAssertEqual(
+                digestA, digestB,
+                "Digest at tick \(tick) must match with/without AudioPlayback (audio is sidecar state)"
+            )
+        }
+
+        // Also verify the mock received events (sanity: AudioPlayback was actually called)
+        let calls = mock.recordedCalls()
+        XCTAssertGreaterThan(calls.count, 0, "Mock should have recorded audio events")
+    }
 }

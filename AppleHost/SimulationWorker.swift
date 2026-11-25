@@ -28,6 +28,11 @@ final class SimulationWorker {
     private var currentSeed: UInt64 = 42
     private var caveRunSession = CaveRunSession(seed: 42)
 
+    /// Audio playback injected from the host. Set once before `start()` from
+    /// the main thread; thereafter read only on the worker thread when creating
+    /// new `CaveRun` instances in `applyRunControl`.
+    private var audioPlayback: AudioPlayback?
+
     // Viewport (write from main thread, read on worker to compute activeChunks)
     private var viewport: FixtureViewport?
     private let viewportLock = OSAllocatedUnfairLock()
@@ -45,6 +50,14 @@ final class SimulationWorker {
     }
 
     // MARK: - Public API (called from MainActor)
+
+    /// Injects an `AudioPlayback` implementation (e.g., `AudioEngine`) so that
+    /// every new `CaveRun` created by the worker receives it via
+    /// `CaveRun.setAudioPlayback`. Must be called before `start()` or before
+    /// the first run-control command is processed.
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        audioPlayback = playback
+    }
 
     /// Starts the worker thread and initializes the first run.
     func start() {
@@ -183,7 +196,10 @@ final class SimulationWorker {
     /// within the same frame (no visual stutter).
     private func applyRunControl(_ makeRun: () throws -> CaveRun?) {
         do {
-            guard let newRun = try makeRun() else { return }
+            guard var newRun = try makeRun() else { return }
+            // Inject audio playback into every new run so simulation can emit
+            // AudioEvent on the fixed tick.
+            newRun.setAudioPlayback(audioPlayback)
             applyNewRun(newRun)
         } catch {
             doubleBuffer.write(.empty)

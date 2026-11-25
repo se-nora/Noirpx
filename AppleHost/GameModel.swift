@@ -38,6 +38,26 @@ final class GameModel: ObservableObject {
     /// Current mana pool (from front buffer).
     @Published private(set) var manaPool: ManaPool = ManaPool()
 
+    // MARK: - Audio HUD mirrors
+
+    /// Master volume (0...1). Mirrors `AudioRouter.masterVolume`; the setter
+    /// forwards to the router so the next `play()` uses the new value.
+    @Published var masterVolume: Float = 1.0 {
+        didSet { audioRouter.setMasterVolume(masterVolume) }
+    }
+    /// SFX channel volume (0...1). Mirrors `AudioRouter.sfxVolume`.
+    @Published var sfxVolume: Float = 1.0 {
+        didSet { audioRouter.setSfxVolume(sfxVolume) }
+    }
+    /// Music channel volume (0...1). Mirrors `AudioRouter.musicVolume`.
+    @Published var musicVolume: Float = 1.0 {
+        didSet { audioRouter.setMusicVolume(musicVolume) }
+    }
+    /// Global mute. Mirrors `AudioRouter.isMuted`; silences all output.
+    @Published var isMuted: Bool = false {
+        didSet { audioRouter.setMuted(isMuted) }
+    }
+
     // MARK: - Computed properties from front buffer
 
     /// Current character (from front buffer).
@@ -304,6 +324,12 @@ final class GameModel: ObservableObject {
     private let simulationWorker: SimulationWorker
     private var gameplayInput = GameplayInput()
 
+    /// Host-side audio engine: created once in `init()`, injected into the
+    /// simulation worker so every new `CaveRun` receives it via
+    /// `setAudioPlayback` (set before `start()` and on every run-control command).
+    private let audioEngine = AudioEngine()
+    private let audioRouter: AudioRouter
+
     /// Target tick for per-tick commands. The worker drains commands with
     /// `targetTick <= totalSteps + 1`, so the next tick to apply is one beyond
     /// the last published `totalSteps`. Run-control commands use targetTick 0.
@@ -312,8 +338,19 @@ final class GameModel: ObservableObject {
     }
 
     init() {
+        self.audioRouter = audioEngine.router
         self.simulationWorker = SimulationWorker()
-        self.simulationWorker.start()
+
+        // Inject audio engine into worker BEFORE starting, so the first run gets it.
+        simulationWorker.setAudioPlayback(audioEngine)
+        simulationWorker.start()
+
+        // Mirror persisted audio state into HUD-published properties.
+        masterVolume = audioRouter.masterVolume
+        sfxVolume = audioRouter.sfxVolume
+        musicVolume = audioRouter.musicVolume
+        isMuted = audioRouter.isMuted
+
         restart()
     }
 

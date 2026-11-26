@@ -1,7 +1,7 @@
 ---
 id: audio-spatial-add-play-tests
 title: Add play()-level spatial audio tests
-status: todo
+status: inprogress
 priority: 10
 track: noita
 depends: [audio-spatial]

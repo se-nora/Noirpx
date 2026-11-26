@@ -327,9 +327,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             }
         case .real:
             guard !failed else { return }
+            configureGraphIfNeeded()
             startIfNeeded()
             guard started else { return }
-            configureGraphIfNeeded()
             for item in items {
                 schedule(item.soundID, volume: item.volume, pan: item.pan, buffer: item.buffer)
             }

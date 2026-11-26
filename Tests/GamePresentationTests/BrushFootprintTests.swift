@@ -31,10 +31,21 @@ final class BrushFootprintTests: XCTestCase {
         XCTAssertEqual(cells.count, 25, "radius 3 (Chebyshev < 3) covers 5x5 = 25 cells")
     }
 
-    func testRadiusFourCoversSevenBySeven() {
+    func testRadiusFourCoversEuclideanCircle() {
         let center = CellPosition(x: 0, y: 0)
         let cells = BrushFootprint.cells(center: center, radius: 4)
-        XCTAssertEqual(cells.count, 49, "radius 4 (Chebyshev < 4) covers 7x7 = 49 cells")
+        // Euclidean distance < 4: dx*dx + dy*dy < 16
+        // (0,0): 0 < 16 (1)
+        // (±1,0),(0,±1): 1 < 16 (4)
+        // (±2,0),(0,±2): 4 < 16 (4)
+        // (±1,±1): 2 < 16 (4)
+        // (±2,±1),(±1,±2): 5 < 16 (8)
+        // (±2,±2): 8 < 16 (4)
+        // (±3,0),(0,±3): 9 < 16 (4)
+        // (±3,±1),(±1,±3): 10 < 16 (8)
+        // (±3,±2),(±2,±3): 13 < 16 (8)
+        // Total: 1+4+4+4+8+4+4+8+8 = 45
+        XCTAssertEqual(cells.count, 45, "radius 4 (Euclidean < 4) covers 45 cells")
     }
 
     // MARK: - Sorting

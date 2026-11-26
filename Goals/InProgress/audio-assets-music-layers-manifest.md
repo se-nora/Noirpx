@@ -1,7 +1,7 @@
 ---
 id: audio-assets-music-layers-manifest
 title: Add AudioManifest.json with music stem entries
-status: todo
+status: inprogress
 priority: 15
 track: noita
 depends: [audio-assets-music-layers-assets]

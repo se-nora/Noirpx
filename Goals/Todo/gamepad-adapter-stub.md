@@ -4,9 +4,9 @@ title: Implement GamepadAdapter stub (GCController → InputSnapshot)
 status: todo
 priority: 42
 track: platform
-depends: [input-snapshot-contract]
+depends: [input-snapshot-contract, binding-store]
 blocked-by: []
-areas: [input-adapters]
+areas: [input-adapters-gamepad]
 group: input-controls-core
 ---
 
@@ -18,20 +18,22 @@ Gamepad support is deferred per PO decision, but the adapter protocol requires a
 
 Create `Sources/InputAdapters/GamepadAdapter.swift`:
 
-1. **Stub implementation**:
+1. **Stub implementation conforming to `InputAdapter`**:
    - `#if os(macOS) || os(iOS) || targetEnvironment(macCatalyst)` guard
-   - `GamepadAdapter` class conforming to `InputAdapter`
+   - `static let adapterID = "gamepad"`
+   - `static let displayName = "Gamepad"`
    - Property `deadZone: Float = 0.15` (configurable via init)
-   - `poll()` returns `InputSnapshot()` (all zeros/nils)
-   - `reset()`, `suspend()`, `resume()` are no-ops
+   - `init(bindings: BindingStore)` — ignores bindings for now
+   - `func tick(previous: InputSnapshot) -> InputSnapshot` — returns `InputSnapshot.empty`
+   - `func reset()` — no-op
+   - `func updateBindings(_ bindings: BindingStore)` — no-op
 
 2. **Factory integration**:
-   - `InputAdapterFactory.makeGamepad(deadZone: Float = 0.15) -> InputAdapter`
-   - Returns `GamepadAdapter(deadZone: deadZone)`
+   - `InputAdapterFactory.allAdapters` includes `GamepadAdapter.self`
+   - `InputAdapterFactory.make("gamepad", bindings:)` returns `GamepadAdapter`
 
-3. **Future-proofing**:
-   - Document where GCController observation would be added
-   - Left stick X → `moveX` (−1, 0, 1 after dead zone)
+3. **Future-proofing comments**:
+   - Left stick X → `horizontal` (−1, 0, 1 after dead zone)
    - Right stick X/Y → `castAim` (normalized, host converts to `CellPosition`)
    - Face buttons → jump, paint, cast, pause
    - D-pad / shoulder buttons → material/wand cycling, brush radius
@@ -40,9 +42,9 @@ Create `Sources/InputAdapters/GamepadAdapter.swift`:
 ## Acceptance
 
 - Adapter compiles on macOS and iOS (GameController framework available)
-- `poll()` returns valid zeroed `InputSnapshot` without crashing
+- `tick(previous:)` returns valid zeroed `InputSnapshot.empty` without crashing
 - `deadZone` property accessible and defaults to 0.15
-- Factory method `makeGamepad()` returns `InputAdapter`
+- Factory method `make("gamepad", bindings:)` returns `InputAdapter`
 - Unit test: `testGamepadAdapter_stub` — returns zeroed snapshot, deadZone constant exposed
 - No `GameController` types leak into `SimulationCore` or `GamePresentation`
 - Full implementation deferred to `input-controls-gamepad` follow-up goal

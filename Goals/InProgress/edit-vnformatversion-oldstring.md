@@ -1,7 +1,7 @@
 ---
 id: edit-vnformatversion-oldstring
 title: Edit-tool oldString mismatch guidance for vNFormatVersion in SaveCodec.swift
-status: todo
+status: inprogress
 priority: 35
 track: infra
 depends: []

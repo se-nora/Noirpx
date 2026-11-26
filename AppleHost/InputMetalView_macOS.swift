@@ -26,6 +26,7 @@ final class InputMetalView: MTKView {
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
     var onBrushRadiusChanged: ((Int) -> Void)?
+    var brushRadius: Int = 1
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
     var lastCell: CellPosition?
@@ -223,6 +224,34 @@ final class InputMetalView: MTKView {
         let y = isFlipped ? point.y - bounds.minY : bounds.maxY - point.y
         let cell = cell(atX: point.x - bounds.minX, y: y)
         onHover?(cell)
+        return cell
+    }
+
+    private func paintCell(_ cell: CellPosition) {
+        if let lastCell {
+            for position in FixtureStroke.cells(from: lastCell, to: cell, radius: brushRadius) {
+                onPaint?(position)
+            }
+        } else {
+            onPaint?(cell)
+        }
+        lastCell = cell
+    }
+
+    private func paintPoint(x: CGFloat, y: CGFloat) {
+        guard let cell = cell(atX: x, y: y) else { lastCell = nil; return }
+        paintCell(cell)
+    }
+
+    func cell(atX x: CGFloat, y: CGFloat) -> CellPosition? {
+        guard bounds.width > 0, bounds.height > 0,
+              let viewport = FixtureViewport(drawableWidth: Double(drawableSize.width),
+                                             drawableHeight: Double(drawableSize.height), center: cameraCenter,
+                                             longEdgeCells: LiveViewport.longEdgeCells, worldBounds: worldBounds),
+              let cell = viewport.cell(atX: Double(x / bounds.width * drawableSize.width),
+                                       y: Double(y / bounds.height * drawableSize.height)) else {
+            return nil
+        }
         return cell
     }
 }

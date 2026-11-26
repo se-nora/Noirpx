@@ -172,8 +172,6 @@ struct HostView: View {
                     character: model.character ?? FixtureCharacter(),
                     creatures: model.creatures,
                     worldBounds: model.worldBounds,
-                    viewport: model.viewport,
-                    brushRadius: model.brushRadius,
                     onFPS: { model.framesPerSecond = $0 },
                     onRenderedChunks: { model.renderedChunks = $0 },
                     onError: { model.errorMessage = $0 },
@@ -205,6 +203,7 @@ struct HostView: View {
                     onBrushRadiusChanged: { delta in
                         model.setBrushRadius(model.brushRadius + delta)
                     },
+                    brushRadius: model.brushRadius,
                     onRasterizeTime: { model.recordRasterizeTime($0) },
                     onLightMapTime: { model.recordLightMapTime($0) },
                     onFrameTime: { model.recordFrameInterval($0) },

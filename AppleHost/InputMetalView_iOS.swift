@@ -121,6 +121,34 @@ final class InputMetalView: MTKView {
         let point = touch.location(in: self)
         return cell(atX: point.x - bounds.minX, y: point.y - bounds.minY)
     }
+
+    private func paintCell(_ cell: CellPosition) {
+        if let lastCell {
+            for position in FixtureStroke.cells(from: lastCell, to: cell, radius: brushRadius) {
+                onPaint?(position)
+            }
+        } else {
+            onPaint?(cell)
+        }
+        lastCell = cell
+    }
+
+    private func paintPoint(x: CGFloat, y: CGFloat) {
+        guard let cell = cell(atX: x, y: y) else { lastCell = nil; return }
+        paintCell(cell)
+    }
+
+    func cell(atX x: CGFloat, y: CGFloat) -> CellPosition? {
+        guard bounds.width > 0, bounds.height > 0,
+              let viewport = FixtureViewport(drawableWidth: Double(drawableSize.width),
+                                             drawableHeight: Double(drawableSize.height), center: cameraCenter,
+                                             longEdgeCells: LiveViewport.longEdgeCells, worldBounds: worldBounds),
+              let cell = viewport.cell(atX: Double(x / bounds.width * drawableSize.width),
+                                       y: Double(y / bounds.height * drawableSize.height)) else {
+            return nil
+        }
+        return cell
+    }
 }
 
 extension MetalSurface: UIViewRepresentable {

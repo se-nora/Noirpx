@@ -45,7 +45,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         case skipped
     }
 
-    private struct PendingItem: Sendable {
+    private struct PendingItem: @unchecked Sendable {
         let soundID: AudioRouter.SoundID
         let volume: Float
         let pan: Float

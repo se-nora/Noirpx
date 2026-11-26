@@ -6,7 +6,7 @@ import os
 /// Thread-safe slot for passing the latest input state from the main thread
 /// to the simulation worker. The main thread writes; the worker reads the
 /// latest value each tick. Uses `os_unfair_lock` for minimal overhead.
-final class InputSlot: Sendable {
+final class InputSlot: @unchecked Sendable {
     private var payload: InputPayload
     private let lock = OSAllocatedUnfairLock()
 
@@ -78,7 +78,7 @@ final class InputSlot: Sendable {
 
 /// All input state needed by the worker for simulation ticks.
 /// Main thread accumulates input and writes the complete payload each frame.
-struct InputPayload: Sendable {
+struct InputPayload: @unchecked Sendable {
     /// Aggregated keyboard/touch controls for this tick.
     var controls: GameplayInputResult = GameplayInputResult(horizontal: 0, jump: false, heldJump: false)
 

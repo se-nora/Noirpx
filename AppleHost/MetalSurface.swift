@@ -55,7 +55,7 @@ struct MetalSurface {
         view.preferredFramesPerSecond = 60
         view.delegate = coordinator
         #if os(macOS)
-        if let inputView = view as? InputMetalView {
+        if let inputView = view as? InputMetalViewProtocol {
             inputView.onRestart = onRestart
             inputView.onNewRun = onNewRun
             inputView.onCycleMaterial = onCycleMaterial
@@ -68,7 +68,7 @@ struct MetalSurface {
             inputView.onThrowFlask = onThrowFlask
         }
         #else
-        if let inputView = view as? InputMetalView {
+        if let inputView = view as? InputMetalViewProtocol {
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.brushRadius = brushRadius
             inputView.onCollectFluid = onCollectFluid

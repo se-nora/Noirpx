@@ -8,35 +8,31 @@ enum LiveViewport {
     static let longEdgeCells = 300
 }
 
-extension InputMetalView {
-    /// Maps a view-space point (origin top-left of bounds) to a world cell, or nil when off-grid.
-    func cell(atX x: CGFloat, y: CGFloat) -> CellPosition? {
-        guard bounds.width > 0, bounds.height > 0,
-              let viewport = FixtureViewport(drawableWidth: Double(drawableSize.width),
-                                             drawableHeight: Double(drawableSize.height), center: cameraCenter,
-                                             longEdgeCells: LiveViewport.longEdgeCells, worldBounds: worldBounds),
-              let cell = viewport.cell(atX: Double(x / bounds.width * drawableSize.width),
-                                       y: Double(y / bounds.height * drawableSize.height)) else {
-            return nil
-        }
-        return cell
-    }
+/// Common interface for platform-specific MTKView subclasses handling input.
+protocol InputMetalViewProtocol: AnyObject {
+    var onPaint: ((CellPosition) -> Void)? { get set }
+    var onAim: ((CellPosition?) -> Void)? { get set }
+    var onHover: ((CellPosition?) -> Void)? { get set }
+    var onCastChanged: ((Bool) -> Void)? { get set }
+    var onPaintHeld: ((Bool, CellPosition?) -> Void)? { get set }
+    var onCastHeld: ((Bool) -> Void)? { get set }
+    var onCycleWandMaterial: ((Int) -> Void)? { get set }
+    var onCycleWandSlot: ((Int) -> Void)? { get set }
+    var onToggleCraftingGrid: (() -> Void)? { get set }
+    var onKeyboard: ((GameplayControls) -> Void)? { get set }
+    var onInputReset: (() -> Void)? { get set }
+    var onRestart: (() -> Void)? { get set }
+    var onNewRun: (() -> Void)? { get set }
+    var onCycleMaterial: ((Bool) -> Void)? { get set }
+    var onToggleHUD: (() -> Void)? { get set }
+    var onToggleWorldMap: (() -> Void)? { get set }
+    var onCollectFluid: (() -> Void)? { get set }
+    var onPourFluid: (() -> Void)? { get set }
+    var onThrowFlask: (() -> Void)? { get set }
+    var onBrushRadiusChanged: ((Int) -> Void)? { get set }
+    var brushRadius: Int { get set }
+    var cameraCenter: CellPosition { get set }
+    var worldBounds: FixtureViewport.CellRange? { get set }
 
-    var brushRadius: Int = 1
-
-    func paintCell(_ cell: CellPosition) {
-        if let lastCell {
-            for position in FixtureStroke.cells(from: lastCell, to: cell, radius: brushRadius) {
-                onPaint?(position)
-            }
-        } else {
-            onPaint?(cell)
-        }
-        lastCell = cell
-    }
-
-    func paintPoint(x: CGFloat, y: CGFloat) {
-        guard let cell = cell(atX: x, y: y) else { lastCell = nil; return }
-        paintCell(cell)
-    }
+    func cell(atX x: CGFloat, y: CGFloat) -> CellPosition?
 }

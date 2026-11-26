@@ -12,7 +12,7 @@ import SimulationCore
 /// (not `@MainActor`, not `ObservableObject`): the `AudioPlayback` contract
 /// requires `play(_:)` to be callable synchronously from any thread, and a
 /// `@MainActor` witness cannot be invoked synchronously off the main actor.
-public final class AudioRouter: Sendable {
+public final class AudioRouter: @unchecked Sendable {
 
     public enum SoundID: Hashable, Sendable {
         case explosionLow
@@ -27,7 +27,7 @@ public final class AudioRouter: Sendable {
 
     /// Storage for persisted volume/mute settings. Inject an in-memory fake
     /// for tests so real `UserDefaults` is never touched.
-    public protocol AudioSettingsStorage: Sendable {
+    public protocol AudioSettingsStorage {
         func float(forKey key: String) -> Float
         func bool(forKey key: String) -> Bool
         func set(_ value: Float, forKey key: String)
@@ -156,7 +156,7 @@ public final class AudioRouter: Sendable {
 }
 
 /// `UserDefaults`-backed `AudioSettingsStorage` for production.
-final class UserDefaultsStorage: AudioRouter.AudioSettingsStorage {
+final class UserDefaultsStorage: AudioRouter.AudioSettingsStorage, @unchecked Sendable {
     private let defaults: UserDefaults
 
     init(_ defaults: UserDefaults = .standard) {
@@ -176,7 +176,7 @@ final class UserDefaultsStorage: AudioRouter.AudioSettingsStorage {
 }
 
 /// In-memory `AudioSettingsStorage` for tests. Never touches real defaults.
-final class InMemoryAudioSettingsStorage: AudioRouter.AudioSettingsStorage {
+final class InMemoryAudioSettingsStorage: AudioRouter.AudioSettingsStorage, @unchecked Sendable {
     private let lock = NSLock()
     private var floats: [String: Float] = [:]
     private var bools: [String: Bool] = [:]

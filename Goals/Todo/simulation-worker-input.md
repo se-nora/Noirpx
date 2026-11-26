@@ -4,7 +4,7 @@ title: Update SimulationWorker to use InputSnapshot
 status: todo
 priority: 44
 track: core
-depends: [input-slot-migration]
+depends: [input-slot-migration, caverun-advance-signature]
 blocked-by: []
 areas: [simulation-worker]
 group: input-controls-core
@@ -12,7 +12,7 @@ group: input-controls-core
 
 ## Why
 
-`SimulationWorker` currently reads `InputPayload` from `InputSlot` and extracts individual fields to pass to `CaveRun.advance`. It must be updated to read `InputSnapshot` and extract the new fields (`moveX`, `jumpPressed`, `jumpHeld`).
+`SimulationWorker` currently reads `InputPayload` from `InputSlot` and extracts individual fields to pass to `CaveRun.advance`. It must be updated to read `InputSnapshot` and extract the new fields (`horizontal`, `jump`, `heldJump`).
 
 ## Scope
 
@@ -27,26 +27,28 @@ Modify `AppleHost/SimulationWorker.swift`:
    - Consume transient: `let payload = inputSlot.consumeTransient()` (returns snapshot with one-shots cleared)
    - Extract fields for `CaveRun.advance`:
      ```swift
-     let horizontal = Int(snapshot.moveX)  // −1, 0, 1
-     let jumpPressed = snapshot.jumpPressed
-     let jumpHeld = snapshot.jumpHeld
+     let horizontal = Int(snapshot.horizontal)  // −1, 0, 1
+     let jump = snapshot.jump
+     let heldJump = snapshot.heldJump
      ```
-   - Call `run.advance(horizontal: horizontal, jump: jumpPressed, heldJump: jumpHeld, activeChunks: activeChunks)`
-   - Process `payload.runControl`, `payload.paintCommands`, `payload.fluidActions`, etc. as before (worker-side command handling)
+   - Call `run.advance(input: snapshot, activeChunks: activeChunks)` (new signature)
+   - Process non-movement commands from `payload`:
+     - `paintClicks` → send to world as paint commands
+     - `fluidActions` → send to world as fluid actions
+     - `wandSlotDelta` → update wand controller
+     - `craftingActions` → process crafting
+     - `runControl` → handle restart/new run/level exit (before tick)
 
-3. **Process non-movement commands**:
-   - `paintCommands` → send to world as paint commands
-   - `fluidActions` → send to world as fluid actions
-   - `wandSlotDelta` / `wandMaterialDelta` → update wand controller
-   - `craftingActions` → process crafting
-   - `runControl` → handle restart/new run/level exit
+3. **Process held paint/cast**:
+   - `payload.paintHeld` + `payload.paintCell` + `payload.brushRadius` + `payload.selectedMaterial` → continuous paint
+   - `payload.castHeld` + `payload.castAim` → wand cast sequence
 
 ## Acceptance
 
 - `SimulationWorker` compiles with new `InputSnapshot` types
 - `writeInput(_: InputSnapshot)` stores snapshot in `InputSlot`
-- `advanceRun()` extracts `moveX`, `jumpPressed`, `jumpHeld` correctly
-- `horizontal = Int(snapshot.moveX)` maps −1→−1, 0→0, 1→1
+- `advanceRun()` extracts `horizontal`, `jump`, `heldJump` correctly
+- `horizontal = Int(snapshot.horizontal)` maps −1→−1, 0→0, 1→1
 - Non-movement commands still processed (paint, fluid, wand, crafting, run control)
 - Unit test: Mock `InputAdapter` → verify `writeInput` → `advanceRun` extracts correct fields
 - No regression in tick time (p95 < 8ms)

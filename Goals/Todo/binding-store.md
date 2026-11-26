@@ -1,6 +1,6 @@
 ---
 id: binding-store
-title: Per-platform JSON bindings in ApplicationSupport/Noirpx/
+title: Unified JSON bindings in ApplicationSupport/Noirpx/bindings.json
 status: todo
 priority: 30
 track: feature
@@ -12,55 +12,65 @@ group: input-controls-core
 
 ## Why
 
-Configurable key/gamepad/touch bindings must be persisted per platform. This slice implements loading/saving bindings from JSON in `ApplicationSupport/Noirpx/bindings.<platform>.json`.
+Configurable key/gamepad/touch bindings must be persisted in a unified JSON file. This slice implements loading/saving bindings from `ApplicationSupport/Noirpx/bindings.json` with platform-specific sections.
 
 ## Scope
 
 Create `Sources/InputAdapters/BindingStore.swift`:
 
 1. **Binding configuration**:
-   - `InputBinding` struct (from `input-snapshot-contract`):
+   - `InputAction` enum (from `input-snapshot-contract`): 18 digital actions + analog axes
+   - `Platform` enum: `.macOS`, `.iOS`, `.gamepad`
+   - `BindingStore` struct (Sendable, Equatable, Codable):
      ```swift
-     public struct InputBinding: Sendable, Equatable, Codable {
-         public var action: InputAction
-         public var keyboardKey: KeyCode?        // macOS
-         public var gamepadButton: GamepadButton? // future
-         public var touchRegion: TouchRegion?    // iOS on-screen
+     public struct BindingStore: Sendable, Equatable, Codable {
+         public var bindings: [InputAction: [String]]  // action → [platform-specific key strings]
+         public init(bindings: [InputAction: [String]] = [:])
+         public func keys(for action: InputAction, platform: Platform) -> [String]
      }
      ```
-   - `InputAction` enum: 18 digital buttons + `aimX`, `aimY` analog
+   - Key string format: `"key:15"` (macOS), `"touch:left"` (iOS), `"button:A"` (gamepad)
 
-2. **File format** (per platform):
-   - `~/Library/Application Support/Noirpx/bindings.macos.json`
-   - `~/Library/Application Support/Noirpx/bindings.ios.json`
-   - JSON array of `InputBinding` objects
+2. **File format** (unified):
+   - `~/Library/Application Support/Noirpx/bindings.json`
+   - JSON object with per-platform sections:
+     ```json
+     {
+       "keyboard": { "moveLeft": ["key:0"], "jump": ["key:49"], ... },
+       "gamepad": { "moveLeft": ["button:leftStickX<0"], ... },
+       "touch": { "moveLeft": ["touch:leftThird"], "jump": ["touch:centerBottom"], ... }
+     }
+     ```
 
-3. **Store API**:
+3. **Store API** (value type, no singleton):
    ```swift
-   public final class BindingStore {
-       public static let shared = BindingStore()
-       public func load(platform: Platform) -> [InputBinding]
-       public func save(_ bindings: [InputBinding], platform: Platform)
-       public func resetToDefaults(platform: Platform) -> [InputBinding]
+   public struct BindingStore: Sendable, Equatable, Codable {
+       public var bindings: [InputAction: [String]]
+       public init(bindings: [InputAction: [String]] = [:])
+       public func keys(for action: InputAction, platform: Platform) -> [String]
    }
    ```
+   - `BindingStore.load(from url: URL) throws -> BindingStore`
+   - `func save(to url: URL) throws`
 
 4. **Default bindings** (hardcoded, used when file missing):
    - macOS: WASD/Arrows → move, Space → jump, Left Click → paint, Right Click → cast, etc.
    - iOS: L/R/J button regions → move/jump, drag → paint, long-press → cast
+   - Gamepad: Left stick X → move, A → jump, X → paint, Y → cast, etc.
 
 5. **Integration**:
-   - `KeyboardMouseAdapter` and `TouchAdapter` read bindings from `BindingStore` on init
-   - Bindings applied in `poll()` to map raw input → `InputSnapshot`
-   - Settings UI (deferred) would call `BindingStore.shared.save()`
+   - Adapters receive `BindingStore` in `init(bindings:)`
+   - `InputAdapterFactory.make(_:bindings:)` passes store to adapters
+   - Settings UI (deferred) would load/modify/save `BindingStore`
 
 ## Acceptance
 
-- `BindingStore` compiles and loads/saves JSON correctly
+- `BindingStore` compiles as value type (`struct`), loads/saves JSON correctly
 - Default bindings used when file missing
-- File written to correct Application Support directory per platform
+- File written to correct Application Support directory (`~/Library/Application Support/Noirpx/bindings.json`)
 - Unit test: `testBindingStore_loadSave` — JSON loads, modifies, saves
 - Unit test: `testBindingStore_defaults` — missing file returns hardcoded defaults
+- Unit test: `testBindingStore_platformKeys` — macOS/iOS/gamepad sections filtered correctly
 - Manual: macOS app launches with default keyboard bindings working
 - Manual: iOS Simulator app launches with default touch regions working
-- No `UserDefaults` used (explicit JSON files per platform)
+- No `UserDefaults` used (explicit JSON file)

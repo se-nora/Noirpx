@@ -24,13 +24,13 @@ Create `Sources/InputAdapters/ReplayRecorder.swift`:
    ```
 
 2. **Per-tick lines** (one per simulation tick):
-   - All `InputSnapshot` fields JSON-encoded
+   - All `InputSnapshot` fields JSON-encoded using `Codable`
    - `CellPosition` → `{"x": Int, "y": Int}`
    - `Material` → rawValue (Int)
    - Enums → string tag + associated values
-   - Example:
+   - Example (matching architect's contract):
    ```json
-   {"tick": 0, "moveX": 0, "jumpPressed": false, "jumpHeld": false, "paintHeld": false, "paintCell": null, "castHeld": false, "castAim": null, "brushRadius": 1, "selectedMaterial": 1, "paintCommands": [], "fluidActions": [], "wandSlotDelta": 0, "wandMaterialDelta": 0, "craftingActions": [], "runControl": null, "digitalButtons": 0}
+   {"tick": 0, "horizontal": 0, "jump": false, "heldJump": false, "paintHeld": false, "paintCell": null, "castHeld": false, "castAim": null, "brushRadius": 1, "selectedMaterial": 1, "paintClicks": [], "fluidActions": [], "wandSlotDelta": 0, "craftingActions": [], "runControl": null}
    ```
 
 3. **Recorder API**:
@@ -55,7 +55,7 @@ Create `Sources/InputAdapters/ReplayRecorder.swift`:
 
 - `ReplayRecorder` compiles and writes valid JSON Lines
 - Header contains all required fields (version, seed, size, level, biome, startTick, timestamp)
-- Each tick produces one valid JSON line with all `InputSnapshot` fields
+- Each tick produces one valid JSON line with all `InputSnapshot` fields (using architect's field names)
 - File written to correct Application Support directory
 - Unit test: `testReplayRecorder_roundtrip` — record 100 ticks → file is valid JSON Lines
 - Unit test: `testReplayRecorder_header` — header contains correct run metadata

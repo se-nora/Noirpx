@@ -65,6 +65,66 @@ fresh `read`.
 | `edit :: Found N matches for oldString` (process-log 4×, CaveWorldGenTests 5×) | oldString too short/generic; tool requires uniqueness or `replaceAll`. | Extend context or set `replaceAll: true`. |
 | `edit/read :: targeting integration-main/... or state/...` (sim-benchmark-harness, wand-stats, etc.) | Implementer confused goal worktree with integration-main or state paths. | Target `/Users/nora/Noirpx-worktrees/<goal-id>/`; use relative paths from worktree root. |
 
+## Constructing Exact-Match oldStrings for the Edit Tool
+
+The edit tool requires byte-exact `oldString` matches including all whitespace,
+indentation, line endings, and comment wrapping. The most common failure is
+copying `oldString` from a spec, brief, or memory instead of from a fresh
+pre-read of the target file.
+
+### Rule
+
+**Before every `edit`, pre-read the target file and copy `oldString` verbatim
+from that fresh read output.** Do not construct it from the spec, the goal
+brief, or a previous read.
+
+### Annotated Failure: SaveCodec.swift Comment Indentation (rigid-bodies pass)
+
+**File:** `Sources/SimulationCore/Persistence/SaveCodec.swift` (current main lines 7–9)
+
+```
+    /// Cave Run format version (v2). Distinct from v1 so old and new saves are
+    /// never misread as one another.
+    public static let v2FormatVersion: UInt16 = 2
+```
+
+**Model's oldString (failed):**
+```
+/// Cave Run format version (v2). Distinct from v1 so old and new saves are
+/// never misread as one another.
+    public static let v2FormatVersion: UInt16 = 3
+```
+
+**Difference:** The two `///` comment lines are missing their 4-space leading
+indentation in the model's `oldString`. The file has 4 spaces before each `///`;
+the model's string started at column 0. The edit tool rejected it with
+`Could not find oldString`.
+
+**Why this happens:** The model read the file earlier in the pass (or copied
+from a spec where the comment block was shown without the surrounding
+indentation), then constructed `oldString` from memory without a fresh pre-read.
+
+### Pre-edit Checklist
+
+1. **Pre-read** the target file immediately before the edit.
+2. **Copy** the exact block you want to replace from the pre-read output
+   (including all leading/trailing whitespace, indentation, line endings).
+3. **Verify uniqueness** — search the pre-read output for the block; if it
+   matches multiple times, extend context or use `replaceAll: true`.
+4. **Verify `newString` is absent** — search the pre-read output for
+   `newString`; if already present, skip the edit (no-op is forbidden).
+5. **Do not retry** with the same `oldString` after a failure; re-read first.
+
+### Common Whitespace Pitfalls
+
+| Pitfall | Example | Fix |
+|---|---|---|
+| Missing indentation on comment lines | `/// comment` vs `    /// comment` | Copy from pre-read; check column alignment. |
+| Trailing spaces | `let x = 1 ` vs `let x = 1` | Pre-read captures exact bytes; do not trim. |
+| Mixed tabs/spaces | File uses spaces; model copies tabs from spec | Never copy from spec; copy from file. |
+| Line endings (LF vs CRLF) | Rare on macOS; possible in generated files | Pre-read captures actual line endings. |
+| Multi-line comment wrapping | Two `///` lines vs one wrapped line | Copy the exact line breaks from the file. |
+
 ## Common traps
 
 - **simcore-file-layout path changes**: `MaterialBrush.swift` → `Material.swift`, and other flat-path moves. Confirm current `Sources/SimulationCore/` layout before reading.

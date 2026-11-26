@@ -7,7 +7,7 @@ public struct SaveCodec: Sendable {
     /// Cave Run format version (v2). Distinct from v1 so old and new saves are
     /// never misread as one another.
     public static let v2FormatVersion: UInt16 = 2
-    public static let rulesVersion: UInt16 = 9
+    public static let rulesVersion: UInt16 = 10
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
 
     /// Not saved (intentionally excluded from save payload):

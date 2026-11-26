@@ -23,6 +23,8 @@ This file is an index. Each contract lives in one subsystem document under
   world generation and the deterministic Cave Run session.
 - [Character](docs/interfaces/character.md) - `FixtureCharacter` physics shared
   by Beacon Run and Cave Run.
+- [Rigid bodies](docs/interfaces/rigid-bodies.md) - rigid body entities with
+  AABB collision, gravity, impulse sources, and deterministic tick integration.
 - [Beacon Run](docs/interfaces/beacon-run.md) - course generation, heat vent,
   damage, Chime Warden, and Silt Pulse.
 - [Spells and crafting](docs/interfaces/spells-crafting.md) - spell/wand

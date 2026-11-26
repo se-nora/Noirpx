@@ -21,7 +21,8 @@ final class SaveCodecTests: XCTestCase {
             chunks: snapshot.chunks,
             blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
     }
 
@@ -294,7 +295,8 @@ final class SaveCodecTests: XCTestCase {
             chunks: snapshot.chunks,
             blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
     }
 
@@ -423,8 +425,8 @@ final class SaveCodecTests: XCTestCase {
         let rulesVersion = UInt16(bytes[8]) | UInt16(bytes[9]) << 8
         let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
         XCTAssertEqual(formatVersion, SaveCodec.v2FormatVersion) // v2 = 2
-        XCTAssertEqual(rulesVersion, SaveCodec.rulesVersion)     // 9 unchanged
-        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 15 unchanged
+        XCTAssertEqual(rulesVersion, SaveCodec.rulesVersion)     // 10 unchanged
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 16 unchanged
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
@@ -756,10 +758,10 @@ final class SaveCodecTests: XCTestCase {
         header[4] = 2; header[5] = 0
         // flags = 0 at offset 6
         header[6] = 0; header[7] = 0
-        // rulesVersion = 9 at offset 8
-        header[8] = 9; header[9] = 0
-        // digestVersion = 15 at offset 10
-        header[10] = 15; header[11] = 0
+        // rulesVersion = 10 at offset 8
+        header[8] = 10; header[9] = 0
+        // digestVersion = 16 at offset 10
+        header[10] = 16; header[11] = 0
         // payloadByteCount at offset 12
         let payloadCount = UInt32(payload.count)
         header[12] = UInt8(truncatingIfNeeded: payloadCount)

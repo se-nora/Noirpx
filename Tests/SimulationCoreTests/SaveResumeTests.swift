@@ -16,7 +16,8 @@ final class SaveResumeTests: XCTestCase {
             chunks: snapshot.chunks,
             blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
     }
 

@@ -43,3 +43,41 @@ optional `frame:` counter for shimmer. The host passes `snapshot.tick`, not a
 display frame count, so the same snapshot and viewport always produce identical
 pixels and shimmer advances only when the simulation advances. This does not
 affect the digest or snapshot equality.
+
+---
+
+## Digest Version 16 (Rigid Bodies)
+
+**Digest version 16** extends v15 by appending rigid body state after chunk data.
+Rigid bodies are authoritative simulation state (not presentation-only like
+projectiles/debris/blastFlash), so their state is included in the digest.
+
+**v16 layout (additional words after v15 chunk data):**
+
+```
+bodyCount (UInt64)
+for each body in id order:
+    id (UInt64)
+    width (UInt64)
+    height (UInt64)
+    position.x (Int64 sign-extended from Int32)
+    position.y (Int64 sign-extended from Int32)
+    velocity.x (Int64 sign-extended from Int32)
+    velocity.y (Int64 sign-extended from Int32)
+    angle (Int64 sign-extended from Int32)
+    angularVelocity (Int64 sign-extended from Int32)
+```
+
+All words FNV-1a hashed in little-endian byte order using the same `appendWord`
+function as v15.
+
+**Snapshot fields:** `SimulationSnapshot.rigidBodies: [RigidBodySnapshot]` added
+(sorted by id). The snapshot also includes `SimulationSnapshot.digestVersion = 16`.
+
+**Compatibility:** v16 digests are not comparable with v15 digests. Equal v16
+digests imply equal rigid body state (positions, velocities, angles) in addition
+to equal material/thermal state.
+
+**Save format impact:** `SaveCodec.rulesVersion = 10`, `SaveCodec.digestVersion = 16`.
+Rigid bodies are **not saved** (transient session state, like debris). Old saves
+(rulesVersion 9) are rejected with `SaveError.unsupportedRulesVersion(9)`.

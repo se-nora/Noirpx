@@ -324,3 +324,18 @@ command-enqueueing API other than validated restoration.
   so are cross-device resume and any future iCloud or transfer feature.
 - `pulseFlash` is stored for visual continuity only. If a future renderer stops
   using it, dropping it is a format change.
+
+---
+
+## Version Bumps for Rigid Bodies
+
+**SaveCodec constants updated:**
+- `rulesVersion: 9 → 10` (new rigid body pass changes deterministic rules; command queue schema changed)
+- `digestVersion: 15 → 16` (derives from `SimulationSnapshot.digestVersion`)
+
+**Save payload:** No rigid body state or command queue changes. Rigid bodies are transient session state (like debris, projectiles) and are **not saved**. The command queue shape changed (new `CommandKind` variants), which bumps `rulesVersion`.
+
+**Compatibility:**
+- Old saves (rulesVersion 9, digestVersion 15) are rejected with `SaveError.unsupportedRulesVersion(9)`
+- No migration provided; rigid bodies are not persisted
+- On load, in-flight rigid bodies vanish; world geometry already reflects any carved terrain

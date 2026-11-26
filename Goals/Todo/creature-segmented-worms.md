@@ -1,7 +1,7 @@
 ---
 id: creature-segmented-worms
 title: Multi-segment burrowers that tunnel through terrain
-status: inprogress
+status: todo
 priority: 43
 track: noita
 depends: [creature-species-framework, creature-mobility-archetypes]

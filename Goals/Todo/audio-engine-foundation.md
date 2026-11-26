@@ -1,0 +1,57 @@
+---
+id: audio-engine-foundation
+title: Audio engine foundation
+status: todo
+priority: 38
+track: noita
+depends: [audio-event-velocity, audio-spatial-3d-doppler, audio-occlusion-stub, audio-deterministic-scheduler, audio-mixer-5bus-stealing, audio-assets-material-pairs, audio-assets-creature-vocals, audio-assets-music-layers, audio-listener-camera-smooth, audio-deterministic-ci, audio-material-contact, audio-creature, audio-ambient]
+blocked-by: []
+areas: [audio, platform]
+group: audio-engine
+---
+
+## Why
+
+PLAN.md pillar 6 lists "audio engine (stub only)" as missing. The `audio-core` goal (0.73.0) added `AudioEvent` + `AudioPlayback` protocol in SimulationCore. The `audio-spatial` goal (0.93.0) added listener-relative panning/distance attenuation. A proper foundation engine adds: velocity on events for Doppler, deterministic scheduler (same events → same voice assignment/timing), material-pair sound bank lookup, listener smoothing with velocity, occlusion by material grid, 5-bus mixer with priority voice stealing and ducking, and the asset pipeline for material-pair impacts, creature vocals, and music layers. This unblocks simulation-side audio calls (impact, spell, creature) with a coherent, testable engine.
+
+## Scope
+
+Parent umbrella goal for the audio engine foundation. Sub-goals deliver:
+- `audio-event-velocity`: Add `velocity: CellVelocity` to all positional `AudioEvent` cases (simulation contract)
+- `audio-spatial-3d-doppler`: `SpatialAudio.mix3D(eventPos, eventVel, listenerPos, listenerVel)` → pan/gain/doppler; `AudioEngine` applies doppler via `AVAudioPlayerNode.rate`
+- `audio-occlusion-stub`: `AudioEngine.occlusionGain(eventPos, listenerPos, world: ChunkGrid?)` → Float; raycast interface defined; stub returns 1.0
+- `audio-deterministic-scheduler`: `AudioEngine(mode: .deterministic)` renders to fixed `AVAudioPCMBuffer`; bit-identical output for identical event sequence
+- `audio-mixer-5bus-stealing`: 5 buses (master, SFX, ambient, music, voice); priority voice stealing (max 64 voices); SFX ducking music
+- `audio-assets-material-pairs`: Material-pair impact .caf assets + manifest entries; fallback to generic
+- `audio-assets-creature-vocals`: Per-creature vocal assets + manifest (waits for `creatures` goal)
+- `audio-assets-music-layers`: Music stem .caf assets (min 2 layers); manifest; `AudioEngine` music player supports crossfade
+- `audio-listener-camera-smooth`: `GameModel.cameraFollow(character)` → smoothed `listenerPosition` + `listenerVelocity` for `AudioEngine`
+- `audio-deterministic-ci`: CI job running deterministic mode, hashing output buffer, failing on regression
+- `audio-material-contact`: Hook `material-reactions` → audio events (existing goal)
+- `audio-creature`: Hook `creatures` hurt/death → audio events (existing goal)
+- `audio-ambient`: Biome ambient bed loop per level (existing goal)
+
+The simulation core defines the contract and deterministic scheduler; it never plays sound. The Apple host implements playback via AVAudioEngine. Audio consumes game state only; never mutates simulation.
+
+Out of scope: specific sound asset creation (handled in asset goals), music composition, adaptive music system, HRTF/binaural, audio settings UI.
+
+## Acceptance
+
+All sub-goals merged and passing their acceptance criteria. The foundation provides:
+- Deterministic event→voice scheduling (replay verification passes via `audio-deterministic-ci`)
+- Material-pair sound bank lookup with generic fallback
+- Listener position/velocity smoothing (no audible pops on camera lerp; Doppler works)
+- 5-bus mixer with priority voice stealing and music ducking under SFX
+- Occlusion raycast interface (stubbed, ready for implementation)
+- Velocity field on `AudioEvent` consumed for Doppler
+- Headless deterministic mode produces identical buffers for identical event sequences
+- Asset pipeline loads material-pair impacts, creature vocals, music layers
+
+## Non-Goals
+
+- Cross-platform audio engine (Apple-only host is fine)
+- True 3D spatial audio (2D panning + distance + Doppler is sufficient)
+- Procedural synthesis (sample-based is fine)
+- Voice chat or multiplayer audio
+
+## Result

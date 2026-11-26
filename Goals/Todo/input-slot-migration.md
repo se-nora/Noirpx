@@ -24,14 +24,13 @@ Modify `AppleHost/InputSlot.swift`:
    - Update `write(_:)` to accept `InputSnapshot`
    - Update `read()` to return `InputSnapshot`
    - Update `consumeTransient()` to clear one-shot fields in `InputSnapshot`:
-     - `jumpPressed = false`
-     - `paintCommands = []`
+     - `jump = false`
+     - `paintClicks = []`
      - `fluidActions = []`
      - `wandSlotDelta = 0`
-     - `wandMaterialDelta = 0`
      - `craftingActions = []`
      - `runControl = nil`
-   - Held fields persist: `moveX`, `jumpHeld`, `paintHeld`, `castHeld`, `brushRadius`, `selectedMaterial`, `castAim`, `digitalButtons`
+   - Held fields persist: `horizontal`, `heldJump`, `paintHeld`, `castHeld`, `brushRadius`, `selectedMaterial`, `castAim`
 
 2. **Thread safety**:
    - Keep `os_unfair_lock` for main thread write / worker thread read

@@ -51,9 +51,8 @@ Perform manual verification on both platforms:
    - Verify `SimulationSnapshot.digest` matches at each tick (debug overlay)
 
 4. **Bindings verification**:
-   - Check `~/Library/Application Support/Noirpx/bindings.macos.json` exists
-   - Check `~/Library/Application Support/Noirpx/bindings.ios.json` exists (on iOS)
-   - Verify JSON is valid and contains default bindings
+   - Check `~/Library/Application Support/Noirpx/bindings.json` exists
+   - Verify JSON is valid and contains default bindings for keyboard, gamepad, touch sections
 
 ## Acceptance
 
@@ -61,6 +60,6 @@ Perform manual verification on both platforms:
 - iOS Simulator: All touch actions work as expected (L/R/J, drag paint, long-press cast)
 - Replay: Recorded run plays back with bit-identical simulation (same digest per tick)
 - Replay file: Valid JSON Lines with header + one snapshot per tick
-- Bindings files: Exist and contain valid default bindings
+- Bindings file: Exists and contains valid default bindings for all platforms
 - No crashes, hangs, or input latency spikes during play
 - Debug build and Release build both verified

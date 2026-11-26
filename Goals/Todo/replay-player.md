@@ -12,7 +12,7 @@ group: input-controls-core
 
 ## Why
 
-Playback reads the recorded JSON Lines file and produces `InputSnapshot` sequence for deterministic replay. `GameModel` in playback mode calls `player.nextSnapshot()` instead of `adapter.poll()`.
+Playback reads the recorded JSON Lines file and produces `InputSnapshot` sequence for deterministic replay. `GameModel` in playback mode calls `player.nextSnapshot()` instead of `adapter.tick(previous:)`.
 
 ## Scope
 
@@ -40,13 +40,13 @@ Create `Sources/InputAdapters/ReplayPlayer.swift`:
 
 3. **Playback logic**:
    - Open file, read header line, validate version
-   - `nextSnapshot()` reads next line, decodes to `InputSnapshot`
+   - `nextSnapshot()` reads next line, decodes to `InputSnapshot` (using `Codable`)
    - Returns `nil` at EOF (end of recording)
    - Handles missing/extra fields gracefully (defaults for forward/backward compat)
 
 4. **Integration**:
    - `GameModel` holds optional `ReplayPlayer`
-   - When playing back, `update(at:)` calls `player.nextSnapshot()`
+   - When playing back, `update(at:)` calls `player.nextSnapshot()` instead of `adapter.tick(previous:)`
    - If `nil`, stop playback and fall back to live adapter
    - Run header `seed` must match new run seed for bit-identical replay
 

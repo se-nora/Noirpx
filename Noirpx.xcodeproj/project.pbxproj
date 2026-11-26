@@ -45,7 +45,23 @@
 		A10000000000000000000025 /* AudioManifest.json in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000024 /* AudioManifest.json */; };
 		A10000000000000000000026 /* AudioAssetLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000025 /* AudioAssetLoaderTests.swift */; };
 		A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* SpatialAudioEngineTests.swift */; };
-/* End PBXBuildFile section */
+
+		A1000000000000000000002a /* music-surface-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000029 /* music-surface-base.caf */; };
+		A1000000000000000000002b /* music-surface-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002a /* music-surface-layer1.caf */; };
+		A1000000000000000000002c /* music-mine-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002b /* music-mine-base.caf */; };
+		A1000000000000000000002d /* music-mine-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002c /* music-mine-layer1.caf */; };
+		A1000000000000000000002e /* music-coal-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002d /* music-coal-base.caf */; };
+		A1000000000000000000002f /* music-coal-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002e /* music-coal-layer1.caf */; };
+		A10000000000000000000030 /* music-flooded-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002f /* music-flooded-base.caf */; };
+		A10000000000000000000031 /* music-flooded-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000030 /* music-flooded-layer1.caf */; };
+		A10000000000000000000032 /* music-frozen-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* music-frozen-base.caf */; };
+		A10000000000000000000033 /* music-frozen-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* music-frozen-layer1.caf */; };
+		A10000000000000000000034 /* music-fungal-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* music-fungal-base.caf */; };
+		A10000000000000000000035 /* music-fungal-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* music-fungal-layer1.caf */; };
+		A10000000000000000000036 /* music-ember-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* music-ember-base.caf */; };
+		A10000000000000000000037 /* music-ember-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* music-ember-layer1.caf */; };
+		A10000000000000000000038 /* music-crystallab-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* music-crystallab-base.caf */; };
+		A10000000000000000000039 /* music-crystallab-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* music-crystallab-layer1.caf */; };/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* NoirpxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoirpxApp.swift; sourceTree = "<group>"; };
@@ -84,7 +100,23 @@
 		A20000000000000000000028 /* SpatialAudioEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudioEngineTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000026 /* SpatialAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudio.swift; sourceTree = "<group>"; };
 		A20000000000000000000027 /* SpatialAudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudioTests.swift; sourceTree = "<group>"; };
-/* End PBXFileReference section */
+
+		A20000000000000000000029 /* music-surface-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-surface-base.caf; sourceTree = "<group>"; };
+		A2000000000000000000002a /* music-surface-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-surface-layer1.caf; sourceTree = "<group>"; };
+		A2000000000000000000002b /* music-mine-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-mine-base.caf; sourceTree = "<group>"; };
+		A2000000000000000000002c /* music-mine-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-mine-layer1.caf; sourceTree = "<group>"; };
+		A2000000000000000000002d /* music-coal-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-coal-base.caf; sourceTree = "<group>"; };
+		A2000000000000000000002e /* music-coal-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-coal-layer1.caf; sourceTree = "<group>"; };
+		A2000000000000000000002f /* music-flooded-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-flooded-base.caf; sourceTree = "<group>"; };
+		A20000000000000000000030 /* music-flooded-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-flooded-layer1.caf; sourceTree = "<group>"; };
+		A20000000000000000000031 /* music-frozen-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-frozen-base.caf; sourceTree = "<group>"; };
+		A20000000000000000000032 /* music-frozen-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-frozen-layer1.caf; sourceTree = "<group>"; };
+		A20000000000000000000033 /* music-fungal-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-fungal-base.caf; sourceTree = "<group>"; };
+		A20000000000000000000034 /* music-fungal-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-fungal-layer1.caf; sourceTree = "<group>"; };
+		A20000000000000000000035 /* music-ember-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-ember-base.caf; sourceTree = "<group>"; };
+		A20000000000000000000036 /* music-ember-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-ember-layer1.caf; sourceTree = "<group>"; };
+		A20000000000000000000037 /* music-crystallab-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-base.caf; sourceTree = "<group>"; };
+		A20000000000000000000038 /* music-crystallab-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-layer1.caf; sourceTree = "<group>"; };/* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A30000000000000000000001 /* Frameworks */ = {
@@ -123,6 +155,22 @@
 				A10000000000000000000023 /* ambient-surface.caf in Resources */,
 				A10000000000000000000024 /* ambient-mine.caf in Resources */,
 				A10000000000000000000025 /* AudioManifest.json in Resources */,
+				A1000000000000000000002a /* music-surface-base.caf in Resources */,
+				A1000000000000000000002b /* music-surface-layer1.caf in Resources */,
+				A1000000000000000000002c /* music-mine-base.caf in Resources */,
+				A1000000000000000000002d /* music-mine-layer1.caf in Resources */,
+				A1000000000000000000002e /* music-coal-base.caf in Resources */,
+				A1000000000000000000002f /* music-coal-layer1.caf in Resources */,
+				A10000000000000000000030 /* music-flooded-base.caf in Resources */,
+				A10000000000000000000031 /* music-flooded-layer1.caf in Resources */,
+				A10000000000000000000032 /* music-frozen-base.caf in Resources */,
+				A10000000000000000000033 /* music-frozen-layer1.caf in Resources */,
+				A10000000000000000000034 /* music-fungal-base.caf in Resources */,
+				A10000000000000000000035 /* music-fungal-layer1.caf in Resources */,
+				A10000000000000000000036 /* music-ember-base.caf in Resources */,
+				A10000000000000000000037 /* music-ember-layer1.caf in Resources */,
+				A10000000000000000000038 /* music-crystallab-base.caf in Resources */,
+				A10000000000000000000039 /* music-crystallab-layer1.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

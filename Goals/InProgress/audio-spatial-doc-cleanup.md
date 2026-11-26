@@ -1,7 +1,7 @@
 ---
 id: audio-spatial-doc-cleanup
 title: Correct audio-spatial doc version label and hypotf claim
-status: todo
+status: inprogress
 priority: 3
 track: noita
 depends: [audio-spatial]

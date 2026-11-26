@@ -1,7 +1,7 @@
 ---
 id: creature-defenses-and-status
 title: Damage types, resistances, armor, and status effects
-status: inprogress
+status: todo
 priority: 37
 track: noita
 depends: [creature-species-framework, material-reactions]

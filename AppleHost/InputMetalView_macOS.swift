@@ -35,6 +35,8 @@ final class InputMetalView: MTKView {
     private var resignObserver: ScopedRegistration?
     private var hoverTrackingArea: NSTrackingArea?
 
+    override var acceptsFirstResponder: Bool { true }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         keyMonitor = nil

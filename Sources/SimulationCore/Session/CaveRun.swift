@@ -205,13 +205,14 @@ public struct CaveRun {
         wands[0]
     }
 
-    /// Spawns deterministic crawler spawns into the cave run. Uses the final
+    /// Spawns deterministic creature spawns into the cave run. Uses the final
     /// stamped world (`world.cells`) for validation so spawns never lose their
     /// floor to the spawn-template carve.
     private mutating func spawnCreatures(layout: CaveSpawnTemplate.Layout,
                                          termination: CaveSpawnTemplate.Termination,
                                          materialAt: (_ x: Int, _ y: Int) -> Material) {
         let biomeConfig = CaveBiomeRoster.config(forLevel: level, height: size.height)
+        let biomeName = CaveBiomeRoster.biomeName(forLevel: level)
         let spawns = generateCreatureSpawns(
             seed: seed,
             width: size.width,
@@ -220,7 +221,9 @@ public struct CaveRun {
             termination: termination,
             materialAt: materialAt,
             roster: biomeConfig.creatureRoster,
-            biomeBands: biomeConfig.bands
+            biomeBands: biomeConfig.bands,
+            level: level,
+            biomeName: biomeName
         )
         for spawn in spawns {
             creatures.append(Creature(id: nextCreatureId, kind: spawn.kind, position: spawn.position))

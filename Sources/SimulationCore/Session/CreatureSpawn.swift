@@ -7,6 +7,74 @@ internal struct CreatureSpawn: Equatable, Sendable {
     let kind: Creature.Kind
 }
 
+/// Rarity tier for spawn weighting.
+private enum SpawnRarity: Int, Equatable, Sendable, CaseIterable {
+    case common = 100
+    case uncommon = 50
+    case rare = 15
+    case legendary = 3
+    var multiplier: Double { Double(rawValue) / 100.0 }
+}
+
+/// Size tier affecting budget cost.
+private enum SizeTier: Int, Equatable, Sendable, CaseIterable {
+    case small = 1
+    case medium = 2
+    case large = 3
+    var budgetCost: Int { rawValue }
+}
+
+/// Pack/group spawning definition.
+private struct PackDefinition: Equatable, Sendable {
+    let minSize: Int
+    let maxSize: Int
+    let spacing: Int
+    let cohesion: Double
+}
+
+/// One row in a biome's spawn table.
+private struct SpawnTableEntry: Equatable, Sendable {
+    let kind: Creature.Kind
+    let weight: Double
+    let minPackSize: Int
+    let maxPackSize: Int
+    let rarity: SpawnRarity
+    let sizeTier: SizeTier
+    let spawnTags: [String]
+    let spawnRules: [String]
+    let depthScaling: Double
+}
+
+/// Per-biome spawn configuration built from roster + species catalog.
+private struct BiomeSpawnTable: Sendable {
+    let biomeName: String
+    let entriesByBand: [Int: [SpawnTableEntry]]
+    let packDefs: [Creature.Kind: PackDefinition]
+    let baseBudget: Int
+    let budgetDepthScaling: Double
+}
+
+/// Hard exclusion zone where no spawns may occur.
+private struct ExclusionZone: Equatable, Sendable {
+    let center: CellPosition
+    let radius: Int
+    let kind: ExclusionKind
+}
+
+private enum ExclusionKind: Equatable, Sendable {
+    case spawnPad
+    case sanctuary
+    case descentCorridor
+}
+
+/// Candidate position for a specific kind in a specific band.
+private struct SpawnCandidate: Equatable, Sendable {
+    let pos: CellPosition
+    let kind: Creature.Kind
+    let bandIndex: Int
+    let entry: SpawnTableEntry
+}
+
 /// Generates deterministic creature spawns for a new CaveRun.
 ///
 /// Candidates are validated against the **final** stamped world so a spawn can
@@ -22,6 +90,8 @@ internal struct CreatureSpawn: Equatable, Sendable {
 ///   - materialAt: Material lookup for a world cell `(x, y)`.
 ///   - roster: Per-biome creature roster entries (kind, budget, depthScaling, spawnRules).
 ///   - biomeBands: The biome bands for depth scaling calculations.
+///   - level: Current level index (1-indexed).
+///   - biomeName: Display name of the current biome.
 /// - Returns: Selected spawns on valid terrain per roster and rules.
 internal func generateCreatureSpawns(
     seed: UInt64,
@@ -31,9 +101,15 @@ internal func generateCreatureSpawns(
     termination: CaveSpawnTemplate.Termination,
     materialAt: (_ x: Int, _ y: Int) -> Material,
     roster: [CreatureRosterEntry],
-    biomeBands: [CaveBiomeBand]
+    biomeBands: [CaveBiomeBand],
+    level: Int = 1,
+    biomeName: String = "surface"
 ) -> [CreatureSpawn] {
-    var rng = SplitMix64(seed: seed ^ 0xC0FFEE_C0FFEE)
+    // RNG seeded from world seed + level + biome for per-level determinism.
+    // Use a stable FNV-1a string hash so seeds are reproducible across launches
+    // (Swift's String.hashValue is randomized per process).
+    let rngSeed = seed ^ 0xC0FFEE_C0FFEE ^ UInt64(level) ^ (stableStringHash(biomeName) & 0xFFFF)
+    var rng = SplitMix64(seed: rngSeed)
 
     let spawnX = layout.worldX(layout.spawnCell.0)
     let spawnY = layout.worldY(layout.spawnCell.1)
@@ -42,109 +118,389 @@ internal func generateCreatureSpawns(
     let shaftLeft = layout.worldX(layout.shaftLeftCol)
     let shaftRight = layout.worldX(layout.shaftRightCol)
 
-    // Per-kind roster entries with raw budget (effective budget computed after band analysis).
-    typealias BudgetEntry = (kind: Creature.Kind, budget: Int, rules: [String], depthScaling: Double)
-    let budgetEntries: [BudgetEntry] = roster.map { entry in
-        (entry.kind, entry.countBudget, entry.spawnRules, entry.depthScaling)
+    // Build biome spawn table from roster + species catalog
+    let spawnTable = buildBiomeSpawnTable(roster: roster, biomeBands: biomeBands, biomeName: biomeName, level: level)
+
+    // Build exclusion zones
+    let exclusionZones = buildExclusionZones(
+        layout: layout,
+        termination: termination,
+        spawnX: spawnX,
+        spawnY: spawnY,
+        shaftLeft: shaftLeft,
+        shaftRight: shaftRight,
+        level: level
+    )
+
+    // Generate candidates per band
+    var allCandidates: [SpawnCandidate] = []
+    for (bandIndex, band) in biomeBands.enumerated() {
+        guard let entries = spawnTable.entriesByBand[bandIndex] else { continue }
+        for entry in entries {
+            let species = species(for: entry.kind)
+            let candidates = generateCandidatesForKind(
+                entry: entry,
+                species: species,
+                band: band,
+                bandIndex: bandIndex,
+                layout: layout,
+                materialAt: materialAt,
+                exclusionZones: exclusionZones,
+                spawnX: spawnX,
+                spawnY: spawnY,
+                fallLimit: fallLimit,
+                shaftLeft: shaftLeft,
+                shaftRight: shaftRight
+            )
+            allCandidates.append(contentsOf: candidates)
+        }
     }
 
-    // Build candidates per kind (filtered by rules), tracking band index for depth scaling.
-    typealias Candidate = (pos: CellPosition, kind: Creature.Kind, bandIndex: Int)
-    var candidatesByKind: [Creature.Kind: [Candidate]] = [:]
-    for (kind, _, rules, depthScaling) in budgetEntries {
-        let species = species(for: kind)
-        let corridorLeft = shaftLeft - species.width - 2
-        let corridorRight = shaftRight + species.width + 2
+    // Compute effective budget per kind
+    let kindEffectiveBudget = computeEffectiveBudgets(
+        spawnTable: spawnTable,
+        biomeBands: biomeBands,
+        candidates: allCandidates,
+        level: level
+    )
 
-        var kindCandidates: [Candidate] = []
-        for gy in 1..<(height - 1) {
-            for gx in 1..<(width - 1) {
-                let wx = layout.worldX(gx)
-                let wy = layout.worldY(gy)
-
-                // Spawn below the spawn pad (which is near the top of the world).
-                if wy > layout.worldY(layout.padFloorRow) - 5 { continue }
-
-                // Keep the descent corridor clear for deterministic cave runs.
-                if wx + species.width > corridorLeft, wx <= corridorRight { continue }
-
-                // Whether this kind requires standing in liquid (inSlime / inWater rules).
-                let isLiquidKind = rules.contains("inSlime") || rules.contains("inWater")
-
-                // Must have solid floor under the entire width (ground/hopper both need floor).
-                // Liquid-kind creatures stand in slime/water, which does not block character.
-                var hasFloor = true
-                for dx in 0..<species.width {
-                    let floor = materialAt(wx + dx, wy - 1)
-                    if floor == .empty { hasFloor = false; break }
-                    if !isLiquidKind, !floor.blocksCharacter { hasFloor = false; break }
-                }
-                if !hasFloor { continue }
-
-                // Body cells must all be empty in the final world.
-                // Liquid-kind bodies float above their liquid floor; body cells stay empty.
-                var bodyClear = true
-                for dy in 0..<species.height {
-                    for dx in 0..<species.width {
-                        if materialAt(wx + dx, wy + dy) != .empty { bodyClear = false; break }
-                    }
-                    if !bodyClear { break }
-                }
-                if !bodyClear { continue }
-
-                // Distance from the character spawn (Chebyshev ≥ 10).
-                if max(abs(wx - spawnX), abs(wy - spawnY)) < 10 { continue }
-
-                // Above the fall limit with a small margin.
-                if wy <= fallLimit + 2 { continue }
-
-                // Validate spawn rules
-                if !satisfiesRules(rules, pos: CellPosition(x: wx, y: wy), species: species, materialAt: materialAt) {
-                    continue
-                }
-
-                // Determine which biome band this candidate falls into.
-                // biomeBands are bottom-to-top: [deep, mid, surface]. gy increases top-to-bottom.
-                // Find the band whose rowRange contains gy.
-                var bandIndex = biomeBands.count - 1 // default to surface
-                for (idx, band) in biomeBands.enumerated() {
-                    if band.rowRange.contains(gy) {
-                        bandIndex = idx
-                        break
-                    }
-                }
-
-                kindCandidates.append((CellPosition(x: wx, y: wy), kind, bandIndex))
+    // Shuffle candidates per kind (deterministic, roster order for RNG stream)
+    var candidatesByKind: [Creature.Kind: [SpawnCandidate]] = [:]
+    for entry in roster {
+        let kind = entry.kind
+        var cands = allCandidates.filter { $0.kind == kind }
+        if cands.count > 1 {
+            for i in (1..<cands.count).reversed() {
+                let j = Int(rng.next() % UInt64(i + 1))
+                cands.swapAt(i, j)
             }
         }
-        candidatesByKind[kind] = kindCandidates
+        candidatesByKind[kind] = cands
     }
 
-    // Compute per-kind effective budget using average band weight of its candidates.
-    // Base band weights: deep=1.0, mid=0.8, surface=0.6 (for 3 bands).
-    // For N bands: weight[i] = max(0.2, 1.0 - 0.2 * (N - 1 - i)) where i=0 is deep.
+    // Round-robin selection with pack spawning
+    let globalCap = 20
+    var kindSelectedCounts: [Creature.Kind: Int] = [:]
+    var selected: [CreatureSpawn] = []
+    selected.reserveCapacity(globalCap)
+
+    var roundRobinIndex = 0
+    while selected.count < globalCap {
+        var anySelectedThisRound = false
+        for entry in roster {
+            let kind = entry.kind
+            let budget = kindEffectiveBudget[kind] ?? 0
+            let count = kindSelectedCounts[kind] ?? 0
+            if count >= budget { continue }
+
+            var cands = candidatesByKind[kind] ?? []
+            let packDef = spawnTable.packDefs[kind] ?? PackDefinition(minSize: 1, maxSize: 1, spacing: 8, cohesion: 1.0)
+
+            while !cands.isEmpty && selected.count < globalCap && kindSelectedCounts[kind, default: 0] < budget {
+                let cand = cands.removeFirst()
+
+                // Determine pack size
+                let packSize: Int
+                if packDef.maxSize > packDef.minSize {
+                    packSize = packDef.minSize + Int(rng.next() % UInt64(packDef.maxSize - packDef.minSize + 1))
+                } else {
+                    packSize = packDef.minSize
+                }
+
+                // Try to place pack
+                if tryPlacePack(
+                    leader: cand,
+                    packSize: packSize,
+                    packDef: packDef,
+                    species: species(for: kind),
+                    selected: &selected,
+                    kindSelectedCounts: &kindSelectedCounts,
+                    kind: kind,
+                    materialAt: materialAt,
+                    exclusionZones: exclusionZones,
+                    layout: layout,
+                    spawnX: spawnX,
+                    spawnY: spawnY,
+                    fallLimit: fallLimit,
+                    rng: &rng
+                ) {
+                    anySelectedThisRound = true
+                    break // One pack per kind per round
+                }
+            }
+            candidatesByKind[kind] = cands
+            if selected.count == globalCap { break }
+        }
+        if !anySelectedThisRound { break }
+        roundRobinIndex += 1
+    }
+
+    return selected
+}
+
+/// Builds the biome spawn table from roster entries and biome bands.
+private func buildBiomeSpawnTable(
+    roster: [CreatureRosterEntry],
+    biomeBands: [CaveBiomeBand],
+    biomeName: String,
+    level: Int
+) -> BiomeSpawnTable {
+    var entriesByBand: [Int: [SpawnTableEntry]] = [:]
+    var packDefs: [Creature.Kind: PackDefinition] = [:]
+    var totalBaseBudget = 0
+
+    for entry in roster {
+        let species = species(for: entry.kind)
+        totalBaseBudget += entry.countBudget
+
+        // Determine rarity from spawnTags
+        let rarity: SpawnRarity
+        if entry.spawnRules.contains("legendary") || entry.spawnRules.contains("rare") {
+            rarity = .rare
+        } else if entry.spawnRules.contains("uncommon") {
+            rarity = .uncommon
+        } else {
+            rarity = .common
+        }
+
+        // Determine size tier from species dimensions
+        let bodyCells = species.width * species.height
+        let sizeTier: SizeTier = bodyCells <= 6 ? .small : (bodyCells <= 12 ? .medium : .large)
+
+        // Determine pack definition from movement mode and tags
+        let packDef: PackDefinition
+        let hasPackTag = entry.spawnRules.contains("pack") || entry.spawnRules.contains("group")
+        let isGroundLike = species.movementMode == .ground || species.movementMode == .hopper
+        if hasPackTag && isGroundLike {
+            packDef = PackDefinition(minSize: 2, maxSize: 4, spacing: 3, cohesion: 0.8)
+        } else if species.movementMode == .flyer || species.movementMode == .swimmer {
+            packDef = PackDefinition(minSize: 1, maxSize: 2, spacing: 4, cohesion: 0.6)
+        } else {
+            packDef = PackDefinition(minSize: 1, maxSize: 1, spacing: 8, cohesion: 1.0)
+        }
+        packDefs[entry.kind] = packDef
+
+        // Weight = base budget * depthScaling * rarity
+        let weight = Double(entry.countBudget) * entry.depthScaling * rarity.multiplier
+
+        let tableEntry = SpawnTableEntry(
+            kind: entry.kind,
+            weight: weight,
+            minPackSize: packDef.minSize,
+            maxPackSize: packDef.maxSize,
+            rarity: rarity,
+            sizeTier: sizeTier,
+            spawnTags: species.spawnTags,
+            spawnRules: entry.spawnRules,
+            depthScaling: entry.depthScaling
+        )
+
+        // Assign to bands based on spawn tags or all bands
+        let preferredBands: Set<Int>
+        if species.spawnTags.contains("deep") {
+            preferredBands = [0] // deep band (index 0)
+        } else if species.spawnTags.contains("surface") {
+            preferredBands = [biomeBands.count - 1] // surface band (last index)
+        } else {
+            preferredBands = Set(0..<biomeBands.count) // all bands
+        }
+
+        for bandIndex in preferredBands where bandIndex < biomeBands.count {
+            entriesByBand[bandIndex, default: []].append(tableEntry)
+        }
+    }
+
+    // Budget depth scaling: deeper levels get more budget
+    // Level 1-2: 0.5x, Level 3-4: 0.75x, Level 5-6: 1.0x, Level 7+: 1.25x
+    let budgetDepthScaling: Double
+    switch level {
+    case 1, 2: budgetDepthScaling = 0.5
+    case 3, 4: budgetDepthScaling = 0.75
+    case 5, 6: budgetDepthScaling = 1.0
+    default: budgetDepthScaling = 1.25
+    }
+
+    return BiomeSpawnTable(
+        biomeName: biomeName,
+        entriesByBand: entriesByBand,
+        packDefs: packDefs,
+        baseBudget: totalBaseBudget,
+        budgetDepthScaling: budgetDepthScaling
+    )
+}
+
+/// Builds hard exclusion zones.
+private func buildExclusionZones(
+    layout: CaveSpawnTemplate.Layout,
+    termination: CaveSpawnTemplate.Termination,
+    spawnX: Int,
+    spawnY: Int,
+    shaftLeft: Int,
+    shaftRight: Int,
+    level: Int
+) -> [ExclusionZone] {
+    var zones: [ExclusionZone] = []
+
+    // Spawn pad exclusion (Chebyshev radius 10)
+    zones.append(ExclusionZone(
+        center: CellPosition(x: spawnX, y: spawnY),
+        radius: 10,
+        kind: .spawnPad
+    ))
+
+    // Sanctuary exclusion (only for level > 1, approximate center)
+    // Sanctuary is typically near the top of the world; we'll use a conservative zone
+    if level > 1 {
+        let sanctuaryCenterY = layout.worldY(layout.padFloorRow) + 20 // Approximate
+        zones.append(ExclusionZone(
+            center: CellPosition(x: spawnX, y: sanctuaryCenterY),
+            radius: 12,
+            kind: .sanctuary
+        ))
+    }
+
+    // Descent corridor exclusion (shaft band ± max species width + 2)
+    let maxSpeciesWidth = 5 // Max from catalog (basher = 5)
+    let corridorLeft = shaftLeft - maxSpeciesWidth - 2
+    let corridorRight = shaftRight + maxSpeciesWidth + 2
+    let corridorCenterX = (corridorLeft + corridorRight) / 2
+    let corridorCenterY = (layout.worldY(layout.padFloorRow) + layout.worldY(termination.carveBottomRow)) / 2
+    let corridorRadius = max((corridorRight - corridorLeft) / 2, maxSpeciesWidth + 2)
+
+    zones.append(ExclusionZone(
+        center: CellPosition(x: corridorCenterX, y: corridorCenterY),
+        radius: corridorRadius,
+        kind: .descentCorridor
+    ))
+
+    return zones
+}
+
+/// Generates valid spawn candidates for a kind in a specific biome band.
+private func generateCandidatesForKind(
+    entry: SpawnTableEntry,
+    species: CreatureSpecies,
+    band: CaveBiomeBand,
+    bandIndex: Int,
+    layout: CaveSpawnTemplate.Layout,
+    materialAt: (_ x: Int, _ y: Int) -> Material,
+    exclusionZones: [ExclusionZone],
+    spawnX: Int,
+    spawnY: Int,
+    fallLimit: Int,
+    shaftLeft: Int,
+    shaftRight: Int
+) -> [SpawnCandidate] {
+    var candidates: [SpawnCandidate] = []
+
+    let corridorLeft = shaftLeft - species.width - 2
+    let corridorRight = shaftRight + species.width + 2
+    let isLiquidKind = entry.spawnRules.contains("inSlime") || entry.spawnRules.contains("inWater")
+
+    // Band row range is in grid coordinates; iterate grid rows
+    for gy in band.rowRange {
+        // Skip if outside world bounds
+        guard gy >= 1 && gy < layout.height - 1 else { continue }
+
+        let wy = layout.worldY(gy)
+
+        // Spawn below the spawn pad
+        if wy > layout.worldY(layout.padFloorRow) - 5 { continue }
+
+        // Keep the descent corridor clear
+        for gx in 1..<(layout.width - 1) {
+            let wx = layout.worldX(gx)
+
+            if wx + species.width > corridorLeft, wx <= corridorRight { continue }
+
+            // Check exclusion zones
+            let pos = CellPosition(x: wx, y: wy)
+            var excluded = false
+            for zone in exclusionZones {
+                if max(abs(pos.x - zone.center.x), abs(pos.y - zone.center.y)) <= zone.radius {
+                    excluded = true
+                    break
+                }
+            }
+            if excluded { continue }
+
+            // Must have solid floor under entire width
+            var hasFloor = true
+            for dx in 0..<species.width {
+                let floor = materialAt(wx + dx, wy - 1)
+                if floor == .empty { hasFloor = false; break }
+                if !isLiquidKind, !floor.blocksCharacter { hasFloor = false; break }
+            }
+            if !hasFloor { continue }
+
+            // Body cells must all be empty
+            var bodyClear = true
+            for dy in 0..<species.height {
+                for dx in 0..<species.width {
+                    if materialAt(wx + dx, wy + dy) != .empty { bodyClear = false; break }
+                }
+                if !bodyClear { break }
+            }
+            if !bodyClear { continue }
+
+            // Distance from character spawn (Chebyshev ≥ 10)
+            if max(abs(wx - spawnX), abs(wy - spawnY)) < 10 { continue }
+
+            // Above fall limit with margin
+            if wy <= fallLimit + 2 { continue }
+
+            // Validate spawn rules
+            if !satisfiesRules(entry.spawnRules, pos: pos, species: species, materialAt: materialAt) {
+                continue
+            }
+
+            candidates.append(SpawnCandidate(pos: pos, kind: entry.kind, bandIndex: bandIndex, entry: entry))
+        }
+    }
+
+    return candidates
+}
+
+/// Computes effective budget per kind based on band weights and depth scaling.
+private func computeEffectiveBudgets(
+    spawnTable: BiomeSpawnTable,
+    biomeBands: [CaveBiomeBand],
+    candidates: [SpawnCandidate],
+    level: Int
+) -> [Creature.Kind: Int] {
     let N = biomeBands.count
+
     func baseWeight(forBandIndex i: Int) -> Double {
         guard N > 0 else { return 1.0 }
         let w = 1.0 - 0.2 * Double(N - 1 - i)
         return max(0.2, w)
     }
 
-    // For each kind, find which bands have candidates, average their weights.
     var kindEffectiveBudget: [Creature.Kind: Int] = [:]
-    for (kind, budget, _, depthScaling) in budgetEntries {
-        let cands = candidatesByKind[kind] ?? []
+
+    // Group candidates by kind
+    var candidatesByKind: [Creature.Kind: [SpawnCandidate]] = [:]
+    for c in candidates {
+        candidatesByKind[c.kind, default: []].append(c)
+    }
+
+    for (kind, cands) in candidatesByKind {
         if cands.isEmpty {
             kindEffectiveBudget[kind] = 0
             continue
         }
         let bandIndices = Set(cands.map { $0.bandIndex })
         let avgWeight = bandIndices.map { baseWeight(forBandIndex: $0) }.reduce(0, +) / Double(bandIndices.count)
-        let eff = Int((Double(budget) * depthScaling * avgWeight).rounded())
-        kindEffectiveBudget[kind] = max(0, eff)
+
+        // Find the roster entry for this kind to get base budget
+        // We'll use the first candidate's entry as reference
+        let refEntry = cands[0].entry
+        let baseBudget = Int((refEntry.weight / refEntry.rarity.multiplier / refEntry.depthScaling).rounded())
+        let eff = Int((Double(baseBudget) * refEntry.depthScaling * avgWeight * spawnTable.budgetDepthScaling * Double(refEntry.sizeTier.budgetCost)).rounded())
+        kindEffectiveBudget[kind] = max(0, eff / refEntry.sizeTier.budgetCost)
     }
 
-    // Global cap adjustment: if sum(effectiveBudgets) > 20, scale proportionally.
+    // Global cap adjustment: if sum > 20, scale proportionally
     let totalEffBudget = kindEffectiveBudget.values.reduce(0, +)
     if totalEffBudget > 20 {
         let scale = 20.0 / Double(totalEffBudget)
@@ -156,7 +512,6 @@ internal func generateCreatureSpawns(
             fractional[kind] = exact - Double(scaled[kind]!)
         }
         var remaining = 20 - scaled.values.reduce(0, +)
-        // Largest remainder first
         for kind in fractional.keys.sorted(by: { fractional[$0]! > fractional[$1]! }) {
             if remaining > 0 {
                 scaled[kind]! += 1
@@ -166,62 +521,158 @@ internal func generateCreatureSpawns(
         kindEffectiveBudget = scaled
     }
 
-    // Per-kind deterministic shuffle (Fisher-Yates, roster order for RNG stream).
-    for (kind, budget, _, _) in budgetEntries {
-        var cands = candidatesByKind[kind] ?? []
-        if cands.count > 1 {
-            for i in (1..<cands.count).reversed() {
-                let j = Int(rng.next() % UInt64(i + 1))
-                cands.swapAt(i, j)
-            }
+    return kindEffectiveBudget
+}
+
+/// Stable FNV-1a hash for strings, ensuring reproducible seeds across
+/// process boundaries (unlike Swift's randomized `String.hashValue`).
+private func stableStringHash(_ s: String) -> UInt64 {
+    var h: UInt64 = 0xcbf29ce484222325 // FNV-1a offset basis
+    for byte in s.utf8 {
+        h ^= UInt64(byte)
+        h &*= 0x100000001b3 // FNV prime
+    }
+    return h
+}
+
+/// Validates that a spawn position does not overlap any existing body rect
+/// and respects the cross-kind minimum spacing (8 cells Chebyshev).
+/// Same-kind spawns (pack mates) are allowed closer than 8 cells
+/// but must still not overlap body rects.
+private func isValidSpawnPosition(
+    pos: CellPosition,
+    kind: Creature.Kind,
+    spawnSpecies: CreatureSpecies,
+    selected: [CreatureSpawn]
+) -> Bool {
+    for existing in selected {
+        let existingSpecies = species(for: existing.kind)
+        // Body rect overlap check (top-left origin, extents +width/+height)
+        let overlap = pos.x < existing.position.x + existingSpecies.width
+            && existing.position.x < pos.x + spawnSpecies.width
+            && pos.y < existing.position.y + existingSpecies.height
+            && existing.position.y < pos.y + spawnSpecies.height
+        if overlap { return false }
+
+        // Cross-kind minimum spacing
+        if existing.kind != kind {
+            let chebyshev = max(abs(pos.x - existing.position.x), abs(pos.y - existing.position.y))
+            if chebyshev < 8 { return false }
         }
-        candidatesByKind[kind] = cands
+    }
+    return true
+}
+
+/// Attempts to place a pack of creatures around a leader position.
+private func tryPlacePack(
+    leader: SpawnCandidate,
+    packSize: Int,
+    packDef: PackDefinition,
+    species: CreatureSpecies,
+    selected: inout [CreatureSpawn],
+    kindSelectedCounts: inout [Creature.Kind: Int],
+    kind: Creature.Kind,
+    materialAt: (_ x: Int, _ y: Int) -> Material,
+    exclusionZones: [ExclusionZone],
+    layout: CaveSpawnTemplate.Layout,
+    spawnX: Int,
+    spawnY: Int,
+    fallLimit: Int,
+    rng: inout SplitMix64
+) -> Bool {
+    // Validate the leader against already-selected spawns before placing it.
+    guard isValidSpawnPosition(pos: leader.pos, kind: kind, spawnSpecies: species, selected: selected) else {
+        return false
     }
 
-    // Round-robin selection across kinds in roster order.
-    let entityCap = 20
-    var kindSelectedCounts: [Creature.Kind: Int] = [:]
-    var selected: [CreatureSpawn] = []
-    selected.reserveCapacity(entityCap)
+    // Place leader
+    selected.append(CreatureSpawn(position: leader.pos, kind: kind))
+    kindSelectedCounts[kind] = (kindSelectedCounts[kind] ?? 0) + 1
 
-    var roundRobinIndex = 0
-    while selected.count < entityCap {
-        var anySelectedThisRound = false
-        for (kind, _, _, _) in budgetEntries {
-            let budget = kindEffectiveBudget[kind] ?? 0
-            let count = kindSelectedCounts[kind] ?? 0
-            if count >= budget { continue }
+    if packSize == 1 { return true }
 
-            var cands = candidatesByKind[kind] ?? []
-            while !cands.isEmpty {
-                let cand = cands.removeFirst()
-                var tooClose = false
-                for s in selected {
-                    if max(abs(cand.pos.x - s.position.x), abs(cand.pos.y - s.position.y)) < 8 {
-                        tooClose = true
+    // Generate spiral positions around leader for pack members
+    var memberPositions: [CellPosition] = []
+    var ring = 1
+    while memberPositions.count < packSize - 1 {
+        for dx in -ring...ring {
+            for dy in -ring...ring {
+                if max(abs(dx), abs(dy)) != ring { continue }
+                let mx = leader.pos.x + dx * packDef.spacing
+                let my = leader.pos.y + dy * packDef.spacing
+
+                // Validate position
+                guard mx >= 1, mx + species.width <= layout.width - 1,
+                      my >= 1, my + species.height <= layout.height - 1 else { continue }
+
+                // Check exclusion zones
+                let pos = CellPosition(x: mx, y: my)
+                var excluded = false
+                for zone in exclusionZones {
+                    if max(abs(pos.x - zone.center.x), abs(pos.y - zone.center.y)) <= zone.radius {
+                        excluded = true
                         break
                     }
                 }
-                if !tooClose {
-                    selected.append(CreatureSpawn(position: cand.pos, kind: kind))
-                    kindSelectedCounts[kind] = count + 1
-                    candidatesByKind[kind] = cands
-                    anySelectedThisRound = true
-                    break
+                if excluded { continue }
+
+                // Reject members that overlap an existing body or crowd a
+                // different kind (pack mates of the same kind may sit closer).
+                if !isValidSpawnPosition(pos: pos, kind: kind, spawnSpecies: species, selected: selected) {
+                    continue
                 }
+
+                // Validate floor and body
+                let isLiquidKind = leader.entry.spawnRules.contains("inSlime") || leader.entry.spawnRules.contains("inWater")
+                var hasFloor = true
+                for dxx in 0..<species.width {
+                    let floor = materialAt(mx + dxx, my - 1)
+                    if floor == .empty { hasFloor = false; break }
+                    if !isLiquidKind, !floor.blocksCharacter { hasFloor = false; break }
+                }
+                if !hasFloor { continue }
+
+                var bodyClear = true
+                for dyy in 0..<species.height {
+                    for dxx in 0..<species.width {
+                        if materialAt(mx + dxx, my + dyy) != .empty { bodyClear = false; break }
+                    }
+                    if !bodyClear { break }
+                }
+                if !bodyClear { continue }
+
+                // Spawn rules
+                if !satisfiesRules(leader.entry.spawnRules, pos: pos, species: species, materialAt: materialAt) {
+                    continue
+                }
+
+                // Distance from spawn pad
+                if max(abs(mx - spawnX), abs(my - spawnY)) < 10 { continue }
+
+                // Fall limit
+                if my <= fallLimit + 2 { continue }
+
+                memberPositions.append(pos)
+                if memberPositions.count >= packSize - 1 { break }
             }
-            if selected.count == entityCap { break }
+            if memberPositions.count >= packSize - 1 { break }
+            ring += 1
+            if ring > 5 { break } // Limit search radius
         }
-        if !anySelectedThisRound { break } // no kind can select more
-        roundRobinIndex += 1
     }
 
-    return selected
+    // Place pack members
+    for pos in memberPositions {
+        selected.append(CreatureSpawn(position: pos, kind: kind))
+        kindSelectedCounts[kind] = (kindSelectedCounts[kind] ?? 0) + 1
+    }
+
+    return true
 }
 
 /// Validate spawn rules against the final stamped world.
-/// Rules: "validFloor", "nearLava", "inSlime", "inWater", "onCeiling", "air", "inIce", "inCrystal".
-private func satisfiesRules(
+/// Rules: "validFloor", "nearLava", "inSlime", "inWater", "onCeiling", "air", "inIce", "inCrystal", "pack", "group", "legendary", "rare", "uncommon".
+func satisfiesRules(
     _ rules: [String],
     pos: CellPosition,
     species: CreatureSpecies,
@@ -230,10 +681,8 @@ private func satisfiesRules(
     for rule in rules {
         switch rule {
         case "validFloor":
-            // Already validated during candidate generation.
             continue
         case "nearLava":
-            // Check for lava within Chebyshev radius 3 of body.
             var found = false
             for dy in -3..<(species.height + 3) {
                 for dx in -3..<(species.width + 3) {
@@ -244,7 +693,6 @@ private func satisfiesRules(
             }
             if !found { return false }
         case "inSlime":
-            // Check for slime in floor row beneath body (y-1). Body cells stay empty.
             var found = false
             let floorY = pos.y - 1
             for dx in 0..<species.width {
@@ -252,7 +700,6 @@ private func satisfiesRules(
             }
             if !found { return false }
         case "inWater":
-            // Check for water in floor row beneath body (y-1). Body cells stay empty.
             var found = false
             let floorY = pos.y - 1
             for dx in 0..<species.width {
@@ -260,7 +707,6 @@ private func satisfiesRules(
             }
             if !found { return false }
         case "onCeiling":
-            // Check for solid material 1-2 cells above body top.
             var found = false
             for dx in 0..<species.width {
                 let above1 = materialAt(pos.x + dx, pos.y + species.height)
@@ -269,7 +715,6 @@ private func satisfiesRules(
             }
             if !found { return false }
         case "air":
-            // Check for open air (no solid) 3 cells above body.
             var open = true
             for dx in 0..<species.width {
                 let above3 = materialAt(pos.x + dx, pos.y + species.height + 3)
@@ -277,7 +722,6 @@ private func satisfiesRules(
             }
             if !open { return false }
         case "inIce":
-            // Check for ice within Chebyshev radius 2 of body.
             var found = false
             for dy in -2..<(species.height + 2) {
                 for dx in -2..<(species.width + 2) {
@@ -287,7 +731,6 @@ private func satisfiesRules(
             }
             if !found { return false }
         case "inCrystal":
-            // Check for crystal within Chebyshev radius 2 of body.
             var found = false
             for dy in -2..<(species.height + 2) {
                 for dx in -2..<(species.width + 2) {
@@ -296,8 +739,10 @@ private func satisfiesRules(
                 if found { break }
             }
             if !found { return false }
+        case "pack", "group", "legendary", "rare", "uncommon":
+            // These are metadata tags, not spatial rules
+            continue
         default:
-            // Unknown rule: ignore (fail-open) to avoid breaking spawns.
             continue
         }
     }

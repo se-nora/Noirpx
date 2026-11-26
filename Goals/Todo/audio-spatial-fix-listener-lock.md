@@ -1,7 +1,7 @@
 ---
 id: audio-spatial-fix-listener-lock
 title: Fix AudioEngine.play() listenerLock data race
-status: inprogress
+status: todo
 priority: 10
 track: noita
 depends: [audio-spatial]

@@ -1,7 +1,7 @@
 ---
 id: snapshot-incremental-unblock
 title: Unblock incremental snapshots (dirty-chunk tracking, copy-on-write)
-status: planning
+status: todo
 priority: 10
 track: infra
 depends:

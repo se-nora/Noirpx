@@ -1,7 +1,7 @@
 ---
 id: creature-spawn-ecology
 title: Biome and depth spawn tables with packs and budgets
-status: todo
+status: inprogress
 priority: 40
 track: noita
 depends: [creature-species-framework, cave-vertical-biome-layers, biome-descent]

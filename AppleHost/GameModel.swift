@@ -535,10 +535,15 @@ final class GameModel: ObservableObject {
 
         // Read front buffer and publish state
         guard let bundle = currentBundle else {
+            // No active run: clear listener so future plays don't use stale position.
+            audioEngine.listenerPosition = nil
             let frameWorkUs = nowUs() - frameStartUs
             frameWorkRing.append(frameWorkUs)
             return
         }
+
+        // Feed listener position (character body center) to audio engine.
+        audioEngine.listenerPosition = bundle.character.cameraCenter
 
         // Track run start for sim/wall ratio: initialize on first bundle,
         // reset when seed changes (newRun) or tick resets backward (restart).

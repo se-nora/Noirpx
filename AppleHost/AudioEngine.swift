@@ -20,7 +20,22 @@ import AppKit
 ///
 /// `engineStartMode: .skipped` is used by hardware-free unit tests: in that
 /// mode no AVAudioSession / AVAudioEngine start happens and drainPending
-/// forwards captured `(SoundID, Float)` pairs to `router.sink` instead.
+/// forwards captured `(SoundID, Float, Float)` pairs to `router.sink` instead.
+
+/// Extracts the spatial position from an `AudioEvent`, or `nil` for positionless events.
+extension AudioEvent {
+    var position: CellPosition? {
+        switch self {
+        case .explosion(let center, _, _): return center
+        case .spellCast(let origin, _, _): return origin
+        case .creatureHurt(_, let position, _, _): return position
+        case .creatureDeath(_, let position, _): return position
+        case .materialContact(_, let position, _, _): return position
+        case .ambientBed: return nil
+        }
+    }
+}
+
 final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     // `AVAudioEngine`, mixer nodes, and player nodes are all confined to
@@ -33,6 +48,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private struct PendingItem: Sendable {
         let soundID: AudioRouter.SoundID
         let volume: Float
+        let pan: Float
         let buffer: AVAudioPCMBuffer?
     }
 
@@ -57,6 +73,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     // Serial queue owning every AVAudioEngine mutation.
     private let audioQueue = DispatchQueue(label: "noirpx.audio.engine", qos: .userInitiated)
+
+    // Listener position (character body center). Updated from GameModel on the
+    // main thread; read from play() on the tick thread. Protected by listenerLock.
+    private let listenerLock = NSLock()
+    private var _listenerPosition: CellPosition?
+
+    /// Current listener position (character center). Thread-safe accessor.
+    var listenerPosition: CellPosition? {
+        get { listenerLock.withLock { _listenerPosition } }
+        set { listenerLock.withLock { _listenerPosition = newValue } }
+    }
 
     // Pending buffer — mutated only on audioQueue except `play()`, which
     // appends under `pendingLock` and dispatches.
@@ -165,7 +192,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let soundID = router.soundID(for: event)
         // Volume computed at play time, under the router lock: the value
         // enqueued with the event is the value in effect when it arrived.
-        let volume = router.effectiveVolume(for: soundID)
+        let baseVolume = router.effectiveVolume(for: soundID)
         // Resolve buffer for this event (spell/ambient specifics handled here).
         let buffer = buffer(for: event, soundID: soundID)
 
@@ -179,8 +206,21 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // .skipped: enqueue anyway (nil buffer) so sink fires with soundID/volume.
         }
 
+        // Compute spatial parameters (pan, gain) under listenerLock.
+        // ambientBed is positionless → pan 0, gain 1.
+        var pan: Float = 0
+        var gain: Float = 1
+        if soundID != .ambientBed, let eventPos = event.position {
+            let listenerPos = _listenerPosition ?? eventPos // no listener → at-listener
+            let mix = SpatialAudio.mix(eventPos: eventPos, listenerPos: listenerPos)
+            pan = mix.pan
+            gain = mix.gain
+        }
+
+        let effectiveVolume = baseVolume * gain
+
         pendingLock.lock()
-        pending.append(PendingItem(soundID: soundID, volume: volume, buffer: buffer))
+        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer))
         if pending.count > Self.pendingCap {
             pending.removeFirst(pending.count - Self.pendingCap) // drop-oldest
         }
@@ -256,9 +296,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         pendingLock.withLock { pending.count }
     }
 
-    /// Snapshot of pending items (soundID, volume) under lock — used by tests.
-    var pendingItems: [(soundID: AudioRouter.SoundID, volume: Float)] {
-        pendingLock.withLock { pending.map { ($0.soundID, $0.volume) } }
+    /// Snapshot of pending items (soundID, volume, pan) under lock — used by tests.
+    var pendingItems: [(soundID: AudioRouter.SoundID, volume: Float, pan: Float)] {
+        pendingLock.withLock { pending.map { ($0.soundID, $0.volume, $0.pan) } }
     }
 
     /// Enables/disables drain pending execution. Tests disable drain to
@@ -281,9 +321,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         switch engineStartMode {
         case .skipped:
-            // Hardware-free: forward captured pairs to the injectable sink.
+            // Hardware-free: forward captured triples (soundID, volume, pan) to the injectable sink.
             for item in items {
-                router.sink?(item.soundID, item.volume)
+                router.sink?(item.soundID, item.volume, item.pan)
             }
         case .real:
             guard !failed else { return }
@@ -291,12 +331,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             guard started else { return }
             configureGraphIfNeeded()
             for item in items {
-                schedule(item.soundID, volume: item.volume, buffer: item.buffer)
+                schedule(item.soundID, volume: item.volume, pan: item.pan, buffer: item.buffer)
             }
         }
     }
 
-    private func schedule(_ soundID: AudioRouter.SoundID, volume: Float, buffer: AVAudioPCMBuffer?) {
+    private func schedule(_ soundID: AudioRouter.SoundID, volume: Float, pan: Float, buffer: AVAudioPCMBuffer?) {
         guard let buffer else { return }
         let player: AVAudioPlayerNode
         if let existing = players[soundID] {
@@ -307,10 +347,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             mixerFor(soundID).map { engine.connect(player, to: $0, format: bufferFormat) }
             players[soundID] = player
         }
-        // Apply captured effective volume immediately before scheduling.
-        // Per-player volume keeps each event's captured gain independent even
+        // Apply captured effective volume and pan immediately before scheduling.
+        // Per-player volume/pan keeps each event's captured gain/pan independent even
         // when players are reused across plays of the same SoundID.
         player.volume = volume
+        player.pan = pan
         let options: AVAudioPlayerNodeBufferOptions = soundID == .ambientBed ? [.loops] : []
         player.scheduleBuffer(buffer, at: nil, options: options, completionHandler: nil)
         if !player.isPlaying {

@@ -1,7 +1,7 @@
 ---
 id: firebolt-cast-not-spawning
 title: "Firebolt cast starts but projectile never spawns"
-status: Todo
+status: inprogress
 priority: 10
 areas: ["simulation", "spells", "input"]
 created: 2026-11-27

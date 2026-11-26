@@ -44,6 +44,7 @@
 		A10000000000000000000024 /* ambient-mine.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000023 /* ambient-mine.caf */; };
 		A10000000000000000000025 /* AudioManifest.json in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000024 /* AudioManifest.json */; };
 		A10000000000000000000026 /* AudioAssetLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000025 /* AudioAssetLoaderTests.swift */; };
+		A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* SpatialAudioEngineTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -80,6 +81,7 @@
 		A20000000000000000000023 /* ambient-mine.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/ambient-mine.caf; sourceTree = "<group>"; };
 		A20000000000000000000024 /* AudioManifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AppleHost/Resources/Audio/AudioManifest.json; sourceTree = "<group>"; };
 		A20000000000000000000025 /* AudioAssetLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHostTests/AudioAssetLoaderTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000028 /* SpatialAudioEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudioEngineTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000026 /* SpatialAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudio.swift; sourceTree = "<group>"; };
 		A20000000000000000000027 /* SpatialAudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudioTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -173,6 +175,7 @@
 				A20000000000000000000013 /* AudioRouterTests.swift */,
 				A20000000000000000000014 /* AudioEngineTests.swift */,
 				A20000000000000000000027 /* SpatialAudioTests.swift */,
+				A20000000000000000000028 /* SpatialAudioEngineTests.swift */,
 			);
 			path = AppleHostTests;
 			sourceTree = "<group>";
@@ -316,6 +319,7 @@
 				A10000000000000000000014 /* AudioEngineTests.swift in Sources */,
 				A10000000000000000000026 /* AudioAssetLoaderTests.swift in Sources */,
 				A10000000000000000000028 /* SpatialAudioTests.swift in Sources */,
+				A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

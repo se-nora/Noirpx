@@ -1,7 +1,7 @@
 ---
 id: audio-assets-music-layers-assets
 title: Produce 16 music stem assets (base + layer1 × 8 biomes)
-status: todo
+status: inprogress
 priority: 10
 track: noita
 depends: [audio-assets]

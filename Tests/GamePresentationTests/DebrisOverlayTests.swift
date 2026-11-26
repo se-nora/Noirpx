@@ -26,7 +26,8 @@ final class DebrisOverlayTests: XCTestCase {
             chunks: chunks,
             blastFlash: blastFlash,
             projectiles: projectiles,
-            debris: debris
+            debris: debris,
+            rigidBodies: []
         )
     }
 

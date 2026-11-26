@@ -835,7 +835,8 @@ final class GamePresentationTests: XCTestCase {
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [projectile],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let frame = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport)
 
@@ -867,13 +868,15 @@ final class GamePresentationTests: XCTestCase {
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [projectile],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let snapshotWithoutProjectile = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let frameWith = FixturePixels.rasterize(snapshot: snapshotWithProjectile, viewport: viewport)
         let frameWithout = FixturePixels.rasterize(snapshot: snapshotWithoutProjectile, viewport: viewport)
@@ -897,7 +900,8 @@ final class GamePresentationTests: XCTestCase {
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [projectile],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let frame1 = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport)
         let frame2 = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport)
@@ -920,13 +924,15 @@ final class GamePresentationTests: XCTestCase {
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let withProjectile = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [projectile],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         XCTAssertEqual(baseline.digest, withProjectile.digest, "Projectiles are presentation-only and must not affect digest")
     }
@@ -936,13 +942,15 @@ final class GamePresentationTests: XCTestCase {
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let withFlash = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [CellPosition(x: 5, y: 5)], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         XCTAssertEqual(baseline.digest, withFlash.digest, "Blast flash is presentation-only and must not affect digest")
     }
@@ -954,7 +962,8 @@ final class GamePresentationTests: XCTestCase {
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [flashCell], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let frame = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport)
 
@@ -976,13 +985,15 @@ final class GamePresentationTests: XCTestCase {
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [farOutside], tick: 1),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let snapshotWithoutFlash = SimulationSnapshot(
             tick: 1, seed: 42, randomState: 42,
             chunks: [], blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
-            debris: []
+            debris: [],
+            rigidBodies: []
         )
         let frameWith = FixturePixels.rasterize(snapshot: snapshotWithFlash, viewport: viewport)
         let frameWithout = FixturePixels.rasterize(snapshot: snapshotWithoutFlash, viewport: viewport)

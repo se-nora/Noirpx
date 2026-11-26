@@ -10,6 +10,8 @@ public struct SimulationSnapshot: Equatable, Sendable {
     public let projectiles: [ProjectileSnapshot]
     /// Presentation-only debris particles from the completed tick. Excluded from digest.
     public let debris: [DebrisParticleSnapshot]
+    /// Rigid bodies from the completed tick. Included in digest.
+    public let rigidBodies: [RigidBodySnapshot]
 
     public init(
         tick: UInt64,
@@ -18,7 +20,8 @@ public struct SimulationSnapshot: Equatable, Sendable {
         chunks: [ChunkSnapshot],
         blastFlash: BlastFlash,
         projectiles: [ProjectileSnapshot],
-        debris: [DebrisParticleSnapshot]
+        debris: [DebrisParticleSnapshot],
+        rigidBodies: [RigidBodySnapshot]
     ) {
         self.tick = tick
         self.seed = seed
@@ -27,9 +30,10 @@ public struct SimulationSnapshot: Equatable, Sendable {
         self.blastFlash = blastFlash
         self.projectiles = projectiles
         self.debris = debris
+        self.rigidBodies = rigidBodies
     }
 
-    public static let digestVersion: UInt64 = 15
+    public static let digestVersion: UInt64 = 16
 
     public func material(at position: CellPosition) throws -> Material {
         try SimulationGrid.validate(position)
@@ -74,6 +78,19 @@ public struct SimulationSnapshot: Equatable, Sendable {
                 appendByte(UInt8(truncatingIfNeeded: state.fireElapsed))
                 appendByte(UInt8(truncatingIfNeeded: state.fireElapsed >> 8))
             }
+        }
+        // Rigid bodies are included in digest (authoritative state)
+        appendWord(UInt64(rigidBodies.count))
+        for body in rigidBodies {
+            appendWord(UInt64(body.id))
+            appendWord(UInt64(bitPattern: Int64(body.width)))
+            appendWord(UInt64(bitPattern: Int64(body.height)))
+            appendWord(UInt64(bitPattern: Int64(body.position.x)))
+            appendWord(UInt64(bitPattern: Int64(body.position.y)))
+            appendWord(UInt64(bitPattern: Int64(body.velocity.x)))
+            appendWord(UInt64(bitPattern: Int64(body.velocity.y)))
+            appendWord(UInt64(bitPattern: Int64(body.angle.x)))
+            appendWord(UInt64(bitPattern: Int64(body.angularVelocity.x)))
         }
         return hash
     }

@@ -19,9 +19,22 @@ public struct FixedPoint: Equatable, Sendable {
         FixedPoint(x: x, y: y)
     }
 
+    /// Zero vector (0, 0).
+    public static var zero: FixedPoint {
+        FixedPoint(x: 0, y: 0)
+    }
+
     /// Truncates toward zero to get the cell position.
     public func cell() -> CellPosition {
         CellPosition(x: Int(x / 256), y: Int(y / 256))
+    }
+
+    /// Floors toward negative infinity to get the cell position (for negative coordinates).
+    public func cellFloor() -> CellPosition {
+        CellPosition(
+            x: x >= 0 ? Int(x >> 8) : -Int((-x + 255) >> 8),
+            y: y >= 0 ? Int(y >> 8) : -Int((-y + 255) >> 8)
+        )
     }
 
     // MARK: - Arithmetic
@@ -58,6 +71,26 @@ public struct FixedPoint: Equatable, Sendable {
             x: Int32((Int64(x) * Int64(q8) + 128) >> 8),
             y: Int32((Int64(y) * Int64(q8) + 128) >> 8)
         )
+    }
+
+    // MARK: - Wrapping arithmetic (for deterministic overflow behavior)
+
+    public static func &+ (lhs: FixedPoint, rhs: FixedPoint) -> FixedPoint {
+        FixedPoint(x: lhs.x &+ rhs.x, y: lhs.y &+ rhs.y)
+    }
+
+    public static func &- (lhs: FixedPoint, rhs: FixedPoint) -> FixedPoint {
+        FixedPoint(x: lhs.x &- rhs.x, y: lhs.y &- rhs.y)
+    }
+
+    public static func &+= (lhs: inout FixedPoint, rhs: FixedPoint) {
+        lhs.x = lhs.x &+ rhs.x
+        lhs.y = lhs.y &+ rhs.y
+    }
+
+    public static func &-= (lhs: inout FixedPoint, rhs: FixedPoint) {
+        lhs.x = lhs.x &- rhs.x
+        lhs.y = lhs.y &- rhs.y
     }
 
     // MARK: - Comparisons

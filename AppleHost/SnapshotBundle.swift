@@ -181,7 +181,8 @@ public struct SnapshotBundle: Sendable {
                 chunks: [],
                 blastFlash: BlastFlash(cells: [], tick: 0),
                 projectiles: [],
-                debris: []
+                debris: [],
+                rigidBodies: []
             ),
             character: FixtureCharacter(position: CellPosition(x: 0, y: 0)),
             creatures: [],

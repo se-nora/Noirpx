@@ -52,6 +52,8 @@ public struct Simulation {
 
     private let seed: UInt64
     private var tick: UInt64 = 0
+    /// Current simulation tick (read-only).
+    public var currentTick: UInt64 { tick }
     private var randomState: UInt64
     /// Flat array of chunks within worldRect. Index: slot = (chunk.y - y.lowerBound) * width + (chunk.x - x.lowerBound).
     /// nil = no chunk allocated. Chunk is deallocated (set to nil) when occupiedCount reaches 0.
@@ -84,6 +86,14 @@ public struct Simulation {
     private var debris: [DebrisParticle] = []
     /// Monotonically increasing ID for new debris particles.
     private var nextDebrisId: UInt64 = 1
+    /// Active rigid bodies in the simulation. Advanced after debris each tick.
+    /// Not saved (transient session state, like debris).
+    var rigidBodies: [RigidBodyEntity] = []
+    /// Monotonically increasing ID for new rigid bodies.
+    private var nextRigidBodyId: UInt64 = 1
+    /// Entity commands queued by tick (spawn, remove, applyImpulse).
+    /// Applied in command phase after material commands, before material pass.
+    var entityCommands: [UInt64: [RigidBodyCommand]] = [:]
 
     /// Creates a new simulation with the given seed and world rectangle.
     /// - Parameters:
@@ -208,7 +218,16 @@ public struct Simulation {
             published.append(ChunkSnapshot(position: position, cells: chunk.cells, thermalStates: chunk.thermalStates))
         }
         published.sort(by: orderedSnapshot)
-        return SimulationSnapshot(tick: tick, seed: seed, randomState: randomState, chunks: published, blastFlash: lastBlastFlash, projectiles: projectiles.map { $0.snapshot() }, debris: debris.map { $0.snapshot() })
+        return SimulationSnapshot(
+            tick: tick,
+            seed: seed,
+            randomState: randomState,
+            chunks: published,
+            blastFlash: lastBlastFlash,
+            projectiles: projectiles.map { $0.snapshot() },
+            debris: debris.map { $0.snapshot() },
+            rigidBodies: rigidBodies.map { RigidBodySnapshot(from: $0) }
+        )
     }
 
     // MARK: - Save / load (Cave Run v2)
@@ -320,6 +339,38 @@ public struct Simulation {
         isAdvancing = true
         for command in tickCommands {
             set(command.material, at: command.position)
+        }
+
+        // Process entity commands (rigid body spawn/remove/impulse) after material commands.
+        var tickEntityCommands = entityCommands.removeValue(forKey: nextTick) ?? []
+        for entityCommand in tickEntityCommands {
+            switch entityCommand {
+            case .spawn(let id, let width, let height, let position, let velocity, let angle, let mass, let restitution, let lifetimeTicks):
+                let body = RigidBodyEntity(
+                    id: id,
+                    width: width,
+                    height: height,
+                    position: position,
+                    velocity: velocity,
+                    angle: angle,
+                    angularVelocity: .zero,
+                    mass: mass,
+                    restitution: restitution,
+                    lifetimeTicks: lifetimeTicks
+                )
+                // Insert sorted by ID for deterministic iteration order
+                let insertIndex = rigidBodies.firstIndex { $0.id > id } ?? rigidBodies.endIndex
+                rigidBodies.insert(body, at: insertIndex)
+
+            case .remove(let id):
+                rigidBodies.removeAll { $0.id == id }
+
+            case .applyImpulse(let id, let impulse, let _worldPoint):
+                // Find body and apply impulse (instantaneous velocity change)
+                if let index = rigidBodies.firstIndex(where: { $0.id == id }) {
+                    rigidBodies[index].velocity = rigidBodies[index].velocity &+ impulse
+                }
+            }
         }
 
         // Build position stream in chunk-row-band-major order:
@@ -560,6 +611,10 @@ public struct Simulation {
 
         // DEBRIS PASS: advance debris particles after projectiles, before tick publish
         advanceDebris(tick: nextTick, moved: &moved, activeChunks: activeChunks)
+
+        // RIGID BODY PASS: advance rigid bodies after debris, before tick publish
+        let rigidBodyFlash = advanceRigidBodies(tick: nextTick, moved: &moved, activeChunks: activeChunks)
+        allFlashCells.append(contentsOf: rigidBodyFlash)
 
         tick = nextTick
 
@@ -1079,6 +1134,235 @@ public struct Simulation {
         debris = stillActive
     }
 
+    /// Maximum rigid bodies processed per tick (deterministic cap, like debris).
+    private static let maxRigidBodiesPerTick = 256
+
+    /// Advances all rigid bodies for the current tick.
+    /// Runs after debris, before tick publish.
+    /// Collision: swept AABB with sub-stepping against blocking cells (blocksCharacter + sand).
+    /// Gravity: applies GravityFactor.default (256 = 1 cell/tick²) to velocity.y.
+    /// Returns flash cells (empty for now; reserved for future body-explosion flash).
+    mutating func advanceRigidBodies(tick: UInt64, moved: inout MovedTracker, activeChunks: ChunkRegion?) -> [CellPosition] {
+        guard !rigidBodies.isEmpty else { return [] }
+
+        // Per-tick cap: keep lowest IDs for determinism.
+        if rigidBodies.count > Self.maxRigidBodiesPerTick {
+            rigidBodies = Array(rigidBodies.prefix(Self.maxRigidBodiesPerTick))
+        }
+
+        var stillActive: [RigidBodyEntity] = []
+        stillActive.reserveCapacity(rigidBodies.count)
+
+        for var body in rigidBodies {
+            // Decrement lifetime; if it reaches 0 this tick, body despawns.
+            if body.lifetimeTicks > 0 {
+                if body.age >= body.lifetimeTicks {
+                    continue // despawn
+                }
+            }
+            body.age &+= 1
+
+            // Apply gravity (256 = 1 cell/tick² in Q8)
+            if body.mass > 0 {
+                body.velocity.y = body.velocity.y &- 256
+            }
+
+            // If no velocity, just update position and mark moved cells
+            if body.velocity.x == 0 && body.velocity.y == 0 {
+                let minX = Int(body.position.x >> 8)
+                let maxX = Int((body.position.x + Int32(body.width) * 256 - 1) >> 8)
+                let minY = Int(body.position.y >> 8)
+                let maxY = Int((body.position.y + Int32(body.height) * 256 - 1) >> 8)
+                for x in minX...maxX {
+                    for y in minY...maxY {
+                        moved.insert(CellPosition(x: x, y: y))
+                    }
+                }
+                stillActive.append(body)
+                continue
+            }
+
+            // Conservative advancement: sub-step to prevent tunneling
+            // Max per-sub-step displacement in cells (Q8). Cap = 1 cell = 256 Q8.
+            let maxDisplacement: Int32 = 256
+            let dx = abs(body.velocity.x)
+            let dy = abs(body.velocity.y)
+            let maxStep = max(dx, dy)
+            let steps = max(1, (maxStep + maxDisplacement - 1) / maxDisplacement)
+
+            let stepV = FixedPoint(x: body.velocity.x / Int32(steps), y: body.velocity.y / Int32(steps))
+            var currentPos = body.position
+            var didCollide = false
+
+            for _ in 0..<steps {
+                let candidatePos = FixedPoint(
+                    x: currentPos.x &+ stepV.x,
+                    y: currentPos.y &+ stepV.y
+                )
+                let candidateAABB = body.aabb(at: candidatePos)
+
+                // Query blocking cells in candidate AABB
+                var blockingCells: [(CellPosition, Material)] = []
+                for x in candidateAABB.minX...candidateAABB.maxX {
+                    for y in candidateAABB.minY...candidateAABB.maxY {
+                        let cellPos = CellPosition(x: x, y: y)
+                        // Check active chunks if provided
+                        if let active = activeChunks {
+                            let (chunkPos, _) = SimulationGrid.locate(cellPos)
+                            if !active.contains(chunkPos) {
+                                continue
+                            }
+                        }
+                        let mat = material(at: cellPos)
+                        if mat.blocksCharacter {
+                            blockingCells.append((cellPos, mat))
+                        }
+                    }
+                }
+
+                if blockingCells.isEmpty {
+                    currentPos = candidatePos
+                    continue
+                }
+
+                // Collision detected - resolve by minimum translation vector
+                // Prefer the axis of primary movement to correctly resolve floor/ceiling vs wall collisions
+                let preferY = abs(stepV.y) > abs(stepV.x)
+                var bestMTV: (axis: Axis, amount: Int) = (preferY ? .y : .x, Int.max)
+
+                for (cellPos, material) in blockingCells {
+                    let cellRect = CellRect(minX: cellPos.x, minY: cellPos.y, maxX: cellPos.x, maxY: cellPos.y)
+                    let penetrationX = candidateAABB.penetrationX(with: cellRect)
+                    let penetrationY = candidateAABB.penetrationY(with: cellRect)
+
+                    if preferY {
+                        // Prefer Y axis: check Y first, then X
+                        if penetrationY > 0 && penetrationY <= bestMTV.amount {
+                            bestMTV = (.y, penetrationY)
+                        }
+                        if penetrationX > 0 && penetrationX < bestMTV.amount {
+                            bestMTV = (.x, penetrationX)
+                        }
+                    } else {
+                        // Prefer X axis: check X first, then Y
+                        if penetrationX > 0 && penetrationX <= bestMTV.amount {
+                            bestMTV = (.x, penetrationX)
+                        }
+                        if penetrationY > 0 && penetrationY < bestMTV.amount {
+                            bestMTV = (.y, penetrationY)
+                        }
+                    }
+                }
+
+                // Push out from candidatePos along minimum penetration axis (tie-break: x then y)
+                // This places the body flush against the blocking cell
+                // Position is the min coordinate of the AABB
+                switch bestMTV.axis {
+                case .x:
+                    if stepV.x > 0 {
+                        // Moving right, hit left side of block -> position at block.x - width
+                        currentPos.x = (Int32(candidateAABB.minX) - Int32(bestMTV.amount)) << 8
+                    } else {
+                        // Moving left, hit right side of block -> position at block.x + 1
+                        currentPos.x = (Int32(candidateAABB.minX) + Int32(bestMTV.amount)) << 8
+                    }
+                    // Apply restitution
+                    let rest = Int32(body.restitution)
+                    body.velocity.x = -((body.velocity.x * rest) >> 8)
+                case .y:
+                    if stepV.y > 0 {
+                        // Moving up, hit bottom of block -> position at block.maxY + 1 - height
+                        currentPos.y = (Int32(candidateAABB.minY) - Int32(bestMTV.amount)) << 8
+                    } else {
+                        // Moving down, hit top of block -> position at block.minY + 1
+                        currentPos.y = (Int32(candidateAABB.minY) + Int32(bestMTV.amount)) << 8
+                    }
+                    let rest = Int32(body.restitution)
+                    body.velocity.y = -((body.velocity.y * rest) >> 8)
+                }
+
+                didCollide = true
+
+                // Check for sand displacement (yielding blocker)
+                for (cellPos, material) in blockingCells where material == .sand {
+                    let displaced = tryDisplaceSand(
+                        at: cellPos,
+                        bodyAABB: candidateAABB,
+                        velocity: stepV,
+                        tick: tick
+                    )
+                    if displaced {
+                        // Sand moved, body can continue
+                        continue
+                    }
+                    // Sand couldn't displace - treated as solid (already handled by MTV)
+                }
+
+                // Stop sub-stepping after first collision this tick
+                break
+            }
+
+            body.position = currentPos
+            // Mark all occupied cells as moved
+            let minX = Int(body.position.x >> 8)
+            let maxX = Int((body.position.x + Int32(body.width) * 256 - 1) >> 8)
+            let minY = Int(body.position.y >> 8)
+            let maxY = Int((body.position.y + Int32(body.height) * 256 - 1) >> 8)
+            for x in minX...maxX {
+                for y in minY...maxY {
+                    moved.insert(CellPosition(x: x, y: y))
+                }
+            }
+
+            // Check world bounds - remove if completely outside
+            let bounds = Simulation.coordinateBounds
+            let bodyMinX = Int(body.position.x >> 8)
+            let bodyMaxX = Int((body.position.x + Int32(body.width) * 256 - 1) >> 8)
+            let bodyMinY = Int(body.position.y >> 8)
+            let bodyMaxY = Int((body.position.y + Int32(body.height) * 256 - 1) >> 8)
+            if bodyMaxX < bounds.lowerBound || bodyMinX > bounds.upperBound || bodyMaxY < bounds.lowerBound || bodyMinY > bounds.upperBound {
+                continue // despawn
+            }
+
+            stillActive.append(body)
+        }
+
+        rigidBodies = stillActive
+        return [] // No flash cells for now
+    }
+
+    /// Attempts to displace sand at the given position using blastRoll for deterministic direction.
+    /// Returns true if sand was successfully displaced.
+    private mutating func tryDisplaceSand(
+        at cellPos: CellPosition,
+        bodyAABB: CellRect,
+        velocity: FixedPoint,
+        tick: UInt64
+    ) -> Bool {
+        // Determine displacement direction using blastRoll (no RNG consumption)
+        // Salt: "rigidBody" in hex = 0x7269676964426f64
+        let roll = blastRoll(at: cellPos, tick: tick, salt: 0x7269676964426f64)
+        let direction = Int(roll % 4) // 0=left, 1=right, 2=up, 3=down
+
+        let directions: [(dx: Int, dy: Int)] = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+        let (dx, dy) = directions[direction]
+
+        let targetPos = CellPosition(x: cellPos.x + dx, y: cellPos.y + dy)
+
+        // Check if target is empty and within bounds
+        if isInBounds(targetPos) && material(at: targetPos) == .empty {
+            // Displace sand - move it to target position
+            set(.sand, at: targetPos)
+            set(.empty, at: cellPos)
+            return true
+        }
+        return false
+    }
+
+    private enum Axis {
+        case x, y
+    }
+
     private mutating func nextRandom() -> UInt64 {
         randomState = randomState &+ 0x9e3779b97f4a7c15
         var value = randomState
@@ -1280,6 +1564,47 @@ extension Simulation {
                         radius: 3,
                         power: 100
                     ))
+                }
+            }
+        }
+
+        // Apply explosion impulse to rigid bodies intersecting blast radius
+        if !rigidBodies.isEmpty {
+            let centerX = Int32(center.x)
+            let centerY = Int32(center.y)
+            for i in 0..<rigidBodies.count {
+                var body = rigidBodies[i]
+                let bodyMinX = body.position.x >> 8
+                let bodyMaxX = (body.position.x + Int32(body.width) * 256 - 1) >> 8
+                let bodyMinY = body.position.y >> 8
+                let bodyMaxY = (body.position.y + Int32(body.height) * 256 - 1) >> 8
+
+                // Chebyshev distance from blast center to expanded body AABB
+                let dxMin = bodyMinX - centerX
+                let dxMax = bodyMaxX - centerX
+                let dyMin = bodyMinY - centerY
+                let dyMax = bodyMaxY - centerY
+                let distX = max(abs(dxMin), abs(dxMax))
+                let distY = max(abs(dyMin), abs(dyMax))
+                let dist = max(distX, distY)
+
+                if dist <= radius {
+                    // Compute impulse at body center of mass
+                    let comX = body.position.x + (Int32(body.width) << 7)
+                    let comY = body.position.y + (Int32(body.height) << 7)
+                    let dx = comX - FixedPoint.fromCells(x: Int(centerX), y: Int(centerY)).x
+                    let dy = comY - FixedPoint.fromCells(x: Int(centerX), y: Int(centerY)).y
+                    let cellDist = max(abs(dx >> 8), abs(dy >> 8))
+                    let denom = max(1, cellDist)
+
+                    // Falloff: power * 256 / dist (Q8)
+                    let magnitude = (Int32(power) * 256) / denom
+                    let ix = (dx * magnitude + Int32(denom) / 2) / Int32(denom)
+                    let iy = (dy * magnitude + Int32(denom) / 2) / Int32(denom)
+                    let impulse = FixedPoint(x: ix, y: iy)
+
+                    body.velocity = body.velocity &+ impulse
+                    rigidBodies[i] = body
                 }
             }
         }

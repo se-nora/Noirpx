@@ -497,6 +497,15 @@ public struct CaveRun {
         //    grounded transition).
         try character.advance(snapshot: simulation.snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
 
+        // 3b. Enqueue character contact impulse to rigid bodies (applies next tick)
+        let nextTick = simulation.currentTick + 1
+        try simulation.enqueueCharacterContactImpulse(
+            rectMin: character.position,
+            width: FixtureCharacter.width,
+            height: FixtureCharacter.height,
+            nextTick: nextTick
+        )
+
         // In sanctuary: skip damage, goal, fall-limit, and creatures.
         if case .inSanctuary = sanctuaryState {
             // Still decrement protection timer (harmless).

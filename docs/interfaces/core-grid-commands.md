@@ -59,6 +59,35 @@ reactions cannot cross into frozen chunks. When a chunk becomes active again it
 updates normally without replaying missed ticks. Reproducibility requires the
 same active region on each tick as well as the same seed and commands.
 
+## Rigid Body Commands
+
+`SimulationCommand` is extended with a `kind` field to carry rigid-body lifecycle
+commands without breaking existing enqueues. The single `TickCommandQueue`
+(tick → [SimulationCommand]) keeps ordering simple: all commands for tick *t*
+apply in enqueue order before the material pass.
+
+```swift
+public enum CommandKind: UInt8 {
+    case material = 0
+    case spawnRigidBody = 1
+    case despawnRigidBody = 2
+    case applyImpulseToRigidBody = 3
+}
+```
+
+**Convenience constructors:**
+
+- `SimulationCommand.spawnRigidBody(tick:, id:, aabb:, position:, velocity:, angle:, angularVelocity:, mass:, restitution:, lifetimeTicks:)`
+- `SimulationCommand.despawnRigidBody(tick:, id:)`
+- `SimulationCommand.applyImpulseToRigidBody(tick:, id:, impulse:, at:)`
+
+Rigid-body commands are applied in the command phase (step 2 of `advance`),
+after material commands and before the material pass. They do not count against
+`maxSpellCommandsPerTick` (they are not spells). The simulation caps active
+bodies at `maxRigidBodiesPerTick = 256` (lowest IDs kept for determinism).
+
+---
+
 After commands, capture the occupied positions and process them in increasing
 world y, then increasing x. A cell displaced into a position is marked so it
 cannot be processed again that tick. Updates are immediate: the first actor to

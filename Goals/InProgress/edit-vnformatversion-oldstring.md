@@ -25,3 +25,8 @@ Add guidance to the implementer prompt or a runbook so goal-pass models construc
 - No recurrence of `pass-tool :: edit :: Could not find oldString` at the pass-tool threshold (3) inside goal passes.
 - Implementer prompt (or runbook) updated to instruct verbatim oldString construction with whitespace/line-wrap preservation.
 - toolreview.py mark sets the finding status to goal-filed with the dev-loop goal id.
+
+## Result
+
+Added verbatim oldString construction guidance to the implementer prompt template in `references/roles.md` (lines 171-177). The `pass-tool :: edit :: N: public static let vNFormatVersion: UIntN = N` finding (3 occurrences) was marked `goal-filed` with this dev-loop goal id via `toolreview.py mark`. No changes to game sources, tests, or Xcode project.
+Unverified: long-term recurrence prevention cannot be confirmed in this pass; will be observed over subsequent goal passes.

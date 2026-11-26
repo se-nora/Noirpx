@@ -33,3 +33,10 @@ Review found two documentation issues in `docs/interfaces/host-and-input.md`:
 
 ## Result
 
+Merged via c83b154 (fix) and c77909c (merge). Changes:
+- Removed stale version label "v0.91.0" from "Listener-relative spatial audio" heading (now reads "this increment").
+- Softened hypotf determinism claim from "Bit-identical across macOS/iOS" to "Deterministic for identical inputs on a given platform; repeated calls produce identical results."
+- Version bump to 0.93.0 applied by merge-goal.sh during c77909c.
+
+No unverified dimensions — both documentation fixes are source-only and locally verifiable.
+

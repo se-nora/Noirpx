@@ -1,10 +1,10 @@
 ---
 id: audio-assets-music-layers
 title: Music stem assets + crossfade support
-status: planning
+status: todo
 priority: 20
 track: noita
-depends: [audio-assets]
+depends: [audio-assets, audio-assets-music-layers-assets, audio-assets-music-layers-manifest, audio-assets-music-layers-engine-dual, audio-assets-music-layers-engine-crossfade, audio-assets-music-layers-tests]
 blocked-by: []
 areas: [audio, assets]
 group: audio-engine
@@ -13,6 +13,16 @@ group: audio-engine
 ## Why
 
 The current engine plays a single ambient bed per biome. For ducking and crossfade, we need at least 2 music layers (e.g., base + melody, or calm + intense) that can be mixed independently and crossfaded on biome transition.
+
+This parent goal tracks the full feature. It is split into 5 sub-goals for incremental delivery:
+
+1. **audio-assets-music-layers-assets** — Produce 16 music stem assets (base + layer1 × 8 biomes)
+2. **audio-assets-music-layers-manifest** — Add AudioManifest.json with music stem entries
+3. **audio-assets-music-layers-engine-dual** — AudioEngine dual-layer player infrastructure (simultaneous playback, independent gains)
+4. **audio-assets-music-layers-engine-crossfade** — 2 s equal-power crossfade on biome transition
+5. **audio-assets-music-layers-tests** — Dual-layer, crossfade, ducking, determinism tests
+
+Each sub-goal is independently mergeable and testable. The first vertical slice (assets + manifest + dual-layer engine) delivers value without crossfade.
 
 ## Scope
 

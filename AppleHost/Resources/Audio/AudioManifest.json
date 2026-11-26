@@ -1,21 +1,39 @@
 {
   "version": 1,
   "assets": {
-    "explosionLow": "explosion-low.caf",
-    "explosionMedium": "explosion-medium.caf",
-    "explosionHigh": "explosion-high.caf",
-    "spellCast": "spell.caf",
-    "spellFireball": "spell-fireball.caf",
-    "creatureHurt": "creature-hurt.caf",
-    "creatureDeath": "creature-death.caf",
-    "materialContact": "material-contact.caf",
-    "waterSplash": "water-splash.caf",
-    "fireCrackle": "fire-crackle.caf",
-    "ambientSurface": "ambient-surface.caf",
-    "ambientMine": "ambient-mine.caf"
+    "explosionLow": "explosion-low",
+    "explosionMedium": "explosion-medium",
+    "explosionHigh": "explosion-high",
+    "spellCast": "spell",
+    "spellFireball": "spell-fireball",
+    "creatureHurt": "creature-hurt",
+    "creatureDeath": "creature-death",
+    "materialContact": "material-contact",
+    "waterSplash": "water-splash",
+    "fireCrackle": "fire-crackle",
+    "ambientSurface": "ambient-surface",
+    "ambientMine": "ambient-mine",
+    "music-surface-base": "music-surface-base",
+    "music-surface-layer1": "music-surface-layer1",
+    "music-mine-base": "music-mine-base",
+    "music-mine-layer1": "music-mine-layer1",
+    "music-coal-base": "music-coal-base",
+    "music-coal-layer1": "music-coal-layer1",
+    "music-flooded-base": "music-flooded-base",
+    "music-flooded-layer1": "music-flooded-layer1",
+    "music-frozen-base": "music-frozen-base",
+    "music-frozen-layer1": "music-frozen-layer1",
+    "music-fungal-base": "music-fungal-base",
+    "music-fungal-layer1": "music-fungal-layer1",
+    "music-ember-base": "music-ember-base",
+    "music-ember-layer1": "music-ember-layer1",
+    "music-crystallab-base": "music-crystallab-base",
+    "music-crystallab-layer1": "music-crystallab-layer1"
   },
   "defaults": {
-    "spell": "spell.caf",
-    "ambient": "ambient-surface.caf"
+    "spell": "spell",
+    "ambient": "ambient-surface",
+    "musicBase": "music-surface-base",
+    "musicLayer1": "music-surface-layer1"
   }
 }

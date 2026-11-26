@@ -475,11 +475,20 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.async { [weak self] in
             guard let self else { return }
             guard !self.failed else { return }
+            // Only resume if engine was previously started. At launch, didBecomeActive
+            // fires before any sound plays, so started==false and graph is unconfigured.
+            // Attempting to start an unconfigured engine crashes.
+            guard self.started else { return }
+            // On macOS, isRunning is true even when paused. Stop first to ensure
+            // a clean restart — AVAudioEngine.start() can crash if graph is in
+            // an invalid state after pause/resume cycles.
+            self.engine.stop()
             do {
                 try self.engine.start()
                 self.started = true
             } catch {
                 self.failed = true
+                Logger.audio.error("AVAudioEngine restart failed: \(error.localizedDescription)")
             }
         }
     }

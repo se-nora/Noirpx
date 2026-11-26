@@ -4,13 +4,7 @@ title: Unblock incremental snapshots (dirty-chunk tracking, copy-on-write)
 status: todo
 priority: 10
 track: infra
-depends:
-  - snapshot-incremental-1-dirty-tracking
-  - snapshot-incremental-2-cow-chunks
-  - snapshot-incremental-3-incremental-snapshot
-  - snapshot-incremental-4-bundle-publication
-  - snapshot-incremental-5-renderer-atlas
-  - snapshot-incremental-6-perf-tests
+depends: [snapshot-incremental-1-dirty-tracking, snapshot-incremental-2-cow-chunks, snapshot-incremental-3-incremental-snapshot, snapshot-incremental-4-bundle-publication, snapshot-incremental-5-renderer-atlas, snapshot-incremental-6-perf-tests]
 blocked-by: []
 areas: [sim-engine, renderer]
 ---

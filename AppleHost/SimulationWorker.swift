@@ -139,11 +139,9 @@ final class SimulationWorker {
             let steps = scheduler.steps(at: fireTime)
             condition.unlock()
 
-            // Drain once when no steps are due so run-control commands are never starved.
-            // When steps > 0, each `advanceRun` drains and consumes transient input once per tick.
-            if steps == 0 {
-                drainAndProcessCommands(upToTick: totalSteps + 1)
-            }
+            // Always drain commands so run-control (.restart, .newRun) are processed
+            // even before the first run exists or when steps > 0 but caveRun is nil.
+            drainAndProcessCommands(upToTick: totalSteps + 1)
 
             if steps > 0, caveRun != nil {
                 for _ in 0..<steps {

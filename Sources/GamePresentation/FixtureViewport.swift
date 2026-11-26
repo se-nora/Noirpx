@@ -143,10 +143,18 @@ public struct FixtureViewport {
 }
 
 public enum FixtureStroke {
-    /// Returns cells after the start through the end, within the simulation's coordinate bounds.
-    public static func cells(from start: CellPosition, to end: CellPosition) -> [CellPosition] {
+    /// Returns cells forming a stroke from `start` to `end` with the given `radius`.
+    /// The stroke includes all cells whose Euclidean distance to the Bresenham line
+    /// is strictly less than `radius`, clipped to the simulation coordinate bounds.
+    /// Radius 1 returns only the center line cells.
+    public static func cells(from start: CellPosition, to end: CellPosition, radius: Int = 1) -> [CellPosition] {
         precondition(Simulation.coordinateBounds.contains(start.x) && Simulation.coordinateBounds.contains(start.y)
                      && Simulation.coordinateBounds.contains(end.x) && Simulation.coordinateBounds.contains(end.y))
+        
+        let r = max(1, radius)
+        let r2 = r * r
+        
+        // Bresenham line to get center cells
         var x = start.x
         var y = start.y
         let dx = abs(end.x - x)
@@ -154,7 +162,7 @@ public enum FixtureStroke {
         let stepX = x < end.x ? 1 : -1
         let stepY = y < end.y ? 1 : -1
         var error = dx + dy
-        var cells: [CellPosition] = []
+        var centerCells: [CellPosition] = []
         while x != end.x || y != end.y {
             let twiceError = 2 * error
             if twiceError >= dy {
@@ -165,8 +173,27 @@ public enum FixtureStroke {
                 error += dx
                 y += stepY
             }
-            cells.append(CellPosition(x: x, y: y))
+            centerCells.append(CellPosition(x: x, y: y))
         }
+        
+        // Expand each center cell with brush footprint (Euclidean)
+        var seen: Set<CellPosition> = []
+        var cells: [CellPosition] = []
+        for center in centerCells {
+            for dy in -(r - 1)...(r - 1) {
+                for dx in -(r - 1)...(r - 1) {
+                    guard dx*dx + dy*dy < r2 else { continue }
+                    let x = center.x + dx
+                    let y = center.y + dy
+                    guard Simulation.coordinateBounds.contains(x),
+                          Simulation.coordinateBounds.contains(y) else { continue }
+                    let cell = CellPosition(x: x, y: y)
+                    guard seen.insert(cell).inserted else { continue }
+                    cells.append(cell)
+                }
+            }
+        }
+        cells.sort { $0.y != $1.y ? $0.y < $1.y : $0.x < $1.x }
         return cells
     }
 }

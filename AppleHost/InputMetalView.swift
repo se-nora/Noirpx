@@ -22,9 +22,11 @@ extension InputMetalView {
         return cell
     }
 
+    var brushRadius: Int = 1
+
     func paintCell(_ cell: CellPosition) {
         if let lastCell {
-            for position in FixtureStroke.cells(from: lastCell, to: cell) {
+            for position in FixtureStroke.cells(from: lastCell, to: cell, radius: brushRadius) {
                 onPaint?(position)
             }
         } else {

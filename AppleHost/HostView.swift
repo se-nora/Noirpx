@@ -172,6 +172,8 @@ struct HostView: View {
                     character: model.character ?? FixtureCharacter(),
                     creatures: model.creatures,
                     worldBounds: model.worldBounds,
+                    viewport: model.viewport,
+                    brushRadius: model.brushRadius,
                     onFPS: { model.framesPerSecond = $0 },
                     onRenderedChunks: { model.renderedChunks = $0 },
                     onError: { model.errorMessage = $0 },

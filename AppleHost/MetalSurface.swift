@@ -32,6 +32,7 @@ struct MetalSurface {
     let onToggleHUD: (() -> Void)?
     let onToggleWorldMap: (() -> Void)?
     let onBrushRadiusChanged: ((Int) -> Void)?
+    let brushRadius: Int
     let onRasterizeTime: (UInt64) -> Void
     let onLightMapTime: (UInt64) -> Void
     let onFrameTime: (UInt64) -> Void
@@ -61,6 +62,7 @@ struct MetalSurface {
             inputView.onToggleHUD = onToggleHUD
             inputView.onToggleWorldMap = onToggleWorldMap
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
+            inputView.brushRadius = brushRadius
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask
@@ -68,6 +70,7 @@ struct MetalSurface {
         #else
         if let inputView = view as? InputMetalView {
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
+            inputView.brushRadius = brushRadius
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask

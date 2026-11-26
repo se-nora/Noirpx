@@ -19,6 +19,7 @@ final class InputMetalView: MTKView {
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
     var onBrushRadiusChanged: ((Int) -> Void)?
+    var brushRadius: Int = 1
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
     var lastCell: CellPosition?

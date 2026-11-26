@@ -49,22 +49,22 @@ public struct HeldInput: Equatable, Sendable {
     }
 }
 
-/// Deterministic brush footprint: a centered square (Chebyshev distance) with stable
+/// Deterministic brush footprint: a centered circle (Euclidean distance) with stable
 /// sorted cell order. Cells are clipped to `Simulation.coordinateBounds` and deduplicated.
 /// Radius 1 returns only the center cell (identical to the previous single-cell paint).
 public enum BrushFootprint {
-    /// Cells whose Chebyshev distance from `center` is strictly less than `radius`
-    /// (i.e., `max(|dx|,|dy|) < radius`), clipped to the simulation coordinate bounds,
+    /// Cells whose Euclidean distance from `center` is strictly less than `radius`
+    /// (i.e., `dx*dx + dy*dy < radius*radius`), clipped to the simulation coordinate bounds,
     /// optionally further clipped to `activeChunks`, sorted by (y, x), deduped.
     public static func cells(center: CellPosition, radius: Int, activeChunks: ChunkRegion? = nil) -> [CellPosition] {
         let r = max(1, radius)
+        let r2 = r * r
         var seen: Set<CellPosition> = []
         var cells: [CellPosition] = []
         for dy in -(r - 1)...(r - 1) {
             for dx in -(r - 1)...(r - 1) {
-                // Chebyshev distance: max(|dx|,|dy|) < r. Given the loop bounds
-                // -(r-1)...(r-1), this is always true; the check is kept for clarity.
-                guard max(abs(dx), abs(dy)) < r else { continue }
+                // Euclidean distance: dx*dx + dy*dy < r*r
+                guard dx*dx + dy*dy < r2 else { continue }
                 let x = center.x + dx
                 let y = center.y + dy
                 guard Simulation.coordinateBounds.contains(x),

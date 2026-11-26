@@ -4,14 +4,7 @@ title: Music stem assets + crossfade support
 status: todo
 priority: 20
 track: noita
-depends: [
-  audio-assets,
-  audio-assets-music-layers-assets,
-  audio-assets-music-layers-manifest,
-  audio-assets-music-layers-engine-dual,
-  audio-assets-music-layers-engine-crossfade,
-  audio-assets-music-layers-tests
-]
+depends: [audio-assets, audio-assets-music-layers-assets, audio-assets-music-layers-manifest, audio-assets-music-layers-engine-dual, audio-assets-music-layers-engine-crossfade, audio-assets-music-layers-tests]
 blocked-by: []
 areas: [audio, assets]
 group: audio-engine

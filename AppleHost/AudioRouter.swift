@@ -52,12 +52,12 @@ public final class AudioRouter: Sendable {
         static let muted = false
     }
 
-    /// Injectable test sink: captures `(soundID, effectiveVolume)` pairs.
+    /// Injectable test sink: captures `(soundID, effectiveVolume, pan)` triples.
     /// `AudioEngine.drainPending` invokes this in `.skipped` mode. Production
     /// leaves it `nil` and uses real AVAudioEngine scheduling instead.
-    private var _sink: (@Sendable (SoundID, Float) -> Void)?
+    private var _sink: (@Sendable (SoundID, Float, Float) -> Void)?
 
-    public var sink: (@Sendable (SoundID, Float) -> Void)? {
+    public var sink: (@Sendable (SoundID, Float, Float) -> Void)? {
         get { lock.withLock { _sink } }
         set { lock.withLock { _sink = newValue } }
     }

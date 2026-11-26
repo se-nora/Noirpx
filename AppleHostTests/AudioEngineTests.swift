@@ -7,14 +7,14 @@ import XCTest
 // state must itself be Sendable.
 private struct SinkCollector: @unchecked Sendable {
     let lock = NSLock()
-    private var items: [(AudioRouter.SoundID, Float)] = []
+    private var items: [(AudioRouter.SoundID, Float, Float)] = []
 
-    mutating func append(_ id: AudioRouter.SoundID, _ vol: Float) {
+    mutating func append(_ id: AudioRouter.SoundID, _ vol: Float, _ pan: Float) {
         lock.lock(); defer { lock.unlock() }
-        items.append((id, vol))
+        items.append((id, vol, pan))
     }
 
-    var all: [(AudioRouter.SoundID, Float)] {
+    var all: [(AudioRouter.SoundID, Float, Float)] {
         lock.lock(); defer { lock.unlock() }
         return items
     }
@@ -57,7 +57,7 @@ final class AudioEngineTests: XCTestCase {
     func testPlayEnqueuesCorrectSoundIDAndVolume() async throws {
         let engine = makeEngine()
         var captured = SinkCollector()
-        engine.router.sink = { id, vol in captured.append(id, vol) }
+        engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
 
         engine.router.setMasterVolume(0.5)
         engine.router.setSfxVolume(0.8)
@@ -81,7 +81,7 @@ final class AudioEngineTests: XCTestCase {
 
     func testPlayNonBlockingBurst() {
         let engine = makeEngine()
-        engine.router.sink = { _, _ in }
+        engine.router.sink = { _, _, _ in }
         let count = 1_000
 
         let start = CFAbsoluteTimeGetCurrent()
@@ -96,7 +96,7 @@ final class AudioEngineTests: XCTestCase {
     func testVolumeChangeEffectiveOnNextPlay() async throws {
         let engine = makeEngine()
         var captured = SinkCollector()
-        engine.router.sink = { id, vol in captured.append(id, vol) }
+        engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
 
         engine.router.setMasterVolume(1.0)
         engine.router.setSfxVolume(1.0)
@@ -117,7 +117,7 @@ final class AudioEngineTests: XCTestCase {
     func testMuteSilencesAll() async throws {
         let engine = makeEngine()
         var captured = SinkCollector()
-        engine.router.sink = { id, vol in captured.append(id, vol) }
+        engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
 
         engine.router.setMuted(true)
         engine.router.setMasterVolume(1.0)
@@ -129,7 +129,7 @@ final class AudioEngineTests: XCTestCase {
         }
         try await drainExpectation(on: engine, expected: 5)
 
-        for (_, vol) in captured.all {
+        for (_, vol, _) in captured.all {
             XCTAssertEqual(vol, 0, accuracy: 0.001)
         }
     }

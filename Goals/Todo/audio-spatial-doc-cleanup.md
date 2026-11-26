@@ -1,8 +1,8 @@
 ---
 id: audio-spatial-doc-cleanup
 title: Correct audio-spatial doc version label and hypotf claim
-status: planning
-priority: 5
+status: todo
+priority: 3
 track: noita
 depends: [audio-spatial]
 blocked-by: []

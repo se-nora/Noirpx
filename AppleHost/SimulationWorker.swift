@@ -243,9 +243,10 @@ final class SimulationWorker {
     private func advanceRun() {
         guard var run = caveRun else { return }
 
-        // Consume transient input exactly once per tick.
+        // Read controls BEFORE consuming transient, so we get the jump edge.
+        // consumeTransient() clears the jump edge but we need it for this tick.
+        let controls = inputSlot.read().controls
         let payload = inputSlot.consumeTransient()
-        let controls = payload.controls
 
         // Compute active chunks from worker's viewport + character camera center
         let activeChunks = computeActiveChunks(run: run)
@@ -303,9 +304,17 @@ final class SimulationWorker {
             try? run.paint(material, at: cell)
         }
 
-        // Process one-shot paint commands carried in payload
+        // Process one-shot paint commands carried in payload — apply brush radius.
+        // Brush radius is stored in heldInput (synced each tick via payload).
+        let brushRadius = payload.heldInput.brushRadius
         for (cell, material) in payload.paintCommands {
-            try? run.paint(material, at: cell)
+            if brushRadius > 1 {
+                for footprintCell in BrushFootprint.cells(center: cell, radius: brushRadius, activeChunks: activeChunks) {
+                    try? run.paint(material, at: footprintCell)
+                }
+            } else {
+                try? run.paint(material, at: cell)
+            }
         }
 
         // Process fluid actions

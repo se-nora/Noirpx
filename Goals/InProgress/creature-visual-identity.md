@@ -1,7 +1,7 @@
 ---
 id: creature-visual-identity
 title: Per-species silhouettes, palettes, and hit feedback
-status: todo
+status: inprogress
 priority: 41
 track: noita
 depends: [creature-species-framework]

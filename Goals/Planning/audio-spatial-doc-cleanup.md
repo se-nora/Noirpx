@@ -1,0 +1,35 @@
+---
+id: audio-spatial-doc-cleanup
+title: Correct audio-spatial doc version label and hypotf claim
+status: planning
+priority: 5
+track: noita
+depends: [audio-spatial]
+blocked-by: []
+areas: [audio, docs]
+group: audio
+---
+
+## Why
+
+Review found two documentation issues in `docs/interfaces/host-and-input.md`:
+1. Line 116 labels the increment "this increment, v0.91.0" but MARKETING_VERSION in the codebase was 0.92.3 pre-merge (project.pbxproj four configs). Per AGENTS.md, version is only bumped at integration (merge-goal.sh set minor to 0.93.0). The doc should not cite a stale version.
+2. Line 123 claims "Bit-identical across macOS/iOS" for `hypotf` — cross-platform bit-identity is unverified (hypotf is not an IEEE-correctly-rounded function).
+
+## Scope
+
+- Drop the version label from the heading, or replace with a generic reference (e.g., "this increment").
+- Soften the hypotf claim to "deterministic for identical inputs on a given platform" or add evidence/cross-platform test.
+
+## Acceptance
+
+- docs/interfaces/host-and-input.md no longer cites a stale MARKETING_VERSION.
+- hypotf claim is accurate or evidence-linked.
+
+## Non-Goals
+
+- Add cross-platform CI or test infrastructure.
+- Change SpatialAudio.swift implementation.
+
+## Result
+

@@ -1,0 +1,29 @@
+---
+id: input-adapters-module
+title: Create InputAdapters SwiftPM target
+status: todo
+priority: 44
+track: infra
+depends: []
+blocked-by: []
+areas: [input-adapters]
+group: input-controls-core
+---
+
+## Why
+
+The input-controls-core slice needs a dedicated `InputAdapters` module to house the platform-agnostic `InputSnapshot` contract, `InputAdapter` protocol, and platform-specific adapters (keyboard/mouse, touch, gamepad). This module depends on `SimulationCore` (for `CellPosition`, `Material`) and `GamePresentation` (for `BrushFootprint` if needed), but **not** on `AppleHost`. The adapters live here; `AppleHost` imports `InputAdapters` and uses the factory.
+
+## Scope
+
+- Add `InputAdapters` target to `Package.swift` (depends on `SimulationCore`, `GamePresentation`)
+- Create `Sources/InputAdapters/` directory
+- Add target to Xcode project (Noirpx.xcodeproj) for macOS and iOS
+- Ensure module compiles for both platforms
+
+## Acceptance
+
+- `swift build` succeeds with new `InputAdapters` target
+- Xcode project builds `InputAdapters` for macOS and iOS
+- `import InputAdapters` works from `AppleHost` targets
+- No circular dependencies (InputAdapters → SimulationCore, GamePresentation only)

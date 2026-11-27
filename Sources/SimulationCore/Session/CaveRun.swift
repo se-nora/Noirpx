@@ -321,6 +321,7 @@ public struct CaveRun {
             if creature.alive, let hits = projectileHits[creature.id] {
                 creature.health = max(0, creature.health - creature.projectileDamage * hits)
                 creature.lastDamageSource = .projectile
+                creature.hitFlashTicksRemaining = 6
                 if creature.health == 0 { creature.remove() }
             }
 
@@ -330,6 +331,7 @@ public struct CaveRun {
                 if distance <= 4 {
                     creature.health = max(0, creature.health - creature.explosionDamage)
                     creature.lastDamageSource = .explosion
+                    creature.hitFlashTicksRemaining = 6
                     if creature.health == 0 { creature.remove() }
                 }
             }

@@ -4,9 +4,7 @@ import SimulationCore
 
 struct MetalSurface {
     let device: MTLDevice
-    let snapshot: SimulationSnapshot
-    let character: FixtureCharacter
-    let creatures: [Creature]
+    let gameModel: GameModel
     let worldBounds: FixtureViewport.CellRange?
     let onFPS: (Double) -> Void
     let onRenderedChunks: (Int) -> Void
@@ -38,14 +36,18 @@ struct MetalSurface {
     let onFrameTime: (UInt64) -> Void
 
     func makeCoordinator() -> MetalRenderer {
-        let renderer = MetalRenderer(device: device, snapshot: snapshot, character: character,
-                      onFPS: onFPS,
-                      onRenderedChunks: onRenderedChunks, onError: onError, onViewport: onViewport,
-                      onRasterizeTime: onRasterizeTime,
-                      onLightMapTime: onLightMapTime,
-                      onFrameTime: onFrameTime,
-                      worldBounds: worldBounds)
-        renderer.creatures = creatures
+        let renderer = MetalRenderer(
+            device: device,
+            onFPS: onFPS,
+            onRenderedChunks: onRenderedChunks,
+            onError: onError,
+            onViewport: onViewport,
+            onRasterizeTime: onRasterizeTime,
+            onLightMapTime: onLightMapTime,
+            onFrameTime: onFrameTime,
+            worldBounds: worldBounds
+        )
+        renderer.setGameModel(gameModel)
         return renderer
     }
 

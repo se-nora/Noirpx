@@ -125,6 +125,51 @@ final class GameModel: ObservableObject {
         currentBundle?.worldBounds
     }
 
+    /// Camera interpolation state (main-thread only).
+    /// Updated from simulation worker's cameraTarget each tick, interpolated per display link.
+    @Published private(set) var cameraState = CameraState()
+
+    /// Last display link timestamp for interpolation alpha computation.
+    private var lastDisplayTime: Double = 0
+
+    /// Latest render frame from the simulation worker.
+    @Published private(set) var renderFrame: RenderFrame?
+
+    /// Updates camera state from the latest renderFrame and display time.
+    /// Called by MetalRenderer before drawing.
+    func updateCameraState(renderFrame: RenderFrame?, displayTime: Double) {
+        guard let frame = renderFrame else { return }
+        self.renderFrame = frame
+        
+        // Update target position from simulation (convert CellPosition to SIMD2<Float>)
+        let targetPos = SIMD2<Float>(Float(frame.cameraTarget.x), Float(frame.cameraTarget.y))
+        cameraState.targetPosition = targetPos
+        
+        // Compute interpolation alpha from display time
+        let tickDuration = 1.0 / 60.0 // 60 Hz fixed tick
+        var alpha: Float = 0
+        if lastDisplayTime > 0 {
+            let deltaTime = displayTime - lastDisplayTime
+            alpha = min(1.0, max(0.0, Float(deltaTime / tickDuration)))
+        }
+        lastDisplayTime = displayTime
+        
+        // Interpolate camera position toward target
+        let currentPos = cameraState.currentPosition
+        let newX = currentPos.x + (targetPos.x - currentPos.x) * alpha
+        let newY = currentPos.y + (targetPos.y - currentPos.y) * alpha
+        
+        cameraState.currentPosition = SIMD2<Float>(newX, newY)
+        cameraState.velocity = SIMD2<Float>(targetPos.x - newX, targetPos.y - newY)
+        
+        // Apply shake/trauma decay
+        if cameraState.shakeDurationRemaining > 0 {
+            cameraState.shakeDurationRemaining -= 1
+            cameraState.shakeOffset *= cameraState.shakeDecay
+        }
+        cameraState.trauma = max(0, cameraState.trauma - 0.01)
+    }
+
     /// World map overlay state (presentation-only, never affects digest).
     @Published var showWorldMap: Bool = false
     /// Built from bundle snapshot + viewport each tick; nil when no active run.

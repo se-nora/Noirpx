@@ -103,7 +103,10 @@ public struct SnapshotBundle: Sendable {
     /// Seed of the current run.
     public let seed: UInt64
 
-        public init(
+    /// Renderer-facing frame computed from this snapshot and previous snapshot.
+    public let renderFrame: RenderFrame?
+
+    public init(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,
         creatures: [Creature],
@@ -135,7 +138,8 @@ public struct SnapshotBundle: Sendable {
         publishTimeUs: UInt64,
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
-        seed: UInt64
+        seed: UInt64,
+        renderFrame: RenderFrame?
     ) {
         self.snapshot = snapshot
         self.character = character
@@ -169,6 +173,7 @@ public struct SnapshotBundle: Sendable {
         self.totalSteps = totalSteps
         self.simulatedToWallRatio = simulatedToWallRatio
         self.seed = seed
+        self.renderFrame = renderFrame
     }
 
     /// Creates an empty bundle for initialization (no active run).
@@ -214,7 +219,8 @@ public struct SnapshotBundle: Sendable {
             publishTimeUs: 0,
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
-            seed: 0
+            seed: 0,
+            renderFrame: nil
         )
     }
 
@@ -226,10 +232,22 @@ public struct SnapshotBundle: Sendable {
         publishTimeUs: UInt64,
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
-        worldBounds: FixtureViewport.CellRange?
+        worldBounds: FixtureViewport.CellRange?,
+        previousSnapshot: SimulationSnapshot?
     ) -> SnapshotBundle {
         let activeWand = run.wands[safe: 0] ?? Wand()
         let secondaryWand = run.wands[safe: 1]
+
+        let renderFrame = RenderFrameBuilder.make(
+            snapshot: run.simulation.snapshot,
+            previousSnapshot: previousSnapshot,
+            character: run.character,
+            creatures: run.creatures,
+            blastFlash: run.simulation.snapshot.blastFlash,
+            projectileSnapshots: run.simulation.snapshot.projectiles,
+            debrisSnapshots: run.simulation.snapshot.debris,
+            rigidBodySnapshots: run.simulation.snapshot.rigidBodies
+        )
 
         return SnapshotBundle(
             snapshot: run.simulation.snapshot,
@@ -266,7 +284,8 @@ public struct SnapshotBundle: Sendable {
             publishTimeUs: publishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
-            seed: run.seed
+            seed: run.seed,
+            renderFrame: renderFrame
         )
     }
 }

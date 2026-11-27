@@ -70,24 +70,8 @@ public struct DisplayColor: Equatable, Sendable {
     public static let pillBg = DisplayColor(r: 0, g: 0, b: 0, a: 179)  // 0.7 alpha
 }
 
-/// Pixel rectangle (top-left origin).
-public struct DisplayRect: Equatable, Sendable {
-    public var x: Int
-    public var y: Int
-    public var width: Int
-    public var height: Int
-
-    public init(x: Int, y: Int, width: Int, height: Int) {
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
-    }
-
-    public func contains(x: Int, y: Int) -> Bool {
-        x >= self.x && x < self.x + width && y >= self.y && y < self.y + height
-    }
-}
+/// Pixel rectangle (top-left origin). Defined in RenderFrame.swift for renderer-facing types.
+/// This type is available module-wide in GamePresentation.
 
 /// Text run with color and bold flag.
 public struct DisplayTextRun: Equatable, Sendable {

@@ -1,0 +1,238 @@
+import Foundation
+import SimulationCore
+
+/// Immutable, renderer-facing frame produced once per completed simulation tick.
+/// Contains only what the renderer needs — no world mutation capability.
+public struct RenderFrame: Equatable, Sendable {
+    /// Changed material/thermal regions since the previous frame (for incremental GPU upload).
+    /// In world cell coordinates (chunk-aligned, expanded to cover changed cells + thermal).
+    /// Renderer projects through viewport to pixel space at draw time.
+    public let materialDirtyRects: [CellRect]
+
+    /// Creatures to render this frame.
+    public let creatures: [RenderCreature]
+
+    /// Active particle emitters (explosions, blood, magic, environmental).
+    public let particleEmitters: [RenderParticleEmitter]
+
+    /// Light sources for the light map pass.
+    public let lightSources: [RenderLightSource]
+
+    /// Camera target for this frame (character.cameraCenter at tick boundary).
+    public let cameraTarget: CellPosition
+
+    /// Simulation tick this frame corresponds to.
+    public let tick: UInt64
+
+    /// Projectiles for this frame (from snapshot.projectiles).
+    public let projectiles: [ProjectileSnapshot]
+
+    /// Debris particles for this frame (from snapshot.debris).
+    public let debris: [DebrisParticleSnapshot]
+
+    /// Blast flash overlay (from snapshot.blastFlash).
+    public let blastFlash: BlastFlash
+
+    public init(
+        materialDirtyRects: [CellRect],
+        creatures: [RenderCreature],
+        particleEmitters: [RenderParticleEmitter],
+        lightSources: [RenderLightSource],
+        cameraTarget: CellPosition,
+        tick: UInt64,
+        projectiles: [ProjectileSnapshot] = [],
+        debris: [DebrisParticleSnapshot] = [],
+        blastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
+    ) {
+        self.materialDirtyRects = materialDirtyRects
+        self.creatures = creatures
+        self.particleEmitters = particleEmitters
+        self.lightSources = lightSources
+        self.cameraTarget = cameraTarget
+        self.tick = tick
+        self.projectiles = projectiles
+        self.debris = debris
+        self.blastFlash = blastFlash
+    }
+}
+
+/// Renderer-facing creature state. Minimal subset of simulation Creature.
+public struct RenderCreature: Equatable, Sendable {
+    /// Stable ID (from Creature.id).
+    public let id: UInt64
+    /// World position (lower-left cell of body).
+    public let position: CellPosition
+    /// Creature kind (maps to species catalog for size, palette).
+    public let kind: Creature.Kind
+    /// Current AI state (idle/wander/chase/attack/dead).
+    public let state: Creature.State
+    /// Facing direction: -1 left, +1 right.
+    public let facing: Int
+    /// Remaining ticks of hit-flash overlay (0 = none).
+    public let hitFlashTicksRemaining: Int
+    /// Movement phase for animation (from creature.movementPhase).
+    public let animationPhase: Int
+
+    public init(
+        id: UInt64,
+        position: CellPosition,
+        kind: Creature.Kind,
+        state: Creature.State,
+        facing: Int,
+        hitFlashTicksRemaining: Int,
+        animationPhase: Int
+    ) {
+        self.id = id
+        self.position = position
+        self.kind = kind
+        self.state = state
+        self.facing = facing
+        self.hitFlashTicksRemaining = hitFlashTicksRemaining
+        self.animationPhase = animationPhase
+    }
+}
+
+/// Particle emitter description for the renderer.
+public struct RenderParticleEmitter: Equatable, Sendable {
+    public enum EmitterType: String, Equatable, Sendable {
+        case explosion, blood, magic, environmental
+    }
+
+    public let id: UInt64
+    public let type: EmitterType
+    /// Emitter origin in world cell coordinates.
+    public let position: CellPosition
+    /// Type-specific parameters.
+    public let params: EmitterParams
+    /// Remaining lifetime in ticks.
+    public let lifetime: Int
+    /// Simulation tick when created (for age-based effects).
+    public let spawnTick: UInt64
+
+    public struct EmitterParams: Equatable, Sendable {
+        // explosion: radius, intensity, color
+        // blood: particleCount, spread
+        // magic: spellId, color
+        // environmental: biome-specific
+        public let radius: Float
+        public let intensity: Float
+        public let color: SIMD3<Float>           // RGB 0..1
+        public let particleCount: Int
+        public let spread: Float
+        public let spellId: String?
+
+        public init(
+            radius: Float = 0,
+            intensity: Float = 0,
+            color: SIMD3<Float> = .zero,
+            particleCount: Int = 0,
+            spread: Float = 0,
+            spellId: String? = nil
+        ) {
+            self.radius = radius
+            self.intensity = intensity
+            self.color = color
+            self.particleCount = particleCount
+            self.spread = spread
+            self.spellId = spellId
+        }
+    }
+
+    public init(
+        id: UInt64,
+        type: EmitterType,
+        position: CellPosition,
+        params: EmitterParams,
+        lifetime: Int,
+        spawnTick: UInt64
+    ) {
+        self.id = id
+        self.type = type
+        self.position = position
+        self.params = params
+        self.lifetime = lifetime
+        self.spawnTick = spawnTick
+    }
+}
+
+/// Light source for the light map pass.
+public struct RenderLightSource: Equatable, Sendable {
+    public enum LightType: String, Equatable, Sendable {
+        case point, ambient
+    }
+
+    public let id: UInt64
+    public let type: LightType
+    /// World position (cell center for point lights).
+    public let position: CellPosition
+    /// RGB color in linear 0..1 range.
+    public let color: SIMD3<Float>
+    /// Radius in cells (point lights only).
+    public let radius: Float
+    /// Whether this light casts occlusion (future use).
+    public let castsOcclusion: Bool
+    /// Intensity multiplier (0..1).
+    public let intensity: Float
+
+    public init(
+        id: UInt64,
+        type: LightType,
+        position: CellPosition,
+        color: SIMD3<Float>,
+        radius: Float,
+        castsOcclusion: Bool,
+        intensity: Float
+    ) {
+        self.id = id
+        self.type = type
+        self.position = position
+        self.color = color
+        self.radius = radius
+        self.castsOcclusion = castsOcclusion
+        self.intensity = intensity
+    }
+}
+
+/// Axis-aligned rectangle in world cell coordinates.
+public struct CellRect: Equatable, Sendable {
+    public var minX: Int
+    public var minY: Int
+    public var maxX: Int
+    public var maxY: Int
+
+    public init(minX: Int, minY: Int, maxX: Int, maxY: Int) {
+        self.minX = minX
+        self.minY = minY
+        self.maxX = maxX
+        self.maxY = maxY
+    }
+
+    /// Width in cells.
+    public var width: Int { maxX - minX + 1 }
+    /// Height in cells.
+    public var height: Int { maxY - minY + 1 }
+    /// Check if rect contains a cell position.
+    public func contains(_ pos: CellPosition) -> Bool {
+        pos.x >= minX && pos.x <= maxX && pos.y >= minY && pos.y <= maxY
+    }
+}
+
+/// Pixel rectangle (top-left origin) — kept for HUD/DisplayList compatibility.
+/// Renderer-facing dirty rects use `CellRect` (world coords).
+public struct DisplayRect: Equatable, Sendable {
+    public var x: Int
+    public var y: Int
+    public var width: Int
+    public var height: Int
+
+    public init(x: Int, y: Int, width: Int, height: Int) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    public func contains(x: Int, y: Int) -> Bool {
+        x >= self.x && x < self.x + width && y >= self.y && y < self.y + height
+    }
+}

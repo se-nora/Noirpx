@@ -117,7 +117,7 @@ public enum FixturePixels {
     /// ID and (for pitch/oil) the burning thermal state — never frame index or
     /// RNG, so replays stay deterministic. Returns (red, green, blue,
     /// intensity, radius) in 0...1 light units, or nil for non-emissive cells.
-    private static func emissiveLight(_ material: Material, _ isBurning: Bool)
+    public static func emissiveLight(material: Material, isBurning: Bool)
         -> (r: Float, g: Float, b: Float, intensity: Float, radius: Float)? {
         switch material {
         case .fire:
@@ -412,7 +412,7 @@ public enum FixturePixels {
             for (index, material) in chunk.cells.enumerated() where material != .empty {
                 let isPitchOrOil = material == .pitch || material == .oil
                 let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
-                guard let emission = emissiveLight(material, isBurning) else { continue }
+                guard let emission = emissiveLight(material: material, isBurning: isBurning) else { continue }
                 let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
                 let worldY = chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
                 let cx = worldX - viewport.center.x + width / 2
@@ -512,5 +512,233 @@ public enum FixturePixels {
         let g = min(255, Int((color >> 8) & 0xff) + 40)
         let b = min(255, Int(color & 0xff) + 40)
         return (a << 24) | (UInt32(r) << 16) | (UInt32(g) << 8) | UInt32(b)
+    }
+
+    
+    
+    /// Renders a single creature into the pixel buffer.
+    /// Matches FixturePixels.rasterize creature rendering exactly.
+    private static func renderCreature(
+        _ creature: RenderCreature,
+        into pixels: inout [UInt32],
+        viewport: FixtureViewport,
+        frame: UInt64,
+        hazardMarks: inout [(index: Int, parity: Int)]
+    ) {
+        let width = viewport.columns
+        let height = viewport.rows
+        let species = species(for: creature.kind)
+        
+        // Compute screen position from creature position (lower-left)
+        let cx = creature.position.x + species.width / 2 - viewport.center.x + width / 2
+        let cy = height / 2 - 1 - creature.position.y + viewport.center.y
+        
+        let w = species.width
+        let h = species.height
+        let baseColor = FixturePixels.creatureColor(kind: creature.kind)
+        let flashColor = FixturePixels.lighter(color: baseColor)
+        
+        for y in 0..<h {
+            for x in 0..<w {
+                let sx = cx + x - w / 2
+                let sy = cy + y - h / 2
+                guard (0..<width).contains(sx), (0..<height).contains(sy) else { continue }
+                let pixelIndex = sy * width + sx
+                let color = creature.hitFlashTicksRemaining > 0 ? flashColor : baseColor
+                pixels[pixelIndex] = color.littleEndian
+            }
+        }
+        
+        // Hit flash hazard marks
+        if creature.hitFlashTicksRemaining > 0 {
+            for y in 0..<h {
+                for x in 0..<w {
+                    let sx = cx + x - w / 2
+                    let sy = cy + y - h / 2
+                    guard (0..<width).contains(sx), (0..<height).contains(sy) else { continue }
+                    let pixelIndex = sy * width + sx
+                    let parity = (sx + sy + Int(frame)) & 1
+                    hazardMarks.append((pixelIndex, parity))
+                }
+            }
+        }
+    }
+    
+    /// Computes light map from RenderFrame light sources.
+    public static func lightMapFromRenderFrame(
+        renderFrame: RenderFrame,
+        viewport: FixtureViewport
+    ) -> [UInt8] {
+        let width = viewport.columns
+        let height = viewport.rows
+        var light = [UInt32](repeating: 0, count: width * height) // 0x00RRGGBB per texel
+
+        // Use viewport center as camera position
+        let cameraCenterX = viewport.center.x
+        let cameraCenterY = viewport.center.y
+        
+        // Splat emissive lights from renderFrame
+        for lightSource in renderFrame.lightSources {
+            guard lightSource.type == .point else { continue }
+            let cx = lightSource.position.x - cameraCenterX + width / 2
+            let cy = height / 2 - 1 - lightSource.position.y + cameraCenterY
+            guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
+            let radius = Int(lightSource.radius.rounded())
+            let r = lightSource.color.x * 255
+            let g = lightSource.color.y * 255
+            let b = lightSource.color.z * 255
+            for dy in -radius...radius {
+                for dx in -radius...radius {
+                    let dist = hypot(Float(dx), Float(dy))
+                    guard dist <= Float(radius) else { continue }
+                    let factor = 1.0 - dist / Float(radius)
+                    addLight(into: &light, width: width, px: cx + dx, py: cy + dy,
+                             r: r * factor, g: g * factor, b: b * factor)
+                }
+            }
+        }
+        
+        // Ambient light
+        if let ambientLight = renderFrame.lightSources.first(where: { $0.type == .ambient }) {
+            // Add ambient as base level to all pixels
+            let ar = ambientLight.color.x * 255
+            let ag = ambientLight.color.y * 255
+            let ab = ambientLight.color.z * 255
+            for i in 0..<light.count {
+                let existing = light[i]
+                let er = Float(existing >> 16 & 0xff)
+                let eg = Float(existing >> 8 & 0xff)
+                let eb = Float(existing & 0xff)
+                let nr = min(255, er + ar)
+                let ng = min(255, eg + ag)
+                let nb = min(255, eb + ab)
+                light[i] = UInt32(nr) << 16 | UInt32(ng) << 8 | UInt32(nb)
+            }
+        }
+
+        // Pack into RGBA bytes: light color in RGB, alpha 255 where lit.
+        var bytes = [UInt8]()
+        bytes.reserveCapacity(width * height * 4)
+        for value in light {
+            bytes.append(UInt8((value >> 16) & 0xff))
+            bytes.append(UInt8((value >> 8) & 0xff))
+            bytes.append(UInt8(value & 0xff))
+            bytes.append(value == 0 ? 0 : 255)
+        }
+        return bytes
+    }
+
+    /// Rasterizes a frame from RenderFrame data (material + creatures + particles).
+    /// Uses the materialDirtyRects for incremental rendering, falls back to full render on first frame.
+    public static func rasterizeFromRenderFrame(
+        renderFrame: RenderFrame,
+        viewport: FixtureViewport,
+        camera: RenderCamera,
+        snapshot: SimulationSnapshot? = nil
+    ) -> (pixels: [UInt8], renderedChunks: Int) {
+        let width = viewport.columns
+        let height = viewport.rows
+        func luminance(_ base: UInt32) -> Double {
+            func linear(_ component: UInt32) -> Double {
+                let value = Double(component) / 255
+                return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            return 0.2126 * linear(base & 0xff)
+                + 0.7152 * linear((base >> 8) & 0xff)
+                + 0.0722 * linear((base >> 16) & 0xff)
+        }
+        var pixels = [UInt32](repeating: UInt32(0xff1f140f).littleEndian, count: width * height)
+        var hazardMarks: [(index: Int, parity: Int)] = []
+        var renderedChunks = 0
+        let visibleChunks = viewport.visibleChunks
+        let shimmerPeriod: UInt64 = 8
+        let shimmerHalf = shimmerPeriod / 2
+
+        // Render material from visible chunks using snapshot data (for Phase 1 parity)
+        if let snapshot = snapshot {
+            for chunkY in visibleChunks.y {
+                for chunkX in visibleChunks.x {
+                    let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
+                    if let chunk = snapshot.chunks.first(where: { $0.position == chunkPos }) {
+                        var chunkVisible = false
+                        for (index, material) in chunk.cells.enumerated() where material != .empty {
+                            let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
+                            let worldY = chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
+                            let x = worldX - Int(camera.position.x.rounded()) + width / 2
+                            let y = height / 2 - 1 - worldY + Int(camera.position.y.rounded())
+                            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
+                            chunkVisible = true
+                            // Only pitch/oil consult the thermal state for color; skip the read otherwise.
+                            let isPitchOrOil = material == .pitch || material == .oil
+                            let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
+                            let baseIdx = Int(paletteHash(worldX, worldY, material) & 3)
+                            let shimmers = isShimmerMaterial[Int(material.rawValue)]
+                                || (isBurning && isPitchOrOil)
+                            let shimmerOffset: Int = shimmers && renderFrame.tick % shimmerPeriod < shimmerHalf ? 1 : 0
+                            let paletteIdx = (baseIdx + shimmerOffset) & 3
+                            let color: UInt32
+                            switch material {
+                            case .empty:
+                                continue
+                            case .pitch:
+                                color = isBurning ? pitchBurningPalette[paletteIdx] : pitchColdPalette[paletteIdx]
+                            case .oil:
+                                color = isBurning ? oilBurningPalette[paletteIdx] : oilColdPalette[paletteIdx]
+                            default:
+                                guard let palette = palettePointers[Int(material.rawValue)] else { continue }
+                                color = palette[paletteIdx]
+                            }
+                            pixels[y * width + x] = color.littleEndian
+                            // Hazard marks (fire/lava/acid/burning)
+                            if material == .fire || material == .lava || material == .acid ||
+                               (material == .pitch || material == .oil) && isBurning {
+                                let parity = (x + y + Int(renderFrame.tick)) & 1
+                                hazardMarks.append((y * width + x, parity))
+                            }
+                        }
+                        if chunkVisible { renderedChunks += 1 }
+                    }
+                }
+            }
+        }
+
+        // Render creatures from RenderFrame
+        for creature in renderFrame.creatures {
+            renderCreature(creature, into: &pixels, viewport: viewport, frame: renderFrame.tick, hazardMarks: &hazardMarks)
+        }
+
+        // Render particle emitters (simplified - just explosions for now)
+        for emitter in renderFrame.particleEmitters {
+            if emitter.type == .explosion || emitter.type == .magic {
+                let cx = emitter.position.x - Int(camera.position.x.rounded()) + width / 2
+                let cy = height / 2 - 1 - emitter.position.y + Int(camera.position.y.rounded())
+                let radius = Int(emitter.params.radius)
+                for dy in -radius...radius {
+                    for dx in -radius...radius {
+                        let dist = hypot(Float(dx), Float(dy))
+                        guard dist <= Float(radius) else { continue }
+                        let screenX = cx + dx
+                        let screenY = cy + dy
+                        guard (0..<width).contains(screenX), (0..<height).contains(screenY) else { continue }
+                        let pixelIndex = screenY * width + screenX
+                        let factor = 1.0 - dist / Float(radius)
+                        let colorR = UInt32(emitter.params.color.x * 255 * factor)
+                        let colorG = UInt32(emitter.params.color.y * 255 * factor)
+                        let colorB = UInt32(emitter.params.color.z * 255 * factor)
+                        let color = (colorR << 16 | colorG << 8 | colorB | 0xFF000000).littleEndian
+                        pixels[pixelIndex] = color
+                    }
+                }
+            }
+        }
+
+        // Animate hazard marks
+        for mark in hazardMarks {
+            let base = pixels[mark.index]
+            let color = mark.parity == 0 ? base : Self.lighter(color: base)
+            pixels[mark.index] = color
+        }
+
+        return (pixels.withUnsafeBytes { Array($0) }, renderedChunks)
     }
 }

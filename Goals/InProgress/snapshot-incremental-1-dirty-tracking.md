@@ -1,7 +1,7 @@
 ---
 id: snapshot-incremental-1-dirty-tracking
 title: Add dirty-chunk tracking to Simulation
-status: todo
+status: inprogress
 priority: 10
 track: infra
 depends: []

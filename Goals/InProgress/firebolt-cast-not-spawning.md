@@ -1,7 +1,7 @@
 ---
 id: firebolt-cast-not-spawning
 title: Firebolt cast starts but projectile never spawns
-status: todo
+status: inprogress
 priority: 15
 track: noita
 depends: []

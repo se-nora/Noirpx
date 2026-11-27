@@ -1,7 +1,7 @@
 ---
 id: revert-creature-spawn-direct-commit
 title: Revert direct commit 552548e0ac on main (CreatureSpawn pack placement optimization)
-status: planning
+status: todo
 priority: 10
 track: infra
 depends: []

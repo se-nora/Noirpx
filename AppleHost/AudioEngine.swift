@@ -38,8 +38,6 @@ extension AudioEvent {
 
 final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
-    // `AVAudioEngine`, mixer nodes, and player nodes are all confined to
-    // `audioQueue`; `@unchecked Sendable` asserts that invariant manually.
     enum EngineStartMode: Sendable {
         case real
         case skipped
@@ -50,6 +48,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let volume: Float
         let pan: Float
         let buffer: AVAudioPCMBuffer?
+        // Only for .ambientBed: biome string for dual-layer scheduling.
+        let biome: String?
     }
 
     static let pendingCap = 256
@@ -66,13 +66,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     // Spell-specific buffers keyed by spellId (loaded on demand). Protected by
     // cacheLock since play() may call buffer(for:) from any thread.
     private var spellBuffers: [String: AVAudioPCMBuffer] = [:]
-    // Biome-specific ambient buffers keyed by biome name (loaded on demand).
-    private var ambientBuffers: [String: AVAudioPCMBuffer] = [:]
-    // Protects spellBuffers and ambientBuffers against concurrent play() calls.
+    // Music buffers keyed by biome slug, then layer (0 = base, 1 = layer1).
+    // Protected by cacheLock since play() loads buffers from the tick thread.
+    private var musicBuffers: [String: [Int: AVAudioPCMBuffer]] = [:]
+    // Protects spellBuffers, musicBuffers against concurrent play() calls.
     private let cacheLock = NSLock()
 
     // Serial queue owning every AVAudioEngine mutation.
-    private let audioQueue = DispatchQueue(label: "noirpx.audio.engine", qos: .userInitiated)
+    let audioQueue = DispatchQueue(label: "noirpx.audio.engine", qos: .userInitiated)
 
     // Listener position (character body center). Updated from GameModel on the
     // main thread; read from play() on the tick thread. Protected by listenerLock.
@@ -101,6 +102,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var graphConfigured = false
     private var started = false
     private var failed = false
+
+    // Music player nodes keyed by biome slug + layer (0 = base, 1 = layer1).
+    // Accessed ONLY on audioQueue (in scheduleDualLayerAmbient).
+    private var ambientPlayers: [String: [Int: AVAudioPlayerNode]] = [:]
+    // Current biome slug for ambientBed (to detect changes).
+    // Accessed ONLY on audioQueue.
+    private var currentAmbientBiome: String? = nil
 
     // Lifecycle observers removed in deinit.
     private var interruptionObservers: [Any] = []
@@ -163,6 +171,46 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return result
     }
 
+    /// Convert a biome display name (e.g., "Mossy Surface") to manifest slug (e.g., "surface").
+    private func biomeSlug(for biome: String) -> String {
+        switch biome.lowercased() {
+        case "mossy surface", "surface": return "surface"
+        case "collapsed mine", "mine": return "mine"
+        case "coal works", "coal": return "coal"
+        case "flooded galleries", "flooded": return "flooded"
+        case "frozen vault", "frozen": return "frozen"
+        case "fungal hollow", "fungal": return "fungal"
+        case "ember shafts", "ember": return "ember"
+        case "crystal lab", "crystallab": return "crystallab"
+        default:
+            // Fallback: kebab-case lowercase (spaces → hyphens, remove non-alphanum)
+            let slug = biome.lowercased()
+                .replacingOccurrences(of: " ", with: "-")
+                .replacingOccurrences(of: "'", with: "")
+                .filter { $0.isLetter || $0.isNumber || $0 == "-" }
+            return slug
+        }
+    }
+
+    /// Resolve music asset names for a biome slug, using manifest fallback chain.
+    /// Returns (baseAssetName, layer1AssetName).
+    private func musicAssetNames(for biomeSlug: String) -> (String, String) {
+        let baseKey = "music-\(biomeSlug)-base"
+        let layer1Key = "music-\(biomeSlug)-layer1"
+
+        let baseName = manifest[baseKey]
+            ?? manifestDefaults["musicBase"]
+            ?? manifest["musicBase"]
+            ?? "music-surface-base"
+
+        let layer1Name = manifest[layer1Key]
+            ?? manifestDefaults["musicLayer1"]
+            ?? manifest["musicLayer1"]
+            ?? "music-surface-layer1"
+
+        return (baseName, layer1Name)
+    }
+
     /// Pre-loads every manifest asset onto the audio queue so play() hits
     // a cached buffer on the tick thread.
     private func preloadAssets() {
@@ -176,9 +224,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             case .creatureHurt:   assetName = manifest["creatureHurt"]   ?? "creature-hurt"
             case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
             case .materialContact:assetName = manifest["materialContact"] ?? "material-contact"
-            case .ambientBed:     assetName = manifestDefaults["ambientBed"] ?? manifest["ambientBed"] ?? "ambient-surface"
+            case .ambientBed:     assetName = manifestDefaults["ambient"] ?? manifest["ambientBed"] ?? "ambient-surface"
             }
             let _ = assetLoader.load(named: assetName)
+        }
+        // Preload all music assets (base and layer1 for all biomes) so the first
+        // ambientBed play() never decodes on the tick thread.
+        for (key, filename) in manifest where key.hasPrefix("music-") && (key.hasSuffix("-base") || key.hasSuffix("-layer1")) {
+            let _ = assetLoader.load(named: filename)
         }
     }
 
@@ -219,8 +272,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         let effectiveVolume = baseVolume * gain
 
+        // Extract biome for ambientBed to enable dual-layer scheduling.
+        let biome: String?
+        if case .ambientBed(let b, _) = event {
+            biome = b
+        } else {
+            biome = nil
+        }
+
         pendingLock.lock()
-        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer))
+        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer, biome: biome))
         if pending.count > Self.pendingCap {
             pending.removeFirst(pending.count - Self.pendingCap) // drop-oldest
         }
@@ -250,23 +311,33 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             return buffer
 
         case .ambientBed(let biome, _):
-            // Try biome-specific buffer, fall back to default ambient.
+            // Load both music layers (base + layer1) for the biome slug into musicBuffers.
+            let slug = biomeSlug(for: biome)
+            let (baseName, layer1Name) = musicAssetNames(for: slug)
+
             cacheLock.lock()
-            if let cached = ambientBuffers[biome] {
+            // Check if both layers already cached.
+            if let layers = musicBuffers[slug],
+               layers[0] != nil,
+               layers[1] != nil {
                 cacheLock.unlock()
-                return cached
+                return layers[0] // return base buffer for pending item (sink path)
             }
             cacheLock.unlock()
-            let assetName = manifestDefaults["ambient\(biome.prefix(1).uppercased())\(biome.dropFirst())"]
-                ?? manifest["ambient\(biome.prefix(1).uppercased())\(biome.dropFirst())"]
-                ?? manifestDefaults["ambientBed"]
-                ?? manifest["ambientBed"]
-                ?? "ambient-surface"
-            let buffer = assetLoader.load(named: assetName)
+
+            // Load both buffers.
+            let baseBuffer = assetLoader.load(named: baseName)
+            let layer1Buffer = assetLoader.load(named: layer1Name)
+
             cacheLock.lock()
-            if buffer != nil { ambientBuffers[biome] = buffer }
+            if musicBuffers[slug] == nil {
+                musicBuffers[slug] = [:]
+            }
+            if let b = baseBuffer { musicBuffers[slug]![0] = b }
+            if let l = layer1Buffer { musicBuffers[slug]![1] = l }
             cacheLock.unlock()
-            return buffer
+
+            return baseBuffer // return base buffer for pending item (sink path)
 
         default:
             // Load via asset loader (works in both .real and .skipped modes).
@@ -307,6 +378,23 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         pendingLock.withLock { drainEnabled = enabled }
     }
 
+    /// Synchronous snapshot of music player state for a biome (for tests).
+    /// Must be called on audioQueue or via audioQueue.sync.
+    func musicLayerState(forBiome biome: String) -> [(layer: Int, volume: Float, isPlaying: Bool)]? {
+        var result: [(Int, Float, Bool)]? = nil
+        audioQueue.sync {
+            let baseKey = "\(biome):0"
+            let layer1Key = "\(biome):1"
+            if let base = ambientPlayers[biome]?[0] {
+                result = [(0, base.volume, base.isPlaying)]
+                if let layer1 = ambientPlayers[biome]?[1] {
+                    result!.append((1, layer1.volume, layer1.isPlaying))
+                }
+            }
+        }
+        return result
+    }
+
     // MARK: - Private
 
     private func drainPending() {
@@ -322,6 +410,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         switch engineStartMode {
         case .skipped:
             // Hardware-free: forward captured triples (soundID, volume, pan) to the injectable sink.
+            // For ambientBed: emit ONE sink call per play() with effectiveMusicVolume.
+            // Dual-layer gains (base=1.0, layer1=0.0) are internal; not exposed via sink.
             for item in items {
                 router.sink?(item.soundID, item.volume, item.pan)
             }
@@ -330,8 +420,27 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             configureGraphIfNeeded()
             startIfNeeded()
             guard started else { return }
+
+            // Handle ambientBed items separately (dual-layer).
+            var ambientBiome: String? = nil
+            var ambientVolume: Float = 1.0
+            var hasAmbientBed = false
+
             for item in items {
-                schedule(item.soundID, volume: item.volume, pan: item.pan, buffer: item.buffer)
+                if item.soundID == .ambientBed, let biome = item.biome {
+                    // Use the last ambientBed event's biome and volume.
+                    ambientBiome = biome
+                    ambientVolume = item.volume
+                    hasAmbientBed = true
+                } else {
+                    // Non-ambientBed items: schedule normally.
+                    schedule(item.soundID, volume: item.volume, pan: item.pan, buffer: item.buffer)
+                }
+            }
+
+            // If we had ambientBed events, start/update dual layers for the biome.
+            if hasAmbientBed, let biome = ambientBiome {
+                scheduleDualLayerAmbient(biome: biome, musicVolume: ambientVolume)
             }
         }
     }
@@ -364,6 +473,105 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         case .ambientBed: return musicMixer
         default: return sfxMixer
         }
+    }
+
+    /// Starts or updates both music layers (base=0, layer1=1) for the given biome slug.
+    /// Base layer plays at full gain (1.0), layer1 at 0.0 initially.
+    /// Both layers are connected to musicMixer and their volumes scale with musicVolume.
+    /// Called ONLY on audioQueue.
+    private func scheduleDualLayerAmbient(biome: String, musicVolume: Float) {
+        let slug = biomeSlug(for: biome)
+        let baseKey = "\(slug):0"
+        let layer1Key = "\(slug):1"
+
+        // Same-biome re-entry guard: if already playing this biome, just update volumes.
+        if currentAmbientBiome == slug,
+           let basePlayer = ambientPlayers[slug]?[0],
+           let layer1Player = ambientPlayers[slug]?[1],
+           basePlayer.isPlaying {
+            basePlayer.volume = musicVolume * 1.0
+            layer1Player.volume = musicVolume * 0.0
+            return
+        }
+
+        // Get buffers for both layers (already loaded via buffer(for:) on tick thread).
+        cacheLock.lock()
+        let layers = musicBuffers[slug]
+        let baseBuffer = layers?[0]
+        let layer1Buffer = layers?[1]
+        cacheLock.unlock()
+
+        // Validate new buffers BEFORE stopping old players (avoid silent failure).
+        guard let baseBuffer, let layer1Buffer else {
+            Logger.audio.error("Missing music buffers for biome '\(slug)'")
+            return
+        }
+
+        // If biome changed, stop old players (no crossfade yet - per non-goals).
+        if let current = currentAmbientBiome, current != slug {
+            let oldBaseKey = "\(current):0"
+            let oldLayer1Key = "\(current):1"
+            if let oldBase = ambientPlayers[current]?[0] {
+                oldBase.stop()
+                engine.detach(oldBase)
+                ambientPlayers[current]?[0] = nil
+            }
+            if let oldLayer1 = ambientPlayers[current]?[1] {
+                oldLayer1.stop()
+                engine.detach(oldLayer1)
+                ambientPlayers[current]?[1] = nil
+            }
+            // Remove empty biome entry
+            if ambientPlayers[current]?.isEmpty == true {
+                ambientPlayers.removeValue(forKey: current)
+            }
+        }
+
+        // Create or reuse base player (layer 0).
+        let finalBasePlayer: AVAudioPlayerNode
+        if let existing = ambientPlayers[slug]?[0] {
+            finalBasePlayer = existing
+        } else {
+            finalBasePlayer = AVAudioPlayerNode()
+            engine.attach(finalBasePlayer)
+            engine.connect(finalBasePlayer, to: musicMixer, format: bufferFormat)
+            if ambientPlayers[slug] == nil {
+                ambientPlayers[slug] = [:]
+            }
+            ambientPlayers[slug]![0] = finalBasePlayer
+        }
+
+        // Create or reuse layer1 player (layer 1).
+        let finalLayer1Player: AVAudioPlayerNode
+        if let existing = ambientPlayers[slug]?[1] {
+            finalLayer1Player = existing
+        } else {
+            finalLayer1Player = AVAudioPlayerNode()
+            engine.attach(finalLayer1Player)
+            engine.connect(finalLayer1Player, to: musicMixer, format: bufferFormat)
+            if ambientPlayers[slug] == nil {
+                ambientPlayers[slug] = [:]
+            }
+            ambientPlayers[slug]![1] = finalLayer1Player
+        }
+
+        // Set volumes: base = musicVolume * 1.0, layer1 = musicVolume * 0.0 (initially silent).
+        finalBasePlayer.volume = musicVolume * 1.0
+        finalLayer1Player.volume = musicVolume * 0.0
+
+        // Schedule both buffers looping.
+        finalBasePlayer.scheduleBuffer(baseBuffer, at: nil, options: [.loops], completionHandler: nil)
+        finalLayer1Player.scheduleBuffer(layer1Buffer, at: nil, options: [.loops], completionHandler: nil)
+
+        // Start both players if not already playing.
+        if !finalBasePlayer.isPlaying {
+            finalBasePlayer.play()
+        }
+        if !finalLayer1Player.isPlaying {
+            finalLayer1Player.play()
+        }
+
+        currentAmbientBiome = slug
     }
 
     private func configureGraphIfNeeded() {

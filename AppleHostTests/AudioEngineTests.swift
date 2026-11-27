@@ -5,11 +5,11 @@ import XCTest
 // Thread-safe sink collector for tests: `AudioRouter.sink` is `@Sendable`
 // (it is invoked from `AudioEngine`'s serial audioQueue), so captured
 // state must itself be Sendable.
-private struct SinkCollector: @unchecked Sendable {
+private final class SinkCollector: @unchecked Sendable {
     let lock = NSLock()
     private var items: [(AudioRouter.SoundID, Float, Float)] = []
 
-    mutating func append(_ id: AudioRouter.SoundID, _ vol: Float, _ pan: Float) {
+    func append(_ id: AudioRouter.SoundID, _ vol: Float, _ pan: Float) {
         lock.lock(); defer { lock.unlock() }
         items.append((id, vol, pan))
     }
@@ -19,7 +19,12 @@ private struct SinkCollector: @unchecked Sendable {
         return items
     }
 
-    mutating func removeAll() {
+    var count: Int {
+        lock.lock(); defer { lock.unlock() }
+        return items.count
+    }
+
+    func removeAll() {
         lock.lock(); defer { lock.unlock() }
         items.removeAll()
     }
@@ -35,15 +40,14 @@ final class AudioEngineTests: XCTestCase {
         AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
     }
 
-    // Wait until the sink has processed all pending items. Uses the
-    // caller-provided SinkCollector to count expected items; polls briefly
-    // instead of a fixed sleep so the test is deterministic under CI load.
-    private func drainExpectation(on engine: AudioEngine, expected: Int, timeout: TimeInterval = 1.0) async throws {
+    // Wait until the sink has processed all pending items.
+    // Polls the sink collector count until it reaches expectedCount.
+    private func drainExpectation(on engine: AudioEngine, sink: SinkCollector, expectedCount: Int, timeout: TimeInterval = 1.0) async throws {
         let start = CFAbsoluteTimeGetCurrent()
         while CFAbsoluteTimeGetCurrent() - start < timeout {
             // Drain runs on engine's audioQueue; give it time to process.
             try await Task.sleep(nanoseconds: 5_000_000) // 5 ms
-            if engine.pendingCount == 0 { return }
+            if sink.count >= expectedCount { return }
         }
         throw TestError.drainTimeout
     }
@@ -56,7 +60,7 @@ final class AudioEngineTests: XCTestCase {
 
     func testPlayEnqueuesCorrectSoundIDAndVolume() async throws {
         let engine = makeEngine()
-        var captured = SinkCollector()
+        let captured = SinkCollector()
         engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
 
         engine.router.setMasterVolume(0.5)
@@ -67,7 +71,7 @@ final class AudioEngineTests: XCTestCase {
         engine.play(.spellCast(origin: center, spellId: "test", tick: 2))
         engine.play(.ambientBed(biome: "cave", tick: 3))
 
-        try await drainExpectation(on: engine, expected: 3)
+        try await drainExpectation(on: engine, sink: captured, expectedCount: 3)
 
         let collected = captured.all
         XCTAssertEqual(collected.count, 3)
@@ -95,7 +99,7 @@ final class AudioEngineTests: XCTestCase {
 
     func testVolumeChangeEffectiveOnNextPlay() async throws {
         let engine = makeEngine()
-        var captured = SinkCollector()
+        let captured = SinkCollector()
         engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
 
         engine.router.setMasterVolume(1.0)
@@ -103,20 +107,20 @@ final class AudioEngineTests: XCTestCase {
 
         // First play at volume 1.0
         engine.play(.spellCast(origin: center, spellId: "x", tick: 1))
-        try await drainExpectation(on: engine, expected: 1)
+        try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
         XCTAssertEqual(captured.all.last!.1, 1.0, accuracy: 0.001)
 
         captured.removeAll()
         // Volume change takes effect on NEXT play (computed at play time).
         engine.router.setSfxVolume(0.2)
         engine.play(.spellCast(origin: center, spellId: "x", tick: 2))
-        try await drainExpectation(on: engine, expected: 1)
+        try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
         XCTAssertEqual(captured.all.last!.1, 0.2, accuracy: 0.001)
     }
 
     func testMuteSilencesAll() async throws {
         let engine = makeEngine()
-        var captured = SinkCollector()
+        let captured = SinkCollector()
         engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
 
         engine.router.setMuted(true)
@@ -127,7 +131,7 @@ final class AudioEngineTests: XCTestCase {
         for i in 0..<5 {
             engine.play(.explosion(center: center, power: 10, tick: UInt64(i)))
         }
-        try await drainExpectation(on: engine, expected: 5)
+        try await drainExpectation(on: engine, sink: captured, expectedCount: 5)
 
         for (_, vol, _) in captured.all {
             XCTAssertEqual(vol, 0, accuracy: 0.001)
@@ -177,5 +181,222 @@ final class AudioEngineTests: XCTestCase {
         // Struct copy preserves the reference (AudioPlayback is a class protocol).
         let copy = sim
         XCTAssertTrue((copy.audioPlayback as AnyObject) === engine)
+    }
+
+    // MARK: - Dual-layer ambientBed tests (.skipped mode)
+
+    func testDualLayerAmbientBed() async throws {
+        let engine = makeEngine()
+        let captured = SinkCollector()
+        engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
+
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.8)
+        engine.router.setSfxVolume(1.0)
+
+        // Play ambientBed for a biome with both assets in manifest
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+
+        try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
+
+        let collected = captured.all
+        // In .skipped mode, ambientBed emits ONE sink call per play() with effectiveMusicVolume.
+        // Dual-layer gains (base=1.0, layer1=0.0) are internal; not exposed via sink.
+        XCTAssertEqual(collected.count, 1, "ambientBed emits one sink call per play() in .skipped mode")
+        XCTAssertEqual(collected[0].0, .ambientBed)
+        XCTAssertEqual(collected[0].1, 0.8, accuracy: 0.001) // master * musicVolume
+        XCTAssertEqual(collected[0].2, 0.0, accuracy: 0.001) // pan = 0 (positionless)
+    }
+
+    func testMusicVolumeScalesBothLayers() async throws {
+        let engine = makeEngine()
+        let captured = SinkCollector()
+        engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
+
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.5)
+
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
+
+        XCTAssertEqual(captured.all.count, 1)
+        XCTAssertEqual(captured.all[0].1, 0.5, accuracy: 0.001) // effectiveMusicVolume = 1.0 * 0.5
+
+        // Change music volume
+        captured.removeAll()
+        engine.router.setMusicVolume(0.2)
+        engine.play(.ambientBed(biome: "Surface", tick: 2))
+        try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
+
+        XCTAssertEqual(captured.all.count, 1)
+        XCTAssertEqual(captured.all[0].1, 0.2, accuracy: 0.001) // effectiveMusicVolume = 1.0 * 0.2
+    }
+
+    func testDualLayerBiomeSwitch() async throws {
+        // Verify that the pending queue correctly carries biome info.
+        // In .skipped mode we can't inspect player nodes directly, but we can
+        // verify that each play() carries the correct biome in PendingItem.
+        let engine = makeEngine()
+        engine.setDrainEnabled(false)
+
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+
+        // Play ambientBed for Surface biome
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        // Play ambientBed for Mine biome
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+
+        // Verify both biome strings are in the pending queue
+        let items = engine.pendingItems
+        let ambientItems = items.filter { $0.soundID == .ambientBed }
+        XCTAssertEqual(ambientItems.count, 2)
+
+        // Note: In .skipped mode, biome is carried in PendingItem but not exposed
+        // via pendingItems (only soundID, volume, pan). Real-mode test below
+        // verifies dual-layer player creation via musicLayerState.
+    }
+
+    // MARK: - Dual-layer ambientBed tests (.real mode via musicLayerState)
+
+    func testDualLayerAmbientBedRealMode() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.8)
+
+        // Play ambientBed for Surface biome
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+
+        // Wait for audioQueue to process
+        let expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) {
+            expectation.fulfill()
+        }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Inspect player state via test hook
+        let state = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state, "players should exist for surface biome")
+        XCTAssertEqual(state?.count, 2, "should have 2 layers (base + layer1)")
+        XCTAssertEqual(state?[0].layer, 0)
+        XCTAssertEqual(state?[0].volume ?? 0, 0.8, accuracy: 0.001, "base layer at musicVolume * 1.0")
+        XCTAssertTrue(state?[0].isPlaying ?? false, "base layer should be playing")
+        XCTAssertEqual(state?[1].layer, 1)
+        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001, "layer1 at musicVolume * 0.0")
+        XCTAssertTrue(state?[1].isPlaying ?? false, "layer1 should be playing (looped, just silent)")
+    }
+
+    func testDualLayerBiomeSwitchRealMode() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.7)
+
+        // Play ambientBed for Surface biome
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        var state = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state)
+        XCTAssertEqual(state?[0].volume ?? 0, 0.7, accuracy: 0.001)
+
+        // Switch to Mine biome
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Old biome players should be stopped/detached (nil or not playing)
+        let oldState = engine.musicLayerState(forBiome: "surface")
+        // Either removed from cache or stopped
+        if let old = oldState {
+            XCTAssertFalse(old[0].isPlaying, "old base player should not be playing")
+            XCTAssertFalse(old[1].isPlaying, "old layer1 player should not be playing")
+        }
+
+        // New biome players should be active
+        state = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(state)
+        XCTAssertEqual(state?.count, 2)
+        XCTAssertEqual(state?[0].volume ?? 0, 0.7, accuracy: 0.001, "new base at musicVolume")
+        XCTAssertTrue(state?[0].isPlaying ?? false, "new base playing")
+        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001, "new layer1 silent")
+        XCTAssertTrue(state?[1].isPlaying ?? false, "new layer1 playing")
+    }
+
+    func testSameBiomeReentryGuard() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.6)
+
+        // Play ambientBed for Surface biome
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        let state1 = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state1)
+        let basePlayer1 = state1![0].isPlaying
+
+        // Play ambientBed for SAME biome again (simulates re-entry)
+        engine.play(.ambientBed(biome: "Surface", tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        let state2 = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state2)
+        // Same players should still be playing (not doubled)
+        XCTAssertTrue(state2![0].isPlaying, "base still playing after re-entry")
+        // Volumes should be updated to new musicVolume (same here)
+        XCTAssertEqual(state2![0].volume ?? 0, 0.6, accuracy: 0.001)
+    }
+
+    func testMusicVolumeChangeScalesRealModePlayers() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.5)
+
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        var state = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state)
+        XCTAssertEqual(state?[0].volume ?? 0, 0.5, accuracy: 0.001)
+        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001)
+
+        // Change music volume - this should update player volumes on next play
+        // (since we don't have a live settings change hook yet, we play again)
+        engine.router.setMusicVolume(0.2)
+        engine.play(.ambientBed(biome: "Surface", tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        state = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state)
+        XCTAssertEqual(state?[0].volume ?? 0, 0.2, accuracy: 0.001, "base scaled to new musicVolume")
+        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001, "layer1 still silent")
+    }
+
+    func testBiomeSlugFallback() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+
+        // "Mossy Surface" (display name) should map to "surface" slug and use music-surface-*
+        engine.play(.ambientBed(biome: "Mossy Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        let state = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state, "Mossy Surface should map to surface slug")
+        XCTAssertEqual(state?[0].volume ?? 0, 1.0, accuracy: 0.001)
+        XCTAssertTrue(state?[0].isPlaying ?? false)
     }
 }

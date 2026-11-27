@@ -1,7 +1,7 @@
 ---
 id: creature-spawn-pack-placement-optimization
 title: CreatureSpawn pack placement optimization (reintegrate 552548e0ac)
-status: todo
+status: inprogress
 priority: 20
 track: noita
 depends: []

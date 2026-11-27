@@ -501,10 +501,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let layer1Buffer = layers?[1]
         cacheLock.unlock()
 
-        // Validate new buffers BEFORE stopping old players (avoid silent failure).
-        guard let baseBuffer, let layer1Buffer else {
-            Logger.audio.error("Missing music buffers for biome '\(slug)'")
+        // Base buffer is required; layer1 is optional (degrade to base-only with log).
+        guard let baseBuffer else {
+            Logger.audio.error("Missing base music buffer for biome '\(slug)'")
             return
+        }
+        if layer1Buffer == nil {
+            Logger.audio.error("Missing layer1 music buffer for biome '\(slug)' — playing base only")
         }
 
         // If biome changed, stop old players (no crossfade yet - per non-goals).
@@ -534,7 +537,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         } else {
             finalBasePlayer = AVAudioPlayerNode()
             engine.attach(finalBasePlayer)
-            engine.connect(finalBasePlayer, to: musicMixer, format: bufferFormat)
+            // Use the buffer's native format for the connection to avoid format mismatch.
+            engine.connect(finalBasePlayer, to: musicMixer, format: baseBuffer.format)
             if ambientPlayers[slug] == nil {
                 ambientPlayers[slug] = [:]
             }
@@ -542,33 +546,48 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
 
         // Create or reuse layer1 player (layer 1).
-        let finalLayer1Player: AVAudioPlayerNode
-        if let existing = ambientPlayers[slug]?[1] {
-            finalLayer1Player = existing
-        } else {
-            finalLayer1Player = AVAudioPlayerNode()
-            engine.attach(finalLayer1Player)
-            engine.connect(finalLayer1Player, to: musicMixer, format: bufferFormat)
-            if ambientPlayers[slug] == nil {
-                ambientPlayers[slug] = [:]
+        let finalLayer1Player: AVAudioPlayerNode?
+        if let layer1Buffer = layer1Buffer {
+            let player: AVAudioPlayerNode
+            if let existing = ambientPlayers[slug]?[1] {
+                player = existing
+            } else {
+                player = AVAudioPlayerNode()
+                engine.attach(player)
+                // Use the buffer's native format for the connection.
+                engine.connect(player, to: musicMixer, format: layer1Buffer.format)
+                if ambientPlayers[slug] == nil {
+                    ambientPlayers[slug] = [:]
+                }
+                ambientPlayers[slug]![1] = player
             }
-            ambientPlayers[slug]![1] = finalLayer1Player
+            finalLayer1Player = player
+        } else {
+            // Ensure any stale layer1 player is cleaned up
+            if let old = ambientPlayers[slug]?[1] {
+                old.stop()
+                engine.detach(old)
+                ambientPlayers[slug]?[1] = nil
+            }
+            finalLayer1Player = nil
         }
 
         // Set volumes: base = musicVolume * 1.0, layer1 = musicVolume * 0.0 (initially silent).
         finalBasePlayer.volume = musicVolume * 1.0
-        finalLayer1Player.volume = musicVolume * 0.0
+        finalLayer1Player?.volume = musicVolume * 0.0
 
         // Schedule both buffers looping.
         finalBasePlayer.scheduleBuffer(baseBuffer, at: nil, options: [.loops], completionHandler: nil)
-        finalLayer1Player.scheduleBuffer(layer1Buffer, at: nil, options: [.loops], completionHandler: nil)
+        if let layer1Player = finalLayer1Player, let layer1Buffer = layer1Buffer {
+            layer1Player.scheduleBuffer(layer1Buffer, at: nil, options: [.loops], completionHandler: nil)
+        }
 
         // Start both players if not already playing.
         if !finalBasePlayer.isPlaying {
             finalBasePlayer.play()
         }
-        if !finalLayer1Player.isPlaying {
-            finalLayer1Player.play()
+        if let layer1Player = finalLayer1Player, !layer1Player.isPlaying {
+            layer1Player.play()
         }
 
         currentAmbientBiome = slug

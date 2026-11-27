@@ -44,3 +44,11 @@ Changes to `Sources/AppleHost/AudioEngine.swift`:
 - Adaptive music
 
 ## Result
+
+Merged dual-layer music playback infrastructure (commit 18c5535 + merge a93874b for stereo format fix). AudioEngine.swift now maintains two player-node caches per biome (base + layer1) on musicMixer with `musicBuffers` cache for both layers. Ducking via `musicMixer.outputVolume` works automatically. All 15 AudioEngineTests pass (7 original + 3 new .skipped mode + 5 new .real mode). Build succeeds.
+
+**Unverified dimensions:**
+- Real-device audio quality and latency not measured (simulator only)
+- Crossfade on biome switch not implemented (per non-goals)
+- Adaptive music hooks not added (per non-goals)
+- iOS background/foreground interruption behavior tested only via handler invocation, not real interruptions

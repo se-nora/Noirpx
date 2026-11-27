@@ -1,7 +1,7 @@
 ---
 id: dirty-chunk-tracking
 title: Dirty-chunk tracking in Simulation
-status: inprogress
+status: todo
 priority: 10
 track: infra
 depends: []

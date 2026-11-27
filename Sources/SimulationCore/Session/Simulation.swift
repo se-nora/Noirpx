@@ -64,6 +64,12 @@ public struct Simulation {
     /// True only during `advance()`. When true, `set()` stamps `lastTouchedTick = tick &+ 1`
     /// so the end-of-tick sleep check can test `lastTouchedTick == tick`.
     private var isAdvancing: Bool = false
+    /// Set of chunk positions that were dirtied this tick (material, thermal, or entity change).
+    /// Populated by `markDirty(at:)` and `markDirtyEdgeNeighbor`. Cleared by `takeDirtyChunks()`
+    /// when the publisher consumes it, or at the start of the next tick (`advance()` line 352).
+    /// No publisher calls `takeDirtyChunks()` yet; that wiring belongs to the incremental-snapshot
+    /// follow-up goal. Until then the start-of-tick clear is the only drain.
+    private var dirtyChunks: Set<ChunkPosition> = []
 
     /// Pending explosions queued from material behaviors, processed FIFO after the material pass.
     var pendingExplosions: [ExplosionInput] = []
@@ -230,6 +236,15 @@ public struct Simulation {
         )
     }
 
+    /// Returns the set of chunks dirtied this tick and clears the internal set.
+    /// No publisher calls this yet; the incremental-snapshot follow-up goal will wire it.
+    /// Must be called from the same thread that runs `advance()` (the simulation worker thread).
+    internal mutating func takeDirtyChunks() -> Set<ChunkPosition> {
+        let result = dirtyChunks
+        dirtyChunks.removeAll()
+        return result
+    }
+
     // MARK: - Save / load (Cave Run v2)
 
     /// Encodes this simulation's current state to the Cave Run v2 save format.
@@ -337,6 +352,7 @@ public struct Simulation {
         // Enable stamping during this advance. Stamps use nextTick (the in-progress tick)
         // so the end-of-tick sleep check can compare against tick (which will be nextTick).
         isAdvancing = true
+        dirtyChunks.removeAll()
         for command in tickCommands {
             set(command.material, at: command.position)
         }
@@ -643,6 +659,10 @@ public struct Simulation {
             if contents.lastTouchedTick != tick {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
+                    let chunkX = worldRect.x.lowerBound + slot % worldRect.width
+                    let chunkY = worldRect.y.lowerBound + slot / worldRect.width
+                    let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
+                    dirtyChunks.remove(chunkPos)
                 } else if contents.dirtyRect == nil {
                     // Acting chunk was asleep — wake it with a full rect so all
                     // its occupied cells are scanned and RNG draws consumed.
@@ -658,6 +678,7 @@ public struct Simulation {
             if contents.lastTouchedTick != tick {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
+                    dirtyChunks.remove(chunk)
                 } else if contents.dirtyRect == nil {
                     contents.dirtyRect = ChunkRect(minX: 0, maxX: Self.chunkWidth - 1,
                                                      minY: 0, maxY: Self.chunkWidth - 1)
@@ -768,6 +789,7 @@ public struct Simulation {
         rect.minY = max(rect.minY, 0)
         rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
         c.dirtyRect = rect
+        dirtyChunks.insert(chunkPos)
 
         // Edge wake: if rect touches a chunk boundary, mark the neighbor dirty too.
         if rect.minX == 0 {
@@ -813,6 +835,7 @@ public struct Simulation {
         rect.minY = max(rect.minY, 0)
         rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
         c.dirtyRect = rect
+        dirtyChunks.insert(chunk)
     }
 
     /// Spawns a new projectile from the given blueprint at the origin toward the target.

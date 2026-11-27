@@ -40,3 +40,12 @@ Current `Simulation` has per-chunk `dirtyRect` (scan optimization) but no set of
   - Edge neighbor change → both chunks dirty
   - Chunk sleep → removed from dirty set
   - No changes → empty set returned
+
+## Result
+
+**Merge summary:** Added `dirtyChunks: Set<ChunkPosition>` to `Simulation` tracking all chunks with cell mutations during a tick. Implemented insertion in `markDirty(at:)` and `markDirtyEdgeNeighbor`, removal in end-of-tick sleep pass for both in-rect and overflow chunks, `takeDirtyChunks()` swap-and-clear consumer method, and tick-start clear as backstop. 11 new unit tests in `DirtyChunkTrackingTests.swift` cover single-cell, edge neighbors, nonexistent edge neighbors, sleep removal, atomic clear, digest invariance, negative coordinates, cross-seed determinism, thermal-only, and falling-sand dirty tracking. All pass.
+
+**Unverified dimensions:**
+- Physical-device / iOS sustained performance (not routine validation per AGENTS.md)
+- Incremental snapshot publisher wiring (deferred to follow-up goal `snapshot-incremental-4-bundle-publication`; `takeDirtyChunks()` exists but no production caller yet)
+- Full-suite test re-run on clean main baseline (pre-existing 3 failures: 2 CrawlerTests, 1 InitialThermalStateTests path error confirmed identical on main; no new failures introduced)

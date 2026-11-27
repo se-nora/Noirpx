@@ -1,7 +1,7 @@
 ---
 id: render-frame-contract
 title: RenderFrame publish contract
-status: todo
+status: inprogress
 priority: 1
 track: noita
 depends: []

@@ -165,12 +165,10 @@ struct HostView: View {
     var body: some View {
         GeometryReader { geometry in
         ZStack(alignment: .topLeading) {
-            if let device, let snapshot = model.snapshot {
+            if let device, model.snapshot != nil {
                 MetalSurface(
                     device: device,
-                    snapshot: snapshot,
-                    character: model.character ?? FixtureCharacter(),
-                    creatures: model.creatures,
+                    gameModel: model,
                     worldBounds: model.worldBounds,
                     onFPS: { model.framesPerSecond = $0 },
                     onRenderedChunks: { model.renderedChunks = $0 },

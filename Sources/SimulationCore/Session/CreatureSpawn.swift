@@ -564,7 +564,6 @@ private func isValidSpawnPosition(
 }
 
 /// Attempts to place a pack of creatures around a leader position.
-/// Optimized: uses simple integer loops only, no ClosedRange to avoid Swift generic metadata overhead.
 private func tryPlacePack(
     leader: SpawnCandidate,
     packSize: Int,
@@ -592,250 +591,80 @@ private func tryPlacePack(
 
     if packSize == 1 { return true }
 
-    // Generate spiral positions around leader for pack members using simple integer loops
+    // Generate spiral positions around leader for pack members
     var memberPositions: [CellPosition] = []
     var ring = 1
-    let maxRing = 5
-    let spacing = packDef.spacing
-    let lx = leader.pos.x
-    let ly = leader.pos.y
-    let sWidth = species.width
-    let sHeight = species.height
-    let lWidth = layout.width - 1
-    let lHeight = layout.height - 1
-    let exclusionCount = exclusionZones.count
-    let exZones = exclusionZones  // local copy to avoid captures
-    let isLiquidKind = leader.entry.spawnRules.contains("inSlime") || leader.entry.spawnRules.contains("inWater")
-    let spawnRules = leader.entry.spawnRules
+    while memberPositions.count < packSize - 1 {
+        for dx in -ring...ring {
+            for dy in -ring...ring {
+                if max(abs(dx), abs(dy)) != ring { continue }
+                let mx = leader.pos.x + dx * packDef.spacing
+                let my = leader.pos.y + dy * packDef.spacing
 
-    while memberPositions.count < packSize - 1 && ring <= maxRing {
-        let r = ring
-        let negR = -r
-        
-        // Top and bottom edges (dx varies, dy = -r and +r)
-        var dx = negR
-        while dx <= r {
-            // Top edge
-            let mx1 = lx + dx * spacing
-            let my1 = ly + negR * spacing
-            if mx1 >= 1 && mx1 + sWidth <= lWidth && my1 >= 1 && my1 + sHeight <= lHeight {
-                let pos1 = CellPosition(x: mx1, y: my1)
-                var excluded1 = false
-                var zi1 = 0
-                while zi1 < exclusionCount {
-                    let zone = exZones[zi1]
-                    if max(abs(pos1.x - zone.center.x), abs(pos1.y - zone.center.y)) <= zone.radius {
-                        excluded1 = true
+                // Validate position
+                guard mx >= 1, mx + species.width <= layout.width - 1,
+                      my >= 1, my + species.height <= layout.height - 1 else { continue }
+
+                // Check exclusion zones
+                let pos = CellPosition(x: mx, y: my)
+                var excluded = false
+                for zone in exclusionZones {
+                    if max(abs(pos.x - zone.center.x), abs(pos.y - zone.center.y)) <= zone.radius {
+                        excluded = true
                         break
                     }
-                    zi1 += 1
                 }
-                if !excluded1 && isValidSpawnPosition(pos: pos1, kind: kind, spawnSpecies: species, selected: selected) {
-                    // Floor check
-                    var hasFloor = true
-                    var dxx1 = 0
-                    while dxx1 < sWidth {
-                        let floor = materialAt(mx1 + dxx1, my1 - 1)
-                        if floor == .empty { hasFloor = false; break }
-                        if !isLiquidKind && !floor.blocksCharacter { hasFloor = false; break }
-                        dxx1 += 1
-                    }
-                    if hasFloor {
-                        // Body check
-                        var bodyClear = true
-                        var dyy1 = 0
-                        while dyy1 < sHeight && bodyClear {
-                            var dxx2 = 0
-                            while dxx2 < sWidth {
-                                if materialAt(mx1 + dxx2, my1 + dyy1) != .empty { bodyClear = false; break }
-                                dxx2 += 1
-                            }
-                            dyy1 += 1
-                        }
-                        if bodyClear {
-                            // Rules & distance checks
-                            if satisfiesRules(spawnRules, pos: pos1, species: species, materialAt: materialAt) {
-                                if max(abs(mx1 - spawnX), abs(my1 - spawnY)) >= 10 {
-                                    if my1 > fallLimit + 2 {
-                                        memberPositions.append(pos1)
-                                        if memberPositions.count >= packSize - 1 { break }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            
-            // Bottom edge (only if r > 0 to avoid duplicate)
-            let my2 = ly + r * spacing
-            if my2 != my1 {
-                let mx2 = mx1
-                if mx2 >= 1 && mx2 + sWidth <= lWidth && my2 >= 1 && my2 + sHeight <= lHeight {
-                    let pos2 = CellPosition(x: mx2, y: my2)
-                    var excluded2 = false
-                    var zi2 = 0
-                    while zi2 < exclusionCount {
-                        let zone = exZones[zi2]
-                        if max(abs(pos2.x - zone.center.x), abs(pos2.y - zone.center.y)) <= zone.radius {
-                            excluded2 = true
-                            break
-                        }
-                        zi2 += 1
-                    }
-                    if !excluded2 && isValidSpawnPosition(pos: pos2, kind: kind, spawnSpecies: species, selected: selected) {
-                        var hasFloor = true
-                        var dxx3 = 0
-                        while dxx3 < sWidth {
-                            let floor = materialAt(mx2 + dxx3, my2 - 1)
-                            if floor == .empty { hasFloor = false; break }
-                            if !isLiquidKind && !floor.blocksCharacter { hasFloor = false; break }
-                            dxx3 += 1
-                        }
-                        if hasFloor {
-                            var bodyClear = true
-                            var dyy2 = 0
-                            while dyy2 < sHeight && bodyClear {
-                                var dxx4 = 0
-                                while dxx4 < sWidth {
-                                    if materialAt(mx2 + dxx4, my2 + dyy2) != .empty { bodyClear = false; break }
-                                    dxx4 += 1
-                                }
-                                dyy2 += 1
-                            }
-                            if bodyClear {
-                                if satisfiesRules(spawnRules, pos: pos2, species: species, materialAt: materialAt) {
-                                    if max(abs(mx2 - spawnX), abs(my2 - spawnY)) >= 10 {
-                                        if my2 > fallLimit + 2 {
-                                            memberPositions.append(pos2)
-                                            if memberPositions.count >= packSize - 1 { break }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            dx += 1
-        }
-        if memberPositions.count >= packSize - 1 { break }
+                if excluded { continue }
 
-        // Left and right edges (dy varies, dx = -r and +r), skip corners already done
-        var dy = negR + 1
-        while dy <= r - 1 {
-            // Left edge
-            let mx3 = lx + negR * spacing
-            let my3 = ly + dy * spacing
-            if mx3 >= 1 && mx3 + sWidth <= lWidth && my3 >= 1 && my3 + sHeight <= lHeight {
-                let pos3 = CellPosition(x: mx3, y: my3)
-                var excluded3 = false
-                var zi3 = 0
-                while zi3 < exclusionCount {
-                    let zone = exZones[zi3]
-                    if max(abs(pos3.x - zone.center.x), abs(pos3.y - zone.center.y)) <= zone.radius {
-                        excluded3 = true
-                        break
-                    }
-                    zi3 += 1
+                // Reject members that overlap an existing body or crowd a
+                // different kind (pack mates of the same kind may sit closer).
+                if !isValidSpawnPosition(pos: pos, kind: kind, spawnSpecies: species, selected: selected) {
+                    continue
                 }
-                if !excluded3 && isValidSpawnPosition(pos: pos3, kind: kind, spawnSpecies: species, selected: selected) {
-                    var hasFloor = true
-                    var dxx5 = 0
-                    while dxx5 < sWidth {
-                        let floor = materialAt(mx3 + dxx5, my3 - 1)
-                        if floor == .empty { hasFloor = false; break }
-                        if !isLiquidKind && !floor.blocksCharacter { hasFloor = false; break }
-                        dxx5 += 1
-                    }
-                    if hasFloor {
-                        var bodyClear = true
-                        var dyy3 = 0
-                        while dyy3 < sHeight && bodyClear {
-                            var dxx6 = 0
-                            while dxx6 < sWidth {
-                                if materialAt(mx3 + dxx6, my3 + dyy3) != .empty { bodyClear = false; break }
-                                dxx6 += 1
-                            }
-                            dyy3 += 1
-                        }
-                        if bodyClear {
-                            if satisfiesRules(spawnRules, pos: pos3, species: species, materialAt: materialAt) {
-                                if max(abs(mx3 - spawnX), abs(my3 - spawnY)) >= 10 {
-                                    if my3 > fallLimit + 2 {
-                                        memberPositions.append(pos3)
-                                        if memberPositions.count >= packSize - 1 { break }
-                                    }
-                                }
-                            }
-                        }
-                    }
+
+                // Validate floor and body
+                let isLiquidKind = leader.entry.spawnRules.contains("inSlime") || leader.entry.spawnRules.contains("inWater")
+                var hasFloor = true
+                for dxx in 0..<species.width {
+                    let floor = materialAt(mx + dxx, my - 1)
+                    if floor == .empty { hasFloor = false; break }
+                    if !isLiquidKind, !floor.blocksCharacter { hasFloor = false; break }
                 }
+                if !hasFloor { continue }
+
+                var bodyClear = true
+                for dyy in 0..<species.height {
+                    for dxx in 0..<species.width {
+                        if materialAt(mx + dxx, my + dyy) != .empty { bodyClear = false; break }
+                    }
+                    if !bodyClear { break }
+                }
+                if !bodyClear { continue }
+
+                // Spawn rules
+                if !satisfiesRules(leader.entry.spawnRules, pos: pos, species: species, materialAt: materialAt) {
+                    continue
+                }
+
+                // Distance from spawn pad
+                if max(abs(mx - spawnX), abs(my - spawnY)) < 10 { continue }
+
+                // Fall limit
+                if my <= fallLimit + 2 { continue }
+
+                memberPositions.append(pos)
+                if memberPositions.count >= packSize - 1 { break }
             }
             if memberPositions.count >= packSize - 1 { break }
-
-            // Right edge
-            let mx4 = lx + r * spacing
-            let my4 = my3
-            if mx4 >= 1 && mx4 + sWidth <= lWidth && my4 >= 1 && my4 + sHeight <= lHeight {
-                let pos4 = CellPosition(x: mx4, y: my4)
-                var excluded4 = false
-                var zi4 = 0
-                while zi4 < exclusionCount {
-                    let zone = exZones[zi4]
-                    if max(abs(pos4.x - zone.center.x), abs(pos4.y - zone.center.y)) <= zone.radius {
-                        excluded4 = true
-                        break
-                    }
-                    zi4 += 1
-                }
-                if !excluded4 && isValidSpawnPosition(pos: pos4, kind: kind, spawnSpecies: species, selected: selected) {
-                    var hasFloor = true
-                    var dxx7 = 0
-                    while dxx7 < sWidth {
-                        let floor = materialAt(mx4 + dxx7, my4 - 1)
-                        if floor == .empty { hasFloor = false; break }
-                        if !isLiquidKind && !floor.blocksCharacter { hasFloor = false; break }
-                        dxx7 += 1
-                    }
-                    if hasFloor {
-                        var bodyClear = true
-                        var dyy4 = 0
-                        while dyy4 < sHeight && bodyClear {
-                            var dxx8 = 0
-                            while dxx8 < sWidth {
-                                if materialAt(mx4 + dxx8, my4 + dyy4) != .empty { bodyClear = false; break }
-                                dxx8 += 1
-                            }
-                            dyy4 += 1
-                        }
-                        if bodyClear {
-                            if satisfiesRules(spawnRules, pos: pos4, species: species, materialAt: materialAt) {
-                                if max(abs(mx4 - spawnX), abs(my4 - spawnY)) >= 10 {
-                                    if my4 > fallLimit + 2 {
-                                        memberPositions.append(pos4)
-                                        if memberPositions.count >= packSize - 1 { break }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            if memberPositions.count >= packSize - 1 { break }
-            dy += 1
+            ring += 1
+            if ring > 5 { break } // Limit search radius
         }
-        if memberPositions.count >= packSize - 1 { break }
-        ring += 1
     }
 
     // Place pack members
-    var i = 0
-    let memberCount = memberPositions.count
-    while i < memberCount {
-        selected.append(CreatureSpawn(position: memberPositions[i], kind: kind))
+    for pos in memberPositions {
+        selected.append(CreatureSpawn(position: pos, kind: kind))
         kindSelectedCounts[kind] = (kindSelectedCounts[kind] ?? 0) + 1
-        i += 1
     }
 
     return true

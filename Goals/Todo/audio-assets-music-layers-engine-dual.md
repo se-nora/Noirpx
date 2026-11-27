@@ -1,7 +1,7 @@
 ---
 id: audio-assets-music-layers-engine-dual
 title: AudioEngine dual-layer player infrastructure
-status: inprogress
+status: todo
 priority: 20
 track: noita
 depends: [audio-assets-music-layers-manifest]

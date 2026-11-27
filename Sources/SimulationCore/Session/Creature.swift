@@ -29,6 +29,10 @@ public struct Creature: Sendable {
     public var damageCooldown: Int = 0
     public var burning: Bool = false
     public var lastDamageSource: DamageSource? = nil
+    /// Ticks remaining for hit-flash visual (set when damaged, decremented each tick).
+    public var hitFlashTicksRemaining: Int = 0
+    /// True for exactly one tick when creature dies (used to spawn blood emitter).
+    public var diedThisTick: Bool = false
     /// Cadence counter reused by per-mode steppers (e.g. hopper hop cycle).
     public var movementPhase: Int = 0
     /// Per-mode stepper resolved from the species catalog at creation.
@@ -147,6 +151,8 @@ extension Creature: Equatable {
         lhs.damageCooldown == rhs.damageCooldown &&
         lhs.burning == rhs.burning &&
         lhs.lastDamageSource == rhs.lastDamageSource &&
+        lhs.hitFlashTicksRemaining == rhs.hitFlashTicksRemaining &&
+        lhs.diedThisTick == rhs.diedThisTick &&
         lhs.movementPhase == rhs.movementPhase
     }
 }
@@ -189,7 +195,11 @@ extension Creature {
         var result = TickResult()
         guard alive else { return result }
 
+        // Clear diedThisTick at start of tick (it was true for exactly one tick after death)
+        diedThisTick = false
+
         if damageCooldown > 0 { damageCooldown -= 1 }
+        if hitFlashTicksRemaining > 0 { hitFlashTicksRemaining -= 1 }
 
         // Per-mode death rule (ground walker: unsupported; hopper: trapped in solid).
         guard !movementStepper.deathRule(at: position, bounds: bounds, materialAt: materialAt) else {
@@ -234,9 +244,11 @@ extension Creature {
                 health = max(0, health - hazard.damage)
                 lastDamageSource = .material
                 burning = hazard.ignites
+                hitFlashTicksRemaining = 6
                 result.materialDamage = hazard.damage
                 if health == 0 {
                     remove()
+                    diedThisTick = true
                     result.died = true
                     return result
                 }

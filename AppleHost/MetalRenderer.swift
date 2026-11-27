@@ -20,22 +20,21 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var fpsStart = ProcessInfo.processInfo.systemUptime
     private var frameCount = 0
     private var lastFrameStart: Double?
-    var snapshot: SimulationSnapshot
-    var character: FixtureCharacter
-    var creatures: [Creature] = []
     var worldBounds: FixtureViewport.CellRange? = nil
 
-    init(device: MTLDevice, snapshot: SimulationSnapshot, character: FixtureCharacter,
+    // Weak reference to GameModel for CameraState and renderFrame access
+    private weak var gameModel: GameModel?
+
+    init(device: MTLDevice,
          onFPS: @escaping (Double) -> Void,
          onRenderedChunks: @escaping (Int) -> Void,
-         onError: @escaping (String) -> Void, onViewport: @escaping (FixtureViewport) -> Void,
+         onError: @escaping (String) -> Void,
+         onViewport: @escaping (FixtureViewport) -> Void,
          onRasterizeTime: @escaping (UInt64) -> Void,
          onLightMapTime: @escaping (UInt64) -> Void,
          onFrameTime: @escaping (UInt64) -> Void,
          worldBounds: FixtureViewport.CellRange? = nil) {
         self.device = device
-        self.snapshot = snapshot
-        self.character = character
         self.worldBounds = worldBounds
         self.onFPS = onFPS
         self.onRenderedChunks = onRenderedChunks
@@ -61,13 +60,16 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
     }
 
+    func setGameModel(_ gameModel: GameModel) {
+        self.gameModel = gameModel
+    }
+
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
         let frameStart = ProcessInfo.processInfo.systemUptime
 
-        // Record frame interval even if we early-return below: skipped frames
-        // must not silently drop interval samples.
+        // Record frame interval
         let frameIntervalUs: UInt64?
         if let last = lastFrameStart {
             frameIntervalUs = UInt64((frameStart - last) * 1_000_000)
@@ -76,26 +78,45 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
         lastFrameStart = frameStart
 
-        guard let viewport = FixtureViewport(drawableWidth: Double(view.drawableSize.width),
-                                             drawableHeight: Double(view.drawableSize.height),
-                                             center: character.cameraCenter, longEdgeCells: LiveViewport.longEdgeCells,
-                                             worldBounds: worldBounds) else {
-            if let interval = frameIntervalUs {
-                onFrameTime(interval)
-            }
+        guard let gameModel = gameModel,
+              let bundle = gameModel.currentBundle,
+              let renderFrame = bundle.renderFrame else {
+            if let interval = frameIntervalUs { onFrameTime(interval) }
             return
         }
+
+        // Update camera state from simulation and display time
+        gameModel.updateCameraState(renderFrame: renderFrame, displayTime: frameStart)
+        let cameraState = gameModel.cameraState
+
+        let cameraCenter = CellPosition(
+            x: Int(cameraState.currentPosition.x.rounded()),
+            y: Int(cameraState.currentPosition.y.rounded())
+        )
+        guard let viewport = FixtureViewport(
+            drawableWidth: Double(view.drawableSize.width),
+            drawableHeight: Double(view.drawableSize.height),
+            center: cameraCenter,
+            longEdgeCells: FixtureViewport.longEdgeCells,
+            worldBounds: worldBounds
+        ) else {
+            if let interval = frameIntervalUs { onFrameTime(interval) }
+            return
+        }
+
         if lastDrawableSize != view.drawableSize {
             lastDrawableSize = view.drawableSize
             DispatchQueue.main.async { [onViewport] in onViewport(viewport) }
         }
+
         guard let queue, let pipeline,
               let drawable = view.currentDrawable,
               let descriptor = view.currentRenderPassDescriptor else { return }
+
         let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: viewport.columns, height: viewport.rows, mipmapped: false
         )
-        textureDescriptor.usage = .shaderRead
+        textureDescriptor.usage = [.shaderRead]
         guard let texture = device.makeTexture(descriptor: textureDescriptor),
               let lightTexture = device.makeTexture(descriptor: textureDescriptor),
               let buffer = queue.makeCommandBuffer(),
@@ -103,11 +124,21 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             report("Could not create Metal frame resources.")
             return
         }
-        // Drive shimmer from the simulation tick so the same snapshot always
-        // rasterizes to the same pixels, independent of display callback count.
+
+        // Rasterize from RenderFrame (includes creatures, projectiles, debris, particles)
         let rasterStart = ProcessInfo.processInfo.systemUptime
-        let frame = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: character,
-                                            creatures: creatures, frame: snapshot.tick)
+        let camera = RenderCamera(
+            position: gameModel.cameraState.currentPosition,
+            columns: viewport.columns,
+            rows: viewport.rows,
+            longEdgeCells: FixtureViewport.longEdgeCells
+        )
+        let frame = FixturePixels.rasterizeFromRenderFrame(
+            renderFrame: renderFrame,
+            viewport: viewport,
+            camera: camera,
+            snapshot: bundle.snapshot
+        )
         let lightStart = ProcessInfo.processInfo.systemUptime
         var mutablePixels = frame.pixels
         mutablePixels.withUnsafeBytes { bytes in
@@ -116,8 +147,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                             bytesPerRow: viewport.columns * 4)
         }
 
-        // Emissive+player light map with radial falloff (deterministic, snapshot-only).
-        let lightPixels = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character)
+        // Light map from RenderFrame's lightSources
+        let lightPixels = FixturePixels.lightMapFromRenderFrame(renderFrame: renderFrame, viewport: viewport)
         let lightEnd = ProcessInfo.processInfo.systemUptime
         lightPixels.withUnsafeBytes { bytes in
             lightTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
@@ -125,7 +156,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                  bytesPerRow: viewport.columns * 4)
         }
 
-        // Per-frame telemetry callbacks (synchronous — draw runs on main thread).
+        // Per-frame telemetry callbacks
         let rasterMicros = UInt64((lightStart - rasterStart) * 1_000_000)
         let lightMicros = UInt64((lightEnd - lightStart) * 1_000_000)
         if let interval = frameIntervalUs { onFrameTime(interval) }
@@ -192,13 +223,12 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     }
     fragment float4 fragmentMain(VertexOut in [[stage_in]],
                                   texture2d<float> image [[texture(0)]],
-                                  texture2d<float> lightMap [[texture(1)]],
-                                  constant float& ambient [[buffer(0)]]) {
-        constexpr sampler nearestSampler(filter::nearest, address::clamp_to_edge);
-        float3 base = image.sample(nearestSampler, in.uv).rgb;
-        float3 light = lightMap.sample(nearestSampler, in.uv).rgb;
-        float3 lit = base * ambient + light;
-        return float4(clamp(lit, 0.0, 1.0), 1.0);
+                                  texture2d<float> light [[texture(1)]],
+                                  constant float &ambient [[buffer(0)]]) {
+        float4 base = image.sample(sampler, in.uv);
+        float4 lightColor = light.sample(sampler, in.uv);
+        float3 outColor = base.rgb * ambient + lightColor.rgb;
+        return float4(clamp(outColor, 0.0, 1.0), 1.0);
     }
     """
 }

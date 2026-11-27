@@ -162,6 +162,8 @@ public func species(for kind: Creature.Kind) -> CreatureSpecies {
     case .emberwing:    return speciesCatalog[5]
     case .slimeskimmer: return speciesCatalog[6]
     case .crystalstalker: return speciesCatalog[7]
+    @unknown default:
+        fatalError("Unknown creature kind: \\(kind)")
     }
 }
 

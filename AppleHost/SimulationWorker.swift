@@ -27,6 +27,9 @@ final class SimulationWorker {
     private var runDeathCaptured = false
     private var currentSeed: UInt64 = 42
     private var caveRunSession = CaveRunSession(seed: 42)
+    
+    // Previous snapshot for dirty rect computation
+    private var previousSnapshot: SimulationSnapshot?
 
     /// Audio playback injected from the host. Set once before `start()` from
     /// the main thread; thereafter read only on the worker thread when creating
@@ -223,6 +226,13 @@ final class SimulationWorker {
             )
         }
         // Publish baseline bundle immediately
+        let viewport = FixtureViewport(
+            drawableWidth: Double(FixtureViewport.longEdgeCells),
+            drawableHeight: Double(FixtureViewport.longEdgeCells),
+            center: newRun.character.cameraCenter,
+            longEdgeCells: FixtureViewport.longEdgeCells,
+            worldBounds: computeWorldBounds(run: newRun)
+        )!
         let bundle = SnapshotBundle.from(
             newRun,
             wandController: wandController ?? WandController(),
@@ -230,9 +240,12 @@ final class SimulationWorker {
             publishTimeUs: 0,
             totalSteps: 0,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            worldBounds: computeWorldBounds(run: newRun)
+            worldBounds: computeWorldBounds(run: newRun),
+            previousSnapshot: nil
         )
         doubleBuffer.write(bundle)
+        // Clear previous snapshot on new run
+        self.previousSnapshot = nil
     }
 
     /// Advances the simulation by one tick and publishes the bundle.
@@ -345,6 +358,16 @@ final class SimulationWorker {
                 activeChunks: activeChunks
             )
         } catch {
+            viewportLock.lock()
+            let vp = viewport
+            viewportLock.unlock()
+            let viewport = vp ?? FixtureViewport(
+                drawableWidth: Double(FixtureViewport.longEdgeCells),
+                drawableHeight: Double(FixtureViewport.longEdgeCells),
+                center: run.character.cameraCenter,
+                longEdgeCells: FixtureViewport.longEdgeCells,
+                worldBounds: worldBounds
+            )!
             let errorBundle = SnapshotBundle.from(
                 run,
                 wandController: wandController ?? WandController(),
@@ -352,7 +375,8 @@ final class SimulationWorker {
                 publishTimeUs: 0,
                 totalSteps: totalSteps + 1,
                 simulatedToWallRatio: scheduler.simulatedToWallRatio,
-                worldBounds: worldBounds
+                worldBounds: worldBounds,
+                previousSnapshot: previousSnapshot
             )
             doubleBuffer.write(errorBundle)
             return
@@ -367,6 +391,23 @@ final class SimulationWorker {
 
         // Build and publish snapshot bundle
         let publishStartUs = nowUs()
+        
+        // Store previous snapshot for next frame's dirty rect diff
+        let prevSnapshot = self.previousSnapshot
+        self.previousSnapshot = run.simulation.snapshot
+        
+        // Get current viewport from main thread
+        viewportLock.lock()
+        let vp = viewport
+        viewportLock.unlock()
+        let viewport = vp ?? FixtureViewport(
+            drawableWidth: Double(FixtureViewport.longEdgeCells),
+            drawableHeight: Double(FixtureViewport.longEdgeCells),
+            center: run.character.cameraCenter,
+            longEdgeCells: FixtureViewport.longEdgeCells,
+            worldBounds: worldBounds
+        )!
+        
         let bundle = SnapshotBundle.from(
             run,
             wandController: wandController ?? WandController(),
@@ -374,7 +415,8 @@ final class SimulationWorker {
             publishTimeUs: nowUs() - publishStartUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            worldBounds: worldBounds
+            worldBounds: worldBounds,
+            previousSnapshot: prevSnapshot
         )
         doubleBuffer.write(bundle)
 

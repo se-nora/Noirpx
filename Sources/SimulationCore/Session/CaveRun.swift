@@ -17,6 +17,7 @@ public struct CaveRun {
         case fallDamage     // fall damage on landing
         case fellBelowLimit // fell below the fall limit
         case fallingIce     // biome hazard: falling ice
+        case projectile     // creature projectile hit the player
 
         public var displayName: String {
             switch self {
@@ -28,6 +29,7 @@ public struct CaveRun {
             case .fallDamage: return "fall"
             case .fellBelowLimit: return "fell too far"
             case .fallingIce: return "falling ice"
+            case .projectile: return "projectile"
             }
         }
     }
@@ -290,7 +292,7 @@ public struct CaveRun {
         guard !creatures.isEmpty else { return }
 
         let bounds = Simulation.coordinateBounds
-        let materialAt: (CellPosition) -> Material = { simulation.materialForGameplay(at: $0) }
+        func materialAt(_ pos: CellPosition) -> Material { simulation.materialForGameplay(at: pos) }
         let characterBody = character.bodyCells
 
         // Projectiles that traversed a creature body this tick. Each projectile
@@ -308,6 +310,8 @@ public struct CaveRun {
         var contactDamage = 0
         var blood: [CellPosition] = []
         var gold: [CellPosition] = []
+        var pendingProjectiles: [Creature.ProjectileSpawn] = []
+        var pendingExplosions: [Creature.ExplosionSpawn] = []
 
         for index in creatures.indices where creatures[index].alive {
             var creature = creatures[index]
@@ -317,6 +321,10 @@ public struct CaveRun {
                 characterPosition: character.position,
                 characterBody: characterBody
             )
+
+            // Collect attack outputs from the creature.
+            pendingProjectiles.append(contentsOf: result.projectileSpawns)
+            pendingExplosions.append(contentsOf: result.explosionSpawns)
 
             if creature.alive, let hits = projectileHits[creature.id] {
                 creature.health = max(0, creature.health - creature.projectileDamage * hits)
@@ -340,6 +348,39 @@ public struct CaveRun {
                 contactDamage = max(contactDamage, creature.contactDamage)
             }
 
+            // Apply charge dash movement with solid collision (step along path).
+            if let dash = result.chargeDash, creature.alive {
+                let dir = dash.direction
+                var dashPos = creature.position
+                let spec = species(for: creature.kind)
+                let dashDistance = max(1, spec.dashDistance)
+                for _ in 0..<dashDistance {
+                    let nextPos = CellPosition(x: dashPos.x + dir, y: dashPos.y)
+                    // Stop if out of bounds.
+                    if nextPos.x < bounds.lowerBound || nextPos.x > bounds.upperBound { break }
+                    // Stop if solid material in the way.
+                    let mat = materialAt(nextPos)
+                    if mat.blocksCharacter { break }
+                    dashPos = nextPos
+                }
+                creature.position = dashPos
+                creature.chargeDirection = nil // (already nil in executeAttack, but be safe)
+            }
+
+            // Heal requested: apply to nearby allies now.
+            if result.healRequested, creature.alive {
+                let spec = species(for: creature.kind)
+                for allyIndex in creatures.indices where creatures[allyIndex].id != creature.id && creatures[allyIndex].alive {
+                    var ally = creatures[allyIndex]
+                    let distance = max(abs(creature.center.x - ally.center.x),
+                                       abs(creature.center.y - ally.center.y))
+                    if distance <= 8 {
+                        ally.health = min(ally.maxHealth, ally.health + spec.healAmount)
+                        creatures[allyIndex] = ally
+                    }
+                }
+            }
+
             if !creature.alive {
                 runKills += 1
                 blood.append(contentsOf: creature.bloodCells())
@@ -347,6 +388,20 @@ public struct CaveRun {
             }
 
             creatures[index] = creature
+        }
+
+        // Spawn collected projectiles.
+        for spawn in pendingProjectiles {
+            if let blueprint = RecipeRegistry.blueprintById[spawn.blueprintId] {
+                _ = simulation.spawnProjectile(blueprint: blueprint, origin: spawn.origin, target: spawn.target)
+            }
+        }
+
+        // Queue collected explosions (applied next simulation tick).
+        for explosion in pendingExplosions {
+            simulation.pendingExplosions.append(ExplosionInput(center: explosion.center,
+                                                               radius: explosion.radius,
+                                                               power: explosion.power))
         }
 
         if !blood.isEmpty {
@@ -527,6 +582,30 @@ public struct CaveRun {
 
         // 5. Creature pass: AI, hazards, projectile/explosion/contact damage.
         advanceCreatures()
+
+        // 5b. Apply player damage from creature projectiles that crossed the
+        //     character's body this tick (gated on damage protection timer).
+        if damageProtectionTimer == 0, !simulation.lastProjectilePaths.isEmpty {
+            let characterBody = character.bodyCells
+            var playerHit = false
+            for path in simulation.lastProjectilePaths {
+                if path.cells.contains(where: characterBody.contains) {
+                    playerHit = true
+                    break
+                }
+            }
+            if playerHit {
+                let damage = 2 // creature projectile damage to player
+                health = max(health - damage, 0)
+                lastDamageCause = .projectile
+                damageProtectionTimer = 30
+                if health == 0 {
+                    causeOfDeath = lastDamageCause
+                    outcome = .died
+                    return
+                }
+            }
+        }
 
         // 6. Material damage (fire, lava, acid overlap on body cells)
         if damageProtectionTimer == 0 {

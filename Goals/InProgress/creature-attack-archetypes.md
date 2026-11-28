@@ -1,7 +1,7 @@
 ---
 id: creature-attack-archetypes
 title: Ranged, charging, exploding, turret, support, and coward attacks
-status: todo
+status: inprogress
 priority: 36
 track: noita
 depends: [creature-species-framework, projectile-entities]

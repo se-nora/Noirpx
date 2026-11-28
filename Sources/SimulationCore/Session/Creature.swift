@@ -8,6 +8,7 @@ public struct Creature: Sendable {
         case emberwing, slimeskimmer, crystalstalker
         case spitling, chargeshade, burstback, turretmoth, healmender, cowardmite, suicidegrub
         case smallWorm, largeWorm
+        case broodmaw, broodmite, splitwing, splitling
     }
 
     /// A single segment of a segmented worm body.

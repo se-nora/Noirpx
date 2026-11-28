@@ -164,6 +164,41 @@ The generator builds per-kind candidate pools filtered by `spawnRules`, then sel
 | | emberwing | 2 | 1.0 | air |
 | | skitter | 2 | 1.0 | ground |
 
+### Splitter species (split-on-death)
+
+Four splitter species were added to the catalog in the first split-on-death slice.
+They are **not** in any main-path biome roster — they must be injected via
+`CaveRun.requestCreatureSpawn(kind:at:)` or `CaveRun.addCreature(kind:at:direction:)`
+by tests or host code.
+
+| Kind | Splits Into | Child Count | Child Offsets | Terminal |
+|------|-------------|-------------|---------------|----------|
+| `broodmaw` | `broodmite` | 2 | clockwise ring (radius 1) | No |
+| `broodmite` | `splitling` | 2 | clockwise ring (radius 1) | No |
+| `splitwing` | `splitling` | 2 | clockwise ring (radius 1) | No |
+| `splitling` | — | 0 | — | **Yes** |
+
+**Behavior.** When a splitter creature dies (any death cause: projectile, explosion,
+hazard, starvation), `advanceCreatures` spawns children at deterministic clockwise-ring
+offsets around the death cell. Children receive deterministic IDs from the monotonic
+`nextCreatureId` sequence. Children do not act on their spawn tick.
+
+**Cap.** The per-level alive creature cap `maxAliveCreatures` is derived from the
+global cap of 20 scaled by `budgetDepthScaling` for the current level:
+Level 1-2 → 10, Level 3-4 → 15, Level 5-6 → 20, Level 7+ → 25.
+The cap counts **alive** creatures only (dead creatures remain in the array, skipped
+by the alive gate). It is evaluated per child at placement time; mid-split cap hit
+may yield fewer children than configured. Placement rejects out-of-world coordinates
+(via explicit `Simulation.coordinateBounds` check per body rect), character body
+overlap, and overlap with any alive creature.
+
+**Digest.** `sessionDigest` folds all creatures by ascending id — children are
+auto-included. `digestVersion` stays 16; the save format is untouched (creatures are
+not persisted). Runs containing splitter species diverge from pre-split golden
+`sessionDigest` values (expected rule change); non-splitter replays are unaffected
+because appended catalog entries keep `species(for:)` indices 0-16 stable.
+
+
 ### API
 
 ```swift

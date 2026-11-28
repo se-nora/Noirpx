@@ -516,7 +516,8 @@ final class MovementStepperTests: XCTestCase {
             projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
             defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
             paletteKey: "creature.test_flyer",
-            digPower: 0, segmentCount: 0, segmentContactDamage: 0
+            digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+            splitProfile: nil
         )
         let stepper = MovementStepperFactory.stepper(for: fallbackSpecies)
         XCTAssertTrue(stepper is GroundWalkerStepper)

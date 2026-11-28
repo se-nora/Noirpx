@@ -41,12 +41,12 @@ There is no save migration.
 ## Cave Run session digest (creatures)
 
 `SimulationSnapshot.digest` covers material/thermal state only (`digestVersion`
-15 — see note below); creatures are session state owned by `CaveRun`. A
+16 — see note below); creatures are session state owned by `CaveRun`. A
 separately computed `CaveRun.sessionDigest` folds creature state so golden
 replay runs can verify identical health, armor, and statuses at every tick
 without touching the snapshot contract or forcing a `digestVersion` bump.
 
-**Layout** (FNV-1a 64-bit, little-endian 64-bit words, same `appendWord` as
+**Layout** (FNV-1a 64-bit, little-endian 64-bit words, same `fnv1aAppendWord` as
 `SimulationSnapshot.digest`):
 
 ```
@@ -54,27 +54,30 @@ simulation.snapshot.digest (word)
 creature count (word)
 for each creature, ascending id:
     id (word)
-    kind rawValue (byte)
-    state rawValue (byte)
+    kind index (word)            // Creature.Kind.allCases.firstIndex
+    state index (word)           // Creature.State.allCases.firstIndex
     position.x (word, two's-complement Int64 bit pattern)
     position.y (word, two's-complement Int64 bit pattern)
-    direction (word)
-    health (word)
-    armor (word)
+    direction (word, two's-complement Int64 bit pattern)
+    health (word, two's-complement Int64 bit pattern)
+    armor (word, two's-complement Int64 bit pattern)
+    damageCooldown (word, two's-complement Int64 bit pattern)
+    stateTicks (word, two's-complement Int64 bit pattern)
+    phase (word, two's-complement Int64 bit pattern)
+    movementPhase (word, two's-complement Int64 bit pattern)
     statuses count (word)
 for each active status, rawValue order:
-    status rawValue (byte)
-    remainingTicks (word)
-    source rawValue (byte)
-    potency (word)
+    status rawValue (word)
+    remainingTicks (word, two's-complement Int64 bit pattern)
+    source rawValue (word)
+    potency (word, two's-complement Int64 bit pattern)
 ```
 
-**Important version note:** The in-code `digestVersion` is `15`, not the "version 3"
-described above for the main snapshot layout. Version 3 in this doc refers to the
-original material/thermal snapshot version; `digestVersion` was subsequently
-raised to 15 by the rigid-body change (§ Digest Version 16). `sessionDigest`
-does not modify `digestVersion` — creatures remain transient session state and
-are never persisted.
+**Important version note:** The in-code `digestVersion` is `16` (see Digest Version 16
+below). `sessionDigest` does not modify `digestVersion` — creatures remain transient
+session state and are never persisted. Runs containing splitter species diverge from
+pre-split golden sessionDigests (expected rule change); non-splitter replays are
+unaffected because appended catalog entries keep `species(for:)` indices 0-16 stable.
 
 Presentation-only rasterization (`FixturePixels.rasterize` / `rgba`) accepts an
 optional `frame:` counter for shimmer. The host passes `snapshot.tick`, not a

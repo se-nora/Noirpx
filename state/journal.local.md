@@ -91,3 +91,28 @@ Goal `sim-tick-iteration-stamps` (agent/sim-tick-iteration-stamps) merged to mai
 - No MARKETING_VERSION change in branch; merge-goal.sh bumped patch 0.91.2→0.91.3.
 
 Files modified: Simulation.swift, MovedTracker.swift
+
+## 2026-11-28 — Merge creature-splitting-summons
+
+Merged agent/creature-splitting-summons into main (commit 4dacbd4).
+
+**Goal:** Split-on-death species with deterministic child IDs and runtime per-level population cap.
+
+**Changes:**
+- `CreatureSpecies.swift`: SplitProfile nested type `CreatureSpecies.SplitProfile` (last stored property); 4 new splitter catalog entries (broodmaw→broodmite, broodmite→splitling, splitwing→splitling, splitling terminal); splitProfile: nil on all 17 existing entries; `species(for:)` switch cases for kinds 17–20.
+- `Creature.swift`: Added `.splitwing`, `.splitling` to `Kind` enum.
+- `CaveRun.swift`: `maxAliveCreatures` computed property (L1–2=10, L3–4=15, L5–6=20, L7+=25); `requestCreatureSpawn(kind:at:direction:)` with cap/bounds/character/overlap checks; `killCreature(id:)` test helper; split hook in death block at `if !creature.alive`; digestVersion stays 16, sessionDigest layout unchanged.
+- `CreatureSplitTests.swift` (new): 14 tests covering split trigger (projectile/explosion/hazard), deterministic child IDs, no-advance-on-spawn-tick, cap limits, mid-split cap, OOB rejection, overlap rejection, double-fire guard, deterministic replay digest, catalog mapping.
+- `CreatureSpeciesTests.swift`: count test updated 17→21.
+- `MovementStepperTests.swift`: Added splitProfile: nil to manual CreatureSpecies construction.
+- `docs/interfaces/cave-world-and-cave-run.md`: Documented split-on-death rule, splitter species table, maxAliveCreatures cap derivation.
+- `docs/interfaces/snapshots-digest.md`: Updated digest layout for digestVersion 16.
+
+**Verification:**
+- All 14 CreatureSplitTests pass (0 failures).
+- Full suite: no new regressions (pre-existing failures in CrawlerTests, HeadlessWatchdogTests, IdleCaveBenchTests unchanged from main).
+- macOS build succeeds.
+
+**Known side effects:**
+- Nest/spawner and summoner/minion mechanics out of scope; follow-up goals `creature-spawner-nests.md` and `creature-summoner-minions.md` planned in Goals/Planning/.
+

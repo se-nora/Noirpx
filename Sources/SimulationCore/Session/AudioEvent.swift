@@ -10,21 +10,26 @@
 /// simulation snapshot digest.
 public enum AudioEvent: Equatable, Hashable, Sendable {
     /// An explosion detonated at `center` with `power` on `tick`.
-    case explosion(center: CellPosition, power: Int, tick: UInt64)
+    /// `velocity` is `(0, 0)` — explosions are instantaneous.
+    case explosion(center: CellPosition, power: Int, velocity: CellVelocity?, tick: UInt64)
 
     /// A spell was cast from `origin` with `spellId` on `tick`.
-    case spellCast(origin: CellPosition, spellId: String, tick: UInt64)
+    /// `velocity` is the projectile's initial velocity (cells/tick).
+    case spellCast(origin: CellPosition, spellId: String, velocity: CellVelocity?, tick: UInt64)
 
     /// A creature took `damage` at `position` on `tick`.
-    case creatureHurt(creatureId: UInt64, position: CellPosition, damage: Int, tick: UInt64)
+    /// `velocity` is the creature's current velocity (cells/tick).
+    case creatureHurt(creatureId: UInt64, position: CellPosition, damage: Int, velocity: CellVelocity?, tick: UInt64)
 
     /// A creature died at `position` on `tick`.
-    case creatureDeath(creatureId: UInt64, position: CellPosition, tick: UInt64)
+    /// `velocity` is the creature's velocity at death (cells/tick).
+    case creatureDeath(creatureId: UInt64, position: CellPosition, velocity: CellVelocity?, tick: UInt64)
 
     /// A material contact of `intensity` at `position` on `tick` (e.g. water
     /// splash, fire crackle).
-    case materialContact(material: Material, position: CellPosition, intensity: UInt8, tick: UInt64)
+    /// `velocity` is `(0, 0)` — material reactions don't yet track momentum.
+    case materialContact(material: Material, position: CellPosition, intensity: UInt8, velocity: CellVelocity?, tick: UInt64)
 
-    /// Ambient biome bed `biome` entered on `tick` (positionless).
+    /// Ambient biome bed `biome` entered on `tick` (positionless). No velocity.
     case ambientBed(biome: String, tick: UInt64)
 }

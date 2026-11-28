@@ -1066,6 +1066,13 @@ public struct CaveRun {
         try simulation.enqueue(cmd)
     }
 
+    /// Sets the audio playback delegate on the inner simulation.
+    /// Called by the host when creating a new run or restarting, so that
+    /// simulation ticks can emit presentation-only audio events.
+    public mutating func setAudioPlayback(_ playback: AudioPlayback?) {
+        simulation.audioPlayback = playback
+    }
+
     /// Casts a spell projectile from origin toward target.
     /// - Parameters:
     ///   - blueprint: The projectile blueprint to cast.

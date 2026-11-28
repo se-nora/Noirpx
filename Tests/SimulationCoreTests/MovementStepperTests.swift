@@ -508,9 +508,12 @@ final class MovementStepperTests: XCTestCase {
             width: 4, height: 3, maxHealth: 3, moveInterval: 6,
             detectionRadius: 30, loseInterestRadius: 45,
             contactDamage: 1, materialDamageCooldown: 30,
-            explosionDamage: 2, projectileDamage: 1,
+            explosionDamage: 2, explosionRadius: 3, explosionPower: 20,
+            projectileDamage: 1,
             bloodCellCount: 3, goldDropCount: 5,
-            movementMode: .flyer, attackMode: "contact",
+            movementMode: .flyer, attackMode: .melee,
+            attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+            projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
             defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
             paletteKey: "creature.test_flyer"
         )

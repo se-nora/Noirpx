@@ -286,7 +286,9 @@ public struct CaveRun {
     /// 2. Capture pre-advance grounded state for fall-damage transition detection
     /// 3. Character advance: `character.advance(snapshot: horizontal: jump:)` (records `lastLandingImpactVelocity` on landing)
     /// 4. Protection timer decrement
-    /// 5. Material damage (hazard contact)
+    /// 5. Creature pass: AI, hazards, projectile/explosion/contact damage (`advanceCreatures()`).
+    /// 5b. Player damage from creature projectiles crossing the character body this tick
+    ///     (gated on `damageProtectionTimer == 0`; 2 damage, sets `damageProtectionTimer = 30`).
     /// 6. Fall damage (airborne → grounded transition; gated on `damageProtectionTimer == 0`)
     /// 7. Fall-limit check (`character.position.y <= fallLimit` → `.died`)
     /// Terminal outcomes freeze further input and paint.

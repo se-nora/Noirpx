@@ -1,7 +1,7 @@
 ---
 id: character-dig
 title: Character dig action
-status: todo
+status: inprogress
 priority: 50
 track: noita
 depends: []

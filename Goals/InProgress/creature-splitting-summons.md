@@ -1,7 +1,7 @@
 ---
 id: creature-splitting-summons
 title: Splitting bodies, nests, and summoners
-status: todo
+status: inprogress
 priority: 44
 track: noita
 depends: [creature-species-framework, creature-attack-archetypes, creature-spawn-ecology]

@@ -29,3 +29,7 @@ The input-controls-core slice needs a dedicated `InputAdapters` module to house 
 - Xcode project builds `InputAdapters` for macOS and iOS
 - `import InputAdapters` works from `AppleHost` targets
 - No circular dependencies (InputAdapters → SimulationCore, GamePresentation only)
+
+## Result
+
+Pending verification.

@@ -1,7 +1,7 @@
 ---
 id: creature-material-trails
 title: Elemental auras and terrain-changing creatures
-status: inprogress
+status: todo
 priority: 38
 track: noita
 depends: [creature-species-framework, creature-defenses-and-status, material-reactions]

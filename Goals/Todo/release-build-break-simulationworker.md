@@ -6,7 +6,7 @@ priority: 1
 track: infra
 depends: []
 blocked-by: []
-areas: [sim-engine]
+areas: [apple-host]
 spec-version: 1
 ---
 

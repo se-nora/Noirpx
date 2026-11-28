@@ -279,7 +279,7 @@ final class SimulationWorker {
         if var wc = wandController {
             isCasting = !wc.isIdle
             if payload.heldInput.shouldAttemptCast(isCasting: isCasting) {
-                let _ = wc.tryStartCast()
+                let result = wc.tryStartCast()
             }
             self.wandController = wc
         } else {

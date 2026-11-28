@@ -1,7 +1,7 @@
 ---
 id: creature-ai-pathfinding
 title: Cave-aware chase, ambush, and leash behavior
-status: todo
+status: inprogress
 priority: 35
 track: noita
 depends: [creature-species-framework]

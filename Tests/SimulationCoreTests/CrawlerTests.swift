@@ -105,19 +105,21 @@ final class CrawlerTests: XCTestCase {
         XCTAssertEqual(first.materialDamage, 2)
         XCTAssertEqual(crawler.health, 1)
         XCTAssertEqual(crawler.damageCooldown, crawler.materialDamageCooldown)
-        XCTAssertTrue(crawler.burning)
+        XCTAssertTrue(crawler.statuses[.burning] != nil)
 
         let second = crawler.advance(bounds: Simulation.coordinateBounds,
                                      materialAt: lava,
                                      characterPosition: player.position,
                                      characterBody: player.body)
-        XCTAssertEqual(second.materialDamage, 0)
-        XCTAssertEqual(crawler.health, 1, "Cooldown must block a second hit")
+        // Cooldown blocks lava material damage, but burning periodic damage (1 per tick)
+        // from the first hit still applies and kills the crawler.
+        XCTAssertEqual(second.materialDamage, 0, "Cooldown must block lava material damage")
+        XCTAssertEqual(crawler.health, 0, "Burning periodic damage applies despite cooldown")
     }
 
     func testWaterQuenchesBurning() {
         var crawler = Creature(id: 6, kind: .crawler, position: CellPosition(x: 0, y: 0))
-        crawler.burning = true
+        crawler.statuses.apply(StatusEffect(status: .burning, remainingTicks: 120, source: .materialFire, potency: 1))
         func water(_ cell: CellPosition) -> Material {
             if cell.y == -1 { return .solid }
             if (0..<4).contains(cell.x), (0..<3).contains(cell.y) { return .water }
@@ -128,7 +130,7 @@ final class CrawlerTests: XCTestCase {
                         materialAt: water,
                         characterPosition: player.position,
                         characterBody: player.body)
-        XCTAssertFalse(crawler.burning)
+        XCTAssertFalse(crawler.statuses[.burning] != nil)
     }
 
     func testBuriedCrawlerIsRemoved() {
@@ -230,7 +232,7 @@ final class CrawlerTests: XCTestCase {
 
         let path = [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)]
         for expectedHealth in [2, 1, 0] {
-            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path)], explosion: nil)
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical)], explosion: nil)
             run.advanceCreatures()
             XCTAssertEqual(run.creatures[0].health, expectedHealth)
         }

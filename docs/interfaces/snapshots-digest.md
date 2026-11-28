@@ -38,6 +38,44 @@ Resident snapshots have no digest; their equality includes thermal data but
 their deadline-dependent scheduling still precludes a replay guarantee.
 There is no save migration.
 
+## Cave Run session digest (creatures)
+
+`SimulationSnapshot.digest` covers material/thermal state only (`digestVersion`
+15 — see note below); creatures are session state owned by `CaveRun`. A
+separately computed `CaveRun.sessionDigest` folds creature state so golden
+replay runs can verify identical health, armor, and statuses at every tick
+without touching the snapshot contract or forcing a `digestVersion` bump.
+
+**Layout** (FNV-1a 64-bit, little-endian 64-bit words, same `appendWord` as
+`SimulationSnapshot.digest`):
+
+```
+simulation.snapshot.digest (word)
+creature count (word)
+for each creature, ascending id:
+    id (word)
+    kind rawValue (byte)
+    state rawValue (byte)
+    position.x (word, two's-complement Int64 bit pattern)
+    position.y (word, two's-complement Int64 bit pattern)
+    direction (word)
+    health (word)
+    armor (word)
+    statuses count (word)
+for each active status, rawValue order:
+    status rawValue (byte)
+    remainingTicks (word)
+    source rawValue (byte)
+    potency (word)
+```
+
+**Important version note:** The in-code `digestVersion` is `15`, not the "version 3"
+described above for the main snapshot layout. Version 3 in this doc refers to the
+original material/thermal snapshot version; `digestVersion` was subsequently
+raised to 15 by the rigid-body change (§ Digest Version 16). `sessionDigest`
+does not modify `digestVersion` — creatures remain transient session state and
+are never persisted.
+
 Presentation-only rasterization (`FixturePixels.rasterize` / `rgba`) accepts an
 optional `frame:` counter for shimmer. The host passes `snapshot.tick`, not a
 display frame count, so the same snapshot and viewport always produce identical

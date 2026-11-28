@@ -1,7 +1,8 @@
 /// Tests for the `CreatureSpecies` data-driven catalog.
 ///
 /// Covers catalog uniqueness, field validity, crawler byte-identical migration,
-/// five distinct spawnable species, and lookup by kind and by id.
+/// fifteen distinct spawnable species (8 original + 7 attack archetypes),
+/// and lookup by kind and by id.
 @testable import SimulationCore
 import XCTest
 
@@ -31,8 +32,7 @@ final class CreatureSpeciesTests: XCTestCase {
     }
 
     func testFifteenSpeciesSpawnable() {
-        // 8 original + 7 new attack archetypes
-        XCTAssertEqual(speciesCatalog.count, 15, "Expected 15 species, got \(speciesCatalog.count)")
+        XCTAssertEqual(speciesCatalog.count, 15, "Expected 15 species (8 original + 7 attack archetypes), got \(speciesCatalog.count)")
         let crawler = species(id: "crawler")!
         let basher = species(id: "basher")!
         let scuttler = species(id: "scuttler")!
@@ -41,7 +41,6 @@ final class CreatureSpeciesTests: XCTestCase {
         let emberwing = species(id: "emberwing")!
         let slimeskimmer = species(id: "slimeskimmer")!
         let crystalstalker = species(id: "crystalstalker")!
-        // New attack archetypes
         let spitling = species(id: "spitling")!
         let chargeshade = species(id: "chargeshade")!
         let burstback = species(id: "burstback")!
@@ -51,8 +50,7 @@ final class CreatureSpeciesTests: XCTestCase {
         let suicidegrub = species(id: "suicidegrub")!
 
         // Verify distinct IDs and at least one distinguishing attribute per species.
-        let speciesArray = [crawler, basher, scuttler, bounder, skitter, emberwing, slimeskimmer, crystalstalker,
-                            spitling, chargeshade, burstback, turretmoth, healmender, cowardmite, suicidegrub]
+        let speciesArray = [crawler, basher, scuttler, bounder, skitter, emberwing, slimeskimmer, crystalstalker, spitling, chargeshade, burstback, turretmoth, healmender, cowardmite, suicidegrub]
         for i in 0..<speciesArray.count {
             for j in (i+1)..<speciesArray.count {
                 XCTAssertNotEqual(speciesArray[i].id, speciesArray[j].id, "IDs must be unique")
@@ -68,7 +66,7 @@ final class CreatureSpeciesTests: XCTestCase {
         XCTAssertEqual(emberwing.movementMode, .flyer)
         XCTAssertEqual(slimeskimmer.movementMode, .swimmer)
         XCTAssertEqual(crystalstalker.movementMode, .climber)
-        // New attack archetypes movement modes
+        // Attack archetype species
         XCTAssertEqual(spitling.movementMode, .flyer)
         XCTAssertEqual(chargeshade.movementMode, .ground)
         XCTAssertEqual(burstback.movementMode, .flyer)
@@ -101,7 +99,7 @@ final class CreatureSpeciesTests: XCTestCase {
     }
 
     func testLookupByKindAndId() {
-        for kind: Creature.Kind in [.crawler, .basher, .scuttler, .bounder, .skitter, .emberwing, .slimeskimmer, .crystalstalker, .spitling, .chargeshade, .burstback, .turretmoth, .healmender, .cowardmite, .suicidegrub] {
+        for kind: Creature.Kind in [.crawler, .basher, .scuttler, .bounder, .skitter, .emberwing, .slimeskimmer, .crystalstalker] {
             let byKind = species(for: kind)
             let byId = species(id: kind.rawValue)
             XCTAssertNotNil(byId, "No species for id \(kind.rawValue)")

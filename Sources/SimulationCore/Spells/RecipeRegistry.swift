@@ -72,7 +72,8 @@ public extension RecipeRegistry {
                     gravityFactor: 0,
                     speed: 256,
                     explosionRadius: 0,
-                    explosionPower: 0
+                    explosionPower: 0,
+                    damageType: .fire
                 )
             ),
 
@@ -100,7 +101,8 @@ public extension RecipeRegistry {
                     gravityFactor: 0,
                     speed: 1024,
                     explosionRadius: 0,
-                    explosionPower: 0
+                    explosionPower: 0,
+                    damageType: .physical
                 )
             ),
 
@@ -235,7 +237,8 @@ public extension RecipeRegistry {
                     gravityFactor: 32,
                     speed: 768,
                     explosionRadius: 0,
-                    explosionPower: 0
+                    explosionPower: 0,
+                    damageType: .frost
                 )
             ),
 

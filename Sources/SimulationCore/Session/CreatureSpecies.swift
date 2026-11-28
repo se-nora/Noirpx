@@ -82,6 +82,14 @@ public struct CreatureSpecies: Equatable, Sendable {
     public let fleeHealthThreshold: Double
     /// Defense profile identifier (e.g. "soft", "armored").
     public let defenseProfile: String
+    /// Resistance multipliers per damage type, resolved from `defenseProfile`.
+    public var resistanceProfile: ResistanceProfile {
+        DefenseProfiles.profile(for: defenseProfile)
+    }
+    /// Base armor points, resolved from `defenseProfile`.
+    public var baseArmor: Int {
+        DefenseProfiles.armor(for: defenseProfile)
+    }
     /// Loot keys dropped on death.
     public let lootTable: [String]
     /// Spawn tags for spawn filtering.
@@ -103,7 +111,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         movementMode: .ground, attackMode: .melee,
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.crawler"
     ),
     CreatureSpecies(
@@ -131,7 +139,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         movementMode: .ground, attackMode: .melee,
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.scuttler"
     ),
     /// Bounder: a hopper species that arcs forward over small gaps and ledges.
@@ -146,7 +154,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         movementMode: .hopper, attackMode: .melee,
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.bounder"
     ),
     /// Skitter: a fast, short hopper that skitters across ledges.
@@ -161,7 +169,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         movementMode: .hopper, attackMode: .melee,
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.skitter"
     ),
     /// Emberwing: a flyer that hovers near heat sources and drips embers.
@@ -176,7 +184,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         movementMode: .flyer, attackMode: .melee,
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air", "fire"],
+        defenseProfile: "elemental", lootTable: ["gold"], spawnTags: ["air", "fire"],
         paletteKey: "creature.emberwing"
     ),
     /// Slimeskimmer: a swimmer that drifts through slime and water.
@@ -191,7 +199,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         movementMode: .swimmer, attackMode: .melee,
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["liquid", "slime"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["liquid", "slime"],
         paletteKey: "creature.slimeskimmer"
     ),
     /// Crystalstalker: a climber that clings to crystal and ice formations.
@@ -206,7 +214,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         movementMode: .climber, attackMode: .melee,
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
-        defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["solid", "crystal"],
+        defenseProfile: "mechanical", lootTable: ["gold"], spawnTags: ["solid", "crystal"],
         paletteKey: "creature.crystalstalker"
     ),
     /// Spitling: ranged attacker, fires a single firebolt with wind-up telegraph.
@@ -284,7 +292,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
         paletteKey: "creature.healmender"
     ),
-    /// Cowardmite: flees when health below threshold, no attack.
+    /// Cowardmite: flees when health drops below threshold, no attack.
     CreatureSpecies(
         id: "cowardmite",
         width: 2, height: 2, maxHealth: 2, moveInterval: 4,

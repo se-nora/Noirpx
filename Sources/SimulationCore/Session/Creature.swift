@@ -3,14 +3,14 @@ import Foundation
 /// A deterministic, ground-bound hostile entity in a CaveRun session.
 public struct Creature: Sendable {
     /// The kind of creature; maps to a `CreatureSpecies` catalog entry.
-    public enum Kind: String, Equatable, Sendable {
+    public enum Kind: String, Equatable, Sendable, CaseIterable {
         case crawler, basher, scuttler, bounder, skitter
         case emberwing, slimeskimmer, crystalstalker
         case spitling, chargeshade, burstback, turretmoth, healmender, cowardmite, suicidegrub
     }
 
     /// AI state.
-    public enum State: String, Equatable, Sendable {
+    public enum State: String, Equatable, Sendable, CaseIterable {
         case idle, wander, chase, attack, windingUp, fleeing, dead
     }
 
@@ -27,13 +27,12 @@ public struct Creature: Sendable {
     public var health: Int
     public var phase: Int = 0       // movement cadence counter
     public var stateTicks: Int = 0  // ticks in current state
-    // Attack state (session-only, not in snapshot)
-    public var attackCooldownRemaining: Int = 0
-    public var windUpRemaining: Int = 0
-    public var windUpTarget: CellPosition? = nil
-    public var chargeDirection: Int? = nil
     public var damageCooldown: Int = 0
-    public var burning: Bool = false
+    /// Armor points remaining; absorbs physical damage until depleted.
+    /// Initialized from `species.baseArmor`.
+    public var armor: Int = 0
+    /// Active status effects, one slot per `CreatureStatus`. No heap allocation.
+    public var statuses: StatusSlots = StatusSlots()
     public var lastDamageSource: DamageSource? = nil
     /// Ticks remaining for hit-flash visual (set when damaged, decremented each tick).
     public var hitFlashTicksRemaining: Int = 0
@@ -41,15 +40,22 @@ public struct Creature: Sendable {
     public var diedThisTick: Bool = false
     /// Cadence counter reused by per-mode steppers (e.g. hopper hop cycle).
     public var movementPhase: Int = 0
+    // Attack state (session-only, not in snapshot)
+    public var attackCooldownRemaining: Int = 0
+    public var windUpRemaining: Int = 0
+    public var windUpTarget: CellPosition? = nil
+    public var chargeDirection: Int? = nil
     /// Per-mode stepper resolved from the species catalog at creation.
     public var movementStepper: any CreatureMovementStepper
 
     public init(id: UInt64, kind: Kind, position: CellPosition) {
+        let sp = species(for: kind)
         self.id = id
         self.kind = kind
         self.position = position
-        self.health = species(for: kind).maxHealth
-        self.movementStepper = MovementStepperFactory.stepper(for: species(for: kind))
+        self.health = sp.maxHealth
+        self.armor = sp.baseArmor
+        self.movementStepper = MovementStepperFactory.stepper(for: sp)
     }
 
     /// Whether the creature is alive.
@@ -121,26 +127,8 @@ public struct Creature: Sendable {
     /// Marks the creature as dead.
     public mutating func remove() {
         state = .dead
-        burning = false
     }
 
-    /// Material hazards that damage the creature (mirrors ChimeWarden.Hazard).
-    internal enum Hazard: String, Equatable, Sendable {
-        case fire, lava, acid
-
-        var damage: Int {
-            switch self {
-            case .fire: return 1
-            case .lava, .acid: return 2
-            }
-        }
-        var ignites: Bool {
-            switch self {
-            case .fire, .lava: return true
-            case .acid: return false
-            }
-        }
-    }
 }
 
 /// Equatable ignoring the per-mode stepper (determined by kind).
@@ -154,16 +142,17 @@ extension Creature: Equatable {
         lhs.health == rhs.health &&
         lhs.phase == rhs.phase &&
         lhs.stateTicks == rhs.stateTicks &&
-        lhs.attackCooldownRemaining == rhs.attackCooldownRemaining &&
-        lhs.windUpRemaining == rhs.windUpRemaining &&
-        lhs.windUpTarget == rhs.windUpTarget &&
-        lhs.chargeDirection == rhs.chargeDirection &&
         lhs.damageCooldown == rhs.damageCooldown &&
-        lhs.burning == rhs.burning &&
+        lhs.armor == rhs.armor &&
+        lhs.statuses == rhs.statuses &&
         lhs.lastDamageSource == rhs.lastDamageSource &&
         lhs.hitFlashTicksRemaining == rhs.hitFlashTicksRemaining &&
         lhs.diedThisTick == rhs.diedThisTick &&
-        lhs.movementPhase == rhs.movementPhase
+        lhs.movementPhase == rhs.movementPhase &&
+        lhs.attackCooldownRemaining == rhs.attackCooldownRemaining &&
+        lhs.windUpRemaining == rhs.windUpRemaining &&
+        lhs.windUpTarget == rhs.windUpTarget &&
+        lhs.chargeDirection == rhs.chargeDirection
     }
 }
 
@@ -174,6 +163,25 @@ extension Creature: Equatable {
 /// wall clock and never mutates the world directly; death blood is scheduled by
 /// the owning ``CaveRun`` through the ordinary material command path.
 extension Creature {
+    public struct TickResult: Equatable, Sendable {
+        /// Damage the creature took from hazardous materials this tick.
+        public var materialDamage: Int = 0
+        /// Whether the creature's body overlaps the character body this tick.
+        public var contact: Bool = false
+        /// Whether the creature's attack is blocked this tick (frozen).
+        public var attackBlocked: Bool = false
+        /// Whether the creature died this tick (health, hazard, or unsupported).
+        public var died: Bool = false
+        /// Projectiles to spawn this tick.
+        public var projectileSpawns: [ProjectileSpawn] = []
+        /// Explosions to spawn this tick.
+        public var explosionSpawns: [ExplosionSpawn] = []
+        /// Charge dash to execute this tick.
+        public var chargeDash: ChargeDash? = nil
+        /// Whether this healer should heal nearby allies this tick.
+        public var healRequested: Bool = false
+    }
+
     /// Description of a projectile to spawn this tick.
     public struct ProjectileSpawn: Equatable, Sendable {
         public let blueprintId: String
@@ -210,23 +218,6 @@ extension Creature {
         }
     }
 
-    public struct TickResult: Equatable, Sendable {
-        /// Damage the creature took from hazardous materials this tick.
-        public var materialDamage: Int = 0
-        /// Whether the creature's body overlaps the character body this tick.
-        public var contact: Bool = false
-        /// Whether the creature died this tick (health, hazard, or unsupported).
-        public var died: Bool = false
-        /// Projectiles to spawn this tick.
-        public var projectileSpawns: [ProjectileSpawn] = []
-        /// Explosions to spawn this tick.
-        public var explosionSpawns: [ExplosionSpawn] = []
-        /// Charge dash to execute this tick.
-        public var chargeDash: ChargeDash? = nil
-        /// Whether this healer should heal nearby allies this tick.
-        public var healRequested: Bool = false
-    }
-
     /// Ticks the crawler idles before switching to wander.
     static let idleTicksBeforeWander = 120
     /// Ticks the crawler wanders without seeing the player before idling again.
@@ -256,7 +247,7 @@ extension Creature {
         if hitFlashTicksRemaining > 0 { hitFlashTicksRemaining -= 1 }
         if attackCooldownRemaining > 0 { attackCooldownRemaining -= 1 }
 
-        // Per-mode death rule (ground walker: unsupported; hopper: trapped in solid).
+        // 1. Per-mode death rule (ground walker: unsupported; hopper: trapped in solid).
         guard !movementStepper.deathRule(at: position, bounds: bounds, materialAt: materialAt) else {
             remove()
             result.died = true
@@ -265,30 +256,38 @@ extension Creature {
 
         let cells = bodyCells
 
-        // Scan the body for hazards and water before moving.
-        var hazard: Hazard?
+        // 2. Body scan for hazard/water/ice materials.
+        var materialDamage: MaterialDamage = .none
         var inWater = false
+        var inIce = false
         for cell in cells {
             switch materialAt(cell) {
-            case .fire: hazard = heavier(hazard, .fire)
-            case .lava: hazard = heavier(hazard, .lava)
-            case .acid: hazard = heavier(hazard, .acid)
+            case .fire: materialDamage = MaterialDamage.heavier(materialDamage, MaterialDamage.DamageKind.fire)
+            case .lava: materialDamage = MaterialDamage.heavier(materialDamage, MaterialDamage.DamageKind.lava)
+            case .acid: materialDamage = MaterialDamage.heavier(materialDamage, MaterialDamage.DamageKind.acid)
             case .water: inWater = true
+            case .ice: inIce = true
             default: break
             }
         }
-        if inWater { burning = false }
 
-        // Decide the next state from the player's position.
-        updateState(cells: cells, characterPosition: characterPosition, characterBody: characterBody)
+        // 3. Status tick: decrement + expire + interactions from body scan.
+        let statusResult = tickStatuses(materialScan: MaterialScan(inWater: inWater, inIce: inIce))
 
-        // Handle attack modes (wind-up, cooldown, telegraph, projectile/explosion/heal).
-        updateAttackState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
-                          materialAt: materialAt, bounds: bounds, result: &result)
+        // 4. AI state update (unchanged logic; skipped transitions if attackBlocked).
+        if !statusResult.attackBlocked {
+            updateState(cells: cells, characterPosition: characterPosition, characterBody: characterBody)
+        }
 
-        // Move on the cadence for active states.
+        // 5. Attack state machine (wind-up, cooldown, telegraph, projectile/explosion/heal).
+        if !statusResult.attackBlocked {
+            updateAttackState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
+                              materialAt: materialAt, bounds: bounds, result: &result)
+        }
+
+        // 6. Movement on cadence — skipped if movementBlocked (frozen/stunned).
         phase += 1
-        if (state == .wander || state == .chase || state == .fleeing) && phase % moveInterval == 0 {
+        if !statusResult.movementBlocked && (state == .wander || state == .chase || state == .fleeing), phase % moveInterval == 0 {
             // Flee away from player; stepper handles support/death rules.
             if state == .fleeing {
                 direction = position.x < characterPosition.x ? -1 : 1
@@ -300,30 +299,33 @@ extension Creature {
                                            characterPosition: characterPosition, state: state)
         }
 
-        // Apply material damage at the (possibly new) position.
-        if let hazard {
-            if damageCooldown == 0 {
-                damageCooldown = materialDamageCooldown
-                health = max(0, health - hazard.damage)
-                lastDamageSource = .material
-                burning = hazard.ignites
-                hitFlashTicksRemaining = 6
-                result.materialDamage = hazard.damage
-                if health == 0 {
-                    remove()
-                    diedThisTick = true
-                    result.died = true
-                    return result
-                }
-            } else if hazard.ignites {
-                burning = true
+        // 7. Hazard damage at new position via applyDamage (cooldown-gated).
+        if materialDamage != .none, damageCooldown == 0 {
+            let dmg = applyDamage(materialDamage.amount, type: materialDamage.type, source: .material,
+                                  statusSource: materialDamage.statusSource)
+            result.materialDamage = dmg.healthDamage
+            damageCooldown = materialDamageCooldown
+            if !alive {
+                result.died = true
+                return result
             }
         }
 
-        // Contact is evaluated after movement so a stepped-into player is hit.
+        // 8. Status periodic damage (burning/poisoned) via applyPeriodicDamage (skips status side effects).
+        for (dmgType, amount) in statusResult.periodicDamageByType {
+            let dmg = applyPeriodicDamage(amount, type: dmgType, source: .material)
+            // No cooldown for status damage
+            if !alive {
+                result.died = true
+                return result
+            }
+        }
+
+        // 9. Contact evaluation after movement (unchanged).
         let contact = bodyCells.contains { characterBody.contains($0) }
         result.contact = contact
-        if contact, state == .chase {
+        result.attackBlocked = statusResult.attackBlocked
+        if contact, state == .chase, !statusResult.attackBlocked {
             state = .attack
             stateTicks = 0
         } else if !contact, state == .attack {
@@ -550,6 +552,225 @@ extension Creature {
         return true
     }
 
+    /// Applies damage through the full pipeline: resistance → armor → health → status side effect.
+    ///
+    /// Order (deterministic):
+    /// 1. multiplier = species.resistanceProfile.multiplier(for: type); if 0.0 → immune, return.
+    /// 2. scaled = Int((Double(amount) * multiplier).rounded(.toNearestOrAwayFromZero))
+    /// 3. If type == .physical and armor > 0: absorbed = min(scaled, armor); armor -= absorbed; scaled -= absorbed.
+    /// 4. health = max(0, health - scaled); lastDamageSource = source.
+    /// 5. Status side effect (only if scaled > 0 and not immune): fire → burning(120,1), frost → if wet present → frozen(180), electric → electrified(90), poison → poisoned(150,1), explosive → stunned(60). All via refresh rule.
+    /// 6. If health == 0 → remove().
+    mutating func applyDamage(_ amount: Int, type: DamageType, source: DamageSource, statusSource: StatusSource) -> DamageResult {
+        let multiplier = species(for: kind).resistanceProfile.multiplier(for: type)
+        if multiplier == 0.0 {
+            return DamageResult(rawDamage: amount, scaledDamage: 0, armorAbsorbed: 0,
+                               healthDamage: 0, immune: true)
+        }
+
+        let scaled = Int((Double(amount) * multiplier).rounded(.toNearestOrAwayFromZero))
+        var armorAbsorbed = 0
+
+        if type == .physical && armor > 0 {
+            armorAbsorbed = min(scaled, armor)
+            armor -= armorAbsorbed
+        }
+
+        let finalDamage = scaled - armorAbsorbed
+        health = max(0, health - finalDamage)
+        lastDamageSource = source
+
+        var appliedStatus: CreatureStatus? = nil
+        if finalDamage > 0 {
+            switch type {
+            case .fire:
+                // Fire thaws frozen
+                statuses.remove(.frozen)
+                if self[.burning] == nil || self[.burning]!.remainingTicks < 120 || self[.burning]!.potency < 1 {
+                    statuses.apply(StatusEffect(status: .burning, remainingTicks: 120, source: statusSource, potency: 1))
+                    appliedStatus = .burning
+                }
+            case .frost:
+                if self[.wet] != nil {
+                    // Frost on wet → frozen
+                    statuses.remove(.wet)
+                    statuses.apply(StatusEffect(status: .frozen, remainingTicks: 180, source: statusSource, potency: 0))
+                    appliedStatus = .frozen
+                }
+            case .electric:
+                if self[.wet] != nil {
+                    // Electric through wet → stunned
+                    statuses.remove(.wet)
+                    statuses.apply(StatusEffect(status: .stunned, remainingTicks: 60, source: statusSource, potency: 0))
+                    appliedStatus = .stunned
+                } else {
+                    statuses.apply(StatusEffect(status: .electrified, remainingTicks: 90, source: statusSource, potency: 0))
+                    appliedStatus = .electrified
+                }
+            case .poison:
+                if self[.poisoned] == nil || self[.poisoned]!.remainingTicks < 150 || self[.poisoned]!.potency < 1 {
+                    statuses.apply(StatusEffect(status: .poisoned, remainingTicks: 150, source: statusSource, potency: 1))
+                    appliedStatus = .poisoned
+                }
+            case .explosive:
+                if self[.stunned] == nil || self[.stunned]!.remainingTicks < 60 {
+                    statuses.apply(StatusEffect(status: .stunned, remainingTicks: 60, source: statusSource, potency: 0))
+                    appliedStatus = .stunned
+                }
+            default:
+                break
+            }
+        }
+
+        if health == 0 {
+            remove()
+        }
+
+        return DamageResult(rawDamage: amount, scaledDamage: scaled, armorAbsorbed: armorAbsorbed,
+                           healthDamage: finalDamage, immune: false, appliedStatus: appliedStatus)
+    }
+
+    /// Applies damage from an already-active status (burning/poisoned) WITHOUT
+    /// re-applying status side effects. Routing periodic damage through
+    /// `applyDamage` would let burning/poison refresh themselves every tick and
+    /// never expire; this path keeps durations authoritative.
+    @discardableResult
+    mutating func applyPeriodicDamage(_ amount: Int, type: DamageType, source: DamageSource) -> DamageResult {
+        let multiplier = species(for: kind).resistanceProfile.multiplier(for: type)
+        if multiplier == 0.0 {
+            return DamageResult(rawDamage: amount, scaledDamage: 0, armorAbsorbed: 0,
+                               healthDamage: 0, immune: true)
+        }
+
+        let scaled = Int((Double(amount) * multiplier).rounded(.toNearestOrAwayFromZero))
+        var armorAbsorbed = 0
+        if type == .physical && armor > 0 {
+            armorAbsorbed = min(scaled, armor)
+            armor -= armorAbsorbed
+        }
+
+        let finalDamage = scaled - armorAbsorbed
+        health = max(0, health - finalDamage)
+        lastDamageSource = source
+
+        if health == 0 {
+            remove()
+        }
+
+        return DamageResult(rawDamage: amount, scaledDamage: scaled, armorAbsorbed: armorAbsorbed,
+                           healthDamage: finalDamage, immune: false, appliedStatus: nil)
+    }
+
+    /// Decrements status durations, expires them, applies material-derived status changes
+    /// and interaction rules, and produces periodic damage.
+    ///
+    /// Interaction order (deterministic):
+    /// 1. Water clears burning: body overlaps water → remove burning, add/refresh wet(120).
+    /// 2. Frost on wet → frozen: applying frost while wet present → remove wet, apply frozen(180).
+    /// 3. Electric through wet → stunned: applying electric while wet present → remove wet, apply stunned(60).
+    /// 4. Fire thaws frozen: applying fire while frozen present → remove frozen, apply burning(120).
+    /// 5. Fire-immune species never receive burning (applyDamage already short-circuits).
+    mutating func tickStatuses(materialScan: MaterialScan) -> StatusTickResult {
+        var result = StatusTickResult()
+
+        // Collect periodic damage from currently-active statuses BEFORE
+        // decrementing, so the final tick (remainingTicks 1→0) still deals
+        // its damage before the status expires.
+        if let burning = statuses[.burning] {
+            result.periodicDamageByType[.fire, default: 0] += burning.potency
+        }
+        if let poisoned = statuses[.poisoned] {
+            result.periodicDamageByType[.poison, default: 0] += poisoned.potency
+        }
+
+        // Decrement durations and expire
+        for status in CreatureStatus.allCases {
+            if var effect = statuses[status] {
+                if effect.remainingTicks > 0 {
+                    effect.remainingTicks -= 1
+                    if effect.remainingTicks == 0 {
+                        statuses.remove(status)
+                    } else {
+                        statuses[status] = effect
+                    }
+                }
+            }
+        }
+
+        // Material-derived status changes (from body scan)
+        if materialScan.inWater {
+            // Water clears burning, adds/refreshes wet(120)
+            if statuses[.burning] != nil {
+                statuses.remove(.burning)
+            }
+            statuses.apply(StatusEffect(status: .wet, remainingTicks: 120, source: .materialWater, potency: 0))
+        }
+        if materialScan.inIce {
+            // Ice contact applies frost; frost-on-wet→frozen is handled in applyDamage
+            // Only apply frozen if creature is already wet (matching the documented gate)
+            if statuses[.wet] != nil {
+                statuses.apply(StatusEffect(status: .frozen, remainingTicks: 180, source: .materialIce, potency: 0))
+            }
+        }
+
+        // Determine movement/attack block (from post-tick status state)
+        if statuses[.frozen] != nil {
+            result.movementBlocked = true
+            result.attackBlocked = true
+        }
+        if statuses[.stunned] != nil {
+            result.movementBlocked = true
+        }
+
+        // Berserk doubles outgoing contact damage (handled in CaveRun)
+
+        return result
+    }
+
+    // MARK: - Status subscript convenience
+
+    private subscript(_ status: CreatureStatus) -> StatusEffect? {
+        get { statuses[status] }
+        set { statuses[status] = newValue }
+    }
+
+    // MARK: - Hazard types
+
+    private struct MaterialDamage: Equatable {
+        enum DamageKind { case none, fire, lava, acid }
+        var kind: DamageKind = .none
+        var amount: Int = 0
+        var type: DamageType = .physical
+        var statusSource: StatusSource = .materialFire
+
+        static var none: MaterialDamage { MaterialDamage(kind: .none) }
+
+        static func heavier(_ current: MaterialDamage, _ candidate: DamageKind) -> MaterialDamage {
+            let next = MaterialDamage.damage(for: candidate)
+            // Heaviest-wins: keep whichever material deals more damage. Ties keep
+            // the earlier cell (stable for deterministic scanning order).
+            return next.amount > current.amount ? next : current
+        }
+
+        /// Creature material damage table. Acid is 1 here deliberately: player
+        /// hazard damage is uniformly 1 (`CaveRun.hazardMaterialAt`), while
+        /// `ChimeWarden.Hazard` uses 2 for acid/lava. Creature acid stays at 1
+        /// so contact hazard damage matches the player-facing material rules.
+        private static func damage(for kind: DamageKind) -> MaterialDamage {
+            switch kind {
+            case .fire: return MaterialDamage(kind: .fire, amount: 1, type: .fire, statusSource: .materialFire)
+            case .lava: return MaterialDamage(kind: .lava, amount: 2, type: .fire, statusSource: .materialLava)
+            case .acid: return MaterialDamage(kind: .acid, amount: 1, type: .acid, statusSource: .materialAcid)
+            case .none: return .none
+            }
+        }
+    }
+
+    struct MaterialScan: Equatable {
+        let inWater: Bool
+        let inIce: Bool
+    }
+
     // MARK: - Internals
 
     private mutating func updateState(cells: [CellPosition],
@@ -623,8 +844,4 @@ extension Creature {
                      y: position.y + FixtureCharacter.height / 2)
     }
 
-    private func heavier(_ current: Hazard?, _ candidate: Hazard) -> Hazard {
-        guard let current else { return candidate }
-        return candidate.damage > current.damage ? candidate : current
-    }
 }

@@ -67,8 +67,8 @@ final class AudioEngineTests: XCTestCase {
         engine.router.setSfxVolume(0.8)
         engine.router.setMusicVolume(1.0)
 
-        engine.play(.explosion(center: center, power: 50, tick: 1))   // explosionLow
-        engine.play(.spellCast(origin: center, spellId: "test", tick: 2))
+        engine.play(.explosion(center: center, power: 50, velocity: nil, tick: 1))   // explosionLow
+        engine.play(.spellCast(origin: center, spellId: "test", velocity: nil, tick: 2))
         engine.play(.ambientBed(biome: "cave", tick: 3))
 
         try await drainExpectation(on: engine, sink: captured, expectedCount: 3)
@@ -90,7 +90,7 @@ final class AudioEngineTests: XCTestCase {
 
         let start = CFAbsoluteTimeGetCurrent()
         for i in 0..<count {
-            engine.play(.explosion(center: center, power: 10, tick: UInt64(i)))
+            engine.play(.explosion(center: center, power: 10, velocity: nil, tick: UInt64(i)))
         }
         let elapsed = CFAbsoluteTimeGetCurrent() - start
         let avgMs = (elapsed * 1000.0) / Double(count)
@@ -106,14 +106,14 @@ final class AudioEngineTests: XCTestCase {
         engine.router.setSfxVolume(1.0)
 
         // First play at volume 1.0
-        engine.play(.spellCast(origin: center, spellId: "x", tick: 1))
+        engine.play(.spellCast(origin: center, spellId: "x", velocity: nil, tick: 1))
         try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
         XCTAssertEqual(captured.all.last!.1, 1.0, accuracy: 0.001)
 
         captured.removeAll()
         // Volume change takes effect on NEXT play (computed at play time).
         engine.router.setSfxVolume(0.2)
-        engine.play(.spellCast(origin: center, spellId: "x", tick: 2))
+        engine.play(.spellCast(origin: center, spellId: "x", velocity: nil, tick: 2))
         try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
         XCTAssertEqual(captured.all.last!.1, 0.2, accuracy: 0.001)
     }
@@ -129,7 +129,7 @@ final class AudioEngineTests: XCTestCase {
         engine.router.setMusicVolume(1.0)
 
         for i in 0..<5 {
-            engine.play(.explosion(center: center, power: 10, tick: UInt64(i)))
+            engine.play(.explosion(center: center, power: 10, velocity: nil, tick: UInt64(i)))
         }
         try await drainExpectation(on: engine, sink: captured, expectedCount: 5)
 
@@ -145,7 +145,7 @@ final class AudioEngineTests: XCTestCase {
 
         // While "paused", play() must still return < 1 ms (no deadlock).
         let start = CFAbsoluteTimeGetCurrent()
-        engine.play(.explosion(center: center, power: 10, tick: 1))
+        engine.play(.explosion(center: center, power: 10, velocity: nil, tick: 1))
         let elapsed = CFAbsoluteTimeGetCurrent() - start
         XCTAssertLessThan(elapsed * 1000, 1.0, "play() during interruption should be < 1 ms")
 
@@ -160,7 +160,7 @@ final class AudioEngineTests: XCTestCase {
 
         let events = 300
         for i in 0..<events {
-            engine.play(.spellCast(origin: center, spellId: "x", tick: UInt64(i)))
+            engine.play(.spellCast(origin: center, spellId: "x", velocity: nil, tick: UInt64(i)))
         }
 
         // Bounded at 256; oldest 44 dropped.

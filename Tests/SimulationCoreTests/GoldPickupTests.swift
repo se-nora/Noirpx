@@ -113,7 +113,7 @@ final class GoldPickupTests: XCTestCase {
 
         let path = [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)]
         for expectedHealth in [2, 1, 0] {
-            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path)], explosion: nil)
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical)], explosion: nil)
             run.advanceCreatures()
             XCTAssertEqual(run.creatures[0].health, expectedHealth)
         }
@@ -139,7 +139,7 @@ final class GoldPickupTests: XCTestCase {
 
         let path = [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)]
         for _ in 0..<3 {
-            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path)], explosion: nil)
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical)], explosion: nil)
             run.advanceCreatures()
         }
         XCTAssertFalse(run.creatures[0].alive)
@@ -169,7 +169,7 @@ final class GoldPickupTests: XCTestCase {
 
         let path = [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)]
         for _ in 0..<3 {
-            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path)], explosion: nil)
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical)], explosion: nil)
             run.advanceCreatures()
         }
         XCTAssertFalse(run.creatures[0].alive)

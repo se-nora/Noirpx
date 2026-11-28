@@ -14,6 +14,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public let speed: ProjectileSpeed        // Q8 cells per tick (256 = 1.0)
     public let explosionRadius: Int          // blast radius in cells (0 = no explosion), max 16
     public let explosionPower: Int           // blast power vs hardness (0 = none), max 500
+    public let damageType: DamageType        // damage type for creature pipeline
 
     public init(id: String,
                 name: String,
@@ -28,7 +29,8 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 gravityFactor: GravityFactor = 0,
                 speed: ProjectileSpeed = 0,
                 explosionRadius: Int = 0,
-                explosionPower: Int = 0) {
+                explosionPower: Int = 0,
+                damageType: DamageType = .physical) {
         precondition(maxRange >= 1 && maxRange <= 32, "maxRange must be 1…32")
         precondition(budgetPerTick >= 1 && budgetPerTick <= 8, "budgetPerTick must be 1…8")
         precondition(cooldownTicks <= UInt16.max, "cooldownTicks must fit in UInt16")
@@ -52,6 +54,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
         self.speed = speed
         self.explosionRadius = explosionRadius
         self.explosionPower = explosionPower
+        self.damageType = damageType
     }
 
     public struct Flags: OptionSet, Sendable {

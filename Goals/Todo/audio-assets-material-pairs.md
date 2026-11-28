@@ -1,7 +1,7 @@
 ---
 id: audio-assets-material-pairs
 title: Material-pair impact sound assets + manifest
-status: inprogress
+status: todo
 priority: 24
 track: noita
 depends: [audio-assets]

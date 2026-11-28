@@ -1,7 +1,7 @@
 ---
 id: release-build-break-simulationworker
 title: Fix Release build break in SimulationWorker (CaveRun.setAudioPlayback missing)
-status: todo
+status: inprogress
 priority: 1
 track: infra
 depends: []

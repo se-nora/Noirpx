@@ -96,6 +96,13 @@ public struct CreatureSpecies: Equatable, Sendable {
     public let spawnTags: [String]
     /// Rendering color key.
     public let paletteKey: String
+    /// Max hardness this species can excavate (0 = cannot dig). Only used for .burrower.
+    /// Max hardness this species can excavate (0 = cannot dig). Only used for .burrower.
+    public let digPower: Int
+    /// Number of segments in the worm body (0 = no segmented body). Only used for .burrower.
+    public let segmentCount: Int
+    /// Contact damage per overlapping segment cell per tick. Only used for .burrower.
+    public let segmentContactDamage: Int
 }
 
 /// The full species roster. Order is stable; ids are unique.
@@ -112,7 +119,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
-        paletteKey: "creature.crawler"
+        paletteKey: "creature.crawler",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     CreatureSpecies(
         id: "basher",
@@ -126,7 +134,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["ground"],
-        paletteKey: "creature.basher"
+        paletteKey: "creature.basher",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     CreatureSpecies(
         id: "scuttler",
@@ -140,7 +149,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
-        paletteKey: "creature.scuttler"
+        paletteKey: "creature.scuttler",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Bounder: a hopper species that arcs forward over small gaps and ledges.
     CreatureSpecies(
@@ -155,7 +165,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
-        paletteKey: "creature.bounder"
+        paletteKey: "creature.bounder",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Skitter: a fast, short hopper that skitters across ledges.
     CreatureSpecies(
@@ -170,7 +181,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
-        paletteKey: "creature.skitter"
+        paletteKey: "creature.skitter",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Emberwing: a flyer that hovers near heat sources and drips embers.
     CreatureSpecies(
@@ -185,7 +197,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "elemental", lootTable: ["gold"], spawnTags: ["air", "fire"],
-        paletteKey: "creature.emberwing"
+        paletteKey: "creature.emberwing",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Slimeskimmer: a swimmer that drifts through slime and water.
     CreatureSpecies(
@@ -200,7 +213,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["liquid", "slime"],
-        paletteKey: "creature.slimeskimmer"
+        paletteKey: "creature.slimeskimmer",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Crystalstalker: a climber that clings to crystal and ice formations.
     CreatureSpecies(
@@ -215,7 +229,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "mechanical", lootTable: ["gold"], spawnTags: ["solid", "crystal"],
-        paletteKey: "creature.crystalstalker"
+        paletteKey: "creature.crystalstalker",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Spitling: ranged attacker, fires a single firebolt with wind-up telegraph.
     CreatureSpecies(
@@ -230,7 +245,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 30, windUpTicks: 3, dashDistance: 0,
         projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air", "fire"],
-        paletteKey: "creature.spitling"
+        paletteKey: "creature.spitling",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Chargershade: wind-up then high-speed dash, melee on impact.
     CreatureSpecies(
@@ -245,7 +261,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 40, windUpTicks: 4, dashDistance: 12,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
-        paletteKey: "creature.chargeshade"
+        paletteKey: "creature.chargeshade",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Burstback: fires three spread projectiles at once.
     CreatureSpecies(
@@ -260,7 +277,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 45, windUpTicks: 4, dashDistance: 0,
         projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
-        paletteKey: "creature.burstback"
+        paletteKey: "creature.burstback",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Turretmoth: stationary aimed bolts, no movement, telegraphs.
     CreatureSpecies(
@@ -275,7 +293,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 35, windUpTicks: 4, dashDistance: 0,
         projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["solid"],
-        paletteKey: "creature.turretmoth"
+        paletteKey: "creature.turretmoth",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Healmender: heals nearby allies, flees from player.
     CreatureSpecies(
@@ -290,7 +309,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 20, windUpTicks: 3, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 1, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
-        paletteKey: "creature.healmender"
+        paletteKey: "creature.healmender",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// Cowardmite: flees when health drops below threshold, no attack.
     CreatureSpecies(
@@ -305,7 +325,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.5,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
-        paletteKey: "creature.cowardmite"
+        paletteKey: "creature.cowardmite",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
     ),
     /// SuicideGrub: wind-up then explosion at self, kills self, damages terrain.
     CreatureSpecies(
@@ -320,7 +341,42 @@ public let speciesCatalog: [CreatureSpecies] = [
         attackCooldown: 50, windUpTicks: 4, dashDistance: 0,
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
-        paletteKey: "creature.suicidegrub"
+        paletteKey: "creature.suicidegrub",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+    ),
+    /// SmallWorm: a burrower that tunnels through sand, pitch, ice, gold, gunpowder
+    /// but is blocked by `solid` (hardness 90 > digPower 60).
+    CreatureSpecies(
+        id: "smallworm",
+        width: 1, height: 1, maxHealth: 20, moveInterval: 1,
+        detectionRadius: 128, loseInterestRadius: 160,
+        contactDamage: 1, materialDamageCooldown: 30,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 0,
+        projectileDamage: 0,
+        bloodCellCount: 0, goldDropCount: 0,
+        movementMode: .burrower, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: [], spawnTags: ["burrower", "soft"],
+        paletteKey: "creature.smallWorm",
+        digPower: 60, segmentCount: 8, segmentContactDamage: 1
+    ),
+    /// LargeWorm: a burrower that tunnels through `solid` (hardness 90 <= digPower 90)
+    /// but is blocked by `sanctuaryWall` (indestructible) and crystal (hardness 255).
+    CreatureSpecies(
+        id: "largeworm",
+        width: 1, height: 1, maxHealth: 60, moveInterval: 1,
+        detectionRadius: 160, loseInterestRadius: 200,
+        contactDamage: 2, materialDamageCooldown: 30,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 0,
+        projectileDamage: 0,
+        bloodCellCount: 0, goldDropCount: 0,
+        movementMode: .burrower, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: [], spawnTags: ["burrower", "hard"],
+        paletteKey: "creature.largeWorm",
+        digPower: 90, segmentCount: 20, segmentContactDamage: 2
     ),
 ]
 
@@ -342,6 +398,8 @@ public func species(for kind: Creature.Kind) -> CreatureSpecies {
     case .healmender:    return speciesCatalog[12]
     case .cowardmite:    return speciesCatalog[13]
     case .suicidegrub:   return speciesCatalog[14]
+    case .smallWorm:     return speciesCatalog[15]
+    case .largeWorm:     return speciesCatalog[16]
     @unknown default:
         fatalError("Unknown creature kind: \\(kind)")
     }

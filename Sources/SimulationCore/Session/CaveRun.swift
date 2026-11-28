@@ -82,6 +82,12 @@ public struct CaveRun {
     /// Next creature ID to assign. Starts at 1.
     internal private(set) var nextCreatureId: UInt64 = 1
 
+    /// Persistent excavation tracking for burrowing worms (cap enforcement).
+    private var wormExcavationTotals: [UInt64: Int] = [:]
+    private var globalExcavatedCells: Int = 0
+    /// Maximum cells any worm may excavate this run; guarantees >= 50% of world cells stay non-empty.
+    private let maxGlobalExcavations: Int
+
     /// Biome hazards (e.g., falling ice). Session state only, not in snapshot/digest.
     internal private(set) var biomeHazards: [BiomeHazard] = []
     /// Next biome hazard ID to assign.
@@ -142,6 +148,12 @@ public struct CaveRun {
         }
 
         self.world = world
+
+        // World integrity: worms may excavate at most enough to leave half the world non-empty.
+        // Must compute before any self.* calls since maxGlobalExcavations is a let constant.
+        let worldCellCount = width * height
+        let initialNonEmptyCount = worldCellCount - world.materialCounts[.empty, default: 0]
+        self.maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
 
         var simulation = Simulation(seed: seed)
         // Enqueue world cells in deterministic order (y then x)
@@ -312,6 +324,9 @@ public struct CaveRun {
         var gold: [CellPosition] = []
         var pendingProjectiles: [Creature.ProjectileSpawn] = []
         var pendingExplosions: [Creature.ExplosionSpawn] = []
+        // Excavation tracking for this tick (per worm) and persistent totals.
+        var excavationTrackerThisTick: [UInt64: Int] = [:]
+        var allExcavations: [(creatureId: UInt64, cells: [CellPosition])] = []
 
         for index in creatures.indices where creatures[index].alive {
             var creature = creatures[index]
@@ -325,6 +340,17 @@ public struct CaveRun {
             // Collect attack outputs from the creature.
             pendingProjectiles.append(contentsOf: result.projectileSpawns)
             pendingExplosions.append(contentsOf: result.explosionSpawns)
+
+            // Collect burrower excavations and contact cells.
+            if let excavations = result.excavations, !excavations.isEmpty {
+                allExcavations.append((creature.id, excavations))
+            }
+            if let contactCells = result.contactCells, !contactCells.isEmpty,
+               creature.segmentedBody != nil {
+                let spec = species(for: creature.kind)
+                let overlapping = contactCells.count
+                contactDamage = max(contactDamage, spec.segmentContactDamage * overlapping)
+            }
 
             if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
                 for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
@@ -390,6 +416,29 @@ public struct CaveRun {
             }
 
             creatures[index] = creature
+        }
+
+        // Enforce excavation caps (per-tick per worm, per-worm total, global run cap)
+        // and enqueue spell commands for each allowed excavation.
+        let perWormPerTickCap = 3
+        let perWormTotalCap = 5000
+        let nextTick = simulation.snapshot.tick.addingReportingOverflow(1).partialValue
+        for (creatureId, cells) in allExcavations {
+            for cell in cells {
+                guard Simulation.coordinateBounds.contains(cell.x),
+                      Simulation.coordinateBounds.contains(cell.y) else { continue }
+                let mat = simulation.material(at: cell)
+                guard !mat.isIndestructible, !Material.isPassThrough(mat) else { continue }
+                let wormTickCount = excavationTrackerThisTick[creatureId, default: 0]
+                let wormTotal = wormExcavationTotals[creatureId, default: 0]
+                guard wormTickCount < perWormPerTickCap,
+                      wormTotal < perWormTotalCap,
+                      globalExcavatedCells < maxGlobalExcavations else { continue }
+                excavationTrackerThisTick[creatureId] = wormTickCount + 1
+                wormExcavationTotals[creatureId] = wormTotal + 1
+                globalExcavatedCells += 1
+                try? enqueueSpellCommand(SimulationCommand(tick: nextTick, position: cell, material: .empty))
+            }
         }
 
         // Spawn collected projectiles.
@@ -1058,6 +1107,26 @@ public struct CaveRun {
     }
 
     /// Enqueues a spell command (with isSpellCommand=true for precedence).
+    /// Public: injects a creature of `kind` at `position` with facing `direction` (-1 left, +1 right).
+    /// Validates `position` is within the world rect (world.extents). Returns the assigned creature ID,
+    /// or `nil` if position is invalid.
+    public mutating func addCreature(kind: Creature.Kind, at position: CellPosition, direction: Int = 1) -> UInt64? {
+        let ext = world.extents
+        guard position.x >= ext.minX && position.x <= ext.maxX && position.y >= ext.minY && position.y <= ext.maxY else { return nil }
+        let id = nextCreatureId
+        nextCreatureId &+= 1
+        var c = Creature(id: id, kind: kind, position: position, direction: direction)
+        // Ensure the species matches the catalog (for segmented body).
+        c.movementStepper = MovementStepperFactory.stepper(for: species(for: kind))
+        creatures.append(c)
+        return id
+    }
+
+    /// Public: returns the creature with `id`, or nil if not found.
+    public func creature(id: UInt64) -> Creature? {
+        creatures.first { $0.id == id }
+    }
+
     public mutating func enqueueSpellCommand(_ command: SimulationCommand) throws {
         var cmd = command
         if !cmd.isSpellCommand {
@@ -1139,6 +1208,10 @@ public struct CaveRun {
         self.level = level
         self.biomeName = biomeName
         self.levelComplete = levelComplete
+        // Compute same global cap as main init (world already generated).
+        let worldCellCount = size.width * size.height
+        let initialNonEmptyCount = worldCellCount - world.materialCounts[.empty, default: 0]
+        self.maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
     }
 
     // MARK: - Save / load (Cave Run v2)

@@ -7,6 +7,90 @@ public struct Creature: Sendable {
         case crawler, basher, scuttler, bounder, skitter
         case emberwing, slimeskimmer, crystalstalker
         case spitling, chargeshade, burstback, turretmoth, healmender, cowardmite, suicidegrub
+        case smallWorm, largeWorm
+    }
+
+    /// A single segment of a segmented worm body.
+    public struct WormSegment: Equatable, Sendable {
+        public let position: CellPosition
+        public let contactDamage: Int
+
+        public init(position: CellPosition, contactDamage: Int) {
+            self.position = position
+            self.contactDamage = contactDamage
+        }
+    }
+
+    /// Ordered head-to-tail segments of a burrowing worm.
+    /// Invariant: no two segments occupy the same CellPosition.
+    public struct SegmentedBody: Equatable, Sendable {
+        public private(set) var segments: [WormSegment]
+        public let segmentContactDamage: Int
+
+        /// Builds the initial body with `segmentCount` segments trailing behind the head
+        /// in the negative `direction` (right → left for direction=1).
+        public init(headPosition: CellPosition, segmentCount: Int, contactDamage: Int, direction: Int) {
+            self.segmentContactDamage = contactDamage
+            let dir = direction == 0 ? 1 : (direction > 0 ? 1 : -1)
+            var segs: [WormSegment] = []
+            segs.reserveCapacity(segmentCount)
+            var seen: Set<CellPosition> = []
+
+            guard Simulation.coordinateBounds.contains(headPosition.x),
+                  Simulation.coordinateBounds.contains(headPosition.y) else {
+                self.segments = []
+                return
+            }
+
+            for i in 0..<segmentCount {
+                let pos = CellPosition(x: headPosition.x - i * dir, y: headPosition.y)
+                guard Simulation.coordinateBounds.contains(pos.x),
+                      Simulation.coordinateBounds.contains(pos.y) else { break }
+                if seen.insert(pos).inserted {
+                    segs.append(WormSegment(position: pos, contactDamage: contactDamage))
+                }
+            }
+            self.segments = segs
+        }
+
+        public var allCells: [CellPosition] { segments.map(\.position) }
+        public var headPosition: CellPosition { segments.first?.position ?? CellPosition(x: 0, y: 0) }
+        public var head: WormSegment? { segments.first }
+        public var tail: WormSegment? { segments.last }
+        public var isEmpty: Bool { segments.isEmpty }
+
+        /// Deterministic follow-the-trail update.
+        /// Each segment i moves to segment i-1's PREVIOUS position.
+        /// If the target cell is already occupied by a prior segment this update, segment i stays put.
+        /// After all moves, a defensive pass truncates any remaining duplicates (keeps first, drops later).
+        /// Returns the cell newly occupied by the head (for excavation correlation), or nil if head didn't move or body is empty.
+        public mutating func followTrail(newHeadPosition: CellPosition) -> CellPosition? {
+            guard !segments.isEmpty else { return nil }
+            let oldPositions = segments.map(\.position)
+            var newSegments = [WormSegment]()
+            newSegments.reserveCapacity(segments.count)
+            newSegments.append(WormSegment(position: newHeadPosition, contactDamage: segmentContactDamage))
+            for i in 1..<segments.count {
+                let target = oldPositions[i - 1]
+                // Uniqueness: if target already taken by a prior segment this update, stay.
+                if newSegments.contains(where: { $0.position == target }) {
+                    newSegments.append(segments[i]) // stays put
+                } else {
+                    newSegments.append(WormSegment(position: target, contactDamage: segmentContactDamage))
+                }
+            }
+            // Final uniqueness check (defensive): if any duplicate, keep first, drop later (truncates tail if needed).
+            var seen: Set<CellPosition> = []
+            var finalSegments: [WormSegment] = []
+            for seg in newSegments {
+                if seen.insert(seg.position).inserted {
+                    finalSegments.append(seg)
+                }
+            }
+            let excavatedByHead = (oldPositions[0] != newHeadPosition) ? newHeadPosition : nil
+            self.segments = finalSegments
+            return excavatedByHead
+        }
     }
 
     /// AI state.
@@ -48,14 +132,30 @@ public struct Creature: Sendable {
     /// Per-mode stepper resolved from the species catalog at creation.
     public var movementStepper: any CreatureMovementStepper
 
+    /// Optional segmented worm body (head at index 0). Nil for non-burrower species.
+    public var segmentedBody: SegmentedBody? = nil
+
     public init(id: UInt64, kind: Kind, position: CellPosition) {
+        self.init(id: id, kind: kind, position: position, direction: 1)
+    }
+
+    /// Creates a creature; for `.burrower` species, builds an initial `segmentedBody`
+    /// trailing behind `direction` at `position`.
+    public init(id: UInt64, kind: Kind, position: CellPosition, direction: Int) {
         let sp = species(for: kind)
         self.id = id
         self.kind = kind
         self.position = position
+        self.direction = direction
         self.health = sp.maxHealth
         self.armor = sp.baseArmor
         self.movementStepper = MovementStepperFactory.stepper(for: sp)
+        if sp.movementMode == .burrower {
+            self.segmentedBody = SegmentedBody(headPosition: position,
+                                                segmentCount: sp.segmentCount,
+                                                contactDamage: sp.segmentContactDamage,
+                                                direction: direction)
+        }
     }
 
     /// Whether the creature is alive.
@@ -96,13 +196,15 @@ public struct Creature: Sendable {
     /// Returns `true` if `cell` lies inside this creature's body.
     public func contains(_ cell: CellPosition) -> Bool {
         guard alive else { return false }
+        if let body = segmentedBody { return body.allCells.contains(cell) }
         return cell.x >= position.x && cell.x < position.x + width
             && cell.y >= position.y && cell.y < position.y + height
     }
 
-    /// All cells occupied by the creature's body.
+    /// All cells occupied by the creature's body (head + segments for worms).
     public var bodyCells: [CellPosition] {
         guard alive else { return [] }
+        if let body = segmentedBody { return body.allCells }
         var cells: [CellPosition] = []
         cells.reserveCapacity(width * height)
         for dy in 0..<height {
@@ -152,7 +254,8 @@ extension Creature: Equatable {
         lhs.attackCooldownRemaining == rhs.attackCooldownRemaining &&
         lhs.windUpRemaining == rhs.windUpRemaining &&
         lhs.windUpTarget == rhs.windUpTarget &&
-        lhs.chargeDirection == rhs.chargeDirection
+        lhs.chargeDirection == rhs.chargeDirection &&
+        lhs.segmentedBody == rhs.segmentedBody
     }
 }
 
@@ -180,6 +283,10 @@ extension Creature {
         public var chargeDash: ChargeDash? = nil
         /// Whether this healer should heal nearby allies this tick.
         public var healRequested: Bool = false
+        /// Cells the worm head excavated this tick (only for burrowers). Nil for non-burrowers.
+        public var excavations: [CellPosition]? = nil
+        /// Segment cells overlapping the character body this tick (only for burrowers). Nil for non-burrowers.
+        public var contactCells: [CellPosition]? = nil
     }
 
     /// Description of a projectile to spawn this tick.
@@ -293,10 +400,51 @@ extension Creature {
                 direction = position.x < characterPosition.x ? -1 : 1
             }
             // Delegate to per-mode stepper for movement.
+            let oldPosition = position
             position = movementStepper.step(into: position, direction: &direction,
                                            movementPhase: &movementPhase,
                                            bounds: bounds, materialAt: materialAt,
                                            characterPosition: characterPosition, state: state)
+
+            // Segmented worm (burrower): excavate if the head moved into diggable terrain,
+            // then advance the segment trail.
+            if let body = segmentedBody, position != oldPosition {
+                let mat = materialAt(position)
+                let spec = species(for: kind)
+                if Material.isDiggable(mat, digPower: spec.digPower) {
+                    result.excavations = [position]
+                }
+                var newBody = body
+                _ = newBody.followTrail(newHeadPosition: position)
+                segmentedBody = newBody
+            }
+
+            // Contact evaluation uses the updated body (segments included).
+            let contact = bodyCells.contains { characterBody.contains($0) }
+            result.contact = contact
+            if let body = segmentedBody {
+                result.contactCells = body.allCells.filter { characterBody.contains($0) }
+            } else if contact {
+                result.contactCells = [position]
+            }
+        } else {
+            // Non-movement tick: still evaluate contact against current body.
+            let contact = bodyCells.contains { characterBody.contains($0) }
+            result.contact = contact
+            if let body = segmentedBody {
+                result.contactCells = body.allCells.filter { characterBody.contains($0) }
+            } else if contact {
+                result.contactCells = [position]
+            }
+        }
+
+        result.attackBlocked = statusResult.attackBlocked
+        if result.contact, state == .chase, !statusResult.attackBlocked {
+            state = .attack
+            stateTicks = 0
+        } else if !result.contact, state == .attack {
+            state = .chase
+            stateTicks = 0
         }
 
         // 7. Hazard damage at new position via applyDamage (cooldown-gated).
@@ -319,18 +467,6 @@ extension Creature {
                 result.died = true
                 return result
             }
-        }
-
-        // 9. Contact evaluation after movement (unchanged).
-        let contact = bodyCells.contains { characterBody.contains($0) }
-        result.contact = contact
-        result.attackBlocked = statusResult.attackBlocked
-        if contact, state == .chase, !statusResult.attackBlocked {
-            state = .attack
-            stateTicks = 0
-        } else if !contact, state == .attack {
-            state = .chase
-            stateTicks = 0
         }
 
         return result

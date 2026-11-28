@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-chaining
 title: Spell modifier chaining
-status: todo
+status: planning
 priority: 35
 track: noita
 depends: [spell-system]

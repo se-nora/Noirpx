@@ -1,7 +1,7 @@
 ---
 id: render-frame-contract-unblock
 title: Render frame contract (unblocked)
-status: todo
+status: planning
 priority: 48
 track: infra
 depends: [host-sim-thread-infra, simulation-worker-input]

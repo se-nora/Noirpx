@@ -1,7 +1,7 @@
 ---
 id: fix-crawler-tests
 title: Fix CrawlerTests flakiness
-status: todo
+status: planning
 priority: 55
 track: infra
 depends: []

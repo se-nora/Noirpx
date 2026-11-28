@@ -1,7 +1,7 @@
 ---
 id: player-status-effects
 title: Player status effects
-status: todo
+status: planning
 priority: 38
 track: noita
 depends: [character-controller]

@@ -1,7 +1,7 @@
 ---
 id: biome-material-behaviors
 title: Biome-specific material behaviors
-status: todo
+status: planning
 priority: 42
 track: noita
 depends: [world-biome-variety, material-thermal-model, material-gas-roster]

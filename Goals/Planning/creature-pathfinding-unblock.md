@@ -1,7 +1,7 @@
 ---
 id: creature-pathfinding-unblock
 title: Creature pathfinding (unblocked approach)
-status: todo
+status: planning
 priority: 45
 track: noita
 depends: [creature-roster-breadth, host-sim-thread-infra]

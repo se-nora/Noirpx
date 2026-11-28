@@ -1,7 +1,7 @@
 ---
 id: demand-driven-chunk-streaming
 title: Demand-driven chunk streaming
-status: todo
+status: planning
 priority: 40
 track: perf
 depends: [host-sim-thread-infra, dirty-chunk-tracking]

@@ -1,7 +1,7 @@
 ---
 id: sim-allocation-free-tick
 title: Allocation-free simulation tick
-status: todo
+status: planning
 priority: 50
 track: perf
 depends: [sim-benchmark-harness, copy-on-write-chunks]

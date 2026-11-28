@@ -4,6 +4,55 @@ import Foundation
 /// metadata methods so adding a species is a catalog entry, not a dozen
 /// function edits.
 public struct CreatureSpecies: Equatable, Sendable {
+    /// Split-on-death profile: when a creature of this species dies, it spawns
+    /// `childCount` children of `childKind` at deterministic offsets.
+    /// Optional; nil means no split behavior.
+    public struct SplitProfile: Equatable, Sendable {
+        /// The kind of creature to spawn as children.
+        public let childKind: Creature.Kind
+        /// Number of children to attempt to spawn (cap may yield fewer).
+        public let childCount: Int
+        /// Static offset table (childCount entries), fixed order, first-valid-wins.
+        /// Default is a deterministic clockwise ring around the death cell.
+        public let childOffsets: [CellPosition]
+
+        public init(childKind: Creature.Kind, childCount: Int, childOffsets: [CellPosition]) {
+            self.childKind = childKind
+            self.childCount = childCount
+            self.childOffsets = childOffsets
+        }
+
+        /// Default clockwise ring offsets around the death cell (radius 1, then 2).
+        public static func clockwiseRing(_ count: Int) -> [CellPosition] {
+            // Ring 1 (radius 1): top, right, bottom, left
+            let ring1: [CellPosition] = [
+                CellPosition(x: 0, y: -1),
+                CellPosition(x: 1, y: 0),
+                CellPosition(x: 0, y: 1),
+                CellPosition(x: -1, y: 0),
+            ]
+            // Ring 2 (radius 2): clockwise from top
+            let ring2: [CellPosition] = [
+                CellPosition(x: 0, y: -2),
+                CellPosition(x: 1, y: -2),
+                CellPosition(x: 2, y: -1),
+                CellPosition(x: 2, y: 0),
+                CellPosition(x: 2, y: 1),
+                CellPosition(x: 1, y: 2),
+                CellPosition(x: 0, y: 2),
+                CellPosition(x: -1, y: 2),
+                CellPosition(x: -2, y: 1),
+                CellPosition(x: -2, y: 0),
+                CellPosition(x: -2, y: -1),
+                CellPosition(x: -1, y: -2),
+            ]
+            var result: [CellPosition] = []
+            result.append(contentsOf: ring1)
+            result.append(contentsOf: ring2)
+            return Array(result.prefix(count))
+        }
+    }
+
     /// Movement mode for the species.
     public enum MovementMode: String, Equatable, Sendable, CaseIterable {
         case ground
@@ -13,6 +62,8 @@ public struct CreatureSpecies: Equatable, Sendable {
         case climber
         case burrower
     }
+
+    /// Attack mode for the species.
 
     /// How the species attacks the player (and each other).
     public enum AttackMode: String, Equatable, Sendable, CaseIterable {
@@ -103,6 +154,8 @@ public struct CreatureSpecies: Equatable, Sendable {
     public let segmentCount: Int
     /// Contact damage per overlapping segment cell per tick. Only used for .burrower.
     public let segmentContactDamage: Int
+    /// Optional split-on-death profile. Nil means this species does not split on death.
+    public let splitProfile: SplitProfile?
 }
 
 /// The full species roster. Order is stable; ids are unique.
@@ -120,7 +173,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.crawler",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     CreatureSpecies(
         id: "basher",
@@ -135,7 +189,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.basher",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     CreatureSpecies(
         id: "scuttler",
@@ -150,7 +205,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.scuttler",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Bounder: a hopper species that arcs forward over small gaps and ledges.
     CreatureSpecies(
@@ -166,7 +222,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.bounder",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Skitter: a fast, short hopper that skitters across ledges.
     CreatureSpecies(
@@ -182,7 +239,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.skitter",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Emberwing: a flyer that hovers near heat sources and drips embers.
     CreatureSpecies(
@@ -198,7 +256,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "elemental", lootTable: ["gold"], spawnTags: ["air", "fire"],
         paletteKey: "creature.emberwing",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Slimeskimmer: a swimmer that drifts through slime and water.
     CreatureSpecies(
@@ -214,7 +273,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["liquid", "slime"],
         paletteKey: "creature.slimeskimmer",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Crystalstalker: a climber that clings to crystal and ice formations.
     CreatureSpecies(
@@ -230,7 +290,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "mechanical", lootTable: ["gold"], spawnTags: ["solid", "crystal"],
         paletteKey: "creature.crystalstalker",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Spitling: ranged attacker, fires a single firebolt with wind-up telegraph.
     CreatureSpecies(
@@ -246,7 +307,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air", "fire"],
         paletteKey: "creature.spitling",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Chargershade: wind-up then high-speed dash, melee on impact.
     CreatureSpecies(
@@ -262,7 +324,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.chargeshade",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Burstback: fires three spread projectiles at once.
     CreatureSpecies(
@@ -278,7 +341,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
         paletteKey: "creature.burstback",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Turretmoth: stationary aimed bolts, no movement, telegraphs.
     CreatureSpecies(
@@ -294,7 +358,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["solid"],
         paletteKey: "creature.turretmoth",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Healmender: heals nearby allies, flees from player.
     CreatureSpecies(
@@ -310,7 +375,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 1, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
         paletteKey: "creature.healmender",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// Cowardmite: flees when health drops below threshold, no attack.
     CreatureSpecies(
@@ -326,7 +392,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.5,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.cowardmite",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// SuicideGrub: wind-up then explosion at self, kills self, damages terrain.
     CreatureSpecies(
@@ -342,7 +409,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.suicidegrub",
-        digPower: 0, segmentCount: 0, segmentContactDamage: 0
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
     /// SmallWorm: a burrower that tunnels through sand, pitch, ice, gold, gunpowder
     /// but is blocked by `solid` (hardness 90 > digPower 60).
@@ -359,7 +427,8 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: [], spawnTags: ["burrower", "soft"],
         paletteKey: "creature.smallWorm",
-        digPower: 60, segmentCount: 8, segmentContactDamage: 1
+        digPower: 60, segmentCount: 8, segmentContactDamage: 1,
+        splitProfile: nil
     ),
     /// LargeWorm: a burrower that tunnels through `solid` (hardness 90 <= digPower 90)
     /// but is blocked by `sanctuaryWall` (indestructible) and crystal (hardness 255).
@@ -376,7 +445,93 @@ public let speciesCatalog: [CreatureSpecies] = [
         projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "soft", lootTable: [], spawnTags: ["burrower", "hard"],
         paletteKey: "creature.largeWorm",
-        digPower: 90, segmentCount: 20, segmentContactDamage: 2
+        digPower: 90, segmentCount: 20, segmentContactDamage: 2,
+        splitProfile: nil
+    ),
+    CreatureSpecies(
+        id: "broodmaw",
+        width: 5, height: 4,
+        maxHealth: 8, moveInterval: 8, detectionRadius: 25, loseInterestRadius: 40,
+        contactDamage: 2, materialDamageCooldown: 30,
+        explosionDamage: 0, explosionRadius: 0, explosionPower: 0,
+        projectileDamage: 0,
+        bloodCellCount: 4, goldDropCount: 6,
+        movementMode: .ground, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "standard", lootTable: [], spawnTags: ["splitter", "ground"],
+        paletteKey: "creature.broodmaw",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: CreatureSpecies.SplitProfile(
+            childKind: .broodmite,
+            childCount: 2,
+            childOffsets: [
+                CellPosition(x: -3, y: 0),   // Left of parent body
+                CellPosition(x: 5, y: 0),    // Right of parent body (parent width=5)
+            ]
+        )
+    ),
+    CreatureSpecies(
+        id: "broodmite",
+        width: 3, height: 3,
+        maxHealth: 4, moveInterval: 6, detectionRadius: 20, loseInterestRadius: 35,
+        contactDamage: 1, materialDamageCooldown: 20,
+        explosionDamage: 0, explosionRadius: 0, explosionPower: 0,
+        projectileDamage: 0,
+        bloodCellCount: 3, goldDropCount: 4,
+        movementMode: .ground, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "standard", lootTable: [], spawnTags: ["splitter", "ground"],
+        paletteKey: "creature.broodmite",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: CreatureSpecies.SplitProfile(
+            childKind: .splitling,
+            childCount: 2,
+            childOffsets: [
+                CellPosition(x: -2, y: 0),   // Left of parent body
+                CellPosition(x: 3, y: 0),    // Right of parent body (parent width=3)
+            ]
+        )
+    ),
+    CreatureSpecies(
+        id: "splitwing",
+        width: 4, height: 3,
+        maxHealth: 5, moveInterval: 7, detectionRadius: 30, loseInterestRadius: 45,
+        contactDamage: 1, materialDamageCooldown: 25,
+        explosionDamage: 0, explosionRadius: 0, explosionPower: 0,
+        projectileDamage: 0,
+        bloodCellCount: 3, goldDropCount: 5,
+        movementMode: .flyer, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "standard", lootTable: [], spawnTags: ["splitter", "air"],
+        paletteKey: "creature.splitwing",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: CreatureSpecies.SplitProfile(
+            childKind: .splitling,
+            childCount: 2,
+            childOffsets: [
+                CellPosition(x: -2, y: 0),   // Left of parent body
+                CellPosition(x: 4, y: 0),    // Right of parent body (parent width=4)
+            ]
+        )
+    ),
+    CreatureSpecies(
+        id: "splitling",
+        width: 2, height: 2,
+        maxHealth: 2, moveInterval: 5, detectionRadius: 15, loseInterestRadius: 25,
+        contactDamage: 0, materialDamageCooldown: 15,
+        explosionDamage: 0, explosionRadius: 0, explosionPower: 0,
+        projectileDamage: 0,
+        bloodCellCount: 1, goldDropCount: 2,
+        movementMode: .ground, attackMode: .cowardFlee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.5,
+        defenseProfile: "soft", lootTable: [], spawnTags: ["splitter", "ground"],
+        paletteKey: "creature.splitling",
+        digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+        splitProfile: nil
     ),
 ]
 
@@ -400,6 +555,10 @@ public func species(for kind: Creature.Kind) -> CreatureSpecies {
     case .suicidegrub:   return speciesCatalog[14]
     case .smallWorm:     return speciesCatalog[15]
     case .largeWorm:     return speciesCatalog[16]
+    case .broodmaw:      return speciesCatalog[17]
+    case .broodmite:     return speciesCatalog[18]
+    case .splitwing:     return speciesCatalog[19]
+    case .splitling:     return speciesCatalog[20]
     @unknown default:
         fatalError("Unknown creature kind: \\(kind)")
     }

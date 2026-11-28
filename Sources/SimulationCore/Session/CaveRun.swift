@@ -82,6 +82,19 @@ public struct CaveRun {
     /// Next creature ID to assign. Starts at 1.
     internal private(set) var nextCreatureId: UInt64 = 1
 
+    /// Per-level alive creature cap: globalCap (20) scaled by budgetDepthScaling for the current level.
+    /// Counts alive creatures only; dead creatures in the array are skipped.
+    public var maxAliveCreatures: Int {
+        let scaling: Double
+        switch level {
+        case 1, 2: scaling = 0.5
+        case 3, 4: scaling = 0.75
+        case 5, 6: scaling = 1.0
+        default: scaling = 1.25
+        }
+        return Int((20.0 * scaling).rounded())
+    }
+
     /// Persistent excavation tracking for burrowing worms (cap enforcement).
     private var wormExcavationTotals: [UInt64: Int] = [:]
     private var globalExcavatedCells: Int = 0
@@ -328,91 +341,120 @@ public struct CaveRun {
         var excavationTrackerThisTick: [UInt64: Int] = [:]
         var allExcavations: [(creatureId: UInt64, cells: [CellPosition])] = []
 
-        for index in creatures.indices where creatures[index].alive {
+        // Iterate over all creatures to handle both advancement (for alive)
+        // and death/split logic (for creatures that died this tick or were already dead).
+        for index in creatures.indices {
             var creature = creatures[index]
-            let result = creature.advance(
-                bounds: bounds,
-                materialAt: materialAt,
-                characterPosition: character.position,
-                characterBody: characterBody
-            )
+            let wasAlive = creature.alive
 
-            // Collect attack outputs from the creature.
-            pendingProjectiles.append(contentsOf: result.projectileSpawns)
-            pendingExplosions.append(contentsOf: result.explosionSpawns)
+            if creature.alive {
+                let result = creature.advance(
+                    bounds: bounds,
+                    materialAt: materialAt,
+                    characterPosition: character.position,
+                    characterBody: characterBody
+                )
 
-            // Collect burrower excavations and contact cells.
-            if let excavations = result.excavations, !excavations.isEmpty {
-                allExcavations.append((creature.id, excavations))
-            }
-            if let contactCells = result.contactCells, !contactCells.isEmpty,
-               creature.segmentedBody != nil {
-                let spec = species(for: creature.kind)
-                let overlapping = contactCells.count
-                contactDamage = max(contactDamage, spec.segmentContactDamage * overlapping)
-            }
+                // Collect attack outputs from the creature.
+                pendingProjectiles.append(contentsOf: result.projectileSpawns)
+                pendingExplosions.append(contentsOf: result.explosionSpawns)
 
-            if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
-                for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-                    creature.applyDamage(creature.projectileDamage * hits, type: type,
-                                         source: .projectile, statusSource: .projectile)
-                    if !creature.alive { break }
+                // Collect burrower excavations and contact cells.
+                if let excavations = result.excavations, !excavations.isEmpty {
+                    allExcavations.append((creature.id, excavations))
                 }
-                creature.hitFlashTicksRemaining = 6
-            }
+                if let contactCells = result.contactCells, !contactCells.isEmpty,
+                   creature.segmentedBody != nil {
+                    let spec = species(for: creature.kind)
+                    let overlapping = contactCells.count
+                    contactDamage = max(contactDamage, spec.segmentContactDamage * overlapping)
+                }
 
-            if creature.alive, let explosion {
-                let distance = max(abs(creature.center.x - explosion.center.x),
-                                   abs(creature.center.y - explosion.center.y))
-                if distance <= 4 {
-                    creature.applyDamage(explosion.power, type: explosion.damageType,
-                                         source: .explosion, statusSource: .explosion)
+                if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
+                    for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+                        creature.applyDamage(creature.projectileDamage * hits, type: type,
+                                             source: .projectile, statusSource: .projectile)
+                        if !creature.alive { break }
+                    }
                     creature.hitFlashTicksRemaining = 6
                 }
-            }
 
-            // Apply charge dash movement with solid collision (step along path).
-            if let dash = result.chargeDash, creature.alive {
-                let dir = dash.direction
-                var dashPos = creature.position
-                let spec = species(for: creature.kind)
-                let dashDistance = max(1, spec.dashDistance)
-                for _ in 0..<dashDistance {
-                    let nextPos = CellPosition(x: dashPos.x + dir, y: dashPos.y)
-                    // Stop if out of bounds.
-                    if nextPos.x < bounds.lowerBound || nextPos.x > bounds.upperBound { break }
-                    // Stop if solid material in the way.
-                    let mat = materialAt(nextPos)
-                    if mat.blocksCharacter { break }
-                    dashPos = nextPos
-                }
-                creature.position = dashPos
-                creature.chargeDirection = nil // (already nil in executeAttack, but be safe)
-            }
-
-            // Heal requested: apply to nearby allies now.
-            if result.healRequested, creature.alive {
-                let spec = species(for: creature.kind)
-                for allyIndex in creatures.indices where creatures[allyIndex].id != creature.id && creatures[allyIndex].alive {
-                    var ally = creatures[allyIndex]
-                    let distance = max(abs(creature.center.x - ally.center.x),
-                                       abs(creature.center.y - ally.center.y))
-                    if distance <= 8 {
-                        ally.health = min(ally.maxHealth, ally.health + spec.healAmount)
-                        creatures[allyIndex] = ally
+                if creature.alive, let explosion {
+                    let distance = max(abs(creature.center.x - explosion.center.x),
+                                       abs(creature.center.y - explosion.center.y))
+                    if distance <= 4 {
+                        creature.applyDamage(explosion.power, type: explosion.damageType,
+                                             source: .explosion, statusSource: .explosion)
+                        creature.hitFlashTicksRemaining = 6
                     }
                 }
+
+                // Apply charge dash movement with solid collision (step along path).
+                if let dash = result.chargeDash, creature.alive {
+                    let dir = dash.direction
+                    var dashPos = creature.position
+                    let spec = species(for: creature.kind)
+                    let dashDistance = max(1, spec.dashDistance)
+                    for _ in 0..<dashDistance {
+                        let nextPos = CellPosition(x: dashPos.x + dir, y: dashPos.y)
+                        // Stop if out of bounds.
+                        if nextPos.x < bounds.lowerBound || nextPos.x > bounds.upperBound { break }
+                        // Stop if solid material in the way.
+                        let mat = materialAt(nextPos)
+                        if mat.blocksCharacter { break }
+                        dashPos = nextPos
+                    }
+                    creature.position = dashPos
+                    creature.chargeDirection = nil // (already nil in executeAttack, but be safe)
+                }
+
+                // Heal requested: apply to nearby allies now.
+                if result.healRequested, creature.alive {
+                    let spec = species(for: creature.kind)
+                    for allyIndex in creatures.indices where creatures[allyIndex].id != creature.id && creatures[allyIndex].alive {
+                        var ally = creatures[allyIndex]
+                        let distance = max(abs(creature.center.x - ally.center.x),
+                                           abs(creature.center.y - ally.center.y))
+                        if distance <= 8 {
+                            ally.health = min(ally.maxHealth, ally.health + spec.healAmount)
+                            creatures[allyIndex] = ally
+                        }
+                    }
+                }
+
+                if creature.alive, result.contact, !result.attackBlocked {
+                    let effectiveDamage = creature.statuses[.berserk] != nil ? creature.contactDamage * 2 : creature.contactDamage
+                    contactDamage = max(contactDamage, effectiveDamage)
+                }
             }
 
-            if creature.alive, result.contact, !result.attackBlocked {
-                let effectiveDamage = creature.statuses[.berserk] != nil ? creature.contactDamage * 2 : creature.contactDamage
-                contactDamage = max(contactDamage, effectiveDamage)
-            }
-
+            // Death handling: runs for creatures that died this tick (wasAlive && !creature.alive)
+            // or were already dead at start of tick (!wasAlive && !creature.alive).
             if !creature.alive {
-                runKills += 1
-                blood.append(contentsOf: creature.bloodCells())
-                gold.append(contentsOf: creature.goldCells())
+                // Only process death effects once - use diedThisTick for creatures that died this tick,
+                // and a separate flag for creatures that were already dead.
+                // For manually killed creatures (tests), we process split on first advanceCreatures call.
+                let shouldProcessDeath = wasAlive || (creature.diedThisTick == false && creature.health <= 0)
+                if shouldProcessDeath {
+                    runKills += 1
+                    blood.append(contentsOf: creature.bloodCells())
+                    gold.append(contentsOf: creature.goldCells())
+
+                    // Split-on-death: spawn children of this species' split profile.
+                    let speciesProfile = species(for: creature.kind).splitProfile
+                    if let profile = speciesProfile {
+                        let parentPos = creature.position
+                        var childrenSpawned = 0
+                        for offset in profile.childOffsets where childrenSpawned < profile.childCount {
+                            let childPos = CellPosition(x: parentPos.x + offset.x, y: parentPos.y + offset.y)
+                            if requestCreatureSpawn(kind: profile.childKind, at: childPos) != nil {
+                                childrenSpawned += 1
+                            }
+                        }
+                    }
+                    // Mark as processed so we don't double-split if advanceCreatures is called again.
+                    creature.diedThisTick = true
+                }
             }
 
             creatures[index] = creature
@@ -1118,6 +1160,65 @@ public struct CaveRun {
         var c = Creature(id: id, kind: kind, position: position, direction: direction)
         // Ensure the species matches the catalog (for segmented body).
         c.movementStepper = MovementStepperFactory.stepper(for: species(for: kind))
+        creatures.append(c)
+        return id
+    }
+
+    /// Internal test helper: kills the creature with the given ID by setting its health to 0
+    /// and calling `remove()`. Called from tests to trigger death without a damage system.
+    internal mutating func killCreature(id: UInt64) {
+        for i in creatures.indices where creatures[i].id == id {
+            creatures[i].health = 0
+            creatures[i].remove()
+        }
+    }
+
+    /// Internal: attempts to spawn a creature for split-on-death.
+    /// Checks per-level alive cap, world bounds, character overlap, and existing creature overlap.
+    /// Uses deterministic child IDs from `nextCreatureId`. Does not consume simulation RNG.
+    /// Returns the assigned creature ID, or `nil` if cap reached or placement invalid.
+    @discardableResult
+    mutating func requestCreatureSpawn(kind: Creature.Kind, at position: CellPosition, direction: Int = 1) -> UInt64? {
+        // Cap check: count alive creatures
+        var aliveCount = 0
+        for c in creatures where c.alive { aliveCount += 1 }
+        guard aliveCount < maxAliveCreatures else { return nil }
+
+        let speciesEntry = species(for: kind)
+
+        // Bounds check per body rect against world extents
+        let ext = world.extents
+        for dy in 0..<speciesEntry.height {
+            for dx in 0..<speciesEntry.width {
+                let cell = CellPosition(x: position.x + dx, y: position.y + dy)
+                guard cell.x >= ext.minX && cell.x <= ext.maxX &&
+                      cell.y >= ext.minY && cell.y <= ext.maxY else { return nil }
+            }
+        }
+
+        // Exclude character body overlap
+        let characterBody = character.bodyCells
+        for dy in 0..<speciesEntry.height {
+            for dx in 0..<speciesEntry.width {
+                let cell = CellPosition(x: position.x + dx, y: position.y + dy)
+                if characterBody.contains(cell) { return nil }
+            }
+        }
+
+        // Exclude overlap with existing alive creatures
+        for existing in creatures where existing.alive {
+            let existingSpecies = species(for: existing.kind)
+            let overlap = position.x < existing.position.x + existingSpecies.width
+                && existing.position.x < position.x + speciesEntry.width
+                && position.y < existing.position.y + existingSpecies.height
+                && existing.position.y < position.y + speciesEntry.height
+            if overlap { return nil }
+        }
+
+        let id = nextCreatureId
+        nextCreatureId &+= 1
+        var c = Creature(id: id, kind: kind, position: position, direction: direction)
+        c.movementStepper = MovementStepperFactory.stepper(for: speciesEntry)
         creatures.append(c)
         return id
     }

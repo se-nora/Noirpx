@@ -32,7 +32,7 @@ final class CreatureSpeciesTests: XCTestCase {
     }
 
     func testFifteenSpeciesSpawnable() {
-        XCTAssertEqual(speciesCatalog.count, 17, "Expected 17 species (15 original + 2 burrowers), got \(speciesCatalog.count)")
+        XCTAssertEqual(speciesCatalog.count, 21, "Expected 21 species (17 original + 4 splitters), got \(speciesCatalog.count)")
         let crawler = species(id: "crawler")!
         let basher = species(id: "basher")!
         let scuttler = species(id: "scuttler")!

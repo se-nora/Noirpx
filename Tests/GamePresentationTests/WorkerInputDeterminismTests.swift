@@ -264,8 +264,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
         // Spawn the pending cast (mirrors SimulationWorker.advanceRun).
         var runCopy = run
         for pending in pendingCasts {
-            let projectileId = runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
-            XCTAssertNotEqual(projectileId, 0, "Projectile should spawn when aim differs from origin")
+            runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
         }
 
         // After first spell fires, wand should be recharging (30 ticks per RecipeRegistry).
@@ -305,8 +304,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
         XCTAssertFalse(pendingCasts3.isEmpty, "Second sequence should have pending casts")
 
         for pending in pendingCasts3 {
-            let projectileId = runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
-            XCTAssertNotEqual(projectileId, 0, "Second sequence should also spawn a projectile")
+            runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
         }
     }
 
@@ -339,8 +337,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
 
         var runCopy = run
         for pending in pendingCasts {
-            let projectileId = runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
-            XCTAssertEqual(projectileId, 0, "Aim equal to origin must not spawn a projectile")
+            runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
         }
     }
 

@@ -6,11 +6,12 @@ public struct Creature: Sendable {
     public enum Kind: String, Equatable, Sendable, CaseIterable {
         case crawler, basher, scuttler, bounder, skitter
         case emberwing, slimeskimmer, crystalstalker
+        case spitling, chargeshade, burstback, turretmoth, healmender, cowardmite, suicidegrub
     }
 
     /// AI state.
     public enum State: String, Equatable, Sendable, CaseIterable {
-        case idle, wander, chase, attack, dead
+        case idle, wander, chase, attack, windingUp, fleeing, dead
     }
 
     /// Source of damage applied to this creature.
@@ -39,6 +40,11 @@ public struct Creature: Sendable {
     public var diedThisTick: Bool = false
     /// Cadence counter reused by per-mode steppers (e.g. hopper hop cycle).
     public var movementPhase: Int = 0
+    // Attack state (session-only, not in snapshot)
+    public var attackCooldownRemaining: Int = 0
+    public var windUpRemaining: Int = 0
+    public var windUpTarget: CellPosition? = nil
+    public var chargeDirection: Int? = nil
     /// Per-mode stepper resolved from the species catalog at creation.
     public var movementStepper: any CreatureMovementStepper
 
@@ -142,7 +148,11 @@ extension Creature: Equatable {
         lhs.lastDamageSource == rhs.lastDamageSource &&
         lhs.hitFlashTicksRemaining == rhs.hitFlashTicksRemaining &&
         lhs.diedThisTick == rhs.diedThisTick &&
-        lhs.movementPhase == rhs.movementPhase
+        lhs.movementPhase == rhs.movementPhase &&
+        lhs.attackCooldownRemaining == rhs.attackCooldownRemaining &&
+        lhs.windUpRemaining == rhs.windUpRemaining &&
+        lhs.windUpTarget == rhs.windUpTarget &&
+        lhs.chargeDirection == rhs.chargeDirection
     }
 }
 
@@ -162,6 +172,50 @@ extension Creature {
         public var attackBlocked: Bool = false
         /// Whether the creature died this tick (health, hazard, or unsupported).
         public var died: Bool = false
+        /// Projectiles to spawn this tick.
+        public var projectileSpawns: [ProjectileSpawn] = []
+        /// Explosions to spawn this tick.
+        public var explosionSpawns: [ExplosionSpawn] = []
+        /// Charge dash to execute this tick.
+        public var chargeDash: ChargeDash? = nil
+        /// Whether this healer should heal nearby allies this tick.
+        public var healRequested: Bool = false
+    }
+
+    /// Description of a projectile to spawn this tick.
+    public struct ProjectileSpawn: Equatable, Sendable {
+        public let blueprintId: String
+        public let origin: CellPosition
+        public let target: CellPosition
+        public init(blueprintId: String, origin: CellPosition, target: CellPosition) {
+            self.blueprintId = blueprintId
+            self.origin = origin
+            self.target = target
+        }
+    }
+
+    /// Description of an explosion to spawn this tick.
+    public struct ExplosionSpawn: Equatable, Sendable {
+        public let center: CellPosition
+        public let damage: Int
+        public let radius: Int
+        public let power: Int
+        public init(center: CellPosition, damage: Int, radius: Int, power: Int) {
+            self.center = center
+            self.damage = damage
+            self.radius = radius
+            self.power = power
+        }
+    }
+
+    /// Description of a charge dash to execute this tick.
+    public struct ChargeDash: Equatable, Sendable {
+        public let origin: CellPosition
+        public let direction: Int
+        public init(origin: CellPosition, direction: Int) {
+            self.origin = origin
+            self.direction = direction
+        }
     }
 
     /// Ticks the crawler idles before switching to wander.
@@ -191,6 +245,7 @@ extension Creature {
 
         if damageCooldown > 0 { damageCooldown -= 1 }
         if hitFlashTicksRemaining > 0 { hitFlashTicksRemaining -= 1 }
+        if attackCooldownRemaining > 0 { attackCooldownRemaining -= 1 }
 
         // 1. Per-mode death rule (ground walker: unsupported; hopper: trapped in solid).
         guard !movementStepper.deathRule(at: position, bounds: bounds, materialAt: materialAt) else {
@@ -224,16 +279,27 @@ extension Creature {
             updateState(cells: cells, characterPosition: characterPosition, characterBody: characterBody)
         }
 
-        // 5. Movement on cadence — skipped if movementBlocked (frozen/stunned).
+        // 5. Attack state machine (wind-up, cooldown, telegraph, projectile/explosion/heal).
+        if !statusResult.attackBlocked {
+            updateAttackState(cells: cells, characterPosition: characterPosition, characterBody: characterBody,
+                              materialAt: materialAt, bounds: bounds, result: &result)
+        }
+
+        // 6. Movement on cadence — skipped if movementBlocked (frozen/stunned).
         phase += 1
-        if !statusResult.movementBlocked && (state == .wander || state == .chase), phase % moveInterval == 0 {
+        if !statusResult.movementBlocked && (state == .wander || state == .chase || state == .fleeing), phase % moveInterval == 0 {
+            // Flee away from player; stepper handles support/death rules.
+            if state == .fleeing {
+                direction = position.x < characterPosition.x ? -1 : 1
+            }
+            // Delegate to per-mode stepper for movement.
             position = movementStepper.step(into: position, direction: &direction,
                                            movementPhase: &movementPhase,
                                            bounds: bounds, materialAt: materialAt,
                                            characterPosition: characterPosition, state: state)
         }
 
-        // 6. Hazard damage at new position via applyDamage (cooldown-gated).
+        // 7. Hazard damage at new position via applyDamage (cooldown-gated).
         if materialDamage != .none, damageCooldown == 0 {
             let dmg = applyDamage(materialDamage.amount, type: materialDamage.type, source: .material,
                                   statusSource: materialDamage.statusSource)
@@ -245,7 +311,7 @@ extension Creature {
             }
         }
 
-        // 7. Status periodic damage (burning/poisoned) via applyPeriodicDamage (skips status side effects).
+        // 8. Status periodic damage (burning/poisoned) via applyPeriodicDamage (skips status side effects).
         for (dmgType, amount) in statusResult.periodicDamageByType {
             let dmg = applyPeriodicDamage(amount, type: dmgType, source: .material)
             // No cooldown for status damage
@@ -255,7 +321,7 @@ extension Creature {
             }
         }
 
-        // 8. Contact evaluation after movement (unchanged).
+        // 9. Contact evaluation after movement (unchanged).
         let contact = bodyCells.contains { characterBody.contains($0) }
         result.contact = contact
         result.attackBlocked = statusResult.attackBlocked
@@ -268,6 +334,222 @@ extension Creature {
         }
 
         return result
+    }
+
+    // MARK: - Attack state machine
+
+    private mutating func updateAttackState(cells: [CellPosition],
+                                            characterPosition: CellPosition,
+                                            characterBody: Set<CellPosition>,
+                                            materialAt: (CellPosition) -> Material,
+                                            bounds: ClosedRange<Int>,
+                                            result: inout TickResult) {
+        let spec = species(for: kind)
+        let distance = chebyshev(center, characterCenter(characterPosition))
+
+        // Count down wind-up.
+        if windUpRemaining > 0 {
+            windUpRemaining -= 1
+            state = .windingUp
+            stateTicks += 1
+            if windUpRemaining == 0 {
+                // Wind-up complete: execute attack.
+                executeAttack(spec: spec, characterPosition: characterPosition,
+                              characterBody: characterBody, materialAt: materialAt,
+                              bounds: bounds, result: &result)
+                if alive {
+                    attackCooldownRemaining = spec.attackCooldown
+                    // Stationary turrets stay idle; other modes chase after firing.
+                    state = spec.attackMode == .stationaryTurret ? .idle : .chase
+                    stateTicks = 0
+                }
+            }
+            return
+        }
+
+        // Handle coward flee state.
+        if state == .fleeing {
+            stateTicks += 1
+            // Flee movement is handled by the stepper (no attack).
+            if health > Int(Double(spec.maxHealth) * spec.fleeHealthThreshold) {
+                state = .chase
+                stateTicks = 0
+            }
+            return
+        }
+
+        // Not winding up, not fleeing. Check if we can attack.
+        let seesPlayer = distance <= spec.detectionRadius
+
+        // Ally healer: wind up to heal nearby allies (doesn't require seeing player).
+        if spec.attackMode == .allyHealer && attackCooldownRemaining == 0 {
+            startWindUp(spec: spec, target: center)
+        } else if seesPlayer && attackCooldownRemaining == 0 {
+            // Determine if we should start wind-up based on attack mode.
+            switch spec.attackMode {
+            case .melee:
+                // Melee is handled by contact in advance(); no wind-up needed.
+                break
+
+            case .aimedBolt, .burst, .stationaryTurret:
+                // Requires LOS and in range. Wind up before firing.
+                // Aim at character center (not lower-left corner).
+                let characterCenter = CellPosition(x: characterPosition.x + FixtureCharacter.width / 2,
+                                                   y: characterPosition.y + FixtureCharacter.height / 2)
+                guard hasLineOfSight(to: characterCenter, materialAt: materialAt) else { return }
+                guard distance <= spec.detectionRadius else { return }
+                startWindUp(spec: spec, target: characterPosition)
+
+            case .chargeDash:
+                // Requires rough alignment (same Y ±1) and distance.
+                guard abs(position.y - characterPosition.y) <= 1 else { return }
+                guard distance >= 3 && distance <= 20 else { return }
+                startWindUp(spec: spec, target: characterPosition)
+
+            case .suicideBlast:
+                // Trigger when player is close.
+                guard distance <= 4 else { return }
+                startWindUp(spec: spec, target: center)
+
+            case .cowardFlee:
+                // Flee when health below threshold.
+                if health <= Int(Double(spec.maxHealth) * spec.fleeHealthThreshold) {
+                    state = .fleeing
+                    stateTicks = 0
+                }
+
+            case .allyHealer:
+                // Handled above.
+                break
+            }
+        }
+    }
+
+    private mutating func startWindUp(spec: CreatureSpecies, target: CellPosition) {
+        windUpRemaining = spec.windUpTicks
+        windUpTarget = target
+        state = .windingUp
+        stateTicks = 0
+        // For charge dash, determine direction at wind-up start.
+        if spec.attackMode == .chargeDash {
+            let dx = target.x - center.x
+            chargeDirection = dx == 0 ? 0 : (dx > 0 ? 1 : -1)
+        }
+    }
+
+    private mutating func executeAttack(spec: CreatureSpecies,
+                                        characterPosition: CellPosition,
+                                        characterBody: Set<CellPosition>,
+                                        materialAt: (CellPosition) -> Material,
+                                        bounds: ClosedRange<Int>,
+                                        result: inout TickResult) {
+        let origin = center
+
+        switch spec.attackMode {
+        case .aimedBolt:
+            if let blueprintId = spec.projectileBlueprintId {
+                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: characterPosition))
+            }
+
+        case .burst:
+            if let blueprintId = spec.projectileBlueprintId {
+                // Three projectiles: center, left, right spread.
+                // Deterministic integer math (no floating-point trig).
+                let dx = characterPosition.x - origin.x
+                let dy = characterPosition.y - origin.y
+                let len = max(abs(dx), abs(dy), 1)
+                let dirX = dx / len
+                let dirY = dy / len
+                // Perpendicular vector for spread (rotate 90°).
+                let perpX = -dirY
+                let perpY = dirX
+                let range = 10
+                let spread = 3
+                result.projectileSpawns.append(ProjectileSpawn(
+                    blueprintId: blueprintId, origin: origin,
+                    target: CellPosition(x: origin.x + dirX * range, y: origin.y + dirY * range)))
+                result.projectileSpawns.append(ProjectileSpawn(
+                    blueprintId: blueprintId, origin: origin,
+                    target: CellPosition(x: origin.x + dirX * range + perpX * spread,
+                                         y: origin.y + dirY * range + perpY * spread)))
+                result.projectileSpawns.append(ProjectileSpawn(
+                    blueprintId: blueprintId, origin: origin,
+                    target: CellPosition(x: origin.x + dirX * range - perpX * spread,
+                                         y: origin.y + dirY * range - perpY * spread)))
+            }
+
+        case .chargeDash:
+            if let dir = chargeDirection, dir != 0 {
+                result.chargeDash = ChargeDash(origin: origin, direction: dir)
+            }
+            chargeDirection = nil
+
+        case .suicideBlast:
+            // Explosion at self position.
+            result.explosionSpawns.append(ExplosionSpawn(center: origin,
+                                                         damage: spec.explosionDamage * 2,
+                                                         radius: spec.explosionRadius,
+                                                         power: spec.explosionPower))
+            // Suicide blast kills self.
+            health = 0
+            remove()
+            diedThisTick = true
+            result.died = true
+
+        case .stationaryTurret:
+            if let blueprintId = spec.projectileBlueprintId {
+                // Turret doesn't move; aims at player.
+                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: characterPosition))
+            }
+
+        case .allyHealer:
+            healAllies(materialAt: materialAt, result: &result)
+
+        case .cowardFlee, .melee:
+            break
+        }
+
+        windUpTarget = nil
+    }
+
+    /// Heal all nearby allied creatures (within 8 cells Chebyshev).
+    private mutating func healAllies(materialAt: (CellPosition) -> Material,
+                                     result: inout TickResult) {
+        // Actual ally lookup happens in CaveRun.advanceCreatures where all creatures are visible.
+        // Here we just mark that heal was requested.
+        result.healRequested = true
+    }
+
+    /// Bresenham line-of-sight check from creature center to target.
+    /// Returns true if no `blocksCharacter` material is on the line.
+    private func hasLineOfSight(to target: CellPosition, materialAt: (CellPosition) -> Material) -> Bool {
+        let start = center
+        let end = target
+        let dx = abs(end.x - start.x)
+        let dy = abs(end.y - start.y)
+        let sx = start.x < end.x ? 1 : -1
+        let sy = start.y < end.y ? 1 : -1
+        var err = dx - dy
+        var x = start.x
+        var y = start.y
+
+        while x != end.x || y != end.y {
+            // Skip the start cell (creature's own body).
+            if x != start.x || y != start.y {
+                let mat = materialAt(CellPosition(x: x, y: y))
+                if mat.blocksCharacter { return false }
+            }
+            let e2 = 2 * err
+            if e2 > -dy {
+                err -= dy
+                x += sx
+            }
+            if e2 < dx {
+                err += dx
+                y += sy
+            }
+        }
+        return true
     }
 
     /// Applies damage through the full pipeline: resistance → armor → health → status side effect.
@@ -494,6 +776,11 @@ extension Creature {
     private mutating func updateState(cells: [CellPosition],
                                       characterPosition: CellPosition,
                                       characterBody: Set<CellPosition>) {
+        // Stationary turrets do not move or chase; they stay in place and attack.
+        if species(for: kind).attackMode == .stationaryTurret {
+            return
+        }
+
         let distance = chebyshev(center, characterCenter(characterPosition))
         let seesPlayer = distance <= detectionRadius
         let melee = cells.contains { characterBody.contains($0) }
@@ -542,6 +829,9 @@ extension Creature {
                 state = .chase
                 stateTicks = 0
             }
+        case .windingUp, .fleeing:
+            // These states are managed by updateAttackState; do nothing here.
+            break
         }
     }
 

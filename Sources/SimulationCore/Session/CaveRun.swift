@@ -52,7 +52,7 @@ public struct CaveRun {
     public private(set) var causeOfDeath: DamageCause? = nil
     /// Most recent damage source applied this run; set at each damage-application site.
     public private(set) var lastDamageCause: DamageCause? = nil
-/// The player's inventory flask. Session state only (like `runGold`): it is
+    /// The player's inventory flask. Session state only (like `runGold`): it is
     /// applied through ordinary enqueued material commands, so it is not part of
     /// the simulation snapshot digest.
     public var flask: Flask = Flask()
@@ -290,7 +290,7 @@ public struct CaveRun {
         guard !creatures.isEmpty else { return }
 
         let bounds = Simulation.coordinateBounds
-        let materialAt: (CellPosition) -> Material = { simulation.materialForGameplay(at: $0) }
+                func materialAt(_ pos: CellPosition) -> Material { simulation.materialForGameplay(at: pos) }
         let characterBody = character.bodyCells
 
         // Projectiles that traversed a creature body this tick. Each projectile
@@ -310,6 +310,8 @@ public struct CaveRun {
         var contactDamage = 0
         var blood: [CellPosition] = []
         var gold: [CellPosition] = []
+        var pendingProjectiles: [Creature.ProjectileSpawn] = []
+        var pendingExplosions: [Creature.ExplosionSpawn] = []
 
         for index in creatures.indices where creatures[index].alive {
             var creature = creatures[index]
@@ -319,6 +321,10 @@ public struct CaveRun {
                 characterPosition: character.position,
                 characterBody: characterBody
             )
+
+            // Collect attack outputs from the creature.
+            pendingProjectiles.append(contentsOf: result.projectileSpawns)
+            pendingExplosions.append(contentsOf: result.explosionSpawns)
 
             if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
                 for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
@@ -339,6 +345,39 @@ public struct CaveRun {
                 }
             }
 
+            // Apply charge dash movement with solid collision (step along path).
+            if let dash = result.chargeDash, creature.alive {
+                let dir = dash.direction
+                var dashPos = creature.position
+                let spec = species(for: creature.kind)
+                let dashDistance = max(1, spec.dashDistance)
+                for _ in 0..<dashDistance {
+                    let nextPos = CellPosition(x: dashPos.x + dir, y: dashPos.y)
+                    // Stop if out of bounds.
+                    if nextPos.x < bounds.lowerBound || nextPos.x > bounds.upperBound { break }
+                    // Stop if solid material in the way.
+                    let mat = materialAt(nextPos)
+                    if mat.blocksCharacter { break }
+                    dashPos = nextPos
+                }
+                creature.position = dashPos
+                creature.chargeDirection = nil // (already nil in executeAttack, but be safe)
+            }
+
+            // Heal requested: apply to nearby allies now.
+            if result.healRequested, creature.alive {
+                let spec = species(for: creature.kind)
+                for allyIndex in creatures.indices where creatures[allyIndex].id != creature.id && creatures[allyIndex].alive {
+                    var ally = creatures[allyIndex]
+                    let distance = max(abs(creature.center.x - ally.center.x),
+                                       abs(creature.center.y - ally.center.y))
+                    if distance <= 8 {
+                        ally.health = min(ally.maxHealth, ally.health + spec.healAmount)
+                        creatures[allyIndex] = ally
+                    }
+                }
+            }
+
             if creature.alive, result.contact, !result.attackBlocked {
                 let effectiveDamage = creature.statuses[.berserk] != nil ? creature.contactDamage * 2 : creature.contactDamage
                 contactDamage = max(contactDamage, effectiveDamage)
@@ -351,6 +390,20 @@ public struct CaveRun {
             }
 
             creatures[index] = creature
+        }
+
+        // Spawn collected projectiles.
+        for spawn in pendingProjectiles {
+            if let blueprint = RecipeRegistry.blueprintById[spawn.blueprintId] {
+                _ = simulation.spawnProjectile(blueprint: blueprint, origin: spawn.origin, target: spawn.target)
+            }
+        }
+
+        // Queue collected explosions (applied next simulation tick).
+        for explosion in pendingExplosions {
+            simulation.pendingExplosions.append(ExplosionInput(center: explosion.center,
+                                                               radius: explosion.radius,
+                                                               power: explosion.power))
         }
 
         if !blood.isEmpty {
@@ -601,7 +654,7 @@ public struct CaveRun {
 
         // 6. Material damage (fire, lava, acid overlap on body cells)
         if damageProtectionTimer == 0 {
-            let materialAt: (CellPosition) -> Material = { simulation.materialForGameplay(at: $0) }
+                    func materialAt(_ pos: CellPosition) -> Material { simulation.materialForGameplay(at: pos) }
             if let hazard = CaveRun.hazardMaterialAt(character.position, materialAt: materialAt) {
                 // Fire immunity perk blocks fire, lava, and acid damage
                 let isFireHazard = (hazard == .fire || hazard == .lava || hazard == .acid)
@@ -1115,47 +1168,8 @@ public struct CaveRun {
     /// - Returns: A new `FixtureCharacter` reconstructed from the save
     ///   (caller should assign to `character`).
     public mutating func loadCaveRun(from bytes: [UInt8]) throws -> FixtureCharacter {
-        let decoded = try SaveCodec().decodeCaveRun(bytes)
-        // Build the candidate simulation from decoded data, verify its
-        // digest matches the stored digest, and only then assign to
-        // `simulation`. This avoids double-decoding and ensures a corrupt
-        // save never leaves partial/untrusted state behind.
-        // Use default worldRect (same as Simulation.init(seed:) default) since
-        // the save format does not encode worldRect; restored simulations
-        // use the same default bounded region.
-        let worldRect = ChunkRegion(x: -8...7, y: -8...7)
-        var candidate = simulation
-        candidate = Simulation(
-            seed: decoded.seed,
-            tick: decoded.tick,
-            randomState: decoded.randomState,
-            worldRect: worldRect,
-            chunks: decoded.chunks,
-            commands: decoded.commands
-        )
-        let recomputedDigest = candidate.snapshot.digest
-        guard recomputedDigest == decoded.storedDigest else {
-            throw SaveError.digestMismatch(stored: decoded.storedDigest, recomputed: recomputedDigest)
-        }
-        simulation = candidate
-        // Return restored character state (position, grounded, verticalVelocity, verticalRemainder)
-        // fallStartY, levitationEnergy, perks, lastLandingImpactVelocity are runtime-only defaults.
-        let restored = FixtureCharacter(
-            position: decoded.character.position,
-            grounded: decoded.character.grounded,
-            verticalVelocity: decoded.character.verticalVelocity,
-            verticalRemainder: decoded.character.verticalRemainder
-        )
-        return restored
-    }
-
-    /// Injects a host-side `AudioPlayback` into this run's simulation so the
-    /// fixed tick can emit `AudioEvent`s to the host engine. Additive: the
-    /// engine reference lives inside `simulation.audioPlayback`, which is
-    /// sidecar state excluded from the snapshot digest and never saved, so
-    /// injecting (or copying the run struct) never changes replay/save
-    /// determinism.
-    public mutating func setAudioPlayback(_ playback: AudioPlayback?) {
-        simulation.audioPlayback = playback
+        try simulation.loadCaveRun(from: bytes)
+        // Note: character is reconstructed by the caller from the returned value.
+        return character
     }
 }

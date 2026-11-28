@@ -14,6 +14,26 @@ public struct CreatureSpecies: Equatable, Sendable {
         case burrower
     }
 
+    /// How the species attacks the player (and each other).
+    public enum AttackMode: String, Equatable, Sendable, CaseIterable {
+        /// Contact damage on body overlap (original crawler behavior).
+        case melee
+        /// Single aimed projectile at the player, requires LOS, telegraphs.
+        case aimedBolt
+        /// Spread of three projectiles, requires LOS, telegraphs.
+        case burst
+        /// Wind-up then high-speed dash, melee damage on impact.
+        case chargeDash
+        /// Wind-up then explosion at self, kills self, damages terrain.
+        case suicideBlast
+        /// Stationary aimed bolts, no movement, telegraphs.
+        case stationaryTurret
+        /// Heals nearby allies, flees from player.
+        case allyHealer
+        /// Flees when health drops below threshold, no attack.
+        case cowardFlee
+    }
+
     /// Stable catalog key.
     public let id: String
     /// Body width in cells.
@@ -34,6 +54,10 @@ public struct CreatureSpecies: Equatable, Sendable {
     public let materialDamageCooldown: Int
     /// Damage from explosion (radius <= 4 from center).
     public let explosionDamage: Int
+    /// Explosion radius in cells (suicideBlast only).
+    public let explosionRadius: Int
+    /// Explosion power multiplier (suicideBlast only).
+    public let explosionPower: Int
     /// Damage from a projectile hit.
     public let projectileDamage: Int
     /// Number of blood cells to emit on death.
@@ -42,8 +66,20 @@ public struct CreatureSpecies: Equatable, Sendable {
     public let goldDropCount: Int
     /// Movement mode for this species.
     public let movementMode: MovementMode
-    /// Attack mode identifier (e.g. "contact").
-    public let attackMode: String
+    /// How this species attacks.
+    public let attackMode: AttackMode
+    /// Ticks between attacks (cooldown).
+    public let attackCooldown: Int
+    /// Telegraph/wind-up ticks before damage lands (>= 3 for ranged/charging).
+    public let windUpTicks: Int
+    /// Dash distance in cells (chargeDash only).
+    public let dashDistance: Int
+    /// Projectile blueprint id for ranged modes, nil for contact/healer/coward.
+    public let projectileBlueprintId: String?
+    /// Heal amount per ally per tick (allyHealer only).
+    public let healAmount: Int
+    /// Health fraction (0…1) below which a coward flees.
+    public let fleeHealthThreshold: Double
     /// Defense profile identifier (e.g. "soft", "armored").
     public let defenseProfile: String
     /// Resistance multipliers per damage type, resolved from `defenseProfile`.
@@ -69,9 +105,12 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 4, height: 3, maxHealth: 3, moveInterval: 6,
         detectionRadius: 30, loseInterestRadius: 45,
         contactDamage: 1, materialDamageCooldown: 30,
-        explosionDamage: 2, projectileDamage: 1,
+        explosionDamage: 2, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1,
         bloodCellCount: 3, goldDropCount: 5,
-        movementMode: .ground, attackMode: "contact",
+        movementMode: .ground, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.crawler"
     ),
@@ -80,9 +119,12 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 5, height: 4, maxHealth: 6, moveInterval: 8,
         detectionRadius: 25, loseInterestRadius: 40,
         contactDamage: 2, materialDamageCooldown: 40,
-        explosionDamage: 3, projectileDamage: 2,
+        explosionDamage: 3, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 2,
         bloodCellCount: 5, goldDropCount: 8,
-        movementMode: .ground, attackMode: "contact",
+        movementMode: .ground, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.basher"
     ),
@@ -91,9 +133,12 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 3, height: 2, maxHealth: 2, moveInterval: 4,
         detectionRadius: 35, loseInterestRadius: 50,
         contactDamage: 1, materialDamageCooldown: 20,
-        explosionDamage: 1, projectileDamage: 1,
+        explosionDamage: 1, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1,
         bloodCellCount: 2, goldDropCount: 3,
-        movementMode: .ground, attackMode: "contact",
+        movementMode: .ground, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.scuttler"
     ),
@@ -103,9 +148,12 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 3, height: 3, maxHealth: 3, moveInterval: 7,
         detectionRadius: 30, loseInterestRadius: 45,
         contactDamage: 1, materialDamageCooldown: 30,
-        explosionDamage: 2, projectileDamage: 1,
+        explosionDamage: 2, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1,
         bloodCellCount: 3, goldDropCount: 5,
-        movementMode: .hopper, attackMode: "contact",
+        movementMode: .hopper, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.bounder"
     ),
@@ -115,9 +163,12 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 2, height: 2, maxHealth: 2, moveInterval: 5,
         detectionRadius: 28, loseInterestRadius: 42,
         contactDamage: 1, materialDamageCooldown: 25,
-        explosionDamage: 2, projectileDamage: 1,
+        explosionDamage: 2, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1,
         bloodCellCount: 2, goldDropCount: 4,
-        movementMode: .hopper, attackMode: "contact",
+        movementMode: .hopper, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.skitter"
     ),
@@ -127,9 +178,12 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 3, height: 3, maxHealth: 4, moveInterval: 8,
         detectionRadius: 40, loseInterestRadius: 60,
         contactDamage: 1, materialDamageCooldown: 20,
-        explosionDamage: 1, projectileDamage: 1,
+        explosionDamage: 1, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1,
         bloodCellCount: 2, goldDropCount: 4,
-        movementMode: .flyer, attackMode: "contact",
+        movementMode: .flyer, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "elemental", lootTable: ["gold"], spawnTags: ["air", "fire"],
         paletteKey: "creature.emberwing"
     ),
@@ -139,9 +193,12 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 3, height: 2, maxHealth: 2, moveInterval: 5,
         detectionRadius: 25, loseInterestRadius: 40,
         contactDamage: 1, materialDamageCooldown: 15,
-        explosionDamage: 1, projectileDamage: 1,
+        explosionDamage: 1, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1,
         bloodCellCount: 1, goldDropCount: 3,
-        movementMode: .swimmer, attackMode: "contact",
+        movementMode: .swimmer, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["liquid", "slime"],
         paletteKey: "creature.slimeskimmer"
     ),
@@ -151,11 +208,119 @@ public let speciesCatalog: [CreatureSpecies] = [
         width: 4, height: 3, maxHealth: 5, moveInterval: 9,
         detectionRadius: 35, loseInterestRadius: 50,
         contactDamage: 2, materialDamageCooldown: 30,
-        explosionDamage: 2, projectileDamage: 1,
+        explosionDamage: 2, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1,
         bloodCellCount: 3, goldDropCount: 6,
-        movementMode: .climber, attackMode: "contact",
+        movementMode: .climber, attackMode: .melee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
         defenseProfile: "mechanical", lootTable: ["gold"], spawnTags: ["solid", "crystal"],
         paletteKey: "creature.crystalstalker"
+    ),
+    /// Spitling: ranged attacker, fires a single firebolt with wind-up telegraph.
+    CreatureSpecies(
+        id: "spitling",
+        width: 4, height: 4, maxHealth: 4, moveInterval: 6,
+        detectionRadius: 40, loseInterestRadius: 60,
+        contactDamage: 0, materialDamageCooldown: 40,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 2,
+        bloodCellCount: 3, goldDropCount: 5,
+        movementMode: .flyer, attackMode: .aimedBolt,
+        attackCooldown: 30, windUpTicks: 3, dashDistance: 0,
+        projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air", "fire"],
+        paletteKey: "creature.spitling"
+    ),
+    /// Chargershade: wind-up then high-speed dash, melee on impact.
+    CreatureSpecies(
+        id: "chargeshade",
+        width: 4, height: 4, maxHealth: 5, moveInterval: 6,
+        detectionRadius: 45, loseInterestRadius: 70,
+        contactDamage: 2, materialDamageCooldown: 40,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 0,
+        bloodCellCount: 4, goldDropCount: 6,
+        movementMode: .ground, attackMode: .chargeDash,
+        attackCooldown: 40, windUpTicks: 4, dashDistance: 12,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        paletteKey: "creature.chargeshade"
+    ),
+    /// Burstback: fires three spread projectiles at once.
+    CreatureSpecies(
+        id: "burstback",
+        width: 5, height: 4, maxHealth: 6, moveInterval: 8,
+        detectionRadius: 40, loseInterestRadius: 60,
+        contactDamage: 0, materialDamageCooldown: 40,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 1,
+        bloodCellCount: 4, goldDropCount: 6,
+        movementMode: .flyer, attackMode: .burst,
+        attackCooldown: 45, windUpTicks: 4, dashDistance: 0,
+        projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
+        paletteKey: "creature.burstback"
+    ),
+    /// Turretmoth: stationary aimed bolts, no movement, telegraphs.
+    CreatureSpecies(
+        id: "turretmoth",
+        width: 4, height: 4, maxHealth: 8, moveInterval: 1,
+        detectionRadius: 50, loseInterestRadius: 80,
+        contactDamage: 0, materialDamageCooldown: 60,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 2,
+        bloodCellCount: 3, goldDropCount: 6,
+        movementMode: .ground, attackMode: .stationaryTurret,
+        attackCooldown: 35, windUpTicks: 4, dashDistance: 0,
+        projectileBlueprintId: "firebolt", healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["solid"],
+        paletteKey: "creature.turretmoth"
+    ),
+    /// Healmender: heals nearby allies, flees from player.
+    CreatureSpecies(
+        id: "healmender",
+        width: 4, height: 4, maxHealth: 3, moveInterval: 6,
+        detectionRadius: 40, loseInterestRadius: 60,
+        contactDamage: 0, materialDamageCooldown: 40,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 0,
+        bloodCellCount: 2, goldDropCount: 3,
+        movementMode: .flyer, attackMode: .allyHealer,
+        attackCooldown: 20, windUpTicks: 3, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 1, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air"],
+        paletteKey: "creature.healmender"
+    ),
+    /// Cowardmite: flees when health drops below threshold, no attack.
+    CreatureSpecies(
+        id: "cowardmite",
+        width: 2, height: 2, maxHealth: 2, moveInterval: 4,
+        detectionRadius: 30, loseInterestRadius: 50,
+        contactDamage: 0, materialDamageCooldown: 20,
+        explosionDamage: 0, explosionRadius: 3, explosionPower: 20,
+        projectileDamage: 0,
+        bloodCellCount: 1, goldDropCount: 2,
+        movementMode: .ground, attackMode: .cowardFlee,
+        attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.5,
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        paletteKey: "creature.cowardmite"
+    ),
+    /// SuicideGrub: wind-up then explosion at self, kills self, damages terrain.
+    CreatureSpecies(
+        id: "suicidegrub",
+        width: 3, height: 3, maxHealth: 3, moveInterval: 8,
+        detectionRadius: 25, loseInterestRadius: 40,
+        contactDamage: 0, materialDamageCooldown: 40,
+        explosionDamage: 2, explosionRadius: 4, explosionPower: 80,
+        projectileDamage: 0,
+        bloodCellCount: 2, goldDropCount: 3,
+        movementMode: .ground, attackMode: .suicideBlast,
+        attackCooldown: 50, windUpTicks: 4, dashDistance: 0,
+        projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
+        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        paletteKey: "creature.suicidegrub"
     ),
 ]
 
@@ -170,6 +335,13 @@ public func species(for kind: Creature.Kind) -> CreatureSpecies {
     case .emberwing:    return speciesCatalog[5]
     case .slimeskimmer: return speciesCatalog[6]
     case .crystalstalker: return speciesCatalog[7]
+    case .spitling:      return speciesCatalog[8]
+    case .chargeshade:   return speciesCatalog[9]
+    case .burstback:     return speciesCatalog[10]
+    case .turretmoth:    return speciesCatalog[11]
+    case .healmender:    return speciesCatalog[12]
+    case .cowardmite:    return speciesCatalog[13]
+    case .suicidegrub:   return speciesCatalog[14]
     @unknown default:
         fatalError("Unknown creature kind: \\(kind)")
     }

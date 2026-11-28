@@ -1,7 +1,7 @@
 ---
 id: material-property-catalog
 title: Data-driven material properties replace per-material switches
-status: todo
+status: inprogress
 priority: 47
 track: noita
 depends: [material-reactions]

@@ -54,3 +54,8 @@ is no such file."
 - Refactoring how source validation tests locate files (separate infra goal).
 
 ## Result
+
+Merge summary: Updated two hardcoded paths in `Tests/SimulationCoreTests/InitialThermalStateTests.swift` from `/Users/nora/Noirpx-worktrees/material-initial-values/...` to `/Users/nora/Noirpx-worktrees/integration-main/...`. All 4 tests in `InitialThermalStateTests` pass (verified via `swift test --filter InitialThermalStateTests -c release`).
+
+Unverified dimensions:
+- Full `swift test --parallel -c release` suite: SimulationCoreTests `CrawlerTests` (`testSpawnGenerationAtSmallWorldSize`, `testSpawnGenerationDeterministicAndValid`) fail on both branch and integration-main — pre-existing failures unrelated to this change.

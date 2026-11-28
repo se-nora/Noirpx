@@ -106,10 +106,10 @@ final class InitialThermalStateTests: XCTestCase {
 
     func testSetMethodsUseHookNotHardcodedLiterals() throws {
         let simulationSource = try String(contentsOfFile:
-            "/Users/nora/Noirpx-worktrees/material-initial-values/Sources/SimulationCore/Session/Simulation.swift",
+            "/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/Session/Simulation.swift",
             encoding: .utf8)
         let residentSource = try String(contentsOfFile:
-            "/Users/nora/Noirpx-worktrees/material-initial-values/Sources/SimulationCore/Session/ResidentSimulation.swift",
+            "/Users/nora/Noirpx-worktrees/integration-main/Sources/SimulationCore/Session/ResidentSimulation.swift",
             encoding: .utf8)
 
         // Simulation.set must call initialThermalState(mode: .deterministic)

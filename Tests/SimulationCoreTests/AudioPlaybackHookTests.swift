@@ -55,10 +55,11 @@ final class AudioPlaybackHookTests: XCTestCase {
         let calls = mock.recordedCalls()
         XCTAssertEqual(calls.count, 1, "Exactly one audio event should be emitted")
 
-        if case .explosion(let center, let power, let tick) = calls[0] {
+        if case .explosion(let center, let power, let velocity, let tick) = calls[0] {
             XCTAssertEqual(center, p(0, 0), "Explosion center should match")
             XCTAssertEqual(power, 200, "Explosion power should match input")
             XCTAssertEqual(tick, 5, "Explosion tick should match")
+            XCTAssertEqual(velocity, CellVelocity.zero, "Explosion velocity should be zero")
         } else {
             XCTFail("Event should be .explosion case, got \(calls[0])")
         }
@@ -69,13 +70,14 @@ final class AudioPlaybackHookTests: XCTestCase {
         let mock = MockAudioPlayback()
         sim.audioPlayback = mock
 
-        // Create a valid projectile blueprint
+        // Create a valid projectile blueprint with speed
         let footprint = makeTestFootprint()
         let blueprint = ProjectileBlueprint(
             id: "test_spell",
             name: "Test Spell",
             primaryMaterial: .fire,
-            footprint: footprint
+            footprint: footprint,
+            speed: 25600  // 100 cells/tick in Q8
         )
 
         // Cast spell from origin to target
@@ -88,10 +90,11 @@ final class AudioPlaybackHookTests: XCTestCase {
         let calls = mock.recordedCalls()
         XCTAssertEqual(calls.count, 1, "Exactly one audio event should be emitted for spell cast")
 
-        if case .spellCast(let castOrigin, let spellId, let tick) = calls[0] {
+        if case .spellCast(let castOrigin, let spellId, let velocity, let tick) = calls[0] {
             XCTAssertEqual(castOrigin, origin, "Spell cast origin should match")
             XCTAssertEqual(spellId, "test_spell", "Spell ID should match blueprint")
             XCTAssertGreaterThanOrEqual(tick, 0, "Tick should be non-negative")
+            XCTAssertEqual(velocity, CellVelocity(dx: 100, dy: 0), "Spell cast velocity should match projectile initial velocity")
         } else {
             XCTFail("Event should be .spellCast case, got \(calls[0])")
         }
@@ -127,10 +130,11 @@ final class AudioPlaybackHookTests: XCTestCase {
         XCTAssertEqual(calls.count, 1)
 
         // Verify call order: explosion event recorded
-        if case .explosion(let center, let power, let tick) = calls[0] {
+        if case .explosion(let center, let power, let velocity, let tick) = calls[0] {
             XCTAssertEqual(center, p(0, 0))
             XCTAssertEqual(power, 200)
             XCTAssertEqual(tick, 1)
+            XCTAssertEqual(velocity, CellVelocity.zero)
         } else {
             XCTFail("Expected .explosion event")
         }
@@ -172,7 +176,8 @@ final class AudioPlaybackHookTests: XCTestCase {
             id: "spell_2",
             name: "Spell Two",
             primaryMaterial: .fire,
-            footprint: footprint
+            footprint: footprint,
+            speed: 25600  // 100 cells/tick in Q8
         )
         _ = sim.spawnProjectile(blueprint: blueprint, origin: p(10, 10), target: p(20, 20))
 
@@ -180,22 +185,25 @@ final class AudioPlaybackHookTests: XCTestCase {
         XCTAssertEqual(calls.count, 3, "Should have 3 events in order")
 
         // Verify order
-        if case .explosion(let c1, let p1, let t1) = calls[0] {
+        if case .explosion(let c1, let p1, let v1, let t1) = calls[0] {
             XCTAssertEqual(c1, p(0, 0))
             XCTAssertEqual(p1, 200)
+            XCTAssertEqual(v1, CellVelocity.zero)
             XCTAssertEqual(t1, 1)
         } else { XCTFail("Event 0 should be explosion") }
 
-        if case .explosion(let c2, let p2, let t2) = calls[1] {
+        if case .explosion(let c2, let p2, let v2, let t2) = calls[1] {
             XCTAssertEqual(c2, p(5, 5))
             XCTAssertEqual(p2, 150)
+            XCTAssertEqual(v2, CellVelocity.zero)
             XCTAssertEqual(t2, 2)
         } else { XCTFail("Event 1 should be explosion") }
 
-        if case .spellCast(let origin, let spellId, let tick) = calls[2] {
+        if case .spellCast(let origin, let spellId, let v3, let t3) = calls[2] {
             XCTAssertEqual(origin, p(10, 10))
             XCTAssertEqual(spellId, "spell_2")
-            XCTAssertGreaterThanOrEqual(tick, 0)
+            XCTAssertEqual(v3, CellVelocity(dx: 100, dy: 100))
+            XCTAssertGreaterThanOrEqual(t3, 0)
         } else { XCTFail("Event 2 should be spellCast") }
     }
 
@@ -232,21 +240,24 @@ final class AudioPlaybackHookTests: XCTestCase {
         let calls = mock.recordedCalls()
         XCTAssertEqual(calls.count, 4)
 
-        if case .creatureHurt(let id, let pos, let dmg, _) = calls[0] {
+        if case .creatureHurt(let id, let pos, let dmg, let velocity, _) = calls[0] {
             XCTAssertEqual(id, 1)
             XCTAssertEqual(pos, p(0, 0))
             XCTAssertEqual(dmg, 1)
+            XCTAssertEqual(velocity, CellVelocity.zero)
         } else { XCTFail("Event 0 should be creatureHurt") }
 
-        if case .creatureDeath(let id, let pos, _) = calls[1] {
+        if case .creatureDeath(let id, let pos, let velocity, _) = calls[1] {
             XCTAssertEqual(id, 2)
             XCTAssertEqual(pos, p(1, 1))
+            XCTAssertEqual(velocity, CellVelocity.zero)
         } else { XCTFail("Event 1 should be creatureDeath") }
 
-        if case .materialContact(let mat, let pos, let intensity, _) = calls[2] {
+        if case .materialContact(let mat, let pos, let intensity, let velocity, _) = calls[2] {
             XCTAssertEqual(mat, .water)
             XCTAssertEqual(pos, p(2, 2))
             XCTAssertEqual(intensity, 100)
+            XCTAssertEqual(velocity, CellVelocity.zero)
         } else { XCTFail("Event 2 should be materialContact") }
 
         if case .ambientBed(let biome, _) = calls[3] {

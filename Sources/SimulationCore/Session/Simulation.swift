@@ -865,27 +865,38 @@ public struct Simulation {
         projectiles.append(entity)
 
         // Emit audio event for spell cast (non-blocking, host handles playback).
-        audioPlayback?.play(.spellCast(origin: origin, spellId: blueprint.id, tick: self.tick))
+        // Projectile initial velocity converted from Q8 FixedPoint to cells/tick,
+        // clamped to Int8 range for CellVelocity.
+        let projectileVx = entity.velocity.x / 256
+        let projectileVy = entity.velocity.y / 256
+        let projectileVelocity = CellVelocity(
+            dx: Int8(clamping: projectileVx),
+            dy: Int8(clamping: projectileVy)
+        )
+        audioPlayback?.play(.spellCast(origin: origin, spellId: blueprint.id, velocity: projectileVelocity, tick: self.tick))
 
         return entity.id
     }
 
     /// Placeholder hook: emits a creature hurt audio event.
     /// Will be called from CaveRun when creature damage is applied (wired by `audio-creature`).
+    /// `velocity` is `CellVelocity.zero` until `Creature` tracks velocity (see `audio-creature`).
     public mutating func emitCreatureHurtAudio(creatureId: UInt64, position: CellPosition, damage: Int) {
-        audioPlayback?.play(.creatureHurt(creatureId: creatureId, position: position, damage: damage, tick: self.tick))
+        audioPlayback?.play(.creatureHurt(creatureId: creatureId, position: position, damage: damage, velocity: CellVelocity.zero, tick: self.tick))
     }
 
     /// Placeholder hook: emits a creature death audio event.
     /// Will be called from CaveRun when a creature dies (wired by `audio-creature`).
+    /// `velocity` is `CellVelocity.zero` until `Creature` tracks velocity (see `audio-creature`).
     public mutating func emitCreatureDeathAudio(creatureId: UInt64, position: CellPosition) {
-        audioPlayback?.play(.creatureDeath(creatureId: creatureId, position: position, tick: self.tick))
+        audioPlayback?.play(.creatureDeath(creatureId: creatureId, position: position, velocity: CellVelocity.zero, tick: self.tick))
     }
 
     /// Placeholder hook: emits a material contact audio event.
     /// Will be called from material behavior resolution (wired by `audio-material-contact`).
+    /// `velocity` is `CellVelocity.zero` — material reactions don't yet track momentum.
     public mutating func emitMaterialContactAudio(material: Material, position: CellPosition, intensity: UInt8) {
-        audioPlayback?.play(.materialContact(material: material, position: position, intensity: intensity, tick: self.tick))
+        audioPlayback?.play(.materialContact(material: material, position: position, intensity: intensity, velocity: CellVelocity.zero, tick: self.tick))
     }
 
     /// Placeholder hook: emits an ambient biome bed audio event.
@@ -1439,7 +1450,7 @@ extension Simulation {
         lastExplosionDamage = ExplosionDamageEvent(center: input.center, power: input.power, tick: tick)
 
         // Emit audio event for explosion (non-blocking, host handles playback).
-        audioPlayback?.play(.explosion(center: input.center, power: input.power, tick: tick))
+        audioPlayback?.play(.explosion(center: input.center, power: input.power, velocity: CellVelocity.zero, tick: tick))
 
         // Cells outside the world bounds, or outside the active region when one is
         // given, are never mutated by an explosion. Presentation-only flash may

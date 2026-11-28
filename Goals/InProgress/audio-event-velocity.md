@@ -1,7 +1,7 @@
 ---
 id: audio-event-velocity
 title: Add velocity field to AudioEvent for Doppler
-status: todo
+status: inprogress
 priority: 36
 track: noita
 depends: [audio-core]

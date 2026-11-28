@@ -1,7 +1,7 @@
 ---
 id: initial-thermal-state-path-bugfix
 title: Fix stale hardcoded path in InitialThermalStateTests
-status: todo
+status: inprogress
 priority: 4
 track: infra
 depends: []

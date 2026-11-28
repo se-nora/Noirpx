@@ -79,7 +79,7 @@ public struct Simulation {
     var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
     /// Projectile paths recorded during the projectile pass; (projectileId, cells).
     /// Reset each tick; session-only data for creature hit detection.
-    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition])] = []
+    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType)] = []
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     var audioPlayback: AudioPlayback? = nil
@@ -944,7 +944,8 @@ public struct Simulation {
                 )
                 // Record the path this tick for creature hit detection.
                 if !entity.lastPath.isEmpty {
-                    lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath))
+                    lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath,
+                                                damageType: blueprint.damageType))
                 }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
@@ -960,7 +961,8 @@ public struct Simulation {
                 }
                 // Record the path this tick for creature hit detection.
                 if !entity.lastPath.isEmpty {
-                    lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath))
+                    lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath,
+                                                damageType: blueprint.damageType))
                 }
             }
 
@@ -1447,7 +1449,7 @@ extension Simulation {
 
         // Record damage event for this explosion regardless of destruction.
         // Character-proximity health application is deferred to player-health goal.
-        lastExplosionDamage = ExplosionDamageEvent(center: input.center, power: input.power, tick: tick)
+        lastExplosionDamage = ExplosionDamageEvent(center: input.center, power: input.power, tick: tick, damageType: .explosive)
 
         // Emit audio event for explosion (non-blocking, host handles playback).
         audioPlayback?.play(.explosion(center: input.center, power: input.power, velocity: CellVelocity.zero, tick: tick))

@@ -136,7 +136,7 @@ public final class AudioRouter: @unchecked Sendable {
     /// raw power is not stored on `SoundID`.
     public func soundID(for event: AudioEvent) -> SoundID {
         switch event {
-        case .explosion(_, let power, _):
+        case .explosion(_, let power, _, _):
             if power < 100 { return .explosionLow }
             if power < 300 { return .explosionMedium }
             return .explosionHigh

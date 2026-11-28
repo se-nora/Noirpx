@@ -26,11 +26,11 @@ import AppKit
 extension AudioEvent {
     var position: CellPosition? {
         switch self {
-        case .explosion(let center, _, _): return center
-        case .spellCast(let origin, _, _): return origin
-        case .creatureHurt(_, let position, _, _): return position
-        case .creatureDeath(_, let position, _): return position
-        case .materialContact(_, let position, _, _): return position
+        case .explosion(let center, _, _, _): return center
+        case .spellCast(let origin, _, _, _): return origin
+        case .creatureHurt(_, let position, _, _, _): return position
+        case .creatureDeath(_, let position, _, _): return position
+        case .materialContact(_, let position, _, _, _): return position
         case .ambientBed: return nil
         }
     }
@@ -293,7 +293,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// Resolve the buffer for an event, handling spell/biome specifics.
     private func buffer(for event: AudioEvent, soundID: AudioRouter.SoundID) -> AVAudioPCMBuffer? {
         switch event {
-        case .spellCast(_, let spellId, _):
+        case .spellCast(_, let spellId, _, _):
             // Try spell-specific buffer first, fall back to default spell buffer.
             cacheLock.lock()
             if let cached = spellBuffers[spellId] {

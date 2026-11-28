@@ -46,6 +46,14 @@ public struct CreatureSpecies: Equatable, Sendable {
     public let attackMode: String
     /// Defense profile identifier (e.g. "soft", "armored").
     public let defenseProfile: String
+    /// Resistance multipliers per damage type, resolved from `defenseProfile`.
+    public var resistanceProfile: ResistanceProfile {
+        DefenseProfiles.profile(for: defenseProfile)
+    }
+    /// Base armor points, resolved from `defenseProfile`.
+    public var baseArmor: Int {
+        DefenseProfiles.armor(for: defenseProfile)
+    }
     /// Loot keys dropped on death.
     public let lootTable: [String]
     /// Spawn tags for spawn filtering.
@@ -64,7 +72,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         explosionDamage: 2, projectileDamage: 1,
         bloodCellCount: 3, goldDropCount: 5,
         movementMode: .ground, attackMode: "contact",
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.crawler"
     ),
     CreatureSpecies(
@@ -86,7 +94,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         explosionDamage: 1, projectileDamage: 1,
         bloodCellCount: 2, goldDropCount: 3,
         movementMode: .ground, attackMode: "contact",
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.scuttler"
     ),
     /// Bounder: a hopper species that arcs forward over small gaps and ledges.
@@ -98,7 +106,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         explosionDamage: 2, projectileDamage: 1,
         bloodCellCount: 3, goldDropCount: 5,
         movementMode: .hopper, attackMode: "contact",
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.bounder"
     ),
     /// Skitter: a fast, short hopper that skitters across ledges.
@@ -110,7 +118,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         explosionDamage: 2, projectileDamage: 1,
         bloodCellCount: 2, goldDropCount: 4,
         movementMode: .hopper, attackMode: "contact",
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["ground"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["ground"],
         paletteKey: "creature.skitter"
     ),
     /// Emberwing: a flyer that hovers near heat sources and drips embers.
@@ -122,7 +130,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         explosionDamage: 1, projectileDamage: 1,
         bloodCellCount: 2, goldDropCount: 4,
         movementMode: .flyer, attackMode: "contact",
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["air", "fire"],
+        defenseProfile: "elemental", lootTable: ["gold"], spawnTags: ["air", "fire"],
         paletteKey: "creature.emberwing"
     ),
     /// Slimeskimmer: a swimmer that drifts through slime and water.
@@ -134,7 +142,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         explosionDamage: 1, projectileDamage: 1,
         bloodCellCount: 1, goldDropCount: 3,
         movementMode: .swimmer, attackMode: "contact",
-        defenseProfile: "soft", lootTable: ["gold"], spawnTags: ["liquid", "slime"],
+        defenseProfile: "fleshy", lootTable: ["gold"], spawnTags: ["liquid", "slime"],
         paletteKey: "creature.slimeskimmer"
     ),
     /// Crystalstalker: a climber that clings to crystal and ice formations.
@@ -146,7 +154,7 @@ public let speciesCatalog: [CreatureSpecies] = [
         explosionDamage: 2, projectileDamage: 1,
         bloodCellCount: 3, goldDropCount: 6,
         movementMode: .climber, attackMode: "contact",
-        defenseProfile: "armored", lootTable: ["gold"], spawnTags: ["solid", "crystal"],
+        defenseProfile: "mechanical", lootTable: ["gold"], spawnTags: ["solid", "crystal"],
         paletteKey: "creature.crystalstalker"
     ),
 ]

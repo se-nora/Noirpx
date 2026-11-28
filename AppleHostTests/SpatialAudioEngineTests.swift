@@ -63,7 +63,7 @@ final class SpatialAudioEngineTests: XCTestCase {
         engine.listenerPosition = CellPosition(x: 10, y: 10)
         // dx = 34 - 10 = 24 (at panRadius) → pan = 1.0
         // distance = 24 → gain = 1 - 24/60 = 0.6
-        engine.play(.explosion(center: CellPosition(x: 34, y: 10), power: 50, tick: 1))
+        engine.play(.explosion(center: CellPosition(x: 34, y: 10), power: 50, velocity: nil, tick: 1))
 
         try await drainExpectation(on: engine, collector: collector, expected: 1)
 
@@ -86,7 +86,7 @@ final class SpatialAudioEngineTests: XCTestCase {
         engine.listenerPosition = CellPosition(x: 10, y: 10)
         // dx = -14 - 10 = -24 (at panRadius) → pan = -1.0
         // distance = 24 → gain = 0.6
-        engine.play(.explosion(center: CellPosition(x: -14, y: 10), power: 50, tick: 1))
+        engine.play(.explosion(center: CellPosition(x: -14, y: 10), power: 50, velocity: nil, tick: 1))
 
         try await drainExpectation(on: engine, collector: collector, expected: 1)
 
@@ -108,7 +108,7 @@ final class SpatialAudioEngineTests: XCTestCase {
 
         engine.listenerPosition = CellPosition(x: 10, y: 10)
         // dx = 0, dy = 0 → pan = 0, distance = 0 → gain = 1.0
-        engine.play(.spellCast(origin: CellPosition(x: 10, y: 10), spellId: "test", tick: 1))
+        engine.play(.spellCast(origin: CellPosition(x: 10, y: 10), spellId: "test", velocity: nil, tick: 1))
 
         try await drainExpectation(on: engine, collector: collector, expected: 1)
 
@@ -131,7 +131,7 @@ final class SpatialAudioEngineTests: XCTestCase {
         engine.listenerPosition = CellPosition(x: 0, y: 0)
 
         // At exactly maxDistance (60,0) → distance = 60 → gain = 0
-        engine.play(.explosion(center: CellPosition(x: 60, y: 0), power: 50, tick: 1))
+        engine.play(.explosion(center: CellPosition(x: 60, y: 0), power: 50, velocity: nil, tick: 1))
         try await drainExpectation(on: engine, collector: collector, expected: 1)
         var captured = collector.all
         XCTAssertEqual(captured.count, 1)
@@ -139,7 +139,7 @@ final class SpatialAudioEngineTests: XCTestCase {
 
         collector.removeAll()
         // Beyond maxDistance (61,0) → distance = 61 → gain = 0
-        engine.play(.explosion(center: CellPosition(x: 61, y: 0), power: 50, tick: 2))
+        engine.play(.explosion(center: CellPosition(x: 61, y: 0), power: 50, velocity: nil, tick: 2))
         try await drainExpectation(on: engine, collector: collector, expected: 1)
         captured = collector.all
         XCTAssertEqual(captured.count, 1)
@@ -181,7 +181,7 @@ final class SpatialAudioEngineTests: XCTestCase {
 
         // No listener set (nil)
         // Fallback: listenerPos = eventPos → dx=0, dy=0 → pan=0, gain=1
-        engine.play(.creatureHurt(creatureId: 1, position: CellPosition(x: 10, y: 10), damage: 1, tick: 1))
+        engine.play(.creatureHurt(creatureId: 1, position: CellPosition(x: 10, y: 10), damage: 1, velocity: nil, tick: 1))
 
         try await drainExpectation(on: engine, collector: collector, expected: 1)
 
@@ -204,7 +204,7 @@ final class SpatialAudioEngineTests: XCTestCase {
         engine.listenerPosition = CellPosition(x: 0, y: 0)
         // distance = 30 → gain = 1 - 30/60 = 0.5
         // effectiveVolume = master * sfx * gain = 0.5 * 1.0 * 0.5 = 0.25
-        engine.play(.materialContact(material: .water, position: CellPosition(x: 30, y: 0), intensity: 10, tick: 1))
+        engine.play(.materialContact(material: .water, position: CellPosition(x: 30, y: 0), intensity: 10, velocity: nil, tick: 1))
 
         try await drainExpectation(on: engine, collector: collector, expected: 1)
 
@@ -219,11 +219,11 @@ final class SpatialAudioEngineTests: XCTestCase {
     // 8. AudioEvent.position extraction for all 5 positional cases
     func testPositionExtractionAllPositionalEvents() async throws {
         let events: [AudioEvent] = [
-            .explosion(center: CellPosition(x: 5, y: 5), power: 300, tick: 1),  // power 300 → high
-            .spellCast(origin: CellPosition(x: 10, y: 0), spellId: "fireball", tick: 2),
-            .creatureHurt(creatureId: 1, position: CellPosition(x: 0, y: 20), damage: 5, tick: 3),
-            .creatureDeath(creatureId: 2, position: CellPosition(x: -10, y: 0), tick: 4),
-            .materialContact(material: .water, position: CellPosition(x: 24, y: 0), intensity: 10, tick: 5),
+            .explosion(center: CellPosition(x: 5, y: 5), power: 300, velocity: nil, tick: 1),  // power 300 → high
+            .spellCast(origin: CellPosition(x: 10, y: 0), spellId: "fireball", velocity: nil, tick: 2),
+            .creatureHurt(creatureId: 1, position: CellPosition(x: 0, y: 20), damage: 5, velocity: nil, tick: 3),
+            .creatureDeath(creatureId: 2, position: CellPosition(x: -10, y: 0), velocity: nil, tick: 4),
+            .materialContact(material: .water, position: CellPosition(x: 24, y: 0), intensity: 10, velocity: nil, tick: 5),
         ]
 
         let expectedPositions: [CellPosition] = [

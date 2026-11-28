@@ -295,11 +295,13 @@ public struct CaveRun {
 
         // Projectiles that traversed a creature body this tick. Each projectile
         // contributes one hit; the path includes the origin and impact cells.
-        var projectileHits: [UInt64: Int] = [:]
+        // Hits are accumulated per damage type so a mixed-type volley in one
+        // tick cannot make an earlier hit inherit a later hit's type.
+        var projectileHitsByType: [UInt64: [DamageType: Int]] = [:]
         for path in simulation.lastProjectilePaths {
             for creature in creatures where creature.alive {
                 if creature.bodyCells.contains(where: path.cells.contains) {
-                    projectileHits[creature.id, default: 0] += 1
+                    projectileHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
                 }
             }
         }
@@ -318,26 +320,28 @@ public struct CaveRun {
                 characterBody: characterBody
             )
 
-            if creature.alive, let hits = projectileHits[creature.id] {
-                creature.health = max(0, creature.health - creature.projectileDamage * hits)
-                creature.lastDamageSource = .projectile
+            if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
+                for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
+                    creature.applyDamage(creature.projectileDamage * hits, type: type,
+                                         source: .projectile, statusSource: .projectile)
+                    if !creature.alive { break }
+                }
                 creature.hitFlashTicksRemaining = 6
-                if creature.health == 0 { creature.remove() }
             }
 
             if creature.alive, let explosion {
                 let distance = max(abs(creature.center.x - explosion.center.x),
                                    abs(creature.center.y - explosion.center.y))
                 if distance <= 4 {
-                    creature.health = max(0, creature.health - creature.explosionDamage)
-                    creature.lastDamageSource = .explosion
+                    creature.applyDamage(explosion.power, type: explosion.damageType,
+                                         source: .explosion, statusSource: .explosion)
                     creature.hitFlashTicksRemaining = 6
-                    if creature.health == 0 { creature.remove() }
                 }
             }
 
-            if creature.alive, result.contact {
-                contactDamage = max(contactDamage, creature.contactDamage)
+            if creature.alive, result.contact, !result.attackBlocked {
+                let effectiveDamage = creature.statuses[.berserk] != nil ? creature.contactDamage * 2 : creature.contactDamage
+                contactDamage = max(contactDamage, effectiveDamage)
             }
 
             if !creature.alive {
@@ -392,6 +396,72 @@ public struct CaveRun {
             // Consume the event so it is applied at most once per tick.
             simulation.lastExplosionDamage = nil
         }
+
+        // Consume processed projectile paths so they are not reprocessed on
+        // subsequent ticks or by standalone calls to advanceCreatures().
+        simulation.lastProjectilePaths.removeAll(keepingCapacity: true)
+    }
+
+    /// Session-level digest for replay verification. `SimulationSnapshot.digest`
+    /// covers material/thermal state only (digestVersion 16); creatures are
+    /// session state owned by `CaveRun`. This digest folds creature state so a
+    /// golden run can verify identical health/armor/statuses at every tick.
+    ///
+    /// Layout (FNV-1a 64, little-endian words; uses fnv1aAppendWord which
+    /// hashes one word per call with a single xor/multiply per word, starting
+    /// from offset 0):
+    ///   - simulation.snapshot.digest (word)
+    ///   - creature count (word)
+    ///   - per creature, ascending id:
+    ///     id (word), kind index (word), state index (word),
+    ///     position.x (word, two's-complement Int64 bit pattern),
+    ///     position.y (word, two's-complement Int64 bit pattern),
+    ///     direction (word, two's-complement Int64 bit pattern),
+    ///     health (word), armor (word),
+    ///     damageCooldown (word), stateTicks (word), phase (word), movementPhase (word),
+    ///     statuses count (word)
+    ///   - per active status, rawValue order:
+    ///     status rawValue (word), remainingTicks (word, two's-complement),
+    ///     source rawValue (word), potency (word, two's-complement)
+    public var sessionDigest: UInt64 {
+        var digest: UInt64 = 0
+        digest = fnv1aAppendWord(digest, simulation.snapshot.digest)
+        digest = fnv1aAppendWord(digest, UInt64(creatures.count))
+        for creature in creatures.sorted(by: { $0.id < $1.id }) {
+            digest = fnv1aAppendWord(digest, creature.id)
+            digest = fnv1aAppendWord(digest, UInt64(Creature.Kind.allCases.firstIndex(of: creature.kind) ?? 0))
+            digest = fnv1aAppendWord(digest, UInt64(Creature.State.allCases.firstIndex(of: creature.state) ?? 0))
+            // Signed fields are hashed via their two's-complement bit pattern so
+            // negative coordinates and direction == -1 do not trap.
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.position.x)))
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.position.y)))
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.direction)))
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.health)))
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.armor)))
+            // Fields that drive future ticks so replay equality cannot hold while
+            // movement/damage diverges.
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.damageCooldown)))
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.stateTicks)))
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.phase)))
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.movementPhase)))
+            digest = fnv1aAppendWord(digest, UInt64(creature.statuses.count))
+            for status in CreatureStatus.allCases {
+                if let effect = creature.statuses[status] {
+                    digest = fnv1aAppendWord(digest, UInt64(effect.status.rawValue))
+                    digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(effect.remainingTicks)))
+                    digest = fnv1aAppendWord(digest, UInt64(effect.source.rawValue))
+                    digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(effect.potency)))
+                }
+            }
+        }
+        return digest
+    }
+
+    /// FNV-1a 64-bit: xor then multiply by prime, modulo 2^64.
+    private func fnv1aAppendWord(_ hash: UInt64, _ word: UInt64) -> UInt64 {
+        var h = hash ^ word
+        h &*= 0x100000001b3
+        return h
     }
 
     /// Writes a creature's death blood through the ordinary material command path.
@@ -412,6 +482,7 @@ public struct CaveRun {
         }
     }
 
+    
     /// Collects gold cells touched by the character's body. Gold blocks the
     /// character, so contact means orthogonal adjacency between a character
     /// body cell and a gold cell. With gold magnet perk, radius is doubled.
@@ -961,7 +1032,7 @@ public struct CaveRun {
     }
 
     /// Test-only: injects projectile paths and explosion damage for creature damage tests.
-    mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition])],
+    mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType)],
                                    explosion: ExplosionDamageEvent?) {
         simulation.lastProjectilePaths = projectilePaths
         simulation.lastExplosionDamage = explosion
@@ -976,6 +1047,16 @@ public struct CaveRun {
     mutating func testEnqueueMaterial(_ material: Material, at position: CellPosition) throws {
         let tick = simulation.snapshot.tick + 1
         try simulation.enqueue(SimulationCommand(tick: tick, position: position, material: material))
+    }
+
+    /// Test-only: mutates a creature at `index` via closure.
+    mutating func testMutateCreature(at index: Int, _ mutate: (inout Creature) -> Void) {
+        mutate(&creatures[index])
+    }
+
+    /// Test-only: applies a status effect to a creature at `index`.
+    mutating func testApplyStatusToCreature(at index: Int, _ effect: StatusEffect) {
+        creatures[index].statuses.apply(effect)
     }
 
     /// Test-only restoring initializer for mutation/replay tests.

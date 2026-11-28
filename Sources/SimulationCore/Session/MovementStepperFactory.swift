@@ -8,10 +8,12 @@ public struct MovementStepperFactory {
         case .hopper:
             return HopperStepper(width: species.width, height: species.height,
                                  hopInterval: species.moveInterval)
-        case .flyer, .swimmer, .climber, .burrower:
+        case .flyer, .swimmer, .climber:
             // Modes deferred to follow-up goals fall back to ground semantics
             // so the creature remains supported instead of silently dying.
             return GroundWalkerStepper(width: species.width, height: species.height)
+        case .burrower:
+            return BurrowerStepper(digPower: species.digPower)
         }
     }
 }

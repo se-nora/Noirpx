@@ -1,7 +1,7 @@
 /// Tests for the `CreatureSpecies` data-driven catalog.
 ///
 /// Covers catalog uniqueness, field validity, crawler byte-identical migration,
-/// fifteen distinct spawnable species (8 original + 7 attack archetypes),
+/// seventeen distinct spawnable species (8 original + 7 attack archetypes + 2 burrowers),
 /// and lookup by kind and by id.
 @testable import SimulationCore
 import XCTest
@@ -32,7 +32,7 @@ final class CreatureSpeciesTests: XCTestCase {
     }
 
     func testFifteenSpeciesSpawnable() {
-        XCTAssertEqual(speciesCatalog.count, 15, "Expected 15 species (8 original + 7 attack archetypes), got \(speciesCatalog.count)")
+        XCTAssertEqual(speciesCatalog.count, 17, "Expected 17 species (15 original + 2 burrowers), got \(speciesCatalog.count)")
         let crawler = species(id: "crawler")!
         let basher = species(id: "basher")!
         let scuttler = species(id: "scuttler")!

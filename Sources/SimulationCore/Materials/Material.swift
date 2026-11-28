@@ -28,6 +28,35 @@ public enum Material: UInt8, CaseIterable, Sendable {
         }
     }
 
+    /// Hardness of this material (used by burrowing creatures to decide if they
+    /// can excavate it). Higher values require more digPower.
+    public var hardness: Int {
+        switch self {
+        case .crystal: return 255
+        default: return MaterialBehavior.forMaterial(self).hardness
+        }
+    }
+
+    /// True for materials the worm traverses without excavating (hardness 0).
+    public static func isPassThrough(_ material: Material) -> Bool {
+        switch material {
+        case .fire, .steam: return true
+        default: return false
+        }
+    }
+
+    /// True for terrain materials the worm can excavate with the given digPower.
+    /// Terrain = `blocksCharacter`, not pass-through, not indestructible,
+    /// hardness > 0 and <= digPower.
+    public static func isDiggable(_ material: Material, digPower: Int) -> Bool {
+        guard material != .empty else { return false }
+        guard !Material.isPassThrough(material) else { return false }
+        guard material.blocksCharacter else { return false }
+        guard !material.isIndestructible else { return false }
+        let h = material.hardness
+        return h > 0 && h <= digPower
+    }
+
     public var blocksCharacter: Bool {
         switch self {
         case .solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal: return true

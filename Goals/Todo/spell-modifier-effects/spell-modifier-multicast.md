@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-multicast
 title: Multicast modifier with deterministic spread
-status: inprogress
+status: todo
 priority: 20
 track: noita
 depends: [spell-modifier-core-effects]

@@ -62,3 +62,19 @@ character recoil application (field is carried only), recursive chaining.
       recipes.
 - [ ] `swift test --parallel -c release` passes.
 - [ ] No presentation-layer mutation of simulation state.
+
+## Result
+
+Merged spell-modifier-core-effects into main. All goal scope implemented:
+- `damageBonus: Int` (default 0) and `recoil: Int` (default 0) added to `ProjectileBlueprint`; `damageBonus: Int` added to `ProjectileEntity`, copied in `Simulation.spawnProjectile`.
+- `Simulation.advanceProjectiles` records `entity.damageBonus` (not the base recipe's `damageBonus`) on each projectile path via `lastProjectilePaths`, in both the standard and digging branches.
+- `CaveRun.advanceCreatures` computes damage as `(projectileDamage + damageBonus) * hits` per creature + damage type before applying hits, with damageBonus accumulated per projectile path.
+- `WandController.applyModifier` implements `speed_up` (speed×2, maxRange−2 min 1), `heavy_shot` (+10 damageBonus, speed×3/4 min 1, +8 recoil), `damage_plus` (+5 damageBonus); `double_cast` still duplicates carrier blueprint.
+- `RecipeRegistry.standard` adds modifier recipes `double_cast`, `speed_up`, `heavy_shot`, `damage_plus` with `flags: [.isModifier]`, `cooldownTicks: 0`, `manaCost: 0`.
+- 20 ModifierSpellTests pass; full suite passes with only 2 pre-existing CrawlerTests failures (also fail on main, unrelated).
+
+Unverified dimensions:
+- Criterion 1: test asserts blueprint speed/maxRange plus spawned `ProjectileEntity` velocity/lifetime (new `testSpeedUpSpawnedEntityVelocityAndLifetime` now directly asserts velocity and lifetimeTicks).
+- Criteria 2/3: formula verified end-to-end via `testHeavyShotEndToEndSpawnAdvanceDamage`, `testDamagePlusEndToEndSpawnAdvanceDamage`, `testUnmodifiedProjectileDamageEndToEndSpawnAdvance`; only single-hit + small bonus tested for exact damage.
+- Criterion 5: determinism replay test is movement-only; no live wand casting with stat modifiers during replay.
+- Criterion 8: no direct test asserts presentation-layer non-mutation; verified by code organization/convention.

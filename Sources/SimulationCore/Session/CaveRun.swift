@@ -320,13 +320,15 @@ public struct CaveRun {
 
         // Projectiles that traversed a creature body this tick. Each projectile
         // contributes one hit; the path includes the origin and impact cells.
-        // Hits are accumulated per damage type so a mixed-type volley in one
-        // tick cannot make an earlier hit inherit a later hit's type.
+        // Hits and damageBonus are accumulated per damage type so a mixed-type
+        // volley in one tick cannot make an earlier hit inherit a later hit's type.
         var projectileHitsByType: [UInt64: [DamageType: Int]] = [:]
+        var projectileDamageBonusByType: [UInt64: [DamageType: Int]] = [:]
         for path in simulation.lastProjectilePaths {
             for creature in creatures where creature.alive {
                 if creature.bodyCells.contains(where: path.cells.contains) {
                     projectileHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
+                    projectileDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
                 }
             }
         }
@@ -372,7 +374,8 @@ public struct CaveRun {
 
                 if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
                     for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-                        creature.applyDamage(creature.projectileDamage * hits, type: type,
+                        let bonus = projectileDamageBonusByType[creature.id]?[type] ?? 0
+                        creature.applyDamage((creature.projectileDamage + bonus) * hits, type: type,
                                              source: .projectile, statusSource: .projectile)
                         if !creature.alive { break }
                     }
@@ -1262,10 +1265,15 @@ public struct CaveRun {
     }
 
     /// Test-only: injects projectile paths and explosion damage for creature damage tests.
-    mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType)],
+    mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)],
                                    explosion: ExplosionDamageEvent?) {
         simulation.lastProjectilePaths = projectilePaths
         simulation.lastExplosionDamage = explosion
+    }
+
+    /// Test-only: spawns a projectile from a specific origin toward a target.
+    mutating func testSpawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition, target: CellPosition) {
+        _ = simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
     }
 
     /// Test-only: advances the simulation by one tick without advancing the character.

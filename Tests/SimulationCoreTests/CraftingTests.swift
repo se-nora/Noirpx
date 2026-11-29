@@ -200,11 +200,11 @@ final class CraftingTests: XCTestCase {
 
     func testAllRecipesConstructible() {
         let registry = RecipeRegistry.standard
-        // 10 base recipes + bomb + dig_bolt + 3 modifiers = 15
-        XCTAssertEqual(registry.recipes.count, 15)
+        // 10 base recipes + bomb + dig_bolt + 4 modifiers = 16
+        XCTAssertEqual(registry.recipes.count, 16)
 
         let ids = Set(registry.recipes.map { $0.id })
-        XCTAssertEqual(ids.count, 15) // All unique IDs
+        XCTAssertEqual(ids.count, 16) // All unique IDs
 
         for recipe in registry.recipes {
             XCTAssertEqual(recipe.pattern.count, 9)

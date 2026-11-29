@@ -79,7 +79,7 @@ public struct Simulation {
     var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
     /// Projectile paths recorded during the projectile pass; (projectileId, cells).
     /// Reset each tick; session-only data for creature hit detection.
-    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType)] = []
+    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)] = []
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     var audioPlayback: AudioPlayback? = nil
@@ -859,7 +859,8 @@ public struct Simulation {
             velocity: FixedPoint(x: vx, y: vy),
             gravityFactor: blueprint.gravityFactor,
             maxSpeed: blueprint.speed,
-            lifetimeTicks: lifetime
+            lifetimeTicks: lifetime,
+            damageBonus: blueprint.damageBonus
         )
         nextProjectileId &+= 1
         projectiles.append(entity)
@@ -945,7 +946,8 @@ public struct Simulation {
                 // Record the path this tick for creature hit detection.
                 if !entity.lastPath.isEmpty {
                     lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath,
-                                                damageType: blueprint.damageType))
+                                                damageType: blueprint.damageType,
+                                                damageBonus: entity.damageBonus))
                 }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
@@ -962,7 +964,8 @@ public struct Simulation {
                 // Record the path this tick for creature hit detection.
                 if !entity.lastPath.isEmpty {
                     lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath,
-                                                damageType: blueprint.damageType))
+                                                damageType: blueprint.damageType,
+                                                damageBonus: entity.damageBonus))
                 }
             }
 

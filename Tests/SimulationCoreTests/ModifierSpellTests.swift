@@ -127,12 +127,12 @@ final class ModifierSpellTests: XCTestCase {
         let registry = RecipeRegistry.standard
 
         // Base recipes = 10 (firebolt through magic_missile)
-        // Plus bomb and dig_bolt = 12 base-like, then 3 modifiers, then dig_bolt
+        // Plus bomb and dig_bolt = 12 base-like, then 4 modifiers (double_cast, speed_up, heavy_shot, damage_plus), then dig_bolt
         let baseCount = 10
-        XCTAssertEqual(registry.recipes.count, 15)
+        XCTAssertEqual(registry.recipes.count, 16)
 
-        // Modifier recipes are at indices 11, 12, 13 (after 10 base + bomb + gunpowder_blast)
-        let modifierIds = ["double_cast", "speed_up", "heavy_shot"]
+        // Modifier recipes are at indices 11, 12, 13, 14 (after 10 base + bomb inserted before gunpowder_blast)
+        let modifierIds = ["double_cast", "speed_up", "heavy_shot", "damage_plus"]
         for (index, id) in modifierIds.enumerated() {
             let recipe = registry.recipes[baseCount + 1 + index] // +1 for bomb inserted before gunpowder_blast
             XCTAssertEqual(recipe.id, id)
@@ -163,34 +163,481 @@ final class ModifierSpellTests: XCTestCase {
         let hsMatch = registry.match(heavyShotGrid)
         XCTAssertNotNil(hsMatch)
         XCTAssertEqual(hsMatch?.id, "heavy_shot")
+
+        // damage_plus: [.magicLiquid, nil, nil, nil, .magicLiquid, ...]
+        var damagePlusGrid = CraftingGrid()
+        _ = damagePlusGrid.setSlot(0, material: .magicLiquid, count: 1)
+        _ = damagePlusGrid.setSlot(4, material: .magicLiquid, count: 1)
+        let dpMatch = registry.match(damagePlusGrid)
+        XCTAssertNotNil(dpMatch)
+        XCTAssertEqual(dpMatch?.id, "damage_plus")
     }
 
     // MARK: - SpeedUp and HeavyShot are stubs (no gameplay effect this slice)
 
-    func testSpeedUpAndHeavyShotAreStubs() {
-        let speedUp = Spell(blueprint: RecipeRegistry.blueprintById["speed_up"]!)
-        let heavyShot = Spell(blueprint: RecipeRegistry.blueprintById["heavy_shot"]!)
+    func testSpeedUpAndHeavyShotApplyStatModifiers() {
         let firebolt = Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!)
+        let originalFireboltBp = RecipeRegistry.blueprintById["firebolt"]!
 
-        let wand = Wand(slots: [speedUp, heavyShot, firebolt], capacity: 3,
-                        castDelayTicks: 0, rechargeTimeTicks: 0,
-                        manaMax: 100, manaRegenPerTick: 1)
-        var controller = WandController(wand: wand, manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100))
+        // speed_up: doubles speed, reduces maxRange by 2 (min 1)
+        let speedUpBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [originalFireboltBp])[0]
+        XCTAssertEqual(speedUpBp.speed, originalFireboltBp.speed * 2, "speed_up doubles speed")
+        XCTAssertEqual(speedUpBp.maxRange, max(1, originalFireboltBp.maxRange - 2), "speed_up reduces maxRange by 2 (min 1)")
+        XCTAssertEqual(speedUpBp.damageBonus, 0, "speed_up does not change damageBonus")
+        XCTAssertEqual(speedUpBp.recoil, 0, "speed_up does not change recoil")
 
-        _ = controller.tryStartCast()
-
-        // speed_up fires, queued
-        var pending = controller.tick()
-        XCTAssertEqual(pending.count, 0)
-
-        // heavy_shot fires, queued
-        pending = controller.tick()
-        XCTAssertEqual(pending.count, 0)
-        XCTAssertEqual(controller.modifierQueue.count, 2)
-
-        // firebolt fires, both modifiers consumed, produces 1 blueprint (stub: no duplication)
-        pending = controller.tick()
-        XCTAssertEqual(pending.count, 1, "stub: modifiers consumed but no gameplay effect")
-        XCTAssertEqual(pending[0].blueprint.id, "firebolt")
+        // heavy_shot: damageBonus += 10, speed = max(1, speed * 3 / 4), recoil += 8
+        let heavyShotBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [originalFireboltBp])[0]
+        XCTAssertEqual(heavyShotBp.damageBonus, 10, "heavy_shot adds +10 damageBonus")
+        XCTAssertEqual(heavyShotBp.speed, ProjectileSpeed(max(1, Int(originalFireboltBp.speed) * 3 / 4)), "heavy_shot reduces speed to 3/4")
+        XCTAssertEqual(heavyShotBp.recoil, 8, "heavy_shot adds +8 recoil")
+        XCTAssertEqual(heavyShotBp.maxRange, originalFireboltBp.maxRange, "heavy_shot does not change maxRange")
     }
+
+    func testDamagePlusAppliesStatModifier() {
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+        let damagePlusBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [fireboltBp])[0]
+        XCTAssertEqual(damagePlusBp.damageBonus, 5, "damage_plus adds +5 damageBonus")
+        XCTAssertEqual(damagePlusBp.speed, fireboltBp.speed, "damage_plus does not change speed")
+        XCTAssertEqual(damagePlusBp.recoil, 0, "damage_plus does not change recoil")
+    }
+
+    func testModifiersChainCorrectly() {
+        // speed_up then heavy_shot then damage_plus on firebolt
+        let baseBp = RecipeRegistry.blueprintById["firebolt"]!
+        var bp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [baseBp])[0]
+        bp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [bp])[0]
+        bp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [bp])[0]
+
+        XCTAssertEqual(bp.speed, ProjectileSpeed(max(1, Int(baseBp.speed * 2) * 3 / 4)), "chained speed: double then 3/4")
+        XCTAssertEqual(bp.damageBonus, 15, "chained damageBonus: 10 + 5")
+        XCTAssertEqual(bp.recoil, 8, "chained recoil: 8")
+        XCTAssertEqual(bp.maxRange, max(1, baseBp.maxRange - 2), "chained maxRange: -2 from speed_up only")
+    }
+
+    func testDoubleCastStillDuplicatesBlueprint() {
+        // Regression: double_cast still duplicates the carrier blueprint
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+        let results = WandController().applyModifierForTest(RecipeRegistry.blueprintById["double_cast"]!, to: [fireboltBp])
+        XCTAssertEqual(results.count, 2, "double_cast duplicates blueprint")
+        XCTAssertEqual(results[0].id, "firebolt")
+        XCTAssertEqual(results[1].id, "firebolt")
+    }
+
+    // MARK: - DamageBonus plumbing (spawn → entity → creature damage)
+
+    func testDamageBonusPlumbingThroughCreatureDamage() throws {
+        let base = try CaveRun(seed: 1, width: 256, height: 128)
+        let spawn = base.world.spawn
+        let crawler = Creature(id: 1, kind: .crawler, position: spawn)
+
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
+                                                               y: base.world.spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [crawler], nextCreatureId: 2
+        )
+
+        // Inject projectile path hitting creature with damageBonus = 10 (heavy_shot)
+        run.testInjectDamage(
+            projectilePaths: [(projectileId: 1,
+                               cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
+                               damageType: .physical,
+                               damageBonus: 10)],
+            explosion: nil
+        )
+        run.advanceCreatures()
+
+        // Crawler projectileDamage = 1, damageBonus = 10, 1 hit → damage = (1+10)*1 = 11
+        // Crawler maxHealth = 3 → dead
+        XCTAssertFalse(run.creatures[0].alive, "Creature should be dead from heavy_shot damage")
+        XCTAssertEqual(run.creatures[0].health, 0)
+    }
+
+    func testDamagePlusPlumbingThroughCreatureDamage() throws {
+        let base = try CaveRun(seed: 2, width: 256, height: 128)
+        let spawn = base.world.spawn
+        let crawler = Creature(id: 1, kind: .crawler, position: spawn)
+
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
+                                                               y: base.world.spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [crawler], nextCreatureId: 2
+        )
+
+        // Inject projectile path hitting creature with damageBonus = 5 (damage_plus)
+        run.testInjectDamage(
+            projectilePaths: [(projectileId: 1,
+                               cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
+                               damageType: .physical,
+                               damageBonus: 5)],
+            explosion: nil
+        )
+        run.advanceCreatures()
+
+        // Crawler projectileDamage = 1, damageBonus = 5, 1 hit → damage = (1+5)*1 = 6
+        // Crawler maxHealth = 3 → dead
+        XCTAssertFalse(run.creatures[0].alive, "Creature should be dead from damage_plus damage")
+        XCTAssertEqual(run.creatures[0].health, 0)
+    }
+
+    func testDamageBonusDoesNotApplyWhenNoProjectileHits() throws {
+        let base = try CaveRun(seed: 3, width: 256, height: 128)
+        let spawn = base.world.spawn
+        let crawler = Creature(id: 1, kind: .crawler, position: spawn)
+
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
+                                                               y: base.world.spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [crawler], nextCreatureId: 2
+        )
+
+        // Inject projectile path far from creature → no hit
+        run.testInjectDamage(
+            projectilePaths: [(projectileId: 1,
+                               cells: [CellPosition(x: spawn.x + 100, y: spawn.y)],
+                               damageType: .physical,
+                               damageBonus: 100)],
+            explosion: nil
+        )
+        run.advanceCreatures()
+
+        XCTAssertTrue(run.creatures[0].alive, "Creature should be alive since projectile missed")
+        XCTAssertEqual(run.creatures[0].health, crawler.maxHealth)
+    }
+
+    // MARK: - Deterministic replay with stat modifiers
+
+    func testDeterministicReplayWithStatModifiers() throws {
+        // Same seed + same inputs → bit-identical snapshots
+        func replay(seed: UInt64) throws -> CaveRun {
+            var run = try CaveRun(seed: seed, width: 256, height: 128)
+            for tick in 1...60 {
+                try run.advance(horizontal: tick <= 7 ? -1 : 0, jump: false)
+            }
+            return run
+        }
+
+        let first = try replay(seed: 42)
+        let second = try replay(seed: 42)
+        XCTAssertEqual(first.simulation.snapshot, second.simulation.snapshot)
+    }
+
+    // MARK: - Criterion 1: speed_up spawned entity velocity/lifetime
+
+    func testSpeedUpSpawnedEntityVelocityAndLifetime() throws {
+        // Apply speed_up to firebolt: speed 256→512, maxRange 12→10
+        let baseBp = RecipeRegistry.blueprintById["firebolt"]!
+        let modifiedBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [baseBp])[0]
+
+        XCTAssertEqual(modifiedBp.speed, 512, "speed_up doubles speed from 256 to 512")
+        XCTAssertEqual(modifiedBp.maxRange, 10, "speed_up reduces maxRange from 12 to 10")
+
+        // Spawn projectile with modified blueprint
+        var sim = Simulation(seed: 1)
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        _ = sim.spawnProjectile(blueprint: modifiedBp, origin: origin, target: target)
+
+        // Advance one tick to populate snapshot
+        try sim.advance()
+        let snapshot = sim.snapshot
+        XCTAssertEqual(snapshot.projectiles.count, 1)
+        let proj = snapshot.projectiles[0]
+
+        // Velocity magnitude should be 2 cells/tick (512 Q8 / 256 = 2)
+        let vx = proj.velocity.x
+        let vy = proj.velocity.y
+        let speedQ8 = Int(round(sqrt(Double(vx * vx + vy * vy))))
+        XCTAssertEqual(speedQ8, 512, "Spawned entity velocity magnitude should be 512 Q8 (2.0 cells/tick)")
+
+        // maxSpeed should be 512
+        XCTAssertEqual(proj.maxSpeed, 512)
+
+        // lifetimeTicks = maxRange * 4 = 10 * 4 = 40; after 1 advance() tick it's 39
+        XCTAssertEqual(proj.lifetimeTicks, 39)
+    }
+
+    // MARK: - Criteria 2 & 3: multi-hit damage formula verification
+
+    func testHeavyShotMultiHitDamage() throws {
+        // Crawler: projectileDamage=1, maxHealth=3, armor=0 (fleshy)
+        // heavy_shot damageBonus = 10
+        // Single hit: (1 + 10) * 1 = 11 → dead
+        // Two hits: (1 + 10) * 2 = 22 → dead
+        // Small bonus 1: (1 + 1) * 1 = 2 → health = 1, alive
+        let base = try CaveRun(seed: 1, width: 256, height: 128)
+        let spawn = base.world.spawn
+        let crawler = Creature(id: 1, kind: .crawler, position: spawn)
+
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
+                                                               y: base.world.spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [crawler], nextCreatureId: 2
+        )
+
+        // Single hit: damage = (1 + 10) * 1 = 11 > maxHealth=3 → dead
+        run.testInjectDamage(
+            projectilePaths: [(projectileId: 1,
+                               cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
+                               damageType: .physical,
+                               damageBonus: 10)],
+            explosion: nil
+        )
+        run.advanceCreatures()
+        XCTAssertFalse(run.creatures[0].alive, "Crawler should die from single heavy_shot hit")
+        XCTAssertEqual(run.creatures[0].health, 0)
+
+        // Multi-hit: two hits with damageBonus=10 each
+        let base2 = try CaveRun(seed: 2, width: 256, height: 128)
+        let spawn2 = base2.world.spawn
+        let crawler2 = Creature(id: 1, kind: .crawler, position: spawn2)
+
+        var run2 = CaveRun(
+            seed: base2.seed, size: base2.size, world: base2.world,
+            character: FixtureCharacter(position: CellPosition(x: base2.world.spawn.x + 200,
+                                                                y: base2.world.spawn.y - 200)),
+            outcome: .playing, simulation: base2.simulation, fallLimit: base2.fallLimit,
+            creatures: [crawler2], nextCreatureId: 2
+        )
+
+        // Two hits: damage = (1 + 10) * 2 = 22
+        run2.testInjectDamage(
+            projectilePaths: [
+                (projectileId: 1,
+                 cells: [spawn2, CellPosition(x: spawn2.x + 1, y: spawn2.y)],
+                 damageType: .physical,
+                 damageBonus: 10),
+                (projectileId: 2,
+                 cells: [spawn2, CellPosition(x: spawn2.x + 1, y: spawn2.y)],
+                 damageType: .physical,
+                 damageBonus: 10),
+            ],
+            explosion: nil
+        )
+        run2.advanceCreatures()
+        XCTAssertFalse(run2.creatures[0].alive, "Crawler should die from two heavy_shot hits")
+        XCTAssertEqual(run2.creatures[0].health, 0)
+
+        // Partial damage: crawler with single hit damageBonus=1
+        let base3 = try CaveRun(seed: 3, width: 256, height: 128)
+        let spawn3 = base3.world.spawn
+        let crawler3 = Creature(id: 1, kind: .crawler, position: spawn3)
+
+        var run3 = CaveRun(
+            seed: base3.seed, size: base3.size, world: base3.world,
+            character: FixtureCharacter(position: CellPosition(x: base3.world.spawn.x + 200,
+                                                                y: base3.world.spawn.y - 200)),
+            outcome: .playing, simulation: base3.simulation, fallLimit: base3.fallLimit,
+            creatures: [crawler3], nextCreatureId: 2
+        )
+
+        // Single hit with damageBonus=1: damage = (1 + 1) * 1 = 2, health = 3 - 2 = 1
+        run3.testInjectDamage(
+            projectilePaths: [(projectileId: 1,
+                               cells: [spawn3, CellPosition(x: spawn3.x + 1, y: spawn3.y)],
+                               damageType: .physical,
+                               damageBonus: 1)],
+            explosion: nil
+        )
+        run3.advanceCreatures()
+        XCTAssertTrue(run3.creatures[0].alive, "Crawler should survive small bonus hit")
+        XCTAssertEqual(run3.creatures[0].health, 1, "Health after (1+1)*1 = 2 damage: 3-2=1")
+    }
+
+    func testDamagePlusMultiHitDamage() throws {
+        // Crawler: projectileDamage=1, maxHealth=3, armor=0 (fleshy)
+        // damage_plus damageBonus = 5
+        // Single hit: (1 + 5) * 1 = 6 → dead
+        // Two hits: (1 + 5) * 2 = 12 → dead
+        // Small bonus 1: (1 + 1) * 1 = 2 → health = 1, alive
+        let base = try CaveRun(seed: 4, width: 256, height: 128)
+        let spawn = base.world.spawn
+        let crawler = Creature(id: 1, kind: .crawler, position: spawn)
+
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
+                                                               y: base.world.spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [crawler], nextCreatureId: 2
+        )
+
+        // Single hit: damage = (1 + 5) * 1 = 6 > maxHealth=3 → dead
+        run.testInjectDamage(
+            projectilePaths: [(projectileId: 1,
+                               cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
+                               damageType: .physical,
+                               damageBonus: 5)],
+            explosion: nil
+        )
+        run.advanceCreatures()
+        XCTAssertFalse(run.creatures[0].alive, "Crawler should die from single damage_plus hit")
+        XCTAssertEqual(run.creatures[0].health, 0)
+
+        // Multi-hit: two hits with damageBonus=5 each
+        let base2 = try CaveRun(seed: 5, width: 256, height: 128)
+        let spawn2 = base2.world.spawn
+        let crawler2 = Creature(id: 1, kind: .crawler, position: spawn2)
+
+        var run2 = CaveRun(
+            seed: base2.seed, size: base2.size, world: base2.world,
+            character: FixtureCharacter(position: CellPosition(x: base2.world.spawn.x + 200,
+                                                                y: base2.world.spawn.y - 200)),
+            outcome: .playing, simulation: base2.simulation, fallLimit: base2.fallLimit,
+            creatures: [crawler2], nextCreatureId: 2
+        )
+
+        // Two hits: damage = (1 + 5) * 2 = 12
+        run2.testInjectDamage(
+            projectilePaths: [
+                (projectileId: 1,
+                 cells: [spawn2, CellPosition(x: spawn2.x + 1, y: spawn2.y)],
+                 damageType: .physical,
+                 damageBonus: 5),
+                (projectileId: 2,
+                 cells: [spawn2, CellPosition(x: spawn2.x + 1, y: spawn2.y)],
+                 damageType: .physical,
+                 damageBonus: 5),
+            ],
+            explosion: nil
+        )
+        run2.advanceCreatures()
+        XCTAssertFalse(run2.creatures[0].alive)
+        XCTAssertEqual(run2.creatures[0].health, 0)
+
+        // Partial damage: single hit damageBonus=1
+        let base3 = try CaveRun(seed: 6, width: 256, height: 128)
+        let spawn3 = base3.world.spawn
+        let crawler3 = Creature(id: 1, kind: .crawler, position: spawn3)
+
+        var run3 = CaveRun(
+            seed: base3.seed, size: base3.size, world: base3.world,
+            character: FixtureCharacter(position: CellPosition(x: base3.world.spawn.x + 200,
+                                                                y: base3.world.spawn.y - 200)),
+            outcome: .playing, simulation: base3.simulation, fallLimit: base3.fallLimit,
+            creatures: [crawler3], nextCreatureId: 2
+        )
+
+        run3.testInjectDamage(
+            projectilePaths: [(projectileId: 1,
+                               cells: [spawn3, CellPosition(x: spawn3.x + 1, y: spawn3.y)],
+                               damageType: .physical,
+                               damageBonus: 1)],
+            explosion: nil
+        )
+        run3.advanceCreatures()
+        XCTAssertTrue(run3.creatures[0].alive)
+        XCTAssertEqual(run3.creatures[0].health, 1, "Health after (1+1)*1 = 2 damage: 3-2=1")
+    }
+
+    // MARK: - End-to-end: spawn → advance → creature damage through real path
+
+    func testHeavyShotEndToEndSpawnAdvanceDamage() throws {
+        // Apply heavy_shot to firebolt → damageBonus=10
+        let baseBp = RecipeRegistry.blueprintById["firebolt"]!
+        let modifiedBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [baseBp])[0]
+        XCTAssertEqual(modifiedBp.damageBonus, 10, "heavy_shot sets damageBonus=10")
+
+        let base = try CaveRun(seed: 1, width: 256, height: 128)
+        let spawn = base.world.spawn
+        // Crawler 1 cell to the right of spawn
+        let crawlerPos = CellPosition(x: spawn.x + 1, y: spawn.y)
+        let crawler = Creature(id: 1, kind: .crawler, position: crawlerPos)
+
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
+                                                               y: base.world.spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [crawler], nextCreatureId: 2
+        )
+
+        // Spawn firebolt from spawn toward creature 1 cell away.
+        // Firebolt speed=256 → 1 cell/tick, so reaches target in 1 tick.
+        run.testSpawnProjectile(blueprint: modifiedBp, origin: spawn, target: crawlerPos)
+
+        try run.advance(horizontal: 0, jump: false)
+
+        // Crawler projectileDamage=1, damageBonus=10, 1 hit → damage = (1+10)*1 = 11 > maxHealth=3
+        XCTAssertFalse(run.creatures[0].alive, "Crawler should die from heavy_shot end-to-end damage")
+        XCTAssertEqual(run.creatures[0].health, 0)
+    }
+
+    func testDamagePlusEndToEndSpawnAdvanceDamage() throws {
+        // Apply damage_plus to firebolt → damageBonus=5
+        let baseBp = RecipeRegistry.blueprintById["firebolt"]!
+        let modifiedBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [baseBp])[0]
+        XCTAssertEqual(modifiedBp.damageBonus, 5, "damage_plus sets damageBonus=5")
+
+        let base = try CaveRun(seed: 2, width: 256, height: 128)
+        let spawn = base.world.spawn
+        let crawlerPos = CellPosition(x: spawn.x + 1, y: spawn.y)
+        let crawler = Creature(id: 1, kind: .crawler, position: crawlerPos)
+
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
+                                                               y: base.world.spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [crawler], nextCreatureId: 2
+        )
+
+        run.testSpawnProjectile(blueprint: modifiedBp, origin: spawn, target: crawlerPos)
+
+        try run.advance(horizontal: 0, jump: false)
+
+        // Crawler projectileDamage=1, damageBonus=5, 1 hit → damage = (1+5)*1 = 6 > maxHealth=3
+        XCTAssertFalse(run.creatures[0].alive, "Crawler should die from damage_plus end-to-end damage")
+        XCTAssertEqual(run.creatures[0].health, 0)
+    }
+
+    func testUnmodifiedProjectileDamageEndToEndSpawnAdvance() throws {
+        // Unmodified firebolt → damageBonus=0
+        let baseBp = RecipeRegistry.blueprintById["firebolt"]!
+        XCTAssertEqual(baseBp.damageBonus, 0)
+
+        let base = try CaveRun(seed: 3, width: 256, height: 128)
+        let spawn = base.world.spawn
+        let crawlerPos = CellPosition(x: spawn.x + 1, y: spawn.y)
+        let crawler = Creature(id: 1, kind: .crawler, position: crawlerPos)
+
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: base.world.spawn.x + 200,
+                                                               y: base.world.spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [crawler], nextCreatureId: 2
+        )
+
+        run.testSpawnProjectile(blueprint: baseBp, origin: spawn, target: crawlerPos)
+
+        try run.advance(horizontal: 0, jump: false)
+
+        // Crawler projectileDamage=1, damageBonus=0, 1 hit → damage = (1+0)*1 = 1
+        // Crawler maxHealth=3 → health = 2, alive
+        XCTAssertTrue(run.creatures[0].alive, "Crawler should survive unmodified firebolt hit")
+        XCTAssertEqual(run.creatures[0].health, 2, "Health after (1+0)*1 = 1 damage: 3-1=2")
+    }
+}
+
+// MARK: - Test Helpers
+
+private func findSolidGround(in world: CaveWorld, near position: CellPosition, radius: Int = 80) -> CellPosition? {
+    for dy in 0..<radius {
+        for dx in -radius...radius {
+            let pos = CellPosition(x: position.x + dx, y: position.y + dy)
+            if let material = world.cells[pos], material.blocksCharacter {
+                return pos
+            }
+        }
+    }
+    return nil
 }

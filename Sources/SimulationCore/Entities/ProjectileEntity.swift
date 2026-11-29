@@ -9,6 +9,8 @@ public struct ProjectileEntity: Sendable {
     public let gravityFactor: GravityFactor
     public let maxSpeed: ProjectileSpeed
     public var lifetimeTicks: UInt16
+    /// Flat damage bonus added to creature hits on impact.
+    public let damageBonus: Int
     public private(set) var age: UInt16 = 0
     public private(set) var hasImpacted: Bool = false
     /// Cells the projectile traversed during the most recent advance, including
@@ -22,7 +24,8 @@ public struct ProjectileEntity: Sendable {
                 velocity: FixedPoint,
                 gravityFactor: GravityFactor,
                 maxSpeed: ProjectileSpeed,
-                lifetimeTicks: UInt16) {
+                lifetimeTicks: UInt16,
+                damageBonus: Int = 0) {
         self.id = id
         self.blueprintId = blueprintId
         self.position = position
@@ -30,6 +33,7 @@ public struct ProjectileEntity: Sendable {
         self.gravityFactor = gravityFactor
         self.maxSpeed = maxSpeed
         self.lifetimeTicks = lifetimeTicks
+        self.damageBonus = damageBonus
     }
 
     /// Advances the projectile by one simulation tick.

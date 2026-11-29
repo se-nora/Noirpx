@@ -237,27 +237,51 @@ public struct WandController: Equatable, Sendable {
     }
 
     /// Applies a single modifier to a list of blueprints, returning the modified list.
-    /// Effects: double_cast duplicates each blueprint; speed_up halves the remaining castDelay for this sequence;
-    /// heavy_shot flags the blueprint for downstream damage/footprint scaling (stub: recorded only this slice).
+    /// Effects:
+    ///   - double_cast: duplicates each blueprint (regression-tested).
+    ///   - speed_up: doubles speed, reduces maxRange by 2 (min 1).
+    ///   - heavy_shot: adds +10 damageBonus, reduces speed to 3/4, adds +8 recoil.
+    ///   - damage_plus: adds +5 damageBonus.
+    ///   - unknown modifiers: passed through unchanged.
     private func applyModifier(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
         switch modifier.id {
         case "double_cast":
-            // Duplicate each blueprint
+            // Duplicate each blueprint — regression-tested behavior.
             return blueprints.flatMap { [$0, $0] }
+
         case "speed_up":
-            // Halve castDelay for the next spell in this sequence by setting a per-sequence flag.
-            // We record the effect by attaching a marker to the first blueprint's footprint cells.
-            // The next advanceToNextSlot call reads this and halves the delayRemaining.
-            // This slice: STUB — no visual/gameplay effect, but modifier is consumed and marked.
-            return blueprints
+            return blueprints.map { bp in
+                var copy = bp
+                // speed is UInt16; use Int math to avoid overflow, then clamp.
+                copy.speed = ProjectileSpeed(min(Int(UInt16.max), Int(bp.speed) * 2))
+                copy.maxRange = max(1, bp.maxRange - 2)
+                return copy
+            }
+
         case "heavy_shot":
-            // Mark blueprint for 2x damage/footprint scaling (stub: recorded only).
-            // Return blueprints with a marker that downstream systems can read.
-            // This slice: STUB — no visual/gameplay effect, but modifier is consumed and marked.
-            return blueprints
+            return blueprints.map { bp in
+                var copy = bp
+                copy.damageBonus += 10
+                copy.speed = ProjectileSpeed(max(1, Int(bp.speed) * 3 / 4))
+                copy.recoil += 8
+                return copy
+            }
+
+        case "damage_plus":
+            return blueprints.map { bp in
+                var copy = bp
+                copy.damageBonus += 5
+                return copy
+            }
+
         default:
             return blueprints
         }
+    }
+
+    // Test helper: exposes applyModifier for unit tests without making it public API.
+    func applyModifierForTest(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
+        applyModifier(modifier, to: blueprints)
     }
 
     // Existing slot management (capacity-driven)

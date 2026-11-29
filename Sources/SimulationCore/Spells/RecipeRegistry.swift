@@ -443,6 +443,28 @@ public extension RecipeRegistry {
                 )
             ),
 
+            // damage_plus: [.magicLiquid, nil, nil, nil, .magicLiquid, nil, nil, nil, nil] — marks modifier spells
+            Recipe(
+                id: "damage_plus",
+                pattern: [.magicLiquid, nil, nil, nil, .magicLiquid, nil, nil, nil, nil],
+                output: ProjectileBlueprint(
+                    id: "damage_plus",
+                    name: "Damage Plus",
+                    primaryMaterial: .magicLiquid,
+                    secondaryMaterial: nil,
+                    maxRange: 18,
+                    budgetPerTick: 1,
+                    cooldownTicks: 0,
+                    manaCost: 0,
+                    flags: [.isModifier],
+                    footprint: SpellFootprint(id: "modifier_damage_plus", cells: []),
+                    gravityFactor: 0,
+                    speed: 0,
+                    explosionRadius: 0,
+                    explosionPower: 0
+                )
+            ),
+
             // dig_bolt: [.sand, .sand, .sand, nil, .ice, nil, nil, nil, .gunpowder] — gravityFactor=128 (0.5), speed=384 (1.5)
             Recipe(
                 id: "dig_bolt",

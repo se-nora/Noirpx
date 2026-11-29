@@ -1271,6 +1271,18 @@ public struct CaveRun {
         simulation.incrementalSnapshot
     }
 
+    /// Drains the simulation's dirty-chunk set, returning all chunks touched this tick
+    /// and clearing the set. Must be called after `incrementalSnapshot` each tick.
+    public mutating func takeDirtyChunks() -> Set<ChunkPosition> {
+        simulation.takeDirtyChunks()
+    }
+
+    /// Drains the simulation's removed-chunk set, returning all chunks deallocated this tick
+    /// and clearing the set. Must be called after `incrementalSnapshot` each tick.
+    public mutating func takeRemovedChunks() -> Set<ChunkPosition> {
+        simulation.takeRemovedChunks()
+    }
+
     /// Test-only: injects projectile paths and explosion damage for creature damage tests.
     mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)],
                                    explosion: ExplosionDamageEvent?) {

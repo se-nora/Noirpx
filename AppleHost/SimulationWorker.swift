@@ -402,8 +402,8 @@ final class SimulationWorker {
         self.previousSnapshot = fullSnapshot
 
         // Drain dirty/removed sets AFTER both snapshots are built.
-        _ = run.simulation.takeDirtyChunks()
-        _ = run.simulation.takeRemovedChunks()
+        _ = run.takeDirtyChunks()
+        _ = run.takeRemovedChunks()
 
         // Get current viewport from main thread
         viewportLock.lock()

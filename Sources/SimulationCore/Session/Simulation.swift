@@ -953,9 +953,8 @@ public struct Simulation {
 
     /// Placeholder hook: emits a material contact audio event.
     /// Will be called from material behavior resolution (wired by `audio-material-contact`).
-    /// `velocity` is `CellVelocity.zero` — material reactions don't yet track momentum.
-    public mutating func emitMaterialContactAudio(material: Material, position: CellPosition, intensity: UInt8) {
-        audioPlayback?.play(.materialContact(material: material, position: position, intensity: intensity, velocity: CellVelocity.zero, tick: self.tick))
+    public mutating func emitMaterialContactAudio(material: Material, secondaryMaterial: Material? = nil, position: CellPosition, intensity: UInt8) {
+        audioPlayback?.play(.materialContact(material: material, secondaryMaterial: secondaryMaterial, position: position, intensity: intensity, tick: self.tick))
     }
 
     /// Placeholder hook: emits an ambient biome bed audio event.

@@ -119,6 +119,6 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   - `panRadius: Float = 24.0` — horizontal distance in cells at which pan saturates to ±1.0 (hard left/right). Pan is linear in x only: `pan = clamp((eventX - listenerX) / panRadius, -1, 1)`.
   - `maxDistance: Float = 60.0` — Euclidean distance in cells at which gain reaches 0 (silent). Gain is linear falloff: `gain = clamp(1 - distance / maxDistance, 0, 1)`, where `distance = hypotf(eventX - listenerX, eventY - listenerY)`.
 - **Listener position**: Character body center (`FixtureCharacter.cameraCenter`), fed from `GameModel.update(at:)` to `AudioEngine.listenerPosition` each tick. No listener ⇒ pan 0, gain 1 (legacy behavior).
-- **Event positions**: Carried by `AudioEvent` payloads (`.explosion(center:)`, `.spellCast(origin:)`, `.creatureHurt(_, position:)`, `.creatureDeath(_, position:)`, `.materialContact(_, position:)`). `.ambientBed` is positionless → pan 0, gain 1.
+- **Event positions**: Carried by `AudioEvent` payloads (`.explosion(center:)`, `.spellCast(origin:)`, `.creatureHurt(_, position:)`, `.creatureDeath(_, position:)`, `.materialContact(_, _, position:)`). `.ambientBed` is positionless → pan 0, gain 1.
 - **Determinism**: Pure `Float` arithmetic (`hypotf`, division, clamp); no SIMD, transcendental functions, or RNG. Deterministic for identical inputs on a given platform; repeated calls produce identical results.
 - **Non-goals**: True 3D audio (AVAudioEnvironmentNode), Doppler, occlusion, reverb, elevation, y-panning, ambientBed spatialization.

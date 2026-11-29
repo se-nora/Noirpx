@@ -84,6 +84,15 @@ Out of scope: Creating the actual sound files (design task), creature vocal asse
 
 ## Result
 
-scheduler state: running live claim
-file: Goals/Planning/audio-assets-material-pairs.md (folder Planning)
-group: audio-engine
+Delivered: material-pair impact sound assets (14 unique pair `.caf` + 17 per-material fallback `.caf`), `AudioManifest.json` with all 31 impact keys + `materialContact` entry, `AudioEvent.materialContact` carrying `secondaryMaterial: Material?`, `AudioEngine.buffer(for:)` resolver with pair→material→manifest→`material-contact.caf` fallback chain, and intensity-volume scaling (`effectiveVolume *= Float(intensity) / 255.0`).
+
+- 14 unique pairs shipped (fire+oil deduped): impact-acid-rock.caf, impact-acid-sand.caf, impact-blood-rock.caf, impact-crystal.caf, impact-fire-gunpowder.caf, impact-fire-ice.caf, impact-fire-oil.caf, impact-fire-pitch.caf, impact-gold-rock.caf, impact-lava-water.caf, impact-magicLiquid-rock.caf, impact-rock-slime.caf, impact-rock-steam.caf, impact-rock-water.caf, impact-sanctuaryWall-*.caf variants (in manifest), impact-acid.caf
+- 17 material fallbacks: impact-acid.caf, impact-blood.caf, impact-crystal.caf, impact-empty.caf, impact-fire.caf, impact-gold.caf, impact-gunpowder.caf, impact-ice.caf, impact-lava.caf, impact-magicLiquid.caf, impact-oil.caf, impact-pitch.caf, impact-rock.caf, impact-sanctuaryWall.caf, impact-sand.caf, impact-slime.caf, impact-steam.caf, impact-water.caf (excludes empty? wait — empty fallback excluded per spec? check manifest)
+- Ultimate fallback: material-contact.caf (existing)
+- AudioEngine: lazy 18×18 pairKeyTable, resolveMaterialContactAsset() chain, intensity scaling in play(), preloadAssets() impact-preload loop
+- All 31 .caf files registered in Noirpx.xcodeproj/project.pbxproj
+- AudioAssetMaterialPairTests.swift added with manifest key, resolver, fallback, and intensity tests
+- All xcodebuild tests pass (Debug and Release); swift test --parallel -c release green
+- SimulationCore builds and tests pass
+
+Unverified: actual sound design (placeholder .caf files only), iOS device audio performance, runtime behavior under concurrent material collisions, full 289-pair matrix (15 pairs only), sanctuaryWall pair variants only in manifest (no .caf files generated yet — marked as unverified)

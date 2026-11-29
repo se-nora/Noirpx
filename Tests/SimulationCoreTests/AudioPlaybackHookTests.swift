@@ -253,11 +253,11 @@ final class AudioPlaybackHookTests: XCTestCase {
             XCTAssertEqual(velocity, CellVelocity.zero)
         } else { XCTFail("Event 1 should be creatureDeath") }
 
-        if case .materialContact(let mat, let pos, let intensity, let velocity, _) = calls[2] {
+if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2] {
             XCTAssertEqual(mat, .water)
+            XCTAssertNil(sec)
             XCTAssertEqual(pos, p(2, 2))
             XCTAssertEqual(intensity, 100)
-            XCTAssertEqual(velocity, CellVelocity.zero)
         } else { XCTFail("Event 2 should be materialContact") }
 
         if case .ambientBed(let biome, _) = calls[3] {

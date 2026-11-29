@@ -63,4 +63,15 @@ public enum Material: UInt8, CaseIterable, Sendable {
         case .empty, .water, .fire, .oil, .steam, .lava, .acid, .blood, .slime, .magicLiquid: return false
         }
     }
+
+    /// Canonical asset name for this material (single source of truth for audio keys).
+    /// Preserves camelCase for `magicLiquid` and `sanctuaryWall` to match goal literals.
+    public var assetName: String {
+        switch self {
+        case .solid: return "rock"
+        case .magicLiquid: return "magicLiquid"
+        case .sanctuaryWall: return "sanctuaryWall"
+        default: return String(describing: self)
+        }
+    }
 }

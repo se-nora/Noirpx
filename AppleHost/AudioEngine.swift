@@ -26,11 +26,11 @@ import AppKit
 extension AudioEvent {
     var position: CellPosition? {
         switch self {
-        case .explosion(let center, _, _, _): return center
-        case .spellCast(let origin, _, _, _): return origin
-        case .creatureHurt(_, let position, _, _, _): return position
-        case .creatureDeath(_, let position, _, _): return position
-        case .materialContact(_, let position, _, _, _): return position
+        case .explosion(let center, _, _): return center
+        case .spellCast(let origin, _, _): return origin
+        case .creatureHurt(_, let position, _, _): return position
+        case .creatureDeath(_, let position, _): return position
+        case .materialContact(_, _, let position, _, _): return position
         case .ambientBed: return nil
         }
     }
@@ -157,6 +157,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return result
     }
 
+    /// No-arg manifest loader for tests; reads `AudioManifest.json` from the
+    /// main bundle. Exposed `internal` so tests can @testable-import it.
+    internal static func loadManifest() -> [String: String] {
+        Self.loadManifest(from: Bundle.main)
+    }
+
     private static func loadDefaults(from bundle: Bundle) -> [String: String] {
         var result: [String: String] = [:]
         guard let url = bundle.url(forResource: "AudioManifest", withExtension: "json"),
@@ -233,6 +239,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         for (key, filename) in manifest where key.hasPrefix("music-") && (key.hasSuffix("-base") || key.hasSuffix("-layer1")) {
             let _ = assetLoader.load(named: filename)
         }
+        // Preload all material contact assets (pairs + fallbacks)
+        for (key, filename) in manifest where key.hasPrefix("impact-") {
+            let _ = assetLoader.load(named: filename)
+        }
     }
 
     deinit {
@@ -270,7 +280,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             gain = mix.gain
         }
 
-        let effectiveVolume = baseVolume * gain
+        let intensityScale: Float = {
+            if case .materialContact(_, _, _, let intensity, _) = event {
+                return Float(intensity) / 255.0
+            }
+            return 1.0
+        }()
+        let effectiveVolume = baseVolume * gain * intensityScale
 
         // Extract biome for ambientBed to enable dual-layer scheduling.
         let biome: String?
@@ -291,7 +307,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     /// Resolve the buffer for an event, handling spell/biome specifics.
-    private func buffer(for event: AudioEvent, soundID: AudioRouter.SoundID) -> AVAudioPCMBuffer? {
+    internal func buffer(for event: AudioEvent, soundID: AudioRouter.SoundID) -> AVAudioPCMBuffer? {
         switch event {
         case .spellCast(_, let spellId, _, _):
             // Try spell-specific buffer first, fall back to default spell buffer.
@@ -349,7 +365,25 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             case .spellCast:      assetName = manifest["spellCast"]      ?? "spell"
             case .creatureHurt:   assetName = manifest["creatureHurt"]   ?? "creature-hurt"
             case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
-            case .materialContact:assetName = manifest["materialContact"] ?? "material-contact"
+            case .materialContact:
+                // Use resolver for fallback chain: pair → materialA fallback → materialContact → material-contact.caf
+                if case .materialContact(let material, let secondaryMaterial, _, _, _) = event {
+                    let resolvedAsset = resolveMaterialContactAsset(
+                        material: material,
+                        secondaryMaterial: secondaryMaterial,
+                        manifest: manifest
+                    )
+                    // Log missing pair for observability (O(1) manifest lookup)
+                    if let secondary = secondaryMaterial {
+                        let pairKey = pairKey(material, secondary)
+                        if manifest[pairKey] == nil {
+                            print("[AudioEngine] Missing pair asset for \(material.assetName)+\(secondary.assetName); falling back")
+                        }
+                    }
+                    assetName = resolvedAsset
+                } else {
+                    assetName = manifest["materialContact"] ?? "material-contact"
+                }
             case .ambientBed:     assetName = manifest["ambientBed"]     ?? "ambient-surface"
             }
             return assetLoader.load(named: assetName)
@@ -393,6 +427,67 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             }
         }
         return result
+    }
+
+    // Material asset name lookup table (single source of truth for host-side keys).
+    // Built once at init from Material.allCases via assetName.
+    private let materialAssetNames: [Material: String] = Dictionary(
+        uniqueKeysWithValues: Material.allCases.map { ($0, $0.assetName) }
+    )
+
+    // Per-material fallback keys precomputed to avoid per-call allocation.
+    private let materialFallbackKeys: [Material: String] = {
+        var dict: [Material: String] = [:]
+        for m in Material.allCases {
+            dict[m] = "impact-\(m.assetName)"
+        }
+        return dict
+    }()
+
+    // Precomputed pair-key table indexed by [Material.rawValue][Material.rawValue]
+    // → canonical "impact-A-B" key (alphabetical by assetName).
+    // Zero allocation on hot path: table lookup only.
+    // Uses lazy to avoid referencing materialAssetNames during stored-property init.
+    private lazy var pairKeyTable: [[String]] = {
+        let count = Material.allCases.count
+        var table = Array(repeating: Array(repeating: "", count: count), count: count)
+        for a in Material.allCases {
+            for b in Material.allCases {
+                let nameA = materialAssetNames[a]!
+                let nameB = materialAssetNames[b]!
+                table[Int(a.rawValue)][Int(b.rawValue)] = nameA <= nameB ? "impact-\(nameA)-\(nameB)" : "impact-\(nameB)-\(nameA)"
+            }
+        }
+        return table
+    }()
+
+    private func pairKey(_ a: Material, _ b: Material) -> String {
+        pairKeyTable[Int(a.rawValue)][Int(b.rawValue)]
+    }
+
+    /// Resolves the asset name for a material contact event using the fallback chain.
+    /// Exposed as `internal` for testing with custom manifests.
+    internal func resolveMaterialContactAsset(
+        material: Material,
+        secondaryMaterial: Material?,
+        manifest: [String: String]
+    ) -> String {
+        // Goal algorithm: materialB = secondaryMaterial ?? material, then pair key
+        let materialB = secondaryMaterial ?? material
+
+        // Step 1: Pair key (always, including self-contact)
+        let key = pairKey(material, materialB)
+        if let asset = manifest[key] { return asset }
+
+        // Step 2: Primary material fallback
+        let primaryKey = "impact-\(materialAssetNames[material]!)"
+        if let asset = manifest[primaryKey] { return asset }
+
+        // Step 3: Manifest materialContact entry
+        if let asset = manifest["materialContact"] { return asset }
+
+        // Step 4: Hardcoded ultimate fallback
+        return "material-contact"
     }
 
     // MARK: - Private

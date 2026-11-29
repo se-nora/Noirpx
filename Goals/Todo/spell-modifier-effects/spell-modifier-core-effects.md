@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-core-effects
 title: Spell modifier foundation and stat modifiers
-status: inprogress
+status: todo
 priority: 10
 track: noita
 depends: []

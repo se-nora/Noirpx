@@ -579,8 +579,11 @@ final class GameModel: ObservableObject {
         simulationWorker.writeInput(payload)
 
         // Read front buffer and publish state
-        guard let bundle = currentBundle else {
-            // No active run: clear listener so future plays don't use stale position.
+        let bundle = currentBundle!
+        // Ignore the initial .empty bundle (seed == 0, renderFrame == nil) so
+        // model.snapshot / model.renderFrame stay nil until a valid run bundle
+        // is published. This prevents MetalSurface from drawing a black frame.
+        if bundle.seed == 0 || bundle.renderFrame == nil {
             audioEngine.listenerPosition = nil
             let frameWorkUs = nowUs() - frameStartUs
             frameWorkRing.append(frameWorkUs)

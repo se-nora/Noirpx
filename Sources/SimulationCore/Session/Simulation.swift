@@ -4,10 +4,6 @@ private func ordered(_ left: ChunkPosition, _ right: ChunkPosition) -> Bool {
     left.y == right.y ? left.x < right.x : left.y < right.y
 }
 
-private func orderedSnapshot(_ left: ChunkSnapshot, _ right: ChunkSnapshot) -> Bool {
-    left.position.y == right.position.y ? left.position.x < right.position.x : left.position.y < right.position.y
-}
-
 /// The single owner of authoritative simulation state.
 public struct Simulation {
     private final class SimulationChunk {
@@ -76,6 +72,13 @@ public struct Simulation {
     /// while allowing the non-mutating snapshot getter to update state.
     private final class SnapshotCache {
         var chunks: [ChunkSnapshot] = []
+        /// Tick whose data is cached. `UInt64.max` sentinel forces a full copy
+        /// on the first `snapshot` call (empty cache). When the current tick
+        /// differs from the cached tick, `snapshot` was skipped after a
+        /// completed `advance()`, so `dirtyChunks` was already drained and all
+        /// live chunks must be re-published fresh (full-copy fallback) to
+        /// avoid publishing a stale cached snapshot.
+        var tick: UInt64 = UInt64.max
     }
     private let previousSnapshotCache = SnapshotCache()
 
@@ -223,6 +226,12 @@ public struct Simulation {
         // Read dirty set without clearing (drained at next advance() start or by future incremental publisher)
         let dirty = dirtyChunks
 
+        // If the cached tick differs from the current tick, `snapshot` was skipped after
+        // a completed `advance()`. The `dirtyChunks` set was already cleared at the start
+        // of the new tick, so we cannot rely on it. Force a full copy of all live chunks
+        // to guarantee the published snapshot reflects the current tick.
+        let fullCopy = previousSnapshotCache.tick != tick
+
         // Build new published array from CURRENT live chunks only (no resurrection of removed chunks).
         // Reuse clean chunks from cache via Swift array COW; dirty/new chunks get fresh copies.
         var newPublished: [ChunkSnapshot] = []
@@ -250,12 +259,12 @@ public struct Simulation {
         // Sort by ChunkPosition for deterministic digest
         currentPositions.sort { ordered($0, $1) }
 
-        // 3. For each live chunk in sorted order:
-        //    - if in dirty OR not in cache → create fresh ChunkSnapshot from live SimulationChunk
-        //    - else → reuse cached ChunkSnapshot (value copy, arrays shared via COW)
+        // For each live chunk in sorted order:
+        // - if fullCopy OR in dirty OR not in cache → create fresh ChunkSnapshot from live SimulationChunk
+        // - else → reuse cached ChunkSnapshot (value copy, arrays shared via COW)
         for pos in currentPositions {
-            if dirty.contains(pos) || previousByPosition[pos] == nil {
-                // Dirty or new chunk: create fresh snapshot from live data
+            if fullCopy || dirty.contains(pos) || previousByPosition[pos] == nil {
+                // Dirty, new, or full-copy fallback: create fresh snapshot from live data
                 guard let liveChunk = chunk(at: pos) else { continue }
                 newPublished.append(ChunkSnapshot(
                     position: pos,
@@ -268,10 +277,11 @@ public struct Simulation {
             }
         }
 
-        // 4. Update cache for next tick
+        // Update cache for next tick
         previousSnapshotCache.chunks = newPublished
+        previousSnapshotCache.tick = tick
 
-        // 5. Return SimulationSnapshot with the new published chunks
+        // Return SimulationSnapshot with the new published chunks
         return SimulationSnapshot(
             tick: tick,
             seed: seed,

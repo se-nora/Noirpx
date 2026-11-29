@@ -1,7 +1,7 @@
 ---
 id: incremental-snapshot-bundle
 title: Incremental SnapshotBundle publish (dirty chunks + removed + validity set)
-status: inprogress
+status: todo
 priority: 10
 track: infra
 depends: [copy-on-write-chunks]

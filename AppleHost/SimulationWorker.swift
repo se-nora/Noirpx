@@ -298,7 +298,8 @@ final class SimulationWorker {
                 y: run.character.position.y + FixtureCharacter.height / 2
             )
             for pending in pendingCasts {
-                run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+                let aimed = CellPosition(x: aim.x + pending.aimOffset.x, y: aim.y + pending.aimOffset.y)
+                run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aimed)
             }
         }
 

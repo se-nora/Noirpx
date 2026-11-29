@@ -26,9 +26,9 @@ public enum AudioEvent: Equatable, Hashable, Sendable {
     case creatureDeath(creatureId: UInt64, position: CellPosition, velocity: CellVelocity?, tick: UInt64)
 
     /// A material contact of `intensity` at `position` on `tick` (e.g. water
-    /// splash, fire crackle).
-    /// `velocity` is `(0, 0)` — material reactions don't yet track momentum.
-    case materialContact(material: Material, position: CellPosition, intensity: UInt8, velocity: CellVelocity?, tick: UInt64)
+    /// splash, fire crackle). `secondaryMaterial` is the other material in the
+    /// interaction; `nil` means self-contact (same material as primary).
+    case materialContact(material: Material, secondaryMaterial: Material?, position: CellPosition, intensity: UInt8, tick: UInt64)
 
     /// Ambient biome bed `biome` entered on `tick` (positionless). No velocity.
     case ambientBed(biome: String, tick: UInt64)

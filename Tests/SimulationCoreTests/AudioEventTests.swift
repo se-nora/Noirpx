@@ -95,13 +95,13 @@ final class AudioEventTests: XCTestCase {
         let tick: UInt64 = 55
         let velocity = v(0, 0)
 
-        let event = AudioEvent.materialContact(material: material, position: position, intensity: intensity, velocity: velocity, tick: tick)
+let event = AudioEvent.materialContact(material: material, secondaryMaterial: nil, position: position, intensity: intensity, tick: tick)
 
-        if case .materialContact(let m, let pos, let i, let vel, let t) = event {
+        if case .materialContact(let m, let sec, let pos, let i, let t) = event {
             XCTAssertEqual(m, material)
+            XCTAssertNil(sec)
             XCTAssertEqual(pos, position)
             XCTAssertEqual(i, intensity)
-            XCTAssertEqual(vel, velocity)
             XCTAssertEqual(t, tick)
         } else {
             XCTFail("Event should be .materialContact case")

@@ -114,6 +114,42 @@ def main():
     assets["water-splash"] = noise(0.3, 0.25, decay=0.08, seed=6)
     assets["fire-crackle"] = noise(0.4, 0.2, decay=0.05, seed=8)
 
+    # --- Material pair impact sounds (14 unique pairs + 17 fallbacks = 31 placeholders) ---
+    # 14 Unique Priority Pairs (algorithmic ordering by assetName)
+    assets["impact-rock-water"] = [0.0] * int(SAMPLE_RATE * 0.1)  # 100ms silence
+    assets["impact-fire-oil"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-acid-sand"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-lava-water"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-blood-rock"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-rock-slime"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-rock-steam"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-fire-gunpowder"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-magicLiquid-rock"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-fire-pitch"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-fire-ice"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-gold-rock"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-rock-sanctuaryWall"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-acid-rock"] = [0.0] * int(SAMPLE_RATE * 0.1)
+
+    # 17 Material Fallbacks (one per non-empty material)
+    assets["impact-rock"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-sand"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-water"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-fire"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-pitch"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-oil"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-steam"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-lava"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-acid"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-blood"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-slime"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-ice"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-gunpowder"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-gold"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-magicLiquid"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-sanctuaryWall"] = [0.0] * int(SAMPLE_RATE * 0.1)
+    assets["impact-crystal"] = [0.0] * int(SAMPLE_RATE * 0.1)
+
     # --- Ambient beds (loopable) ---
     # Surface: gentle low drone + subtle noise
     ambient_surface = []

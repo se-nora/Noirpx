@@ -127,12 +127,12 @@ final class ModifierSpellTests: XCTestCase {
         let registry = RecipeRegistry.standard
 
         // Base recipes = 10 (firebolt through magic_missile)
-        // Plus bomb and dig_bolt = 12 base-like, then 4 modifiers (double_cast, speed_up, heavy_shot, damage_plus), then dig_bolt
+        // Plus bomb and dig_bolt = 12 base-like, then 5 modifiers (double_cast, speed_up, heavy_shot, damage_plus, multicast), then dig_bolt
         let baseCount = 10
-        XCTAssertEqual(registry.recipes.count, 16)
+        XCTAssertEqual(registry.recipes.count, 17)
 
-        // Modifier recipes are at indices 11, 12, 13, 14 (after 10 base + bomb inserted before gunpowder_blast)
-        let modifierIds = ["double_cast", "speed_up", "heavy_shot", "damage_plus"]
+        // Modifier recipes are at indices 11, 12, 13, 14, 15 (after 10 base + bomb inserted before gunpowder_blast)
+        let modifierIds = ["double_cast", "speed_up", "heavy_shot", "damage_plus", "multicast"]
         for (index, id) in modifierIds.enumerated() {
             let recipe = registry.recipes[baseCount + 1 + index] // +1 for bomb inserted before gunpowder_blast
             XCTAssertEqual(recipe.id, id)
@@ -180,14 +180,15 @@ final class ModifierSpellTests: XCTestCase {
         let originalFireboltBp = RecipeRegistry.blueprintById["firebolt"]!
 
         // speed_up: doubles speed, reduces maxRange by 2 (min 1)
-        let speedUpBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [originalFireboltBp])[0]
+        var controller = WandController()
+        let speedUpBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [originalFireboltBp])[0]
         XCTAssertEqual(speedUpBp.speed, originalFireboltBp.speed * 2, "speed_up doubles speed")
         XCTAssertEqual(speedUpBp.maxRange, max(1, originalFireboltBp.maxRange - 2), "speed_up reduces maxRange by 2 (min 1)")
         XCTAssertEqual(speedUpBp.damageBonus, 0, "speed_up does not change damageBonus")
         XCTAssertEqual(speedUpBp.recoil, 0, "speed_up does not change recoil")
 
         // heavy_shot: damageBonus += 10, speed = max(1, speed * 3 / 4), recoil += 8
-        let heavyShotBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [originalFireboltBp])[0]
+        let heavyShotBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [originalFireboltBp])[0]
         XCTAssertEqual(heavyShotBp.damageBonus, 10, "heavy_shot adds +10 damageBonus")
         XCTAssertEqual(heavyShotBp.speed, ProjectileSpeed(max(1, Int(originalFireboltBp.speed) * 3 / 4)), "heavy_shot reduces speed to 3/4")
         XCTAssertEqual(heavyShotBp.recoil, 8, "heavy_shot adds +8 recoil")
@@ -196,7 +197,8 @@ final class ModifierSpellTests: XCTestCase {
 
     func testDamagePlusAppliesStatModifier() {
         let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
-        let damagePlusBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [fireboltBp])[0]
+        var controller = WandController()
+        let damagePlusBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [fireboltBp])[0]
         XCTAssertEqual(damagePlusBp.damageBonus, 5, "damage_plus adds +5 damageBonus")
         XCTAssertEqual(damagePlusBp.speed, fireboltBp.speed, "damage_plus does not change speed")
         XCTAssertEqual(damagePlusBp.recoil, 0, "damage_plus does not change recoil")
@@ -205,9 +207,10 @@ final class ModifierSpellTests: XCTestCase {
     func testModifiersChainCorrectly() {
         // speed_up then heavy_shot then damage_plus on firebolt
         let baseBp = RecipeRegistry.blueprintById["firebolt"]!
-        var bp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [baseBp])[0]
-        bp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [bp])[0]
-        bp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [bp])[0]
+        var controller = WandController()
+        var bp = controller.applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [baseBp])[0]
+        bp = controller.applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [bp])[0]
+        bp = controller.applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [bp])[0]
 
         XCTAssertEqual(bp.speed, ProjectileSpeed(max(1, Int(baseBp.speed * 2) * 3 / 4)), "chained speed: double then 3/4")
         XCTAssertEqual(bp.damageBonus, 15, "chained damageBonus: 10 + 5")
@@ -218,7 +221,8 @@ final class ModifierSpellTests: XCTestCase {
     func testDoubleCastStillDuplicatesBlueprint() {
         // Regression: double_cast still duplicates the carrier blueprint
         let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
-        let results = WandController().applyModifierForTest(RecipeRegistry.blueprintById["double_cast"]!, to: [fireboltBp])
+        var controller = WandController()
+        let results = controller.applyModifierForTest(RecipeRegistry.blueprintById["double_cast"]!, to: [fireboltBp])
         XCTAssertEqual(results.count, 2, "double_cast duplicates blueprint")
         XCTAssertEqual(results[0].id, "firebolt")
         XCTAssertEqual(results[1].id, "firebolt")
@@ -333,7 +337,8 @@ final class ModifierSpellTests: XCTestCase {
     func testSpeedUpSpawnedEntityVelocityAndLifetime() throws {
         // Apply speed_up to firebolt: speed 256→512, maxRange 12→10
         let baseBp = RecipeRegistry.blueprintById["firebolt"]!
-        let modifiedBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [baseBp])[0]
+        var controller = WandController()
+        let modifiedBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [baseBp])[0]
 
         XCTAssertEqual(modifiedBp.speed, 512, "speed_up doubles speed from 256 to 512")
         XCTAssertEqual(modifiedBp.maxRange, 10, "speed_up reduces maxRange from 12 to 10")
@@ -543,7 +548,8 @@ final class ModifierSpellTests: XCTestCase {
     func testHeavyShotEndToEndSpawnAdvanceDamage() throws {
         // Apply heavy_shot to firebolt → damageBonus=10
         let baseBp = RecipeRegistry.blueprintById["firebolt"]!
-        let modifiedBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [baseBp])[0]
+        var controller = WandController()
+        let modifiedBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["heavy_shot"]!, to: [baseBp])[0]
         XCTAssertEqual(modifiedBp.damageBonus, 10, "heavy_shot sets damageBonus=10")
 
         let base = try CaveRun(seed: 1, width: 256, height: 128)
@@ -574,7 +580,8 @@ final class ModifierSpellTests: XCTestCase {
     func testDamagePlusEndToEndSpawnAdvanceDamage() throws {
         // Apply damage_plus to firebolt → damageBonus=5
         let baseBp = RecipeRegistry.blueprintById["firebolt"]!
-        let modifiedBp = WandController().applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [baseBp])[0]
+        var controller = WandController()
+        let modifiedBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["damage_plus"]!, to: [baseBp])[0]
         XCTAssertEqual(modifiedBp.damageBonus, 5, "damage_plus sets damageBonus=5")
 
         let base = try CaveRun(seed: 2, width: 256, height: 128)
@@ -625,6 +632,115 @@ final class ModifierSpellTests: XCTestCase {
         // Crawler maxHealth=3 → health = 2, alive
         XCTAssertTrue(run.creatures[0].alive, "Crawler should survive unmodified firebolt hit")
         XCTAssertEqual(run.creatures[0].health, 2, "Health after (1+0)*1 = 1 damage: 3-1=2")
+    }
+}
+
+// MARK: - Multicast Tests
+
+extension ModifierSpellTests {
+    func testMulticastReturnsThreeCarriersWithAimOffsets() {
+        // multicast returns N=3 copies of the carrier blueprint
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+        var controller = WandController(wand: Wand(), manaPool: ManaPool(), seed: 12345, wandIndex: 0)
+        let results = controller.applyModifierForTest(RecipeRegistry.blueprintById["multicast"]!, to: [fireboltBp])
+
+        XCTAssertEqual(results.count, 3, "multicast returns 3 copies of carrier")
+        XCTAssertEqual(controller.pendingAimOffsets.count, 3, "multicast produces 3 aim offsets")
+        // Base offsets are -2, 0, +2 on x-axis, y is always 0; jitter adds -1, 0, or 1
+        let xs = controller.pendingAimOffsets.map { $0.x }.sorted()
+        // Each base offset + jitter should fall in specific ranges:
+        // i=0: base -2 + jitter [-1,0,1] => [-3, -2, -1]
+        // i=1: base  0 + jitter [-1,0,1] => [-1,  0,  1]
+        // i=2: base  2 + jitter [-1,0,1] => [ 1,  2,  3]
+        XCTAssertTrue(xs[0] >= -3 && xs[0] <= -1, "first offset near -2, got \(xs[0])")
+        XCTAssertTrue(xs[1] >= -1 && xs[1] <= 1, "second offset near 0, got \(xs[1])")
+        XCTAssertTrue(xs[2] >= 1 && xs[2] <= 3, "third offset near 2, got \(xs[2])")
+        XCTAssertEqual(controller.pendingAimOffsets[0].y, 0)
+        XCTAssertEqual(controller.pendingAimOffsets[1].y, 0)
+        XCTAssertEqual(controller.pendingAimOffsets[2].y, 0)
+    }
+
+    func testMulticastDeterministicSameSeedBitIdentical() {
+        // Same seed + wandIndex = bit-identical aim offsets
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+
+        var controller1 = WandController(wand: Wand(), manaPool: ManaPool(), seed: 999, wandIndex: 42)
+        let _ = controller1.applyModifierForTest(RecipeRegistry.blueprintById["multicast"]!, to: [fireboltBp])
+        let offsets1 = controller1.pendingAimOffsets
+
+        var controller2 = WandController(wand: Wand(), manaPool: ManaPool(), seed: 999, wandIndex: 42)
+        let _ = controller2.applyModifierForTest(RecipeRegistry.blueprintById["multicast"]!, to: [fireboltBp])
+        let offsets2 = controller2.pendingAimOffsets
+
+        XCTAssertEqual(offsets1.count, 3, "first call produces 3 offsets")
+        XCTAssertEqual(offsets2.count, 3, "second call produces 3 offsets")
+        XCTAssertEqual(offsets1, offsets2, "same seed produces bit-identical aim offsets")
+    }
+
+    func testMulticastDifferentSeedProducesDifferentRNGState() {
+        // Different seed = different deterministic RNG state after multicast
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+
+        var controller1 = WandController(wand: Wand(), manaPool: ManaPool(), seed: 111, wandIndex: 0)
+        let _ = controller1.applyModifierForTest(RecipeRegistry.blueprintById["multicast"]!, to: [fireboltBp])
+
+        var controller2 = WandController(wand: Wand(), manaPool: ManaPool(), seed: 222, wandIndex: 0)
+        let _ = controller2.applyModifierForTest(RecipeRegistry.blueprintById["multicast"]!, to: [fireboltBp])
+
+        XCTAssertNotEqual(controller1.rng, controller2.rng, "different seeds produce different RNG states")
+    }
+
+    func testMulticastRecipeResolvesInRegistry() {
+        // multicast recipe exists and has isModifier flag
+        let multicastRecipe = RecipeRegistry.standard.recipes.first { $0.id == "multicast" }
+        XCTAssertNotNil(multicastRecipe, "multicast recipe should exist in standard registry")
+        XCTAssertTrue(multicastRecipe?.output.flags.contains(.isModifier) == true, "multicast should be marked isModifier")
+        XCTAssertEqual(multicastRecipe?.output.id, "multicast", "multicast recipe output id")
+        XCTAssertEqual(multicastRecipe?.output.manaCost, 0, "multicast mana cost is 0")
+        XCTAssertEqual(multicastRecipe?.output.cooldownTicks, 0, "multicast cooldown is 0")
+    }
+
+    func testMulticastTickProducesPendingCastsWithOffsets() throws {
+        // Integration: tick() on a wand with [multicast, firebolt, nil] produces 3 PendingCasts,
+        // all with firebolt blueprint, each with an aimOffset.
+        let multicastBp = RecipeRegistry.blueprintById["multicast"]!
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+
+        var controller = WandController(
+            wand: Wand(slots: [Spell(blueprint: multicastBp), Spell(blueprint: fireboltBp), nil], capacity: 3),
+            manaPool: ManaPool(),
+            seed: 555,
+            wandIndex: 7
+        )
+
+        let startResult = controller.tryStartCast()
+        XCTAssertEqual(startResult, .started, "cast sequence should start")
+
+        // Tick until the carrier fires and modifiers are applied
+        var allPending: [WandController.PendingCast] = []
+        for _ in 0..<10 {
+            allPending.append(contentsOf: controller.tick())
+            if !allPending.isEmpty { break }
+        }
+
+        let multicastPendings = allPending.filter { $0.blueprint.id == "firebolt" }
+        XCTAssertEqual(multicastPendings.count, 3, "multicast produces 3 firebolt pending casts")
+        // Each pending should have an aimOffset (may be (0,0) if jitter happens to be 0 for all, but at least distinct)
+        let offsets = multicastPendings.map { $0.aimOffset }
+        XCTAssertEqual(offsets.count, 3, "3 aim offsets produced")
+        // At least one offset should be non-zero (jitter makes them distinct)
+        let nonZeroOffsets = offsets.filter { $0.x != 0 || $0.y != 0 }
+        XCTAssertTrue(nonZeroOffsets.count > 0, "at least one aim offset should be non-zero with jitter")
+    }
+
+    func testMulticastDistinctAimDirections() {
+        // multicast produces aim offsets with distinct x values (-2, 0, 2 base + jitter)
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+        var controller = WandController(wand: Wand(), manaPool: ManaPool(), seed: 777, wandIndex: 3)
+        let _ = controller.applyModifierForTest(RecipeRegistry.blueprintById["multicast"]!, to: [fireboltBp])
+
+        let xs = Set(controller.pendingAimOffsets.map { $0.x })
+        XCTAssertGreaterThanOrEqual(xs.count, 2, "at least 2 distinct x offsets from base {-2,0,2} + jitter")
     }
 }
 

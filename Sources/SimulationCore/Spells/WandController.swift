@@ -6,6 +6,9 @@ public struct WandController: Equatable, Sendable {
     public var castState: CastState = .idle
     public var nextSlotIndex: Int = 0                    // next slot to fire in current sequence
     public var modifierQueue: [ProjectileBlueprint] = []  // pending modifiers to apply to next non-modifier spell
+    /// Per-wand deterministic RNG for modifier spread (multicast, divide_by).
+    /// Seeded from run seed + wand index; never touches Simulation.randomState.
+    public var rng: SplitMix64
 
     /// True when no cast sequence is active (idle or between sequences).
     public var isIdle: Bool {
@@ -32,6 +35,15 @@ public struct WandController: Equatable, Sendable {
     public struct PendingCast: Equatable, Sendable {
         public let blueprint: ProjectileBlueprint
         public let slotIndex: Int
+        /// Deterministic aim offset applied by the host before spawnProjectile.
+        /// Multicast uses this to fan copies symmetrically around the aim.
+        public let aimOffset: CellPosition
+
+        public init(blueprint: ProjectileBlueprint, slotIndex: Int, aimOffset: CellPosition = CellPosition(x: 0, y: 0)) {
+            self.blueprint = blueprint
+            self.slotIndex = slotIndex
+            self.aimOffset = aimOffset
+        }
     }
 
     /// Default init for backward compatibility with existing code/tests.
@@ -39,6 +51,20 @@ public struct WandController: Equatable, Sendable {
     public init(wand: Wand = Wand(), manaPool: ManaPool = ManaPool()) {
         self.wand = wand
         self.manaPool = manaPool
+        self.rng = SplitMix64(seed: 0)
+        // Sync mana pool to wand stats at construction
+        self.manaPool.maximum = wand.manaMax
+        self.manaPool.regenerationPerTick = wand.manaRegenPerTick
+    }
+
+    /// Seeded init: per-wand RNG derived from run seed + wand index.
+    /// Never touches Simulation.randomState so replay determinism is preserved.
+    public init(wand: Wand, manaPool: ManaPool, seed: UInt64, wandIndex: Int) {
+        self.wand = wand
+        self.manaPool = manaPool
+        // Combine run seed and wand index into a distinct per-wand stream.
+        let combined = seed &+ UInt64(wandIndex) &* 0x9e3779b97f4a7c15
+        self.rng = SplitMix64(seed: combined)
         // Sync mana pool to wand stats at construction
         self.manaPool.maximum = wand.manaMax
         self.manaPool.regenerationPerTick = wand.manaRegenPerTick
@@ -199,9 +225,14 @@ public struct WandController: Equatable, Sendable {
             wand.slots[spellIndex] = spell
 
             // Queue all resulting blueprints for spawn
-            for bp in blueprintsToSpawn {
-                pending.append(PendingCast(blueprint: bp, slotIndex: spellIndex))
+            // Note: If a copy-multiplying modifier (e.g., double_cast) is queued AFTER multicast,
+            // blueprintsToSpawn may exceed pendingAimOffsets; indices >= pendingAimOffsets.count
+            // get a zero offset. Future chaining (divide_by) will address this properly.
+            for (index, bp) in blueprintsToSpawn.enumerated() {
+                let offset = pendingAimOffsets.indices.contains(index) ? pendingAimOffsets[index] : CellPosition(x: 0, y: 0)
+                pending.append(PendingCast(blueprint: bp, slotIndex: spellIndex, aimOffset: offset))
             }
+            pendingAimOffsets.removeAll()
 
             // Advance to next slot
             advanceToNextSlot(after: spellIndex)
@@ -236,18 +267,34 @@ public struct WandController: Equatable, Sendable {
         endSequence()
     }
 
+    /// Pending aimOffsets produced by a multicast modifier, consumed by tick()
+    /// when wrapping blueprints into PendingCast entries.
+    public var pendingAimOffsets: [CellPosition] = []
+
     /// Applies a single modifier to a list of blueprints, returning the modified list.
     /// Effects:
     ///   - double_cast: duplicates each blueprint (regression-tested).
     ///   - speed_up: doubles speed, reduces maxRange by 2 (min 1).
     ///   - heavy_shot: adds +10 damageBonus, reduces speed to 3/4, adds +8 recoil.
     ///   - damage_plus: adds +5 damageBonus.
+    ///   - multicast: returns N copies (N=3) with deterministic symmetric aim offsets;
+    ///     consumes rng.next() for jitter; stores aimOffsets in pendingAimOffsets.
     ///   - unknown modifiers: passed through unchanged.
-    private func applyModifier(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
+    private mutating func applyModifier(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
         switch modifier.id {
         case "double_cast":
             // Duplicate each blueprint — regression-tested behavior.
             return blueprints.flatMap { [$0, $0] }
+
+        case "multicast":
+            // N = 3 copies, symmetric around aim: base offsets [-2, 0, 2] on x-axis,
+            // plus deterministic jitter from per-wand RNG.
+            pendingAimOffsets = (0..<3).map { i in
+                let baseOffset = i * 2 - 2  // -2, 0, 2
+                let jitter = Int(Int64(bitPattern: rng.next()) % 3) - 1  // -1, 0, or 1
+                return CellPosition(x: baseOffset + jitter, y: 0)
+            }
+            return blueprints.flatMap { Array(repeating: $0, count: 3) }
 
         case "speed_up":
             return blueprints.map { bp in
@@ -280,7 +327,7 @@ public struct WandController: Equatable, Sendable {
     }
 
     // Test helper: exposes applyModifier for unit tests without making it public API.
-    func applyModifierForTest(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
+    mutating func applyModifierForTest(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
         applyModifier(modifier, to: blueprints)
     }
 

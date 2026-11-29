@@ -222,7 +222,9 @@ final class SimulationWorker {
                     maximum: activeWand.manaMax,
                     regenerationPerTick: activeWand.manaRegenPerTick,
                     startingMana: activeWand.manaMax
-                )
+                ),
+                seed: newRun.seed,
+                wandIndex: 0
             )
         }
         // Publish baseline bundle immediately
@@ -298,7 +300,8 @@ final class SimulationWorker {
                 y: run.character.position.y + FixtureCharacter.height / 2
             )
             for pending in pendingCasts {
-                run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+                let aimed = CellPosition(x: aim.x + pending.aimOffset.x, y: aim.y + pending.aimOffset.y)
+                run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aimed)
             }
         }
 

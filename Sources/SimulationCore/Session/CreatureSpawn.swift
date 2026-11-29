@@ -7,74 +7,6 @@ internal struct CreatureSpawn: Equatable, Sendable {
     let kind: Creature.Kind
 }
 
-/// Rarity tier for spawn weighting.
-private enum SpawnRarity: Int, Equatable, Sendable, CaseIterable {
-    case common = 100
-    case uncommon = 50
-    case rare = 15
-    case legendary = 3
-    var multiplier: Double { Double(rawValue) / 100.0 }
-}
-
-/// Size tier affecting budget cost.
-private enum SizeTier: Int, Equatable, Sendable, CaseIterable {
-    case small = 1
-    case medium = 2
-    case large = 3
-    var budgetCost: Int { rawValue }
-}
-
-/// Pack/group spawning definition.
-private struct PackDefinition: Equatable, Sendable {
-    let minSize: Int
-    let maxSize: Int
-    let spacing: Int
-    let cohesion: Double
-}
-
-/// One row in a biome's spawn table.
-private struct SpawnTableEntry: Equatable, Sendable {
-    let kind: Creature.Kind
-    let weight: Double
-    let minPackSize: Int
-    let maxPackSize: Int
-    let rarity: SpawnRarity
-    let sizeTier: SizeTier
-    let spawnTags: [String]
-    let spawnRules: [String]
-    let depthScaling: Double
-}
-
-/// Per-biome spawn configuration built from roster + species catalog.
-private struct BiomeSpawnTable: Sendable {
-    let biomeName: String
-    let entriesByBand: [Int: [SpawnTableEntry]]
-    let packDefs: [Creature.Kind: PackDefinition]
-    let baseBudget: Int
-    let budgetDepthScaling: Double
-}
-
-/// Hard exclusion zone where no spawns may occur.
-private struct ExclusionZone: Equatable, Sendable {
-    let center: CellPosition
-    let radius: Int
-    let kind: ExclusionKind
-}
-
-private enum ExclusionKind: Equatable, Sendable {
-    case spawnPad
-    case sanctuary
-    case descentCorridor
-}
-
-/// Candidate position for a specific kind in a specific band.
-private struct SpawnCandidate: Equatable, Sendable {
-    let pos: CellPosition
-    let kind: Creature.Kind
-    let bandIndex: Int
-    let entry: SpawnTableEntry
-}
-
 /// Generates deterministic creature spawns for a new CaveRun.
 ///
 /// Candidates are validated against the **final** stamped world so a spawn can
@@ -239,7 +171,7 @@ internal func generateCreatureSpawns(
 }
 
 /// Builds the biome spawn table from roster entries and biome bands.
-private func buildBiomeSpawnTable(
+internal func buildBiomeSpawnTable(
     roster: [CreatureRosterEntry],
     biomeBands: [CaveBiomeBand],
     biomeName: String,
@@ -331,7 +263,7 @@ private func buildBiomeSpawnTable(
 }
 
 /// Builds hard exclusion zones.
-private func buildExclusionZones(
+internal func buildExclusionZones(
     layout: CaveSpawnTemplate.Layout,
     termination: CaveSpawnTemplate.Termination,
     spawnX: Int,
@@ -378,7 +310,7 @@ private func buildExclusionZones(
 }
 
 /// Generates valid spawn candidates for a kind in a specific biome band.
-private func generateCandidatesForKind(
+internal func generateCandidatesForKind(
     entry: SpawnTableEntry,
     species: CreatureSpecies,
     band: CaveBiomeBand,
@@ -463,7 +395,7 @@ private func generateCandidatesForKind(
 }
 
 /// Computes effective budget per kind based on band weights and depth scaling.
-private func computeEffectiveBudgets(
+internal func computeEffectiveBudgets(
     spawnTable: BiomeSpawnTable,
     biomeBands: [CaveBiomeBand],
     candidates: [SpawnCandidate],
@@ -528,7 +460,7 @@ private func computeEffectiveBudgets(
 
 /// Stable FNV-1a hash for strings, ensuring reproducible seeds across
 /// process boundaries (unlike Swift's randomized `String.hashValue`).
-private func stableStringHash(_ s: String) -> UInt64 {
+internal func stableStringHash(_ s: String) -> UInt64 {
     var h: UInt64 = 0xcbf29ce484222325 // FNV-1a offset basis
     for byte in s.utf8 {
         h ^= UInt64(byte)
@@ -541,7 +473,7 @@ private func stableStringHash(_ s: String) -> UInt64 {
 /// and respects the cross-kind minimum spacing (8 cells Chebyshev).
 /// Same-kind spawns (pack mates) are allowed closer than 8 cells
 /// but must still not overlap body rects.
-private func isValidSpawnPosition(
+internal func isValidSpawnPosition(
     pos: CellPosition,
     kind: Creature.Kind,
     spawnSpecies: CreatureSpecies,
@@ -567,7 +499,7 @@ private func isValidSpawnPosition(
 
 /// Attempts to place a pack of creatures around a leader position.
 /// Optimized: uses simple integer loops only, no ClosedRange to avoid Swift generic metadata overhead.
-private func tryPlacePack(
+internal func tryPlacePack(
     leader: SpawnCandidate,
     packSize: Int,
     packDef: PackDefinition,
@@ -846,7 +778,7 @@ private func tryPlacePack(
 
 /// Validate spawn rules against the final stamped world.
 /// Rules: "validFloor", "nearLava", "inSlime", "inWater", "onCeiling", "air", "inIce", "inCrystal", "pack", "group", "legendary", "rare", "uncommon".
-func satisfiesRules(
+internal func satisfiesRules(
     _ rules: [String],
     pos: CellPosition,
     species: CreatureSpecies,

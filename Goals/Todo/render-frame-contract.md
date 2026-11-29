@@ -5,7 +5,7 @@ status: todo
 priority: 1
 track: noita
 depends: []
-blocked-by: []
+blocked-by: [failing-unit-test-triage]
 areas: [rendering, sim-engine]
 group: rendering-pipeline-foundation
 ---

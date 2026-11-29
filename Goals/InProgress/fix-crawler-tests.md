@@ -1,8 +1,8 @@
 ---
 id: fix-crawler-tests
 title: Fix CrawlerTests spawn-count failure
-status: todo
-priority: 55
+status: inprogress
+priority: 3
 track: infra
 depends: []
 blocked-by: []

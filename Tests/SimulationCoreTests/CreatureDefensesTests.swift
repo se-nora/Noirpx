@@ -400,7 +400,8 @@ final class CreatureDefensesTests: XCTestCase {
         }
 
         // Golden value for seed 12345 at tick 50 (computed once and frozen)
-        let expectedGolden: UInt64 = 0xd4a009a701031dca
+        // Updated after fixing budgetDepthScaling for levels 1-2 (was 0xd4a009a701031dca)
+        let expectedGolden: UInt64 = 0xfa52a8490c41005a
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
     }
 

@@ -1,7 +1,7 @@
 ---
 id: failing-unit-test-triage
 title: Triage failing unit tests into bugfix goals
-status: todo
+status: inprogress
 priority: 4
 track: infra
 depends: [fix-crawler-tests, initial-thermal-state-path-bugfix]

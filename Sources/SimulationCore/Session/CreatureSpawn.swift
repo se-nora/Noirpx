@@ -311,10 +311,11 @@ private func buildBiomeSpawnTable(
     }
 
     // Budget depth scaling: deeper levels get more budget
-    // Level 1-2: 0.5x, Level 3-4: 0.75x, Level 5-6: 1.0x, Level 7+: 1.25x
+    // Level 1-2: 1.0x (was 0.5x), Level 3-4: 0.75x, Level 5-6: 1.0x, Level 7+: 1.25x
+    // (Levels 1-2 use base budget; deeper levels keep original scaling)
     let budgetDepthScaling: Double
     switch level {
-    case 1, 2: budgetDepthScaling = 0.5
+    case 1, 2: budgetDepthScaling = 1.0
     case 3, 4: budgetDepthScaling = 0.75
     case 5, 6: budgetDepthScaling = 1.0
     default: budgetDepthScaling = 1.25
@@ -496,8 +497,9 @@ private func computeEffectiveBudgets(
         // We'll use the first candidate's entry as reference
         let refEntry = cands[0].entry
         let baseBudget = Int((refEntry.weight / refEntry.rarity.multiplier / refEntry.depthScaling).rounded())
-        let eff = Int((Double(baseBudget) * refEntry.depthScaling * avgWeight * spawnTable.budgetDepthScaling * Double(refEntry.sizeTier.budgetCost)).rounded())
-        kindEffectiveBudget[kind] = max(0, eff / refEntry.sizeTier.budgetCost)
+        // Compute effective budget directly without multiply-then-divide truncation by sizeTier.budgetCost
+        let eff = Int((Double(baseBudget) * refEntry.depthScaling * avgWeight * spawnTable.budgetDepthScaling).rounded())
+        kindEffectiveBudget[kind] = max(0, eff)
     }
 
     // Global cap adjustment: if sum > 20, scale proportionally

@@ -26,10 +26,10 @@ import AppKit
 extension AudioEvent {
     var position: CellPosition? {
         switch self {
-        case .explosion(let center, _, _): return center
-        case .spellCast(let origin, _, _): return origin
-        case .creatureHurt(_, let position, _, _): return position
-        case .creatureDeath(_, let position, _): return position
+        case .explosion(let center, _, _, _): return center
+        case .spellCast(let origin, _, _, _): return origin
+        case .creatureHurt(_, let position, _, _, _): return position
+        case .creatureDeath(_, let position, _, _): return position
         case .materialContact(_, _, let position, _, _): return position
         case .ambientBed: return nil
         }

@@ -584,9 +584,10 @@ public enum FixturePixels {
             let cy = height / 2 - 1 - lightSource.position.y + cameraCenterY
             guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
             let radius = Int(lightSource.radius.rounded())
-            let r = lightSource.color.x * 255
-            let g = lightSource.color.y * 255
-            let b = lightSource.color.z * 255
+            // Multiply color by intensity to match old lightMap: emission.r * intensity * 255
+            let r = lightSource.color.x * lightSource.intensity * 255
+            let g = lightSource.color.y * lightSource.intensity * 255
+            let b = lightSource.color.z * lightSource.intensity * 255
             for dy in -radius...radius {
                 for dx in -radius...radius {
                     let dist = hypot(Float(dx), Float(dy))
@@ -598,23 +599,10 @@ public enum FixturePixels {
             }
         }
         
-        // Ambient light
-        if let ambientLight = renderFrame.lightSources.first(where: { $0.type == .ambient }) {
-            // Add ambient as base level to all pixels
-            let ar = ambientLight.color.x * 255
-            let ag = ambientLight.color.y * 255
-            let ab = ambientLight.color.z * 255
-            for i in 0..<light.count {
-                let existing = light[i]
-                let er = Float(existing >> 16 & 0xff)
-                let eg = Float(existing >> 8 & 0xff)
-                let eb = Float(existing & 0xff)
-                let nr = min(255, er + ar)
-                let ng = min(255, eg + ag)
-                let nb = min(255, eb + ab)
-                light[i] = UInt32(nr) << 16 | UInt32(ng) << 8 | UInt32(nb)
-            }
-        }
+        // NOTE: Ambient light is intentionally NOT added to the light map.
+        // The old FixturePixels.lightMap only contains emissive + player light;
+        // ambient is applied later in applyLightMap (ambient: 0.15). Adding the
+        // ambient light source here would double-apply it and break pixel parity.
 
         // Pack into RGBA bytes: light color in RGB, alpha 255 where lit.
         var bytes = [UInt8]()
@@ -628,8 +616,9 @@ public enum FixturePixels {
         return bytes
     }
 
-    /// Rasterizes a frame from RenderFrame data (material + creatures + particles).
-    /// Uses the materialDirtyRects for incremental rendering, falls back to full render on first frame.
+    /// Rasterizes a frame from RenderFrame data (material + character + projectiles + debris + creatures + blastFlash).
+    /// Uses the snapshot for material rendering and RenderFrame for presentation-only elements.
+    /// Matches FixturePixels.rasterize exactly for byte-for-byte parity.
     public static func rasterizeFromRenderFrame(
         renderFrame: RenderFrame,
         viewport: FixtureViewport,
@@ -653,90 +642,197 @@ public enum FixturePixels {
         let visibleChunks = viewport.visibleChunks
         let shimmerPeriod: UInt64 = 8
         let shimmerHalf = shimmerPeriod / 2
+        let camX = Int(camera.position.x.rounded())
+        let camY = Int(camera.position.y.rounded())
 
         // Render material from visible chunks using snapshot data (for Phase 1 parity)
         if let snapshot = snapshot {
-            for chunkY in visibleChunks.y {
-                for chunkX in visibleChunks.x {
-                    let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
-                    if let chunk = snapshot.chunks.first(where: { $0.position == chunkPos }) {
-                        var chunkVisible = false
-                        for (index, material) in chunk.cells.enumerated() where material != .empty {
-                            let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
-                            let worldY = chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
-                            let x = worldX - Int(camera.position.x.rounded()) + width / 2
-                            let y = height / 2 - 1 - worldY + Int(camera.position.y.rounded())
-                            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                            chunkVisible = true
-                            // Only pitch/oil consult the thermal state for color; skip the read otherwise.
-                            let isPitchOrOil = material == .pitch || material == .oil
-                            let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
-                            let baseIdx = Int(paletteHash(worldX, worldY, material) & 3)
-                            let shimmers = isShimmerMaterial[Int(material.rawValue)]
-                                || (isBurning && isPitchOrOil)
-                            let shimmerOffset: Int = shimmers && renderFrame.tick % shimmerPeriod < shimmerHalf ? 1 : 0
-                            let paletteIdx = (baseIdx + shimmerOffset) & 3
-                            let color: UInt32
-                            switch material {
-                            case .empty:
-                                continue
-                            case .pitch:
-                                color = isBurning ? pitchBurningPalette[paletteIdx] : pitchColdPalette[paletteIdx]
-                            case .oil:
-                                color = isBurning ? oilBurningPalette[paletteIdx] : oilColdPalette[paletteIdx]
-                            default:
-                                guard let palette = palettePointers[Int(material.rawValue)] else { continue }
-                                color = palette[paletteIdx]
-                            }
-                            pixels[y * width + x] = color.littleEndian
-                            // Hazard marks (fire/lava/acid/burning)
-                            if material == .fire || material == .lava || material == .acid ||
-                               (material == .pitch || material == .oil) && isBurning {
-                                let parity = (x + y + Int(renderFrame.tick)) & 1
-                                hazardMarks.append((y * width + x, parity))
-                            }
-                        }
-                        if chunkVisible { renderedChunks += 1 }
+            for chunk in snapshot.chunks where visibleChunks.contains(chunk.position) {
+                var chunkVisible = false
+                for (index, material) in chunk.cells.enumerated() where material != .empty {
+                    let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
+                    let worldY = chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
+                    let x = worldX - camX + width / 2
+                    let y = height / 2 - 1 - worldY + camY
+                    guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
+                    chunkVisible = true
+                    // Only pitch/oil consult the thermal state for color; skip the read otherwise.
+                    let isPitchOrOil = material == .pitch || material == .oil
+                    let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
+                    let baseIdx = Int(paletteHash(worldX, worldY, material) & 3)
+                    let shimmers = isShimmerMaterial[Int(material.rawValue)]
+                        || (isBurning && isPitchOrOil)
+                    let shimmerOffset: Int = shimmers && renderFrame.tick % shimmerPeriod < shimmerHalf ? 1 : 0
+                    // For pitch/oil burning, use burning palette; shimmer also applies to burning pitch/oil.
+                    let paletteIdx = (baseIdx + shimmerOffset) & 3
+                    let color: UInt32
+                    switch material {
+                    case .empty:
+                        continue
+                    case .pitch:
+                        color = isBurning ? pitchBurningPalette[paletteIdx] : pitchColdPalette[paletteIdx]
+                    case .oil:
+                        color = isBurning ? oilBurningPalette[paletteIdx] : oilColdPalette[paletteIdx]
+                    default:
+                        // All other materials use their single palette (shimmer materials included).
+                        guard let palette = palettePointers[Int(material.rawValue)] else { continue }
+                        color = palette[paletteIdx]
+                    }
+                    pixels[y * width + x] = color.littleEndian
+                    // Hazard marks (fire/lava/acid/burning pitch/oil) - character-based logic
+                    // Character position is derived from renderFrame.cameraTarget (character.cameraCenter at tick boundary)
+                    let charPos = renderFrame.cameraTarget
+                    let charWidth = FixtureCharacter.width
+                    let charHeight = FixtureCharacter.height
+                    let inside = (worldX >= charPos.x && worldX < charPos.x + charWidth &&
+                                  worldY >= charPos.y && worldY < charPos.y + charHeight)
+                    let pitchEdge = material == .pitch
+                        && ((worldX >= charPos.x && worldX < charPos.x + charWidth
+                             && (worldY == charPos.y - 1 || worldY == charPos.y + charHeight))
+                            || (worldY >= charPos.y && worldY < charPos.y + charHeight
+                                && (worldX == charPos.x - 1 || worldX == charPos.x + charWidth)))
+                    if (inside && material == .fire)
+                        || ((inside || pitchEdge) && (material == .oil || material == .pitch)
+                            && chunk.thermalStates[index].isBurning) {
+                        hazardMarks.append((y * width + x, (worldX ^ worldY) & 1))
                     }
                 }
+                if chunkVisible { renderedChunks += 1 }
             }
         }
 
-        // Render creatures from RenderFrame
-        for creature in renderFrame.creatures {
-            renderCreature(creature, into: &pixels, viewport: viewport, frame: renderFrame.tick, hazardMarks: &hazardMarks)
-        }
-
-        // Render particle emitters (simplified - just explosions for now)
-        for emitter in renderFrame.particleEmitters {
-            if emitter.type == .explosion || emitter.type == .magic {
-                let cx = emitter.position.x - Int(camera.position.x.rounded()) + width / 2
-                let cy = height / 2 - 1 - emitter.position.y + Int(camera.position.y.rounded())
-                let radius = Int(emitter.params.radius)
-                for dy in -radius...radius {
-                    for dx in -radius...radius {
-                        let dist = hypot(Float(dx), Float(dy))
-                        guard dist <= Float(radius) else { continue }
-                        let screenX = cx + dx
-                        let screenY = cy + dy
-                        guard (0..<width).contains(screenX), (0..<height).contains(screenY) else { continue }
-                        let pixelIndex = screenY * width + screenX
-                        let factor = 1.0 - dist / Float(radius)
-                        let colorR = UInt32(emitter.params.color.x * 255 * factor)
-                        let colorG = UInt32(emitter.params.color.y * 255 * factor)
-                        let colorB = UInt32(emitter.params.color.z * 255 * factor)
-                        let color = (colorR << 16 | colorG << 8 | colorB | 0xFF000000).littleEndian
-                        pixels[pixelIndex] = color
-                    }
-                }
+        // Draw character block (player) - matches old rasterize exactly
+        // Character position = cameraTarget - (width/2, height/2) = (cameraTarget.x - 2, cameraTarget.y - 4)
+        let charPos = renderFrame.cameraTarget
+        let charWidth = FixtureCharacter.width
+        let charHeight = FixtureCharacter.height
+        let charX = charPos.x - charWidth / 2
+        let charY = charPos.y - charHeight / 2
+        for dy in 0..<charHeight {
+            for dx in 0..<charWidth {
+                let x = charX + dx - camX + width / 2
+                let y = height / 2 - 1 - charY - dy + camY
+                guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
+                let color: UInt32 = 0xffe6e2b4
+                pixels[y * width + x] = color.littleEndian
             }
         }
 
-        // Animate hazard marks
+        // Hazard contrast (fire/lava/acid/burning pitch-oil boundaries against character) - matches old rasterize exactly
+        let marked = Set(hazardMarks.map(\.index))
         for mark in hazardMarks {
-            let base = pixels[mark.index]
-            let color = mark.parity == 0 ? base : Self.lighter(color: base)
-            pixels[mark.index] = color
+            let x = mark.index % width
+            let y = mark.index / width
+            var neighbors: [Int] = []
+            if x > 0 { neighbors.append(mark.index - 1) }
+            if x + 1 < width { neighbors.append(mark.index + 1) }
+            if y > 0 { neighbors.append(mark.index - width) }
+            if y + 1 < height { neighbors.append(mark.index + width) }
+            let color: UInt32
+            let visible = neighbors.filter { !marked.contains($0) }
+            if !visible.isEmpty {
+                let values = visible.map { luminance(UInt32(littleEndian: pixels[$0])) }
+                let black = values.map { ($0 + 0.05) / 0.05 }.min() ?? 1
+                let white = values.map { 1.05 / ($0 + 0.05) }.min() ?? 1
+                color = white >= black ? 0xffffffff : 0xff000000
+            } else {
+                color = mark.parity == 0 ? 0xff000000 : 0xffffffff
+            }
+            pixels[mark.index] = color.littleEndian
+        }
+
+        // Draw projectiles on top of everything (single pixel tinted by primary material).
+        for projectile in renderFrame.projectiles {
+            let cell = projectile.position.cell()
+            let x = cell.x - camX + width / 2
+            let y = height / 2 - 1 - cell.y + camY
+            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
+            let material = RecipeRegistry.blueprintById[projectile.blueprintId]?.primaryMaterial ?? .empty
+            let color = materialColor(material)
+            pixels[y * width + x] = color.littleEndian
+        }
+
+        // Draw debris particles on top of projectiles (single pixel tinted by material).
+        // Sort by ID for deterministic order-independence.
+        for particle in renderFrame.debris.sorted(by: { $0.id < $1.id }) {
+            let cell = particle.cell
+            let x = cell.x - camX + width / 2
+            let y = height / 2 - 1 - cell.y + camY
+            guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
+            let color = materialColor(particle.material)
+            pixels[y * width + x] = color.littleEndian
+        }
+
+        // Draw creatures from RenderFrame - matches old rasterize inline loop (no hitFlash hazard marks)
+        for creature in renderFrame.creatures {
+            let species = species(for: creature.kind)
+            let w = species.width
+            let h = species.height
+            // Old rasterize: creature.position is lower-left, loop dy 0..<height, dx 0..<width
+            // Position matches: x = creature.position.x + dx - viewport.center.x + width/2
+            // y = height/2 - 1 - creature.position.y - dy + viewport.center.y
+            let baseColor = FixturePixels.creatureColor(kind: creature.kind)
+            // Old: brighter when attacking (creature.state == .attack)
+            let color = creature.state == .attack ? FixturePixels.lighter(color: baseColor) : baseColor
+            for dy in 0..<h {
+                for dx in 0..<w {
+                    let x = creature.position.x + dx - camX + width / 2
+                    let y = height / 2 - 1 - creature.position.y - dy + camY
+                    guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
+                    pixels[y * width + x] = color.littleEndian
+                }
+            }
+            // Note: Old rasterize does NOT add hitFlash hazard marks for creatures.
+        }
+
+        // Blast flash overlay (presentation only): age-based fade + shockwave
+        // ring, CPU alpha-composited over existing pixels because MetalRenderer
+        // discards alpha (fragmentMain returns float4(..., 1.0)).
+        // Excluded from the snapshot digest and save format.
+        let flashColor = materialColor(.fire)
+        let flashAge = Int(renderFrame.tick) - Int(renderFrame.blastFlash.tick)
+        let flashTtl = Int(BlastFlash.maxLifetimeTicks)
+        if flashAge >= 0, flashAge < flashTtl, !renderFrame.blastFlash.cells.isEmpty {
+            let alpha: UInt8 = UInt8(255 * (flashTtl - flashAge) / flashTtl)
+            let inv = 255 - Int(alpha)
+            let fr = Int(flashColor & 0xFF)
+            let fg = Int((flashColor >> 8) & 0xFF)
+            let fb = Int((flashColor >> 16) & 0xFF)
+            let shockwaveRadius = Float(flashAge) * 8.0
+            for cell in renderFrame.blastFlash.cells {
+                let cx = cell.x - camX + width / 2
+                let cy = height / 2 - 1 - cell.y + camY
+                guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
+                // CPU alpha-blend flash over existing pixel.
+                let index = cy * width + cx
+                let existing = pixels[index]
+                pixels[index] = UInt32(
+                    min(255, fr + Int(existing & 0xFF) * inv / 255) |
+                    (min(255, fg + Int((existing >> 8) & 0xFF) * inv / 255) << 8) |
+                    (min(255, fb + Int((existing >> 16) & 0xFF) * inv / 255) << 16) |
+                    (255 << 24)
+                )
+                // Shockwave ring: outline at shockwaveRadius around flash cell.
+                let rInt = Int(shockwaveRadius.rounded())
+                if rInt > 0 {
+                    for dy in -rInt...rInt {
+                        for dx in -rInt...rInt {
+                            let dist = hypot(Float(dx), Float(dy))
+                            guard dist <= Float(rInt), dist > Float(rInt - 1) else { continue }
+                            let rx = cx + dx, ry = cy + dy
+                            guard (0..<width).contains(rx), (0..<height).contains(ry) else { continue }
+                            let rindex = ry * width + rx
+                            let re = pixels[rindex]
+                            pixels[rindex] = UInt32(
+                                min(255, fr + Int(re & 0xFF) * inv / 255) |
+                                (min(255, fg + Int((re >> 8) & 0xFF) * inv / 255) << 8) |
+                                (min(255, fb + Int((re >> 16) & 0xFF) * inv / 255) << 16) |
+                                (255 << 24)
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         return (pixels.withUnsafeBytes { Array($0) }, renderedChunks)

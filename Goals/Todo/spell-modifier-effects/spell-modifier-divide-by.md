@@ -1,5 +1,5 @@
 ---
-id: spell-modifier-divide_by
+id: spell-modifier-divide-by
 title: Divide By modifier splits projectile with spread
 status: todo
 priority: 25

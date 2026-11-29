@@ -4,11 +4,7 @@ title: Spell modifier effects
 status: todo
 priority: 10
 track: noita
-depends:
-  - spell-modifier-core-effects
-  - spell-modifier-multicast
-  - spell-modifier-divide_by
-  - spell-modifier-payloads
+depends: [spell-modifier-core-effects, spell-modifier-multicast, spell-modifier-divide-by, spell-modifier-payloads]
 blocked-by: []
 areas: [spell-system]
 group: spell-modifiers
@@ -27,7 +23,7 @@ This parent goal aggregates four independently deliverable sub-goals:
 - **spell-modifier-core-effects** — foundation + stat modifiers (speed_up,
   heavy_shot, damage_plus) plus double_cast
 - **spell-modifier-multicast** — multicast with per-wand deterministic RNG
-- **spell-modifier-divide_by** — divide_by split with perpendicular spread
+- **spell-modifier-divide-by** — divide_by split with perpendicular spread
 - **spell-modifier-payloads** — trigger/timer/death payload mechanism
 
 Each sub-goal ships observable simulation behavior and deterministic replay
@@ -47,7 +43,7 @@ later), visual/audio feedback, recursive/nested payloads (belongs to
 - [ ] `spell-modifier-core-effects` merged (foundation + speed_up + heavy_shot +
       damage_plus + damageBonus plumbing)
 - [ ] `spell-modifier-multicast` merged (multicast + per-wand RNG + aimOffset)
-- [ ] `spell-modifier-divide_by` merged (divide_by + perpendicular fan)
+- [ ] `spell-modifier-divide-by` merged (divide_by + perpendicular fan)
 - [ ] `spell-modifier-payloads` merged (trigger + timer + death + payload
       lifecycle)
 - [ ] Deterministic replay verified across all modifiers (same wand + inputs =

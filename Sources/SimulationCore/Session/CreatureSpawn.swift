@@ -311,11 +311,13 @@ private func buildBiomeSpawnTable(
     }
 
     // Budget depth scaling: deeper levels get more budget
-    // Level 1-2: 1.0x, Level 3-4: 1.0x, Level 5-6: 1.0x, Level 7+: 1.25x
-    // (Levels 1-6 use base budget; only level 7+ gets a boost)
+    // Level 1-2: 1.0x (was 0.5x), Level 3-4: 0.75x, Level 5-6: 1.0x, Level 7+: 1.25x
+    // (Levels 1-2 use base budget; deeper levels keep original scaling)
     let budgetDepthScaling: Double
     switch level {
-    case 1...6: budgetDepthScaling = 1.0
+    case 1, 2: budgetDepthScaling = 1.0
+    case 3, 4: budgetDepthScaling = 0.75
+    case 5, 6: budgetDepthScaling = 1.0
     default: budgetDepthScaling = 1.25
     }
 

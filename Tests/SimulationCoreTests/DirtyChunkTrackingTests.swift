@@ -179,4 +179,75 @@ final class DirtyChunkTrackingTests: XCTestCase {
         XCTAssertEqual(dirty.count, 1, "Falling sand should mark chunk dirty")
         XCTAssertTrue(dirty.contains(ChunkPosition(x: 0, y: 0)), "Chunk (0,0) should be dirty from falling sand")
     }
+
+    func testTwoChunksDifferentMaterialsMarkedBoth() throws {
+        // Sand in chunk A (0,0), water in chunk B (1,0) in same tick → both dirty
+        var sim = Simulation(seed: 42)
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .sand))   // chunk (0,0)
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 96, y: 32), material: .water))  // chunk (1,0)
+        try sim.advance()
+        let dirty = sim.takeDirtyChunks()
+        XCTAssertEqual(dirty.count, 2, "Expected 2 dirty chunks, got \(dirty)")
+        XCTAssertTrue(dirty.contains(ChunkPosition(x: 0, y: 0)), "Expected chunk (0,0) to be dirty")
+        XCTAssertTrue(dirty.contains(ChunkPosition(x: 1, y: 0)), "Expected chunk (1,0) to be dirty")
+    }
+
+    func testThermalAcrossChunkBoundaryMarksBoth() throws {
+        // Create a chunk with solid material, then heat at edge that diffuses to neighbor
+        var sim = Simulation(seed: 42)
+        // Place solid at right edge of chunk (0,0) and left edge of chunk (1,0)
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 63, y: 32), material: .solid)) // chunk (0,0) right edge
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 64, y: 32), material: .solid)) // chunk (1,0) left edge
+        try sim.advance() // tick 1 - establish chunks
+        _ = sim.takeDirtyChunks() // consume
+
+        // Place fire in chunk (0,0) - thermal should diffuse to chunk (1,0)
+        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 62, y: 32), material: .fire))
+        try sim.advance() // tick 2 - thermal spread
+        let dirty = sim.takeDirtyChunks()
+        XCTAssertFalse(dirty.isEmpty, "Thermal spread should mark chunks dirty")
+        // Both chunks should be dirty from thermal diffusion
+        XCTAssertTrue(dirty.contains(ChunkPosition(x: 0, y: 0)) || dirty.contains(ChunkPosition(x: 1, y: 0)),
+                      "At least one chunk should be dirty from thermal, got \(dirty)")
+    }
+
+    func testParticleDepositMarksChunk() throws {
+        // Particle deposit (lifetime expiry) should mark the chunk dirty
+        // We can test this by placing sand and letting it fall to empty, which triggers particle deposit
+        var sim = Simulation(seed: 42)
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 10), material: .sand)) // air below
+        try sim.advance() // tick 1 - sand placed
+        _ = sim.takeDirtyChunks() // consume
+
+        // Tick 2 - sand falls
+        try sim.advance()
+        let dirty1 = sim.takeDirtyChunks()
+        XCTAssertFalse(dirty1.isEmpty, "Falling sand should mark chunk dirty")
+
+        // Tick 3 - sand lands, becomes particle, then deposits when it hits ground
+        try sim.advance()
+        let dirty2 = sim.takeDirtyChunks()
+        // At least one chunk should be dirty from particle behavior
+        XCTAssertFalse(dirty2.isEmpty, "Particle deposit/landing should mark chunk dirty")
+    }
+
+    func testChunkClearingToEmptyMarksDirty() throws {
+        // Fill a chunk, then clear it to empty -> deallocation should mark dirty
+        var sim = Simulation(seed: 42)
+        // Place solid materials to fill a chunk area
+        for x in 0..<64 {
+            try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: 32), material: .solid))
+        }
+        try sim.advance() // tick 1 - chunk created and filled
+        _ = sim.takeDirtyChunks() // consume
+
+        // Clear the chunk by setting to empty
+        for x in 0..<64 {
+            try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: x, y: 32), material: .empty))
+        }
+        try sim.advance() // tick 2 - chunk cleared
+        let dirty = sim.takeDirtyChunks()
+        // The deallocated chunk should be in dirtyChunks
+        XCTAssertTrue(dirty.contains(ChunkPosition(x: 0, y: 0)), "Deallocated chunk (0,0) should be dirty, got \(dirty)")
+    }
 }

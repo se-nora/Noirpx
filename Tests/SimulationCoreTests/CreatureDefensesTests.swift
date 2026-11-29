@@ -162,19 +162,19 @@ final class CreatureDefensesTests: XCTestCase {
 
 
         // Poison damage → 0 health lost
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .poison)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .poison, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
         XCTAssertEqual(run.creatures[0].health, crystalstalker.maxHealth, "Mechanical should be immune to poison")
 
         // Electric damage → 2× (projectileDamage=1 → scaled=2, no armor for electric)
         let initialHealth = run.creatures[0].health
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .electric)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .electric, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
         XCTAssertEqual(run.creatures[0].health, initialHealth - 2, "Mechanical should take 2× electric damage")
 
         // Physical damage → 0.75× rounded (projectileDamage=1 → scaled=1, armor=2 absorbs 1, health damage=0)
         let initialHealth2 = run.creatures[0].health
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .physical)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .physical, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
         XCTAssertEqual(run.creatures[0].health, initialHealth2, "Physical damage 0.75× rounded to 1, absorbed by armor=2")
         XCTAssertEqual(run.creatures[0].armor, 1, "Armor should be reduced by 1")
@@ -201,21 +201,21 @@ final class CreatureDefensesTests: XCTestCase {
 
         // First hit: projectileDamage=2, physical 0.5 → scaled=1, armor=4 absorbs 1, health damage=0
         let target = ground
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [target], damageType: .physical)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [target], damageType: .physical, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
         XCTAssertEqual(run.creatures[0].health, basher.maxHealth)
         XCTAssertEqual(run.creatures[0].armor, 3, "Armor reduced to 3")
 
         // Four hits total to deplete armor (3 more)
         for _ in 0..<3 {
-            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [target], damageType: .physical)], explosion: nil)
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [target], damageType: .physical, damageBonus: 0)], explosion: nil)
             run.advanceCreatures()
         }
         XCTAssertEqual(run.creatures[0].armor, 0, "Armor depleted after 4 hits")
         XCTAssertEqual(run.creatures[0].health, basher.maxHealth, "Health unchanged while armor absorbed")
 
         // Fifth hit: armor=0, physical 0.5×2=1 → health damage=1
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [target], damageType: .physical)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [target], damageType: .physical, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
         XCTAssertEqual(run.creatures[0].health, basher.maxHealth - 1, "Health damaged after armor depleted")
         XCTAssertEqual(run.creatures[0].armor, 0, "Armor stays at 0")
@@ -245,7 +245,7 @@ final class CreatureDefensesTests: XCTestCase {
         run.testApplyStatusToCreature(at: 0, StatusEffect(status: .wet, remainingTicks: 120, source: .materialWater, potency: 0))
 
         // Apply electric damage → should stun, remove wet
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .electric)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .electric, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
 
         XCTAssertNil(run.creatures[0].statuses[.wet], "Wet should be removed by electric")
@@ -308,7 +308,7 @@ final class CreatureDefensesTests: XCTestCase {
         run.testApplyStatusToCreature(at: 0, StatusEffect(status: .wet, remainingTicks: 120, source: .materialWater, potency: 0))
 
         // Apply frost damage → should freeze, remove wet
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .frost)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .frost, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
 
         XCTAssertNil(run.creatures[0].statuses[.wet], "Wet should be removed by frost")
@@ -338,7 +338,7 @@ final class CreatureDefensesTests: XCTestCase {
         run.testApplyStatusToCreature(at: 0, StatusEffect(status: .frozen, remainingTicks: 180, source: .materialIce, potency: 0))
 
         // Apply fire damage → should thaw, apply burning
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .fire)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .fire, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
 
         XCTAssertNil(run.creatures[0].statuses[.frozen], "Frozen should be removed by fire")
@@ -466,7 +466,7 @@ final class CreatureDefensesTests: XCTestCase {
 
         // Fire damage (type .fire) should NOT be absorbed by armor, even if armored profile has physical 0.5
         // armored profile: fire multiplier = 1.0 (not in dict). projectileDamage=2 → scaled=2.
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .fire)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .fire, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
         XCTAssertEqual(run.creatures[0].armor, 4, "Armor should not absorb fire damage")
         // Fire does 2 damage → health damaged
@@ -477,7 +477,7 @@ final class CreatureDefensesTests: XCTestCase {
 
         // Explosive damage: armored has 0.5 multiplier, but armor doesn't absorb explosive
         // projectileDamage=2 × 0.5 = 1
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .explosive)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .explosive, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
         XCTAssertEqual(run.creatures[0].armor, 4, "Armor should not absorb explosive damage")
         XCTAssertEqual(run.creatures[0].health, basher.maxHealth - 3, "Explosive damage goes through armor")
@@ -502,7 +502,7 @@ final class CreatureDefensesTests: XCTestCase {
 
 
         // Poison: mechanical is immune (multiplier 0.0) — armor should not be involved
-        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .poison)], explosion: nil)
+        run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: [ground], damageType: .poison, damageBonus: 0)], explosion: nil)
         run.advanceCreatures()
         XCTAssertEqual(run.creatures[0].health, crystalstalker.maxHealth, "Immune → no health damage")
         XCTAssertEqual(run.creatures[0].armor, 2, "Armor unchanged when immune")
@@ -693,8 +693,8 @@ final class CreatureDefensesTests: XCTestCase {
         // If bug exists: second hit's type overwrites first, poison immunity would apply to both
         run.testInjectDamage(
             projectilePaths: [
-                (projectileId: 1, cells: [ground], damageType: .poison),
-                (projectileId: 2, cells: [ground], damageType: .physical)
+                (projectileId: 1, cells: [ground], damageType: .poison, damageBonus: 0),
+                (projectileId: 2, cells: [ground], damageType: .physical, damageBonus: 0)
             ],
             explosion: nil
         )
@@ -719,8 +719,8 @@ final class CreatureDefensesTests: XCTestCase {
         )
         run2.testInjectDamage(
             projectilePaths: [
-                (projectileId: 1, cells: [ground], damageType: .poison),
-                (projectileId: 2, cells: [ground], damageType: .physical)
+                (projectileId: 1, cells: [ground], damageType: .poison, damageBonus: 0),
+                (projectileId: 2, cells: [ground], damageType: .physical, damageBonus: 0)
             ],
             explosion: nil
         )

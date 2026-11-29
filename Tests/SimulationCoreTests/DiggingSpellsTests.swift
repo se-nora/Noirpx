@@ -269,8 +269,8 @@ final class DiggingSpellsTests: XCTestCase {
     // MARK: - Recipe Registry Tests
 
     func testRecipeRegistryHas15Recipes() {
-        XCTAssertEqual(RecipeRegistry.standard.recipes.count, 15,
-                       "Should have 15 recipes including dig_bolt and bomb")
+        XCTAssertEqual(RecipeRegistry.standard.recipes.count, 16,
+                       "Should have 16 recipes including dig_bolt, bomb, and damage_plus")
     }
 
     func testRecipeOrderPriority() {

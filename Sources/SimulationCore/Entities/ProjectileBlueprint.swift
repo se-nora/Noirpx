@@ -4,17 +4,19 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public let name: String                  // display name
     public let primaryMaterial: Material     // material placed on impact footprint
     public let secondaryMaterial: Material?  // optional trailing material (e.g. steam after fire)
-    public let maxRange: Int                 // cells along ray (1…32)
+    public var maxRange: Int                 // cells along ray (1…32)
     public let budgetPerTick: Int            // cells placed per simulation tick (1…8)
     public let cooldownTicks: UInt16         // ticks before spell can be cast again (0 = no cooldown)
     public let manaCost: UInt8               // 0…255 mana points (0 = free)
     public let flags: Flags                  // behavior modifiers
     public let footprint: SpellFootprint     // deterministic impact footprint
     public let gravityFactor: GravityFactor  // Q8 gravity per tick² (0 = none)
-    public let speed: ProjectileSpeed        // Q8 cells per tick (256 = 1.0)
+    public var speed: ProjectileSpeed        // Q8 cells per tick (256 = 1.0) — mutated by speed_up / heavy_shot modifiers
     public let explosionRadius: Int          // blast radius in cells (0 = no explosion), max 16
     public let explosionPower: Int           // blast power vs hardness (0 = none), max 500
     public let damageType: DamageType        // damage type for creature pipeline
+    public var damageBonus: Int              // flat damage added to creature hits (default 0) — mutated by heavy_shot / damage_plus modifiers
+    public var recoil: Int                   // character recoil impulse (default 0) — mutated by heavy_shot modifier
 
     public init(id: String,
                 name: String,
@@ -30,7 +32,9 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 speed: ProjectileSpeed = 0,
                 explosionRadius: Int = 0,
                 explosionPower: Int = 0,
-                damageType: DamageType = .physical) {
+                damageType: DamageType = .physical,
+                damageBonus: Int = 0,
+                recoil: Int = 0) {
         precondition(maxRange >= 1 && maxRange <= 32, "maxRange must be 1…32")
         precondition(budgetPerTick >= 1 && budgetPerTick <= 8, "budgetPerTick must be 1…8")
         precondition(cooldownTicks <= UInt16.max, "cooldownTicks must fit in UInt16")
@@ -55,6 +59,8 @@ public struct ProjectileBlueprint: Equatable, Sendable {
         self.explosionRadius = explosionRadius
         self.explosionPower = explosionPower
         self.damageType = damageType
+        self.damageBonus = damageBonus
+        self.recoil = recoil
     }
 
     public struct Flags: OptionSet, Sendable {

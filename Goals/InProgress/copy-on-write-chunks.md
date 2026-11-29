@@ -1,7 +1,7 @@
 ---
 id: copy-on-write-chunks
 title: Copy-on-write ChunkSnapshot (struct stays struct, conditional copy)
-status: todo
+status: inprogress
 priority: 10
 track: infra
 depends: [dirty-chunk-tracking]

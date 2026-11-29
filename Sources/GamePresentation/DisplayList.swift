@@ -110,6 +110,14 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case buySanctuaryWand
     case exitSanctuary
 
+    // Wand edit actions (sanctuary wand arrangement)
+    case wandSlot(Int)            // drag source for wand slot index
+    case wandDropTarget(Int)      // drop target for wand slot index
+    case removeWandSpell(Int)     // remove spell from slot index
+    case commitWandEdit           // commit the edit buffer to the wand
+    case discardWandEdit          // discard uncommitted edits
+    case enterWandEdit            // enter wand edit mode from sanctuary UI
+
     public var jsonString: String {
         switch self {
         case .restart: return "restart"
@@ -129,6 +137,12 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .buySanctuarySpell(let i): return "buySanctuarySpell:\(i)"
         case .buySanctuaryWand: return "buySanctuaryWand"
         case .exitSanctuary: return "exitSanctuary"
+        case .wandSlot(let i): return "wandSlot:\(i)"
+        case .wandDropTarget(let i): return "wandDropTarget:\(i)"
+        case .removeWandSpell(let i): return "removeWandSpell:\(i)"
+        case .commitWandEdit: return "commitWandEdit"
+        case .discardWandEdit: return "discardWandEdit"
+        case .enterWandEdit: return "enterWandEdit"
         }
     }
 
@@ -142,6 +156,9 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             case "craftingSlot": return .craftingSlot(Int(suffix)!)
             case "clearCraftingSlot": return .clearCraftingSlot(Int(suffix)!)
             case "buySanctuarySpell": return .buySanctuarySpell(Int(suffix)!)
+            case "wandSlot": return .wandSlot(Int(suffix)!)
+            case "wandDropTarget": return .wandDropTarget(Int(suffix)!)
+            case "removeWandSpell": return .removeWandSpell(Int(suffix)!)
             default: return nil
             }
         }
@@ -158,6 +175,9 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "selectErase": return .selectErase
         case "buySanctuaryWand": return .buySanctuaryWand
         case "exitSanctuary": return .exitSanctuary
+        case "commitWandEdit": return .commitWandEdit
+        case "discardWandEdit": return .discardWandEdit
+        case "enterWandEdit": return .enterWandEdit
         default: return nil
         }
     }

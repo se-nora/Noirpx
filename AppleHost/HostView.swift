@@ -274,6 +274,15 @@ struct HostView: View {
                             onToggleSpellCrafting: { model.toggleCraftingGrid() },
                             showSpellCrafting: model.showCraftingGrid,
                             showSpellCraftingAllowed: model.isCraftingAllowed,
+                            onToggleWandEdit: {
+                                if model.wandEditMode {
+                                    model.discardWandEdit()
+                                } else {
+                                    model.enterWandEdit()
+                                }
+                            },
+                            showWandEdit: model.wandEditMode,
+                            showWandEditAllowed: model.isSanctuaryWandEditAllowed,
                             wand: model.activeWand,
                             manaPool: model.manaPool,
                             onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
@@ -300,6 +309,18 @@ struct HostView: View {
                         registry: .standard,
                         onCraft: { model.tryCraft() },
                         onClose: { model.hideCraftingGrid() }
+                    )
+                }
+                // Wand edit HUD (sanctuary only)
+                if model.wandEditMode {
+                    WandEditHUD(
+                        wandEditMode: $model.wandEditMode,
+                        wandEditBuffer: $model.wandEditBuffer,
+                        wand: model.activeWand,
+                        onCommit: { model.commitWandEdit() },
+                        onDiscard: { model.discardWandEdit() },
+                        onMove: { from, to in model.moveWandSpell(from: from, to: to) },
+                        onRemove: { index in model.removeWandSpell(at: index) }
                     )
                 }
                 if let device {

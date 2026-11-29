@@ -122,6 +122,10 @@ public struct DisplayListState: Equatable, Sendable {
         return false
     }
 
+    // Wand edit (sanctuary only)
+    public let wandEditMode: Bool
+    public let wandEditBuffer: [Spell?]
+
     public init(
         version: String,
         worldKind: DisplayWorldKind,
@@ -166,7 +170,10 @@ public struct DisplayListState: Equatable, Sendable {
         overlays: DisplayOverlayVisibility = DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
         worldMap: WorldMap? = nil,
         sanctuaryState: SanctuaryState? = nil,
-        sanctuaryShopInventory: SanctuaryShopInventory? = nil
+        sanctuaryShopInventory: SanctuaryShopInventory? = nil,
+        wandEditMode: Bool = false,
+        wandEditBuffer: [Spell?] = [],
+        wandEditPending: Bool = false
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -212,5 +219,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.worldMap = worldMap
         self.sanctuaryState = sanctuaryState
         self.sanctuaryShopInventory = sanctuaryShopInventory
+        self.wandEditMode = wandEditMode
+        self.wandEditBuffer = wandEditBuffer
     }
 }

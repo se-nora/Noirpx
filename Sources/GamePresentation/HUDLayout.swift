@@ -373,6 +373,13 @@ public enum HUDLayout {
                 let buyRect = DisplayRect(x: contentX, y: lineTop, width: pw - 2 * (op + ip), height: lh)
                 list.append(.hitRegion(rect: buyRect, actionTag: .buySanctuaryWand))
             }
+            // Edit Wand hit region (right-aligned on wand offer line)
+            if lineIndex == offerCount, inventory.wandOffer != nil {
+                let editTitle = "Edit Wand"
+                let ew = max(60, BitmapFont.textWidth(editTitle) + 16)
+                let editRect = DisplayRect(x: contentX + pw - 2 * (op + ip) - ew, y: lineTop, width: ew, height: lh)
+                list.append(.hitRegion(rect: editRect, actionTag: .enterWandEdit))
+            }
             // Continue button hit region (last line)
             if lineIndex == shownLines.count - 1 {
                 let continueRect = DisplayRect(x: contentX, y: lineTop, width: pw - 2 * (op + ip), height: lh)
@@ -395,6 +402,11 @@ public enum HUDLayout {
         let tRect = DisplayRect(x: bx + 16, y: buttonY, width: bw - 32, height: lh)
         list.append(.text(rect: tRect, runs: [DisplayTextRun(text: continueTitle, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonHeight - lh) / 2))
         list.append(.hitRegion(rect: brect, actionTag: .exitSanctuary))
+
+        // Wand edit panel overlay (when wand edit mode is active)
+        if state.wandEditMode {
+            list.append(contentsOf: WandEditLayout.wandEditPanel(width: width, height: height, state: state).items)
+        }
 
         return list
     }

@@ -53,16 +53,15 @@ belongs to `spell-modifier-chaining`; divide_by split; payloads.
 
 ## Result
 
-Implemented multicast spell modifier (N=3 copies with deterministic symmetric aim offset) backed by per-wand SplitMix64 RNG seeded from run seed + wand index.
+Delivered via `merge-goal.sh` (commit bc037b0). MARKETING_VERSION bumped to 0.110.0 (minor, patch reset per AGENTS.md — app sources touched). CHANGELOG.md updated with multicast feature entry. Goal file moved to Goals/Merged/0.110.0.spell-modifier-multicast.md.
 
-Changes:
-- Sources/SimulationCore/Session/SplitMix64.swift: public + Equatable + Sendable
-- Sources/SimulationCore/Spells/WandController.swift: +rng property, +seed init (runSeed+wandIndex), +aimOffset on PendingCast (default (0,0)), applyModifier mutating with multicast case (N=3, base offsets {-2,0,+2} + jitter from rng.next()), tick() wraps pendingAimOffsets into PendingCast entries
-- Sources/SimulationCore/Spells/RecipeRegistry.swift: multicast recipe after damage_plus with pattern [magicLiquid x3], flags: [.isModifier]
-- AppleHost/SimulationWorker.swift: target = aim + pending.aimOffset at cast site (host only, no Metal/renderer changes)
-- Tests/SimulationCoreTests/ModifierSpellTests.swift: 6 new multicast tests (copy count, determinism, RNG state, recipe match, tick integration, distinct directions)
-- Tests/SimulationCoreTests/CraftingTests.swift: recipe count 16->17
-- Tests/SimulationCoreTests/DiggingSpellsTests.swift: recipe count 16->17
+Merge summary:
+- Implementation: multicast modifier (N=3 copies, deterministic symmetric aim offsets via per-wand SplitMix64 RNG seeded from run seed + wand index)
+- Files changed: 18 (10 new single-type files from simcore-layout fix, 8 modified)
+- Tests: 1057 passing on merged main (Release)
 
-Verification: swift test --parallel -c release = 1057 tests, all green.
-No MARKETING_VERSION change. No save/replay/digest format change. No presentation-layer mutation.
+Unverified dimensions:
+- Physical iPhone performance not measured (local macOS only)
+- True multi-slot multicast (consuming N following spells) deferred to `spell-modifier-chaining`
+- divide_by split not implemented
+- Presentation-layer behavior (projectile rendering at offset) not visually validated beyond unit tests

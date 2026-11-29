@@ -225,6 +225,9 @@ public struct WandController: Equatable, Sendable {
             wand.slots[spellIndex] = spell
 
             // Queue all resulting blueprints for spawn
+            // Note: If a copy-multiplying modifier (e.g., double_cast) is queued AFTER multicast,
+            // blueprintsToSpawn may exceed pendingAimOffsets; indices >= pendingAimOffsets.count
+            // get a zero offset. Future chaining (divide_by) will address this properly.
             for (index, bp) in blueprintsToSpawn.enumerated() {
                 let offset = pendingAimOffsets.indices.contains(index) ? pendingAimOffsets[index] : CellPosition(x: 0, y: 0)
                 pending.append(PendingCast(blueprint: bp, slotIndex: spellIndex, aimOffset: offset))

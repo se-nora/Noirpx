@@ -479,6 +479,22 @@ final class SimulationWorker {
             // Crafting grid clearing is UI-only state.
             break
 
+        case .commitWandEdit(let buffer):
+            // Buffer already applied to activeWand by main thread (commitWandEdit
+            // copies wandEditBuffer into activeWand.slots before enqueuing).
+            // Sync worker's wand to match the committed buffer for consistency.
+            if var wc = wandController, buffer.count == wc.wand.slots.count {
+                wc.wand.slots = buffer
+                self.wandController = wc
+            }
+
+        case .discardWandEdit(let preEditWand):
+            // Restore wand to pre-edit state.
+            if var wc = wandController {
+                wc.wand = preEditWand
+                self.wandController = wc
+            }
+
         case .resetClock:
             scheduler.reset()
             totalSteps = 0

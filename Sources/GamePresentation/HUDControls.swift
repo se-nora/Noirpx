@@ -38,6 +38,10 @@ public struct HUDControls: View {
     private let onToggleSpellCrafting: () -> Void
     private let showSpellCrafting: Bool
     private let showSpellCraftingAllowed: Bool
+    // Wand edit additions
+    private let onToggleWandEdit: () -> Void
+    private let showWandEdit: Bool
+    private let showWandEditAllowed: Bool
     // Wand/mana additions
     private let wand: Wand
     private let manaPool: ManaPool
@@ -60,6 +64,9 @@ public struct HUDControls: View {
                 onToggleSpellCrafting: @escaping () -> Void = {},
                 showSpellCrafting: Bool = false,
                 showSpellCraftingAllowed: Bool = false,
+                onToggleWandEdit: @escaping () -> Void = {},
+                showWandEdit: Bool = false,
+                showWandEditAllowed: Bool = false,
                 wand: Wand = Wand(),
                 manaPool: ManaPool = ManaPool(),
                 onCycleWandSlot: @escaping (Int) -> Void = { _ in },
@@ -82,6 +89,9 @@ public struct HUDControls: View {
         self.onToggleSpellCrafting = onToggleSpellCrafting
         self.showSpellCrafting = showSpellCrafting
         self.showSpellCraftingAllowed = showSpellCraftingAllowed
+        self.onToggleWandEdit = onToggleWandEdit
+        self.showWandEdit = showWandEdit
+        self.showWandEditAllowed = showWandEditAllowed
         self.wand = wand
         self.manaPool = manaPool
         self.onCycleWandSlot = onCycleWandSlot
@@ -191,6 +201,12 @@ public struct HUDControls: View {
                 Button(showSpellCrafting ? "Hide Spells" : "Show Spells", action: onToggleSpellCrafting)
                     .buttonStyle(.bordered)
                     .tint(.purple)
+            }
+            // Wand edit toggle (sanctuary only)
+            if showWandEditAllowed {
+                Button(showWandEdit ? "Hide Wand Edit" : "Edit Wand", action: onToggleWandEdit)
+                    .buttonStyle(.bordered)
+                    .tint(.orange)
             }
         }
     }

@@ -167,6 +167,10 @@ enum SimulationCommand: Sendable, Equatable {
     case clearGridSlot(index: Int)
     /// Toggle crafting grid visibility (for UI sync).
     case toggleGrid
+    /// Commit wand edit buffer to authoritative wand (carries the buffer).
+    case commitWandEdit(buffer: [Spell?])
+    /// Discard uncommitted wand edits (restores pre-edit wand on worker).
+    case discardWandEdit(preEditWand: Wand)
 }
 
 /// Helper for consuming tick-based input on the main thread.

@@ -21,6 +21,11 @@ final class GameModel: ObservableObject {
     @Published private(set) var castAim: CellPosition?
     @Published private(set) var hoverCell: CellPosition?
 
+    /// Wand edit mode state (sanctuary only).
+    @Published var wandEditMode: Bool = false
+    /// Working copy of wand slots during edit.
+    @Published var wandEditBuffer: [SimulationCore.Spell?] = []
+
     /// Flask contents exposed to HUD. `[:]` when no active run.
     @Published private(set) var flaskContents: [SimulationCore.Material: Int] = [:]
     /// Flask capacity exposed to HUD. `0` when no active run.
@@ -431,6 +436,9 @@ final class GameModel: ObservableObject {
     /// Exits the sanctuary, generating the actual next level.
     func exitSanctuary() {
         heldInput.reset()
+        if wandEditMode {
+            discardWandEdit()
+        }
         simulationWorker.enqueueCommand(.exitSanctuary, targetTick: 0)
     }
 
@@ -552,6 +560,51 @@ final class GameModel: ObservableObject {
 
     func clearCraftingGridSlot(index: Int) {
         simulationWorker.enqueueCommand(.clearGridSlot(index: index), targetTick: nextTargetTick)
+    }
+
+    // MARK: - Wand edit
+
+    /// Enter wand edit mode: capture current wand slots into the edit buffer.
+    func enterWandEdit() {
+        guard isSanctuaryWandEditAllowed else { return }
+        wandEditMode = true
+        wandEditBuffer = activeWand.slots
+    }
+
+    /// Move spell from wand slot `from` to slot `to` in the edit buffer.
+    func moveWandSpell(from: Int, to: Int) {
+        guard wandEditMode else { return }
+        guard from >= 0 && from < wandEditBuffer.count,
+              to >= 0 && to < wandEditBuffer.count else { return }
+        let spell = wandEditBuffer[from]
+        wandEditBuffer.remove(at: from)
+        wandEditBuffer.insert(spell, at: to)
+    }
+
+    /// Remove spell from wand slot `index` in the edit buffer.
+    func removeWandSpell(at index: Int) {
+        guard wandEditMode else { return }
+        guard index >= 0 && index < wandEditBuffer.count else { return }
+        wandEditBuffer[index] = nil
+    }
+
+    /// Commit wand edit buffer to the authoritative wand via simulation command.
+    func commitWandEdit() {
+        guard wandEditMode else { return }
+        // Send commit command with buffer; worker applies and bundle syncs activeWand next tick.
+        simulationWorker.enqueueCommand(.commitWandEdit(buffer: wandEditBuffer), targetTick: nextTargetTick)
+        wandEditMode = false
+        wandEditBuffer = []
+    }
+
+    /// Discard uncommitted wand edits.
+    func discardWandEdit() {
+        guard wandEditMode else { return }
+        // Revert local state immediately
+        wandEditMode = false
+        wandEditBuffer = []
+        // Worker command is a no-op since we never applied to activeWand
+        simulationWorker.enqueueCommand(.discardWandEdit(preEditWand: activeWand), targetTick: nextTargetTick)
     }
 
     func update(at time: Double) {

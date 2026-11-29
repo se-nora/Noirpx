@@ -62,10 +62,13 @@ public struct Simulation {
     private var isAdvancing: Bool = false
     /// Set of chunk positions that were dirtied this tick (material, thermal, or entity change).
     /// Populated by `markDirty(at:)` and `markDirtyEdgeNeighbor`. Cleared by `takeDirtyChunks()`
-    /// when the publisher consumes it, or at the start of the next tick (`advance()` line 352).
-    /// No publisher calls `takeDirtyChunks()` yet; that wiring belongs to the incremental-snapshot
-    /// follow-up goal. Until then the start-of-tick clear is the only drain.
+    /// or at the start of the next tick (`advance()` line 413).
     private var dirtyChunks: Set<ChunkPosition> = []
+
+    /// Set of chunk positions deallocated this tick (occupiedCount reached 0).
+    /// Populated by `deallocateChunk(at:)`. Cleared by `takeRemovedChunks()` or at the
+    /// start of the next tick (`advance()` line 414).
+    private var removedChunksThisTick: Set<ChunkPosition> = []
     /// Cache box for previous tick's published chunk snapshots (copy-on-write reuse).
     /// Clean chunks share these ChunkSnapshot values (arrays shared via Swift COW);
     /// dirty/new chunks get fresh copies. Class box preserves Simulation value semantics
@@ -165,6 +168,7 @@ public struct Simulation {
         if let slot = slot(for: position) { chunks[slot] = nil }
         else { overflowChunks.removeValue(forKey: position) }
         dirtyChunks.insert(position)
+        removedChunksThisTick.insert(position)
     }
 
     /// Internal restoring initializer for save decoding.
@@ -295,12 +299,68 @@ public struct Simulation {
     }
 
     /// Returns the set of chunks dirtied this tick and clears the internal set.
-    /// No publisher calls this yet; the incremental-snapshot follow-up goal will wire it.
     /// Must be called from the same thread that runs `advance()` (the simulation worker thread).
-    internal mutating func takeDirtyChunks() -> Set<ChunkPosition> {
+    public mutating func takeDirtyChunks() -> Set<ChunkPosition> {
         let result = dirtyChunks
         dirtyChunks.removeAll()
         return result
+    }
+
+    /// Returns the set of chunks deallocated this tick and clears the internal set.
+    /// Must be called from the same thread that runs `advance()` (the simulation worker thread).
+    public mutating func takeRemovedChunks() -> Set<ChunkPosition> {
+        let result = removedChunksThisTick
+        removedChunksThisTick.removeAll()
+        return result
+    }
+
+    /// Builds an `IncrementalSnapshot` from the current `dirtyChunks` and `removedChunksThisTick`
+    /// sets without draining them (that's the job of `takeDirtyChunks()` / `takeRemovedChunks()`).
+    ///
+    /// Call this **after** `snapshot` in the same tick so `previousSnapshotCache` is current.
+    /// The full snapshot and incremental snapshots share underlying cell/thermal storage via
+    /// Swift's built-in array copy-on-write; no manual reuse logic is required.
+    ///
+    /// `removed` excludes chunks that were deallocated and re-created in the same tick — those
+    /// land only in `dirty`. `dirty` is sorted by (chunkY, chunkX) for deterministic replay.
+    /// `allKeys` is the full validity set of all active chunk positions (in-rect + overflow).
+    public var incrementalSnapshot: IncrementalSnapshot {
+        let dirtySet = dirtyChunks
+
+        // Only truly-removed chunks (still not live) belong in `removed`.
+        let removed = removedChunksThisTick.filter { chunk(at: $0) == nil }
+
+        // Sort dirty positions canonically; skip positions whose chunk is no longer live.
+        let sortedDirty = dirtySet
+            .filter { chunk(at: $0) != nil }
+            .sorted { $0.y < $1.y || ($0.y == $1.y && $0.x < $1.x) }
+
+        // Fresh `ChunkSnapshot` values are created for each dirty chunk; Swift array COW shares
+        // the underlying buffers with the full snapshot's chunks when `snapshot` was called first.
+        var dirtySnapshots: [ChunkSnapshot] = []
+        dirtySnapshots.reserveCapacity(sortedDirty.count)
+        for pos in sortedDirty {
+            guard let live = chunk(at: pos) else { continue }
+            dirtySnapshots.append(ChunkSnapshot(
+                position: pos,
+                cells: live.cells,
+                thermalStates: live.thermalStates
+            ))
+        }
+
+        // allKeys = all live chunk positions (in-rect + overflow).
+        var allKeys: Set<ChunkPosition> = []
+        allKeys.reserveCapacity(chunks.count + overflowChunks.count)
+        for (slot, chunk) in chunks.enumerated() where chunk != nil {
+            let x = worldRect.x.lowerBound + slot % worldRect.width
+            let y = worldRect.y.lowerBound + slot / worldRect.width
+            allKeys.insert(ChunkPosition(x: x, y: y))
+        }
+        for pos in overflowChunks.keys {
+            allKeys.insert(pos)
+        }
+
+        return IncrementalSnapshot(dirty: dirtySnapshots, removed: removed, allKeys: allKeys)
     }
 
     // MARK: - Save / load (Cave Run v2)
@@ -411,6 +471,7 @@ public struct Simulation {
         // so the end-of-tick sleep check can compare against tick (which will be nextTick).
         isAdvancing = true
         dirtyChunks.removeAll()
+        removedChunksThisTick.removeAll()
         for command in tickCommands {
             set(command.material, at: command.position)
         }

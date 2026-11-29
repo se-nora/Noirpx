@@ -148,10 +148,12 @@ public struct Simulation {
     }
 
     /// Deallocates (sets to nil / removes from overflow) the chunk at `position`
-    /// when its occupiedCount reaches 0.
+    /// when its occupiedCount reaches 0. Marks the chunk dirty so the publisher
+    /// sees it as removed this tick.
     private mutating func deallocateChunk(at position: ChunkPosition) {
         if let slot = slot(for: position) { chunks[slot] = nil }
         else { overflowChunks.removeValue(forKey: position) }
+        dirtyChunks.insert(position)
     }
 
     /// Internal restoring initializer for save decoding.

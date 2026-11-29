@@ -70,6 +70,14 @@ public struct Simulation {
     /// No publisher calls `takeDirtyChunks()` yet; that wiring belongs to the incremental-snapshot
     /// follow-up goal. Until then the start-of-tick clear is the only drain.
     private var dirtyChunks: Set<ChunkPosition> = []
+    /// Cache box for previous tick's published chunk snapshots (copy-on-write reuse).
+    /// Clean chunks share these ChunkSnapshot values (arrays shared via Swift COW);
+    /// dirty/new chunks get fresh copies. Class box preserves Simulation value semantics
+    /// while allowing the non-mutating snapshot getter to update state.
+    private final class SnapshotCache {
+        var chunks: [ChunkSnapshot] = []
+    }
+    private let previousSnapshotCache = SnapshotCache()
 
     /// Pending explosions queued from material behaviors, processed FIFO after the material pass.
     var pendingExplosions: [ExplosionInput] = []
@@ -212,25 +220,63 @@ public struct Simulation {
     }
 
     public var snapshot: SimulationSnapshot {
-        var published: [ChunkSnapshot] = []
-        published.reserveCapacity(chunks.lazy.filter { $0 != nil }.count + overflowChunks.count)
-        // In-rect chunks from flat array
+        // Read dirty set without clearing (drained at next advance() start or by future incremental publisher)
+        let dirty = dirtyChunks
+
+        // Build new published array from CURRENT live chunks only (no resurrection of removed chunks).
+        // Reuse clean chunks from cache via Swift array COW; dirty/new chunks get fresh copies.
+        var newPublished: [ChunkSnapshot] = []
+        newPublished.reserveCapacity(chunks.lazy.filter { $0 != nil }.count + overflowChunks.count)
+
+        // Fast lookup of cached ChunkSnapshot by position
+        var previousByPosition: [ChunkPosition: ChunkSnapshot] = [:]
+        previousByPosition.reserveCapacity(previousSnapshotCache.chunks.count)
+        for chunk in previousSnapshotCache.chunks {
+            previousByPosition[chunk.position] = chunk
+        }
+
+        // Collect current live chunk positions (in-rect + overflow)
+        var currentPositions: [ChunkPosition] = []
+        currentPositions.reserveCapacity(chunks.lazy.filter { $0 != nil }.count + overflowChunks.count)
         for (slot, chunk) in chunks.enumerated() where chunk != nil {
-            let chunkX = worldRect.x.lowerBound + slot % worldRect.width
-            let chunkY = worldRect.y.lowerBound + slot / worldRect.width
-            let position = ChunkPosition(x: chunkX, y: chunkY)
-            published.append(ChunkSnapshot(position: position, cells: chunk!.cells, thermalStates: chunk!.thermalStates))
+            let x = worldRect.x.lowerBound + slot % worldRect.width
+            let y = worldRect.y.lowerBound + slot / worldRect.width
+            currentPositions.append(ChunkPosition(x: x, y: y))
         }
-        // Overflow chunks from dictionary
-        for (position, chunk) in overflowChunks {
-            published.append(ChunkSnapshot(position: position, cells: chunk.cells, thermalStates: chunk.thermalStates))
+        for (pos, _) in overflowChunks {
+            currentPositions.append(pos)
         }
-        published.sort(by: orderedSnapshot)
+
+        // Sort by ChunkPosition for deterministic digest
+        currentPositions.sort { ordered($0, $1) }
+
+        // 3. For each live chunk in sorted order:
+        //    - if in dirty OR not in cache → create fresh ChunkSnapshot from live SimulationChunk
+        //    - else → reuse cached ChunkSnapshot (value copy, arrays shared via COW)
+        for pos in currentPositions {
+            if dirty.contains(pos) || previousByPosition[pos] == nil {
+                // Dirty or new chunk: create fresh snapshot from live data
+                guard let liveChunk = chunk(at: pos) else { continue }
+                newPublished.append(ChunkSnapshot(
+                    position: pos,
+                    cells: liveChunk.cells,
+                    thermalStates: liveChunk.thermalStates
+                ))
+            } else {
+                // Clean chunk: reuse cached ChunkSnapshot (COW buffer share)
+                newPublished.append(previousByPosition[pos]!)
+            }
+        }
+
+        // 4. Update cache for next tick
+        previousSnapshotCache.chunks = newPublished
+
+        // 5. Return SimulationSnapshot with the new published chunks
         return SimulationSnapshot(
             tick: tick,
             seed: seed,
             randomState: randomState,
-            chunks: published,
+            chunks: newPublished,
             blastFlash: lastBlastFlash,
             projectiles: projectiles.map { $0.snapshot() },
             debris: debris.map { $0.snapshot() },
@@ -298,7 +344,7 @@ public struct Simulation {
         // Build the restored value first, verify its digest against the
         // stored digest, and only then assign `self`. A corrupt save
         // must not leave partial state behind.
-        let restored = Simulation(
+        var restored = Simulation(
             seed: decoded.seed,
             tick: decoded.tick,
             randomState: decoded.randomState,

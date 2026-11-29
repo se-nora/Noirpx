@@ -4,7 +4,7 @@ title: Creature spawner nests
 status: planning
 priority: 43
 track: noita
-depends: [creature-splitting-summons, creature-roster-breadth]
+depends: [creature-roster-breadth]
 blocked-by: []
 areas: [entities]
 ---

@@ -4,7 +4,7 @@ title: Creature summoner minions
 status: planning
 priority: 42
 track: noita
-depends: [creature-splitting-summons, creature-roster-breadth]
+depends: [creature-roster-breadth]
 blocked-by: []
 areas: [entities]
 ---

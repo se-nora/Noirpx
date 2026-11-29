@@ -1,7 +1,7 @@
 ---
 id: blank-screen-on-launch
 title: Fix blank screen on launch (no initial run auto-started)
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: []

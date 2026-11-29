@@ -20,7 +20,7 @@ areas: [sim-engine]
 
 ## Acceptance
 - Instruments (Release): 0 `chunksByY` dictionary allocation per tick.
-- P95 tick ≤ 5µs (no regression).
+- P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
 - All `SimulationCoreTests` pass determinism replay.
 - `RowBandsReuseTests`: buffer cleared each tick, no stale entries.
 

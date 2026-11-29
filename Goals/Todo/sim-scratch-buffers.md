@@ -23,6 +23,7 @@ areas: [sim-engine]
 - Instruments (Release, `cave_run`): 0 `MaterialAction` array allocations per tick.
 - All `SimulationCoreTests` pass determinism replay unchanged.
 - Digest identical across all `SimBenchmark` scenes.
-- P95 tick ≤ 5µs (no regression vs current 2.7µs).
+- P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
+- One-time local Instruments Allocations run of SimBenchmark `cave_run` (Release): 0 `MaterialAction` allocations attributed to `Simulation.advance()`; recorded in Result.
 
 ## Result

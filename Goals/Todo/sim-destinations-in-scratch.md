@@ -23,6 +23,6 @@ areas: [sim-rules]
 - Instruments (Release): 0 `[CellPosition]` allocations from `destinations`/`secondaryDestinations` per tick.
 - All behavior-level tests pass.
 - Digest identical for all 5 `SimBenchmark` scenes.
-- P95 tick ≤ 5µs (no regression).
+- P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
 
 ## Result

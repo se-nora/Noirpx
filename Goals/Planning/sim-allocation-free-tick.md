@@ -23,10 +23,11 @@ PO: *"Optimizations to remove blockers are okay."* Hot loop allocates arrays, cl
 - Profile with `SimBenchmark` Release
 
 ## Acceptance
-- [ ] `cave_run` benchmark: 0 allocations/tick in Instruments (Release)
-- [ ] P95 tick ≤ 5µs (current 2.7µs) — no regression
-- [ ] All `SimulationCoreTests` pass determinism replay
-- [ ] `sim-parallel-chunks` can start without GC risk
+- [ ] Zero-heap-allocation Release test: no heap allocations across ≥600 `advance()` ticks of seeded `cave_run` (`swift test --parallel -c release`, malloc counter).
+- [ ] `cave_run` benchmark P95 tick ≤ 3.5µs (current 2.7µs); P50/P95/MAX recorded in PLAN.md.
+- [ ] All `SimulationCoreTests` pass determinism replay unchanged.
+- [ ] `sim-parallel-chunks` can start without GC risk.
+- [ ] One-time local Instruments Allocations run of SimBenchmark `cave_run` (Release): 0 allocations attributed to `Simulation.advance()`; recorded in Result.
 
 ## Result
 Refined into 5 dispatchable sub-goals:

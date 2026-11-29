@@ -22,6 +22,6 @@ At `Simulation.swift:650`, each cell with thermal transfers builds a `Dictionary
 - Instruments (Release): 0 `Dictionary` allocations from thermal transfers per tick.
 - All thermal behavior tests pass (fire→water→steam, lava→water, chain limits).
 - Digest identical across all `SimBenchmark` scenes.
-- P95 tick ≤ 5µs (no regression).
+- P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
 
 ## Result

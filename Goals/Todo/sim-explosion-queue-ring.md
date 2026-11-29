@@ -24,5 +24,6 @@ areas: [sim-engine]
 - Explosion chain depth ≤ `maxChainDepth` behaves identically.
 - Digests identical across all `SimBenchmark` scenes.
 - `ExplosionRingBufferTests`: wrap, depth cap, FIFO order.
+- P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
 
 ## Result

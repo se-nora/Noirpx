@@ -165,7 +165,7 @@ struct HostView: View {
     var body: some View {
         GeometryReader { geometry in
         ZStack(alignment: .topLeading) {
-            if let device, model.snapshot != nil {
+            if let device, model.renderFrame != nil {
                 MetalSurface(
                     device: device,
                     gameModel: model,

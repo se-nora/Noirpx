@@ -71,16 +71,14 @@ instead), rewriting the whole test suite, investigating flaky/timing tests.
 
 ## Result
 
-Triage summary:
-- `CrawlerTests.testSpawnGenerationAtSmallWorldSize` — unintentional regression
-  in spawn budget formula → covered by existing `fix-crawler-tests`
-- `CrawlerTests.testSpawnGenerationDeterministicAndValid` — same root cause,
-  covered by `fix-crawler-tests`
-- `InitialThermalStateTests.testSetMethodsUseHookNotHardcodedLiterals` — test
-  is broken (stale hardcoded path) → new goal `initial-thermal-state-path-bugfix`
+Triage summary (all scoped tests resolved):
+- `CrawlerTests.testSpawnGenerationAtSmallWorldSize` — unintentional regression in spawn budget formula → covered by existing `fix-crawler-tests` (merged v0.108.0), test now passes
+- `CrawlerTests.testSpawnGenerationDeterministicAndValid` — same root cause → covered by `fix-crawler-tests`, test now passes
+- `InitialThermalStateTests.testSetMethodsUseHookNotHardcodedLiterals` — test broken (stale hardcoded path) → fixed by `initial-thermal-state-path-bugfix` (merged v0.103.2), test now passes
 
-Planning goals: none needed — the regression fix direction is specified in
-`fix-crawler-tests` and the thermal test fix is a direct test edit.
+Unverified dimensions (slow-tier performance tests outside triage scope):
+- `IdleCaveBenchTests.testIdleCavePerformance` — p95 ≤ 8 ms failed (got 21.6 ms)
+- `HeadlessWatchdogTests.testTenThousandTicksIdleCaveCompletes` — < 45 s failed (got 171 s)
+- `HeadlessWatchdogTests.testTenThousandTicksFireOverOilCompletes` — < 45 s failed (got 241 s)
 
-Status file:
-/Users/nora/.config/opencode/skills/noirpx-loop-v2/state/autoloop/slots/_refine/status.local.md
+These performance regressions are tracked in `Goals/Dropped/2026-11-24.idle-cave-bench-perf.md` and `Goals/Merged/0.75.1.headless-watchdog-perf.md`; no new goal needed here.

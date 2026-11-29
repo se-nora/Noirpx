@@ -1,7 +1,7 @@
 ---
 id: wand-editing-ui
 title: Drag-and-drop wand spell arrangement in sanctuary
-status: inprogress
+status: todo
 priority: 15
 track: noita
 depends: []

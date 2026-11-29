@@ -1264,6 +1264,13 @@ public struct CaveRun {
         _ = simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
     }
 
+    /// Returns the simulation's current `IncrementalSnapshot` without draining dirty/removed sets.
+    /// Must be called after `advance()` and after reading `simulation.snapshot` so the COW cache
+    /// is current. Drain dirty/removed sets afterward with `takeDirtyChunks()` / `takeRemovedChunks()`.
+    public var incrementalSnapshot: IncrementalSnapshot {
+        simulation.incrementalSnapshot
+    }
+
     /// Test-only: injects projectile paths and explosion damage for creature damage tests.
     mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)],
                                    explosion: ExplosionDamageEvent?) {

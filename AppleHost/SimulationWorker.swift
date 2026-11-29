@@ -394,8 +394,14 @@ final class SimulationWorker {
         
         // Store previous snapshot for next frame's dirty rect diff
         let prevSnapshot = self.previousSnapshot
-        self.previousSnapshot = run.simulation.snapshot
-        
+        let fullSnapshot = run.simulation.snapshot          // populates COW cache (first call this tick)
+        let incremental = run.incrementalSnapshot            // reuses cache for dirty chunks
+        self.previousSnapshot = fullSnapshot
+
+        // Drain dirty/removed sets AFTER both snapshots are built.
+        _ = run.simulation.takeDirtyChunks()
+        _ = run.simulation.takeRemovedChunks()
+
         // Get current viewport from main thread
         viewportLock.lock()
         let vp = viewport
@@ -407,10 +413,12 @@ final class SimulationWorker {
             longEdgeCells: FixtureViewport.longEdgeCells,
             worldBounds: worldBounds
         )!
-        
-        let bundle = SnapshotBundle.from(
+
+        let bundle = SnapshotBundle.fromIncremental(
             run,
             wandController: wandController ?? WandController(),
+            snapshot: fullSnapshot,
+            incrementalSnapshot: incremental,
             tickTimeUs: tickTimeUs,
             publishTimeUs: nowUs() - publishStartUs,
             totalSteps: totalSteps,

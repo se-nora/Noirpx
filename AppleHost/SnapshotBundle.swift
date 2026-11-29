@@ -106,6 +106,11 @@ public struct SnapshotBundle: Sendable {
     /// Renderer-facing frame computed from this snapshot and previous snapshot.
     public let renderFrame: RenderFrame?
 
+    /// Incremental snapshot published alongside the full snapshot on steady-state ticks.
+    /// Contains only changed chunks, removed chunks, and the full validity set.
+    /// Optional for backward compatibility; `nil` on baseline/error bundles.
+    public let incrementalSnapshot: IncrementalSnapshot?
+
     public init(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,
@@ -139,7 +144,8 @@ public struct SnapshotBundle: Sendable {
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         seed: UInt64,
-        renderFrame: RenderFrame?
+        renderFrame: RenderFrame?,
+        incrementalSnapshot: IncrementalSnapshot? = nil
     ) {
         self.snapshot = snapshot
         self.character = character
@@ -174,6 +180,7 @@ public struct SnapshotBundle: Sendable {
         self.simulatedToWallRatio = simulatedToWallRatio
         self.seed = seed
         self.renderFrame = renderFrame
+        self.incrementalSnapshot = incrementalSnapshot
     }
 
     /// Creates an empty bundle for initialization (no active run).
@@ -220,7 +227,8 @@ public struct SnapshotBundle: Sendable {
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
             seed: 0,
-            renderFrame: nil
+            renderFrame: nil,
+            incrementalSnapshot: nil
         )
     }
 
@@ -285,7 +293,78 @@ public struct SnapshotBundle: Sendable {
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,
-            renderFrame: renderFrame
+            renderFrame: renderFrame,
+            incrementalSnapshot: nil
+        )
+    }
+
+    /// Builds a bundle identical to `from(...)` but with a non-nil `incrementalSnapshot`.
+    /// Used by the simulation worker on steady-state ticks to publish dirty/removed/allKeys
+    /// alongside the full snapshot (which remains unchanged for digest verification).
+    public static func fromIncremental(
+        _ run: CaveRun,
+        wandController: WandController,
+        snapshot: SimulationSnapshot,              // pre-computed full snapshot (digest source)
+        incrementalSnapshot: IncrementalSnapshot,  // pre-computed incremental payload
+        tickTimeUs: UInt64,
+        publishTimeUs: UInt64,
+        totalSteps: UInt64,
+        simulatedToWallRatio: Double,
+        worldBounds: FixtureViewport.CellRange?,
+        previousSnapshot: SimulationSnapshot?
+    ) -> SnapshotBundle {
+        let activeWand = run.wands[safe: 0] ?? Wand()
+        let secondaryWand = run.wands[safe: 1]
+
+        let renderFrame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: previousSnapshot,
+            character: run.character,
+            creatures: run.creatures,
+            blastFlash: snapshot.blastFlash,
+            projectileSnapshots: snapshot.projectiles,
+            debrisSnapshots: snapshot.debris,
+            rigidBodySnapshots: snapshot.rigidBodies
+        )
+
+        return SnapshotBundle(
+            snapshot: snapshot,
+            character: run.character,
+            creatures: run.creatures,
+            flask: run.flask,
+            health: run.health,
+            maxHealth: run.maxHealth + run.perkMaxHealthBonus,
+            levitationEnergy: run.character.levitationEnergy,
+            runGold: run.runGold,
+            runKills: run.runKills,
+            level: run.level,
+            biomeName: run.biomeName,
+            sanctuaryState: run.sanctuaryState,
+            activePerks: run.activePerks,
+            activeWand: activeWand,
+            secondaryWand: secondaryWand,
+            mana: Int(wandController.manaPool.current),
+            maxMana: Int(wandController.manaPool.maximum),
+            isCasting: {
+                if case .casting = wandController.castState { return true }
+                return false
+            }(),
+            isLevelComplete: run.isLevelComplete,
+            tick: run.currentTick,
+            outcome: run.outcome,
+            causeOfDeath: run.causeOfDeath,
+            worldBounds: worldBounds,
+            worldSize: (run.world.size.width, run.world.size.height),
+            worldSpawnY: run.world.spawn.y,
+            worldSpawn: run.world.spawn,
+            worldGoal: run.world.goal,
+            tickTimeUs: tickTimeUs,
+            publishTimeUs: publishTimeUs,
+            totalSteps: totalSteps,
+            simulatedToWallRatio: simulatedToWallRatio,
+            seed: run.seed,
+            renderFrame: renderFrame,
+            incrementalSnapshot: incrementalSnapshot
         )
     }
 }

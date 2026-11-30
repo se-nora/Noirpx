@@ -1,0 +1,27 @@
+# Noirpx App Error Log
+# Known errors observed in Release builds. Each entry should be a known/accepted error
+# that has been documented. New errors not in this list should block merge.
+
+## 2026-12-01: Metal shader compilation error in Release
+Error: "function parameter cannot be constexpr" on constexpr sampler parameters
+Location: MetalRenderer.swift fragmentMain and materialFragment
+Context: Release build only; Debug passes with same shader
+Status: OPEN - blocking Release launch
+
+Shader fragment signatures causing error:
+```
+fragment float4 fragmentMain(VertexOut in [[stage_in]],
+                              texture2d<float> image [[texture(0)]],
+                              texture2d<float> light [[texture(1)]],
+                              constant float &ambient [[buffer(0)]],
+                              constexpr sampler smp [[sampler(0)]])  // ERROR
+
+fragment float4 materialFragment(
+    MaterialVertexOut in [[stage_in]],
+    texture2d<float> atlas [[texture(0)]],
+    texture2d<ushort> materialID [[texture(1)]],
+    ...
+    constexpr sampler smp [[sampler(0)]]  // ERROR
+```
+
+Expected fix: Remove `constexpr` from sampler parameters or use compatible Metal syntax

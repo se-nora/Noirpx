@@ -38,5 +38,5 @@ Out of scope:
 - [ ] Coal biome: flammable gas pockets ignite from fire/sparks; per-tick ignition cap enforced
 - [ ] Fungal biome: slime spreads to adjacent organic cells over time; same seed = identical spread
 - [ ] Crystal Lab band: gold/steel conduct electricity from spark sources; insulators stop spread
-- [ ] Band boundaries blend behavior over 1 chunk (transitionRows)
+- [ ] Band boundaries blend behavior over `transitionRows` (1-2 world rows), not a full chunk
 - [ ] `swift test --parallel -c release` passes on each integration; no digest/rules version change unless material behavior changes existing digest

@@ -1,10 +1,10 @@
 ---
 id: audio-occlusion-stub
 title: Audio occlusion — material-grid raycast interface
-status: planning
+status: todo
 priority: 28
 track: noita
-depends: [audio-spatial-3d-doppler]
+depends: [audio-occlusion-interface, audio-occlusion-live-wiring]
 blocked-by: []
 areas: [audio, host, world]
 group: audio-engine
@@ -12,42 +12,33 @@ group: audio-engine
 
 ## Why
 
-Sounds should be attenuated by solid materials between the source and listener. This requires a raycast through the material grid. The full raycast implementation depends on simulation snapshot access; this goal defines the interface and a stub so the engine compiles and tests pass.
+Sounds should be attenuated by solid materials between the source and listener. This requires a raycast through the material grid. The full feature is delivered in two vertical slices: (1) the pure interface, DDA math, and `AudioEngine.play()` multiply with a test provider (no behavior change in the app); (2) the worker-thread wiring that connects the live `Simulation` grid so occlusion is audible in the real cave. This umbrella goal tracks both; `audio-engine-foundation` and `audio-deterministic-scheduler` depend on the complete feature.
 
 ## Scope
 
-- **AudioEngine** (`Sources/AppleHost/AudioEngine.swift`):
-  - Add `weak var worldProvider: WorldProvider?` protocol for read-only material queries
-  - Protocol `WorldProvider: Sendable { func materialAt(_ pos: CellPosition) -> Material? }`
-  - `func occlusionGain(eventPos: CellPosition, listenerPos: CellPosition) -> Float`:
-    - If `worldProvider == nil` → return 1.0 (stub)
-    - Else: raycast (DDA) from eventPos to listenerPos; for each solid cell (`material.isSolid`), multiply gain by 0.5
-    - Return clamped gain `[0.0, 1.0]`
-  - In `play(_:)`: multiply `SpatialAudio.mix3D(...).gain` by `occlusionGain(...)`
-- **GameModel** (`Sources/AppleHost/GameModel.swift`):
-  - Implement `WorldProvider` using latest `SimulationSnapshot` (read-only chunk access)
-  - Set `audioEngine.worldProvider = self` on init
-- **Tests** (`AppleHostTests/AudioEngineOcclusionTests.swift`):
-  - Stub test: no worldProvider → gain = 1.0
-  - Mock worldProvider: solid at midpoint → gain = 0.5; two solids → 0.25
-  - Deterministic: same world + positions → same gain
+**Sub-goals (delivered in order):**
 
-Out of scope: Optimized raycast (DDA vs Bresenham), frequency-dependent occlusion, non-solid material attenuation (water, lava), reverb/reflection.
+1. `audio-occlusion-interface` — Protocol `WorldProvider`, pure `occludesAudio`, DDA `occlusionGain`, multiplication in `play()`, unit/integration tests with mock provider. `worldProvider == nil` → gain 1.0 (stub). No behavior change in the running app.
+
+2. `audio-occlusion-live-wiring` — `SimulationWorker` sets/clears `audioEngine.worldProvider = run.simulation` per tick; `Simulation` conforms to `WorldProvider` via extension; integration test through the worker. Turns occlusion on in the real app.
+
+**Out of scope for both slices:**
+- Frequency-dependent attenuation
+- Non-solid material attenuation (water, lava, sand)
+- Diffraction around corners
+- Reverb/ambient occlusion
+- Optimized raycast (DDA is correct; Bresenham is a future optimization)
 
 ## Acceptance
 
-- `AudioEngine.occlusionGain` compiles and returns 1.0 when no worldProvider
-- Mock worldProvider test: single solid cell on ray path → gain = 0.5 ± 0.001
-- Integration test: `AudioEngine.play(event)` with mock world → captured gain includes occlusion
-- Raycast handles negative coordinates, same-cell event/listener (gain = 1.0)
-- Performance: 1000 raycasts < 1 ms on M3 (Release)
-- All existing audio tests pass
+- Both sub-goals merged and passing their acceptance criteria.
+- The running app attenuates sounds behind `.solid`, `.sanctuaryWall`, `.crystal`, `.gold` walls (verify manually or via integration test).
+- No regression to existing audio tests (pan, distance, volume, ambientBed).
 
 ## Non-Goals
 
-- Full material-grid raycast with all materials (stub only; real implementation can be separate goal)
-- Frequency-dependent attenuation
-- Diffraction around corners
-- Reverb/ambient occlusion
+- True 3D spatial audio / HRTF / `AVAudioEnvironmentNode`
+- Doppler (handled by `audio-spatial-3d-doppler`)
+- Listener smoothing (handled by `audio-listener-camera-smooth`)
 
 ## Result

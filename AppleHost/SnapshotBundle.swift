@@ -245,6 +245,7 @@ public struct SnapshotBundle: Sendable {
     ) -> SnapshotBundle {
         let activeWand = run.wands[safe: 0] ?? Wand()
         let secondaryWand = run.wands[safe: 1]
+        var deadTracking: [UInt64: UInt64] = [:]
 
         let renderFrame = RenderFrameBuilder.make(
             snapshot: run.simulation.snapshot,
@@ -254,7 +255,8 @@ public struct SnapshotBundle: Sendable {
             blastFlash: run.simulation.snapshot.blastFlash,
             projectileSnapshots: run.simulation.snapshot.projectiles,
             debrisSnapshots: run.simulation.snapshot.debris,
-            rigidBodySnapshots: run.simulation.snapshot.rigidBodies
+            rigidBodySnapshots: run.simulation.snapshot.rigidBodies,
+            deadCreatureTracking: &deadTracking
         )
 
         return SnapshotBundle(
@@ -315,6 +317,7 @@ public struct SnapshotBundle: Sendable {
     ) -> SnapshotBundle {
         let activeWand = run.wands[safe: 0] ?? Wand()
         let secondaryWand = run.wands[safe: 1]
+        var deadTracking: [UInt64: UInt64] = [:]
 
         let renderFrame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -324,7 +327,8 @@ public struct SnapshotBundle: Sendable {
             blastFlash: snapshot.blastFlash,
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
-            rigidBodySnapshots: snapshot.rigidBodies
+            rigidBodySnapshots: snapshot.rigidBodies,
+            deadCreatureTracking: &deadTracking
         )
 
         return SnapshotBundle(

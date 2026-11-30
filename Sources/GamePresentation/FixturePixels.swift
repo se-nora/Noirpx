@@ -567,21 +567,28 @@ public enum FixturePixels {
     /// Computes light map from RenderFrame light sources.
     public static func lightMapFromRenderFrame(
         renderFrame: RenderFrame,
-        viewport: FixtureViewport
+        viewport: FixtureViewport,
+        camera: RenderCamera? = nil
     ) -> [UInt8] {
         let width = viewport.columns
         let height = viewport.rows
         var light = [UInt32](repeating: 0, count: width * height) // 0x00RRGGBB per texel
 
-        // Use viewport center as camera position
-        let cameraCenterX = viewport.center.x
-        let cameraCenterY = viewport.center.y
+        // Use camera position (sub-cell precision, unclamped) for light map so it matches rasterization.
+        // If camera is nil (legacy call), fall back to viewport center.
+        let cameraCenterX = camera.map { Double($0.position.x) } ?? Double(viewport.center.x)
+        let cameraCenterY = camera.map { Double($0.position.y) } ?? Double(viewport.center.y)
         
         // Splat emissive lights from renderFrame
         for lightSource in renderFrame.lightSources {
             guard lightSource.type == .point else { continue }
-            let cx = lightSource.position.x - cameraCenterX + width / 2
-            let cy = height / 2 - 1 - lightSource.position.y + cameraCenterY
+            // Convert light position to pixel coordinates using camera position (sub-cell precision)
+            let lightX = Double(lightSource.position.x)
+            let lightY = Double(lightSource.position.y)
+            let halfWidth = Double(width) / 2.0
+            let halfHeight = Double(height) / 2.0
+            let cx = Int((lightX - cameraCenterX + halfWidth).rounded())
+            let cy = Int((halfHeight - 1.0 - lightY + cameraCenterY).rounded())
             guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
             let radius = Int(lightSource.radius.rounded())
             // Multiply color by intensity to match old lightMap: emission.r * intensity * 255

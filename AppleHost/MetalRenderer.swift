@@ -8,6 +8,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private let device: MTLDevice
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
+    private var samplerState: MTLSamplerState?
     private let onFPS: (Double) -> Void
     private let onRenderedChunks: (Int) -> Void
     private let onError: (String) -> Void
@@ -48,6 +49,15 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             guard let queue = device.makeCommandQueue() else {
                 throw RendererError.message("Could not create a Metal command queue.")
             }
+            let samplerDesc = MTLSamplerDescriptor()
+            samplerDesc.minFilter = .linear
+            samplerDesc.magFilter = .linear
+            samplerDesc.sAddressMode = .clampToEdge
+            samplerDesc.tAddressMode = .clampToEdge
+            guard let smp = device.makeSamplerState(descriptor: samplerDesc) else {
+                throw RendererError.message("Could not create sampler state")
+            }
+            self.samplerState = smp
             let library = try device.makeLibrary(source: Self.shader, options: nil)
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = library.makeFunction(name: "vertexMain")
@@ -67,6 +77,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
+        // NSLog("[MetalRenderer.draw] called, drawableSize=%fx%f", view.drawableSize.width, view.drawableSize.height)
         let frameStart = ProcessInfo.processInfo.systemUptime
 
         // Record frame interval
@@ -103,6 +114,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             if let interval = frameIntervalUs { onFrameTime(interval) }
             return
         }
+        // NSLog("[MetalRenderer] viewport: x=%.1f y=%.1f w=%.1f h=%.1f cols=%d rows=%d center=(%d,%d) drawable=(%.0f,%.0f) cameraTarget=(%d,%d)", viewport.x, viewport.y, viewport.width, viewport.height, viewport.columns, viewport.rows, viewport.center.x, viewport.center.y, view.drawableSize.width, view.drawableSize.height, renderFrame.cameraTarget.x, renderFrame.cameraTarget.y)
+        // NSLog("[MetalRenderer] cameraState pos=(%.2f,%.2f) target=(%.2f,%.2f)", cameraState.currentPosition.x, cameraState.currentPosition.y, cameraState.targetPosition.x, cameraState.targetPosition.y)
+        // for ls in renderFrame.lightSources {
+        //     NSLog("[MetalRenderer] light: id=%llu type=%@ pos=(%d,%d) color=(%.2f,%.2f,%.2f) int=%.2f r=%.1f", ls.id, ls.type.rawValue, ls.position.x, ls.position.y, ls.color.x, ls.color.y, ls.color.z, ls.intensity, ls.radius)
+        // }
 
         if lastDrawableSize != view.drawableSize {
             lastDrawableSize = view.drawableSize
@@ -147,8 +163,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                             bytesPerRow: viewport.columns * 4)
         }
 
-        // Light map from RenderFrame's lightSources
-        let lightPixels = FixturePixels.lightMapFromRenderFrame(renderFrame: renderFrame, viewport: viewport)
+        // Light map from RenderFrame's lightSources (use camera position to match rasterization)
+        let lightPixels = FixturePixels.lightMapFromRenderFrame(renderFrame: renderFrame, viewport: viewport, camera: camera)
         let lightEnd = ProcessInfo.processInfo.systemUptime
         lightPixels.withUnsafeBytes { bytes in
             lightTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
@@ -168,6 +184,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentTexture(texture, index: 0)
         encoder.setFragmentTexture(lightTexture, index: 1)
+        if let samplerState {
+            encoder.setFragmentSamplerState(samplerState, index: 0)
+        }
         var ambient: Float = 0.15
         encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
@@ -224,9 +243,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     fragment float4 fragmentMain(VertexOut in [[stage_in]],
                                   texture2d<float> image [[texture(0)]],
                                   texture2d<float> light [[texture(1)]],
-                                  constant float &ambient [[buffer(0)]]) {
-        float4 base = image.sample(sampler, in.uv);
-        float4 lightColor = light.sample(sampler, in.uv);
+                                  constant float &ambient [[buffer(0)]],
+                                  sampler smp [[sampler(0)]]) {
+        float4 base = image.sample(smp, in.uv);
+        float4 lightColor = light.sample(smp, in.uv);
         float3 outColor = base.rgb * ambient + lightColor.rgb;
         return float4(clamp(outColor, 0.0, 1.0), 1.0);
     }

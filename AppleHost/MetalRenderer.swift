@@ -303,7 +303,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         constant float2 &atlasSize [[buffer(2)]],
         constant float2 &worldToAtlas [[buffer(3)]],
         constant float2 &viewportSize [[buffer(4)]],
-        constexpr sampler smp [[sampler(0)]]
+        sampler smp [[sampler(0)]]
     ) {
         float2 screenPos = (in.position.xy + 1.0) * 0.5 * viewportSize;
         ushort2 texCoord = ushort2(screenPos);

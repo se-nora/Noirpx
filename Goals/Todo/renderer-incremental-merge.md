@@ -1,7 +1,7 @@
 ---
 id: renderer-incremental-merge
 title: Renderer incremental texture atlas merge (Metal partial uploads)
-status: inprogress
+status: todo
 priority: 10
 track: infra
 depends: [incremental-snapshot-bundle]

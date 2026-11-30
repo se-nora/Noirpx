@@ -1,7 +1,7 @@
 ---
 id: material-tile-atlas
 title: Material tile atlas + animated materials + biome tinting
-status: inprogress
+status: todo
 priority: 10
 track: noita
 depends: [render-graph-infrastructure]

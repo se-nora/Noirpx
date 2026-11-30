@@ -163,7 +163,7 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onToggleHUD = onToggleHUD
-        view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
+        view.cameraCenter = gameModel.renderCameraCenter
         view.worldBounds = worldBounds
         // Set the GameModel on the coordinator so it can access renderFrame, snapshot, etc.
         context.coordinator.setGameModel(gameModel)
@@ -183,7 +183,7 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onToggleHUD = onToggleHUD
-        view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
+        view.cameraCenter = gameModel.renderCameraCenter
         view.worldBounds = worldBounds
     }
 }

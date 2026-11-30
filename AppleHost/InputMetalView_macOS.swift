@@ -277,7 +277,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onCycleMaterial = onCycleMaterial
         view.onToggleHUD = onToggleHUD
         view.onBrushRadiusChanged = onBrushRadiusChanged
-        view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
+        view.cameraCenter = gameModel.renderCameraCenter
         view.worldBounds = worldBounds
         // Set the GameModel on the coordinator so it can access renderFrame, snapshot, etc.
         context.coordinator.setGameModel(gameModel)
@@ -304,7 +304,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onCycleMaterial = onCycleMaterial
         view.onToggleHUD = onToggleHUD
         view.onBrushRadiusChanged = onBrushRadiusChanged
-        view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
+        view.cameraCenter = gameModel.renderCameraCenter
         view.worldBounds = worldBounds
     }
 }

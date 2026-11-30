@@ -1,7 +1,7 @@
 ---
 id: fix-input-paint-offset
 title: Fix paint input landing at wrong world cell (camera position mismatch)
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: []

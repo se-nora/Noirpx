@@ -280,7 +280,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                   texture2d<float> image [[texture(0)]],
                                   texture2d<float> light [[texture(1)]],
                                   constant float &ambient [[buffer(0)]],
-                                  constexpr sampler smp [[sampler(0)]]) {
+                                  sampler smp [[sampler(0)]]) {
         float4 base = image.sample(smp, in.uv);
         float4 lightColor = light.sample(smp, in.uv);
         float3 outColor = base.rgb * ambient + lightColor.rgb;

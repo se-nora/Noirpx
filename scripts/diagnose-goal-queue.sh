@@ -116,5 +116,6 @@ git worktree list --porcelain 2>/dev/null | awk '
 /^branch / { br=$2; gsub("refs/heads/", "", br); print "  " wt " -> " br }
 ' | grep -E "Noirpx-worktrees|refine-" || echo "  (no Noirpx worktrees found)"
 
-# Exit with validation rc so callers can detect failure
-exit "$VALIDATION_RC"
+# Always exit 0: diagnostic reports errors in output sections, never via exit code.
+# callers inspect [VALIDATION] section for validation failures.
+exit 0

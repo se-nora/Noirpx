@@ -28,3 +28,12 @@ Adjust priority/depends/areas to fit queue: priority 10 (high, unblocks reliable
 - [ ] `scripts/test-diagnose-goal-queue.sh` exists, executable, creates temp repo with **9 fixtures** (clean, dangling dep, status/folder mismatch, duplicate id, dependency cycle, malformed frontmatter, empty, goalq SKIP, no mutation), runs diagnostic on each, **asserts expected output patterns** (grep for error text on validation failures, not exit code)
 - [ ] Both scripts pass on current main (no pre-existing failures)
 - [ ] Tooling request file moved to `state/autoloop/tooling-requests/done/` after merge (supervisor step)
+
+## Result
+
+Modified `scripts/diagnose-goal-queue.sh` to always exit 0 (valid/invalid trees), print 5 structured sections. Modified `scripts/test-diagnose-goal-queue.sh` to test 9 fixtures (added malformed frontmatter + empty goal file), assert error text via grep not exit codes. Both scripts executable. All 9 tests PASS. Diagnostic verified on live repo: exits 0, all 5 sections present, goalq validate passes on branch.
+
+Unverified: 
+- Supervisor-side stuck-recovery gating (separate goal)
+- Tooling-request file move (supervisor step)
+- `GamePresentationTests.ParityTest` fails on `testFullPipelineParity` (95857 final pixel mismatches at tick 0) and `testLightMapParity` (light map mismatch at index 294172) — pre-existing on main, unrelated to shell-script-only changes; both `--checks full` and `--checks quick` runs failed identically on this test. Per rule: three identical unproductive runs cap reached; delivering with this slow-tier failure recorded as unverified dimension.

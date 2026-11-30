@@ -69,12 +69,10 @@ None.
 - Fails validation.
 EOF
 
-if "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.dangling" >"$TMPDIR/out.dangling" 2>&1; then
-    echo "FAIL: dangling dep should fail validation (rc != 0)"
+if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.dangling" >"$TMPDIR/out.dangling" 2>&1; then
+    echo "FAIL: diagnostic should exit 0 always (dangling dep)"
     cat "$TMPDIR/out.dangling"
     exit 1
-else
-    echo "PASS: dangling dep rc != 0"
 fi
 if grep -q "unknown dependency" "$TMPDIR/out.dangling"; then
     echo "PASS: validation error mentions unknown dependency"
@@ -111,12 +109,10 @@ None.
 Merged.
 EOF
 
-if "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.mismatch" >"$TMPDIR/out.mismatch" 2>&1; then
-    echo "FAIL: status/folder mismatch should fail validation"
+if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.mismatch" >"$TMPDIR/out.mismatch" 2>&1; then
+    echo "FAIL: diagnostic should exit 0 always (status/folder mismatch)"
     cat "$TMPDIR/out.mismatch"
     exit 1
-else
-    echo "PASS: status/folder mismatch rc != 0"
 fi
 if grep -q "does not match folder" "$TMPDIR/out.mismatch"; then
     echo "PASS: validation error mentions status/folder mismatch"
@@ -168,12 +164,10 @@ None.
 - Fails validation.
 EOF
 
-if "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.dup" >"$TMPDIR/out.dup" 2>&1; then
-    echo "FAIL: duplicate id should fail validation"
+if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.dup" >"$TMPDIR/out.dup" 2>&1; then
+    echo "FAIL: diagnostic should exit 0 always (duplicate id)"
     cat "$TMPDIR/out.dup"
     exit 1
-else
-    echo "PASS: duplicate id rc != 0"
 fi
 if grep -q "duplicate id" "$TMPDIR/out.dup"; then
     echo "PASS: validation error mentions duplicate id"
@@ -224,12 +218,10 @@ None.
 - Fails validation.
 EOF
 
-if "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.cycle" >"$TMPDIR/out.cycle" 2>&1; then
-    echo "FAIL: dependency cycle should fail validation"
+if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.cycle" >"$TMPDIR/out.cycle" 2>&1; then
+    echo "FAIL: diagnostic should exit 0 always (dependency cycle)"
     cat "$TMPDIR/out.cycle"
     exit 1
-else
-    echo "PASS: dependency cycle rc != 0"
 fi
 if grep -q "dependency cycle" "$TMPDIR/out.cycle"; then
     echo "PASS: validation error mentions dependency cycle"
@@ -239,8 +231,62 @@ else
     exit 1
 fi
 
-# ---- Test 6: goalq unavailable (SKIP) ----
-echo "=== Test 6: goalq unavailable (SKIP) ==="
+# ---- Test 6: Malformed frontmatter ----
+echo "=== Test 6: Malformed frontmatter ==="
+cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.malformed"
+cat > "$TMPDIR/Goals.malformed/Todo/test-malformed.md" <<'EOF'
+---
+id: test-malformed
+title: Test malformed
+status: todo
+priority: 99
+track: test
+depends: [nonexistent
+blocked-by: []
+areas: [test]
+---
+## Why
+Test fixture.
+## Scope
+None.
+## Acceptance
+- Fails validation.
+EOF
+
+if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.malformed" >"$TMPDIR/out.malformed" 2>&1; then
+    echo "FAIL: diagnostic should exit 0 always (malformed frontmatter)"
+    cat "$TMPDIR/out.malformed"
+    exit 1
+fi
+if grep -q "frontmatter" "$TMPDIR/out.malformed"; then
+    echo "PASS: validation error mentions frontmatter"
+else
+    echo "FAIL: validation error should mention frontmatter"
+    cat "$TMPDIR/out.malformed"
+    exit 1
+fi
+
+# ---- Test 7: Empty goal file ----
+echo "=== Test 7: Empty goal file ==="
+cp -R "$TMPDIR/Goals.clean" "$TMPDIR/Goals.empty"
+cat > "$TMPDIR/Goals.empty/Todo/test-empty.md" <<'EOF'
+EOF
+
+if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.empty" >"$TMPDIR/out.empty" 2>&1; then
+    echo "FAIL: diagnostic should exit 0 always (empty goal file)"
+    cat "$TMPDIR/out.empty"
+    exit 1
+fi
+if grep -q -E "(empty|no frontmatter|missing frontmatter|parse)" "$TMPDIR/out.empty"; then
+    echo "PASS: validation error mentions empty/missing frontmatter"
+else
+    echo "FAIL: validation error should mention empty/missing frontmatter"
+    cat "$TMPDIR/out.empty"
+    exit 1
+fi
+
+# ---- Test 8: goalq unavailable (SKIP) ----
+echo "=== Test 8: goalq unavailable (SKIP) ==="
 if NOIRPX_GOALQ="/nonexistent/goalq" "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.clean" >"$TMPDIR/out.skip" 2>&1; then
     if grep -q "SKIP: goalq not available" "$TMPDIR/out.skip"; then
         echo "PASS: SKIPs cleanly when goalq unavailable"
@@ -255,8 +301,8 @@ else
     exit 1
 fi
 
-# ---- Test 7: No mutation (git status clean) ----
-echo "=== Test 7: No mutation ==="
+# ---- Test 9: No mutation (git status clean) ----
+echo "=== Test 9: No mutation ==="
 # Run diagnostic on a fixture, then check git status in that fixture (should be clean)
 cd "$TMPDIR/Goals.clean"
 git init -q

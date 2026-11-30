@@ -4,7 +4,7 @@ title: Audio engine foundation
 status: todo
 priority: 38
 track: noita
-depends: [audio-event-velocity, audio-spatial-3d-doppler, audio-occlusion-stub, audio-deterministic-scheduler, audio-mixer-5bus-stealing, audio-assets-material-pairs, audio-assets-creature-vocals, audio-assets-music-layers, audio-listener-camera-smooth, audio-deterministic-ci, audio-material-contact, audio-creature, audio-ambient]
+depends: [audio-event-velocity, audio-spatial-3d-doppler, audio-occlusion-stub, audio-deterministic-scheduler, audio-mixer-5bus-stealing, audio-assets-creature-vocals, audio-assets-music-layers, audio-listener-camera-smooth, audio-deterministic-ci, audio-material-contact, audio-creature, audio-ambient]
 blocked-by: []
 areas: [audio, platform]
 group: audio-engine

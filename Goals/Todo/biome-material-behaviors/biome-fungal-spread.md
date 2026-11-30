@@ -19,7 +19,7 @@ Fungal Hollow (level 6) has high slime and magicLiquid density but no spreading 
 Add biome-specific growth behavior for slime in Fungal Hollow:
 
 - `BiomeMaterialBehavior.growthRate` (optional) — probability per tick that slime spreads to an adjacent organic cell
-- Organic targets: `water`, `blood`, `slime`, `oil`, `magicLiquid` (materials with density > 0.5 or organic tag)
+- Organic targets: `water`, `blood`, `slime`, `oil` (explicit set; `magicLiquid` excluded until its organic status is cataloged; `pitch` excluded until material-property-catalog adds an `organic` tag)
 - In Fungal Hollow bands, slime cells attempt to spread: each tick, for each adjacent organic cell, roll against growthRate; on success, target cell becomes slime
 - Growth is capped per tick (max N spreads per slime cell) to bound performance
 - Rate and cap come from `BiomeMaterialBehaviorRegistry` entry for the cell's band; default nil = no biome-specific spread
@@ -36,5 +36,5 @@ Out of scope:
 - [ ] Growth probability matches registry `growthRate`; per-tick cap enforced
 - [ ] No spread in biomes where override is nil (Coal Works, Frozen Vault, etc.)
 - [ ] Same seed = identical spread cells across runs (deterministic replay test)
-- [ ] Band boundary: cells within 1 chunk of boundary use blended growthRate
+- [ ] Band boundary: cells within `transitionRows` (1-2 world rows) of boundary use blended growthRate
 - [ ] `swift test --parallel -c release` passes; no new test over 3 s

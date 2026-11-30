@@ -2,11 +2,11 @@
 id: world-biome-hazards
 title: Biome-specific hazard placement
 status: todo
-priority: 35
+priority: 43
 track: noita
-depends: [world-continuous-descent]
+depends: [world-biome-registry]
 blocked-by: []
-areas: [world, generation]
+areas: [sim-rules]
 group: world-biome-variety
 ---
 
@@ -16,14 +16,14 @@ Biomes already differ in material densities and creature rosters, but hazard pla
 
 ## Scope
 
-Add a `BiomeHazardPlacement` pass to `CaveWorldGenerator`, running after chambers/shafts/branches and before the material pocket/vein passes:
+Add a `BiomeHazardPlacement` pass to `CaveWorldGenerator`, running after chambers/shafts/branches/hazards/structures and before the material pocket/vein passes:
 
 - Hazard types: gas pocket, explosive barrel, thorn vine, lava flow, acid pool
-- Per-biome hazard set chosen from `CaveBiomeConfig` (biome config carries 1-2 preferred hazard types per band)
+- Per-biome hazard set chosen from `CaveBiomeConfig` via `BiomeRegistry` (biome config carries 1-2 preferred hazard types per band)
 - Deterministic, seeded placement using the existing seeded-RNG pattern (salts distinct from chamber/shaft/branch salts)
 - Clearance radius ≥ 6 cells from spawn/goal (matches existing pad/shaft safety)
 - Hazard cells protected from subsequent material placement (sand, pools, pockets, veins) and from `repairConnectivity`/`sealHazards` carving
-- No overlap with chambers, shafts, branches, or sealed pockets
+- No overlap with chambers, shafts, branches, sealed pockets, or structures
 - Same seed + size + config → identical hazard layout (bit-identical digest)
 
 Out of scope: hazard runtime behavior/tick logic (damage, spreading, ignition) — belongs to `biome-material-behaviors` and `BiomeHazard` tick integration.
@@ -34,6 +34,6 @@ Out of scope: hazard runtime behavior/tick logic (damage, spreading, ignition) �
 - [ ] Explosive barrels appear in Collapsed Mine; deterministic per seed
 - [ ] Thorn vines appear in Fungal Hollow; lava flows appear in Ember Shafts
 - [ ] Same seed + size + config → bit-identical hazard placement across runs
-- [ ] Hazards do not overlap chambers, shafts, branches, or sealed pockets
+- [ ] Hazards do not overlap chambers, shafts, branches, sealed pockets, or structures
 - [ ] New digest version bumped; digest stable for fixed seed/size/config
 - [ ] `swift test --parallel -c release` passes; hazard determinism tests added

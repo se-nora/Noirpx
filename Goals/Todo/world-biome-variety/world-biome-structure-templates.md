@@ -2,11 +2,11 @@
 id: world-biome-structure-templates
 title: Biome-themed structural templates
 status: todo
-priority: 36
+priority: 42
 track: noita
 depends: [world-continuous-descent]
 blocked-by: []
-areas: [world, generation]
+areas: [generation]
 group: world-biome-variety
 ---
 
@@ -16,7 +16,7 @@ Chambers (3–6 per level), vertical shafts (2–4), and side branches (1–3) p
 
 ## Scope
 
-Add a `StructureTemplate` registry and stamping pass to `CaveWorldGenerator`, running after chambers/shafts/branches/hazards and before material pocket/vein passes:
+Add a `StructureTemplate` registry and stamping pass to `CaveWorldGenerator`, running after chambers/shafts/branches and before material pocket/vein passes:
 
 - Template types (per biome):
   - Crystal Lab: crystal pillars, glass bridges, prism rooms
@@ -29,7 +29,7 @@ Add a `StructureTemplate` registry and stamping pass to `CaveWorldGenerator`, ru
   - Mossy Surface: root pillars, vine bridges, overgrown rooms
 - Each biome config lists 1–2 preferred template types per band
 - Stamping: carves interior, builds wall ring (1 cell solid), protects from material passes
-- No overlap with spawn/goal (clearance ≥ 6), no overlap with chambers/shafts/branches/hazards
+- No overlap with spawn/goal (clearance ≥ 6), no overlap with chambers/shafts/branches/hazards/sealed pockets
 - Deterministic: same seed + size + config → identical template placement
 - Round-robin distribution across feasible bands (like chambers/shafts)
 

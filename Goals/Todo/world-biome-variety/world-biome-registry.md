@@ -2,7 +2,7 @@
 id: world-biome-registry
 title: Unified biome registry with ambient and motifs
 status: todo
-priority: 37
+priority: 41
 track: noita
 depends: [world-continuous-descent]
 blocked-by: []

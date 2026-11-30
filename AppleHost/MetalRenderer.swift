@@ -138,7 +138,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
 
-        // Rasterize from RenderFrame (includes creatures, projectiles, debris, particles)
+        // Execute render graph (replaces inline rasterize + light map)
         let rasterStart = ProcessInfo.processInfo.systemUptime
         let camera = RenderCamera(
             position: gameModel.cameraState.currentPosition,
@@ -146,15 +146,17 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             rows: viewport.rows,
             longEdgeCells: FixtureViewport.longEdgeCells
         )
-        let frame = FixturePixels.rasterizeFromRenderFrame(
-            renderFrame: renderFrame,
+        let graph = RenderGraph.defaultGraph
+        let layers = graph.execute(
+            frame: renderFrame,
             viewport: viewport,
             camera: camera,
             snapshot: bundle.snapshot
         )
         let lightStart = ProcessInfo.processInfo.systemUptime
-        var mutablePixels = frame.pixels
-        mutablePixels.withUnsafeBytes { bytes in
+
+        let composite = RenderGraph.composite(layers, viewport: viewport, frame: renderFrame, camera: camera)
+        composite.withUnsafeBytes { bytes in
             texture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
                             mipmapLevel: 0, withBytes: bytes.baseAddress!,
                             bytesPerRow: viewport.columns * 4)
@@ -170,6 +172,12 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
 
         // Per-frame telemetry callbacks
+        //   onFrameTime     — total frame interval (wall clock between draw calls)
+        //   onRasterizeTime — render graph pass execution (rasterStart → lightStart)
+        //   onLightMapTime  — light map generation + texture upload (lightStart → lightEnd)
+        //   onRenderedChunks — chunks actually drawn by MaterialPass (LayerOutput.renderedChunks),
+        //                     reported when it changes (see end of draw)
+        //   onFPS / onViewport / onError — unchanged from original implementation
         let rasterMicros = UInt64((lightStart - rasterStart) * 1_000_000)
         let lightMicros = UInt64((lightEnd - lightStart) * 1_000_000)
         if let interval = frameIntervalUs { onFrameTime(interval) }
@@ -195,8 +203,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
         buffer.commit()
-        if lastRenderedChunks != frame.renderedChunks {
-            let count = frame.renderedChunks
+        if lastRenderedChunks != layers[1].renderedChunks {
+            let count = layers[1].renderedChunks
             lastRenderedChunks = count
             DispatchQueue.main.async { [onRenderedChunks] in onRenderedChunks(count) }
         }

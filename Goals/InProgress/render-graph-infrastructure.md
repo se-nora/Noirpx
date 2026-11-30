@@ -1,7 +1,7 @@
 ---
 id: render-graph-infrastructure
 title: Render graph + headless test mode
-status: todo
+status: inprogress
 priority: 2
 track: noita
 depends: [render-frame-contract]

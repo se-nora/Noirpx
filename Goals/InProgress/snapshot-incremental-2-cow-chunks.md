@@ -1,7 +1,7 @@
 ---
 id: snapshot-incremental-2-cow-chunks
 title: Copy-on-write ChunkSnapshot storage
-status: todo
+status: inprogress
 priority: 11
 track: infra
 depends: [snapshot-incremental-1-dirty-tracking]

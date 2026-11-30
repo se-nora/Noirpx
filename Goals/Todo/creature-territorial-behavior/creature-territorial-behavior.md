@@ -1,10 +1,10 @@
 ---
 id: creature-territorial-behavior
 title: Creature territorial behavior: patrol, defend, infight
-status: planning
+status: todo
 priority: 25
 track: noita
-depends: [creature-ai-pathfinding]
+depends: [creature-ai-pathfinding, territory-component, territorial-patrol, territorial-aggro, creature-infighting]
 blocked-by: []
 areas: [creature-ai]
 ---
@@ -23,10 +23,17 @@ Implements project owner feedback: "world feel more alive as things happen when 
 - Deterministic: territory centers and waypoints derived from world seed + chunk coords
 - Reads published snapshot; never mutates terrain
 
+Sub-goals (must all merge before this parent dispatches):
+- `territory-component` — TerritoryComponent struct + deterministic territory generation from seed
+- `territorial-patrol` — patrol waypoint-following when player is far
+- `territorial-aggro` — aggro-radius chase when player enters territory
+- `creature-infighting` — different species attack each other on proximity
+
 Out of scope: full faction system (`creature-factions-and-packs`), boss arenas, social behaviors, quest-giving NPCs.
 
 ## Acceptance
 
+- [ ] All four sub-goals merged: territory-component, territorial-patrol, territorial-aggro, creature-infighting
 - [ ] Creatures patrol territory when player > 2 chunks away (deterministic waypoints)
 - [ ] Creatures of different species attack each other on proximity (observable in sim)
 - [ ] No sim-thread contention with pathfinding (per-tick path search capped)

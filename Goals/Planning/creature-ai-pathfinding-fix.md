@@ -2,7 +2,7 @@
 id: creature-ai-pathfinding-fix
 title: Fix dropped goal naming and drop reason for creature-ai-pathfinding.md
 status: planning
-priority: medium
+priority: 25
 track: infra
 depends: []
 areas: [goal-hygiene]

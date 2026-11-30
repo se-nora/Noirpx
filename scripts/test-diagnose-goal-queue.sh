@@ -38,8 +38,12 @@ else
     cat "$TMPDIR/out.clean"
     exit 1
 fi
-if grep -q "\[VALIDATION\]" "$TMPDIR/out.clean" && grep -q "\[SCHEDULER\]" "$TMPDIR/out.clean"; then
-    echo "PASS: clean output has required sections"
+if grep -q "\[VALIDATION\]" "$TMPDIR/out.clean" \
+    && grep -q "\[SCHEDULER\]" "$TMPDIR/out.clean" \
+    && grep -q "\[GOALS-LOG\]" "$TMPDIR/out.clean" \
+    && grep -q "\[CLAIMS\]" "$TMPDIR/out.clean" \
+    && grep -q "\[WORKTREES\]" "$TMPDIR/out.clean"; then
+    echo "PASS: clean output has all required sections"
 else
     echo "FAIL: clean output missing sections"
     cat "$TMPDIR/out.clean"
@@ -241,16 +245,15 @@ title: Test malformed
 status: todo
 priority: 99
 track: test
-depends: [nonexistent
+depends: []
 blocked-by: []
 areas: [test]
----
 ## Why
 Test fixture.
 ## Scope
 None.
 ## Acceptance
-- Fails validation.
+- Fails validation: unterminated frontmatter (no closing ---).
 EOF
 
 if ! "$DIAGNOSE" --goals-dir "$TMPDIR/Goals.malformed" >"$TMPDIR/out.malformed" 2>&1; then

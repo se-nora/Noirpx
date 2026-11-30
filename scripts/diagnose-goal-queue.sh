@@ -1,8 +1,8 @@
 #!/bin/bash
 # diagnose-goal-queue.sh — read-only goal queue diagnostic
 # Prints: [VALIDATION], [SCHEDULER], [GOALS-LOG], [CLAIMS], [WORKTREES]
-# Exits 0 on valid tree; nonzero on validation failure; never mutates worktree.
-# SKIPs cleanly when goalq unavailable.
+# Always exits 0; reports errors in output sections, never via exit code;
+# never mutates worktree. SKIPs cleanly when goalq unavailable.
 
 set -euo pipefail
 
@@ -33,7 +33,7 @@ if [ $# -gt 0 ] && [ "$1" = "--goals-dir" ]; then
 fi
 
 run_goalq() {
-    python3 "$GOALQ" "$@" "${GOALS_DIR_ARGS[@]:+${GOALS_DIR_ARGS[@]}}" 2>&1
+    python3 "$GOALQ" "$@" ${GOALS_DIR_ARGS[@]+"${GOALS_DIR_ARGS[@]}"} 2>&1
     return $?
 }
 
@@ -56,7 +56,10 @@ echo
 
 # [SCHEDULER]
 print_section "SCHEDULER"
+set +e
 SCHEDULER_JSON="$(run_goalq list --json)"
+SCHEDULER_RC=$?
+set -e
 echo "$SCHEDULER_JSON" | python3 -c '
 import json, sys
 try:
@@ -78,8 +81,10 @@ try:
     print("  Counts:", ", ".join(f"{k}={v}" for k,v in sorted(counts.items())))
 except Exception as e:
     print(f"  (parse error: {e})")
-    sys.exit(1)
 '
+if [ "$SCHEDULER_RC" -ne 0 ]; then
+    echo "(scheduler list failed, rc=$SCHEDULER_RC)"
+fi
 echo
 
 # [GOALS-LOG]
@@ -89,12 +94,15 @@ echo
 
 # [CLAIMS]
 print_section "CLAIMS"
-CLAIMS_OUT="$(run_goalq claims --json 2>/dev/null || echo '{}')"
+set +e
+CLAIMS_OUT="$(python3 "$GOALQ" claims --json 2>&1)"
+CLAIMS_RC=$?
+set -e
 echo "$CLAIMS_OUT" | python3 -c '
 import json, sys
 try:
     data = json.loads(sys.stdin.read())
-    claims = data.get("claims", [])
+    claims = data if isinstance(data, list) else data.get("claims", [])
     if not claims:
         print("  (no live claims)")
     else:
@@ -107,6 +115,9 @@ try:
 except Exception:
     print("  (claims parse error or unavailable)")
 '
+if [ "$CLAIMS_RC" -ne 0 ]; then
+    echo "(claims list failed, rc=$CLAIMS_RC)"
+fi
 echo
 
 # [WORKTREES]

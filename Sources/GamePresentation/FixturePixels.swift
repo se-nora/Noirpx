@@ -18,16 +18,16 @@ public enum FixturePixels {
     private static let firePalette: [UInt32] = [
         0xff3269ff, 0xff4a7aff, 0xff2a5ae6, 0xff3c6eff
     ]
-    private static let pitchColdPalette: [UInt32] = [
+    static let pitchColdPalette: [UInt32] = [
         0xffad5983, 0xffb8648e, 0xffa24e78, 0xffa8567d
     ]
-    private static let pitchBurningPalette: [UInt32] = [
+    static let pitchBurningPalette: [UInt32] = [
         0xff44baff, 0xff5ac4ff, 0xff3ab0f0, 0xff4eb3f7
     ]
-    private static let oilColdPalette: [UInt32] = [
+    static let oilColdPalette: [UInt32] = [
         0xff438c9b, 0xff4e97a6, 0xff3a8190, 0xff408996
     ]
-    private static let oilBurningPalette: [UInt32] = [
+    static let oilBurningPalette: [UInt32] = [
         0xff37aaff, 0xff4db4ff, 0xff2da0e6, 0xff42aaff
     ]
     private static let steamPalette: [UInt32] = [
@@ -60,7 +60,7 @@ public enum FixturePixels {
 
     /// Palette arrays indexed by Material.rawValue (0..15).
     /// Pitch/oil use their cold palette here and switch to the burning palette in the hot loop.
-    private static let palettePointers: [[UInt32]?] = [
+    static let palettePointers: [[UInt32]?] = [
         nil, // 0: empty
         solidPalette,
         sandPalette,
@@ -81,7 +81,7 @@ public enum FixturePixels {
 
     /// Materials that shimmer (liquids + fire). Indexed by Material.rawValue.
     /// Burning pitch/oil also shimmer — checked at the call site via `isBurning`.
-    private static let isShimmerMaterial: [Bool] = [
+    static let isShimmerMaterial: [Bool] = [
         false, // 0: empty
         false, // 1: solid
         false, // 2: sand
@@ -102,7 +102,7 @@ public enum FixturePixels {
 
     /// FNV-1a 32-bit hash of (worldX, worldY, material). Branchless, negative-safe, no allocations.
     @inline(__always)
-    private static func paletteHash(_ x: Int, _ y: Int, _ material: Material) -> UInt32 {
+    static func paletteHash(_ x: Int, _ y: Int, _ material: Material) -> UInt32 {
         var h: UInt32 = 0x811c9dc5
         h ^= UInt32(truncatingIfNeeded: x) &+ 0x9e3779b9
         h = h &* 0x01000193

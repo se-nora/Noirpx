@@ -7,8 +7,8 @@ private func ordered(_ left: ChunkPosition, _ right: ChunkPosition) -> Bool {
 /// The single owner of authoritative simulation state.
 public struct Simulation {
     private final class SimulationChunk {
-        var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
-        var thermalStates = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
+        var cells = COWArray<Material>([Material](repeating: .empty, count: SimulationGrid.cellCount))
+        var thermalStates = COWArray<ThermalCellState>([ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount))
         var occupiedCount = 0
         /// Number of occupied cells whose material `acts` (consumes RNG draws even when resting).
         /// Chunks with actingCellCount > 0 cannot sleep because resting acting cells
@@ -196,8 +196,8 @@ public struct Simulation {
             var occupied = 0
             var acting = 0
             for (index, material) in cells.enumerated() where material != .empty {
-                chunk.cells[index] = material
-                chunk.thermalStates[index] = thermalStates[index]
+                chunk.cells.write { $0[index] = material }
+                chunk.thermalStates.write { $0[index] = thermalStates[index] }
                 occupied += 1
                 if MaterialBehavior.acts(for: material) {
                     acting += 1
@@ -620,18 +620,18 @@ public struct Simulation {
             if worldRect.contains(chunkPos) {
                 let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
                     + (chunkPos.x - worldRect.x.lowerBound)
-                return chunksPtr.pointee[slot]?.cells[index] ?? .empty
+                return chunksPtr.pointee[slot]?.cells.storage[index] ?? .empty
             }
-            return overflowChunksPtr.pointee[chunkPos]?.cells[index] ?? .empty
+            return overflowChunksPtr.pointee[chunkPos]?.cells.storage[index] ?? .empty
         }
         let thermalAt: (CellPosition) -> ThermalCellState = { [chunksPtr, overflowChunksPtr, worldRect] pos in
             let (chunkPos, index) = SimulationGrid.locate(pos)
             if worldRect.contains(chunkPos) {
                 let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
                     + (chunkPos.x - worldRect.x.lowerBound)
-                return chunksPtr.pointee[slot]?.thermalStates[index] ?? .zero
+                return chunksPtr.pointee[slot]?.thermalStates.storage[index] ?? .zero
             }
-            return overflowChunksPtr.pointee[chunkPos]?.thermalStates[index] ?? .zero
+            return overflowChunksPtr.pointee[chunkPos]?.thermalStates.storage[index] ?? .zero
         }
 
         // Process cells in chunk-row-band-major order: chunkY → localY → chunkX → localX.
@@ -666,13 +666,13 @@ public struct Simulation {
 
                     for localX in xRange {
                         let index = rowBase + localX
-                        guard contents.cells[index] != .empty else { continue }
+                        guard contents.cells.storage[index] != .empty else { continue }
                         guard !moved.containsFast(chunkPos: chunkPos, localIndex: index) else { continue }
                         let position = CellPosition(
                             x: chunkX * Self.chunkWidth + localX,
                             y: chunkY * Self.chunkWidth + localY
                         )
-                        let cellMaterial = contents.cells[index]
+                        let cellMaterial = contents.cells.storage[index]
 
                         guard MaterialBehavior.acts(for: cellMaterial) else { continue }
                         let usesDir = MaterialBehavior.usesDirection(for: cellMaterial)
@@ -813,7 +813,7 @@ public struct Simulation {
 
     public func material(at position: CellPosition) -> Material {
         let (chunkPos, index) = SimulationGrid.locate(position)
-        return chunk(at: chunkPos)?.cells[index] ?? .empty
+        return chunk(at: chunkPos)?.cells.storage[index] ?? .empty
     }
 
     func thermalState(at position: CellPosition) throws -> ThermalCellState {
@@ -827,14 +827,14 @@ public struct Simulation {
         guard material(at: position) != .empty else { return false }
         let (chunk, index) = SimulationGrid.locate(position)
         guard var c = chunkMutating(at: chunk, create: true) else { return false }
-        c.thermalStates[index] = state
+        c.thermalStates.write { $0[index] = state }
         markDirty(at: position)
         return true
     }
 
     func thermalUnchecked(at position: CellPosition) -> ThermalCellState {
         let (chunkPos, index) = SimulationGrid.locate(position)
-        return chunk(at: chunkPos)?.thermalStates[index] ?? .zero
+        return chunk(at: chunkPos)?.thermalStates.storage[index] ?? .zero
     }
 
     mutating func set(_ material: Material, at position: CellPosition,
@@ -845,7 +845,7 @@ public struct Simulation {
             _ = chunkMutating(at: chunkPos, create: true)
         }
         var c = chunkMutating(at: chunkPos, create: false)!
-        let previous = c.cells[index]
+        let previous = c.cells.storage[index]
 
         // Indestructible guard: no-op if trying to overwrite an indestructible material.
         if previous.isIndestructible {
@@ -862,13 +862,13 @@ public struct Simulation {
         if thermal == .zero {
             newThermal = MaterialBehavior.forMaterial(material).initialThermalState(mode: .deterministic)
         }
-        c.thermalStates[index] = newThermal
+        c.thermalStates.write { $0[index] = newThermal }
         guard previous != material else {
             // Thermal-only write: no material change, but thermal changes wake the chunk.
             markDirty(at: position)
             return
         }
-        c.cells[index] = material
+        c.cells.write { $0[index] = material }
         markDirty(at: position)
         if previous == .empty {
             c.occupiedCount += 1

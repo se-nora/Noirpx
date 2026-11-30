@@ -576,19 +576,21 @@ public enum FixturePixels {
 
         // Use camera position (sub-cell precision, unclamped) for light map so it matches rasterization.
         // If camera is nil (legacy call), fall back to viewport center.
+        // Pixel projection uses integer arithmetic to match FixturePixels.lightMap exactly:
+        //   cx = lightX - cameraCenterX + width / 2   (Int division truncates toward zero)
+        //   cy = height / 2 - 1 - lightY + cameraCenterY
         let cameraCenterX = camera.map { Double($0.position.x) } ?? Double(viewport.center.x)
         let cameraCenterY = camera.map { Double($0.position.y) } ?? Double(viewport.center.y)
         
         // Splat emissive lights from renderFrame
         for lightSource in renderFrame.lightSources {
             guard lightSource.type == .point else { continue }
-            // Convert light position to pixel coordinates using camera position (sub-cell precision)
+            // Convert light position to pixel coordinates using camera position.
+            // Use integer projection to match FixturePixels.lightMap byte-for-byte.
             let lightX = Double(lightSource.position.x)
             let lightY = Double(lightSource.position.y)
-            let halfWidth = Double(width) / 2.0
-            let halfHeight = Double(height) / 2.0
-            let cx = Int((lightX - cameraCenterX + halfWidth).rounded())
-            let cy = Int((halfHeight - 1.0 - lightY + cameraCenterY).rounded())
+            let cx = Int(lightX - cameraCenterX) + width / 2
+            let cy = height / 2 - 1 - Int(lightY - cameraCenterY)
             guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
             let radius = Int(lightSource.radius.rounded())
             // Multiply color by intensity to match old lightMap: emission.r * intensity * 255
@@ -687,17 +689,18 @@ public enum FixturePixels {
                     }
                     pixels[y * width + x] = color.littleEndian
                     // Hazard marks (fire/lava/acid/burning pitch/oil) - character-based logic
-                    // Character position is derived from renderFrame.cameraTarget (character.cameraCenter at tick boundary)
-                    let charPos = renderFrame.cameraTarget
+                    // Character position (lower-left) derived from cameraTarget: cameraTarget - (width/2, height/2)
                     let charWidth = FixtureCharacter.width
                     let charHeight = FixtureCharacter.height
-                    let inside = (worldX >= charPos.x && worldX < charPos.x + charWidth &&
-                                  worldY >= charPos.y && worldY < charPos.y + charHeight)
+                    let charX = renderFrame.cameraTarget.x - charWidth / 2
+                    let charY = renderFrame.cameraTarget.y - charHeight / 2
+                    let inside = (worldX >= charX && worldX < charX + charWidth &&
+                                  worldY >= charY && worldY < charY + charHeight)
                     let pitchEdge = material == .pitch
-                        && ((worldX >= charPos.x && worldX < charPos.x + charWidth
-                             && (worldY == charPos.y - 1 || worldY == charPos.y + charHeight))
-                            || (worldY >= charPos.y && worldY < charPos.y + charHeight
-                                && (worldX == charPos.x - 1 || worldX == charPos.x + charWidth)))
+                        && ((worldX >= charX && worldX < charX + charWidth
+                             && (worldY == charY - 1 || worldY == charY + charHeight))
+                            || (worldY >= charY && worldY < charY + charHeight
+                                && (worldX == charX - 1 || worldX == charX + charWidth)))
                     if (inside && material == .fire)
                         || ((inside || pitchEdge) && (material == .oil || material == .pitch)
                             && chunk.thermalStates[index].isBurning) {

@@ -2,7 +2,7 @@
 id: loading-screen-progress
 title: Loading screen with progress for world generation and resource loading
 status: todo
-priority: 15
+priority: 9
 track: noita
 depends: []
 blocked-by: []

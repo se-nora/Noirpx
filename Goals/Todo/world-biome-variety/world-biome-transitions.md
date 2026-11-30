@@ -1,0 +1,36 @@
+---
+id: world-biome-transitions
+title: Blended biome transitions at band boundaries
+status: todo
+priority: 44
+track: noita
+depends: [world-biome-registry]
+blocked-by: []
+areas: [worldgen]
+group: world-biome-variety
+---
+
+## Why
+
+Current `transitionRows` (1 or 2) only interpolates carve threshold/frequency and density multipliers. Structural motifs and hazards should also blend across band boundaries so biome changes feel gradual, not abrupt. Noita's biome boundaries show gradual structural and hazard shifts over several screens.
+
+## Scope
+
+Extend `CaveWorldGenerator` interpolation logic for transition rows:
+
+- Structure passes: blend motif probabilities in transition rows (e.g., 50% pillarField + 50% bridgeSpan from adjacent biomes)
+- Hazard passes: allow both biomes' hazards at reduced density in transition rows
+- Add transition-specific motifs: `iceToStonePillar`, `lavaToWaterFall`, `fungalToStoneWall` (data-driven via registry)
+- Transition logic uses existing `transitionRows` (1 or 2) from `CaveBiomeConfig`
+- No new types; extends existing interpolation pattern
+
+Out of scope: audio crossfade (audio goals), material reaction blending (belongs to `biome-material-behaviors`), continuous-descent stitching (belongs to `world-continuous-descent`).
+
+## Acceptance
+
+- [ ] Visual inspection: band boundaries show gradual structural/hazard change over 1–2 rows
+- [ ] No hard cutoff: pillars don't stop exactly at band edge; gas pockets thin out
+- [ ] Transition-specific motifs appear only in transition rows
+- [ ] Deterministic: same seed = identical transition cells
+- [ ] Regression test: transition row material/structure counts match golden masters
+- [ ] `swift test --parallel -c release` passes; transition blend tests added

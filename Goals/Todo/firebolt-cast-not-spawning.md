@@ -13,6 +13,12 @@ areas: [spells, input, sim-rules]
 
 Right-click hold should cast firebolt: audio plays, cooldown starts, and a visible projectile spawns at the character center traveling toward the aim point. Currently the cast sequence never advances past idle — `castState=idle`, `pending casts=0` every tick — so no projectile appears. This breaks the primary attack spell and blocks spell progression testing.
 
+## Meta / Observed behavior
+
+- **Only in the actual game build, not in headless comparison videos**: in the autoloop's before/after capture videos the spell spawns and the firebolt is visible. In the interactive macOS app the spell sound plays and the spell is selected (wand shows firebolt), but no firebolt projectile appears on screen.
+- Symptom in-game: right-click hold → fireball sound plays, cooldown starts, spell selected, but `castState` stays `idle` / no projectile entity is created.
+- This suggests the bug is in the host-layer input path (mouse → `heldInput` → worker) rather than in the pure simulation: the headless capture harness feeds input differently and works, while real mouse input in `AppleHost` does not reach `WandController` the same way.
+
 ## Scope
 
 Investigate and fix the cast pipeline from right-click input through `WandController` to projectile spawn. The bug is in one of:

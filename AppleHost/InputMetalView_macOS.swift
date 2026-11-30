@@ -247,6 +247,8 @@ final class InputMetalView: MTKView {
 
     func cell(atX x: CGFloat, y: CGFloat) -> CellPosition? {
         guard bounds.width > 0, bounds.height > 0,
+              // Clamp center to worldBounds like MetalRenderer so input maps to
+              // the same cells the renderer draws (no edge-case paint offset).
               let viewport = FixtureViewport(drawableWidth: Double(drawableSize.width),
                                              drawableHeight: Double(drawableSize.height), center: cameraCenter,
                                              longEdgeCells: LiveViewport.longEdgeCells, worldBounds: worldBounds),
@@ -277,7 +279,10 @@ extension MetalSurface: NSViewRepresentable {
         view.onCycleMaterial = onCycleMaterial
         view.onToggleHUD = onToggleHUD
         view.onBrushRadiusChanged = onBrushRadiusChanged
-        view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
+        // Seed input camera center from the character before the renderer's
+        // first cameraState update; afterwards updateNSView keeps it in sync
+        // with the render camera (matches MetalRenderer's cameraCenter).
+        view.cameraCenter = gameModel.character?.cameraCenter ?? gameModel.renderCameraCenter
         view.worldBounds = worldBounds
         // Set the GameModel on the coordinator so it can access renderFrame, snapshot, etc.
         context.coordinator.setGameModel(gameModel)
@@ -304,7 +309,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onCycleMaterial = onCycleMaterial
         view.onToggleHUD = onToggleHUD
         view.onBrushRadiusChanged = onBrushRadiusChanged
-        view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
+        view.cameraCenter = gameModel.renderCameraCenter
         view.worldBounds = worldBounds
     }
 }

@@ -134,6 +134,15 @@ final class GameModel: ObservableObject {
     /// Updated from simulation worker's cameraTarget each tick, interpolated per display link.
     @Published private(set) var cameraState = CameraState()
 
+    /// Camera center in cell coordinates as used by the renderer (rounded from interpolated position).
+    /// Matches MetalRenderer's calculation: Int(cameraState.currentPosition.rounded()).
+    var renderCameraCenter: CellPosition {
+        CellPosition(
+            x: Int(cameraState.currentPosition.x.rounded()),
+            y: Int(cameraState.currentPosition.y.rounded())
+        )
+    }
+
     /// Last display link timestamp for interpolation alpha computation.
     private var lastDisplayTime: Double = 0
 

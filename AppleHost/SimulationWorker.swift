@@ -3,6 +3,12 @@ import GamePresentation
 import SimulationCore
 import os
 
+/// Active-chunk viewport long edge for the simulation.
+/// Kept separate from the input/render viewport (FixtureViewport.longEdgeCells = 509)
+/// so the simulated region is independent of rendering scale. Matches the
+/// original LiveViewport value on main (300).
+private let simulationActiveLongEdgeCells = 300
+
 /// Runs the simulation on a dedicated thread `com.noirpx.simulation` at a fixed
 /// 60 Hz tick rate. Owns `CaveRun`, `FixedTickScheduler`, and `WandController`.
 /// Communicates with the main thread via a double-buffered `SnapshotBundle`
@@ -540,7 +546,7 @@ final class SimulationWorker {
             drawableWidth: viewport.width,
             drawableHeight: viewport.height,
             center: run.character.cameraCenter,
-            longEdgeCells: LiveViewport.longEdgeCells,
+            longEdgeCells: simulationActiveLongEdgeCells,
             worldBounds: worldBounds
         ) else {
             return ChunkRegion(x: 0...0, y: 0...0)

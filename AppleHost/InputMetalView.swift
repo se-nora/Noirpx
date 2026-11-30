@@ -3,9 +3,12 @@ import GamePresentation
 import MetalKit
 import SimulationCore
 
-/// Long edge of the live viewport in world cells (1.5x the previous 200).
+/// Long edge of the live viewport in world cells.
+/// Must match FixtureViewport.longEdgeCells so input cell mapping uses the
+/// same scale as MetalRenderer (the lighting fix changed the render viewport
+/// to 509 cells; input must follow).
 enum LiveViewport {
-    static let longEdgeCells = 300
+    static let longEdgeCells = FixtureViewport.longEdgeCells
 }
 
 /// Common interface for platform-specific MTKView subclasses handling input.

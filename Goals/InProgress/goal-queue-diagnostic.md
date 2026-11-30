@@ -1,7 +1,7 @@
 ---
 id: goal-queue-diagnostic
 title: Goal queue diagnostic script
-status: todo
+status: inprogress
 priority: 10
 track: infra
 depends: []

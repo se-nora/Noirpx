@@ -33,6 +33,13 @@ Adjust priority/depends/areas to fit queue: priority 10 (high, unblocks reliable
 
 Modified `scripts/diagnose-goal-queue.sh` to always exit 0 (valid/invalid trees), print 5 structured sections. Modified `scripts/test-diagnose-goal-queue.sh` to test 9 fixtures (added malformed frontmatter + empty goal file), assert error text via grep not exit codes. Both scripts executable. All 9 tests PASS. Diagnostic verified on live repo: exits 0, all 5 sections present, goalq validate passes on branch.
 
+**Follow-up fixes (commit 70699bc):**
+- Fixed `[CLAIMS]` section: `claims --json` emits top-level array (not `{claims: [...]}`), and `claims` subcommand rejects `--goals-dir`. Now calls `python3 goalq.py claims --json` directly, handles array, shows real claims.
+- Guaranteed exit 0: `set +e`/`set -e` guards around `run_goalq list --json`; removed `sys.exit(1)` from inline python parse error paths.
+- Test 6 fixture now genuinely malformed (unterminated frontmatter → "unterminated frontmatter" error), not a false pass matching a pre-existing goal id.
+- Test 1 asserts all 5 sections (`[VALIDATION] [SCHEDULER] [GOALS-LOG] [CLAIMS] [WORKTREES]`).
+- `run_goalq` array expansion fixed for empty array under `set -u`.
+
 Unverified: 
 - Supervisor-side stuck-recovery gating (separate goal)
 - Tooling-request file move (supervisor step)

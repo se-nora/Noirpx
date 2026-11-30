@@ -88,11 +88,15 @@ for f in $(find "$SIMCORE_ROOT" -name "*.swift"); do
         /^extension/ { next }
         /^(public|private|internal|fileprivate|open|final)?[[:space:]]*(struct|class|enum|protocol|typealias)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*[[:space:]]*[{<:=]/ {
             if ($1 ~ /^(public|private|internal|fileprivate|open|final)$/) {
-                gsub(/[^A-Za-z0-9_]/, "", $3)
-                print $3
+                name = $3
+                sub(/<.*/, "", name)
+                sub(/[^A-Za-z0-9_].*/, "", name)
+                print name
             } else {
-                gsub(/[^A-Za-z0-9_]/, "", $2)
-                print $2
+                name = $2
+                sub(/<.*/, "", name)
+                sub(/[^A-Za-z0-9_].*/, "", name)
+                print name
             }
         }
     ' "$f" | head -1)

@@ -23,7 +23,7 @@ Add per-biome thermal reaction for water in snowy bands:
 - In `Simulation.resolve(for: .water)` within a Frozen Vault band: if thermal state heat < freezeThreshold, write `.ice` at source cell
 - In `Simulation.resolve(for: .ice)` within a Frozen Vault band: if adjacent lava/fire raises heat > meltThreshold, write `.water`
 - Thresholds come from `BiomeMaterialBehaviorRegistry` entry for the cell's band; default (nil) = no biome-specific freeze/melt
-- Same seed = identical freeze/melt pattern; transitions at band boundaries blend over 1 chunk via existing `transitionRows`
+- Same seed = identical freeze/melt pattern; transitions at band boundaries blend over `transitionRows` (1-2 world rows), not a full chunk
 
 Out of scope:
 - New `Material` cases — uses existing `water` and `ice`
@@ -36,5 +36,6 @@ Out of scope:
 - [ ] Ice cell adjacent to lava/fire above meltThreshold → water (test with seeded run)
 - [ ] Same seed = identical freeze/melt cells across runs (deterministic replay test)
 - [ ] No freeze/melt in biomes where override is nil (Coal Works, Ember Shafts, etc.)
-- [ ] Band boundary: cells within 1 chunk of boundary use blended override
+- [ ] Band boundary: cells within `transitionRows` (1-2 world rows) of boundary use blended override
 - [ ] `swift test --parallel -c release` passes; no new test over 3 s
+- [ ] Digest/rules version bump: water→ice phase change writes new cell material, so this goal changes sim digest; document in interface contract

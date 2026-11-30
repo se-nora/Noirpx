@@ -4,7 +4,7 @@ title: BiomeMaterialBehavior registry keyed by biome band
 status: todo
 priority: 43
 track: noita
-depends: [material-thermal-model, material-gas-roster, world-biome-registry]
+depends: [world-biome-registry]
 blocked-by: []
 areas: [sim-rules, world]
 group: biome-material-behaviors

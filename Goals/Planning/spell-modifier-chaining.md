@@ -4,7 +4,7 @@ title: Spell modifier chaining
 status: planning
 priority: 35
 track: noita
-depends: [spell-modifier-trigger-payloads, spell-modifier-draw-divide]
+depends: [spell-modifier-payloads, spell-modifier-divide-by]
 blocked-by: []
 areas: [spells, sim-rules]
 group: spell-modifiers
@@ -17,8 +17,8 @@ group: spell-modifiers
 ## Scope
 
 Parent goal organizing two sub-goals:
-- `spell-modifier-trigger-payloads`: Trigger/Timer/Death spells that carry a payload blueprint and resolve it on impact/timer/death.
-- `spell-modifier-draw-divide`: DrawMany/DivideBy modifiers that manipulate wand slot sequences.
+- `spell-modifier-payloads`: Trigger/Timer/Death spells that carry a payload blueprint and resolve it on impact/timer/death.
+- `spell-modifier-divide-by`: DivideBy modifier that splits a carrier into several copies fanned out on cast.
 
 Depends on `spell-system` conceptually; the spell-system code (WandController, Spell, Wand, RecipeRegistry) is already implemented even though the spell-system goal file is still Planning. Not a hard block.
 

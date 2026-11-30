@@ -136,6 +136,10 @@ public struct Creature: Sendable {
     /// Optional segmented worm body (head at index 0). Nil for non-burrower species.
     public var segmentedBody: SegmentedBody? = nil
 
+    /// Velocity in cells per tick (x = horizontal, y = vertical).
+    /// Updated each tick: non-zero only on movement ticks.
+    public var velocity: SIMD2<Int32> = .zero
+
     public init(id: UInt64, kind: Kind, position: CellPosition) {
         self.init(id: id, kind: kind, position: position, direction: 1)
     }
@@ -406,6 +410,8 @@ extension Creature {
                                            movementPhase: &movementPhase,
                                            bounds: bounds, materialAt: materialAt,
                                            characterPosition: characterPosition, state: state)
+            // Compute velocity (cells per tick) for animation state machine.
+            velocity = SIMD2<Int32>(Int32(position.x - oldPosition.x), Int32(position.y - oldPosition.y))
 
             // Segmented worm (burrower): excavate if the head moved into diggable terrain,
             // then advance the segment trail.

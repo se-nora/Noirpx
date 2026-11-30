@@ -544,13 +544,13 @@ public enum FixturePixels {
                 let sy = cy + y - h / 2
                 guard (0..<width).contains(sx), (0..<height).contains(sy) else { continue }
                 let pixelIndex = sy * width + sx
-                let color = creature.hitFlashTicksRemaining > 0 ? flashColor : baseColor
+                let color = creature.hitFlashTicks > 0 ? flashColor : baseColor
                 pixels[pixelIndex] = color.littleEndian
             }
         }
         
         // Hit flash hazard marks
-        if creature.hitFlashTicksRemaining > 0 {
+        if creature.hitFlashTicks > 0 {
             for y in 0..<h {
                 for x in 0..<w {
                     let sx = cx + x - w / 2
@@ -782,8 +782,8 @@ public enum FixturePixels {
             // Position matches: x = creature.position.x + dx - viewport.center.x + width/2
             // y = height/2 - 1 - creature.position.y - dy + viewport.center.y
             let baseColor = FixturePixels.creatureColor(kind: creature.kind)
-            // Old: brighter when attacking (creature.state == .attack)
-            let color = creature.state == .attack ? FixturePixels.lighter(color: baseColor) : baseColor
+            // Old: brighter when attacking (creature.animationState == .attack)
+            let color = creature.animationState == .attack ? FixturePixels.lighter(color: baseColor) : baseColor
             for dy in 0..<h {
                 for dx in 0..<w {
                     let x = creature.position.x + dx - camX + width / 2

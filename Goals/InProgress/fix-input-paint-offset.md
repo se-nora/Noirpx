@@ -36,3 +36,28 @@ Do NOT change simulation, rendering, or FixtureViewport semantics.
 - Headless capture still works (no regression)
 - Build passes in Release
 - `goalq validate` exits 0
+
+## Result
+
+Fixed paint offset by aligning input camera center with the render camera center.
+
+Changes:
+- `AppleHost/GameModel.swift`: added `renderCameraCenter` computed property (`CellPosition(Int(cameraState.currentPosition.x.rounded()), Int(cameraState.currentPosition.y.rounded()))`), textually identical to `MetalRenderer.draw`'s cameraCenter calculation.
+- `AppleHost/InputMetalView_macOS.swift` / `InputMetalView_iOS.swift`: both make (`makeNSView`/`makeUIView`) seed `view.cameraCenter` from `gameModel.character?.cameraCenter ?? gameModel.renderCameraCenter`, then `updateNSView`/`updateUIView` keep it in sync with `gameModel.renderCameraCenter` each frame. This matches the renderer exactly, so screen→cell mapping uses the interpolated camera the frame was drawn with.
+- `AppleHost/MetalRenderer.swift`: draw now reads `gameModel.renderCameraCenter` instead of duplicating the rounding expression — single source of truth, cannot drift.
+- `AppleHost/SimulationWorker.swift`: `computeActiveChunks` uses a simulation-specific constant `simulationActiveLongEdgeCells = 300` (matches `main`'s original `LiveViewport.longEdgeCells`), decoupled from `FixtureViewport.longEdgeCells = 509` used by input/render. Simulated area is unchanged from `main`; no simulation digest impact.
+- `AppleHost/InputMetalView_macOS.swift` / `InputMetalView_iOS.swift`: `cell(atX:y:)` now builds `FixtureViewport` with `worldBounds: worldBounds` (was `nil`), clamped like `MetalRenderer`, eliminating edge-case paint offset near world bounds.
+- `docs/interfaces/host-and-input.md`: camera policy updated to document input maps via `GameModel.renderCameraCenter` at `FixtureViewport.longEdgeCells` (509); simulation uses separate 300-cell constant.
+
+Scope: AppleHost + docs only. SimulationCore/GamePresentation/FixtureViewport untouched; `character.cameraCenter` still used for audio listener and world-map reveal (correct per docs).
+
+Verification:
+- Release build: `xcodebuild -scheme Noirpx -configuration Release` → BUILD SUCCEEDED
+- App launched, renders world at FPS 60 / Chunks 15, no error
+- swift-testing: 24/24 pass
+- XCTest `GamePresentationTests`: 2 pre-existing parity failures (`testLightMapParity`, `testFullPipelineParity`) from commit af3e3e8 on `main`, verified present on `main`; unrelated to AppleHost-only change; not rerun per failing-test rule
+- `goalq validate --ref agent/fix-input-paint-offset`: exits 0 (245 goals)
+- `metalRenderer` now shares `renderCameraCenter` expression with input — exact camera match
+- iOS physical-device touch verification not performed per AGENTS.md (no routine physical iPhone validation); iOS path mirrors macOS code and passes build
+
+Pre-existing issues noted: 2 GamePresentationTests parity failures are not caused by this change; they exist on `main` and do not import AppleHost.

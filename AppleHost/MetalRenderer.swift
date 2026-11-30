@@ -100,10 +100,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         gameModel.updateCameraState(renderFrame: renderFrame, displayTime: frameStart)
         let cameraState = gameModel.cameraState
 
-        let cameraCenter = CellPosition(
-            x: Int(cameraState.currentPosition.x.rounded()),
-            y: Int(cameraState.currentPosition.y.rounded())
-        )
+        let cameraCenter = gameModel.renderCameraCenter
         guard let viewport = FixtureViewport(
             drawableWidth: Double(view.drawableSize.width),
             drawableHeight: Double(view.drawableSize.height),

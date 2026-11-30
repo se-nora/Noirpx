@@ -140,9 +140,11 @@ final class InputMetalView: MTKView {
 
     func cell(atX x: CGFloat, y: CGFloat) -> CellPosition? {
         guard bounds.width > 0, bounds.height > 0,
+              // Use unclamped camera center (worldBounds: nil) to match rasterizer's camX/camY
+              // which uses Int(camera.position.rounded()) — NOT the viewport's clamped center.
               let viewport = FixtureViewport(drawableWidth: Double(drawableSize.width),
                                              drawableHeight: Double(drawableSize.height), center: cameraCenter,
-                                             longEdgeCells: LiveViewport.longEdgeCells, worldBounds: worldBounds),
+                                             longEdgeCells: LiveViewport.longEdgeCells, worldBounds: nil),
               let cell = viewport.cell(atX: Double(x / bounds.width * drawableSize.width),
                                        y: Double(y / bounds.height * drawableSize.height)) else {
             return nil

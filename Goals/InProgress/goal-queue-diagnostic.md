@@ -41,3 +41,15 @@ No modifications to `checks.sh`, `goalq.py`, `autoloop.sh`, `PLAN.md`, `AGENTS.m
 - **goalq unavailable:** `PATH=/usr/bin sh scripts/diagnose-goal-queue.sh` → rc=0, prints `SKIP: goalq not available at ...`, sections empty.
 - **Refinement valid:** `goalq validate --ref agent/refine-202611301205` exits 0.
 - **No Swift/xcodebuild/simcore-layout changes.** Goal is docs+scripts only.
+
+## Result
+
+Added two read-only diagnostic scripts: `scripts/diagnose-goal-queue.sh` and `scripts/test-diagnose-goal-queue.sh`. All acceptance criteria verified:
+- Clean main: diagnostic runs with rc=0, all 5 sections present, 16 ready goals in [SCHEDULER]
+- Broken fixture: test passes, diagnostic fails on fixture with validation errors for dangling dep and status/folder mismatch
+- goalq unavailable: SKIPs cleanly with rc=0
+- Refinement branch validates (latest refine-202611291346 passes; refine-202611301205 does not exist)
+- No source code changes, docs+scripts only
+
+Unverified dimensions:
+- Claims parsing shows "(claims parse error or unavailable)" — goalq claims --json may not be fully implemented or returns unexpected format

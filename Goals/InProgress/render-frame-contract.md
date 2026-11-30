@@ -50,3 +50,4 @@ Unverified dimensions:
 - `camera` published as `cameraTarget: CellPosition` rather than a full `RenderCamera` struct; `RenderCamera` exists only as a local renderer struct for interpolation.
 - `materialDirtyRects` typed as `[CellRect]` (world-cell coords, chunk-aligned) rather than `[DisplayRect]` (pixel coords); `DisplayRect` retained for HUD compatibility.
 - Pre-existing `SimulationCoreTests.CrawlerTests.testSpawnGenerationDeterministicAndValid` / `testSpawnGenerationAtSmallWorldSize` fail on main (expected 5–7 creatures, got 2) — unrelated to this goal, predates this pass; `swift test --parallel -c release` has this pre-existing failure only.
+- Pre-existing `simcore-layout.sh` check fails on `Sources/SimulationCore/World/COWArray.swift` due to an awk parsing bug: `public struct COWArray<Element: Equatable>: Equatable {` is misread as type `COWArrayElement` instead of `COWArray`. Unrelated to this goal; blocks `scripts/checks.sh --full/--quick`.

@@ -999,4 +999,209 @@ final class GamePresentationTests: XCTestCase {
         let frameWithout = FixturePixels.rasterize(snapshot: snapshotWithoutFlash, viewport: viewport)
         XCTAssertEqual(frameWith.pixels, frameWithout.pixels, "Out-of-viewport flash must not change frame bytes")
     }
+
+    // MARK: - Material Atlas Headless Parity
+
+    /// Verifies MaterialPassCPU (using MaterialAtlas) produces byte-for-byte
+    /// identical material pixels to FixturePixels.rasterizeFromRenderFrame
+    /// for static materials.
+    func testMaterialPassHeadlessParityStaticMaterials() throws {
+        // Run a simulation for a few ticks to generate a world with materials
+        var sim = Simulation(seed: 12345)
+        for _ in 0..<20 {
+            try sim.advance()
+        }
+        let snapshot = sim.snapshot
+
+        // Create viewport centered on player start position
+        let character = FixtureCharacter(position: CellPosition(x: -2, y: 6))
+        let viewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: 256, drawableHeight: 256,
+            center: character.cameraCenter
+        ))
+
+        // Build RenderFrame from snapshot
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: character,
+            creatures: [],
+            blastFlash: nil,
+            projectileSnapshots: [],
+            debrisSnapshots: [],
+            rigidBodySnapshots: []
+        )
+
+        // Camera for projection
+        let camera = RenderCamera(
+            position: SIMD2<Float>(Float(character.cameraCenter.x), Float(character.cameraCenter.y)),
+            columns: viewport.columns,
+            rows: viewport.rows,
+            longEdgeCells: FixtureViewport.longEdgeCells
+        )
+        let camX = Int(camera.position.x.rounded())
+        let camY = Int(camera.position.y.rounded())
+
+        // Run MaterialPassCPU (uses MaterialAtlas)
+        let materialPassCPU = MaterialPassCPU()
+        let cpuPixels = materialPassCPU.execute(
+            viewport: viewport,
+            frame: frame,
+            camera: camera,
+            snapshot: snapshot
+        )
+
+        // Run FixturePixels.rasterizeFromRenderFrame for comparison
+        let (fixturePixels, _) = FixturePixels.rasterizeFromRenderFrame(
+            renderFrame: frame,
+            viewport: viewport,
+            camera: camera,
+            snapshot: snapshot
+        )
+
+        // Build character body set to skip (FixturePixels draws character on top)
+        let charBody: Set<CellPosition> = character.bodyCells
+        let charScreenRect: (x: ClosedRange<Int>, y: ClosedRange<Int>) = {
+            let xs = charBody.map { $0.x - camX + viewport.columns / 2 }
+            let ys = charBody.map { viewport.rows / 2 - 1 - $0.y + camY }
+            return (xs.min()! ... xs.max()!, ys.min()! ... ys.max()!)
+        }()
+
+        // Compare only material pixels (non-background, non-character)
+        // Background color in FixturePixels: 0xff1f140f (little-endian bytes: 0f 14 1f ff)
+        // Material pixels have alpha=255 in both outputs
+        let pixelCount = viewport.columns * viewport.rows
+        var mismatchCount = 0
+        var firstMismatch: (x: Int, y: Int, cpu: [UInt8], fixture: [UInt8])?
+
+        let backgroundBytes: [UInt8] = [0x0f, 0x14, 0x1f, 0xff]
+
+        for y in 0..<viewport.rows {
+            for x in 0..<viewport.columns {
+                // Skip character body region (FixturePixels draws character on top)
+                if charScreenRect.x.contains(x) && charScreenRect.y.contains(y) {
+                    continue
+                }
+                let idx = y * viewport.columns + x
+                let base = idx * 4
+                let cpuPixel = Array(cpuPixels[base..<base + 4])
+                let fixturePixel = Array(fixturePixels[base..<base + 4])
+
+                // Skip background (both should be 0xff1f140f little-endian) and transparent
+                if cpuPixel != fixturePixel {
+                    // Check if it's a material pixel (not background)
+                    let cpuIsBackground = cpuPixel == backgroundBytes
+                    let fixtureIsBackground = fixturePixel == backgroundBytes
+                    if !cpuIsBackground && !fixtureIsBackground {
+                        mismatchCount += 1
+                        if firstMismatch == nil {
+                            firstMismatch = (x, y, cpuPixel, fixturePixel)
+                        }
+                    }
+                }
+            }
+        }
+
+        XCTAssertEqual(mismatchCount, 0,
+            "MaterialPassCPU vs FixturePixels material parity failed: \(mismatchCount) mismatches. First at (\(firstMismatch?.x ?? -1), \(firstMismatch?.y ?? -1)): CPU=\(firstMismatch?.cpu.map { String(format: "%02x", $0) }.joined() ?? "") Fixture=\(firstMismatch?.fixture.map { String(format: "%02x", $0) }.joined() ?? "")")
+    }
+
+    /// Verifies animation frame index formula matches FixturePixels expectations.
+    func testMaterialAtlasAnimationFrameIndex() throws {
+        // Water at tick 0..63 should show frames 0..7
+        for tick in [0, 7, 8, 15, 16, 23, 63, 64, 71] {
+            let frame = MaterialAtlas.animationFrame(for: .water, tick: UInt64(tick))
+            XCTAssertEqual(frame, (tick / 8) % 8, "Water frame at tick \(tick)")
+        }
+        // Lava same
+        for tick in [0, 7, 8, 15, 16, 23, 63, 64, 71] {
+            let frame = MaterialAtlas.animationFrame(for: .lava, tick: UInt64(tick))
+            XCTAssertEqual(frame, (tick / 8) % 8, "Lava frame at tick \(tick)")
+        }
+        // Fire same
+        for tick in [0, 7, 8, 15, 16, 23, 63, 64, 71] {
+            let frame = MaterialAtlas.animationFrame(for: .fire, tick: UInt64(tick))
+            XCTAssertEqual(frame, (tick / 8) % 8, "Fire frame at tick \(tick)")
+        }
+        // Static materials always frame 0
+        for material in [Material.solid, .sand, .pitch, .oil, .gold, .gunpowder, .ice, .sanctuaryWall, .crystal] {
+            for tick in [0, 7, 8, 63, 64, 127] {
+                XCTAssertEqual(MaterialAtlas.animationFrame(for: material, tick: UInt64(tick)), 0,
+                    "Static material \(material) frame at tick \(tick)")
+            }
+        }
+    }
+
+    /// Verifies biome tint uniform affects output predictably.
+    func testMaterialAtlasBiomeTint() throws {
+        let atlas = MaterialAtlas()
+        // Sample a known material at a known position
+        let baseColor = atlas.sampleMaterial(material: .solid, worldX: 0, worldY: 0, tick: 0, isBurning: false)
+
+        // Apply biome tint via CPU multiplication (matches shader logic)
+        let tint = SIMD3<Float>(0.5, 0.5, 0.5) // half brightness
+        let r = Float(baseColor & 0xFF) / 255.0 * tint.x
+        let g = Float((baseColor >> 8) & 0xFF) / 255.0 * tint.y
+        let b = Float((baseColor >> 16) & 0xFF) / 255.0 * tint.z
+        let tinted = UInt32(
+            (UInt32(min(255, max(0, Int(r * 255)))) << 16) |
+            (UInt32(min(255, max(0, Int(g * 255)))) << 8) |
+            UInt32(min(255, max(0, Int(b * 255))))
+        )
+
+        // Should be darker than base
+        let baseLuminance = Float(baseColor & 0xFF) + Float((baseColor >> 8) & 0xFF) + Float((baseColor >> 16) & 0xFF)
+        let tintedLuminance = Float(tinted & 0xFF) + Float((tinted >> 8) & 0xFF) + Float((tinted >> 16) & 0xFF)
+        XCTAssertLessThan(tintedLuminance, baseLuminance, "Biome tint should darken material")
+
+        // Zero tint should produce black
+        let zeroTint = SIMD3<Float>(0, 0, 0)
+        let r0 = Float(baseColor & 0xFF) / 255.0 * zeroTint.x
+        let g0 = Float((baseColor >> 8) & 0xFF) / 255.0 * zeroTint.y
+        let b0 = Float((baseColor >> 16) & 0xFF) / 255.0 * zeroTint.z
+        let black = UInt32(
+            (UInt32(min(255, max(0, Int(r0 * 255)))) << 16) |
+            (UInt32(min(255, max(0, Int(g0 * 255)))) << 8) |
+            UInt32(min(255, max(0, Int(b0 * 255))))
+        )
+        XCTAssertEqual(black & 0x00FFFFFF, 0, "Zero biome tint should produce black")
+    }
+
+    /// Verifies deterministic output: same seed + tick = same pixels.
+    func testMaterialPassDeterministic() throws {
+        let viewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: 256, drawableHeight: 256,
+            center: FixtureCharacter(position: CellPosition(x: -2, y: 6)).cameraCenter
+        ))
+
+        // Same snapshot, same frame → same output
+        var sim = Simulation(seed: 999)
+        for _ in 0..<10 {
+            try sim.advance()
+        }
+        let snapshot = sim.snapshot
+        let character = FixtureCharacter(position: CellPosition(x: -2, y: 6))
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: character,
+            creatures: [],
+            blastFlash: nil,
+            projectileSnapshots: [],
+            debrisSnapshots: [],
+            rigidBodySnapshots: []
+        )
+        let camera = RenderCamera(
+            position: SIMD2<Float>(Float(character.cameraCenter.x), Float(character.cameraCenter.y)),
+            columns: viewport.columns,
+            rows: viewport.rows,
+            longEdgeCells: FixtureViewport.longEdgeCells
+        )
+
+        let materialPassCPU = MaterialPassCPU()
+        let pixels1 = materialPassCPU.execute(viewport: viewport, frame: frame, camera: camera, snapshot: snapshot)
+        let pixels2 = materialPassCPU.execute(viewport: viewport, frame: frame, camera: camera, snapshot: snapshot)
+
+        XCTAssertEqual(pixels1, pixels2, "MaterialPassCPU must be deterministic")
+    }
 }

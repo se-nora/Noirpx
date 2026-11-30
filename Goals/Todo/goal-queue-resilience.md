@@ -1,0 +1,30 @@
+---
+id: goal-queue-resilience
+title: Goal queue resilience — validate/ready hardening and stuck-recovery guard
+status: todo
+priority: 10
+track: infra
+depends: []
+blocked-by: []
+areas: [goals-infra]
+---
+
+## Why
+The autoloop's stuck-recovery logic created a false recovery goal (stuck-recovery-20261130) because `goalq.py ready` exited nonzero on a validation error (orphaned dependency from a deleted Merged file). The repair logic deleted a Merged file that didn't exist in the "last valid" commit, orphaning a dependency in a Todo goal. The supervisor treated `ready_count=0` as "queue stuck" when it was actually a validation error. Root fix requires `goalq` to distinguish invalid goals from valid-but-blocked goals, and `autoloop.sh` to gate stuck-recovery on a clean validation first.
+
+## Scope
+The game-repo deliverable scripts already exist but need alignment with the acceptance criteria:
+
+- `scripts/diagnose-goal-queue.sh` — read-only diagnostic: runs `goalq validate`, `goalq ready --allow-invalid`, `goalq list`, shows git log summary, claims, worktrees. **Must exit 0 always** (currently exits with validation rc); prints structured output sections `[VALIDATION]`, `[SCHEDULER]`, `[GOALS-LOG]`, `[CLAIMS]`, `[WORKTREES]`. No mutation.
+
+- `scripts/test-diagnose-goal-queue.sh` — sandbox test with temp git repo. Currently has 7 test cases; needs **2 additional fixtures** (malformed frontmatter, empty goal file) for **9 total** (clean, dangling dep, status/folder mismatch, duplicate id, dependency cycle, malformed frontmatter, empty, goalq unavailable SKIP, no mutation). All validation-failure fixtures must **assert expected error markers in output** (not `rc != 0`), since diagnose now exits 0 always.
+
+- No `checks.sh` changes, no `goalq` coupling in CI.
+
+Adjust priority/depends/areas to fit queue: priority 10 (high, unblocks reliable dispatch), areas `[goals-infra]`, no depends.
+
+## Acceptance
+- [ ] `scripts/diagnose-goal-queue.sh` exists, executable, runs without mutation, **exits 0 on valid and invalid trees**, prints validation/scheduler/git/claims/worktrees summary
+- [ ] `scripts/test-diagnose-goal-queue.sh` exists, executable, creates temp repo with **9 fixtures** (clean, dangling dep, status/folder mismatch, duplicate id, dependency cycle, malformed frontmatter, empty, goalq SKIP, no mutation), runs diagnostic on each, **asserts expected output patterns** (grep for error text on validation failures, not exit code)
+- [ ] Both scripts pass on current main (no pre-existing failures)
+- [ ] Tooling request file moved to `state/autoloop/tooling-requests/done/` after merge (supervisor step)

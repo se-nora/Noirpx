@@ -1,31 +1,34 @@
 ---
 id: spell-modifier-chaining
 title: Spell modifier chaining
-status: planning
+status: todo
 priority: 35
 track: noita
 depends: [spell-modifier-payloads, spell-modifier-divide-by]
 blocked-by: []
-areas: [spells, sim-rules]
+areas: [spell-system]
 group: spell-modifiers
 ---
 
 ## Why
 
-`Spell.isModifier` exists but full chaining logic is incomplete. Modifier chaining (Damage Plus → Trigger → Spark Bolt) is the core emergent gameplay loop of Noita-like wand editing. The stat modifier foundation (core-effects) and multicast are already landed. The missing pieces are payload spells (Trigger/Timer/Death) and slot-sequence modifiers (DrawMany/DivideBy).
+`Spell.isModifier` exists but full chaining logic is incomplete. Modifier chaining (Damage Plus → Trigger → Spark Bolt) is the core emergent gameplay loop of Noita-like wand editing. The stat modifier foundation (`spell-modifier-core-effects`) and multicast (`spell-modifier-multicast`) are already landed. The missing pieces are payload spells (Trigger/Timer/Death) and slot-sequence modifiers (DrawMany/DivideBy). This parent goal organizes the four children that complete chaining.
 
 ## Scope
 
-Parent goal organizing two sub-goals:
-- `spell-modifier-payloads`: Trigger/Timer/Death spells that carry a payload blueprint and resolve it on impact/timer/death.
+Orchestrates four independently deliverable sub-goals:
+- `spell-modifier-payloads`: Trigger/Timer/Death spells that carry a payload blueprint and resolve it on impact/timer/death (single-level lookahead).
 - `spell-modifier-divide-by`: DivideBy modifier that splits a carrier into several copies fanned out on cast.
+- `spell-modifier-nested-payloads`: Transitive payload resolution — a payload spell can itself carry a payload (Trigger → Trigger → Spark Bolt), bounded by `maxPayloadDepth = 2`.
+- `spell-modifier-draw-many`: DrawMany consumes N following slots in one cast so modifiers drawn apply to spells drawn after them.
 
-Depends on `spell-system` conceptually; the spell-system code (WandController, Spell, Wand, RecipeRegistry) is already implemented even though the spell-system goal file is still Planning. Not a hard block.
+No code changes in this parent goal; delivery is the merge of the sub-goals.
 
-Out of scope: wand UI, sanctuary integration, character recoil application, true multi-slot multicast beyond N=3.
+Out of scope: wand UI, sanctuary integration, character recoil application, copy-multicast beyond N=3 (hard cap), true multi-slot multicast (follow-up goal `spell-multicast-consume-slots`, depends on `spell-modifier-draw-many`).
 
 ## Acceptance
 
-- [ ] Both sub-goals merged and `swift test` passes
-- [ ] Deterministic replay: same seed + wand + inputs = bit-identical modifier resolution
+- [ ] All four sub-goals merged (`spell-modifier-payloads`, `spell-modifier-divide-by`, `spell-modifier-nested-payloads`, `spell-modifier-draw-many`)
+- [ ] Deterministic replay across chained modifiers: same seed + wand + inputs = bit-identical resolution (covered per-child, verified once at parent level)
 - [ ] No presentation-layer mutation of simulation state
+- [ ] `swift test --parallel -c release` passes on final integration

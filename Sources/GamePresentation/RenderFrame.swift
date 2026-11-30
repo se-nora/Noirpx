@@ -56,6 +56,16 @@ public struct RenderFrame: Equatable, Sendable {
     }
 }
 
+/// Animation state for creature sprite rendering (presentation-only).
+/// Derived from simulation state each frame by the animation state machine.
+public enum CreatureAnimationState: Equatable, Sendable, CaseIterable {
+    case idle
+    case walk
+    case attack
+    case hurt
+    case death
+}
+
 /// Renderer-facing creature state. Minimal subset of simulation Creature.
 public struct RenderCreature: Equatable, Sendable {
     /// Stable ID (from Creature.id).
@@ -64,31 +74,32 @@ public struct RenderCreature: Equatable, Sendable {
     public let position: CellPosition
     /// Creature kind (maps to species catalog for size, palette).
     public let kind: Creature.Kind
-    /// Current AI state (idle/wander/chase/attack/dead).
-    public let state: Creature.State
+    /// Velocity in cells per tick (x = horizontal movement, y = vertical).
+    /// Used by the animation state machine for idle/walk selection and facing.
+    public let velocity: SIMD2<Int32>
+    /// Derived animation state (idle, walk, attack, hurt, death).
+    public let animationState: CreatureAnimationState
     /// Facing direction: -1 left, +1 right.
     public let facing: Int
-    /// Remaining ticks of hit-flash overlay (0 = none).
-    public let hitFlashTicksRemaining: Int
-    /// Movement phase for animation (from creature.movementPhase).
-    public let animationPhase: Int
+    /// Remaining hit-flash ticks (0 = none).
+    public let hitFlashTicks: UInt8
 
     public init(
         id: UInt64,
         position: CellPosition,
         kind: Creature.Kind,
-        state: Creature.State,
+        velocity: SIMD2<Int32>,
+        animationState: CreatureAnimationState,
         facing: Int,
-        hitFlashTicksRemaining: Int,
-        animationPhase: Int
+        hitFlashTicks: UInt8
     ) {
         self.id = id
         self.position = position
         self.kind = kind
-        self.state = state
+        self.velocity = velocity
+        self.animationState = animationState
         self.facing = facing
-        self.hitFlashTicksRemaining = hitFlashTicksRemaining
-        self.animationPhase = animationPhase
+        self.hitFlashTicks = hitFlashTicks
     }
 }
 

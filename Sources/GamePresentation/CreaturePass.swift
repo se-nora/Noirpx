@@ -1,10 +1,19 @@
 import Foundation
 import SimulationCore
 
-/// Draws creatures from RenderFrame.
-/// Matches FixturePixels.rasterizeFromRenderFrame creature loop exactly.
+/// Draws creatures from RenderFrame using procedural sprite atlas.
+/// Animation state machine (presentation-only):
+///   - idle when velocity ≈ 0
+///   - walk when velocity ≠ 0 (frame rate ∝ speed)
+///   - attack triggered by Creature.state == .attack
+///   - hurt when hitFlashTicks > 0 (decrements each tick)
+///   - death when !alive (plays once then removes)
 public struct CreaturePass: RenderPass {
-    public init() {}
+    private let spriteAtlas: CreatureSpriteAtlas
+
+    public init() {
+        self.spriteAtlas = CreatureSpriteAtlas()
+    }
 
     public func execute(context: RenderContext, frame: RenderFrame) -> LayerOutput {
         let width = context.viewport.columns
@@ -17,32 +26,162 @@ public struct CreaturePass: RenderPass {
         let camY = context.camera.map { Int($0.position.y.rounded()) } ?? context.viewport.center.y
 
         for creature in frame.creatures {
-            let species = species(for: creature.kind)
-            let w = species.width
-            let h = species.height
-            // Old rasterize: creature.position is lower-left, loop dy 0..<height, dx 0..<width
-            // Position matches: x = creature.position.x + dx - viewport.center.x + width/2
-            // y = height/2 - 1 - creature.position.y - dy + viewport.center.y
-            let baseColor = FixturePixels.creatureColor(kind: creature.kind)
-            // Old: brighter when attacking (creature.state == .attack)
-            let color = creature.state == .attack ? FixturePixels.lighter(color: baseColor) : baseColor
-
-            for dy in 0..<h {
-                for dx in 0..<w {
-                    let x = creature.position.x + dx - camX + width / 2
-                    let y = height / 2 - 1 - creature.position.y - dy + camY
-                    guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                    let base = y * width + x
-                    // Little-endian BGRA to match FixturePixels.rasterizeFromRenderFrame (color.littleEndian).
-                    pixels[base * 4]     = UInt8(color & 0xff)           // B
-                    pixels[base * 4 + 1] = UInt8((color >> 8) & 0xff)    // G
-                    pixels[base * 4 + 2] = UInt8((color >> 16) & 0xff)   // R
-                    pixels[base * 4 + 3] = UInt8((color >> 24) & 0xff)   // A
-                }
-            }
-            // Note: Old rasterize does NOT add hitFlash hazard marks for creatures.
+            renderCreature(creature, into: &pixels, viewport: context.viewport, camX: camX, camY: camY, width: width, height: height, frameIndex: context.frameIndex)
         }
 
         return LayerOutput(pixels: pixels, renderedChunks: 0, drawCalls: frame.creatures.count)
+    }
+
+    /// Renders a single creature from the sprite atlas.
+    private func renderCreature(_ creature: RenderCreature,
+                                into pixels: inout [UInt8],
+                                viewport: FixtureViewport,
+                                camX: Int, camY: Int,
+                                width: Int, height: Int,
+                                frameIndex: UInt64) {
+        let species = species(for: creature.kind)
+        let w = species.width
+        let h = species.height
+
+        // Screen position (creature position is lower-left)
+        let x = creature.position.x - camX + width / 2
+        let y = height / 2 - 1 - creature.position.y + camY
+
+        // Get atlas for this creature kind
+        let atlasPixels = spriteAtlas.atlas(for: creature.kind)
+        guard !atlasPixels.isEmpty else { return }
+
+        // Determine frame index based on animation state
+        let frameIndexInState = animationFrameIndex(for: creature, frameIndex: frameIndex)
+        guard let frameRect = spriteAtlas.frameRect(state: creature.animationState, frame: frameIndexInState) else { return }
+
+        let frameX = frameRect.x
+        let frameY = frameRect.y
+        let frameW = frameRect.width
+        let frameH = frameRect.height
+
+        // Hit flash alpha (additive blend), maxFlash = 4 ticks
+        let hitFlashAlpha: UInt8
+        if creature.hitFlashTicks > 0 {
+            hitFlashAlpha = UInt8(255 * Int(creature.hitFlashTicks) / 4)
+        } else {
+            hitFlashAlpha = 0
+        }
+
+        // Draw sprite with facing flip
+        let flipX = creature.facing == -1
+
+        for dy in 0..<h {
+            for dx in 0..<w {
+                // Source coordinates in atlas frame (16×16)
+                let offsetX = (frameW - w) / 2
+                let offsetY = (frameH - h) / 2
+                let srcX = frameX + offsetX + (flipX ? (w - 1 - dx) : dx)
+                let srcY = frameY + offsetY + dy
+
+                // Bounds check
+                guard srcX >= 0, srcX < CreatureSpriteAtlas.atlasWidth,
+                      srcY >= 0, srcY < CreatureSpriteAtlas.atlasHeight else { continue }
+
+                let atlasIdx = (srcY * CreatureSpriteAtlas.atlasWidth + srcX) * 4
+                let spriteA = atlasPixels[atlasIdx + 3]
+                guard spriteA > 0 else { continue }  // Skip transparent
+
+                let destX = x + dx
+                let destY = y - dy  // y increases upward in viewport
+                guard (0..<width).contains(destX), (0..<height).contains(destY) else { continue }
+
+                let destIdx = (destY * width + destX) * 4
+
+                // Atlas is BGRA format (byte 0=B, 1=G, 2=R, 3=A)
+                let spriteB = atlasPixels[atlasIdx]
+                let spriteG = atlasPixels[atlasIdx + 1]
+                let spriteR = atlasPixels[atlasIdx + 2]
+
+                // Alpha blend sprite over existing pixel
+                let srcAlpha = UInt16(spriteA)
+                let invAlpha = 255 - Int(srcAlpha)
+
+                let existingR = Int(pixels[destIdx + 2])
+                let existingG = Int(pixels[destIdx + 1])
+                let existingB = Int(pixels[destIdx])
+
+                pixels[destIdx + 2] = UInt8(min(255, Int(spriteR) + (existingR * invAlpha / 255)))
+                pixels[destIdx + 1] = UInt8(min(255, Int(spriteG) + (existingG * invAlpha / 255)))
+                pixels[destIdx] = UInt8(min(255, Int(spriteB) + (existingB * invAlpha / 255)))
+                pixels[destIdx + 3] = 255
+            }
+        }
+
+        // Hit flash overlay (additive blend)
+        if hitFlashAlpha > 0 {
+            applyHitFlash(creature, into: &pixels, viewport: viewport, camX: camX, camY: camY, width: width, height: height, alpha: hitFlashAlpha)
+        }
+    }
+
+    /// Applies white additive hit flash overlay.
+    private func applyHitFlash(_ creature: RenderCreature,
+                               into pixels: inout [UInt8],
+                               viewport: FixtureViewport,
+                               camX: Int, camY: Int,
+                               width: Int, height: Int,
+                               alpha: UInt8) {
+        let species = species(for: creature.kind)
+        let w = species.width
+        let h = species.height
+
+        let x = creature.position.x - camX + width / 2
+        let y = height / 2 - 1 - creature.position.y + camY
+
+        for dy in 0..<h {
+            for dx in 0..<w {
+                let destX = x + dx
+                let destY = y - dy
+                guard (0..<width).contains(destX), (0..<height).contains(destY) else { continue }
+
+                let destIdx = (destY * width + destX) * 4
+
+                // Additive white flash: src=white, dst=existing
+                let invAlpha = 255 - Int(alpha)
+                let existingR = Int(pixels[destIdx + 2])
+                let existingG = Int(pixels[destIdx + 1])
+                let existingB = Int(pixels[destIdx])
+
+                pixels[destIdx + 2] = UInt8(min(255, 255 + (existingR * invAlpha / 255)))
+                pixels[destIdx + 1] = UInt8(min(255, 255 + (existingG * invAlpha / 255)))
+                pixels[destIdx] = UInt8(min(255, 255 + (existingB * invAlpha / 255)))
+                pixels[destIdx + 3] = 255
+            }
+        }
+    }
+
+    /// Computes the animation frame index for a creature based on its state.
+    private func animationFrameIndex(for creature: RenderCreature, frameIndex: UInt64) -> Int {
+        let frameCount = spriteAtlas.frameCount(for: creature.animationState)
+
+        switch creature.animationState {
+        case .idle:
+            // Slow loop: 1 frame per 8 ticks
+            return Int((frameIndex / 8) % UInt64(frameCount))
+
+        case .walk:
+            // Speed-synced: frame rate proportional to speed magnitude
+            let speed = max(1, abs(Int(creature.velocity.x)) + abs(Int(creature.velocity.y)))
+            let ticksPerFrame = max(1, 4 / speed)
+            return Int((frameIndex / UInt64(ticksPerFrame)) % UInt64(frameCount))
+
+        case .attack:
+            // Attack plays once: frame advances per tick, clamps to last frame
+            return min(Int(frameIndex % UInt64(frameCount)), frameCount - 1)
+
+        case .hurt:
+            // Hurt: frame 0 for first 2 ticks, frame 1 for next 2 ticks
+            let flashPhase = 4 - Int(creature.hitFlashTicks)
+            return min(flashPhase / 2, frameCount - 1)
+
+        case .death:
+            // Death: advance per tick, clamp to last frame (stays on final frame until removed)
+            return min(Int(frameIndex % UInt64(frameCount)), frameCount - 1)
+        }
     }
 }

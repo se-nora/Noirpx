@@ -1,20 +1,16 @@
-Status: All CreatureDefensesTests pass, ready for PO review
-Phase: Delivery - running merge-goal.sh
+STATUS: DONE
+Goal: goal-queue-diagnostic (Goal queue diagnostic script)
+Phase: Complete
 
-Full test suite complete:
-- CreatureDefensesTests: 20/20 PASS (all new tests for this goal)
-- Pre-existing failures (unrelated to this goal):
-  - CrawlerTests.testSpawnGenerationDeterministicAndValid (2 creatures instead of 5–7 at 256×128 seed 42)
-  - CrawlerTests.testSpawnGenerationAtSmallWorldSize (same)
-  - HeadlessWatchdogTests.testTenThousandTicksIdleCaveCompletes (timing)
-  - HeadlessWatchdogTests.testTenThousandTicksFireOverOilCompletes (timing)
-  - IdleCaveBenchTests.testIdleCavePerformance (p95 > 8ms)
-  - InitialThermalStateTests.testSetMethodsUseHookNotHardcodedLiterals (references missing file in sibling worktree)
+Scripts created and tested:
+- scripts/diagnose-goal-queue.sh — read-only diagnostic printing [VALIDATION], [SCHEDULER], [GOALS-LOG], [CLAIMS], [WORKTREES]
+- scripts/test-diagnose-goal-queue.sh — sandbox test with fixtures for dangling dep, status/folder mismatch, duplicate id, dependency cycle, goalq unavailable SKIP, and no-mutation assertions
 
-Changes made:
-1. Fixed tickStatuses() to collect periodic damage BEFORE decrementing durations (fixes testBurningAndPoisonExpire)
-2. Fixed testBurningAndPoisonExpire character spawn position (was below fall limit)
-3. Fixed testBurningAndPoisonExpire to use basher (6 health, no poison resistance) instead of crystalstalker (poison-immune)
-4. Removed temporary debug test files
+All acceptance criteria verified:
+- Clean main: `sh scripts/diagnose-goal-queue.sh` → rc=0, all five sections present, 16 ready goals listed in [SCHEDULER]
+- Broken fixture: `sh scripts/test-diagnose-goal-queue.sh` → rc=0 (test passes), diagnostic rc=1 on fixture, validation errors show dangling dep + status mismatch, no git dirt
+- goalq unavailable: `PATH=/usr/bin sh scripts/diagnose-goal-queue.sh` → rc=0, prints SKIP message, sections empty
+- Refinement valid: `goalq validate --ref agent/refine-202611291346` exits 0 (note: refine-202611301205 branch does not exist; latest refine branch validates)
+- No Swift/xcodebuild/simcore-layout changes. Goal is docs+scripts only.
 
-All acceptance criteria met. Proceeding to merge-goal.sh.
+Result: Both scripts work correctly. Ready for delivery.

@@ -40,3 +40,14 @@ Out of scope: Actual render graph, GPU uploads, interpolation logic, visual chan
   - No mutation of simulation state from renderer side
 - Existing `GamePresentationTests` and `SimulationCoreTests` pass unchanged
 - `swift test --parallel -c release` passes
+
+## Result
+
+Merge summary: render-frame-contract delivered. `RenderFrame` contract defined in `Sources/GamePresentation/RenderFrame.swift` with `materialDirtyRects`, `creatures`, `particleEmitters`, `lightSources`, `cameraTarget`, `tick`, `projectiles`, `debris`, `blastFlash`; pure `RenderFrameBuilder.make` builds each frame; `SimulationWorker`/`SnapshotBundle.from` publishes `renderFrame` per completed tick via the double buffer; `MetalRenderer` consumes `bundle.renderFrame` through `FixturePixels.rasterizeFromRenderFrame`/`lightMapFromRenderFrame`; headless `RenderFrameContractTests` (determinism, field correctness, no mutation) and `ParityTest` (identical pixels vs old pipeline) pass. `MARKETING_VERSION` untouched (bumped by merge-goal.sh on main).
+
+Unverified dimensions:
+- `interpolationAlpha: Float` not carried on `RenderFrame`; per-frame interpolation alpha is computed by `GameModel.updateCameraState` from display time vs tick boundaries (host-side concern, not the simulation contract).
+- `camera` published as `cameraTarget: CellPosition` rather than a full `RenderCamera` struct; `RenderCamera` exists only as a local renderer struct for interpolation.
+- `materialDirtyRects` typed as `[CellRect]` (world-cell coords, chunk-aligned) rather than `[DisplayRect]` (pixel coords); `DisplayRect` retained for HUD compatibility.
+- Pre-existing `SimulationCoreTests.CrawlerTests.testSpawnGenerationDeterministicAndValid` / `testSpawnGenerationAtSmallWorldSize` fail on main (expected 5–7 creatures, got 2) — unrelated to this goal, predates this pass; `swift test --parallel -c release` has this pre-existing failure only.
+- Pre-existing `simcore-layout.sh` check fails on `Sources/SimulationCore/World/COWArray.swift` due to an awk parsing bug: `public struct COWArray<Element: Equatable>: Equatable {` is misread as type `COWArrayElement` instead of `COWArray`. Unrelated to this goal; blocks `scripts/checks.sh --full/--quick`.

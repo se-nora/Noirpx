@@ -188,8 +188,7 @@ final class ParityTest: XCTestCase {
                     let x = (i / 4) % viewport.columns
                     let y = (i / 4) / viewport.columns
                     let ch = i % 4
-                    print("Light mismatch at \(i) [x=\(x), y=\(y), ch=\(ch)]: old=\(oldLight[i]) new=\(newLight[i])")
-                    XCTFail("Light map mismatch at index \(i)")
+                    XCTFail("Light map mismatch at index \(i) [x=\(x), y=\(y), ch=\(ch)]: old=\(oldLight[i]) new=\(newLight[i])")
                     break
                 }
             }

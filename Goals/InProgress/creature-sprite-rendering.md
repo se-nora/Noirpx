@@ -1,7 +1,7 @@
 ---
 id: creature-sprite-rendering
 title: Creature sprite sheets + animation state machine + facing + hit flash
-status: todo
+status: inprogress
 priority: 11
 track: noita
 depends: [render-graph-infrastructure]

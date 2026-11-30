@@ -161,6 +161,7 @@ final class SimulationWorker {
     /// and are applied immediately. Other commands apply when targetTick == upToTick.
     private func drainAndProcessCommands(upToTick: UInt64) {
         let commands = inputSlot.drainCommands(upToTick: upToTick)
+        // if !commands.isEmpty { NSLog("[Worker] draining %d commands, upToTick=%llu", commands.count, upToTick) }
         for command in commands {
             switch command {
             case .restart(let newSeed):

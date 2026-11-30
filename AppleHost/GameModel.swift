@@ -152,20 +152,24 @@ final class GameModel: ObservableObject {
         
         // Compute interpolation alpha from display time
         let tickDuration = 1.0 / 60.0 // 60 Hz fixed tick
+        let isFirstFrame = lastDisplayTime == 0
         var alpha: Float = 0
-        if lastDisplayTime > 0 {
+        if !isFirstFrame {
             let deltaTime = displayTime - lastDisplayTime
             alpha = min(1.0, max(0.0, Float(deltaTime / tickDuration)))
         }
         lastDisplayTime = displayTime
         
-        // Interpolate camera position toward target
-        let currentPos = cameraState.currentPosition
-        let newX = currentPos.x + (targetPos.x - currentPos.x) * alpha
-        let newY = currentPos.y + (targetPos.y - currentPos.y) * alpha
-        
-        cameraState.currentPosition = SIMD2<Float>(newX, newY)
-        cameraState.velocity = SIMD2<Float>(targetPos.x - newX, targetPos.y - newY)
+        // Interpolate camera position toward target (snap on first frame)
+        if isFirstFrame {
+            cameraState.currentPosition = targetPos
+        } else {
+            let currentPos = cameraState.currentPosition
+            let newX = currentPos.x + (targetPos.x - currentPos.x) * alpha
+            let newY = currentPos.y + (targetPos.y - currentPos.y) * alpha
+            cameraState.currentPosition = SIMD2<Float>(newX, newY)
+            cameraState.velocity = SIMD2<Float>(targetPos.x - newX, targetPos.y - newY)
+        }
         
         // Apply shake/trauma decay
         if cameraState.shakeDurationRemaining > 0 {
@@ -633,6 +637,7 @@ final class GameModel: ObservableObject {
 
         // Read front buffer and publish state
         let bundle = currentBundle!
+        // NSLog("[GameModel.update] seed=%llu renderFrame=%@ tick=%llu", bundle.seed, bundle.renderFrame == nil ? "nil" : "set", bundle.tick)
         // Ignore the initial .empty bundle (seed == 0, renderFrame == nil) so
         // model.snapshot / model.renderFrame stay nil until a valid run bundle
         // is published. This prevents MetalSurface from drawing a black frame.
@@ -687,6 +692,7 @@ final class GameModel: ObservableObject {
         }
 
         // Update published state from bundle
+        renderFrame = bundle.renderFrame
         snapshot = bundle.snapshot
         activeWand = bundle.activeWand
         secondaryWand = bundle.secondaryWand

@@ -4,23 +4,28 @@ title: Spell modifier chaining
 status: planning
 priority: 35
 track: noita
-depends: [spell-system]
+depends: [spell-modifier-payloads, spell-modifier-divide-by]
 blocked-by: []
 areas: [spells, sim-rules]
+group: spell-modifiers
 ---
 
 ## Why
-`Spell.isModifier` exists but no chaining logic runs. Modifier chaining (Damage Plus → Trigger → Spark Bolt) is the core emergent gameplay loop of Noita-like wand editing. Sanctuary shop already gates wand editing; this unlocks its payoff.
+
+`Spell.isModifier` exists but full chaining logic is incomplete. Modifier chaining (Damage Plus → Trigger → Spark Bolt) is the core emergent gameplay loop of Noita-like wand editing. The stat modifier foundation (core-effects) and multicast are already landed. The missing pieces are payload spells (Trigger/Timer/Death) and slot-sequence modifiers (DrawMany/DivideBy).
 
 ## Scope
-- `CastState` stack for modifier evaluation order
-- Recursive trigger resolution (`Trigger`, `Timer`, `Death`)
-- `DrawMany` / `DivideBy` / `Multicast` semantics
-- Deterministic RNG per modifier chain (SplitMix64 per wand)
-- Reuses `WandController`, `Spell`, `RecipeRegistry`
+
+Parent goal organizing two sub-goals:
+- `spell-modifier-payloads`: Trigger/Timer/Death spells that carry a payload blueprint and resolve it on impact/timer/death.
+- `spell-modifier-divide-by`: DivideBy modifier that splits a carrier into several copies fanned out on cast.
+
+Depends on `spell-system` conceptually; the spell-system code (WandController, Spell, Wand, RecipeRegistry) is already implemented even though the spell-system goal file is still Planning. Not a hard block.
+
+Out of scope: wand UI, sanctuary integration, character recoil application, true multi-slot multicast beyond N=3.
 
 ## Acceptance
-- [ ] Wand with `Spark Bolt` + `Damage Plus` + `Speed Up` shows combined projectile stats
-- [ ] `Trigger` spell casts payload on expiry/collision deterministically
-- [ ] Same seed + wand + inputs = bit-identical modifier resolution
+
+- [ ] Both sub-goals merged and `swift test` passes
+- [ ] Deterministic replay: same seed + wand + inputs = bit-identical modifier resolution
 - [ ] No presentation-layer mutation of simulation state

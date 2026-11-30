@@ -1,7 +1,7 @@
 ---
 id: goal-queue-resilience
 title: Goal queue resilience — validate/ready hardening and stuck-recovery guard
-status: todo
+status: inprogress
 priority: 10
 track: infra
 depends: []

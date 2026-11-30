@@ -1,13 +1,15 @@
 ---
 id: creature-ai-pathfinding
 title: Cave-aware chase, ambush, and leash behavior
-status: todo
+status: dropped
 priority: 35
 track: noita
 depends: [creature-species-framework]
 blocked-by: []
 areas: [entities]
 ---
+
+**Dropped reason:** Blocked 3 passes; horizontal-only chase plus leash/ambush/patrol scope too large for one pass. Superseded by `creature-pathfinding-unblock` (chunk-grid A*, static costs), which delivers chase + patrol first; leash/give-up/ambush and cell-level traversal become follow-up goals after the unblocked base merges.
 
 ## Why
 The current chase only steps left or right on the same row, so a creature below the player or across a shaft stalls. Noita enemies navigate tunnels, drop down shafts, and ambush from side passages.

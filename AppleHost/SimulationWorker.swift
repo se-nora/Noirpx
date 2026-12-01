@@ -221,19 +221,17 @@ final class SimulationWorker {
         runDeathCaptured = false
         scheduler.reset()
         totalSteps = 0
-        if case .notInSanctuary = newRun.sanctuaryState {
-            let activeWand = newRun.wands[0]
-            wandController = WandController(
-                wand: activeWand,
-                manaPool: ManaPool(
-                    maximum: activeWand.manaMax,
-                    regenerationPerTick: activeWand.manaRegenPerTick,
-                    startingMana: activeWand.manaMax
-                ),
-                seed: newRun.seed,
-                wandIndex: 0
+        // Initialize wandController unconditionally — safe even in sanctuary
+        // (no aim/cast commands are sent there), avoids nil on edge paths.
+        let activeWand = newRun.wands[0]
+        wandController = WandController(
+            wand: activeWand,
+            manaPool: ManaPool(
+                maximum: activeWand.manaMax,
+                regenerationPerTick: activeWand.manaRegenPerTick,
+                startingMana: activeWand.manaMax
             )
-        }
+        )
         // Publish baseline bundle immediately
         let viewport = FixtureViewport(
             drawableWidth: Double(FixtureViewport.longEdgeCells),
@@ -278,8 +276,9 @@ final class SimulationWorker {
         let isCasting: Bool
         if var wc = wandController {
             isCasting = !wc.isIdle
-            if payload.heldInput.shouldAttemptCast(isCasting: isCasting) {
-                let _ = wc.tryStartCast()
+            let shouldAttempt = payload.heldInput.shouldAttemptCast(isCasting: isCasting)
+            if shouldAttempt {
+                let result = wc.tryStartCast()
             }
             self.wandController = wc
         } else {
@@ -300,7 +299,17 @@ final class SimulationWorker {
             self.wandController = wc
         }
 
-        // Spawn pending casts if aim is set
+        // Drain commands due at or before the next worker tick.
+        drainAndProcessCommands(upToTick: totalSteps + 1)
+
+        // Re-fetch run after drain (run-control may have replaced it).
+        guard let newRun = caveRun else { return }
+        run = newRun
+
+        // Spawn pending casts on the authoritative run copy. Must run after
+        // `run = newRun` (above): castSpell mutates only this local copy, and
+        // the earlier re-fetch would overwrite it, silently dropping the
+        // projectile.
         if let aim = payload.castAim, !pendingCasts.isEmpty {
             let origin = CellPosition(
                 x: run.character.position.x + FixtureCharacter.width / 2,
@@ -311,13 +320,6 @@ final class SimulationWorker {
                 run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aimed)
             }
         }
-
-        // Drain commands due at or before the next worker tick.
-        drainAndProcessCommands(upToTick: totalSteps + 1)
-
-        // Re-fetch run after drain (run-control may have replaced it)
-        guard let newRun = caveRun else { return }
-        run = newRun
 
         // Process held paint actions
         for (cell, material) in payload.heldInput.paintThisTick(

@@ -54,7 +54,6 @@ final class InputMetalView: MTKView {
         resignObserver = ScopedRegistration { NotificationCenter.default.removeObserver(observer) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp], handler: { [weak self] event in
             guard let self, event.window === self.window else { return event }
-            // R (15) - Restart
             if event.keyCode == 15 {
                 if event.type == .keyDown && !event.isARepeat {
                     self.onRestart?()

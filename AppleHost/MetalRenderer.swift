@@ -18,6 +18,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private let onRasterizeTime: (UInt64) -> Void
     private let onLightMapTime: (UInt64) -> Void
     private let onFrameTime: (UInt64) -> Void
+    private let onUpdate: (Double) -> Void
     private var lastDrawableSize: CGSize?
     private var lastRenderedChunks: Int?
     private var fpsStart = ProcessInfo.processInfo.systemUptime
@@ -47,6 +48,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
          onRasterizeTime: @escaping (UInt64) -> Void,
          onLightMapTime: @escaping (UInt64) -> Void,
          onFrameTime: @escaping (UInt64) -> Void,
+         onUpdate: @escaping (Double) -> Void,
          worldBounds: FixtureViewport.CellRange? = nil) {
         self.device = device
         self.worldBounds = worldBounds
@@ -57,6 +59,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         self.onRasterizeTime = onRasterizeTime
         self.onLightMapTime = onLightMapTime
         self.onFrameTime = onFrameTime
+        self.onUpdate = onUpdate
         super.init()
         do {
             guard let queue = device.makeCommandQueue() else {
@@ -118,6 +121,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     func draw(in view: MTKView) {
         // NSLog("[MetalRenderer.draw] called, drawableSize=%fx%f", view.drawableSize.width, view.drawableSize.height)
         let frameStart = ProcessInfo.processInfo.systemUptime
+
+        // Feed per-frame input into the simulation before rendering.
+        // This keeps cast/aim input delivery reliable even during event tracking
+        // (e.g. right-mouse-drag), where SwiftUI timers in .common mode may stall.
+        onUpdate(frameStart)
 
         // Record frame interval
         let frameIntervalUs: UInt64?

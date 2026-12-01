@@ -18,8 +18,9 @@ public struct RenderFrame: Equatable, Sendable {
     /// Light sources for the light map pass.
     public let lightSources: [RenderLightSource]
 
-    /// Camera target for this frame (character.cameraCenter at tick boundary).
-    public let cameraTarget: CellPosition
+    /// Camera data published by the simulation for renderer interpolation.
+    /// Contains target center (sub-cell precision), zoom, and trauma events for shake.
+    public let camera: CameraData
 
     /// Simulation tick this frame corresponds to.
     public let tick: UInt64
@@ -38,7 +39,7 @@ public struct RenderFrame: Equatable, Sendable {
         creatures: [RenderCreature],
         particleEmitters: [RenderParticleEmitter],
         lightSources: [RenderLightSource],
-        cameraTarget: CellPosition,
+        camera: CameraData,
         tick: UInt64,
         projectiles: [ProjectileSnapshot] = [],
         debris: [DebrisParticleSnapshot] = [],
@@ -48,7 +49,7 @@ public struct RenderFrame: Equatable, Sendable {
         self.creatures = creatures
         self.particleEmitters = particleEmitters
         self.lightSources = lightSources
-        self.cameraTarget = cameraTarget
+        self.camera = camera
         self.tick = tick
         self.projectiles = projectiles
         self.debris = debris
@@ -270,5 +271,36 @@ public struct DisplayRect: Equatable, Sendable {
 
     public func contains(x: Int, y: Int) -> Bool {
         x >= self.x && x < self.x + width && y >= self.y && y < self.y + height
+    }
+}
+
+/// Camera trauma event published by the simulation.
+/// The renderer accumulates and decays trauma per display frame.
+public struct CameraEvent: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case explosion(radius: Float, center: SIMD2<Float>)  // trauma = 0.3 * radius/20, falloff
+        case creatureImpact                                  // trauma = 0.15
+        case playerHit                                       // trauma = 0.25
+    }
+    public let kind: Kind
+    public let tick: UInt64
+
+    public init(kind: Kind, tick: UInt64) {
+        self.kind = kind
+        self.tick = tick
+    }
+}
+
+/// Camera data published by the simulation for renderer interpolation.
+/// Contains target center (sub-cell precision), zoom, and trauma events.
+public struct CameraData: Equatable, Sendable {
+    public let targetCenter: SIMD2<Float>
+    public let zoom: Float
+    public let events: [CameraEvent]
+
+    public init(targetCenter: SIMD2<Float>, zoom: Float = 1.0, events: [CameraEvent] = []) {
+        self.targetCenter = targetCenter
+        self.zoom = zoom
+        self.events = events
     }
 }

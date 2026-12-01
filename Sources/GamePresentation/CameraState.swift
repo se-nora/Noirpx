@@ -5,7 +5,7 @@ import SimulationCore
 /// The simulation worker provides targetPosition; the main thread owns interpolation,
 /// shake, and zoom state.
 public struct CameraState: Equatable, Sendable {
-    public var targetPosition: SIMD2<Float>    // interpolated toward cameraTarget
+    public var targetPosition: SIMD2<Float>    // interpolated toward camera target
     public var currentPosition: SIMD2<Float>   // exact render position
     public var velocity: SIMD2<Float>
     public var zoom: Float
@@ -40,13 +40,15 @@ public struct CameraState: Equatable, Sendable {
 
 /// RenderCamera is the camera passed to the rasterizer, with sub-cell precision.
 public struct RenderCamera: Equatable, Sendable {
-    public let position: SIMD2<Float>  // cell-space with sub-cell precision
+    public let position: SIMD2<Float>  // cell-space with sub-cell precision (includes shake offset)
+    public let zoom: Float             // zoom level (1.0 = native)
     public let columns: Int
     public let rows: Int
     public let longEdgeCells: Int
 
-    public init(position: SIMD2<Float>, columns: Int, rows: Int, longEdgeCells: Int) {
+    public init(position: SIMD2<Float>, zoom: Float = 1.0, columns: Int, rows: Int, longEdgeCells: Int) {
         self.position = position
+        self.zoom = zoom
         self.columns = columns
         self.rows = rows
         self.longEdgeCells = longEdgeCells

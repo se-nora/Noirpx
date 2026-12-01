@@ -56,7 +56,7 @@ final class ParticleSystemTests: XCTestCase {
             creatures: [],
             particleEmitters: emitters,
             lightSources: [],
-            cameraTarget: CellPosition(x: 0, y: 0),
+            camera: CameraData(targetCenter: SIMD2<Float>(0, 0)),
             tick: tick,
             projectiles: [],
             debris: debris,

@@ -70,13 +70,18 @@ public struct RenderFrameBuilder {
 
         // 5. Camera target
         let cameraTarget = character.cameraCenter
+        let cameraData = CameraData(
+            targetCenter: SIMD2<Float>(Float(cameraTarget.x), Float(cameraTarget.y)),
+            zoom: 1.0,
+            events: []
+        )
 
         let frame = RenderFrame(
             materialDirtyRects: materialDirtyRects,
             creatures: renderCreatures,
             particleEmitters: particleEmitters,
             lightSources: lightSources,
-            cameraTarget: cameraTarget,
+            camera: cameraData,
             tick: snapshot.tick,
             projectiles: projectileSnapshots,
             debris: debrisSnapshots,

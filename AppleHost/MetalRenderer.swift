@@ -34,8 +34,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var lastViewportColumns: Int = 0
     private var lastViewportRows: Int = 0
 
-    // Weak reference to GameModel for CameraState and renderFrame access
+    // Weak reference to GameModel for renderFrame access
     private weak var gameModel: GameModel?
+
+    // Camera interpolation controller (renderer owns interpolation)
+    private var cameraController: CameraController?
 
     // Material tile atlas (CPU-side source of truth, generated at startup)
     private let materialAtlas = MaterialAtlas()
@@ -112,8 +115,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return texture
     }
 
-    func setGameModel(_ gameModel: GameModel) {
+    func setGameModel(_ gameModel: GameModel, seed: UInt64) {
         self.gameModel = gameModel
+        // Initialize camera controller with run seed for deterministic perlin noise
+        let tickInterval = 1.0 / 60.0
+        self.cameraController = CameraController(seed: seed, tickInterval: tickInterval)
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -134,6 +140,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         } else {
             frameIntervalUs = nil
         }
+        let deltaTime = lastFrameStart.map { frameStart - $0 } ?? (1.0 / 60.0)
         lastFrameStart = frameStart
 
         guard let gameModel = gameModel,
@@ -143,11 +150,20 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
 
-        // Update camera state from simulation and display time
-        gameModel.updateCameraState(renderFrame: renderFrame, displayTime: frameStart)
-        let cameraState = gameModel.cameraState
+        // Camera interpolation via GamePresentation CameraController
+        guard var cameraController = cameraController else { return }
+        let renderCamera = cameraController.advance(
+            newFrame: renderFrame,
+            displayTime: frameStart,
+            deltaTime: deltaTime
+        )
+        self.cameraController = cameraController
 
-        let cameraCenter = gameModel.renderCameraCenter
+        // Use integer camera target for viewport (bounds clamping)
+        let cameraCenter = CellPosition(
+            x: Int(renderFrame.camera.targetCenter.x.rounded()),
+            y: Int(renderFrame.camera.targetCenter.y.rounded())
+        )
         guard let viewport = FixtureViewport(
             drawableWidth: Double(view.drawableSize.width),
             drawableHeight: Double(view.drawableSize.height),
@@ -158,7 +174,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             if let interval = frameIntervalUs { onFrameTime(interval) }
             return
         }
-        // NSLog("[MetalRenderer] viewport: x=%.1f y=%.1f w=%.1f h=%.1f cols=%d rows=%d center=(%d,%d) drawable=(%.0f,%.0f) cameraTarget=(%d,%d)", viewport.x, viewport.y, viewport.width, viewport.height, viewport.columns, viewport.rows, viewport.center.x, viewport.center.y, view.drawableSize.width, view.drawableSize.height, renderFrame.cameraTarget.x, renderFrame.cameraTarget.y)
+        // NSLog("[MetalRenderer] viewport: x=%.1f y=%.1f w=%.1f h=%.1f cols=%d rows=%d center=(%d,%d) drawable=(%.0f,%.0f) cameraCenter=(%d,%d)", viewport.x, viewport.y, viewport.width, viewport.height, viewport.columns, viewport.rows, viewport.center.x, viewport.center.y, view.drawableSize.width, view.drawableSize.height, cameraCenter.x, cameraCenter.y)
         // NSLog("[MetalRenderer] cameraState pos=(%.2f,%.2f) target=(%.2f,%.2f)", cameraState.currentPosition.x, cameraState.currentPosition.y, cameraState.targetPosition.x, cameraState.targetPosition.y)
         // for ls in renderFrame.lightSources {
         //     NSLog("[MetalRenderer] light: id=%llu type=%@ pos=(%d,%d) color=(%.2f,%.2f,%.2f) int=%.2f r=%.1f", ls.id, ls.type.rawValue, ls.position.x, ls.position.y, ls.color.x, ls.color.y, ls.color.z, ls.intensity, ls.radius)
@@ -193,7 +209,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
 
         let camera = RenderCamera(
-            position: gameModel.cameraState.currentPosition,
+            position: renderCamera.position,
+            zoom: renderCamera.zoom,
             columns: viewport.columns,
             rows: viewport.rows,
             longEdgeCells: FixtureViewport.longEdgeCells

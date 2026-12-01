@@ -42,11 +42,15 @@ public struct MaterialPassCPU: Sendable {
         let camX = camera.map { Int($0.position.x.rounded()) } ?? viewport.center.x
         let camY = camera.map { Int($0.position.y.rounded()) } ?? viewport.center.y
         
-        // Character position (lower-left) derived from cameraTarget
+        // Character position (lower-left) derived from camera target center
         let charWidth = FixtureCharacter.width
         let charHeight = FixtureCharacter.height
-        let charX = frame.cameraTarget.x - charWidth / 2
-        let charY = frame.cameraTarget.y - charHeight / 2
+        let cameraTarget = CellPosition(
+            x: Int(frame.camera.targetCenter.x.rounded()),
+            y: Int(frame.camera.targetCenter.y.rounded())
+        )
+        let charX = cameraTarget.x - charWidth / 2
+        let charY = cameraTarget.y - charHeight / 2
         
         // Render material from visible chunks using snapshot data
         for chunk in snapshot.chunks where visibleChunks.contains(chunk.position) {

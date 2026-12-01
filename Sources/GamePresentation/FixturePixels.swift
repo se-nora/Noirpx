@@ -748,11 +748,15 @@ public enum FixturePixels {
                     }
                     pixels[y * width + x] = color.littleEndian
                     // Hazard marks (fire/lava/acid/burning pitch/oil) - character-based logic
-                    // Character position (lower-left) derived from cameraTarget: cameraTarget - (width/2, height/2)
+                    // Character position (lower-left) derived from camera target center
                     let charWidth = FixtureCharacter.width
                     let charHeight = FixtureCharacter.height
-                    let charX = renderFrame.cameraTarget.x - charWidth / 2
-                    let charY = renderFrame.cameraTarget.y - charHeight / 2
+                    let cameraTarget = CellPosition(
+                        x: Int(renderFrame.camera.targetCenter.x.rounded()),
+                        y: Int(renderFrame.camera.targetCenter.y.rounded())
+                    )
+                    let charX = cameraTarget.x - charWidth / 2
+                    let charY = cameraTarget.y - charHeight / 2
                     let inside = (worldX >= charX && worldX < charX + charWidth &&
                                   worldY >= charY && worldY < charY + charHeight)
                     let pitchEdge = material == .pitch
@@ -771,12 +775,15 @@ public enum FixturePixels {
         }
 
         // Draw character block (player) - matches old rasterize exactly
-        // Character position = cameraTarget - (width/2, height/2) = (cameraTarget.x - 2, cameraTarget.y - 4)
-        let charPos = renderFrame.cameraTarget
+        // Character position = cameraTarget - (width/2, height/2)
+        let cameraTarget = CellPosition(
+            x: Int(renderFrame.camera.targetCenter.x.rounded()),
+            y: Int(renderFrame.camera.targetCenter.y.rounded())
+        )
         let charWidth = FixtureCharacter.width
         let charHeight = FixtureCharacter.height
-        let charX = charPos.x - charWidth / 2
-        let charY = charPos.y - charHeight / 2
+        let charX = cameraTarget.x - charWidth / 2
+        let charY = cameraTarget.y - charHeight / 2
         for dy in 0..<charHeight {
             for dx in 0..<charWidth {
                 let x = charX + dx - camX + width / 2

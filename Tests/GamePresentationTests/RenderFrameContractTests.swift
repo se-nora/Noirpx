@@ -226,7 +226,12 @@ final class RenderFrameContractTests: XCTestCase {
             deadCreatureTracking: &deadTracking
         )
 
-        XCTAssertEqual(frame.cameraTarget, run.character.cameraCenter, "Camera target should match character.cameraCenter")
+        // Camera target center should match character.cameraCenter (rounded to cell)
+        let frameCameraTarget = CellPosition(
+            x: Int(frame.camera.targetCenter.x.rounded()),
+            y: Int(frame.camera.targetCenter.y.rounded())
+        )
+        XCTAssertEqual(frameCameraTarget, run.character.cameraCenter, "Camera target should match character.cameraCenter")
 
         // Move character and verify camera target updates
         let previousSnapshot = snapshot
@@ -244,7 +249,11 @@ final class RenderFrameContractTests: XCTestCase {
             deadCreatureTracking: &deadTracking
         )
 
-        XCTAssertEqual(frame.cameraTarget, run.character.cameraCenter, "Camera target should follow character after movement")
+        let frameCameraTarget2 = CellPosition(
+            x: Int(frame.camera.targetCenter.x.rounded()),
+            y: Int(frame.camera.targetCenter.y.rounded())
+        )
+        XCTAssertEqual(frameCameraTarget2, run.character.cameraCenter, "Camera target should follow character after movement")
     }
 
     /// No simulation mutation from renderer side (digest unchanged after rasterizeFromRenderFrame).

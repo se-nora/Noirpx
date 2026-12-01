@@ -210,9 +210,13 @@ final class RenderGraphTests: XCTestCase {
         let (snapshot, frame, viewport, character) = try makeTestFrame(seed: 0xDEAD_BEEF_CAFE_BABE)
         let camera = makeCamera(viewport: viewport, character: character)
 
-        // Character covers a 5x9 block at cameraTarget - (2, 4).
-        let charX = frame.cameraTarget.x - FixtureCharacter.width / 2
-        let charY = frame.cameraTarget.y - FixtureCharacter.height / 2
+        // Character covers a 5x9 block at camera target center - (2, 4).
+        let frameCameraTarget = CellPosition(
+            x: Int(frame.camera.targetCenter.x.rounded()),
+            y: Int(frame.camera.targetCenter.y.rounded())
+        )
+        let charX = frameCameraTarget.x - FixtureCharacter.width / 2
+        let charY = frameCameraTarget.y - FixtureCharacter.height / 2
 
         // Overlap position: center of character block (world coordinates)
         let overlapX = charX + 2
@@ -251,7 +255,7 @@ final class RenderGraphTests: XCTestCase {
             creatures: [renderCreature],
             particleEmitters: [],
             lightSources: frame.lightSources,
-            cameraTarget: frame.cameraTarget,
+            camera: frame.camera,
             tick: frame.tick,
             projectiles: [projSnapshot],
             debris: frame.debris,
@@ -314,9 +318,13 @@ final class RenderGraphTests: XCTestCase {
             snapshot: snapshot
         )
 
-        // Character block at cameraTarget - (2, 4) size 5x9
-        let charX = frame.cameraTarget.x - FixtureCharacter.width / 2
-        let charY = frame.cameraTarget.y - FixtureCharacter.height / 2
+        // Character block at camera target center - (2, 4) size 5x9
+        let frameCameraTarget = CellPosition(
+            x: Int(frame.camera.targetCenter.x.rounded()),
+            y: Int(frame.camera.targetCenter.y.rounded())
+        )
+        let charX = frameCameraTarget.x - FixtureCharacter.width / 2
+        let charY = frameCameraTarget.y - FixtureCharacter.height / 2
         let camX = Int(camera.position.x.rounded())
         let camY = Int(camera.position.y.rounded())
 
@@ -344,7 +352,11 @@ final class RenderGraphTests: XCTestCase {
         let camera = makeCamera(viewport: viewport, character: character)
 
         // Create a blast flash at the camera center (age=0, full alpha)
-        let flashCells = [CellPosition(x: frame.cameraTarget.x, y: frame.cameraTarget.y)]
+        let frameCameraTarget = CellPosition(
+            x: Int(frame.camera.targetCenter.x.rounded()),
+            y: Int(frame.camera.targetCenter.y.rounded())
+        )
+        let flashCells = [CellPosition(x: frameCameraTarget.x, y: frameCameraTarget.y)]
         let blastFlash = BlastFlash(cells: flashCells, tick: frame.tick)
         var modifiedFrame = frame
         modifiedFrame = RenderFrame(
@@ -352,7 +364,7 @@ final class RenderGraphTests: XCTestCase {
             creatures: frame.creatures,
             particleEmitters: [],
             lightSources: frame.lightSources,
-            cameraTarget: frame.cameraTarget,
+            camera: frame.camera,
             tick: frame.tick,
             projectiles: frame.projectiles,
             debris: frame.debris,
@@ -372,8 +384,8 @@ final class RenderGraphTests: XCTestCase {
         // Project flash center to screen
         let camX = Int(camera.position.x.rounded())
         let camY = Int(camera.position.y.rounded())
-        let screenX = frame.cameraTarget.x - camX + viewport.columns / 2
-        let screenY = viewport.rows / 2 - 1 - frame.cameraTarget.y + camY
+        let screenX = frameCameraTarget.x - camX + viewport.columns / 2
+        let screenY = viewport.rows / 2 - 1 - frameCameraTarget.y + camY
 
         guard (0..<viewport.columns).contains(screenX), (0..<viewport.rows).contains(screenY) else {
             XCTFail("Flash pixel out of viewport"); return

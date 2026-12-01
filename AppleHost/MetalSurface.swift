@@ -36,6 +36,7 @@ struct MetalSurface {
     let onFrameTime: (UInt64) -> Void
     let onUpdate: (Double) -> Void
 
+    @MainActor
     func makeCoordinator() -> MetalRenderer {
         let renderer = MetalRenderer(
             device: device,
@@ -49,7 +50,8 @@ struct MetalSurface {
             onUpdate: onUpdate,
             worldBounds: worldBounds
         )
-        renderer.setGameModel(gameModel)
+        let seed = gameModel.currentBundle?.seed ?? 42
+        renderer.setGameModel(gameModel, seed: seed)
         return renderer
     }
 

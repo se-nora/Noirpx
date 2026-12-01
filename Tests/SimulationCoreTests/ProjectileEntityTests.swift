@@ -1,5 +1,5 @@
 import XCTest
-import SimulationCore
+@testable import SimulationCore
 
 final class ProjectileEntityTests: XCTestCase {
 
@@ -351,5 +351,573 @@ final class ProjectileEntityTests: XCTestCase {
         XCTAssertEqual(positions.count, 47, "Projectile should record 47 positions before lifetime expiry removal")
         XCTAssertEqual(positions.last?.x, 47, "Last recorded position should be x=47")
         XCTAssertEqual(sim.snapshot.projectiles.count, 0, "Projectile should be removed after lifetime expiry")
+    }
+
+    // MARK: - Bounce Tests
+
+    /// Test bounce flag: projectile reflects off solid walls and continues.
+    func testBounceOffVerticalWall() throws {
+        var sim = Simulation(seed: 1)
+        var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        blueprint = ProjectileBlueprint(
+            id: blueprint.id,
+            name: blueprint.name,
+            primaryMaterial: blueprint.primaryMaterial,
+            secondaryMaterial: blueprint.secondaryMaterial,
+            maxRange: blueprint.maxRange,
+            budgetPerTick: blueprint.budgetPerTick,
+            cooldownTicks: blueprint.cooldownTicks,
+            manaCost: blueprint.manaCost,
+            flags: blueprint.flags.union(.bounce),
+            footprint: blueprint.footprint,
+            gravityFactor: blueprint.gravityFactor,
+            speed: blueprint.speed,
+            damageType: blueprint.damageType,
+            damageBonus: blueprint.damageBonus
+        )
+
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
+
+        // Place solid wall at x=3 BEFORE spawning
+        try sim.set(.solid, at: CellPosition(x: 3, y: 0))
+
+        // Tick 1: projectile moves to x=1
+        try sim.advance()
+        // Tick 2: projectile moves to x=2
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles.count, 1)
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 2)
+
+        // Tick 3: projectile hits wall at x=3, bounces back
+        try sim.advance()
+        // After bounce, velocity is reflected (flipped x), position clamped to impact cell (3,0)
+        // Next tick it moves back toward origin
+        XCTAssertEqual(sim.snapshot.projectiles.count, 1)
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 3)
+
+        // Tick 4: projectile moves back to x=2
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 2)
+
+        // Tick 5: projectile moves back to x=1
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 1)
+
+        // Tick 6: projectile moves back to x=0
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 0)
+    }
+
+    /// Test bounce off horizontal wall/floor (y-axis reflection)
+    func testBounceOffFloor() throws {
+        var sim = Simulation(seed: 2)
+        var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        blueprint = ProjectileBlueprint(
+            id: blueprint.id,
+            name: blueprint.name,
+            primaryMaterial: blueprint.primaryMaterial,
+            secondaryMaterial: blueprint.secondaryMaterial,
+            maxRange: blueprint.maxRange,
+            budgetPerTick: blueprint.budgetPerTick,
+            cooldownTicks: blueprint.cooldownTicks,
+            manaCost: blueprint.manaCost,
+            flags: blueprint.flags.union(.bounce),
+            footprint: blueprint.footprint,
+            gravityFactor: blueprint.gravityFactor,
+            speed: blueprint.speed,
+            damageType: blueprint.damageType,
+            damageBonus: blueprint.damageBonus
+        )
+
+        // Shoot downward toward floor at y=-3
+        // Use target y=-1 for exact velocity (-256 Q8 = 1 cell/tick)
+        let origin = CellPosition(x: 5, y: 0)
+        let target = CellPosition(x: 5, y: -1)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
+
+        // Place solid floor at y=-3
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 5, y: -3), material: .solid))
+
+        // Tick 1: floor placed, projectile moves to y=-1
+        try sim.advance()
+        // Tick 2: projectile moves to y=-2
+        try sim.advance()
+        // Tick 3: projectile hits floor at y=-3, bounces up
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.y, -3)
+
+        // Tick 4: projectile bounces up to y=-2
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.y, -2)
+
+        // Tick 5: projectile moves up to y=-1
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.y, -1)
+
+        // Tick 6: projectile moves up to y=0
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.y, 0)
+    }
+
+    /// Test bounce off corner (both x and y reflected)
+    func testBounceOffCorner() throws {
+        var sim = Simulation(seed: 3)
+        var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        blueprint = ProjectileBlueprint(
+            id: blueprint.id,
+            name: blueprint.name,
+            primaryMaterial: blueprint.primaryMaterial,
+            secondaryMaterial: blueprint.secondaryMaterial,
+            maxRange: blueprint.maxRange,
+            budgetPerTick: blueprint.budgetPerTick,
+            cooldownTicks: blueprint.cooldownTicks,
+            manaCost: blueprint.manaCost,
+            flags: blueprint.flags.union(.bounce),
+            footprint: blueprint.footprint,
+            gravityFactor: blueprint.gravityFactor,
+            speed: blueprint.speed,
+            damageType: blueprint.damageType,
+            damageBonus: blueprint.damageBonus
+        )
+
+        // Shoot diagonally toward corner at (3,3)
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 5, y: 5)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
+
+        // Place solid at (3,3) corner BEFORE spawning
+        try sim.set(.solid, at: CellPosition(x: 3, y: 3))
+
+        // Tick 1: moves to (1,1)
+        try sim.advance()
+        // Tick 2: moves to (2,2)
+        try sim.advance()
+        // Tick 3: moves to (3,3), hits corner, both axes reflected
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell, CellPosition(x: 3, y: 3))
+
+        // Tick 4: moves back to (2,2)
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell, CellPosition(x: 2, y: 2))
+
+        // Tick 5: moves back to (1,1)
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell, CellPosition(x: 1, y: 1))
+    }
+
+    /// Test bounce does NOT set hasImpacted - projectile continues
+    func testBounceContinuesWithoutImpact() throws {
+        var sim = Simulation(seed: 4)
+        var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        blueprint = ProjectileBlueprint(
+            id: blueprint.id,
+            name: blueprint.name,
+            primaryMaterial: blueprint.primaryMaterial,
+            secondaryMaterial: blueprint.secondaryMaterial,
+            maxRange: blueprint.maxRange,
+            budgetPerTick: blueprint.budgetPerTick,
+            cooldownTicks: blueprint.cooldownTicks,
+            manaCost: blueprint.manaCost,
+            flags: blueprint.flags.union(.bounce),
+            footprint: blueprint.footprint,
+            gravityFactor: blueprint.gravityFactor,
+            speed: blueprint.speed,
+            damageType: blueprint.damageType,
+            damageBonus: blueprint.damageBonus
+        )
+
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
+
+        // Place wall at x=2
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 2, y: 0), material: .solid))
+
+        // Tick 1: wall placed, projectile moves to x=1
+        try sim.advance()
+        // Tick 2: projectile moves to x=2, hits wall, bounces
+        try sim.advance()
+        // Projectile still active (not removed)
+        XCTAssertEqual(sim.snapshot.projectiles.count, 1)
+        // Position at wall
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 2)
+
+        // Tick 3: bounces back to x=1
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 1)
+
+        // Tick 4: back to x=0
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 0)
+
+        // Should still be active after many ticks
+        for _ in 0..<10 {
+            try sim.advance()
+        }
+        XCTAssertEqual(sim.snapshot.projectiles.count, 1)
+    }
+
+    /// Test bounce at world edge: no bounce, stops at edge
+    func testBounceAtWorldEdgeStops() throws {
+        var sim = Simulation(seed: 5)
+        var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        blueprint = ProjectileBlueprint(
+            id: blueprint.id,
+            name: blueprint.name,
+            primaryMaterial: blueprint.primaryMaterial,
+            secondaryMaterial: blueprint.secondaryMaterial,
+            maxRange: blueprint.maxRange,
+            budgetPerTick: blueprint.budgetPerTick,
+            cooldownTicks: blueprint.cooldownTicks,
+            manaCost: blueprint.manaCost,
+            flags: blueprint.flags.union(.bounce),
+            footprint: blueprint.footprint,
+            gravityFactor: blueprint.gravityFactor,
+            speed: blueprint.speed,
+            damageType: blueprint.damageType,
+            damageBonus: blueprint.damageBonus
+        )
+
+        // Start at world edge, target beyond
+        let origin = CellPosition(x: 999_999, y: 0)
+        let target = CellPosition(x: 1_000_010, y: 0)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
+
+        // Tick 1: moves to 1,000,000 (in bounds)
+        try sim.advance()
+        // Tick 2: attempts to move to 1,000,001 (out of bounds) - world edge impact
+        try sim.advance()
+        // Should be removed, no bounce at world edge
+        XCTAssertEqual(sim.snapshot.projectiles.count, 0)
+    }
+
+    // MARK: - Friendly Fire Tests
+
+    /// Test friendlyFire OFF: projectile passes through owner's body cells
+    func testFriendlyFireOffPassesThroughOwner() throws {
+        var sim = Simulation(seed: 10)
+        let blueprint = RecipeRegistry.blueprintById["firebolt"]! // no friendlyFire flag
+
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 42)
+
+        // Simulate owner body at x=5
+        sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
+
+        // Tick 1: projectile moves to x=1
+        try sim.advance()
+        // Tick 2: projectile moves through x=2...4
+        try sim.advance()
+        try sim.advance()
+        try sim.advance()
+        // Tick 5: projectile at x=5 (owner body) - should pass through
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles.count, 1)
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 5)
+
+        // Tick 6: projectile continues to x=6
+        try sim.advance()
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 6)
+    }
+
+    /// Test friendlyFire ON: projectile stops at owner's body cells
+    func testFriendlyFireOnStopsAtOwner() throws {
+        var sim = Simulation(seed: 11)
+        var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        blueprint = ProjectileBlueprint(
+            id: blueprint.id,
+            name: blueprint.name,
+            primaryMaterial: blueprint.primaryMaterial,
+            secondaryMaterial: blueprint.secondaryMaterial,
+            maxRange: blueprint.maxRange,
+            budgetPerTick: blueprint.budgetPerTick,
+            cooldownTicks: blueprint.cooldownTicks,
+            manaCost: blueprint.manaCost,
+            flags: blueprint.flags.union(.friendlyFire),
+            footprint: blueprint.footprint,
+            gravityFactor: blueprint.gravityFactor,
+            speed: blueprint.speed,
+            damageType: blueprint.damageType,
+            damageBonus: blueprint.damageBonus
+        )
+
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 42)
+
+        // Simulate owner body at x=5
+        sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
+
+        // Tick 1-4: projectile moves toward owner
+        try sim.advance()
+        try sim.advance()
+        try sim.advance()
+        try sim.advance()
+        // Tick 5: projectile reaches x=5 (owner body) - should IMPACT
+        try sim.advance()
+        // Projectile removed, footprint applied
+        XCTAssertEqual(sim.snapshot.projectiles.count, 0)
+        // Fire footprint at impact cell
+        XCTAssertEqual(sim.material(at: CellPosition(x: 5, y: 0)), .fire)
+    }
+
+    /// Test friendlyFire applies to non-piercing projectiles too (non-empty materials)
+    func testFriendlyFireNonPiercingStopsAtOwnerBody() throws {
+        var sim = Simulation(seed: 12)
+        let blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        var bp = blueprint
+        bp = ProjectileBlueprint(
+            id: bp.id,
+            name: bp.name,
+            primaryMaterial: bp.primaryMaterial,
+            secondaryMaterial: bp.secondaryMaterial,
+            maxRange: bp.maxRange,
+            budgetPerTick: bp.budgetPerTick,
+            cooldownTicks: bp.cooldownTicks,
+            manaCost: bp.manaCost,
+            flags: bp.flags.union(.friendlyFire), // friendlyFire ON
+            footprint: bp.footprint,
+            gravityFactor: bp.gravityFactor,
+            speed: bp.speed,
+            damageType: bp.damageType,
+            damageBonus: bp.damageBonus
+        )
+
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        _ = sim.spawnProjectile(blueprint: bp, origin: origin, target: target, ownerId: 99)
+
+        // Owner body cell
+        sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
+
+        // Projectile should stop at owner body (blocksCharacter = true for character cells)
+        try sim.advance() // tick 1: x=1
+        try sim.advance() // tick 2: x=2
+        try sim.advance() // tick 3: x=3
+        try sim.advance() // tick 4: x=4 - hits owner body, impacts
+        XCTAssertEqual(sim.snapshot.projectiles.count, 0)
+        XCTAssertEqual(sim.material(at: CellPosition(x: 4, y: 0)), .fire)
+    }
+
+    /// Test friendlyFire OFF with non-piercing: passes through owner body
+    func testFriendlyFireOffNonPiercingPassesThroughOwner() throws {
+        var sim = Simulation(seed: 13)
+        let blueprint = RecipeRegistry.blueprintById["firebolt"]! // no friendlyFire
+
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 99)
+
+        // Owner body cell
+        sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
+
+        // Projectile should pass through owner body
+        try sim.advance() // tick 1: x=1
+        try sim.advance() // tick 2: x=2
+        try sim.advance() // tick 3: x=3
+        try sim.advance() // tick 4: x=4 - passes through
+        XCTAssertEqual(sim.snapshot.projectiles.count, 1)
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 4)
+
+        // Continues past
+        try sim.advance() // tick 5: x=5
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 5)
+    }
+
+    /// Test ownerId=0 (no owner): friendlyFire flag has no effect
+    func testNoOwnerIdIgnoresFriendlyFire() throws {
+        var sim = Simulation(seed: 14)
+        var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        blueprint = ProjectileBlueprint(
+            id: blueprint.id,
+            name: blueprint.name,
+            primaryMaterial: blueprint.primaryMaterial,
+            secondaryMaterial: blueprint.secondaryMaterial,
+            maxRange: blueprint.maxRange,
+            budgetPerTick: blueprint.budgetPerTick,
+            cooldownTicks: blueprint.cooldownTicks,
+            manaCost: blueprint.manaCost,
+            flags: blueprint.flags.union(.friendlyFire),
+            footprint: blueprint.footprint,
+            gravityFactor: blueprint.gravityFactor,
+            speed: blueprint.speed,
+            damageType: blueprint.damageType,
+            damageBonus: blueprint.damageBonus
+        )
+
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        // ownerId = 0 (default)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 0)
+
+        // Body cell set but ownerId=0
+        sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
+
+        // Should pass through (no owner to be friendly to)
+        try sim.advance()
+        try sim.advance()
+        try sim.advance()
+        try sim.advance()
+        try sim.advance() // x=5
+        XCTAssertEqual(sim.snapshot.projectiles.count, 1)
+        XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 5)
+    }
+
+    // MARK: - Deterministic Replay Tests
+
+    /// Test deterministic replay with bounce
+    func testBounceDeterministicReplay() throws {
+        func runBounce(seed: UInt64) -> [CellPosition] {
+            var sim = Simulation(seed: seed)
+            var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+            blueprint = ProjectileBlueprint(
+                id: blueprint.id,
+                name: blueprint.name,
+                primaryMaterial: blueprint.primaryMaterial,
+                secondaryMaterial: blueprint.secondaryMaterial,
+                maxRange: blueprint.maxRange,
+                budgetPerTick: blueprint.budgetPerTick,
+                cooldownTicks: blueprint.cooldownTicks,
+                manaCost: blueprint.manaCost,
+                flags: blueprint.flags.union(.bounce),
+                footprint: blueprint.footprint,
+                gravityFactor: blueprint.gravityFactor,
+                speed: blueprint.speed,
+                damageType: blueprint.damageType,
+                damageBonus: blueprint.damageBonus
+            )
+            let origin = CellPosition(x: 0, y: 0)
+            let target = CellPosition(x: 10, y: 0)
+            _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
+            try! sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 3, y: 0), material: .solid))
+
+            var positions: [CellPosition] = []
+            for _ in 0..<15 {
+                try! sim.advance()
+                if let p = sim.snapshot.projectiles.first {
+                    positions.append(p.cell)
+                } else {
+                    positions.append(CellPosition(x: -1, y: -1))
+                    break
+                }
+            }
+            return positions
+        }
+
+        let pos1 = runBounce(seed: 42)
+        let pos2 = runBounce(seed: 42)
+
+        XCTAssertEqual(pos1, pos2, "Bounce positions must be identical across runs with same seed")
+
+        // With speed=256 (1 cell/tick), wall at x=3:
+        // Tick 1: wall placed
+        // Tick 2: x=1
+        // Tick 3: x=2
+        // Tick 4: hits wall at x=3, bounces (position clamped to 3)
+        // Tick 5: x=2 (bouncing back)
+        // Tick 6: x=1
+        // Tick 7: x=0
+        // Tick 8: x=-1 (but world bounds -1 is valid)
+        let expected = [
+            CellPosition(x: 1, y: 0), // tick 2
+            CellPosition(x: 2, y: 0), // tick 3
+            CellPosition(x: 3, y: 0), // tick 4 (impact/bounce)
+            CellPosition(x: 2, y: 0), // tick 5
+            CellPosition(x: 1, y: 0), // tick 6
+            CellPosition(x: 0, y: 0), // tick 7
+            CellPosition(x: -1, y: 0), // tick 8
+            CellPosition(x: -2, y: 0), // tick 9
+            CellPosition(x: -3, y: 0), // tick 10
+            CellPosition(x: -4, y: 0), // tick 11
+            CellPosition(x: -5, y: 0), // tick 12
+            CellPosition(x: -6, y: 0), // tick 13
+            CellPosition(x: -7, y: 0), // tick 14
+        ]
+        XCTAssertEqual(Array(pos1.prefix(expected.count)), expected, "Bounce trajectory must match expected")
+    }
+
+    /// Test deterministic replay with friendlyFire
+    func testFriendlyFireDeterministicReplay() throws {
+        func runFriendlyFire(seed: UInt64) -> [CellPosition] {
+            var sim = Simulation(seed: seed)
+            var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+            blueprint = ProjectileBlueprint(
+                id: blueprint.id,
+                name: blueprint.name,
+                primaryMaterial: blueprint.primaryMaterial,
+                secondaryMaterial: blueprint.secondaryMaterial,
+                maxRange: blueprint.maxRange,
+                budgetPerTick: blueprint.budgetPerTick,
+                cooldownTicks: blueprint.cooldownTicks,
+                manaCost: blueprint.manaCost,
+                flags: blueprint.flags.union(.friendlyFire),
+                footprint: blueprint.footprint,
+                gravityFactor: blueprint.gravityFactor,
+                speed: blueprint.speed,
+                damageType: blueprint.damageType,
+                damageBonus: blueprint.damageBonus
+            )
+            let origin = CellPosition(x: 0, y: 0)
+            let target = CellPosition(x: 10, y: 0)
+            _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 42)
+            sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
+
+            var positions: [CellPosition] = []
+            for _ in 0..<10 {
+                try! sim.advance()
+                if let p = sim.snapshot.projectiles.first {
+                    positions.append(p.cell)
+                } else {
+                    positions.append(CellPosition(x: -1, y: -1))
+                    break
+                }
+            }
+            return positions
+        }
+
+        let pos1 = runFriendlyFire(seed: 123)
+        let pos2 = runFriendlyFire(seed: 123)
+
+        XCTAssertEqual(pos1, pos2, "FriendlyFire positions must be identical across runs with same seed")
+
+        // With speed=256 (1 cell/tick), owner at x=4:
+        // Tick 2: x=1
+        // Tick 3: x=2
+        // Tick 4: x=3
+        // Tick 5: x=4 - impacts owner body
+        // Removed after tick 5
+        let expected = [
+            CellPosition(x: 1, y: 0),
+            CellPosition(x: 2, y: 0),
+            CellPosition(x: 3, y: 0),
+            CellPosition(x: -1, y: -1), // projectile removed after impact at owner body
+        ]
+        XCTAssertEqual(Array(pos1.prefix(expected.count)), expected, "FriendlyFire trajectory must match expected")
+    }
+
+    /// Test that existing projectiles without new flags behave identically (regression)
+    func testRegressionNoNewFlagsBehaviorUnchanged() throws {
+        // Same as testStraightFlightPath and testSolidCollision but verifying
+        // no behavior change for projectiles without bounce/friendlyFire
+        var sim = Simulation(seed: 999)
+        let blueprint = RecipeRegistry.blueprintById["firebolt"]! // no new flags
+        let origin = CellPosition(x: 0, y: 0)
+        let target = CellPosition(x: 10, y: 0)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
+
+        // Place wall at x=3
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 3, y: 0), material: .solid))
+
+        try sim.advance() // tick 1
+        try sim.advance() // tick 2: x=1
+        try sim.advance() // tick 3: x=2
+        try sim.advance() // tick 4: hits wall at x=3
+
+        // Should impact and stop (no bounce)
+        XCTAssertEqual(sim.snapshot.projectiles.count, 0)
+        XCTAssertEqual(sim.material(at: CellPosition(x: 3, y: 0)), .fire)
     }
 }

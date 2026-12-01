@@ -11,6 +11,14 @@ public struct ProjectileEntity: Sendable {
     public var lifetimeTicks: UInt16
     /// Flat damage bonus added to creature hits on impact.
     public let damageBonus: Int
+    /// Owner entity id (spawning character), used for friendlyFire hit gating.
+    /// 0 = no owner / world-spawned; friendly fire checks are skipped.
+    public let ownerId: UInt64
+    /// Projectile flags (bounce, friendlyFire, piercing, etc.) captured at spawn.
+    /// Stored on the entity so modified blueprint flags persist through advance().
+    public let flags: ProjectileBlueprint.Flags
+    /// Cells traveled (Chebyshev distance) since spawn, for maxRange clamping.
+    public private(set) var distanceTraveled: Int = 0
     public private(set) var age: UInt16 = 0
     public private(set) var hasImpacted: Bool = false
     /// Cells the projectile traversed during the most recent advance, including
@@ -25,7 +33,9 @@ public struct ProjectileEntity: Sendable {
                 gravityFactor: GravityFactor,
                 maxSpeed: ProjectileSpeed,
                 lifetimeTicks: UInt16,
-                damageBonus: Int = 0) {
+                damageBonus: Int = 0,
+                ownerId: UInt64 = 0,
+                flags: ProjectileBlueprint.Flags = []) {
         self.id = id
         self.blueprintId = blueprintId
         self.position = position
@@ -34,13 +44,19 @@ public struct ProjectileEntity: Sendable {
         self.maxSpeed = maxSpeed
         self.lifetimeTicks = lifetimeTicks
         self.damageBonus = damageBonus
+        self.ownerId = ownerId
+        self.flags = flags
+        self.distanceTraveled = 0
     }
 
     /// Advances the projectile by one simulation tick.
-    /// Returns the impact cell if the projectile collided with a blocking material
-    /// or the world edge, or nil if it is still moving or has expired.
+    /// Returns the impact cell if the projectile collided with a blocking material,
+    /// a non-empty material (when not piercing), or the world edge,
+    /// or nil if it is still moving, bounced, or has expired (lifetime reached 0).
     mutating func advance(canVisit: (CellPosition) -> Bool,
-                          materialAt: (CellPosition) -> Material) -> CellPosition? {
+                          materialAt: (CellPosition) -> Material,
+                          blueprint: ProjectileBlueprint,
+                          isFriendlyCell: (CellPosition) -> Bool) -> CellPosition? {
         guard !hasImpacted, lifetimeTicks > 0 else { return nil }
 
         let fromCell = position.cell()
@@ -74,29 +90,95 @@ public struct ProjectileEntity: Sendable {
         lastPath.removeAll(keepingCapacity: true)
         lastPath.append(fromCell)
 
-        // Check each cell along the Bresenham segment for collision
-        let collisionCell = bresenhamCollision(from: fromCell, to: toCell,
-                                               canVisit: canVisit, materialAt: materialAt,
-                                               path: &lastPath)
+        // Check each cell along the Bresenham segment for collision.
+        // The bounce logic requires knowing the actual Bresenham step that
+        // entered the blocking cell, so bresenhamCollision returns the previous
+        // cell (pre-hit cell) along with the hit cell.
+        let isPiercing = self.flags.contains(.piercing)
+        let hasBounce = self.flags.contains(.bounce)
+        let canHitFriendly = self.flags.contains(.friendlyFire)
 
-        if let hitCell = collisionCell {
-            // Impact! Clamp position to the impact cell center (Q8)
+        if let collision = bresenhamCollision(
+            from: fromCell,
+            to: toCell,
+            canVisit: canVisit,
+            materialAt: materialAt,
+            isPiercing: isPiercing,
+            isFriendlyCell: isFriendlyCell,
+            canHitFriendly: canHitFriendly,
+            path: &lastPath
+        ) {
+            let hitCell = collision.cell
+            let material = collision.material
+            let prevCell = collision.prevCell
+
+            // Track distance traveled for this tick (Chebyshev step into hit cell)
+            distanceTraveled += max(abs(hitCell.x - prevCell.x), abs(hitCell.y - prevCell.y))
+
+            // Bounce logic: reflect off solid (blocksCharacter) cells when flag is set.
+            // Terminate the tick here — reflected motion resumes next tick.
+            if material.blocksCharacter && hasBounce {
+                // Clamp position to impact cell center (Q8)
+                position = FixedPoint.fromCells(x: hitCell.x, y: hitCell.y)
+
+                // Reflect velocity based on actual Bresenham step (sx, sy) into the hit cell.
+                // The step direction tells us which axis we hit:
+                //   dx != 0, dy != 0 → corner → flip both
+                //   dx != 0        → vertical wall (approached horizontally) → flip x
+                //   dy != 0        → horizontal wall/floor/ceiling → flip y
+                let stepDX = hitCell.x - prevCell.x
+                let stepDY = hitCell.y - prevCell.y
+                if stepDX != 0 && stepDY != 0 {
+                    velocity.x = 0 &- velocity.x
+                    velocity.y = 0 &- velocity.y
+                } else if stepDX != 0 {
+                    velocity.x = 0 &- velocity.x
+                } else if stepDY != 0 {
+                    velocity.y = 0 &- velocity.y
+                }
+
+                // Bounce continues: do NOT set hasImpacted, do NOT return impact cell.
+                // Return nil so the caller keeps the projectile active.
+                return nil
+            }
+
+            // Non-bounce impact (blocksCharacter without bounce,
+            // non-piercing at non-empty material, or world edge).
             position = FixedPoint.fromCells(x: hitCell.x, y: hitCell.y)
             hasImpacted = true
             return hitCell
         } else {
-            // No collision, update position
+            // No collision: track full step distance and update position
+            let stepDist = max(abs(toCell.x - fromCell.x), abs(toCell.y - fromCell.y))
+            distanceTraveled += stepDist
             position = newPosition
             return nil
         }
     }
 
-    /// Bresenham line algorithm with collision detection against blocking materials.
-    /// Returns the first blocking cell encountered, or nil if none.
-    private func bresenhamCollision(from: CellPosition, to: CellPosition,
-                                     canVisit: (CellPosition) -> Bool,
-                                     materialAt: (CellPosition) -> Material,
-                                     path: inout [CellPosition]) -> CellPosition? {
+    /// Bresenham line algorithm with collision detection.
+    /// Returns the first collision cell with material, the previous cell,
+    /// and approach direction, or nil if the path reaches the target cleanly.
+    ///
+    /// Collision rules:
+    ///   - World edge (canVisit false): terminal impact.
+    ///   - blocksCharacter material:
+    ///       * if friendly cell && !canHitFriendly → pass through (friendly fire off)
+    ///       * otherwise → impact
+    ///   - Non-piercing + non-empty material:
+    ///       * if friendly cell && !canHitFriendly → pass through (friendly fire off)
+    ///       * otherwise → impact
+    ///   - Piercing + non-empty material → pass through (default behavior)
+    private func bresenhamCollision(
+        from: CellPosition,
+        to: CellPosition,
+        canVisit: (CellPosition) -> Bool,
+        materialAt: (CellPosition) -> Material,
+        isPiercing: Bool,
+        isFriendlyCell: (CellPosition) -> Bool,
+        canHitFriendly: Bool,
+        path: inout [CellPosition]
+    ) -> (cell: CellPosition, material: Material, prevCell: CellPosition)? {
         var x = from.x
         var y = from.y
         let dx = abs(to.x - from.x)
@@ -108,6 +190,7 @@ public struct ProjectileEntity: Sendable {
         /// small guard for pathological rounding. Beyond this, the tick must stop.
         let stepCap = max(dx, dy) + 4
         var steps = 0
+        var prevCell = from
 
         while true {
             let cell = CellPosition(x: x, y: y)
@@ -120,15 +203,28 @@ public struct ProjectileEntity: Sendable {
             if cell != from {
                 // Check world bounds
                 if !canVisit(cell) {
-                    return cell // hit world edge
+                    return (cell, .empty, prevCell) // hit world edge
                 }
 
-                // Check material collision
                 let material = materialAt(cell)
-                if material.blocksCharacter {
-                    return cell
+
+                // Friendly fire check: if cell is in owner body AND projectile
+                // CAN hit friendly, treat as impact regardless of material.
+                // This covers cells occupied by the owner's body even when
+                // the material at that cell is empty.
+                if isFriendlyCell(cell) {
+                    if canHitFriendly {
+                        return (cell, material, prevCell)
+                    }
+                    // Friendly fire off: pass through owner body cell
+                } else if material.blocksCharacter {
+                    return (cell, material, prevCell)
+                } else if !isPiercing && material != .empty {
+                    return (cell, material, prevCell)
                 }
             }
+
+            prevCell = cell
 
             if x == to.x && y == to.y { break }
 

@@ -106,13 +106,15 @@ public struct RenderCreature: Equatable, Sendable {
 /// Particle emitter description for the renderer.
 public struct RenderParticleEmitter: Equatable, Sendable {
     public enum EmitterType: String, Equatable, Sendable {
-        case explosion, blood, magic, environmental
+        case explosion, blood, magic, environmental, debris
     }
 
     public let id: UInt64
     public let type: EmitterType
     /// Emitter origin in world cell coordinates.
     public let position: CellPosition
+    /// Sub-cell offset within the emitter cell (for smooth spawn positioning).
+    public let subCell: SIMD2<Float>
     /// Type-specific parameters.
     public let params: EmitterParams
     /// Remaining lifetime in ticks.
@@ -121,16 +123,27 @@ public struct RenderParticleEmitter: Equatable, Sendable {
     public let spawnTick: UInt64
 
     public struct EmitterParams: Equatable, Sendable {
-        // explosion: radius, intensity, color
-        // blood: particleCount, spread
-        // magic: spellId, color
-        // environmental: biome-specific
+        // explosion: particleCount, initialVelocity, spread, lifetime, color, size, gravity=0
+        // blood: particleCount, initialVelocity, spread, lifetime, color, size, gravity=0.5
+        // magic: particleCount, initialVelocity, spread, lifetime, color, size, gravity=-0.2
+        // environmental: low count, long lifetime, subtle
+        // debris: matches DebrisParticle (rock fragments), gravity=1.0
         public let radius: Float
         public let intensity: Float
         public let color: SIMD3<Float>           // RGB 0..1
         public let particleCount: Int
         public let spread: Float
         public let spellId: String?
+        /// Initial velocity in cells/tick (directional for spray/radial for explosion).
+        public let initialVelocity: SIMD2<Float>
+        /// Gravity in cells/tick² (positive = downward).
+        public let gravity: Float
+        /// Per-tick velocity multiplier (0..1, 1 = no drag).
+        public let drag: Float
+        /// Particle size in cells.
+        public let size: Float
+        /// Shader branching / atlas row index (0..4).
+        public let emitterType: UInt32
 
         public init(
             radius: Float = 0,
@@ -138,7 +151,12 @@ public struct RenderParticleEmitter: Equatable, Sendable {
             color: SIMD3<Float> = .zero,
             particleCount: Int = 0,
             spread: Float = 0,
-            spellId: String? = nil
+            spellId: String? = nil,
+            initialVelocity: SIMD2<Float> = .zero,
+            gravity: Float = 0,
+            drag: Float = 1,
+            size: Float = 0.5,
+            emitterType: UInt32 = 0
         ) {
             self.radius = radius
             self.intensity = intensity
@@ -146,6 +164,11 @@ public struct RenderParticleEmitter: Equatable, Sendable {
             self.particleCount = particleCount
             self.spread = spread
             self.spellId = spellId
+            self.initialVelocity = initialVelocity
+            self.gravity = gravity
+            self.drag = drag
+            self.size = size
+            self.emitterType = emitterType
         }
     }
 
@@ -153,6 +176,7 @@ public struct RenderParticleEmitter: Equatable, Sendable {
         id: UInt64,
         type: EmitterType,
         position: CellPosition,
+        subCell: SIMD2<Float> = .zero,
         params: EmitterParams,
         lifetime: Int,
         spawnTick: UInt64
@@ -160,6 +184,7 @@ public struct RenderParticleEmitter: Equatable, Sendable {
         self.id = id
         self.type = type
         self.position = position
+        self.subCell = subCell
         self.params = params
         self.lifetime = lifetime
         self.spawnTick = spawnTick

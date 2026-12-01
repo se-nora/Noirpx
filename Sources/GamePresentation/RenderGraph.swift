@@ -135,18 +135,20 @@ public final class RenderGraph: Sendable {
     ///
     /// Composite steps, in order:
     /// 1. Background layer (index 0) seeds the buffer — fully opaque clear color.
-    /// 2. Layers 1..<5 (materials, projectiles, particles, creatures): opaque pixels
-    ///    (alpha==255) overwrite earlier layers, in draw order. This matches
-    ///    FixturePixels.rasterizeFromRenderFrame's draw order for byte-for-byte parity.
-    /// 3. Blast flash overlay: alpha-blended fire color over existing pixels at
+    /// 2. Layer 1 (materials): opaque overwrite.
+    /// 3. Layers 2..<5 (projectiles, particles, creatures):
+    ///    - Index 3 (particles): source-over alpha blend using pixel alpha.
+    ///    - Others (projectiles index 2, creatures index 4): opaque overwrite.
+    ///    This preserves FixturePixels parity for debris/projectiles/creatures.
+    /// 4. Blast flash overlay: alpha-blended fire color over existing pixels at
     ///    `frame.blastFlash.cells`, projected using `camera`. Matches the blast flash
     ///    block in FixturePixels.rasterizeFromRenderFrame. Skipped when camera is nil
     ///    or no flash is active.
-    /// 4. Lighting layer (index 5) is NOT applied here — MetalRenderer applies
+    /// 5. Lighting layer (index 5) is NOT applied here — MetalRenderer applies
     ///    `clamp(base * 0.15 + light, 0, 1)` in the fragment shader using the separate
     ///    light texture from LightingPass. The lighting layer is exposed for headless
     ///    validation (compare against FixturePixels.lightMapFromRenderFrame).
-    /// 5. UI layer (index 6): opaque pixels overwrite (stub: all transparent, no-op).
+    /// 6. UI layer (index 6): opaque pixels overwrite (stub: all transparent, no-op).
     public static func composite(
         _ layers: [LayerOutput],
         viewport: FixtureViewport,
@@ -162,9 +164,9 @@ public final class RenderGraph: Sendable {
             composite = [UInt8](repeating: 0, count: pixelCount * 4)
         }
 
-        // Step 2: passes 1..<5 — opaque overwrite in draw order.
-        for i in 1..<min(layers.count, 5) {
-            let layer = layers[i]
+        // Step 2: layer 1 (materials) — opaque overwrite.
+        if layers.count > 1 {
+            let layer = layers[1]
             for p in 0..<pixelCount {
                 if layer.pixels[p * 4 + 3] == 255 {
                     composite[p * 4]     = layer.pixels[p * 4]
@@ -175,6 +177,25 @@ public final class RenderGraph: Sendable {
             }
         }
 
+        // Step 3: layers 2..<5 — projectiles (2), particles (3), creatures (4).
+        // Particles layer (index 3) uses source-over blend; others opaque overwrite.
+        for i in 2..<min(layers.count, 5) {
+            let layer = layers[i]
+            if i == 3 {
+                // Particles layer: alpha blend
+                blendParticleLayerOver(&composite, layer: layer, pixelCount: pixelCount)
+            } else {
+                // Projectiles/creatures: opaque overwrite
+                for p in 0..<pixelCount {
+                    if layer.pixels[p * 4 + 3] == 255 {
+                        composite[p * 4]     = layer.pixels[p * 4]
+                        composite[p * 4 + 1] = layer.pixels[p * 4 + 1]
+                        composite[p * 4 + 2] = layer.pixels[p * 4 + 2]
+                        composite[p * 4 + 3] = layer.pixels[p * 4 + 3]
+                    }
+                }
+            }
+        }
         // Step 3: blast flash overlay (alpha-blended over existing pixels).
         // Matches FixturePixels.rasterizeFromRenderFrame blast flash block.
         let flashColor = FixturePixels.materialColor(.fire)
@@ -242,5 +263,37 @@ public final class RenderGraph: Sendable {
         }
 
         return composite
+    }
+
+    /// Source-over alpha blend for particle layer: dst = (src * srcA + dst * (255 - srcA)) / 255.
+    /// srcAlpha is layer.pixels[p*4+3]. All math in integer domain for determinism.
+    private static func blendParticleLayerOver(
+        _ dst: inout [UInt8],
+        layer: LayerOutput,
+        pixelCount: Int
+    ) {
+        for p in 0..<pixelCount {
+            let srcA = Int(layer.pixels[p * 4 + 3])
+            if srcA == 0 { continue }
+            if srcA == 255 {
+                // Opaque fast path
+                dst[p * 4]     = layer.pixels[p * 4]
+                dst[p * 4 + 1] = layer.pixels[p * 4 + 1]
+                dst[p * 4 + 2] = layer.pixels[p * 4 + 2]
+                dst[p * 4 + 3] = 0xFF
+                continue
+            }
+            let inv = 255 - srcA
+            let sr = Int(layer.pixels[p * 4])
+            let sg = Int(layer.pixels[p * 4 + 1])
+            let sb = Int(layer.pixels[p * 4 + 2])
+            let dr = Int(dst[p * 4])
+            let dg = Int(dst[p * 4 + 1])
+            let db = Int(dst[p * 4 + 2])
+            dst[p * 4]     = UInt8((sr * srcA + dr * inv) / 255)
+            dst[p * 4 + 1] = UInt8((sg * srcA + dg * inv) / 255)
+            dst[p * 4 + 2] = UInt8((sb * srcA + db * inv) / 255)
+            dst[p * 4 + 3] = 0xFF
+        }
     }
 }

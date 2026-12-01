@@ -1,7 +1,7 @@
 ---
 id: projectile-physics
 title: Projectile physics
-status: todo
+status: inprogress
 priority: 25
 track: noita
 depends: [wand-casting-core]

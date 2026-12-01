@@ -34,3 +34,22 @@ Each biome needs a distinctive ambient sound bed (surface wind, mine hum, jungle
 - Dynamic music layers (separate goal if needed)
 
 ## Result
+
+### Merge summary
+Implemented biome ambient bed loop per level (instant stop/switch; crossfade deferred):
+- `AudioEvent.ambientStop(tick:)` added; remains Equatable/Hashable/Sendable.
+- `Simulation.emitAmbientStopAudio()` added; `emitAmbientBedAudio` doc updated (call site is `CaveRun.setAudioPlayback`).
+- `CaveRun.setAudioPlayback(_:)` emits exactly one `.ambientBed(biome: biomeName)` for non-sanctuary biomes (single emission point for init/exitSanctuary/restart/newRun).
+- `CaveRun.enterSanctuary(unlockedSpellIds:)` emits `.ambientStop(tick:)` on the old simulation BEFORE the simulation swap; no sanctuary bed emitted.
+- `exitSanctuary()` unchanged — relies on new `CaveRun` init + `setAudioPlayback` path.
+- `AudioRouter.SoundID.ambientStop` added; maps to music-channel volume; exhaustive switches compile.
+- `AudioEngine`: `.ambientStop` handled in `position` (nil), `buffer` (nil), `play()` (enqueues bufferless control event in all modes, suppresses `logMissingAsset`), `preloadAssets` (skips), `drainPending()` rewritten with last-ambient-action-wins ordering; `stopAmbient()`/`detachAmbientPlayers()` helpers stop+detach both layers and clear `currentAmbientBiome`.
+- `SoundID.allCases` updated with `.ambientStop`.
+
+### Tests added
+- SimulationCoreTests: `testCaveRunInitEmitsAmbientBedViaSetAudioPlayback`, `testCaveRunEnterSanctuaryEmitsAmbientStop`, `testCaveRunExitSanctuaryNewRunEmitsAmbientBed`, `testAmbientStopEventConstruction` (11 AudioPlaybackHookTests total pass; `testFixtureReplayAndGoldenDigest` unchanged).
+- AppleHostTests: `testAmbientStopStopsCurrentAmbientRealMode`, `testAmbientStopThenAmbientBedRestarts`, `testMixedDrainBatchAmbientBedThenStop`, `testMixedDrainBatchAmbientStopThenBed`, `testOnlyOneAmbientBiomeAtATime`; `testSoundIDMappingIncludesAmbientStop`, `testEffectiveVolumeAmbientStopUsesMusicChannel`, updated `testSoundIDMapping`.
+
+### Unverified dimensions
+- Crossfade between ambients: DEFERRED to `audio-assets-music-layers-engine-crossfade` (Todo p25). Not an acceptance criterion for this goal.
+- AppleHostTests target has a PRE-EXISTING build failure (`LoadingProgress`/`LoadingView` module visibility in `AppleHostTests/LoadingProgressTests.swift`, unrelated to this goal). `AudioEngineTests`/`AudioRouterTests` could not be executed via `xcodebuild` until that pre-existing issue is fixed. SimulationCoreTests pass fully; macOS app build succeeds.

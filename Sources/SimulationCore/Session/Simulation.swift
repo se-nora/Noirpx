@@ -1018,11 +1018,16 @@ public struct Simulation {
         audioPlayback?.play(.materialContact(material: material, secondaryMaterial: secondaryMaterial, position: position, intensity: intensity, tick: self.tick))
     }
 
-    /// Placeholder hook: emits an ambient biome bed audio event.
-    /// Will be called from CaveRun.enterSanctuary() / exitSanctuary() / level transition
-    /// (wired by `audio-ambient`).
+    /// Emits an ambient biome bed audio event.
+    /// Called from `CaveRun.setAudioPlayback` when a biome is entered.
     public mutating func emitAmbientBedAudio(biome: String) {
         audioPlayback?.play(.ambientBed(biome: biome, tick: self.tick))
+    }
+
+    /// Emits an ambient stop audio event.
+    /// Called from `CaveRun.enterSanctuary` when the biome bed must be silenced.
+    public mutating func emitAmbientStopAudio() {
+        audioPlayback?.play(.ambientStop(tick: self.tick))
     }
 
     /// Advances all projectiles for the current tick.

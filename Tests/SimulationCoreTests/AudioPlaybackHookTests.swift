@@ -329,4 +329,91 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         let calls = mock.recordedCalls()
         XCTAssertGreaterThan(calls.count, 0, "Mock should have recorded audio events")
     }
+
+    // MARK: - CaveRun ambient audio tests
+
+    func testCaveRunInitEmitsAmbientBedViaSetAudioPlayback() throws {
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        let mock = MockAudioPlayback()
+        run.setAudioPlayback(mock)
+
+        let calls = mock.recordedCalls()
+        XCTAssertEqual(calls.count, 1, "Exactly one ambientBed event should be emitted on setAudioPlayback")
+        if case .ambientBed(let biome, _) = calls[0] {
+            XCTAssertEqual(biome, "Mossy Surface", "Biome should match run's biomeName")
+        } else {
+            XCTFail("Event should be .ambientBed, got \(calls[0])")
+        }
+    }
+
+    func testCaveRunEnterSanctuaryEmitsAmbientStop() throws {
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        let mock = MockAudioPlayback()
+        run.setAudioPlayback(mock)
+        mock.reset()
+
+        // Complete level and enter sanctuary. `enterSanctuary` emits ambientStop
+        // on the run's simulation (which carries the injected mock) before the
+        // simulation is swapped for the sanctuary world.
+        run.levelComplete = true
+        let sanctuaryRun = run.nextLevel(unlockedSpellIds: [])
+        XCTAssertNotNil(sanctuaryRun, "nextLevel should return sanctuary run")
+
+        let calls = mock.recordedCalls()
+        XCTAssertEqual(calls.count, 1, "Exactly one ambientStop event should be emitted on enterSanctuary")
+        if case .ambientStop = calls[0] {
+            // tick is the pre-swap simulation tick; no further assertion needed.
+        } else {
+            XCTFail("Event should be .ambientStop, got \(calls[0])")
+        }
+    }
+
+    func testCaveRunExitSanctuaryNewRunEmitsAmbientBed() throws {
+        // Set up a sanctuary run
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        run.levelComplete = true
+        guard var sanctuaryRun = run.nextLevel(unlockedSpellIds: []) else {
+            XCTFail("nextLevel should return sanctuary run")
+            return
+        }
+
+        // Exit sanctuary to get a new run for the next level
+        guard let nextLevelRun = sanctuaryRun.exitSanctuary() else {
+            XCTFail("exitSanctuary should return next level run")
+            return
+        }
+
+        // Attach audio to the new run — should emit ambientBed for the new biome
+        let mock = MockAudioPlayback()
+        var newRun = nextLevelRun
+        newRun.setAudioPlayback(mock)
+
+        let calls = mock.recordedCalls()
+        XCTAssertEqual(calls.count, 1, "Exactly one ambientBed event should be emitted on setAudioPlayback")
+        if case .ambientBed(let biome, _) = calls[0] {
+            XCTAssertEqual(biome, "Collapsed Mine", "Biome should match new run's biomeName")
+        } else {
+            XCTFail("Event should be .ambientBed, got \(calls[0])")
+        }
+    }
+
+    func testAmbientStopEventConstruction() throws {
+        let stop1 = AudioEvent.ambientStop(tick: 42)
+        let stop2 = AudioEvent.ambientStop(tick: 42)
+        let stop3 = AudioEvent.ambientStop(tick: 43)
+
+        // Equatable
+        XCTAssertEqual(stop1, stop2, "Same tick should be equal")
+        XCTAssertNotEqual(stop1, stop3, "Different tick should not be equal")
+
+        // Hashable
+        var set = Set<AudioEvent>()
+        set.insert(stop1)
+        set.insert(stop2)
+        set.insert(stop3)
+        XCTAssertEqual(set.count, 2, "Set should deduplicate equal events")
+
+        // Sendable: just compile-check that it conforms
+        let _: any Sendable = stop1
+    }
 }

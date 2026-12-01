@@ -23,6 +23,7 @@ public final class AudioRouter: @unchecked Sendable {
         case creatureDeath
         case materialContact
         case ambientBed
+        case ambientStop
     }
 
     /// Storage for persisted volume/mute settings. Inject an in-memory fake
@@ -124,6 +125,7 @@ public final class AudioRouter: @unchecked Sendable {
             let channel: Float
             switch soundID {
             case .ambientBed: channel = _musicVolume
+            case .ambientStop: channel = _musicVolume
             default: channel = _sfxVolume
             }
             return Self.clamp(_masterVolume * channel)
@@ -145,6 +147,7 @@ public final class AudioRouter: @unchecked Sendable {
         case .creatureDeath: return .creatureDeath
         case .materialContact: return .materialContact
         case .ambientBed: return .ambientBed
+        case .ambientStop: return .ambientStop
         }
     }
 

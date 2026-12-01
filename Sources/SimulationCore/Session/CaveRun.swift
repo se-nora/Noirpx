@@ -834,6 +834,9 @@ public struct CaveRun {
 
     /// Internal: creates the sanctuary CaveWorld, applies full heal, builds shop inventory.
     mutating func enterSanctuary(unlockedSpellIds: [String]) {
+        // Stop the current biome ambient bed before swapping the simulation.
+        simulation.emitAmbientStopAudio()
+
         // Generate sanctuary world with indestructible walls.
         let sanctuaryGen = SanctuaryWorldGenerator(seed: seed, level: level, width: size.width, height: size.height)
         let sanctuaryWorld = sanctuaryGen.generate()
@@ -1257,6 +1260,9 @@ public struct CaveRun {
     /// simulation ticks can emit presentation-only audio events.
     public mutating func setAudioPlayback(_ playback: AudioPlayback?) {
         simulation.audioPlayback = playback
+        if biomeName != "sanctuary", playback != nil {
+            simulation.emitAmbientBedAudio(biome: biomeName)
+        }
     }
 
     /// Casts a spell projectile from origin toward target.

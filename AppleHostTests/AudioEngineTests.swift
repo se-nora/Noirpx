@@ -399,4 +399,146 @@ final class AudioEngineTests: XCTestCase {
         XCTAssertEqual(state?[0].volume ?? 0, 1.0, accuracy: 0.001)
         XCTAssertTrue(state?[0].isPlaying ?? false)
     }
+
+    // MARK: - Ambient stop tests (.real mode via musicLayerState)
+
+    func testAmbientStopStopsCurrentAmbientRealMode() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.8)
+
+        // Start surface ambient
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        var state = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state, "surface ambient should be playing before stop")
+        XCTAssertTrue(state?[0].isPlaying ?? false)
+
+        // Stop ambient
+        engine.play(.ambientStop(tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Players should be detached (nil) and no longer playing.
+        state = engine.musicLayerState(forBiome: "surface")
+        if let remaining = state {
+            XCTAssertFalse(remaining[0].isPlaying, "surface base should not be playing after stop")
+            if remaining.count > 1 {
+                XCTAssertFalse(remaining[1].isPlaying, "surface layer1 should not be playing after stop")
+            }
+        } else {
+            XCTAssertNil(state, "surface players should be detached after stop")
+        }
+    }
+
+    func testAmbientStopThenAmbientBedRestarts() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.7)
+
+        // Start surface ambient
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Stop then restart with a different biome (separate drains).
+        engine.play(.ambientStop(tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        engine.play(.ambientBed(biome: "Mine", tick: 3))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        let state = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(state, "mine ambient should restart after stop")
+        XCTAssertEqual(state?.count, 2)
+        XCTAssertTrue(state?[0].isPlaying ?? false, "mine base should be playing")
+    }
+
+    func testMixedDrainBatchAmbientBedThenStop() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.8)
+
+        // Disable drain so both events queue together, then trigger one drain.
+        engine.setDrainEnabled(false)
+        engine.play(.ambientBed(biome: "Mossy Surface", tick: 1))
+        engine.play(.ambientStop(tick: 2))
+        engine.setDrainEnabled(true)
+        engine.audioQueue.async { engine.drainPending() }
+
+        let expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Stop is the last ambient action, so it wins: no surface players remain.
+        let state = engine.musicLayerState(forBiome: "surface")
+        if let remaining = state {
+            XCTAssertFalse(remaining[0].isPlaying, "surface base should not be playing (stop wins)")
+        } else {
+            XCTAssertNil(state, "surface players should be detached (stop wins)")
+        }
+    }
+
+    func testMixedDrainBatchAmbientStopThenBed() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.8)
+
+        // Disable drain so both events queue together, then trigger one drain.
+        engine.setDrainEnabled(false)
+        engine.play(.ambientStop(tick: 1))
+        engine.play(.ambientBed(biome: "Mossy Surface", tick: 2))
+        engine.setDrainEnabled(true)
+        engine.audioQueue.async { engine.drainPending() }
+
+        let expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Bed is the last ambient action, so it wins: surface players are playing.
+        let state = engine.musicLayerState(forBiome: "surface")
+        XCTAssertNotNil(state, "surface ambient should be playing (bed wins)")
+        XCTAssertEqual(state?.count, 2)
+        XCTAssertEqual(state?[0].volume ?? 0, 0.8, accuracy: 0.001)
+        XCTAssertTrue(state?[0].isPlaying ?? false, "surface base should be playing (bed wins)")
+    }
+
+    func testOnlyOneAmbientBiomeAtATime() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.6)
+
+        // Play biome A (Surface)
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Play biome B (Mine) — A must stop.
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        let oldState = engine.musicLayerState(forBiome: "surface")
+        if let old = oldState {
+            XCTAssertFalse(old[0].isPlaying, "old biome A base should not be playing")
+            if old.count > 1 {
+                XCTAssertFalse(old[1].isPlaying, "old biome A layer1 should not be playing")
+            }
+        }
+
+        let newState = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(newState, "new biome B should be playing")
+        XCTAssertTrue(newState?[0].isPlaying ?? false, "new biome B base should be playing")
+    }
 }

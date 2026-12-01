@@ -34,6 +34,7 @@ struct MetalSurface {
     let onRasterizeTime: (UInt64) -> Void
     let onLightMapTime: (UInt64) -> Void
     let onFrameTime: (UInt64) -> Void
+    let onUpdate: (Double) -> Void
 
     func makeCoordinator() -> MetalRenderer {
         let renderer = MetalRenderer(
@@ -45,6 +46,7 @@ struct MetalSurface {
             onRasterizeTime: onRasterizeTime,
             onLightMapTime: onLightMapTime,
             onFrameTime: onFrameTime,
+            onUpdate: onUpdate,
             worldBounds: worldBounds
         )
         renderer.setGameModel(gameModel)
@@ -68,6 +70,17 @@ struct MetalSurface {
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask
+            inputView.onPaint = onPaint
+            inputView.onAim = onAim
+            inputView.onHover = onHover
+            inputView.onCastChanged = onCastChanged
+            inputView.onPaintHeld = onPaintHeld
+            inputView.onCastHeld = onCastHeld
+            inputView.onCycleWandMaterial = onCycleWandMaterial
+            inputView.onCycleWandSlot = onCycleWandSlot
+            inputView.onToggleCraftingGrid = onToggleCraftingGrid
+            inputView.onKeyboard = onKeyboard
+            inputView.onInputReset = onInputReset
         }
         #else
         if let inputView = view as? InputMetalViewProtocol {

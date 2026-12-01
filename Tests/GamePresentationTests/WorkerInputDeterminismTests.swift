@@ -264,7 +264,8 @@ final class WorkerInputDeterminismTests: XCTestCase {
         // Spawn the pending cast (mirrors SimulationWorker.advanceRun).
         var runCopy = run
         for pending in pendingCasts {
-            runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+            let projectileId = runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+            XCTAssertNotEqual(projectileId, 0, "Projectile should spawn when aim differs from origin")
         }
 
         // After first spell fires, wand should be recharging (30 ticks per RecipeRegistry).
@@ -273,6 +274,9 @@ final class WorkerInputDeterminismTests: XCTestCase {
         } else {
             XCTFail("Expected recharging state after cast, got \(wandController.castState)")
         }
+
+        // Mana should be deducted (firebolt costs 10).
+        XCTAssertEqual(wandController.manaPool.current, 90, "Mana should be deducted by firebolt cost (10)")
 
         // --- Second cast attempt while on cooldown ---
         heldInput.setCastHeld(true)
@@ -304,7 +308,8 @@ final class WorkerInputDeterminismTests: XCTestCase {
         XCTAssertFalse(pendingCasts3.isEmpty, "Second sequence should have pending casts")
 
         for pending in pendingCasts3 {
-            runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+            let projectileId = runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+            XCTAssertNotEqual(projectileId, 0, "Second sequence should also spawn a projectile")
         }
     }
 
@@ -337,7 +342,8 @@ final class WorkerInputDeterminismTests: XCTestCase {
 
         var runCopy = run
         for pending in pendingCasts {
-            runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+            let projectileId = runCopy.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+            XCTAssertEqual(projectileId, 0, "Aim equal to origin must not spawn a projectile")
         }
     }
 
@@ -359,5 +365,119 @@ final class WorkerInputDeterminismTests: XCTestCase {
         XCTAssertEqual(freshRun.currentTick, 1, "New run starts at tick 1 (after init advance)")
         XCTAssertEqual(freshRun.seed, seed, "New run preserves the seed")
         XCTAssertEqual(freshRun.simulation.snapshot.digest, initialDigest, "Same seed reproduces the baseline digest")
+    }
+
+    // MARK: - Cast spawn regression tests (for firebolt-cast-not-spawning fix)
+
+    /// Verifies that a held cast spawns a projectile in the same tick when
+    /// the wand controller state machine fires. This mirrors the worker's
+    /// advanceRun flow: tryStartCast → tick → pendingCasts → castSpell.
+    func testHeldCastSpawnsProjectileSameTick() throws {
+        let seed: UInt64 = 42
+        var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
+        let wand = run.activeWand
+
+        var wandController = WandController(
+            wand: wand,
+            manaPool: ManaPool(
+                maximum: wand.manaMax,
+                regenerationPerTick: wand.manaRegenPerTick,
+                startingMana: wand.manaMax
+            )
+        )
+
+        let origin = CellPosition(
+            x: run.character.position.x + FixtureCharacter.width / 2,
+            y: run.character.position.y + FixtureCharacter.height / 2
+        )
+        let aim = CellPosition(x: origin.x + 6, y: origin.y)
+
+        // held=true, not casting → tryStartCast should start sequence
+        var heldInput = HeldInput()
+        heldInput.setCastHeld(true)
+
+        let isCasting = !wandController.isIdle
+        XCTAssertTrue(heldInput.shouldAttemptCast(isCasting: isCasting))
+
+        let startResult = wandController.tryStartCast()
+        XCTAssertEqual(startResult, .started)
+
+        let pendingCasts = wandController.tick()
+        XCTAssertFalse(pendingCasts.isEmpty)
+
+        // Spawn on the live run (mirrors fixed advanceRun order: re-fetch then spawn)
+        for pending in pendingCasts {
+            let projectileId = run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+            XCTAssertNotEqual(projectileId, 0, "Projectile should spawn when aim differs from origin")
+        }
+
+        // Projectile persisted into run snapshot
+        XCTAssertEqual(run.simulation.snapshot.projectiles.count, 1, "Exactly one projectile in snapshot after spawn")
+        let proj = run.simulation.snapshot.projectiles[0]
+        XCTAssertEqual(proj.cell, origin, "Projectile origin cell matches character center")
+    }
+
+    /// Verifies that held cast state persists across consumeTransient()-style
+    /// input reads: two frames with castHeld=true and one tick between them
+    /// yields exactly one projectile (no double-spawn), and cooldown is 30 ticks.
+    func testHeldCastPersistsAcrossConsumeTransient() throws {
+        let seed: UInt64 = 123
+        var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
+        let wand = run.activeWand
+
+        var wandController = WandController(
+            wand: wand,
+            manaPool: ManaPool(
+                maximum: wand.manaMax,
+                regenerationPerTick: wand.manaRegenPerTick,
+                startingMana: wand.manaMax
+            )
+        )
+
+        let origin = CellPosition(
+            x: run.character.position.x + FixtureCharacter.width / 2,
+            y: run.character.position.y + FixtureCharacter.height / 2
+        )
+        let aim = CellPosition(x: origin.x + 6, y: origin.y)
+
+        var heldInput = HeldInput()
+        heldInput.setCastHeld(true)
+
+        // Frame 1: held=true, not casting → tryStartCast
+        var isCasting = !wandController.isIdle
+        XCTAssertTrue(heldInput.shouldAttemptCast(isCasting: isCasting))
+        _ = wandController.tryStartCast()
+
+        // Tick 1 (worker processes first frame's input): fires spell
+        let pendingCasts1 = wandController.tick()
+        XCTAssertFalse(pendingCasts1.isEmpty)
+        for pending in pendingCasts1 {
+            _ = run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aim)
+        }
+
+        // Frame 2: held still true, now casting (recharging) → should NOT attempt
+        isCasting = !wandController.isIdle
+        XCTAssertFalse(heldInput.shouldAttemptCast(isCasting: isCasting))
+        let startResult = wandController.tryStartCast()
+        if case .onCooldown(let ticks) = startResult {
+            XCTAssertEqual(ticks, 30, "Cooldown should be 30 ticks for firebolt")
+        } else {
+            XCTFail("Expected onCooldown, got \(startResult)")
+        }
+
+        // Tick 2 (worker processes second frame's input): no new pending casts
+        let pendingCasts2 = wandController.tick()
+        XCTAssertTrue(pendingCasts2.isEmpty, "No new projectiles on second tick while recharging")
+
+        // Total projectiles = 1
+        XCTAssertEqual(run.simulation.snapshot.projectiles.count, 1, "Exactly one projectile total (no double-spawn)")
+
+        // Wand state is recharging(29) — first tick after sequence end shows 30,
+        // then tick() decrements to 29.
+        if case .recharging(let remaining) = wandController.castState {
+            XCTAssertEqual(remaining, 29)
+        } else {
+            XCTFail("Expected recharging(29), got \(wandController.castState)")
+        }
     }
 }

@@ -97,6 +97,9 @@ public struct Simulation {
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     var audioPlayback: AudioPlayback? = nil
+    /// Owner body cells for friendly fire gating. Set by the host (e.g., CaveRun) each tick.
+    /// Contains the character's occupied cells. Empty by default (no friendly fire checks).
+    public var ownerBodyCells: Set<CellPosition> = []
     /// Active projectiles in the simulation. Advanced after material/explosion pass each tick.
     private var projectiles: [ProjectileEntity] = []
     /// Monotonically increasing ID for new projectiles.
@@ -959,7 +962,7 @@ public struct Simulation {
 
     /// Spawns a new projectile from the given blueprint at the origin toward the target.
     /// Returns the projectile ID if successful.
-    public mutating func spawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition, target: CellPosition) -> UInt64 {
+    public mutating func spawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition, target: CellPosition, ownerId: UInt64 = 0) -> UInt64 {
         let dx = target.x - origin.x
         let dy = target.y - origin.y
         let distance = max(abs(dx), abs(dy))
@@ -979,7 +982,9 @@ public struct Simulation {
             gravityFactor: blueprint.gravityFactor,
             maxSpeed: blueprint.speed,
             lifetimeTicks: lifetime,
-            damageBonus: blueprint.damageBonus
+            damageBonus: blueprint.damageBonus,
+            ownerId: ownerId,
+            flags: blueprint.flags
         )
         nextProjectileId &+= 1
         projectiles.append(entity)
@@ -1079,7 +1084,14 @@ public struct Simulation {
                 }
             } else {
                 // Standard projectile (may be explosive, piercing, homing, etc.).
-                if let impactCell = entity.advance(canVisit: canVisit, materialAt: materialAt) {
+                let ownerId = entity.ownerId
+                let isFriendlyCell: (CellPosition) -> Bool = { cell in
+                    // Friendly body cell: ownerBodyCells contains it AND ownerId != 0
+                    ownerId != 0 && ownerBodyCells.contains(cell)
+                }
+                if let impactCell = entity.advance(canVisit: canVisit, materialAt: materialAt,
+                                                   blueprint: blueprint,
+                                                   isFriendlyCell: isFriendlyCell) {
                     impactedEntities.append((entity, impactCell, blueprint))
                 } else if entity.lifetimeTicks > 0 && !entity.hasImpacted {
                     stillActive.append(entity)

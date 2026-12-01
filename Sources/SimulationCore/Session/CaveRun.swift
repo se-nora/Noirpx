@@ -724,7 +724,9 @@ public struct CaveRun {
         //     before material physics can move gold cells (e.g. falling).
         collectGold()
 
-        // 2. Material tick
+        // 2. Material tick — set owner body cells for friendly fire gating before
+        //     the projectile pass runs inside Simulation.advance.
+        simulation.ownerBodyCells = Set(character.bodyCells)
         try simulation.advance(activeChunks: activeChunks)
 
         // 2b. Advance biome hazards (falling ice) on the post-material snapshot.

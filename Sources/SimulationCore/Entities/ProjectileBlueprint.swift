@@ -72,5 +72,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
         public static let homing        = Flags(rawValue: 1 << 3)  // future: adjusts ray toward nearest target
         public static let isModifier    = Flags(rawValue: 1 << 4)  // marks modifier spells (double cast, speed up, heavy shot)
         public static let digging       = Flags(rawValue: 1 << 5)  // removes soft materials along path, stops at rock
+        public static let bounce        = Flags(rawValue: 1 << 6)  // reflects off solid cells instead of stopping
+        public static let friendlyFire  = Flags(rawValue: 1 << 7)  // may hit the casting character / own projectiles
     }
 }

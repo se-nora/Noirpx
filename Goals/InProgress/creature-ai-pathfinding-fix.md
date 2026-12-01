@@ -36,4 +36,5 @@ On a feature branch from integration-main: remove `Goals/Dropped/creature-ai-pat
   Worktree tooling is `<worktree>/scripts/`; loop tooling is `/Users/nora/.config/opencode/skills/noirpx-loop-v2/scripts/`.
 
 ## Result
-Fix already applied on main via commit 48560c7 ("fix: dropped goal naming and drop reason section"). The incorrectly named file `Goals/Dropped/creature-ai-pathfinding.md` was removed; `Goals/Dropped/2026-11-30.creature-ai-pathfinding.md` exists with a `## Drop reason` section. Both `goalq validate` and `goalq ready` pass on main (exit 0). This goal records the resolution for tracking purposes.
+Merge summary: removed the incorrectly named `Goals/Dropped/creature-ai-pathfinding.md`; kept `Goals/Dropped/2026-11-30.creature-ai-pathfinding.md` with its `## Drop reason` section. `goalq validate` exits 0 (290 goals) and `goalq ready` returns dispatchable goals. No Sources/ or Tests/ changes; MARKETING_VERSION untouched.
+Unverified dimensions: none (goal-content only; validation is deterministic and fast-tier).

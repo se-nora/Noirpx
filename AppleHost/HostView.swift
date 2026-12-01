@@ -155,7 +155,6 @@ struct HostView: View {
     @State private var showingDiagnostics = false
     @State private var showingHelp = false
     @State private var isHUDVisible = true
-    private let timer = Timer.publish(every: 1.0 / 60, on: .main, in: .common).autoconnect()
     private let device = MTLCreateSystemDefaultDevice()
 
     private var version: String {
@@ -206,6 +205,7 @@ struct HostView: View {
                     onRasterizeTime: { model.recordRasterizeTime($0) },
                     onLightMapTime: { model.recordLightMapTime($0) },
                     onFrameTime: { model.recordFrameInterval($0) },
+                    onUpdate: { timestamp in model.update(at: timestamp) },
                 )
                 .id(model.renderGeneration)
                 .ignoresSafeArea()
@@ -392,11 +392,6 @@ struct HostView: View {
         }
         .onAppear { model.resetClock() }
         .onChange(of: scenePhase) { _, _ in model.resetClock() }
-        .onReceive(timer) { _ in
-            if scenePhase == .active {
-                model.update(at: ProcessInfo.processInfo.systemUptime)
-            }
-        }
         .sheet(isPresented: $showingDiagnostics, onDismiss: { model.resetClock() }) {
             DiagnosticsView(model: model, dismiss: { showingDiagnostics = false })
         }

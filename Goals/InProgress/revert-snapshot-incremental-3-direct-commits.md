@@ -1,7 +1,7 @@
 ---
 id: revert-snapshot-incremental-3-direct-commits
 title: Revert snapshot-incremental-3 direct commits on main (bypass merge-goal.sh)
-status: todo
+status: inprogress
 priority: 1
 track: infra
 depends: []

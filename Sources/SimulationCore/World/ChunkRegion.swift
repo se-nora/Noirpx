@@ -17,6 +17,17 @@ public struct ChunkRegion: Equatable, Sendable {
     /// Total number of chunk slots in the rectangle.
     public var chunkCount: Int { x.count * y.count }
 
+    /// All chunk positions in the region, row-major (y outer, x inner).
+    public var positions: [ChunkPosition] {
+        var result: [ChunkPosition] = []
+        for y in self.y {
+            for x in self.x {
+                result.append(ChunkPosition(x: x, y: y))
+            }
+        }
+        return result
+    }
+
     public func contains(_ position: ChunkPosition) -> Bool {
         x.contains(position.x) && y.contains(position.y)
     }

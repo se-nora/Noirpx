@@ -268,7 +268,12 @@ public struct RenderFrameBuilder {
                         color: fireColor,
                         particleCount: blastFlash.cells.count,
                         spread: 0.0,
-                        spellId: nil
+                        spellId: nil,
+                        initialVelocity: .zero, // radial from CPU
+                        gravity: 0.0,
+                        drag: 0.98,
+                        size: 0.5,
+                        emitterType: 0 // explosion
                     ),
                     lifetime: Int(max(0, flashTtl - flashAge)),
                     spawnTick: blastFlash.tick
@@ -277,13 +282,18 @@ public struct RenderFrameBuilder {
             }
         }
 
-        // Impacted projectiles → explosion emitters
+        // Impacted projectiles → explosion/magic emitters
         for projectile in projectileSnapshots where projectile.hasImpacted {
             let cell = projectile.position.cell()
             let blueprint = RecipeRegistry.blueprintById[projectile.blueprintId]
             let isMagic = blueprint?.flags.contains(.leavesTrail) ?? false
             let color: SIMD3<Float> = isMagic ? SIMD3<Float>(0.7, 0.2, 1.0) : SIMD3<Float>(1.0, 0.5, 0.0)
             let type: RenderParticleEmitter.EmitterType = isMagic ? .magic : .explosion
+            let particleCount = isMagic ? 30 : 20
+            let gravity: Float = isMagic ? -0.2 : 0.0
+            let drag: Float = isMagic ? 0.97 : 0.98
+            let size: Float = isMagic ? 0.4 : 0.5
+            let emitterType: UInt32 = isMagic ? 2 : 0 // magic : explosion
             emitters.append(RenderParticleEmitter(
                 id: emitterIdCounter,
                 type: type,
@@ -292,17 +302,22 @@ public struct RenderFrameBuilder {
                     radius: isMagic ? 4.0 : 6.0,
                     intensity: 1.0,
                     color: color,
-                    particleCount: 0,
-                    spread: 0.0,
-                    spellId: isMagic ? projectile.blueprintId : nil
+                    particleCount: particleCount,
+                    spread: isMagic ? 2.0 : 0.0,
+                    spellId: isMagic ? projectile.blueprintId : nil,
+                    initialVelocity: .zero, // CPU generates radial/spiral
+                    gravity: gravity,
+                    drag: drag,
+                    size: size,
+                    emitterType: emitterType
                 ),
-                lifetime: 6,
+                lifetime: isMagic ? 60 : 20,
                 spawnTick: snapshot.tick
             ))
             emitterIdCounter += 1
         }
 
-        // Debris particles → environmental emitters
+        // Debris particles → debris emitters
         for debris in debrisSnapshots {
             let materialColor = FixturePixels.materialColor(debris.material)
             let r = Float((materialColor >> 16) & 0xFF) / 255.0
@@ -313,9 +328,16 @@ public struct RenderFrameBuilder {
             if remainingLifetime > 0 {
                 // Fix: prevent spawnTick underflow by clamping age to snapshot.tick
                 let clampedAge = min(age, Int(snapshot.tick))
+                // Convert Q8 velocity (256 = 1 cell/tick) to Float
+                let initialVelocity = SIMD2<Float>(
+                    Float(debris.velocity.x) / 256.0,
+                    Float(debris.velocity.y) / 256.0
+                )
+                // Convert Q8 gravityFactor (256 = 1 cell/tick²) to Float
+                let gravity = Float(debris.gravityFactor) / 256.0
                 emitters.append(RenderParticleEmitter(
                     id: debris.id,
-                    type: .environmental,
+                    type: .debris,
                     position: debris.cell,
                     params: RenderParticleEmitter.EmitterParams(
                         radius: 0,
@@ -323,7 +345,12 @@ public struct RenderFrameBuilder {
                         color: SIMD3<Float>(r, g, b),
                         particleCount: 1,
                         spread: 2.0,
-                        spellId: nil
+                        spellId: nil,
+                        initialVelocity: initialVelocity,
+                        gravity: gravity,
+                        drag: 0.99,
+                        size: 0.4,
+                        emitterType: 4 // debris
                     ),
                     lifetime: remainingLifetime,
                     spawnTick: snapshot.tick - UInt64(clampedAge)
@@ -344,7 +371,12 @@ public struct RenderFrameBuilder {
                     color: SIMD3<Float>(0.8, 0.0, 0.0),
                     particleCount: bloodCount,
                     spread: 4.0,
-                    spellId: nil
+                    spellId: nil,
+                    initialVelocity: .zero, // CPU generates directional spray
+                    gravity: 0.5,
+                    drag: 0.99,
+                    size: 0.3,
+                    emitterType: 1 // blood
                 ),
                 lifetime: 12,
                 spawnTick: snapshot.tick

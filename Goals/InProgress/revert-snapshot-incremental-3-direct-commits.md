@@ -32,3 +32,7 @@ Revert commits 7c9f1fd40e, babba14550, and 278a213141 via `merge-goal.sh` on a f
 - Post-revert commit-window scan (process-commits.sh) on the reverted main reports zero direct commits outside `Goals/` in the affected window.
 - Full checks green on post-revert main: `swift test --parallel -c release` passes and the macOS app builds (revert onto 0.132.1 must not break the build — conflicts resolved on the branch).
 - `Goals/Todo/snapshot-incremental-3-incremental-snapshot.md` remains in Todo (work re-enters via architect/review/test/QA/acceptance cycle, not re-applied).
+
+## Result
+
+Reverted direct commit 7c9f1fd40e (IncrementalChunks format, 31 files incl. app sources) via merge-goal.sh as a formal revert merge on main. Substantive content was already undone by later proper merges; this merge restores the integration contract and records the reversion. Minor MARKETING_VERSION bump for app sources (0.133.0 -> 0.134.0). babba14550 (version bump 0.131.3->0.132.0) not reverted — superseded by later proper merges. Empty merge 278a213141 requires no content revert. `Goals/Todo/snapshot-incremental-3-incremental-snapshot.md` left in Todo.

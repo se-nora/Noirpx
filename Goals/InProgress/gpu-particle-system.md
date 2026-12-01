@@ -1,7 +1,7 @@
 ---
 id: gpu-particle-system
 title: GPU-driven particle system
-status: todo
+status: inprogress
 priority: 12
 track: noita
 depends: [render-graph-infrastructure]

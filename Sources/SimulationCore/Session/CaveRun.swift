@@ -370,6 +370,14 @@ public struct CaveRun {
                     characterBody: characterBody
                 )
 
+                // Material-hazard damage (fire, acid, lava, etc.) applied inside creature.advance.
+                if result.materialDamage > 0 {
+                    let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
+                                                dy: Int8(clamping: creature.velocity.y))
+                    simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
+                                                     damage: result.materialDamage, velocity: velocity)
+                }
+
                 // Collect attack outputs from the creature.
                 pendingProjectiles.append(contentsOf: result.projectileSpawns)
                 pendingExplosions.append(contentsOf: result.explosionSpawns)
@@ -388,8 +396,14 @@ public struct CaveRun {
                 if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
                     for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
                         let bonus = projectileDamageBonusByType[creature.id]?[type] ?? 0
-                        creature.applyDamage((creature.projectileDamage + bonus) * hits, type: type,
-                                             source: .projectile, statusSource: .projectile)
+                        let result = creature.applyDamage((creature.projectileDamage + bonus) * hits, type: type,
+                                                          source: .projectile, statusSource: .projectile)
+                        if result.healthDamage > 0 {
+                            let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
+                                                        dy: Int8(clamping: creature.velocity.y))
+                            simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
+                                                             damage: result.healthDamage, velocity: velocity)
+                        }
                         if !creature.alive { break }
                     }
                     creature.hitFlashTicksRemaining = 6
@@ -399,8 +413,14 @@ public struct CaveRun {
                     let distance = max(abs(creature.center.x - explosion.center.x),
                                        abs(creature.center.y - explosion.center.y))
                     if distance <= 4 {
-                        creature.applyDamage(explosion.power, type: explosion.damageType,
-                                             source: .explosion, statusSource: .explosion)
+                        let result = creature.applyDamage(explosion.power, type: explosion.damageType,
+                                                          source: .explosion, statusSource: .explosion)
+                        if result.healthDamage > 0 {
+                            let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
+                                                        dy: Int8(clamping: creature.velocity.y))
+                            simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
+                                                             damage: result.healthDamage, velocity: velocity)
+                        }
                         creature.hitFlashTicksRemaining = 6
                     }
                 }
@@ -453,6 +473,14 @@ public struct CaveRun {
                 let shouldProcessDeath = wasAlive || (creature.diedThisTick == false && creature.health <= 0)
                 if shouldProcessDeath {
                     runKills += 1
+                    
+                    // Death audio for alive->dead transition (wasAlive && !creature.alive)
+                    if wasAlive {
+                        let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
+                                                    dy: Int8(clamping: creature.velocity.y))
+                        simulation.emitCreatureDeathAudio(creatureId: creature.id, position: creature.position, velocity: velocity)
+                    }
+                    
                     blood.append(contentsOf: creature.bloodCells())
                     gold.append(contentsOf: creature.goldCells())
 
@@ -1190,6 +1218,12 @@ public struct CaveRun {
             creatures[i].health = 0
             creatures[i].remove()
         }
+    }
+
+    /// Internal test helper: runs a mutating closure on the internal Simulation.
+    /// Allows tests to set up projectile paths, explosions, materials, etc.
+    internal mutating func mutateSimulation(_ body: (inout Simulation) throws -> Void) rethrows {
+        try body(&simulation)
     }
 
     /// Internal: attempts to spawn a creature for split-on-death.

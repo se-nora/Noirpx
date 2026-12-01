@@ -232,8 +232,8 @@ final class AudioPlaybackHookTests: XCTestCase {
         sim.audioPlayback = mock
 
         // Call placeholder hooks - they should emit events normally
-        sim.emitCreatureHurtAudio(creatureId: 1, position: p(0, 0), damage: 1)
-        sim.emitCreatureDeathAudio(creatureId: 2, position: p(1, 1))
+        sim.emitCreatureHurtAudio(creatureId: 1, position: p(0, 0), damage: 1, velocity: .zero)
+        sim.emitCreatureDeathAudio(creatureId: 2, position: p(1, 1), velocity: .zero)
         sim.emitMaterialContactAudio(material: .water, position: p(2, 2), intensity: 100)
         sim.emitAmbientBedAudio(biome: "test biome")
 
@@ -415,5 +415,303 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
 
         // Sendable: just compile-check that it conforms
         let _: any Sendable = stop1
+    }
+
+    // MARK: - CaveRun creature audio wiring tests
+
+    /// Finds a position with solid ground (material below is solid) in the generated world.
+    /// Verifies the creature's body would fit above the ground without overlapping solid cells.
+    private func findSolidGround(in world: CaveWorld, near position: CellPosition, radius: Int = 80) -> CellPosition? {
+        let creatureWidth = 4
+        let creatureHeight = 3
+        for dy in -radius...radius {
+            for dx in -radius...radius {
+                let testPos = CellPosition(x: position.x + dx, y: position.y + dy)
+                // Check that every column of the creature's body has solid ground below
+                var allGrounded = true
+                for col in 0..<creatureWidth {
+                    let footX = testPos.x + col
+                    var foundSolidBelow = false
+                    for footOffset in 1...6 {
+                        let below = CellPosition(x: footX, y: testPos.y - footOffset)
+                        if let material = world.cells[below], material.blocksCharacter {
+                            foundSolidBelow = true
+                            break
+                        }
+                    }
+                    if !foundSolidBelow {
+                        allGrounded = false
+                        break
+                    }
+                }
+                guard allGrounded else { continue }
+
+                // Verify body cells at/above ground position are empty (no rock overlap)
+                var fits = true
+                for col in 0..<creatureWidth {
+                    for dy2 in 0..<creatureHeight {
+                        let bodyCell = CellPosition(x: testPos.x + col, y: testPos.y + dy2)
+                        if let mat = world.cells[bodyCell], mat.blocksCharacter {
+                            fits = false
+                            break
+                        }
+                    }
+                    if !fits { break }
+                }
+                if fits {
+                    return CellPosition(x: testPos.x, y: testPos.y)
+                }
+            }
+        }
+        return nil
+    }
+
+    private func makeRunWithCreature(seed: UInt64 = 1) throws -> (CaveRun, MockAudioPlayback, UInt64, CellPosition) {
+        var run = try CaveRun(seed: seed, width: 256, height: 128)
+        let mock = MockAudioPlayback()
+        run.setAudioPlayback(mock)
+
+        // Find solid ground near spawn to place the creature
+        let spawn = run.world.spawn
+        let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
+        // Place crawler (width 4, height 3) on ground
+        let pos = CellPosition(x: ground.x, y: ground.y)
+        let creatureId = try XCTUnwrap(run.addCreature(kind: .crawler, at: pos))
+        return (run, mock, creatureId, pos)
+    }
+
+    func testCaveRunProjectileHitEmitsCreatureHurtAudio() throws {
+        var (run, mock, creatureId, pos) = try makeRunWithCreature()
+
+        // Clear stale paths/explosion, inject projectile paths, then advance creatures
+        try run.mutateSimulation { sim in
+            sim.lastProjectilePaths.removeAll(keepingCapacity: true)
+            sim.lastExplosionDamage = nil
+
+            sim.lastProjectilePaths = [
+                (projectileId: 42, cells: [CellPosition(x: pos.x - 10, y: pos.y), CellPosition(x: pos.x, y: pos.y), CellPosition(x: pos.x + 10, y: pos.y)],
+                 damageType: .fire, damageBonus: 0)
+            ]
+        }
+        try run.advanceCreatures()
+
+        // Verify creature hurt audio event was emitted for OUR creature
+        let calls = mock.recordedCalls()
+        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, UInt64)? in
+            if case .creatureHurt(let id, let position, let damage, let velocity, let tick) = event, id == creatureId {
+                return (id, position, damage, velocity, tick)
+            }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for our creature")
+        if let (id, position, damage, velocity, tick) = hurtCalls.first {
+            XCTAssertEqual(id, creatureId, "Creature ID should match")
+            XCTAssertEqual(position, pos, "Position should match creature position")
+            XCTAssertGreaterThan(damage, 0, "Damage should be positive")
+            XCTAssertEqual(tick, run.currentTick, "Tick should match current tick")
+        }
+    }
+
+    func testCaveRunExplosionEmitsCreatureHurtAudio() throws {
+        var (run, mock, creatureId, pos) = try makeRunWithCreature()
+        let injectionTick = run.currentTick
+
+        // Clear stale paths/explosion, inject explosion damage, then advance creatures
+        try run.mutateSimulation { sim in
+            sim.lastProjectilePaths.removeAll(keepingCapacity: true)
+            sim.lastExplosionDamage = nil
+        }
+        try run.mutateSimulation { sim in
+            sim.lastExplosionDamage = ExplosionDamageEvent(
+                center: pos,
+                power: 200,
+                tick: injectionTick,
+                damageType: .explosive
+            )
+        }
+        try run.advanceCreatures()
+
+        // Verify creature hurt audio event was emitted for OUR creature
+        let calls = mock.recordedCalls()
+        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, UInt64)? in
+            if case .creatureHurt(let id, let position, let damage, let velocity, let tick) = event, id == creatureId {
+                return (id, position, damage, velocity, tick)
+            }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for our creature for explosion")
+        if let (id, position, damage, velocity, tick) = hurtCalls.first {
+            XCTAssertEqual(id, creatureId, "Creature ID should match")
+            XCTAssertEqual(position, pos, "Position should match creature position")
+            XCTAssertGreaterThan(damage, 0, "Damage should be positive")
+            XCTAssertEqual(tick, run.currentTick, "Tick should match current tick")
+        }
+    }
+
+    func testCaveRunCreatureDeathEmitsCreatureDeathAudio() throws {
+        var (run, mock, creatureId, pos) = try makeRunWithCreature()
+        let injectionTick = run.currentTick
+
+        // Clear stale paths/explosion, inject lethal explosion, then advance creatures.
+        // Creature dies during advanceCreatures (wasAlive=true → alive=false),
+        // death block emits death audio.
+        try run.mutateSimulation { sim in
+            sim.lastProjectilePaths.removeAll(keepingCapacity: true)
+            sim.lastExplosionDamage = nil
+        }
+        try run.mutateSimulation { sim in
+            sim.lastExplosionDamage = ExplosionDamageEvent(
+                center: pos,
+                power: 999,
+                tick: injectionTick,
+                damageType: .explosive
+            )
+        }
+        try run.advanceCreatures()
+
+        // Verify creature death audio event was emitted for OUR creature
+        let calls = mock.recordedCalls()
+        let deathCalls = calls.compactMap { event -> (UInt64, CellPosition, CellVelocity?, UInt64)? in
+            if case .creatureDeath(let id, let position, let velocity, let tick) = event, id == creatureId {
+                return (id, position, velocity, tick)
+            }
+            return nil
+        }
+        XCTAssertEqual(deathCalls.count, 1, "Exactly one creatureDeath event should be emitted for our creature on death")
+        if let (id, position, velocity, tick) = deathCalls.first {
+            XCTAssertEqual(id, creatureId, "Creature ID should match")
+            XCTAssertEqual(position, pos, "Position should match creature position")
+            XCTAssertEqual(tick, run.currentTick, "Tick should match current tick")
+        }
+    }
+
+    func testCaveRunAlreadyDeadNoDeathAudio() throws {
+        var (run, mock, creatureId, pos) = try makeRunWithCreature()
+        let injectionTick = run.currentTick
+
+        // Clear stale paths/explosion, inject lethal explosion, then advance creatures.
+        // Creature dies during advanceCreatures, death audio emitted.
+        try run.mutateSimulation { sim in
+            sim.lastProjectilePaths.removeAll(keepingCapacity: true)
+            sim.lastExplosionDamage = nil
+        }
+        try run.mutateSimulation { sim in
+            sim.lastExplosionDamage = ExplosionDamageEvent(
+                center: pos,
+                power: 999,
+                tick: injectionTick,
+                damageType: .explosive
+            )
+        }
+        try run.advanceCreatures()
+        mock.reset()
+
+        // Second advanceCreatures: creature already dead, NO death audio should fire
+        try run.advanceCreatures()
+
+        let calls = mock.recordedCalls()
+        let deathCalls = calls.compactMap { event -> Bool in
+            if case .creatureDeath(let id, _, _, _) = event, id == creatureId { return true }
+            return false
+        }
+        XCTAssertEqual(deathCalls.count, 0, "No death event should be emitted for our already-dead creature")
+    }
+
+    func testCaveRunImmuneDamageNoCreatureHurtAudio() throws {
+        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        let mock = MockAudioPlayback()
+        run.setAudioPlayback(mock)
+
+        // Use a fire-immune creature (emberwing has elemental defense = fire immune)
+        // Find solid ground near spawn to place the creature
+        let spawn = run.world.spawn
+        let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
+        let pos = CellPosition(x: ground.x, y: ground.y)
+        let creatureId = try XCTUnwrap(run.addCreature(kind: .emberwing, at: pos))
+        let injectionTick = run.currentTick
+
+        // Clear stale paths/explosion, inject fire explosion, then advance creatures
+        try run.mutateSimulation { sim in
+            sim.lastProjectilePaths.removeAll(keepingCapacity: true)
+            sim.lastExplosionDamage = nil
+        }
+        try run.mutateSimulation { sim in
+            sim.lastExplosionDamage = ExplosionDamageEvent(
+                center: pos,
+                power: 200,
+                tick: injectionTick,
+                damageType: .fire
+            )
+        }
+        try run.advanceCreatures()
+
+        // Verify NO creatureHurt event for immune creature
+        let calls = mock.recordedCalls()
+        let hurtCount = calls.filter { event in
+            if case .creatureHurt(let id, _, _, _, _) = event {
+                return id == creatureId
+            }
+            return false
+        }.count
+        XCTAssertEqual(hurtCount, 0, "No creatureHurt event should be emitted for immune creature")
+    }
+
+    func testCaveRunMaterialHazardEmitsCreatureHurtAudio() throws {
+        var (run, mock, creatureId, pos) = try makeRunWithCreature()
+
+        // Set fire material at creature position
+        try run.mutateSimulation { sim in
+            sim.set(.fire, at: pos, thermal: .zero)
+        }
+
+        // Advance creatures to apply material hazard damage (creature.advance applies material damage)
+        try run.advanceCreatures()
+
+        // Verify creature hurt audio event was emitted for material damage for OUR creature
+        let calls = mock.recordedCalls()
+        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, UInt64)? in
+            if case .creatureHurt(let id, let position, let damage, let velocity, let tick) = event, id == creatureId {
+                return (id, position, damage, velocity, tick)
+            }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for material hazard for our creature")
+        if let (id, position, damage, velocity, tick) = hurtCalls.first {
+            XCTAssertEqual(id, creatureId, "Creature ID should match")
+            XCTAssertEqual(position, pos, "Position should match creature position")
+            XCTAssertGreaterThan(damage, 0, "Damage should be positive")
+            XCTAssertEqual(tick, run.currentTick, "Tick should match current tick")
+        }
+    }
+
+    /// Digest parity: injecting an AudioPlayback into CaveRun must not change the
+    /// sessionDigest. Two runs with identical input and seed (one with MockAudioPlayback,
+    /// one without) must produce identical digests at every tick — audio is presentation-only sidecar state.
+    func testCaveRunDigestParityWithAudioPlayback() throws {
+        // Run A: with MockAudioPlayback
+        var runA = try CaveRun(seed: 42, width: 256, height: 128)
+        let mock = MockAudioPlayback()
+        runA.setAudioPlayback(mock)
+
+        // Run B: without AudioPlayback (nil)
+        var runB = try CaveRun(seed: 42, width: 256, height: 128)
+
+        // Advance both runs for several ticks, checking digest at each tick
+        for _ in 1...10 {
+            try runA.advance(horizontal: 0, jump: false)
+            let digestA = runA.sessionDigest
+
+            try runB.advance(horizontal: 0, jump: false)
+            let digestB = runB.sessionDigest
+
+            XCTAssertEqual(
+                digestA, digestB,
+                "Digest must match with/without AudioPlayback (audio is sidecar state)"
+            )
+        }
+
+        // Also verify the mock received events (sanity: AudioPlayback was actually called)
+        let calls = mock.recordedCalls()
+        XCTAssertGreaterThan(calls.count, 0, "Mock should have recorded audio events")
     }
 }

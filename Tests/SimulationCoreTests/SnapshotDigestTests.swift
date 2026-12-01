@@ -52,4 +52,48 @@ final class SnapshotDigestTests: XCTestCase {
         XCTAssertNotEqual(simA.snapshot.digest, simB.snapshot.digest,
             "Different seeds should produce different digests")
     }
+
+    /// Digest invariance: incremental snapshot construction must produce
+    /// identical digest to a full-copy baseline for the same world state.
+    func testDigestInvariance() throws {
+        let seeds: [UInt64] = [1, 7, 42, 99, 123, 456, 789, 1024, 31415, 27182]
+        for seed in seeds {
+            // Build incremental simulation
+            var simInc = Simulation(seed: seed)
+            for _ in 0..<100 {
+                try simInc.advance()
+                _ = simInc.snapshot
+                _ = simInc.incrementalSnapshot
+            }
+            let digestInc = simInc.snapshot.digest
+
+            // Build full-copy baseline from fresh simulation (empty cache -> full copy on first tick)
+            var simFull = Simulation(seed: seed)
+            for _ in 0..<100 {
+                try simFull.advance()
+            }
+            // New simulation has empty cache, so first snapshot is full copy
+            let digestFull = simFull.snapshot.digest
+
+            XCTAssertEqual(digestInc, digestFull,
+                "Seed \(seed): Incremental digest must equal full-copy baseline")
+        }
+    }
+
+    /// chunk(at:) returns correct chunk for present positions and nil for absent.
+    func testChunkAtLookup() throws {
+        var sim = Simulation(seed: 7)
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 50, y: 50), material: .sand))
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 150, y: 150), material: .water))
+        try sim.advance()
+
+        let snapshot = sim.snapshot
+        let chunk00 = snapshot.chunk(at: ChunkPosition(x: 0, y: 0))
+        let chunk22 = snapshot.chunk(at: ChunkPosition(x: 2, y: 2))
+        let chunkMissing = snapshot.chunk(at: ChunkPosition(x: 5, y: 5))
+
+        XCTAssertNotNil(chunk00, "Chunk at (0,0) should exist (sand at 50,50)")
+        XCTAssertNotNil(chunk22, "Chunk at (2,2) should exist (water at 150,150)")
+        XCTAssertNil(chunkMissing, "Chunk at (5,5) should not exist")
+    }
 }

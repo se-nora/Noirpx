@@ -755,7 +755,7 @@ final class GameModel: ObservableObject {
         guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
         let undiscovered = drawableMaterials.subtracting(materialDiscovery.discovered)
         var found = Set<SimulationCore.Material>()
-        for chunk in bundle.snapshot.chunks {
+        for chunk in bundle.snapshot.chunks.fullChunks {
             for material in chunk.cells where material != .empty {
                 found.insert(material)
             }

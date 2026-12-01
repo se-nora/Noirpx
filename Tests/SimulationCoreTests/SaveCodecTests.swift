@@ -18,7 +18,7 @@ final class SaveCodecTests: XCTestCase {
             tick: snapshot.tick,
             seed: snapshot.seed,
             randomState: snapshot.randomState,
-            chunks: snapshot.chunks,
+            chunks: snapshot.fullChunks,
             blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
             debris: [],
@@ -76,24 +76,24 @@ final class SaveCodecTests: XCTestCase {
         try decoded.advance(horizontal: 0, jump: false)
         try control.advance(horizontal: 0, jump: false)
         // Debug: print snapshot info
-        print("Control snapshot chunks: \(control.simulation.snapshot.chunks.count)")
-        print("Decoded snapshot chunks: \(decoded.simulation.snapshot.chunks.count)")
+        print("Control snapshot chunks: \(control.simulation.snapshot.chunks.allCount)")
+        print("Decoded snapshot chunks: \(decoded.simulation.snapshot.chunks.allCount)")
         print("Control pending commands: \(control.simulation.pendingCommands.count)")
         print("Decoded pending commands: \(decoded.simulation.pendingCommands.count)")
-        for chunk in control.simulation.snapshot.chunks {
+        for chunk in control.simulation.snapshot.chunks.fullChunks {
             print("  Control chunk \(chunk.position): \(chunk.cells.filter { $0 != .empty }.count) non-empty cells")
         }
-        for chunk in decoded.simulation.snapshot.chunks {
+        for chunk in decoded.simulation.snapshot.chunks.fullChunks {
             print("  Decoded chunk \(chunk.position): \(chunk.cells.filter { $0 != .empty }.count) non-empty cells")
         }
         // Check specific cell in chunk (0, -1)
         let pos = CellPosition(x: 0, y: -2)
         let (chunkPos, localIdx) = SimulationGrid.locate(pos)
         print("Looking up \(pos) -> chunk \(chunkPos), localIdx \(localIdx)")
-        if let controlChunk = control.simulation.snapshot.chunks.first(where: { $0.position == chunkPos }) {
+        if let controlChunk = control.simulation.snapshot.chunks.fullChunks.first(where: { $0.position == chunkPos }) {
             print("  Control chunk cell[\(localIdx)] = \(controlChunk.cells[localIdx])")
         }
-        if let decodedChunk = decoded.simulation.snapshot.chunks.first(where: { $0.position == chunkPos }) {
+        if let decodedChunk = decoded.simulation.snapshot.chunks.fullChunks.first(where: { $0.position == chunkPos }) {
             print("  Decoded chunk cell[\(localIdx)] = \(decodedChunk.cells[localIdx])")
         }
         // Check simulation internal chunks directly
@@ -101,8 +101,8 @@ final class SaveCodecTests: XCTestCase {
         let snap1 = decoded.simulation.snapshot
         let snap2 = decoded.simulation.snapshot
         print("Two snapshots equal? \(snap1 == snap2)")
-        if let chunk1 = snap1.chunks.first(where: { $0.position == chunkPos }),
-           let chunk2 = snap2.chunks.first(where: { $0.position == chunkPos }) {
+        if let chunk1 = snap1.chunks.fullChunks.first(where: { $0.position == chunkPos }),
+           let chunk2 = snap2.chunks.fullChunks.first(where: { $0.position == chunkPos }) {
             print("  snap1 cell[\(localIdx)] = \(chunk1.cells[localIdx])")
             print("  snap2 cell[\(localIdx)] = \(chunk2.cells[localIdx])")
             print("  Arrays equal? \(chunk1.cells == chunk2.cells)")
@@ -183,13 +183,13 @@ final class SaveCodecTests: XCTestCase {
         let decoded = try codec.decode(try codec.encode(run))
         XCTAssertEqual(persistedState(decoded.simulation.snapshot),
                        persistedState(run.simulation.snapshot))
-        let decodedChunks = Set(decoded.simulation.snapshot.chunks.map { $0.position })
+        let decodedChunks = Set(decoded.simulation.snapshot.chunks.fullChunks.map { $0.position })
         XCTAssertTrue(decodedChunks.contains(SimulationGrid.locate(.init(x: 5000, y: 5000)).0))
         XCTAssertTrue(decodedChunks.contains(SimulationGrid.locate(.init(x: limit, y: 0)).0))
         // Pitch at (64..80, 64..80) is in chunk (1, 1) but only fills a 17x17 region
         // Check that the pitch region is preserved
         let pitchChunkPos = SimulationGrid.locate(.init(x: 70, y: 70)).0
-        if let chunk = decoded.simulation.snapshot.chunks.first(where: { $0.position == pitchChunkPos }) {
+        if let chunk = decoded.simulation.snapshot.chunks.fullChunks.first(where: { $0.position == pitchChunkPos }) {
             let localIdx = SimulationGrid.locate(.init(x: 70, y: 70)).1
             XCTAssertEqual(chunk.cells[localIdx], .pitch)
         } else {
@@ -292,7 +292,7 @@ final class SaveCodecTests: XCTestCase {
             tick: snapshot.tick,
             seed: snapshot.seed,
             randomState: snapshot.randomState,
-            chunks: snapshot.chunks,
+            chunks: snapshot.fullChunks,
             blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
             debris: [],
@@ -308,7 +308,7 @@ final class SaveCodecTests: XCTestCase {
             tick: sim.snapshot.tick,
             randomState: sim.snapshot.randomState,
             digest: sim.snapshot.digest,
-            chunks: sim.snapshot.chunks,
+            chunks: sim.snapshot.chunks.fullChunks,
             commands: sim.pendingCommands,
             characterPosition: CellPosition(x: 0, y: 0),
             characterGrounded: true,
@@ -365,7 +365,7 @@ final class SaveCodecTests: XCTestCase {
             tick: control.snapshot.tick,
             randomState: control.snapshot.randomState,
             digest: control.snapshot.digest,
-            chunks: control.snapshot.chunks,
+            chunks: control.snapshot.chunks.fullChunks,
             commands: control.pendingCommands,
             characterPosition: CellPosition(x: 3, y: 4),
             characterGrounded: true,
@@ -407,7 +407,7 @@ final class SaveCodecTests: XCTestCase {
             tick: sim.snapshot.tick,
             randomState: sim.snapshot.randomState,
             digest: sim.snapshot.digest,
-            chunks: sim.snapshot.chunks,
+            chunks: sim.snapshot.chunks.fullChunks,
             commands: sim.pendingCommands,
             characterPosition: CellPosition(x: 0, y: 0),
             characterGrounded: true,
@@ -437,7 +437,7 @@ final class SaveCodecTests: XCTestCase {
             tick: sim.snapshot.tick,
             randomState: sim.snapshot.randomState,
             digest: sim.snapshot.digest,
-            chunks: sim.snapshot.chunks,
+            chunks: sim.snapshot.chunks.fullChunks,
             commands: sim.pendingCommands,
             characterPosition: CellPosition(x: 0, y: 0),
             characterGrounded: true,
@@ -566,7 +566,7 @@ final class SaveCodecTests: XCTestCase {
             tick: control.snapshot.tick,
             randomState: control.snapshot.randomState,
             digest: control.snapshot.digest,
-            chunks: control.snapshot.chunks,
+            chunks: control.snapshot.chunks.fullChunks,
             commands: control.pendingCommands,
             characterPosition: CellPosition(x: 5, y: -5),
             characterGrounded: true,

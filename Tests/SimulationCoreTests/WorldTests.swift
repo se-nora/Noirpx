@@ -81,7 +81,7 @@ final class WorldTests: XCTestCase {
         for _ in 0..<31 { try simulation.advance() }
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .fire)
         try simulation.advance()
-        XCTAssertTrue(simulation.snapshot.chunks.isEmpty)
+        XCTAssertTrue(simulation.snapshot.chunks.allCount == 0)
     }
 
     func testFireConsumesOnlyFirstWaterInPriorityOrder() throws {
@@ -112,15 +112,15 @@ final class WorldTests: XCTestCase {
         }
         try simulation.advance()
         let previous = simulation.snapshot
-        XCTAssertEqual(previous.chunks.map { $0.position.x }, [-2, -1, 0, 1])
-        XCTAssertEqual(previous.chunks.map { $0.position.y }, [-1, -1, -1, -1])
-        XCTAssertTrue(previous.chunks.allSatisfy { $0.cells.count == 64 * 64 })
+        XCTAssertEqual(previous.chunks.fullChunks.map { $0.position.x }, [-2, -1, 0, 1])
+        XCTAssertEqual(previous.chunks.fullChunks.map { $0.position.y }, [-1, -1, -1, -1])
+        XCTAssertTrue(previous.chunks.fullChunks.allSatisfy { $0.cells.count == 64 * 64 })
         for x in [-65, -64, -1, 0, 63, 64] {
             XCTAssertEqual(try cell(previous, x, -1), .solid)
             try place(.empty, x, -1, tick: 2, in: &simulation)
         }
         try simulation.advance()
-        XCTAssertTrue(simulation.snapshot.chunks.isEmpty)
+        XCTAssertTrue(simulation.snapshot.chunks.allCount == 0)
         XCTAssertEqual(try cell(previous, -65, -1), .solid)
     }
 
@@ -132,22 +132,22 @@ final class WorldTests: XCTestCase {
         try place(.solid, 1, 0, in: &simulation)
         try simulation.advance()
         let retained = simulation.snapshot
-        XCTAssertEqual(retained.chunks.count, 1)
+        XCTAssertEqual(retained.chunks.allCount, 1)
 
         try place(.empty, 0, 0, tick: 2, in: &simulation)
         try place(.empty, 0, 0, tick: 2, in: &simulation)
         try simulation.advance()
-        XCTAssertEqual(simulation.snapshot.chunks.count, 1)
+        XCTAssertEqual(simulation.snapshot.chunks.allCount, 1)
         XCTAssertEqual(try cell(simulation.snapshot, 1, 0), .solid)
         XCTAssertEqual(try cell(retained, 0, 0), .solid)
 
         try place(.sand, 1, 0, tick: 3, in: &simulation)
         try place(.solid, 1, 0, tick: 3, in: &simulation)
         try simulation.advance()
-        XCTAssertEqual(simulation.snapshot.chunks.count, 1)
+        XCTAssertEqual(simulation.snapshot.chunks.allCount, 1)
         try place(.empty, 1, 0, tick: 4, in: &simulation)
         try simulation.advance()
-        XCTAssertTrue(simulation.snapshot.chunks.isEmpty)
+        XCTAssertTrue(simulation.snapshot.chunks.allCount == 0)
     }
 
     func testMovementAcrossChunkEdge() throws {
@@ -155,7 +155,7 @@ final class WorldTests: XCTestCase {
         try place(.sand, -64, 0, in: &simulation)
         try simulation.advance()
         XCTAssertEqual(try cell(simulation.snapshot, -64, -1), .sand)
-        XCTAssertEqual(simulation.snapshot.chunks.first?.position.y, -1)
+        XCTAssertEqual(simulation.snapshot.chunks.fullChunks.first?.position.y, -1)
     }
 
     func testRestrictedPhysicsFreezesAndResumesChunksWithoutCatchingUp() throws {
@@ -231,12 +231,12 @@ final class WorldTests: XCTestCase {
         for y in rows { try place(.solid, 2, y, in: &simulation) }
         try simulation.advance()
         let snapshot = simulation.snapshot
-        XCTAssertEqual(snapshot.chunks.map { $0.position.y }, [-2, -1, 0, 1])
+        XCTAssertEqual(snapshot.chunks.fullChunks.map { $0.position.y }, [-2, -1, 0, 1])
         for y in rows { XCTAssertEqual(try cell(snapshot, 2, y), .solid) }
-        XCTAssertEqual(snapshot.chunks[0].cells[63 * 64 + 2], .solid)
-        XCTAssertEqual(snapshot.chunks[1].cells[2], .solid)
-        XCTAssertEqual(snapshot.chunks[2].cells[63 * 64 + 2], .solid)
-        XCTAssertEqual(snapshot.chunks[3].cells[2], .solid)
+        XCTAssertEqual(snapshot.chunks.fullChunks[0].cells[63 * 64 + 2], .solid)
+        XCTAssertEqual(snapshot.chunks.fullChunks[1].cells[2], .solid)
+        XCTAssertEqual(snapshot.chunks.fullChunks[2].cells[63 * 64 + 2], .solid)
+        XCTAssertEqual(snapshot.chunks.fullChunks[3].cells[2], .solid)
     }
 
     func testWorldBoundaryIsImpassableAndInvalidCommandsAreRejected() throws {
@@ -261,7 +261,7 @@ final class WorldTests: XCTestCase {
         try place(.solid, 1, 0, in: &simulation)
         try place(.empty, 1, 0, in: &simulation)
         try simulation.advance()
-        XCTAssertTrue(simulation.snapshot.chunks.isEmpty)
+        XCTAssertTrue(simulation.snapshot.chunks.allCount == 0)
         try simulation.advance()
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .solid)
     }
@@ -272,7 +272,7 @@ final class WorldTests: XCTestCase {
         try simulation.advance()
         let before = simulation.snapshot
         for _ in 0..<4 { try simulation.advance() }
-        XCTAssertEqual(simulation.snapshot.chunks, before.chunks)
+        XCTAssertEqual(simulation.snapshot.chunks.fullChunks, before.chunks.fullChunks)
         XCTAssertEqual(simulation.snapshot.randomState, before.randomState)
     }
 
@@ -281,10 +281,10 @@ final class WorldTests: XCTestCase {
         try place(.solid, 388, 388, in: &simulation)
         try place(.sand, 0, 0, in: &simulation)
         try simulation.advance()
-        let before = simulation.snapshot.chunks.first { $0.position.x == 6 && $0.position.y == 6 }
+        let before = simulation.snapshot.chunks.fullChunks.first { $0.position.x == 6 && $0.position.y == 6 }
         XCTAssertNotNil(before)
         for _ in 0..<4 { try simulation.advance() }
-        let after = simulation.snapshot.chunks.first { $0.position.x == 6 && $0.position.y == 6 }
+        let after = simulation.snapshot.chunks.fullChunks.first { $0.position.x == 6 && $0.position.y == 6 }
         XCTAssertEqual(before, after)
     }
 

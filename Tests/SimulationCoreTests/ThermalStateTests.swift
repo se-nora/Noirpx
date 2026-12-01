@@ -37,8 +37,8 @@ final class ThermalStateTests: XCTestCase {
         let oldResident = resident.snapshot
         XCTAssertEqual(try oldDeterministic.thermalState(at: a), hot)
         XCTAssertEqual(try oldResident.thermalState(at: b), warm)
-        XCTAssertEqual(oldDeterministic.chunks[0].thermalStates[0], hot)
-        XCTAssertEqual(oldDeterministic.chunks[0].thermalStates[1], warm)
+        XCTAssertEqual(oldDeterministic.chunks.fullChunks[0].thermalStates[0], hot)
+        XCTAssertEqual(oldDeterministic.chunks.fullChunks[0].thermalStates[1], warm)
 
         try place(.pitch, a, tick: 2, deterministic: &deterministic, resident: &resident)
         try deterministic.advance(activeChunks: frozen)
@@ -167,8 +167,8 @@ final class ThermalStateTests: XCTestCase {
         try place(.empty, position, tick: 2, deterministic: &deterministic, resident: &resident)
         try deterministic.advance(activeChunks: frozen)
         try resident.advance(focus: focus) { false }
-        XCTAssertTrue(deterministic.snapshot.chunks.isEmpty)
-        XCTAssertTrue(resident.snapshot.chunks.isEmpty)
+        XCTAssertTrue(deterministic.snapshot.chunks.allCount == 0)
+        XCTAssertTrue(resident.snapshot.chunks.count == 0)
         try place(.pitch, position, tick: 3, deterministic: &deterministic, resident: &resident)
         try deterministic.advance(activeChunks: frozen)
         try resident.advance(focus: focus) { false }

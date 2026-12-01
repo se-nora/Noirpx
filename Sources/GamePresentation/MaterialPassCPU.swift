@@ -53,7 +53,7 @@ public struct MaterialPassCPU: Sendable {
         let charY = cameraTarget.y - charHeight / 2
         
         // Render material from visible chunks using snapshot data
-        for chunk in snapshot.chunks where visibleChunks.contains(chunk.position) {
+        for chunk in snapshot.chunks.fullChunks where visibleChunks.contains(chunk.position) {
             var chunkVisible = false
             for (index, material) in chunk.cells.enumerated() where material != .empty {
                 let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth

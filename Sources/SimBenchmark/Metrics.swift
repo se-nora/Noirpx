@@ -37,7 +37,7 @@ public struct SnapshotMetrics {
     public static func estimatedBytes(_ snapshot: SimulationSnapshot) -> UInt64 {
         var totalCells: UInt64 = 0
         var totalThermal: UInt64 = 0
-        for chunk in snapshot.chunks {
+        for chunk in snapshot.chunks.fullChunks {
             totalCells += UInt64(chunk.cells.count)
             totalThermal += UInt64(chunk.thermalStates.count)
         }

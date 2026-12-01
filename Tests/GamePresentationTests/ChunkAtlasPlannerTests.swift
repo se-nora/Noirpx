@@ -5,11 +5,18 @@ import XCTest
 final class ChunkAtlasPlannerTests: XCTestCase {
 
     private func makeSnapshot(chunks: [ChunkSnapshot]) -> SimulationSnapshot {
-        SimulationSnapshot(
+        let positions = chunks.map { $0.position }
+        let fullKeys = Set(positions)
+        let incremental = SimulationSnapshot.IncrementalChunks(
+            dirty: chunks,
+            fullKeys: fullKeys,
+            all: chunks
+        )
+        return SimulationSnapshot(
             tick: 0,
             seed: 0,
             randomState: 0,
-            chunks: chunks,
+            chunks: incremental,
             blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
             debris: [],

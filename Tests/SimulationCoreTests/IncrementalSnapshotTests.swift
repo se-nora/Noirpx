@@ -49,7 +49,7 @@ final class IncrementalSnapshotTests: XCTestCase {
         _ = sim.snapshot
         let inc = sim.incrementalSnapshot
         var expected = Set<ChunkPosition>()
-        for chunk in sim.snapshot.chunks {
+        for chunk in sim.snapshot.chunks.fullChunks {
             expected.insert(chunk.position)
         }
         XCTAssertEqual(inc.allKeys, expected,

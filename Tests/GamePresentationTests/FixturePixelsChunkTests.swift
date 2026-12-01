@@ -242,9 +242,11 @@ final class FixturePixelsChunkTests: XCTestCase {
     }
 
     private func snapshot(chunk: ChunkSnapshot) -> SimulationSnapshot {
-        SimulationSnapshot(
+        let fullKeys: Set<ChunkPosition> = [chunk.position]
+        let incremental = SimulationSnapshot.IncrementalChunks(dirty: [chunk], fullKeys: fullKeys, all: [chunk])
+        return SimulationSnapshot(
             tick: 0, seed: 1, randomState: 1,
-            chunks: [chunk],
+            chunks: incremental,
             blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [], debris: [], rigidBodies: []
         )

@@ -198,7 +198,7 @@ public enum FixturePixels {
         let visibleChunks = viewport.visibleChunks
         let shimmerPeriod: UInt64 = 8
         let shimmerHalf = shimmerPeriod / 2
-        for chunk in snapshot.chunks where visibleChunks.contains(chunk.position) {
+        for chunk in snapshot.chunks.fullChunks where visibleChunks.contains(chunk.position) {
             var chunkVisible = false
             for (index, material) in chunk.cells.enumerated() where material != .empty {
                 let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
@@ -467,7 +467,7 @@ public enum FixturePixels {
         var light = [UInt32](repeating: 0, count: width * height) // 0x00RRGGBB per texel
 
         // Splat emissive cells: cheap because emissive cells are sparse.
-        for chunk in snapshot.chunks where viewport.visibleChunks.contains(chunk.position) {
+        for chunk in snapshot.chunks.fullChunks where viewport.visibleChunks.contains(chunk.position) {
             for (index, material) in chunk.cells.enumerated() where material != .empty {
                 let isPitchOrOil = material == .pitch || material == .oil
                 let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
@@ -715,7 +715,7 @@ public enum FixturePixels {
 
         // Render material from visible chunks using snapshot data (for Phase 1 parity)
         if let snapshot = snapshot {
-            for chunk in snapshot.chunks where visibleChunks.contains(chunk.position) {
+            for chunk in snapshot.chunks.fullChunks where visibleChunks.contains(chunk.position) {
                 var chunkVisible = false
                 for (index, material) in chunk.cells.enumerated() where material != .empty {
                     let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth

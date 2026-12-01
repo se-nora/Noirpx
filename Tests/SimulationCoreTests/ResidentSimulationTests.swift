@@ -161,7 +161,7 @@ final class ResidentSimulationTests: XCTestCase {
         // Fire + water creates steam at water position; fire remains
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .fire)
         XCTAssertEqual(try cell(simulation.snapshot, 1, 0), .steam)
-        XCTAssertFalse(simulation.snapshot.chunks.isEmpty)
+        XCTAssertTrue(simulation.snapshot.chunks.count > 0)
     }
 
     func testFireReactsAcrossNegativeChunkBoundary() throws {
@@ -172,7 +172,7 @@ final class ResidentSimulationTests: XCTestCase {
         // Fire + water creates steam at water position; fire remains
         XCTAssertEqual(try cell(simulation.snapshot, -1, 0), .fire)
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .steam)
-        XCTAssertFalse(simulation.snapshot.chunks.isEmpty)
+        XCTAssertTrue(simulation.snapshot.chunks.count > 0)
     }
 
     func testGunpowderChainInResidentMode() throws {
@@ -196,7 +196,7 @@ final class ResidentSimulationTests: XCTestCase {
         XCTAssertEqual(try cell(before, -32_000, -64_000), .sand)
         try place(.empty, -32_000, -64_000, tick: 2, in: &simulation)
         try simulation.advance(focus: focus) { true }
-        XCTAssertTrue(simulation.snapshot.chunks.isEmpty)
+        XCTAssertTrue(simulation.snapshot.chunks.count == 0)
         XCTAssertEqual(try cell(before, -32_000, -64_000), .sand)
         XCTAssertThrowsError(try place(.solid, 0, 0, tick: 2, in: &simulation)) {
             XCTAssertEqual($0 as? ResidentSimulationError, .commandTickNotInFuture)

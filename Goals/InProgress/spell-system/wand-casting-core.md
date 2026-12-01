@@ -1,7 +1,7 @@
 ---
 id: wand-casting-core
 title: Wand casting core
-status: todo
+status: inprogress
 priority: 20
 track: noita
 depends: []

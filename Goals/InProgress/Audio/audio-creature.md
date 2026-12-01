@@ -31,21 +31,15 @@ Creature hurt and death sounds provide combat feedback. Depends on the `creature
 
 ## Result
 
-Wired creature hurt/death audio events through `CaveRun.advanceCreatures()`:
+Merged: wired creature hurt/death audio events through `CaveRun.advanceCreatures()`:
+- `Simulation.emitCreatureHurtAudio(creatureId:position:damage:velocity:)` and `emitCreatureDeathAudio(creatureId:position:velocity:)` accept `velocity: CellVelocity`
+- Hurt audio wired at projectile, explosion, and material-hazard damage sites (gated on `result.healthDamage > 0`)
+- Death audio wired on `wasAlive && !creature.alive` transition (alive→dead only)
+- 7 wiring tests added in `AudioPlaybackHookTests.swift`
+- Full test suite passes (`swift test --parallel -c release`); quick checks pass (`scripts/checks.sh . --quick`)
+- Digest parity verified (audio sidecar state does not affect `sessionDigest`)
 
-- Extended `Simulation.emitCreatureHurtAudio(creatureId:position:damage:velocity:)` and `emitCreatureDeathAudio(creatureId:position:velocity:)` to accept `velocity: CellVelocity` instead of hardcoded `CellVelocity.zero`
-- Wired `emitCreatureHurtAudio` at projectile damage site (~line 391), explosion damage site (~line 402), and material-hazard damage site in `CaveRun.advanceCreatures()` when `result.healthDamage > 0`
-- Wired `emitCreatureDeathAudio` in death block when `wasAlive && !creature.alive` transition occurs
-- Added `mutateSimulation(_:)` test helper on `CaveRun` for mutating access to private `simulation`
-- Added `internal mutating func killCreature(id:)` helper on `CaveRun` for tests
-- Converted `creature.velocity` (SIMD2<Int32>) to `CellVelocity` via `Int8(clamping:)`
-- Added 7 wiring tests in `AudioPlaybackHookTests.swift`:
-  - `testCaveRunProjectileHitEmitsCreatureHurtAudio`
-  - `testCaveRunExplosionEmitsCreatureHurtAudio`
-  - `testCaveRunCreatureDeathEmitsCreatureDeathAudio`
-  - `testCaveRunAlreadyDeadNoDeathAudio`
-  - `testCaveRunImmuneDamageNoCreatureHurtAudio`
-  - `testCaveRunMaterialHazardEmitsCreatureHurtAudio`
-  - `testCaveRunDigestParityWithAudioPlayback`
-- All tests pass (`swift test --parallel -c release`); quick checks pass (`scripts/checks.sh . --quick`)
-- `blocked-by: [creatures]` cleared — both `audio-core` (0.73.0) and `creatures` (0.48.0) merged on main
+Unverified:
+- End-to-end velocity value assertion on creature hurt/death events (payload plumbing exists via `Int8(clamping:)` conversion; not asserted in test)
+- Physical-device audio latency and spatial quality (requires iPhone hardware)
+- Long-running session stability under memory pressure

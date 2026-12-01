@@ -46,7 +46,7 @@
 		A10000000000000000000026 /* AudioAssetLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000025 /* AudioAssetLoaderTests.swift */; };
 		A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003a /* ChunkAtlasTests.swift */; };
 		A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* SpatialAudioEngineTests.swift */; };
-		A10000000000000000000040 /* ChunkAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* ChunkAtlas.swift */; };
+		A10000000000000000000040 /* ChunkAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003c /* ChunkAtlas.swift */; };
 
 		A1000000000000000000002a /* music-surface-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000029 /* music-surface-base.caf */; };
 		A1000000000000000000002b /* music-surface-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002a /* music-surface-layer1.caf */; };

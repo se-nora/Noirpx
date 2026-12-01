@@ -1,7 +1,7 @@
 ---
 id: camera-follow-interpolation
 title: Camera follow + lerp/shake/zoom + frame interpolation
-status: todo
+status: inprogress
 priority: 14
 track: noita
 depends: [render-frame-contract]

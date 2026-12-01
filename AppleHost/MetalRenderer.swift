@@ -25,6 +25,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var lastFrameStart: Double?
     var worldBounds: FixtureViewport.CellRange? = nil
 
+    // Resident chunk texture atlas
+    private var atlas: ChunkAtlas?
+    private var lastAppliedTick: UInt64 = 0
+    private var lastSeed: UInt64?
+    private var lastLevel: Int?
+    private var lastViewportColumns: Int = 0
+    private var lastViewportRows: Int = 0
+
     // Weak reference to GameModel for CameraState and renderFrame access
     private weak var gameModel: GameModel?
 
@@ -157,28 +165,155 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
               let drawable = view.currentDrawable,
               let descriptor = view.currentRenderPassDescriptor else { return }
 
+        // Atlas lifecycle: determine if we need a full resync
+        let needsFullResync = atlas == nil
+            || bundle.tick < lastAppliedTick  // revision gap / replay
+            || lastSeed != bundle.seed
+            || lastLevel != bundle.level
+            || lastViewportColumns != viewport.columns
+            || lastViewportRows != viewport.rows
+
         let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: viewport.columns, height: viewport.rows, mipmapped: false
         )
         textureDescriptor.usage = [.shaderRead]
-        guard let texture = device.makeTexture(descriptor: textureDescriptor),
+        guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
               let lightTexture = device.makeTexture(descriptor: textureDescriptor),
-              let buffer = queue.makeCommandBuffer(),
-              let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+              let buffer = queue.makeCommandBuffer() else {
             report("Could not create Metal frame resources.")
             return
         }
 
-        // Execute render graph (replaces inline rasterize + light map)
-        let rasterStart = ProcessInfo.processInfo.systemUptime
         let camera = RenderCamera(
             position: gameModel.cameraState.currentPosition,
             columns: viewport.columns,
             rows: viewport.rows,
             longEdgeCells: FixtureViewport.longEdgeCells
         )
+
+        let rasterStart = ProcessInfo.processInfo.systemUptime
+
+        // --- Atlas update / resync ---
+        let visibleRegion = viewport.visibleChunks
+
+        if needsFullResync {
+            // Full resync: new atlas, rasterize all visible chunks from full snapshot
+            atlas = ChunkAtlas(device: device)
+            let visibleChunks = bundle.snapshot.chunks.filter { visibleRegion.contains($0.position) }
+            for chunk in visibleChunks {
+                let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
+                atlas?.uploadChunk(pixels: pixels, to: chunk.position)
+            }
+            lastAppliedTick = bundle.tick
+            lastSeed = bundle.seed
+            lastLevel = bundle.level
+            lastViewportColumns = viewport.columns
+            lastViewportRows = viewport.rows
+        } else if let incremental = bundle.incrementalSnapshot {
+            // Incremental update: evict removed and upload dirty via ChunkAtlas.update
+            atlas?.update(incremental, frame: renderFrame.tick) { chunk, _ in
+                FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
+            }
+            // Re-upload shimmer chunks (water, lava, fire, slime, blood, acid, burning pitch/oil)
+            // from the snapshot to keep animation playing. Matches FixturePixels per-frame shimmer.
+            let snapshot = bundle.snapshot
+            for chunk in snapshot.chunks where incremental.allKeys.contains(chunk.position) {
+                var hasShimmer = false
+                for (index, material) in chunk.cells.enumerated() {
+                    if FixturePixels.isShimmerMaterial[Int(material.rawValue)] {
+                        hasShimmer = true
+                        break
+                    }
+                    if (material == .pitch || material == .oil),
+                       chunk.thermalStates[index].isBurning {
+                        hasShimmer = true
+                        break
+                    }
+                }
+                if hasShimmer {
+                    let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
+                    atlas?.uploadChunk(pixels: pixels, to: chunk.position)
+                }
+            }
+            // Retain only allKeys ∪ visibleRegion to bound atlas memory
+            atlas?.retainOnly(allKeys: incremental.allKeys, visibleRegion: visibleRegion)
+            lastAppliedTick = bundle.tick
+            lastSeed = bundle.seed
+            lastLevel = bundle.level
+            lastViewportColumns = viewport.columns
+            lastViewportRows = viewport.rows
+        } else {
+            // incrementalSnapshot == nil but atlas exists: fallback full resync
+            atlas = ChunkAtlas(device: device)
+            let visibleChunks = bundle.snapshot.chunks.filter { visibleRegion.contains($0.position) }
+            for chunk in visibleChunks {
+                let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
+                atlas?.uploadChunk(pixels: pixels, to: chunk.position)
+            }
+            lastAppliedTick = bundle.tick
+            lastSeed = bundle.seed
+            lastLevel = bundle.level
+            lastViewportColumns = viewport.columns
+            lastViewportRows = viewport.rows
+        }
+
+        // --- Build material base (background + materials) from atlas CPU pixel buffers ---
+        // Matches FixturePixels.rasterize math exactly: uses viewport.center (integer) for parity.
+        let pixelCount = viewport.columns * viewport.rows
+        // Seed with the cave background color (matches FixturePixels.rasterize:
+        // UInt32(0xff1f140f) little-endian = [0x0f, 0x14, 0x1f, 0xff]).
+        // Viewport pixels not covered by a resident chunk stay background, not black.
+        var composite = [UInt8](repeating: 0, count: pixelCount * 4)
+        for p in 0..<pixelCount {
+            composite[p * 4]     = 0x0f
+            composite[p * 4 + 1] = 0x14
+            composite[p * 4 + 2] = 0x1f
+            composite[p * 4 + 3] = 0xff
+        }
+        let chunkSize = Simulation.chunkWidth
+        // Use camera position for projection to match FixturePixels.rasterizeFromRenderFrame
+        // and avoid edge misalignment when viewport is clamped.
+        let camX = Int(camera.position.x.rounded())
+        let camY = Int(camera.position.y.rounded())
+        let halfWidth = viewport.columns / 2
+        // row 0 = top of viewport; world Y increases upward.
+        // Chunk top cell is at worldY = chunk.y * chunkSize + (chunkSize - 1).
+        // Viewport y for that cell: viewport.rows / 2 - 1 - worldY + centerY
+        // So chunk top-left viewport y = viewport.rows / 2 - 1 - (chunkWorldY + chunkSize - 1) + centerY
+        //                          = viewport.rows / 2 - chunkWorldY - chunkSize + centerY
+        for chunkPos in visibleRegion.positions {
+            guard let chunkPixels = atlas?.pixelBuffer(for: chunkPos) else { continue }
+            let chunkWorldX = chunkPos.x * chunkSize
+            let chunkWorldY = chunkPos.y * chunkSize
+            let dstX = chunkWorldX - camX + halfWidth
+            let dstY = viewport.rows / 2 - chunkWorldY - chunkSize + camY
+
+            // Clip to viewport bounds
+            let srcOriginX = max(0, -dstX)
+            let srcOriginY = max(0, -dstY)
+            let dstOriginX = max(0, dstX)
+            let dstOriginY = max(0, dstY)
+            let width = min(chunkSize, chunkSize - srcOriginX, viewport.columns - dstOriginX)
+            let height = min(chunkSize, chunkSize - srcOriginY, viewport.rows - dstOriginY)
+            guard width > 0, height > 0 else { continue }
+
+            // CPU blit: chunkPixels is 64x64 RGBA top-to-bottom (row 0 = top of chunk).
+            // Source row = srcOriginY, dest row = dstOriginY.
+            for row in 0..<height {
+                let srcRow = srcOriginY + row
+                let dstRow = dstOriginY + row
+                let srcOffset = srcRow * chunkSize * 4 + srcOriginX * 4
+                let dstOffset = dstRow * viewport.columns * 4 + dstOriginX * 4
+                // Copy width pixels (width * 4 bytes)
+                for i in 0..<width * 4 {
+                    composite[dstOffset + i] = chunkPixels[srcOffset + i]
+                }
+            }
+        }
+
+        // --- Overlays: execute RenderGraph for all passes ---
         let graph = RenderGraph.defaultGraph
-        var layers = graph.execute(
+        let layers = graph.execute(
             frame: renderFrame,
             viewport: viewport,
             camera: camera,
@@ -186,14 +321,102 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         )
         let lightStart = ProcessInfo.processInfo.systemUptime
 
-        let composite = RenderGraph.composite(layers, viewport: viewport, frame: renderFrame, camera: camera)
-        composite.withUnsafeBytes { bytes in
-            texture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
-                            mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                            bytesPerRow: viewport.columns * 4)
+        // Composite layer 1 (materials + character + hazard marks) over atlas base.
+        // The atlas base and layer 1 materials are computed identically from the same snapshot,
+        // so this correctly overlays the character and hazard marks without visual artifacts.
+        if layers.count > 1 {
+            let layer1 = layers[1]
+            for p in 0..<pixelCount {
+                if layer1.pixels[p * 4 + 3] == 255 {
+                    composite[p * 4]     = layer1.pixels[p * 4]
+                    composite[p * 4 + 1] = layer1.pixels[p * 4 + 1]
+                    composite[p * 4 + 2] = layer1.pixels[p * 4 + 2]
+                    composite[p * 4 + 3] = layer1.pixels[p * 4 + 3]
+                }
+            }
         }
 
-        // Light map from RenderFrame's lightSources (use camera position to match rasterization)
+        // Composite overlay layers (use 2..4 projectiles/particles/creatures, 6 UI) — opaque overwrite.
+        for i in 2..<min(layers.count, 5) {
+            let layer = layers[i]
+            for p in 0..<pixelCount {
+                if layer.pixels[p * 4 + 3] == 255 {
+                    composite[p * 4]     = layer.pixels[p * 4]
+                    composite[p * 4 + 1] = layer.pixels[p * 4 + 1]
+                    composite[p * 4 + 2] = layer.pixels[p * 4 + 2]
+                    composite[p * 4 + 3] = layer.pixels[p * 4 + 3]
+                }
+            }
+        }
+        // Blast flash overlay (matches RenderGraph.composite: uses camera.position for projection).
+        let flashColor = FixturePixels.materialColor(.fire)
+        let flashAge = Int(renderFrame.tick) - Int(renderFrame.blastFlash.tick)
+        let flashTtl = Int(BlastFlash.maxLifetimeTicks)
+        if flashAge >= 0, flashAge < flashTtl, !renderFrame.blastFlash.cells.isEmpty {
+            let alpha: UInt8 = UInt8(255 * (flashTtl - flashAge) / flashTtl)
+            let inv = 255 - Int(alpha)
+            let fr = Int(flashColor & 0xFF)
+            let fg = Int((flashColor >> 8) & 0xFF)
+            let fb = Int((flashColor >> 16) & 0xFF)
+            let shockwaveRadius = Float(flashAge) * 8.0
+            let camX = Int(camera.position.x.rounded())
+            let camY = Int(camera.position.y.rounded())
+            for cell in renderFrame.blastFlash.cells {
+                let cx = cell.x - camX + viewport.columns / 2
+                let cy = viewport.rows / 2 - 1 - cell.y + camY
+                guard (0..<viewport.columns).contains(cx), (0..<viewport.rows).contains(cy) else { continue }
+                let index = cy * viewport.columns + cx
+                let existingR = Int(composite[index * 4])
+                let existingG = Int(composite[index * 4 + 1])
+                let existingB = Int(composite[index * 4 + 2])
+                composite[index * 4]     = UInt8(min(255, fr + existingR * inv / 255))
+                composite[index * 4 + 1] = UInt8(min(255, fg + existingG * inv / 255))
+                composite[index * 4 + 2] = UInt8(min(255, fb + existingB * inv / 255))
+                composite[index * 4 + 3] = 0xff
+                // Shockwave ring
+                let rInt = Int(shockwaveRadius.rounded())
+                if rInt > 0 {
+                    for dy in -rInt...rInt {
+                        for dx in -rInt...rInt {
+                            let dist = hypot(Float(dx), Float(dy))
+                            guard dist <= Float(rInt), dist > Float(rInt - 1) else { continue }
+                            let rx = cx + dx, ry = cy + dy
+                            guard (0..<viewport.columns).contains(rx), (0..<viewport.rows).contains(ry) else { continue }
+                            let rindex = ry * viewport.columns + rx
+                            let reR = Int(composite[rindex * 4])
+                            let reG = Int(composite[rindex * 4 + 1])
+                            let reB = Int(composite[rindex * 4 + 2])
+                            composite[rindex * 4]     = UInt8(min(255, fr + reR * inv / 255))
+                            composite[rindex * 4 + 1] = UInt8(min(255, fg + reG * inv / 255))
+                            composite[rindex * 4 + 2] = UInt8(min(255, fb + reB * inv / 255))
+                            composite[rindex * 4 + 3] = 0xff
+                        }
+                    }
+                }
+            }
+        }
+
+        // UI layer (index 6)
+        if layers.count > 6 {
+            let uiLayer = layers[6]
+            for p in 0..<pixelCount {
+                if uiLayer.pixels[p * 4 + 3] == 255 {
+                    composite[p * 4]     = uiLayer.pixels[p * 4]
+                    composite[p * 4 + 1] = uiLayer.pixels[p * 4 + 1]
+                    composite[p * 4 + 2] = uiLayer.pixels[p * 4 + 2]
+                    composite[p * 4 + 3] = uiLayer.pixels[p * 4 + 3]
+                }
+            }
+        }
+
+        // Upload composited material + overlays to materialTexture
+        composite.withUnsafeBytes { bytes in
+            materialTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
+                                    mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                                    bytesPerRow: viewport.columns * 4)
+        }
+
+        // Light map from RenderFrame's lightSources
         let lightPixels = FixturePixels.lightMapFromRenderFrame(renderFrame: renderFrame, viewport: viewport, camera: camera)
         let lightEnd = ProcessInfo.processInfo.systemUptime
         lightPixels.withUnsafeBytes { bytes in
@@ -203,22 +426,21 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
 
         // Per-frame telemetry callbacks
-        //   onFrameTime     — total frame interval (wall clock between draw calls)
-        //   onRasterizeTime — render graph pass execution (rasterStart → lightStart)
-        //   onLightMapTime  — light map generation + texture upload (lightStart → lightEnd)
-        //   onRenderedChunks — chunks actually drawn by MaterialPass (LayerOutput.renderedChunks),
-        //                     reported when it changes (see end of draw)
-        //   onFPS / onViewport / onError — unchanged from original implementation
         let rasterMicros = UInt64((lightStart - rasterStart) * 1_000_000)
         let lightMicros = UInt64((lightEnd - lightStart) * 1_000_000)
         if let interval = frameIntervalUs { onFrameTime(interval) }
         onRasterizeTime(rasterMicros)
         onLightMapTime(lightMicros)
 
+        // Draw
+        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+            report("Could not create render encoder.")
+            return
+        }
         encoder.setViewport(MTLViewport(originX: viewport.x, originY: viewport.y,
                                         width: viewport.width, height: viewport.height, znear: 0, zfar: 1))
         encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentTexture(texture, index: 0)
+        encoder.setFragmentTexture(materialTexture, index: 0)
         encoder.setFragmentTexture(lightTexture, index: 1)
         if let samplerState {
             encoder.setFragmentSamplerState(samplerState, index: 0)
@@ -234,10 +456,12 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
         buffer.commit()
-        if lastRenderedChunks != layers[1].renderedChunks {
-            let count = layers[1].renderedChunks
-            lastRenderedChunks = count
-            DispatchQueue.main.async { [onRenderedChunks] in onRenderedChunks(count) }
+
+        // Report rendered chunks from atlas (visible chunks that have textures)
+        let renderedChunks = atlas?.positions.intersection(visibleRegion.positions).count ?? 0
+        if lastRenderedChunks != renderedChunks {
+            lastRenderedChunks = renderedChunks
+            DispatchQueue.main.async { [onRenderedChunks] in onRenderedChunks(renderedChunks) }
         }
         let now = ProcessInfo.processInfo.systemUptime
         let elapsed = now - fpsStart

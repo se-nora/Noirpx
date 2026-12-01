@@ -1,7 +1,7 @@
 ---
 id: audio-ambient
 title: Biome ambient bed loop per level
-status: todo
+status: inprogress
 priority: 24
 track: noita
 depends: [audio-host-engine, biome-roster-expansion]

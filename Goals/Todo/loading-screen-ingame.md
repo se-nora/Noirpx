@@ -48,7 +48,8 @@ it renders even when the HUD tree is empty, driven by `SimulationProgress` from 
   display list is the loading screen
 - No SwiftUI in `HostView`; `AppleHost/LoadingView.swift` deleted
 
-**4. Acceptance**
+## Acceptance
+
 - [ ] App launch → loading screen appears < 100 ms (first frame)
 - [ ] Status updates through all stages; at least one stage shows `Current / Total (X%)`
 - [ ] Dismisses smoothly on the first world frame

@@ -515,6 +515,9 @@ final class AudioEngineTests: XCTestCase {
     }
 
     func testOnlyOneAmbientBiomeAtATime() throws {
+        // With crossfade, BOTH biomes play during the 2s transition.
+        // Old biome plays (fading out), new biome plays (fading in).
+        // After crossfade completes, only the new biome remains.
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
         engine.router.setMasterVolume(1.0)
         engine.router.setMusicVolume(0.6)
@@ -525,23 +528,45 @@ final class AudioEngineTests: XCTestCase {
         engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
-        // Play biome B (Mine) — A must stop.
+        // Play biome B (Mine) — A crossfades to B over 2s.
         engine.play(.ambientBed(biome: "Mine", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
         engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
+        // During crossfade (0.1s after switch), BOTH biomes are playing.
         let oldState = engine.musicLayerState(forBiome: "surface")
         if let old = oldState {
-            XCTAssertFalse(old[0].isPlaying, "old biome A base should not be playing")
+            XCTAssertTrue(old[0].isPlaying, "old biome A base still playing (crossfade out)")
+            XCTAssertEqual(old[0].volume, 0.6, accuracy: 0.1, "old base near full volume at crossfade start")
             if old.count > 1 {
-                XCTAssertFalse(old[1].isPlaying, "old biome A layer1 should not be playing")
+                XCTAssertEqual(old[1].volume ?? 0, 0.0, accuracy: 0.001, "old layer1 held at 0 during crossfade")
             }
         }
 
         let newState = engine.musicLayerState(forBiome: "mine")
         XCTAssertNotNil(newState, "new biome B should be playing")
-        XCTAssertTrue(newState?[0].isPlaying ?? false, "new biome B base should be playing")
+        XCTAssertTrue(newState?[0].isPlaying ?? false, "new biome B base playing (crossfade in)")
+        XCTAssertEqual(newState?[0].volume ?? 0, 0.0, accuracy: 0.1, "new base starts at 0 and fades in")
+
+        // Wait for crossfade to complete (2.5s total)
+        expectation = XCTestExpectation(description: "crossfade complete")
+        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 5.0)
+
+        // After crossfade: only new biome plays.
+        let finalOldState = engine.musicLayerState(forBiome: "surface")
+        if let old = finalOldState {
+            XCTAssertFalse(old[0].isPlaying, "old biome A base stopped after crossfade")
+            if old.count > 1 {
+                XCTAssertFalse(old[1].isPlaying, "old biome A layer1 stopped after crossfade")
+            }
+        }
+
+        let finalNewState = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(finalNewState, "new biome B should still be playing")
+        XCTAssertTrue(finalNewState?[0].isPlaying ?? false, "new biome B base playing at full")
+        XCTAssertEqual(finalNewState?[0].volume ?? 0, 0.6, accuracy: 0.01, "new base at full musicVolume")
     }
 
     // MARK: - Crossfade tests (.skipped mode)

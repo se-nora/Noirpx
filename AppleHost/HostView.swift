@@ -469,7 +469,7 @@ struct DiagnosticsView: View {
             Text("Submitted FPS: \(model.framesPerSecond, specifier: "%.1f")")
             Text("Tick: \(model.snapshot.map { String($0.tick) } ?? "unavailable")")
             Text("Chunks rendered: \(model.renderedChunks.map(String.init) ?? "unavailable")")
-            Text("Chunks allocated: \(model.snapshot.map { String($0.chunks.allCount) } ?? "unavailable")")
+            Text("Chunks allocated: \(model.snapshot.map { String($0.chunks.count) } ?? "unavailable")")
             if let character = model.character {
                 Text("Character: \(character.position.x), \(character.position.y)")
             } else {

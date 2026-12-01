@@ -38,7 +38,7 @@ public struct SaveCodec: Sendable {
         var chunkEntries: [(position: ChunkPosition, cells: [(index: UInt32, material: Material, thermal: ThermalCellState)])] = []
         var totalCellEntries = 0
 
-        for chunkSnapshot in run.simulation.snapshot.fullChunks {
+        for chunkSnapshot in run.simulation.snapshot.chunks {
             var entries: [(UInt32, Material, ThermalCellState)] = []
             let cells = chunkSnapshot.cells
             let thermals = chunkSnapshot.thermalStates

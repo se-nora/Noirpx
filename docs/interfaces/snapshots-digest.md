@@ -7,28 +7,9 @@ including seed, RNG state, and all nonempty chunks in increasing chunk y then
 x order. Arrays use Swift value semantics: retaining a snapshot preserves its
 contents as the simulation advances. A renderer may do a full resync from any
 snapshot; absence of a previously seen chunk means removal, even when revisions
-were skipped.
-
-Each snapshot carries an `IncrementalChunks` struct with:
-- `dirty: [ChunkSnapshot]` — chunks that changed this tick (fresh COW buffers)
-- `fullKeys: Set<ChunkPosition>` — validity set of all live chunk positions
-- `allCount: Int` — total live chunk count (= `fullKeys.count`)
-- Internal `all: [ChunkSnapshot]` — full canonical array (dirty = fresh, clean = COW-shared)
-- Internal `byPosition: [ChunkPosition: ChunkSnapshot]` — O(1) lookup
-- Public `fullChunks` computed property — materializes all chunks in canonical order
-- Public `chunk(at:)` method — O(1) chunk lookup by position
-
-The simulation worker publishes an `IncrementalSnapshot` alongside each
-`SimulationSnapshot` for consumers that need delta information:
-- `dirty: [ChunkSnapshot]` — same as `IncrementalChunks.dirty`
-- `removed: Set<ChunkPosition>` — chunk positions deallocated this tick
-- `allKeys: Set<ChunkPosition>` — same as `IncrementalChunks.fullKeys`
-
-Renderers and other consumers use `snapshot.chunks.fullChunks` for full resync
-or `snapshot.chunk(at:)` for targeted lookup. There are no dirty notifications
-outside of the published `IncrementalSnapshot`; the renderer must retain or
-copy any storage used by asynchronous GPU work until completion; concrete GPU
-upload buffering and synchronization are not implemented.
+were skipped. There are no deltas or dirty notifications. The renderer must
+retain or copy any storage used by asynchronous GPU work until completion;
+concrete GPU upload buffering and synchronization are not implemented.
 Each `ChunkSnapshot.thermalStates` array uses the same indices and length as
 `cells`. `SimulationSnapshot.thermalState(at:)` and
 `ResidentSnapshot.thermalState(at:)` provide checked lookups, returning

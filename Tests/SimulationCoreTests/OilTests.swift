@@ -251,7 +251,7 @@ final class OilTests: XCTestCase {
         let bottom = p(0, Simulation.coordinateBounds.lowerBound)
         try s.enqueue(.init(tick: 1, position: bottom, material: .oil))
         try s.advance()
-        XCTAssertEqual(s.snapshot.chunks.fullChunks.flatMap(\.cells).filter { $0 == .oil }.count, 1)
+        XCTAssertEqual(s.snapshot.chunks.flatMap(\.cells).filter { $0 == .oil }.count, 1)
     }
 
     func testOilWaterSandCollisionInBothModes() throws {

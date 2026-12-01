@@ -106,7 +106,7 @@ final class RenderFrameContractTests: XCTestCase {
         // In a static cave with no simulation changes, we expect minimal dirty rects
         // (thermal changes from cooling pitch/oil might still produce some)
         // This is a sanity check - dirty rects should not be the full world
-        let fullWorldChunkCount = snapshot.chunks.allCount
+        let fullWorldChunkCount = snapshot.chunks.count
         XCTAssertLessThanOrEqual(frame.materialDirtyRects.count, fullWorldChunkCount,
                                  "Dirty rects should not exceed total chunks when no major changes")
     }
@@ -342,7 +342,7 @@ final class RenderFrameContractTests: XCTestCase {
             // Check if any dirty rects were generated due to thermal changes
             if !frame.materialDirtyRects.isEmpty {
                 // Verify that at least some dirty rects correspond to burning pitch/oil
-                for chunk in snapshot.chunks.fullChunks {
+                for chunk in snapshot.chunks {
                     for (index, material) in chunk.cells.enumerated() {
                         let thermal = chunk.thermalStates[index]
                         if (material == .pitch || material == .oil) && thermal.isBurning {

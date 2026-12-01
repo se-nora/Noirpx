@@ -311,7 +311,7 @@ final class DebrisParticleTests: XCTestCase {
         }
 
         // Verify sand was deposited exactly once
-        let sandCells = sim.snapshot.chunks.fullChunks.flatMap { $0.cells }.filter { $0 == .sand }
+        let sandCells = sim.snapshot.chunks.flatMap { $0.cells }.filter { $0 == .sand }
         XCTAssertEqual(sandCells.count, 1, "Exactly one sand cell should exist (conservation)")
     }
 
@@ -345,7 +345,7 @@ final class DebrisParticleTests: XCTestCase {
         )
 
         // Should have deposited exactly once
-        let sandCells = sim.snapshot.chunks.fullChunks.flatMap { $0.cells }.filter { $0 == .sand }
+        let sandCells = sim.snapshot.chunks.flatMap { $0.cells }.filter { $0 == .sand }
         XCTAssertEqual(sandCells.count, 1, "Material should deposit exactly once, not duplicate")
     }
 
@@ -383,7 +383,7 @@ final class DebrisParticleTests: XCTestCase {
 
         // All 9 cells occupied - material lost
         XCTAssertTrue(moved.isEmpty, "Material should be lost when no empty neighbor")
-        let sandCells = sim.snapshot.chunks.fullChunks.flatMap { $0.cells }.filter { $0 == .sand }
+        let sandCells = sim.snapshot.chunks.flatMap { $0.cells }.filter { $0 == .sand }
         XCTAssertEqual(sandCells.count, 0, "No sand should appear when neighborhood full")
     }
 }

@@ -14,17 +14,16 @@ final class DebrisOverlayTests: XCTestCase {
         blastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
     ) -> SimulationSnapshot {
         // Create a minimal snapshot with empty chunks
+        var chunks: [ChunkSnapshot] = []
         let emptyCells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
         let emptyThermal = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
-        let chunk = ChunkSnapshot(position: .init(x: 0, y: 0), cells: emptyCells, thermalStates: emptyThermal)
-        let fullKeys: Set<ChunkPosition> = [.init(x: 0, y: 0)]
-        let incremental = SimulationSnapshot.IncrementalChunks(dirty: [chunk], fullKeys: fullKeys, all: [chunk])
+        chunks.append(ChunkSnapshot(position: .init(x: 0, y: 0), cells: emptyCells, thermalStates: emptyThermal))
 
         return SimulationSnapshot(
             tick: 1,
             seed: 1,
             randomState: 1,
-            chunks: incremental,
+            chunks: chunks,
             blastFlash: blastFlash,
             projectiles: projectiles,
             debris: debris,

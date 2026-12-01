@@ -21,7 +21,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
         let snap2 = sim.snapshot
 
         // Same chunks should have identical buffer instances (===)
-        for (c1, c2) in zip(snap1.fullChunks, snap2.fullChunks) {
+        for (c1, c2) in zip(snap1.chunks, snap2.chunks) {
             XCTAssertEqual(c1.cellsBuffer.bufferIdentity, c2.cellsBuffer.bufferIdentity,
                 "Clean chunk at \(c1.position) cells buffer must be identical (===)")
             XCTAssertEqual(c1.thermalBuffer.bufferIdentity, c2.thermalBuffer.bufferIdentity,
@@ -46,7 +46,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
         let snap2 = sim.snapshot
 
         var dirtyChunkCount = 0
-        for (c1, c2) in zip(snap1.fullChunks, snap2.fullChunks) {
+        for (c1, c2) in zip(snap1.chunks, snap2.chunks) {
             if c1.position == ChunkPosition(x: 0, y: 0) {
                 // The chunk containing (10,10) and (11,11) should have new buffers
                 XCTAssertNotEqual(c1.cellsBuffer.bufferIdentity, c2.cellsBuffer.bufferIdentity,
@@ -74,7 +74,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
 
         let snap1 = sim.snapshot
         let snap1Digest = snap1.digest
-        let chunk0 = snap1.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
+        let chunk0 = snap1.chunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
         let cellValueBefore = chunk0.cells[10 * SimulationGrid.chunkSize + 10] // (10,10) local index
         XCTAssertEqual(cellValueBefore, Material.solid, "Precondition: cell (10,10) must be solid")
 
@@ -86,7 +86,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
 
         // snap1 must be completely unchanged (immutable published snapshot)
         XCTAssertEqual(snap1.digest, snap1Digest, "Published snapshot digest must not change after later mutation")
-        let chunk0Snap1 = snap1.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
+        let chunk0Snap1 = snap1.chunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
         XCTAssertEqual(chunk0Snap1.cells[10 * SimulationGrid.chunkSize + 10], Material.solid,
             "Published snapshot cell content must not change after later mutation")
         // (11,11) was never set in snap1, should be empty
@@ -94,7 +94,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
             "Published snapshot other cell in same chunk must not change")
 
         // snap2 must reflect the mutation at (11,11)
-        let chunk0Snap2 = snap2.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
+        let chunk0Snap2 = snap2.chunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
         XCTAssertEqual(chunk0Snap2.cells[11 * SimulationGrid.chunkSize + 11], Material.solid,
             "New snapshot must reflect the mutation")
         XCTAssertNotEqual(snap1.digest, snap2.digest, "Digests must differ after mutation")
@@ -118,7 +118,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
         for i in 0..<readerCount {
             DispatchQueue.global().async {
                 for _ in 0..<iterations {
-                    for chunk in snap.fullChunks {
+                    for chunk in snap.chunks {
                         _ = chunk.cells[0]   // read
                         _ = chunk.thermalStates[0]
                         _ = chunk.cells.count
@@ -150,7 +150,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
         let cowDigest = sim.snapshot.digest
 
         // Manually construct equivalent snapshot from arrays (old path simulation)
-        let chunks = sim.snapshot.fullChunks.map { ChunkSnapshot(position: $0.position, cells: $0.cells, thermalStates: $0.thermalStates) }
+        let chunks = sim.snapshot.chunks.map { ChunkSnapshot(position: $0.position, cells: $0.cells, thermalStates: $0.thermalStates) }
         let manualSnap = SimulationSnapshot(
             tick: sim.currentTick,
             seed: 42,
@@ -176,7 +176,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
 
         // All three snapshots should share the same buffers for all chunks
         for chunks in [(snap1, snap2), (snap2, snap3), (snap1, snap3)] {
-            for (c1, c2) in zip(chunks.0.fullChunks, chunks.1.fullChunks) {
+            for (c1, c2) in zip(chunks.0.chunks, chunks.1.chunks) {
                 XCTAssertEqual(c1.cellsBuffer.bufferIdentity, c2.cellsBuffer.bufferIdentity)
                 XCTAssertEqual(c1.thermalBuffer.bufferIdentity, c2.thermalBuffer.bufferIdentity)
             }
@@ -203,7 +203,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
         let snap2 = sim.snapshot
 
         // Overflow chunks should also share buffers when clean
-        for (c1, c2) in zip(snap1.fullChunks, snap2.fullChunks) {
+        for (c1, c2) in zip(snap1.chunks, snap2.chunks) {
             XCTAssertEqual(c1.cellsBuffer.bufferIdentity, c2.cellsBuffer.bufferIdentity,
                 "Overflow chunk at \(c1.position) cells buffer must be identical (===)")
             XCTAssertEqual(c1.thermalBuffer.bufferIdentity, c2.thermalBuffer.bufferIdentity,
@@ -217,7 +217,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
         let snap3 = sim.snapshot
 
         var dirtyOverflowCount = 0
-        for (c1, c3) in zip(snap1.fullChunks, snap3.fullChunks) {
+        for (c1, c3) in zip(snap1.chunks, snap3.chunks) {
             // The mutated overflow chunk is (-2, -2) - contains both (-100,-100) and (-101,-101)
             if c1.position == ChunkPosition(x: -2, y: -2) {
                 // This chunk was mutated, should have new buffers
@@ -243,7 +243,7 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
         let snap = sim.snapshot
 
         // Verify snapshot is valid and contains only non-empty chunks
-        for chunk in snap.fullChunks {
+        for chunk in snap.chunks {
             XCTAssertTrue(chunk.cells.contains { $0 != .empty } || chunk.thermalStates.contains { $0 != .zero },
                 "Snapshot should not contain completely empty chunks")
         }

@@ -163,8 +163,8 @@ public struct WorldMap: Equatable, Sendable {
 
         // Build O(1) chunk lookup once per tick.
         var chunkByPosition: [ChunkPosition: ChunkSnapshot] = [:]
-        chunkByPosition.reserveCapacity(snapshot.chunks.allCount)
-        for chunk in snapshot.chunks.fullChunks { chunkByPosition[chunk.position] = chunk }
+        chunkByPosition.reserveCapacity(snapshot.chunks.count)
+        for chunk in snapshot.chunks { chunkByPosition[chunk.position] = chunk }
 
         for my in my0...my1 {
             for mx in mx0...mx1 {

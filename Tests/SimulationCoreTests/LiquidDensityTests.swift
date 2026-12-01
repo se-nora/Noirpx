@@ -199,7 +199,7 @@ final class LiquidDensityTests: XCTestCase {
             XCTAssertEqual(try material(p(0, 0)), .sand)
             XCTAssertEqual(try material(p(0, 1)), .oil)
         }
-        for cells in [s.snapshot.chunks.fullChunks.flatMap(\.cells), r.snapshot.chunks.flatMap(\.cells)] {
+        for cells in [s.snapshot.chunks.flatMap(\.cells), r.snapshot.chunks.flatMap(\.cells)] {
             XCTAssertEqual(cells.filter { $0 == .sand }.count, 2)
             XCTAssertEqual(cells.filter { $0 == .oil }.count, 1)
         }

@@ -1,7 +1,7 @@
 ---
 id: audio-creature
 title: Hook creature hurt/death → audio events
-status: inprogress
+status: todo
 priority: 24
 track: noita
 depends: [audio-core, creatures]

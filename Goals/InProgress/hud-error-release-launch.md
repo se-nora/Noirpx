@@ -1,7 +1,7 @@
 ---
 id: hud-error-release-launch
 title: Fix HUD error on Release launch (Metal shader constexpr sampler)
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: []

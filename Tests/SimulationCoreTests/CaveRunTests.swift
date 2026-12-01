@@ -1298,3 +1298,97 @@ final class CaveRunTests: XCTestCase {
 
     private func p(_ x: Int, _ y: Int) -> CellPosition { .init(x: x, y: y) }
 }
+
+// MARK: - Progress callback tests (256×128 world)
+
+extension CaveRunTests {
+    /// Simple thread-safe box for collecting progress events in tests.
+    /// CaveRun.init calls the callback synchronously on the calling thread,
+    /// so no real concurrency; this just satisfies Swift 6 @Sendable capture rules.
+    private final class EventBox: @unchecked Sendable {
+        var events: [SimulationProgress] = []
+    }
+
+    /// CaveRun init with progressCallback produces deterministic events and
+    /// does not affect sessionDigest or snapshot.digest.
+    func testCaveRunInitDeterminismWithProgressCallback() throws {
+        let seed: UInt64 = 12345
+        let width = 256
+        let height = 128
+
+        // Run WITHOUT callback
+        var runNoCB = try CaveRun(seed: seed, width: width, height: height)
+        let digestNoCB = runNoCB.sessionDigest
+        let snapshotDigestNoCB = runNoCB.simulation.snapshot.digest
+
+        // Run WITH callback - capture events
+        let capturedEvents = EventBox()
+        var runWithCB = try CaveRun(
+            seed: seed, width: width, height: height
+        ) { event in
+            capturedEvents.events.append(event)
+        }
+        let digestWithCB = runWithCB.sessionDigest
+        let snapshotDigestWithCB = runWithCB.simulation.snapshot.digest
+
+        // Digests must match (callback is pure observation, no RNG consumed)
+        XCTAssertEqual(digestWithCB, digestNoCB, "progressCallback must not affect sessionDigest")
+        XCTAssertEqual(snapshotDigestWithCB, snapshotDigestNoCB, "progressCallback must not affect snapshot.digest")
+
+        // Run again with callback - events must be identical
+        let capturedEvents2 = EventBox()
+        _ = try CaveRun(
+            seed: seed, width: width, height: height
+        ) { event in
+            capturedEvents2.events.append(event)
+        }
+        XCTAssertEqual(capturedEvents.events, capturedEvents2.events, "Progress events must be identical for same seed")
+    }
+
+    /// WorldGen progress emits monotonic numeric current 0..4 with total==4 and messages.
+    func testWorldGenProgressEmitsMonotonicNumeric() throws {
+        let seed: UInt64 = 98765
+        let width = 256
+        let height = 128
+
+        let capturedEvents = EventBox()
+        _ = try CaveRun(
+            seed: seed, width: width, height: height
+        ) { event in
+            capturedEvents.events.append(event)
+        }
+
+        let worldGenEvents = capturedEvents.events.filter { $0.stage == .worldGen }
+        XCTAssertGreaterThanOrEqual(worldGenEvents.count, 5, "Expected 5 worldGen stages (0..4)")
+
+        // Check monotonic current 0..4
+        var prevCurrent = -1
+        for event in worldGenEvents {
+            guard let current = event.current, let total = event.total else {
+                XCTFail("worldGen event missing current/total: \(event)")
+                continue
+            }
+            XCTAssertEqual(total, 4, "worldGen total must be 4")
+            XCTAssertTrue(current >= 0 && current <= 4, "worldGen current must be 0..4, got \(current)")
+            XCTAssertGreaterThan(current, prevCurrent, "worldGen current must increase monotonically: \(prevCurrent) -> \(current)")
+            XCTAssertNotNil(event.message, "worldGen event must have a message")
+            prevCurrent = current
+        }
+
+        // At least one worldGen event has total > 1 (numeric criterion)
+        XCTAssertTrue(worldGenEvents.contains { ($0.total ?? 0) > 1 }, "At least one worldGen event must have total > 1")
+
+        // Creature placement stages
+        let creatureEvents = capturedEvents.events.filter { $0.stage == .creaturePlacement }
+        XCTAssertEqual(creatureEvents.count, 3, "Expected 3 creaturePlacement stages (0,1,2)")
+        for event in creatureEvents {
+            guard let current = event.current, let total = event.total else {
+                XCTFail("creaturePlacement event missing current/total: \(event)")
+                continue
+            }
+            XCTAssertEqual(total, 2, "creaturePlacement total must be 2")
+            XCTAssertTrue(current >= 0 && current <= 2, "creaturePlacement current must be 0..2, got \(current)")
+            XCTAssertNotNil(event.message)
+        }
+    }
+}

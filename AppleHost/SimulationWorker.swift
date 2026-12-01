@@ -230,7 +230,9 @@ final class SimulationWorker {
                 maximum: activeWand.manaMax,
                 regenerationPerTick: activeWand.manaRegenPerTick,
                 startingMana: activeWand.manaMax
-            )
+            ),
+            seed: newRun.seed,
+            wandIndex: 0
         )
         // Publish baseline bundle immediately
         let viewport = FixtureViewport(

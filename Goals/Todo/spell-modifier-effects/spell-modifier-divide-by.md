@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-divide-by
 title: Divide By modifier splits projectile with spread
-status: inprogress
+status: todo
 priority: 25
 track: noita
 depends: [spell-modifier-multicast]

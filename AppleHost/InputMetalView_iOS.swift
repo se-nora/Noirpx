@@ -168,17 +168,19 @@ extension MetalSurface: UIViewRepresentable {
         // Seed input camera center from the character before the renderer's
         // first cameraState update; afterwards updateUIView keeps it in sync
         // with the render camera (matches MetalRenderer's cameraCenter).
-        view.cameraCenter = gameModel.character?.cameraCenter ?? gameModel.renderCameraCenter
+        view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
         view.worldBounds = worldBounds
         // Set the GameModel on the coordinator so it can access renderFrame, snapshot, etc.
-        context.coordinator.setGameModel(gameModel)
+        let seed = gameModel.currentBundle?.seed ?? 42
+        context.coordinator.setGameModel(gameModel, seed: seed)
         configure(view, coordinator: context.coordinator)
         return view
     }
 
     func updateUIView(_ view: InputMetalView, context: Context) {
         // Update GameModel on coordinator for renderFrame, snapshot, etc.
-        context.coordinator.setGameModel(gameModel)
+        let seed = gameModel.currentBundle?.seed ?? 42
+        context.coordinator.setGameModel(gameModel, seed: seed)
         view.onPaint = onPaint
         view.onAim = onAim
         view.onHover = onHover
@@ -188,7 +190,7 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onToggleHUD = onToggleHUD
-        view.cameraCenter = gameModel.renderCameraCenter
+        view.cameraCenter = gameModel.character?.cameraCenter
         view.worldBounds = worldBounds
     }
 }

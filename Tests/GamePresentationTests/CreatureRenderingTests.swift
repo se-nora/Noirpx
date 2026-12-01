@@ -54,7 +54,7 @@ final class CreatureRenderingTests: XCTestCase {
             creatures: renderCreatures,
             particleEmitters: [],
             lightSources: [],
-            cameraTarget: CellPosition(x: 0, y: 0),
+            camera: CameraData(targetCenter: SIMD2<Float>(0, 0)),
             tick: currentTick,
             projectiles: [],
             debris: [],

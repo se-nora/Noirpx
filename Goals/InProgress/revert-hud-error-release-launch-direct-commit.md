@@ -49,3 +49,14 @@ scripts/checks.sh . --full
 # 4. Validate goals
 python3 ~/.config/opencode/skills/noirpx-loop-v2/scripts/goalq.py validate
 ```
+
+## Result
+Reverted non-Goals/ portions of direct commit 0b0dd41e04:
+- Deleted `logs/app-errors.log` (28 lines removed)
+- Removed `check_release_launch_errors` function (71 lines) and its `--full` invocation from `scripts/checks.sh`
+- No changes to Sources/, AppleHost/, Tests/, or MARKETING_VERSION
+- Verified: quick checks pass, full checks pass, goal validation passes
+
+Unverified dimensions:
+- Release build behavior not directly tested (only Debug xcodebuild in --full); the reverted Release launch check was the only Release verification
+- No physical device test; Mac-only verification

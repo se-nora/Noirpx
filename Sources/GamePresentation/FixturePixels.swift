@@ -81,7 +81,7 @@ public enum FixturePixels {
 
     /// Materials that shimmer (liquids + fire). Indexed by Material.rawValue.
     /// Burning pitch/oil also shimmer — checked at the call site via `isBurning`.
-    static let isShimmerMaterial: [Bool] = [
+    public static let isShimmerMaterial: [Bool] = [
         false, // 0: empty
         false, // 1: solid
         false, // 2: sand
@@ -369,6 +369,65 @@ public enum FixturePixels {
         }
 
         return (pixels.withUnsafeBytes { Array($0) }, renderedChunks)
+    }
+
+    /// Rasterizes a single chunk into a 64x64 RGBA pixel buffer.
+    /// Matches `rasterize` material coloring for the chunk's cells exactly.
+    /// Pixels are ordered top-to-bottom (row 0 = top of chunk = localY 63),
+    /// alpha=255 for every cell (background uses the dark cave color).
+    /// Returns exactly 64*64*4 = 16384 bytes.
+    public static func rasterizeChunk(
+        chunk: ChunkSnapshot,
+        frame: UInt64
+    ) -> [UInt8] {
+        let width = Simulation.chunkWidth
+        let height = Simulation.chunkWidth
+        let pixelCount = width * height
+
+        // Start with background color (dark cave), fully opaque.
+        var pixels = [UInt32](repeating: UInt32(0xff1f140f).littleEndian, count: pixelCount)
+
+        let shimmerPeriod: UInt64 = 8
+        let shimmerHalf = shimmerPeriod / 2
+
+        let cx = chunk.position.x
+        let cy = chunk.position.y
+
+        for (index, material) in chunk.cells.enumerated() where material != .empty {
+            let localX = index % Simulation.chunkWidth
+            let localY = index / Simulation.chunkWidth
+            let worldX = cx * Simulation.chunkWidth + localX
+            let worldY = cy * Simulation.chunkWidth + localY
+
+            // Chunk-local coordinates, top-to-bottom:
+            // row 0 = top of chunk = localY 63
+            let sx = localX
+            let sy = Simulation.chunkWidth - 1 - localY
+
+            let isPitchOrOil = material == .pitch || material == .oil
+            let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
+            let baseIdx = Int(FixturePixels.paletteHash(worldX, worldY, material) & 3)
+            let shimmers = FixturePixels.isShimmerMaterial[Int(material.rawValue)]
+                || (isBurning && isPitchOrOil)
+            let shimmerOffset: Int = shimmers && frame % shimmerPeriod < shimmerHalf ? 1 : 0
+            let paletteIdx = (baseIdx + shimmerOffset) & 3
+
+            let color: UInt32
+            switch material {
+            case .empty:
+                continue
+            case .pitch:
+                color = isBurning ? FixturePixels.pitchBurningPalette[paletteIdx] : FixturePixels.pitchColdPalette[paletteIdx]
+            case .oil:
+                color = isBurning ? FixturePixels.oilBurningPalette[paletteIdx] : FixturePixels.oilColdPalette[paletteIdx]
+            default:
+                guard let palette = FixturePixels.palettePointers[Int(material.rawValue)] else { continue }
+                color = palette[paletteIdx]
+            }
+            pixels[sy * width + sx] = color.littleEndian
+        }
+
+        return pixels.withUnsafeBytes { Array($0) }
     }
 
     /// Rasterizes the camera with RGBA rows ordered from top to bottom.

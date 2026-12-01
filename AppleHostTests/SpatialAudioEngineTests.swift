@@ -219,11 +219,11 @@ engine.play(.materialContact(material: .water, secondaryMaterial: nil, position:
     // 8. AudioEvent.position extraction for all 5 positional cases
     func testPositionExtractionAllPositionalEvents() async throws {
         let events: [AudioEvent] = [
-explosion(center: CellPosition(x: 5, y: 5), power: 300, tick: 1),  // power 300 → high
-        spellCast(origin: CellPosition(x: 10, y: 0), spellId: "fireball", tick: 2),
-        creatureHurt(creatureId: 1, position: CellPosition(x: 0, y: 20), damage: 5, tick: 3),
-        creatureDeath(creatureId: 2, position: CellPosition(x: -10, y: 0), tick: 4),
-        materialContact(material: .water, secondaryMaterial: nil, position: CellPosition(x: 24, y: 0), intensity: 10, tick: 5),
+            .explosion(center: CellPosition(x: 5, y: 5), power: 300, velocity: nil, tick: 1),  // power 300 → high
+            .spellCast(origin: CellPosition(x: 10, y: 0), spellId: "fireball", velocity: nil, tick: 2),
+            .creatureHurt(creatureId: 1, position: CellPosition(x: 0, y: 20), damage: 5, velocity: nil, tick: 3),
+            .creatureDeath(creatureId: 2, position: CellPosition(x: -10, y: 0), velocity: nil, tick: 4),
+            .materialContact(material: .water, secondaryMaterial: nil, position: CellPosition(x: 24, y: 0), intensity: 10, tick: 5),
         ]
 
         let expectedPositions: [CellPosition] = [

@@ -1247,12 +1247,14 @@ public struct CaveRun {
     }
 
     /// Casts a spell projectile from origin toward target.
-    /// - Parameters:
+    /// - Returns: The spawned projectile ID, or 0 if no projectile was spawned (e.g. aim == origin).
+    ///   - Parameters:
     ///   - blueprint: The projectile blueprint to cast.
     ///   - origin: The starting cell position (typically character center).
     ///   - toward: The target cell position (aim point).
-    public mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) {
-        _ = simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: toward)
+    @discardableResult
+    public mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64 {
+        simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: toward)
     }
 
     /// Casts a spell projectile from the character position toward the target cell.

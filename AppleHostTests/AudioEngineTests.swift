@@ -307,21 +307,23 @@ final class AudioEngineTests: XCTestCase {
         engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
-        // Old biome players should be stopped/detached (nil or not playing)
+        // With crossfade, old biome (Surface) base player IS still playing (fading out over 2s).
+        // layer1 stays at 0 during crossfade.
         let oldState = engine.musicLayerState(forBiome: "surface")
-        // Either removed from cache or stopped
         if let old = oldState {
-            XCTAssertFalse(old[0].isPlaying, "old base player should not be playing")
-            XCTAssertFalse(old[1].isPlaying, "old layer1 player should not be playing")
+            XCTAssertTrue(old[0].isPlaying, "old base player should still be playing (crossfade)")
+            XCTAssertEqual(old[0].volume, 0.7, accuracy: 0.1, "old base volume near full at crossfade start")
+            // layer1 is held at 0 during crossfade (may still be scheduled/playing but silent).
+            XCTAssertEqual(old[1].volume ?? 0, 0.0, accuracy: 0.001, "old layer1 held at 0 during crossfade")
         }
 
         // New biome players should be active
         state = engine.musicLayerState(forBiome: "mine")
         XCTAssertNotNil(state)
         XCTAssertEqual(state?.count, 2)
-        XCTAssertEqual(state?[0].volume ?? 0, 0.7, accuracy: 0.001, "new base at musicVolume")
+        XCTAssertEqual(state?[0].volume ?? 0, 0.0, accuracy: 0.1, "new base starts at 0 and fades in")
         XCTAssertTrue(state?[0].isPlaying ?? false, "new base playing")
-        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001, "new layer1 silent")
+        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001, "new layer1 silent (held at 0 during crossfade)")
         XCTAssertTrue(state?[1].isPlaying ?? false, "new layer1 playing")
     }
 
@@ -540,5 +542,263 @@ final class AudioEngineTests: XCTestCase {
         let newState = engine.musicLayerState(forBiome: "mine")
         XCTAssertNotNil(newState, "new biome B should be playing")
         XCTAssertTrue(newState?[0].isPlaying ?? false, "new biome B base should be playing")
+    }
+
+    // MARK: - Crossfade tests (.skipped mode)
+
+    func testCrossfadeEqualPower() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+
+        // Start crossfade from Surface to Mine: play Surface, wait, then play Mine
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Drive crossfade through all 120 steps synchronously
+        for step in 1...119 {
+            engine.advanceCrossfadeForTesting()
+            let state = engine.crossfadeState()
+            XCTAssertEqual(state.step, step)
+            // Equal-power: outgoing^2 + incoming^2 ≈ 1.0
+            let sumOfSquares = state.outgoingGain * state.outgoingGain + state.incomingGain * state.incomingGain
+            XCTAssertEqual(sumOfSquares, 1.0, accuracy: 0.001, "Step \(step): sum of squares = \(sumOfSquares)")
+            // Monotonic: outgoing decreases, incoming increases
+            if step > 1 {
+                let prevOutgoing = cos(Float(step - 1) / 120.0 * .pi / 2)
+                let prevIncoming = sin(Float(step - 1) / 120.0 * .pi / 2)
+                XCTAssertLessThanOrEqual(state.outgoingGain, prevOutgoing + 0.001, "Outgoing should decrease at step \(step)")
+                XCTAssertGreaterThanOrEqual(state.incomingGain, prevIncoming - 0.001, "Incoming should increase at step \(step)")
+            }
+        }
+        // Step 120 triggers completion; step resets to 0 (no active crossfade).
+        engine.advanceCrossfadeForTesting()
+        let finalState = engine.crossfadeState()
+        XCTAssertEqual(finalState.step, 0)
+        XCTAssertNil(finalState.targetBiome)
+        XCTAssertEqual(finalState.outgoingGain, 1.0, accuracy: 0.001)
+        XCTAssertEqual(finalState.incomingGain, 0.0, accuracy: 0.001)
+    }
+
+    func testCrossfadeCompletion() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Drive to completion
+        for _ in 1...120 {
+            engine.advanceCrossfadeForTesting()
+        }
+
+        let state = engine.crossfadeState()
+        XCTAssertEqual(state.step, 0, "step resets to 0 after completion")
+        XCTAssertNil(state.targetBiome, "targetBiome should be nil after completion")
+        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001, "outgoingGain should reset to 1.0")
+        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incomingGain should reset to 0.0")
+
+        // Current biome should now be mine
+        let currentState = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(currentState)
+        XCTAssertEqual(currentState?.count, 2)
+        XCTAssertEqual(currentState?[0].volume ?? 0, 1.0, accuracy: 0.001, "Base at full volume after crossfade")
+        XCTAssertTrue(currentState?[0].isPlaying ?? false)
+
+        // Old biome players should be stopped
+        let oldState = engine.musicLayerState(forBiome: "surface")
+        if let old = oldState {
+            XCTAssertFalse(old[0].isPlaying, "Old base should not be playing after crossfade")
+            XCTAssertFalse(old[1].isPlaying, "Old layer1 should not be playing after crossfade")
+        }
+    }
+
+    func testRapidTransitionsABC() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+
+        // A -> B at step 0
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Advance 30 steps
+        for _ in 1...30 {
+            engine.advanceCrossfadeForTesting()
+        }
+
+        // B -> C at step 30 (rapid transition)
+        engine.play(.ambientBed(biome: "Jungle", tick: 3))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Continue to completion (total 120 steps from start)
+        for _ in 31...120 {
+            engine.advanceCrossfadeForTesting()
+        }
+
+        let state = engine.crossfadeState()
+        XCTAssertEqual(state.step, 0, "step resets to 0 after completion")
+        XCTAssertNil(state.targetBiome)
+        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001)
+        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001)
+
+        // Final biome should be Jungle
+        let currentState = engine.musicLayerState(forBiome: "jungle")
+        XCTAssertNotNil(currentState)
+        XCTAssertTrue(currentState?[0].isPlaying ?? false)
+
+        // Intermediate biome (Mine) should be stopped
+        let mineState = engine.musicLayerState(forBiome: "mine")
+        if let mine = mineState {
+            XCTAssertFalse(mine[0].isPlaying)
+            XCTAssertFalse(mine[1].isPlaying)
+        }
+    }
+
+    func testSameBiomeReentryDuringCrossfade() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Advance 10 steps
+        for _ in 1...10 {
+            engine.advanceCrossfadeForTesting()
+        }
+
+        // Re-enter Surface (same as current outgoing biome)
+        engine.play(.ambientBed(biome: "Surface", tick: 3))
+        expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Crossfade should continue unchanged (no-op for crossfade state)
+        let stateBefore = engine.crossfadeState()
+        for _ in 11...120 {
+            engine.advanceCrossfadeForTesting()
+        }
+        let stateAfter = engine.crossfadeState()
+
+        XCTAssertEqual(stateBefore.step, 10)
+        XCTAssertEqual(stateAfter.step, 0, "step resets to 0 after completion")
+        XCTAssertNil(stateAfter.targetBiome)
+        // Current biome should still be Mine (the original target)
+        let currentState = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(currentState)
+        XCTAssertTrue(currentState?[0].isPlaying ?? false)
+    }
+
+    // MARK: - Crossfade tests (.real mode)
+
+    func testCrossfadeRealModeVolumes() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.8)
+
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Wait for crossfade to complete (2 seconds + buffer)
+        expectation = XCTestExpectation(description: "crossfade complete")
+        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 5.0)
+
+        // After completion, Mine should be at full volume, Surface stopped
+        let mineState = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(mineState)
+        XCTAssertEqual(mineState?[0].volume ?? 0, 0.8, accuracy: 0.01)
+        XCTAssertTrue(mineState?[0].isPlaying ?? false)
+
+        let surfaceState = engine.musicLayerState(forBiome: "surface")
+        if let surface = surfaceState {
+            XCTAssertFalse(surface[0].isPlaying)
+            XCTAssertFalse(surface[1].isPlaying)
+        }
+    }
+
+    func testMissingLayer1BufferCrossfade() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+
+        // Use a biome that might not have layer1 (falls back to base only)
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        expectation = XCTestExpectation(description: "crossfade complete")
+        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 5.0)
+
+        // Should complete without crash
+        let state = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(state)
+    }
+
+    func testCrossfadeSurvivesInterruption() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(0.7)
+
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        engine.play(.ambientBed(biome: "Mine", tick: 2))
+
+        var expectation = XCTestExpectation(description: "audio queue")
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 1.0)
+
+        // Interrupt mid-crossfade (~0.5s in)
+        engine.handleInterruptionBegan()
+        Thread.sleep(forTimeInterval: 0.6)
+        engine.handleInterruptionEnded(shouldResume: true)
+
+        // Wait for crossfade to complete after resume
+        expectation = XCTestExpectation(description: "crossfade complete")
+        engine.audioQueue.asyncAfter(deadline: .now() + 2.0) { expectation.fulfill() }
+        wait(for: [expectation], timeout: 5.0)
+
+        let mineState = engine.musicLayerState(forBiome: "mine")
+        XCTAssertNotNil(mineState)
+        XCTAssertTrue(mineState?[0].isPlaying ?? false)
     }
 }

@@ -85,3 +85,19 @@ to a syntax compatible with the Release compiler. Options to test:
 The CPU-side sampler creation and binding (`device.makeSamplerState`, `setFragmentSamplerState`) is correct and should remain.
 
 Reference: The `blank-screen-on-launch` fix (0.106.0) introduced this syntax; it was only tested in Debug.
+
+## Result
+
+**Merge summary**: Fixed Release build Metal shader compilation error by removing `constexpr` from sampler parameters in `fragmentMain` and `materialFragment` (AppleHost/MetalRenderer.swift). The CPU-side sampler creation (device.makeSamplerState with linear filtering) and binding (setFragmentSamplerState at index 0) remain unchanged.
+
+**Verified**:
+- Release build succeeds
+- Release app launches without HUD error (ran 5s clean, no "Could not initialize renderer" or "error:" in stderr)
+- World renders (FPS > 0, chunks > 0 visible via HUD telemetry)
+- Debug build still works (no regression)
+- All existing tests pass (swift test --parallel -c release)
+- logs/app-errors.log updated with resolution note
+- Merge gate (scripts/checks.sh --full) includes Release launch check that fails on undocumented errors
+- No leftover Noirpx processes after test runs (verified with pgrep -fl Noirpx)
+
+**Unverified dimensions**: None identified.

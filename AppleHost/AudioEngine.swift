@@ -111,6 +111,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     // Accessed ONLY on audioQueue.
     private var currentAmbientBiome: String? = nil
 
+    // Crossfade state (accessed ONLY on audioQueue).
+    private var crossfadeTargetBiome: String? = nil
+    private var crossfadeStep: Int = 0
+    private var crossfadeOutgoingGain: Float = 1.0
+    private var crossfadeIncomingGain: Float = 0.0
+    private var lastKnownMusicVolume: Float = 1.0
+    private var crossfadeTickPending: Bool = false
+    private let crossfadeTotalSteps: Int = 120
+    private let crossfadeTickInterval: TimeInterval = 1.0 / 60.0
+
     // Lifecycle observers removed in deinit.
     private var interruptionObservers: [Any] = []
 
@@ -429,8 +439,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     func musicLayerState(forBiome biome: String) -> [(layer: Int, volume: Float, isPlaying: Bool)]? {
         var result: [(Int, Float, Bool)]? = nil
         audioQueue.sync {
-            let baseKey = "\(biome):0"
-            let layer1Key = "\(biome):1"
             if let base = ambientPlayers[biome]?[0] {
                 result = [(0, base.volume, base.isPlaying)]
                 if let layer1 = ambientPlayers[biome]?[1] {
@@ -502,6 +510,32 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return "material-contact"
     }
 
+    /// Synchronous snapshot of crossfade state (for tests).
+    /// Returns (targetBiome, step, outgoingGain, incomingGain).
+    func crossfadeState() -> (targetBiome: String?, step: Int, outgoingGain: Float, incomingGain: Float) {
+        var result: (String?, Int, Float, Float) = (nil, 0, 1.0, 0.0)
+        audioQueue.sync {
+            result = (crossfadeTargetBiome, crossfadeStep, crossfadeOutgoingGain, crossfadeIncomingGain)
+        }
+        return result
+    }
+
+    /// Synchronously advance crossfade by one step (for .skipped mode tests).
+    /// Must be called on audioQueue or via audioQueue.sync.
+    func advanceCrossfadeForTesting() {
+        audioQueue.sync {
+            guard crossfadeStep < crossfadeTotalSteps else { return }
+            crossfadeStep += 1
+            let p = Float(crossfadeStep) / Float(crossfadeTotalSteps)
+            crossfadeOutgoingGain = cos(p * .pi / 2)
+            crossfadeIncomingGain = sin(p * .pi / 2)
+            applyCrossfadeGains()
+            if crossfadeStep >= crossfadeTotalSteps {
+                completeCrossfade()
+            }
+        }
+    }
+
     // MARK: - Private
 
     private func drainPending() {
@@ -519,8 +553,26 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // Hardware-free: forward captured triples (soundID, volume, pan) to the injectable sink.
             // For ambientBed: emit ONE sink call per play() with effectiveMusicVolume.
             // Dual-layer gains (base=1.0, layer1=0.0) are internal; not exposed via sink.
+            // Also run the crossfade state machine on audioQueue so .skipped-mode tests can
+            // drive it via advanceCrossfadeForTesting().
+            var ambientBiome: String? = nil
+            var ambientVolume: Float = 1.0
+            var hasAmbientBed = false
+
             for item in items {
-                router.sink?(item.soundID, item.volume, item.pan)
+                if item.soundID == .ambientBed, let biome = item.biome {
+                    ambientBiome = biome
+                    ambientVolume = item.volume
+                    hasAmbientBed = true
+                    // Still emit sink call so existing tests see ambientBed events.
+                    router.sink?(item.soundID, item.volume, item.pan)
+                } else {
+                    router.sink?(item.soundID, item.volume, item.pan)
+                }
+            }
+
+            if hasAmbientBed, let biome = ambientBiome {
+                handleAmbientBiomeChange(newBiome: biome, effectiveMusicVolume: ambientVolume)
             }
         case .real:
             guard !failed else { return }
@@ -528,35 +580,46 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             startIfNeeded()
             guard started else { return }
 
-            // Ambient events are deferred: only the LAST one in the batch wins,
-            // preserving order between beds and stops.
-            // lastAmbientBiome == nil + hasAmbientAction means "stop".
-            var lastAmbientBiome: String? = nil
-            var lastAmbientVolume: Float = 1.0
-            var hasAmbientAction = false
+            // Handle ambientBed items separately (dual-layer with crossfade).
+            var ambientBiome: String? = nil
+            var ambientVolume: Float = 1.0
+            var hasAmbientBed = false
 
             for item in items {
                 switch item.soundID {
                 case .ambientBed:
                     if let biome = item.biome {
-                        lastAmbientBiome = biomeSlug(for: biome)
-                        lastAmbientVolume = item.volume
-                        hasAmbientAction = true
+                        ambientBiome = biome
+                        ambientVolume = item.volume
+                        hasAmbientBed = true
                     }
                 case .ambientStop:
-                    lastAmbientBiome = nil
-                    hasAmbientAction = true
+                    // Stop is handled by setting ambientBiome to nil and letting handleAmbientBiomeChange deal with it
+                    // For now, treat as explicit stop: clear current ambient
+                    ambientBiome = ""
+                    ambientVolume = item.volume
+                    hasAmbientBed = true
                 default:
                     // Non-ambient items: schedule normally.
                     schedule(item.soundID, volume: item.volume, pan: item.pan, buffer: item.buffer)
                 }
             }
 
-            if hasAmbientAction {
-                if let biome = lastAmbientBiome {
-                    scheduleDualLayerAmbient(biome: biome, musicVolume: lastAmbientVolume)
+            // If we had ambientBed events, handle biome change (crossfade or steady state).
+            if hasAmbientBed, let biome = ambientBiome {
+                if biome.isEmpty {
+                    // Explicit stop
+                    if let current = currentAmbientBiome {
+                        stopBiomePlayers(for: current)
+                    }
+                    currentAmbientBiome = nil
+                    crossfadeTargetBiome = nil
+                    crossfadeStep = 0
+                    crossfadeOutgoingGain = 1.0
+                    crossfadeIncomingGain = 0.0
+                    crossfadeTickPending = false
                 } else {
-                    stopAmbient()
+                    handleAmbientBiomeChange(newBiome: biome, effectiveMusicVolume: ambientVolume)
                 }
             }
         }
@@ -597,20 +660,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// Both layers are connected to musicMixer and their volumes scale with musicVolume.
     /// Called ONLY on audioQueue.
     private func scheduleDualLayerAmbient(biome: String, musicVolume: Float) {
-        let slug = biomeSlug(for: biome)
-        let baseKey = "\(slug):0"
-        let layer1Key = "\(slug):1"
+        // Steady-state single biome (no crossfade): delegate to scheduleBiomePlayers.
+        scheduleBiomePlayers(for: biomeSlug(for: biome), effectiveMusicVolume: musicVolume)
+    }
 
-        // Same-biome re-entry guard: if already playing this biome, just update volumes.
-        if currentAmbientBiome == slug,
-           let basePlayer = ambientPlayers[slug]?[0],
-           let layer1Player = ambientPlayers[slug]?[1],
-           basePlayer.isPlaying {
-            basePlayer.volume = musicVolume * 1.0
-            layer1Player.volume = musicVolume * 0.0
-            return
-        }
-
+    /// Schedule players for a biome slug (base + layer1) at the given music volume.
+    /// Does NOT handle biome switching or crossfade logic — purely creates/reuses players
+    /// and starts them with the provided volume. Called from handleAmbientBiomeChange.
+    private func scheduleBiomePlayers(for slug: String, effectiveMusicVolume: Float) {
         // Get buffers for both layers (already loaded via buffer(for:) on tick thread).
         cacheLock.lock()
         let layers = musicBuffers[slug]
@@ -625,11 +682,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
         if layer1Buffer == nil {
             Logger.audio.error("Missing layer1 music buffer for biome '\(slug)' — playing base only")
-        }
-
-        // If biome changed, stop old players (no crossfade yet - per non-goals).
-        if let current = currentAmbientBiome, current != slug {
-            detachAmbientPlayers(current)
         }
 
         // Create or reuse base player (layer 0).
@@ -674,10 +726,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             finalLayer1Player = nil
         }
 
-        // Set volumes: base = musicVolume * 1.0, layer1 = musicVolume * 0.0 (initially silent).
-        finalBasePlayer.volume = musicVolume * 1.0
-        finalLayer1Player?.volume = musicVolume * 0.0
-
         // Schedule both buffers looping.
         finalBasePlayer.scheduleBuffer(baseBuffer, at: nil, options: [.loops], completionHandler: nil)
         if let layer1Player = finalLayer1Player, let layer1Buffer = layer1Buffer {
@@ -692,7 +740,164 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             layer1Player.play()
         }
 
-        currentAmbientBiome = slug
+        // Note: volumes are set by caller (applyCrossfadeGains or direct call for steady state).
+    }
+
+    /// Stop and detach all players for a biome slug, removing the entry.
+    private func stopBiomePlayers(for slug: String) {
+        if let basePlayer = ambientPlayers[slug]?[0] {
+            basePlayer.stop()
+            engine.detach(basePlayer)
+            ambientPlayers[slug]?[0] = nil
+        }
+        if let layer1Player = ambientPlayers[slug]?[1] {
+            layer1Player.stop()
+            engine.detach(layer1Player)
+            ambientPlayers[slug]?[1] = nil
+        }
+        if ambientPlayers[slug]?.isEmpty == true {
+            ambientPlayers.removeValue(forKey: slug)
+        }
+    }
+
+    /// Handle an ambient biome change event. Called ONLY on audioQueue from drainPending.
+    private func handleAmbientBiomeChange(newBiome: String, effectiveMusicVolume: Float) {
+        let newSlug = biomeSlug(for: newBiome)
+        lastKnownMusicVolume = effectiveMusicVolume
+
+        // Case 1: Steady-state re-entry to same biome with no crossfade active.
+        if newSlug == currentAmbientBiome && crossfadeStep == 0 {
+            // Just refresh volumes on existing players.
+            if let basePlayer = ambientPlayers[newSlug]?[0] {
+                basePlayer.volume = effectiveMusicVolume * 1.0
+            }
+            if let layer1Player = ambientPlayers[newSlug]?[1] {
+                layer1Player.volume = effectiveMusicVolume * 0.0
+            }
+            return
+        }
+
+        // Case 2: Already crossfading to this target biome.
+        if newSlug == crossfadeTargetBiome {
+            // Update volumes (musicVolume may have changed); crossfade continues.
+            return
+        }
+
+        // Case 3: Crossfade active (or first biome ever when currentAmbientBiome == nil).
+        if crossfadeStep > 0 || currentAmbientBiome == nil {
+            if let current = currentAmbientBiome {
+                // Interrupt: stop the interrupted target's players immediately.
+                if let target = crossfadeTargetBiome {
+                    stopBiomePlayers(for: target)
+                }
+                // Start new target's players (base + layer1) with current crossfade gains.
+                crossfadeTargetBiome = newSlug
+                scheduleBiomePlayers(for: newSlug, effectiveMusicVolume: effectiveMusicVolume)
+                // Ensure ticker is running.
+                scheduleCrossfadeTick()
+            } else {
+                // First biome ever: no crossfade, start immediately at full gain.
+                currentAmbientBiome = newSlug
+                crossfadeStep = 0
+                crossfadeOutgoingGain = 1.0
+                crossfadeIncomingGain = 0.0
+                scheduleBiomePlayers(for: newSlug, effectiveMusicVolume: effectiveMusicVolume)
+                applyCrossfadeGains()
+                return
+            }
+            return
+        }
+
+        // Case 4: Fresh crossfade (different biome, no crossfade active).
+        crossfadeTargetBiome = newSlug
+        crossfadeStep = 1
+        let p = Float(crossfadeStep) / Float(crossfadeTotalSteps)
+        crossfadeOutgoingGain = cos(p * .pi / 2)
+        crossfadeIncomingGain = sin(p * .pi / 2)
+        // Schedule both current and target biome players.
+        if let current = currentAmbientBiome {
+            scheduleBiomePlayers(for: current, effectiveMusicVolume: effectiveMusicVolume)
+        }
+        scheduleBiomePlayers(for: newSlug, effectiveMusicVolume: effectiveMusicVolume)
+        applyCrossfadeGains()
+        scheduleCrossfadeTick()
+    }
+
+    /// Schedule the next crossfade tick on audioQueue (real mode only).
+    private func scheduleCrossfadeTick() {
+        guard engineStartMode == .real, !crossfadeTickPending, crossfadeStep < crossfadeTotalSteps else { return }
+        crossfadeTickPending = true
+        audioQueue.asyncAfter(deadline: .now() + crossfadeTickInterval) { [weak self] in
+            self?.crossfadeTickPending = false
+            self?.advanceCrossfade()
+        }
+    }
+
+    /// Advance the crossfade by one step (1/60 s). Called from the ticker on audioQueue.
+    private func advanceCrossfade() {
+        guard crossfadeStep < crossfadeTotalSteps else { return }
+        crossfadeStep += 1
+        let p = Float(crossfadeStep) / Float(crossfadeTotalSteps)
+        crossfadeOutgoingGain = cos(p * .pi / 2)
+        crossfadeIncomingGain = sin(p * .pi / 2)
+        applyCrossfadeGains()
+        if crossfadeStep < crossfadeTotalSteps {
+            scheduleCrossfadeTick()
+        } else {
+            completeCrossfade()
+        }
+    }
+
+    /// Apply current crossfade gains to both biome's base players (layer 0).
+    /// Layer1 players are kept at 0 gain during crossfade.
+    private func applyCrossfadeGains() {
+        let vol = lastKnownMusicVolume
+        if let current = currentAmbientBiome,
+           let basePlayer = ambientPlayers[current]?[0] {
+            basePlayer.volume = vol * crossfadeOutgoingGain
+        }
+        if let target = crossfadeTargetBiome,
+           let basePlayer = ambientPlayers[target]?[0] {
+            basePlayer.volume = vol * crossfadeIncomingGain
+        }
+        // Layer1 players always at 0 during crossfade.
+        if let current = currentAmbientBiome,
+           let layer1Player = ambientPlayers[current]?[1] {
+            layer1Player.volume = 0.0
+        }
+        if let target = crossfadeTargetBiome,
+           let layer1Player = ambientPlayers[target]?[1] {
+            layer1Player.volume = 0.0
+        }
+    }
+
+    /// Complete the crossfade: stop outgoing biome, swap current, reset gains.
+    private func completeCrossfade() {
+        // Continuity check: outgoing ≈ 0, incoming ≈ 1 at step 120.
+        assert(abs(crossfadeOutgoingGain) < 0.01, "Outgoing gain should be ~0 at completion, got \(crossfadeOutgoingGain)")
+        assert(abs(crossfadeIncomingGain - 1.0) < 0.01, "Incoming gain should be ~1 at completion, got \(crossfadeIncomingGain)")
+
+        // Stop and detach outgoing biome players.
+        if let outgoing = currentAmbientBiome {
+            stopBiomePlayers(for: outgoing)
+        }
+        // Swap current biome.
+        currentAmbientBiome = crossfadeTargetBiome
+        crossfadeTargetBiome = nil
+        // Reset gains.
+        crossfadeOutgoingGain = 1.0
+        crossfadeIncomingGain = 0.0
+        crossfadeStep = 0
+        crossfadeTickPending = false
+        // Set new current biome's base to full volume, layer1 to 0.
+        if let current = currentAmbientBiome,
+           let basePlayer = ambientPlayers[current]?[0] {
+            basePlayer.volume = lastKnownMusicVolume * 1.0
+        }
+        if let current = currentAmbientBiome,
+           let layer1Player = ambientPlayers[current]?[1] {
+            layer1Player.volume = 0.0
+        }
     }
 
     /// Stops and detaches both layers of the currently playing ambient biome.

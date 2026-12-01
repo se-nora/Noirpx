@@ -1,11 +1,13 @@
 ---
 id: revert-snapshot-incremental-3-direct-commits
 title: Revert snapshot-incremental-3 direct commits on main (bypass merge-goal.sh)
-status: planning
+status: todo
 priority: 1
 track: infra
 depends: []
+blocked-by: []
 areas: [ci-infra, merge-gate]
+group: ""
 ---
 
 ## Why
@@ -24,7 +26,9 @@ Revert commits 7c9f1fd40e, babba14550, and 278a213141 via `merge-goal.sh` on a f
 
 ## Acceptance
 
-- Commits 7c9f1fd40e, babba14550, 278a213141 are reverted on `main` via merge-goal.sh (not by hand-editing `main`).
-- `main` has a single revert merge with a minor `MARKETING_VERSION` bump.
+- Substantive revert of commit 7c9f1fd40e (IncrementalChunks format, 31 files including app sources) via merge-goal.sh on main. Commit babba14550 (version bump 0.131.3→0.132.0) is superseded by later proper merges and not reverted. Commit 278a213141 (empty merge, 0 files) requires no content revert.
+- `main` has a single revert merge (from this branch via merge-goal.sh) with a minor `MARKETING_VERSION` bump (0.132.1 → 0.133.0, identical across Debug and Release configs in project.pbxproj).
 - `goalq validate` returns rc=0 on `main`.
-- No direct commits outside `Goals/` remain in the commit window.
+- Post-revert commit-window scan (process-commits.sh) on the reverted main reports zero direct commits outside `Goals/` in the affected window.
+- Full checks green on post-revert main: `swift test --parallel -c release` passes and the macOS app builds (revert onto 0.132.1 must not break the build — conflicts resolved on the branch).
+- `Goals/Todo/snapshot-incremental-3-incremental-snapshot.md` remains in Todo (work re-enters via architect/review/test/QA/acceptance cycle, not re-applied).

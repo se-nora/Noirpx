@@ -213,13 +213,21 @@ struct HostView: View {
                 Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
             }
 
-            if model.showWorldMap, let worldMap = model.worldMap {
+            // Loading overlay: shown until first valid renderFrame arrives.
+            if let progress = model.loadingProgress, model.renderFrame == nil {
+                LoadingView(progress: progress)
+                    .ignoresSafeArea()
+                    .transition(.opacity)
+                    .zIndex(100)
+            }
+
+            if model.showWorldMap, let worldMap = model.worldMap, model.loadingProgress == nil {
                 WorldMapView(map: worldMap,
                              playerWorldPos: model.character?.position)
                 .ignoresSafeArea()
             }
 
-            if isHUDVisible {
+            if isHUDVisible, model.loadingProgress == nil {
             HUDScrollViewport(width: geometry.size.width, height: geometry.size.height,
                               bottomReserved: hudBottomReserved) {
             VStack(alignment: .leading, spacing: 5) {
@@ -338,6 +346,7 @@ struct HostView: View {
             }
             }
             #if os(iOS)
+            if model.loadingProgress == nil {
             VStack {
                 Spacer()
                 HStack {
@@ -364,6 +373,7 @@ struct HostView: View {
                     .accessibilityLabel(model.showWorldMap ? "Hide World Map" : "Show World Map")
                 }
                 .padding()
+            }
             }
             #endif
             // Hovered material name pinned to the bottom of the screen

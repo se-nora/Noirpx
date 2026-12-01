@@ -130,7 +130,10 @@ public struct CaveRun {
     /// Verified sizes are 256×128, 512×256, 1024×512, and 128×64. Seeds 1, 2, 3, 4, 42, 64 are tested.
     /// - Parameter biomeConfig: Optional biome configuration. Defaults to
     ///   `CaveBiomeConfig.defaultForHeight(height)`.
-    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil) throws {
+    /// - Parameter progressCallback: Optional synchronous progress observer.
+    ///   Pure observation: does not consume RNG and does not affect the snapshot
+    ///   or session digest. Defaults to `nil`.
+    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil) throws {
         self.seed = seed
         self.size = CaveWorldSize(width: width, height: height)
         self.level = level
@@ -144,8 +147,12 @@ public struct CaveRun {
         let biomeName = CaveBiomeRoster.biomeName(forLevel: level)
         self.biomeName = biomeName
 
+        progressCallback?(SimulationProgress(stage: .worldGen, current: 0, total: 4, message: "Generating cave structure…"))
+
         let generator = CaveWorldGenerator(seed: generationSeed, width: width, height: height, biomeConfig: effectiveBiomeConfig)
+        progressCallback?(SimulationProgress(stage: .worldGen, current: 1, total: 4, message: "Carving caves…"))
         let (world, prePassGrid) = generator.generateInspected(stampSpawnTemplate: true, capturePrePass: true)
+        progressCallback?(SimulationProgress(stage: .worldGen, current: 2, total: 4, message: "Placing spawn template…"))
 
         guard let prePassGrid = prePassGrid else {
             throw SimulationError.worldGenerationFailed
@@ -168,6 +175,7 @@ public struct CaveRun {
         let initialNonEmptyCount = worldCellCount - world.materialCounts[.empty, default: 0]
         self.maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
 
+        progressCallback?(SimulationProgress(stage: .worldGen, current: 3, total: 4, message: "Stamping materials…"))
         var simulation = Simulation(seed: seed)
         // Enqueue world cells in deterministic order (y then x)
         let sortedCells = world.cells.keys.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
@@ -189,15 +197,20 @@ public struct CaveRun {
         // Use world.extents.minY which is the minimum Y of any non-empty cell (includes border walls)
         self.fallLimit = world.extents.minY - 4
 
+        progressCallback?(SimulationProgress(stage: .worldGen, current: 4, total: 4, message: "World generation complete"))
+
         // Spawn deterministic creatures using the final stamped world for validation.
+        progressCallback?(SimulationProgress(stage: .creaturePlacement, current: 0, total: 2, message: "Placing creatures…"))
         spawnCreatures(layout: layout, termination: termination, materialAt: { x, y in
             world.cells[CellPosition(x: x, y: y)] ?? .empty
         })
 
         // Spawn biome hazards (falling ice in Frozen Vault).
+        progressCallback?(SimulationProgress(stage: .creaturePlacement, current: 1, total: 2, message: "Spawning biome hazards…"))
         spawnBiomeHazards(layout: layout, materialAt: { x, y in
             world.cells[CellPosition(x: x, y: y)] ?? .empty
         })
+        progressCallback?(SimulationProgress(stage: .creaturePlacement, current: 2, total: 2, message: "Creature placement complete"))
 
         // Two starting wands with distinct stats and loadouts.
         let wandA = Wand(

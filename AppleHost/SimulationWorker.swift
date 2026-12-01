@@ -68,6 +68,17 @@ final class SimulationWorker {
         audioPlayback = playback
     }
 
+    /// Optional synchronous progress observer emitted during `CaveRun.init`.
+    /// Called on the worker thread; the caller is responsible for hopping to
+    /// the main thread for UI updates. Defaults to `nil`.
+    private var progressCallback: (@Sendable (SimulationProgress) -> Void)?
+
+    /// Registers a progress callback forwarded to every `CaveRun` created by
+    /// this worker. Must be called before `start()`.
+    func setProgressCallback(_ callback: (@Sendable (SimulationProgress) -> Void)?) {
+        progressCallback = callback
+    }
+
     /// Starts the worker thread and initializes the first run.
     func start() {
         isRunning = true
@@ -210,6 +221,10 @@ final class SimulationWorker {
             newRun.setAudioPlayback(audioPlayback)
             applyNewRun(newRun)
         } catch {
+            // Emit error progress so the UI can show a failure state instead of
+            // hanging on the loading screen. Writing `.empty` keeps the existing
+            // "no valid bundle" contract in GameModel.update().
+            progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
             doubleBuffer.write(.empty)
         }
     }
@@ -576,15 +591,16 @@ final class SimulationWorker {
         var seed: UInt64
         var wands: [Wand] = []
         var level: Int = 1
+        var progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil
         init(seed: UInt64 = 42) { self.seed = seed }
         func restart() throws -> CaveRun {
             let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            return try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config)
+            return try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config, progressCallback: progressCallback)
         }
         mutating func newRun() throws -> CaveRun {
             let next = seed &+ 0x9e3779b97f4a7c15
             let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            let run = try CaveRun(seed: next, width: 1024, height: 512, level: 1, biomeConfig: config)
+            let run = try CaveRun(seed: next, width: 1024, height: 512, level: 1, biomeConfig: config, progressCallback: progressCallback)
             seed = next
             level = 1
             return run
@@ -593,7 +609,7 @@ final class SimulationWorker {
             level += 1
             let next = seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
             let config = CaveBiomeRoster.config(forLevel: level, height: 512)
-            let run = try CaveRun(seed: next, width: 1024, height: 512, level: level, biomeConfig: config)
+            let run = try CaveRun(seed: next, width: 1024, height: 512, level: level, biomeConfig: config, progressCallback: progressCallback)
             seed = next
             return run
         }

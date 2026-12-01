@@ -10,6 +10,10 @@ final class GameModel: ObservableObject {
     @Published var renderedChunks: Int?
     @Published var errorMessage: String?
     @Published private(set) var renderGeneration = 0
+    /// Loading-screen progress, shown by HostView until the first valid frame
+    /// publishes. Non-nil only during initial launch; cleared by `update()` on
+    /// first valid bundle and suppressed on R/N restart/new-run.
+    @Published private(set) var loadingProgress: LoadingProgress?
     @Published var selectedMaterial: SimulationCore.Material = .sand
     /// Current paint brush radius (1...10). Exposed to the HUD; resets to 1 on new run/restart.
     @Published var brushRadius: Int = 1
@@ -385,6 +389,11 @@ final class GameModel: ObservableObject {
 
     // Simulation worker
     private let simulationWorker: SimulationWorker
+    /// Enforces monotonic stage order and maps SimulationProgress -> LoadingProgress.
+    private var progressReducer = LoadingProgressReducer()
+    /// Latched true when the first valid frame has been published; suppresses
+    /// any further loading-progress updates (R/N restarts, late callbacks).
+    private var hasPublishedFirstFrame = false
     private var gameplayInput = GameplayInput()
 
     /// Host-side audio engine: created once in `init()`, injected into the
@@ -401,11 +410,23 @@ final class GameModel: ObservableObject {
     }
 
     init() {
+        // Assign loading progress IMMEDIATELY so HostView sees the overlay
+        // within <100 ms of app launch.
+        self.loadingProgress = LoadingProgress(
+            stage: .worldGen, current: 0, total: 4,
+            message: "Generating world…"
+        )
+
         self.audioRouter = audioEngine.router
         self.simulationWorker = SimulationWorker()
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
         simulationWorker.setAudioPlayback(audioEngine)
+        simulationWorker.setProgressCallback { [weak self] simProgress in
+            Task { @MainActor in
+                self?.handleSimulationProgress(simProgress)
+            }
+        }
         simulationWorker.start()
 
         // Mirror persisted audio state into HUD-published properties.
@@ -417,6 +438,30 @@ final class GameModel: ObservableObject {
         restart()
     }
 
+    /// Called from SimulationWorker's progressCallback on the worker thread.
+    /// Hops to main thread, applies reducer, publishes LoadingProgress.
+    /// Suppressed after first valid frame (hasPublishedFirstFrame).
+    private func handleSimulationProgress(_ sim: SimulationProgress) {
+        guard !hasPublishedFirstFrame else { return }
+        let creaturesJustCompleted = sim.stage == .creaturePlacement &&
+            (sim.current ?? 0) == (sim.total ?? -1) && (sim.total ?? 0) > 0
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, !self.hasPublishedFirstFrame else { return }
+            if let p = self.progressReducer.apply(sim) {
+                self.loadingProgress = p
+            }
+            if sim.stage == .error {
+                self.errorMessage = sim.message ?? "Initialization failed"
+            }
+            if creaturesJustCompleted {
+                // Host-side audio stage (best-effort text; AudioEngine preloads in parallel)
+                if let audio = self.progressReducer.applyAudioStage(message: "Loading audio…") {
+                    self.loadingProgress = audio
+                }
+            }
+        }
+    }
+
     deinit {
         simulationWorker.stop()
     }
@@ -425,6 +470,9 @@ final class GameModel: ObservableObject {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
+        hasPublishedFirstFrame = true
+        progressReducer.dismiss()
+        loadingProgress = nil
         simulationWorker.enqueueCommand(.restart(newSeed: false), targetTick: 0)
     }
 
@@ -432,6 +480,9 @@ final class GameModel: ObservableObject {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
+        hasPublishedFirstFrame = true
+        progressReducer.dismiss()
+        loadingProgress = nil
         simulationWorker.enqueueCommand(.newRun, targetTick: 0)
     }
 
@@ -655,6 +706,14 @@ final class GameModel: ObservableObject {
             let frameWorkUs = nowUs() - frameStartUs
             frameWorkRing.append(frameWorkUs)
             return
+        }
+
+        // Dismiss loading screen on the first valid frame (renderFrame != nil
+        // and seed != 0). Sticky latch: never re-show on subsequent frames or R/N.
+        if !hasPublishedFirstFrame {
+            hasPublishedFirstFrame = true
+            progressReducer.dismiss()
+            loadingProgress = nil
         }
 
         // Feed listener position (character body center) to audio engine.

@@ -224,7 +224,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         if needsFullResync {
             // Full resync: new atlas, rasterize all visible chunks from full snapshot
             atlas = ChunkAtlas(device: device)
-            let visibleChunks = bundle.snapshot.chunks.fullChunks.filter { visibleRegion.contains($0.position) }
+            let visibleChunks = bundle.snapshot.chunks.filter { visibleRegion.contains($0.position) }
             for chunk in visibleChunks {
                 let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
                 atlas?.uploadChunk(pixels: pixels, to: chunk.position)
@@ -242,7 +242,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             // Re-upload shimmer chunks (water, lava, fire, slime, blood, acid, burning pitch/oil)
             // from the snapshot to keep animation playing. Matches FixturePixels per-frame shimmer.
             let snapshot = bundle.snapshot
-            for chunk in snapshot.chunks.fullChunks where incremental.allKeys.contains(chunk.position) {
+            for chunk in snapshot.chunks where incremental.allKeys.contains(chunk.position) {
                 var hasShimmer = false
                 for (index, material) in chunk.cells.enumerated() {
                     if FixturePixels.isShimmerMaterial[Int(material.rawValue)] {
@@ -270,7 +270,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         } else {
             // incrementalSnapshot == nil but atlas exists: fallback full resync
             atlas = ChunkAtlas(device: device)
-            let visibleChunks = bundle.snapshot.chunks.fullChunks.filter { visibleRegion.contains($0.position) }
+            let visibleChunks = bundle.snapshot.chunks.filter { visibleRegion.contains($0.position) }
             for chunk in visibleChunks {
                 let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
                 atlas?.uploadChunk(pixels: pixels, to: chunk.position)

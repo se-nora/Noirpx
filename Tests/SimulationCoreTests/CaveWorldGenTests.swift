@@ -5,7 +5,7 @@ import CryptoKit
 final class CaveWorldGenTests: XCTestCase {
     private func materialCounts(_ snapshot: SimulationSnapshot) -> [Material: Int] {
         var counts: [Material: Int] = [:]
-        for chunk in snapshot.chunks.fullChunks {
+        for chunk in snapshot.chunks {
             for cell in chunk.cells where cell != .empty {
                 counts[cell, default: 0] += 1
             }

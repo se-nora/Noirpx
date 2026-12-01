@@ -263,10 +263,6 @@ public struct Simulation {
         // Sort by ChunkPosition for deterministic digest
         currentPositions.sort { ordered($0, $1) }
 
-        // Collect fresh snapshots for dirty chunks (used by IncrementalChunks.dirty).
-        var dirtySnapshots: [ChunkSnapshot] = []
-        dirtySnapshots.reserveCapacity(dirty.count)
-
         // For each live chunk in sorted order:
         // - if fullCopy OR in dirty OR not in cache → create fresh ChunkSnapshot from live SimulationChunk
         // - else → reuse cached ChunkSnapshot (value copy, arrays shared via COW)
@@ -274,15 +270,11 @@ public struct Simulation {
             if fullCopy || dirty.contains(pos) || previousByPosition[pos] == nil {
                 // Dirty, new, or full-copy fallback: create fresh snapshot from live data
                 guard let liveChunk = chunk(at: pos) else { continue }
-                let snap = ChunkSnapshot(
+                newPublished.append(ChunkSnapshot(
                     position: pos,
                     cells: liveChunk.cells,
                     thermalStates: liveChunk.thermalStates
-                )
-                newPublished.append(snap)
-                if dirty.contains(pos) {
-                    dirtySnapshots.append(snap)
-                }
+                ))
             } else {
                 // Clean chunk: reuse cached ChunkSnapshot (COW buffer share)
                 newPublished.append(previousByPosition[pos]!)
@@ -293,18 +285,12 @@ public struct Simulation {
         previousSnapshotCache.chunks = newPublished
         previousSnapshotCache.tick = tick
 
-        // Return SimulationSnapshot with incremental chunks: dirty snapshots + fullKeys.
-        // `all` carries all chunk snapshots (COW-shared for clean, fresh for dirty).
-        let incremental = SimulationSnapshot.IncrementalChunks(
-            dirty: dirtySnapshots,
-            fullKeys: Set(currentPositions),
-            all: newPublished
-        )
+        // Return SimulationSnapshot with the new published chunks
         return SimulationSnapshot(
             tick: tick,
             seed: seed,
             randomState: randomState,
-            chunks: incremental,
+            chunks: newPublished,
             blastFlash: lastBlastFlash,
             projectiles: projectiles.map { $0.snapshot() },
             debris: debris.map { $0.snapshot() },
@@ -400,7 +386,7 @@ public struct Simulation {
             tick: tick,
             randomState: randomState,
             digest: digest,
-            chunks: snapshot.fullChunks,
+            chunks: snapshot.chunks,
             commands: pendingCommands,
             characterPosition: characterPosition,
             characterGrounded: characterGrounded,

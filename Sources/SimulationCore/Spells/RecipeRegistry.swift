@@ -487,6 +487,28 @@ public extension RecipeRegistry {
                 )
             ),
 
+            // divide_by: [.magicLiquid, nil, nil, nil, .magicLiquid, nil, nil, nil, .magicLiquid] — marks modifier spells
+            Recipe(
+                id: "divide_by",
+                pattern: [.magicLiquid, nil, nil, nil, .magicLiquid, nil, nil, nil, .magicLiquid],
+                output: ProjectileBlueprint(
+                    id: "divide_by",
+                    name: "Divide By",
+                    primaryMaterial: .magicLiquid,
+                    secondaryMaterial: nil,
+                    maxRange: 18,
+                    budgetPerTick: 1,
+                    cooldownTicks: 0,
+                    manaCost: 0,
+                    flags: [.isModifier],
+                    footprint: SpellFootprint(id: "modifier_divide_by", cells: []),
+                    gravityFactor: 0,
+                    speed: 0,
+                    explosionRadius: 0,
+                    explosionPower: 0
+                )
+            ),
+
             // dig_bolt: [.sand, .sand, .sand, nil, .ice, nil, nil, nil, .gunpowder] — gravityFactor=128 (0.5), speed=384 (1.5)
             Recipe(
                 id: "dig_bolt",

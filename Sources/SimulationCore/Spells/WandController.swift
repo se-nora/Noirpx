@@ -203,8 +203,9 @@ public struct WandController: Equatable, Sendable {
     ///
     /// **RNG contract** (determinism): each wand owns exactly one `SplitMix64`.
     ///   - Spread: exactly 1 draw per fired non-modifier spell (consumed before spawning).
-    ///   - Multicast: exactly 1 draw per copy (3 draws total for N=3), unchanged from existing impl.
-    ///   - Total per cast with multicast: 1 (spread) + 3×(multicast applications).
+    ///   - Multicast: exactly 1 draw per copy (3 draws total for N=3).
+    ///   - Divide By: exactly 1 draw per copy (3 draws total for N=3).
+    ///   - Total per cast with multicast/divide_by: 1 (spread) + 3×(modifier applications).
     /// No other code path consumes from this stream.
     public mutating func tick() -> [PendingCast] {
         tickCooldowns()
@@ -361,6 +362,9 @@ public struct WandController: Equatable, Sendable {
     ///   - damage_plus: adds +5 damageBonus.
     ///   - multicast: returns N copies (N=3) with deterministic symmetric aim offsets;
     ///     consumes rng.next() for jitter; stores aimOffsets in pendingAimOffsets.
+    ///   - divide_by: returns N copies (N=3) with symmetric perpendicular aim offsets
+    ///     {-1, 0, +1} on the y-axis relative to aim direction plus deterministic jitter;
+    ///     consumes rng.next() for jitter; stores aimOffsets in pendingAimOffsets.
     ///   - unknown modifiers: passed through unchanged.
     private mutating func applyModifier(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
         switch modifier.id {
@@ -375,6 +379,16 @@ public struct WandController: Equatable, Sendable {
                 let baseOffset = i * 2 - 2  // -2, 0, 2
                 let jitter = Int(Int64(bitPattern: rng.next()) % 3) - 1  // -1, 0, or 1
                 return CellPosition(x: baseOffset + jitter, y: 0)
+            }
+            return blueprints.flatMap { Array(repeating: $0, count: 3) }
+
+        case "divide_by":
+            // N = 3 copies, symmetric perpendicular around aim: base offsets [-1, 0, 1] on y-axis,
+            // plus deterministic jitter from per-wand RNG.
+            pendingAimOffsets = (0..<3).map { i in
+                let baseOffset = i - 1  // -1, 0, 1
+                let jitter = Int(Int64(bitPattern: rng.next()) % 3) - 1  // -1, 0, or 1
+                return CellPosition(x: 0, y: baseOffset + jitter)
             }
             return blueprints.flatMap { Array(repeating: $0, count: 3) }
 

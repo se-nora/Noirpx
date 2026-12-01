@@ -42,3 +42,11 @@ belongs to payload/chaining work; payloads; wand UI.
 - [ ] Existing `WandControllerTests` pass; new divide_by tests added.
 - [ ] `swift test --parallel -c release` passes.
 - [ ] No presentation-layer mutation of simulation state.
+
+## Result
+
+Merged Divide By modifier (N=3 perpendicular fan) as one slice into `agent/spell-modifier-divide-by` → main via `merge-goal.sh --checks full`.
+- SimulationCore only: `WandController.swift` `case "divide_by"` returns N=3 carrier copies with base y-offsets {-1,0,+1} + SplitMix64 jitter stored in `pendingAimOffsets`; `RecipeRegistry.standard` adds `divide_by` recipe (flags [.isModifier], manaCost 0, cooldownTicks 0).
+- Tests: 6 new divide_by tests in ModifierSpellTests (copy count, fan geometry, deterministic replay same/different seed, recipe resolution, tick integration); recipe count 17→18 in CraftingTests + DiggingSpellsTests.
+- Verification: debug build PASSED; `swift test --parallel -c release` EXIT=0 (all tests green, slow tier clear); 6/6 divide_by tests green.
+- Unverified dimensions: none (no slow-tier failures, no device validation claimed; core-only change, iOS/macOS unaffected).

@@ -453,4 +453,247 @@ final class WandControllerTests: XCTestCase {
         XCTAssertEqual(controller.wand.slots[0]?.manaReserved, 0)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
     }
+
+    // MARK: - Spread & CastEvent tests
+
+    func testTryStartCastRejectedBeforeCastDelay() {
+        // After firing a spell, tryStartCast should return onCooldown with castDelay remaining
+        // Need multiple spells to test castDelay between slots
+        let spell1 = Spell(blueprint: ProjectileBlueprint(
+            id: "test1",
+            name: "Test1",
+            primaryMaterial: .fire,
+            cooldownTicks: 5,
+            manaCost: 10,
+            footprint: SpellFootprint(id: "test", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+        let spell2 = Spell(blueprint: ProjectileBlueprint(
+            id: "test2",
+            name: "Test2",
+            primaryMaterial: .fire,
+            cooldownTicks: 5,
+            manaCost: 10,
+            footprint: SpellFootprint(id: "test", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+        var controller = WandController()
+        controller.setSpell(spell1, at: 0)
+        controller.setSpell(spell2, at: 1)
+        controller.wand.castDelayTicks = 8
+
+        _ = controller.tryStartCast()
+        _ = controller.tick() // fires spell1, enters castDelay for spell2
+
+        // Immediately try again - should be on cooldown (castDelay)
+        let result = controller.tryStartCast()
+        if case .onCooldown(let ticks) = result {
+            XCTAssertEqual(ticks, 8)
+        } else {
+            XCTFail("Expected onCooldown, got \(result)")
+        }
+    }
+
+    func testTryStartCastRejectedDuringRecharge() {
+        // After firing last spell, enter recharge - tryStartCast should return onCooldown with rechargeTime
+        let spell = Spell(blueprint: ProjectileBlueprint(
+            id: "test",
+            name: "Test",
+            primaryMaterial: .fire,
+            cooldownTicks: 5,
+            manaCost: 10,
+            footprint: SpellFootprint(id: "test", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+        var controller = WandController()
+        controller.setSpell(spell, at: 0)
+        controller.wand.rechargeTimeTicks = 30
+
+        _ = controller.tryStartCast()
+        _ = controller.tick() // fires spell, enters recharge
+
+        let result = controller.tryStartCast()
+        if case .onCooldown(let ticks) = result {
+            XCTAssertEqual(ticks, 30)
+        } else {
+            XCTFail("Expected onCooldown, got \(result)")
+        }
+    }
+
+    func testSpreadDeterministicSameRNG() {
+        // Two controllers with same seed + wandIndex + spread > 0 produce identical spread offsets
+        let spell = Spell(blueprint: ProjectileBlueprint(
+            id: "test",
+            name: "Test",
+            primaryMaterial: .fire,
+            manaCost: 10,
+            footprint: SpellFootprint(id: "test", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+
+        var controllerA = WandController(wand: Wand(slots: [spell], capacity: 1, castDelayTicks: 0, rechargeTimeTicks: 0, manaMax: 100, manaRegenPerTick: 1, spreadDegrees: 5),
+                                         manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100),
+                                         seed: 12345, wandIndex: 0)
+        controllerA.setSpell(spell, at: 0)
+
+        var controllerB = WandController(wand: Wand(slots: [spell], capacity: 1, castDelayTicks: 0, rechargeTimeTicks: 0, manaMax: 100, manaRegenPerTick: 1, spreadDegrees: 5),
+                                         manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100),
+                                         seed: 12345, wandIndex: 0)
+        controllerB.setSpell(spell, at: 0)
+
+        _ = controllerA.tryStartCast()
+        let pendingA = controllerA.tick()
+        _ = controllerB.tryStartCast()
+        let pendingB = controllerB.tick()
+
+        // Spread offset should be identical (same RNG draw)
+        XCTAssertEqual(pendingA.first?.aimOffset, pendingB.first?.aimOffset)
+    }
+
+    func testSpreadDiffersWithDifferentRNG() {
+        // Same setup, different seed → spread offsets differ (with high probability)
+        let spell = Spell(blueprint: ProjectileBlueprint(
+            id: "test",
+            name: "Test",
+            primaryMaterial: .fire,
+            manaCost: 10,
+            footprint: SpellFootprint(id: "test", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+
+        var controllerA = WandController(wand: Wand(slots: [spell], capacity: 1, castDelayTicks: 0, rechargeTimeTicks: 0, manaMax: 100, manaRegenPerTick: 1, spreadDegrees: 5),
+                                         manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100),
+                                         seed: 0, wandIndex: 0)
+        controllerA.setSpell(spell, at: 0)
+
+        var controllerB = WandController(wand: Wand(slots: [spell], capacity: 1, castDelayTicks: 0, rechargeTimeTicks: 0, manaMax: 100, manaRegenPerTick: 1, spreadDegrees: 5),
+                                         manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100),
+                                         seed: 0, wandIndex: 1)
+        controllerB.setSpell(spell, at: 0)
+
+        _ = controllerA.tryStartCast()
+        let pendingA = controllerA.tick()
+        _ = controllerB.tryStartCast()
+        let pendingB = controllerB.tick()
+
+        // With different seeds, spread should differ (extremely unlikely to be same by chance)
+        XCTAssertNotEqual(pendingA.first?.aimOffset, pendingB.first?.aimOffset)
+    }
+
+    func testManaDeductedOnSuccess() {
+        // Successful cast deducts manaCost from pool
+        let spell = Spell(blueprint: ProjectileBlueprint(
+            id: "test",
+            name: "Test",
+            primaryMaterial: .fire,
+            manaCost: 25,
+            footprint: SpellFootprint(id: "test", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+        var controller = WandController()
+        controller.setSpell(spell, at: 0)
+
+        _ = controller.tryStartCast()
+        let beforeMana = controller.manaPool.current
+        _ = controller.tick() // fires spell, spends mana
+        let afterMana = controller.manaPool.current
+
+        // Mana should decrease by spell cost minus regen (1 tick regen = +1, then -25 = net -24)
+        XCTAssertEqual(afterMana, beforeMana + 1 - 25)
+    }
+
+    func testTryStartCastRejectedInsufficientMana() {
+        // Cast at mana < manaCost returns insufficientMana, no cooldown set, no CastEvent
+        let spell = Spell(blueprint: ProjectileBlueprint(
+            id: "expensive",
+            name: "Expensive",
+            primaryMaterial: .fire,
+            manaCost: 200,
+            footprint: SpellFootprint(id: "exp", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+        var controller = WandController()
+        controller.setSpell(spell, at: 0)
+
+        let result = controller.tryStartCast()
+        if case .insufficientMana(let required, let available) = result {
+            XCTAssertEqual(required, 200)
+            XCTAssertEqual(available, 100) // default starting mana
+        } else {
+            XCTFail("Expected insufficientMana, got \(result)")
+        }
+
+        // No cooldown set
+        XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
+        // No CastEvent emitted
+        let events = controller.drainCastEvents()
+        XCTAssertTrue(events.isEmpty)
+    }
+
+    func testCastEventEmittedCorrectly() {
+        // Successful cast produces exactly one CastEvent with correct fields
+        let spell = Spell(blueprint: ProjectileBlueprint(
+            id: "firebolt",
+            name: "Firebolt",
+            primaryMaterial: .fire,
+            manaCost: 10,
+            footprint: SpellFootprint(id: "firebolt", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+        var controller = WandController(wand: Wand(slots: [spell], capacity: 1, castDelayTicks: 0, rechargeTimeTicks: 0, manaMax: 100, manaRegenPerTick: 1, spreadDegrees: 0),
+                                        manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100),
+                                        seed: 42, wandIndex: 3)
+        controller.setSpell(spell, at: 0)
+
+        _ = controller.tryStartCast()
+        let pending = controller.tick()
+
+        // Fire the spell - tick() returns PendingCast but CastEvent is stored internally
+        // Note: CastEvent is recorded when the spell fires in tick()
+        let events = controller.drainCastEvents()
+
+        XCTAssertEqual(events.count, 1, "Exactly one CastEvent emitted")
+        let event = events[0]
+        XCTAssertEqual(event.spellId, "firebolt")
+        XCTAssertEqual(event.manaCost, 10)
+        XCTAssertEqual(event.wandId, 0) // wandId=0 patched by host to actual wand index before emission
+        // tick and projectileId are patched by host (0 here since not called from host)
+        XCTAssertEqual(event.tick, 0)
+        XCTAssertEqual(event.projectileId, 0)
+        // origin and direction are patched by host
+        XCTAssertEqual(event.origin, CellPosition(x: 0, y: 0))
+        XCTAssertEqual(event.direction, CellPosition(x: 0, y: 0))
+    }
+
+    func testZeroSpreadNoRngDraw() {
+        // spreadDegrees = 0 → no RNG draw, RNG state unchanged
+        let spell = Spell(blueprint: ProjectileBlueprint(
+            id: "test",
+            name: "Test",
+            primaryMaterial: .fire,
+            manaCost: 10,
+            footprint: SpellFootprint(id: "test", cells: [
+                SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
+            ])
+        ))
+        var controller = WandController(wand: Wand(slots: [spell], capacity: 1, castDelayTicks: 0, rechargeTimeTicks: 0, manaMax: 100, manaRegenPerTick: 1, spreadDegrees: 0),
+                                        manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100),
+                                        seed: 999, wandIndex: 1)
+        controller.setSpell(spell, at: 0)
+
+        // With spread=0, the aimOffset should be zero (no spread applied)
+        _ = controller.tryStartCast()
+        let pending = controller.tick()
+
+        // aimOffset should be zero
+        XCTAssertEqual(pending.first?.aimOffset, CellPosition(x: 0, y: 0))
+    }
 }

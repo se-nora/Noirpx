@@ -1,27 +1,31 @@
+import Foundation
+
 /// Controls wand state: cooldown tick-down, mana management, cast starting,
 /// slot-order cast sequence state machine with castDelay/recharge, and modifier chaining.
 public struct WandController: Equatable, Sendable {
     public var wand: Wand
     public var manaPool: ManaPool
-    public var castState: CastState = .idle
-    public var nextSlotIndex: Int = 0                    // next slot to fire in current sequence
-    public var modifierQueue: [ProjectileBlueprint] = []  // pending modifiers to apply to next non-modifier spell
-    /// Per-wand deterministic RNG for modifier spread (multicast, divide_by).
+    /// Per-wand deterministic RNG for modifier spread (multicast, divide_by) and cast spread.
     /// Seeded from run seed + wand index; never touches Simulation.randomState.
     public var rng: SplitMix64
+
+    /// Per-tick cast events for consumers (recoil, HUD). Drained each tick like pendingAimOffsets.
+    /// Core-internal only: not part of the snapshot digest; consumed by recoil in a later goal.
+    public var castEvents: [CastEvent] = []
+
+    /// Next slot to fire in current sequence.
+    public var nextSlotIndex: Int = 0
+
+    /// Pending modifiers to apply to next non-modifier spell.
+    public var modifierQueue: [ProjectileBlueprint] = []
+
+    /// Cast state machine: idle → casting → recharging → idle.
+    public var castState: CastState = .idle
 
     /// True when no cast sequence is active (idle or between sequences).
     public var isIdle: Bool {
         if case .idle = castState { return true }
         return false
-    }
-
-    /// Result of tryStartCast().
-    public enum CastStartResult: Equatable {
-        case started
-        case noActiveSpell
-        case onCooldown(ticksRemaining: Int)
-        case insufficientMana(required: UInt8, available: UInt8)
     }
 
     /// Cast state machine: idle → casting → recharging → idle.
@@ -72,6 +76,12 @@ public struct WandController: Equatable, Sendable {
 
     /// Attempts to start casting. Only validates + starts sequence if idle.
     /// Does NOT deduct mana or spawn projectiles. Returns reason if cannot start.
+    ///
+    /// Cooldown/recharge between sequences is enforced by the existing state machine:
+    /// - `.casting`/` .recharging` states block via the `guard castState == .idle` check
+    /// - per-slot `cooldownRemaining` blocks individual slots (checked at fire time in `tick`)
+    /// - `castDelayTicks` delays between slots (set in `advanceToNextSlot`)
+    /// - `rechargeTimeTicks` after last slot (set in `endSequence`)
     public mutating func tryStartCast() -> CastStartResult {
         guard castState == .idle else {
             // Return actual remaining ticks from current state
@@ -115,6 +125,23 @@ public struct WandController: Equatable, Sendable {
         return .started
     }
 
+    /// Sets a spell in wand slot `slot`, replacing any existing entry.
+    /// Clears cooldown/manaReserved on the replaced slot.
+    public mutating func setSpell(_ spell: Spell, at slot: Int) {
+        guard slot >= 0, slot < wand.capacity else { return }
+        var entry = spell
+        entry.cooldownRemaining = 0
+        entry.manaReserved = 0
+        entry.modifierApplied = false
+        wand.slots[slot] = entry
+    }
+
+    /// Clears the spell at wand slot `slot` (sets it to nil).
+    public mutating func clearSlot(_ slot: Int) {
+        guard slot >= 0, slot < wand.capacity else { return }
+        wand.slots[slot] = nil
+    }
+
     /// Cancels an in-progress cast sequence. Refunds manaReserved from any fired slots in the current sequence.
     public mutating func cancelCast() {
         // Refund manaReserved from all slots with reserved mana
@@ -128,6 +155,18 @@ public struct WandController: Equatable, Sendable {
         castState = .idle
         nextSlotIndex = 0
         modifierQueue.removeAll()
+    }
+
+    /// Cycles the active wand slot by `delta` (±1 wraps around capacity).
+    public mutating func cycleActiveSlot(_ delta: Int) {
+        guard wand.capacity > 0 else { return }
+        wand.activeSlotIndex = (wand.activeSlotIndex + delta + wand.capacity) % wand.capacity
+    }
+
+    /// Drains and returns accumulated cast events for this tick.
+    public mutating func drainCastEvents() -> [CastEvent] {
+        defer { castEvents.removeAll(keepingCapacity: true) }
+        return castEvents
     }
 
     /// Ends the current cast sequence normally (entering recharge).
@@ -161,6 +200,12 @@ public struct WandController: Equatable, Sendable {
 
     /// Main per-tick update. Returns all projectiles to spawn this tick (origin/target supplied by host).
     /// Handles cast state machine: fires spells, applies castDelay/recharge, consumes modifiers.
+    ///
+    /// **RNG contract** (determinism): each wand owns exactly one `SplitMix64`.
+    ///   - Spread: exactly 1 draw per fired non-modifier spell (consumed before spawning).
+    ///   - Multicast: exactly 1 draw per copy (3 draws total for N=3), unchanged from existing impl.
+    ///   - Total per cast with multicast: 1 (spread) + 3×(multicast applications).
+    /// No other code path consumes from this stream.
     public mutating func tick() -> [PendingCast] {
         tickCooldowns()
         tickMana()
@@ -224,15 +269,52 @@ public struct WandController: Equatable, Sendable {
             spell.modifierApplied = modifiersApplied
             wand.slots[spellIndex] = spell
 
-            // Queue all resulting blueprints for spawn
-            // Note: If a copy-multiplying modifier (e.g., double_cast) is queued AFTER multicast,
-            // blueprintsToSpawn may exceed pendingAimOffsets; indices >= pendingAimOffsets.count
-            // get a zero offset. Future chaining (divide_by) will address this properly.
+            // Compute spread aim offset using per-wand RNG (one draw per fired spell).
+            // Integer-only, aim-relative: one signed Q8 scalar in [-spread/2, +spread/2].
+            let spreadScalar: Int8
+            if wand.spreadDegrees > 0 {
+                let raw = Int64(bitPattern: rng.next())
+                let halfCone = Int(wand.spreadDegrees) / 2
+                let scalar = Int(raw % Int64(2 * halfCone + 1)) - halfCone  // -spread/2 ... +spread/2
+                spreadScalar = Int8(clamping: scalar)
+            } else {
+                spreadScalar = 0
+            }
+
+            // Queue all resulting blueprints for spawn.
+            // Apply aimOffsets: multicast offsets come from pendingAimOffsets (jittered),
+            // spread offset applies only to the first spawn when spreadDegrees > 0.
+            var offsetIndex = 0
             for (index, bp) in blueprintsToSpawn.enumerated() {
-                let offset = pendingAimOffsets.indices.contains(index) ? pendingAimOffsets[index] : CellPosition(x: 0, y: 0)
-                pending.append(PendingCast(blueprint: bp, slotIndex: spellIndex, aimOffset: offset))
+                let aimOffset: CellPosition
+                if index == 0 && !pendingAimOffsets.isEmpty {
+                    // Consume multicast offset for first spawn
+                    aimOffset = pendingAimOffsets[offsetIndex]
+                    offsetIndex += 1
+                } else if index > 0 && offsetIndex < pendingAimOffsets.count {
+                    // Consume remaining multicast offsets
+                    aimOffset = pendingAimOffsets[offsetIndex]
+                    offsetIndex += 1
+                } else if wand.spreadDegrees > 0 && index == 0 {
+                    aimOffset = CellPosition(x: Int(spreadScalar), y: 0)
+                } else {
+                    aimOffset = CellPosition(x: 0, y: 0)
+                }
+                pending.append(PendingCast(blueprint: bp, slotIndex: spellIndex, aimOffset: aimOffset))
             }
             pendingAimOffsets.removeAll()
+
+            // Record cast event for the fired spell (recoil consumers take first spawn).
+            // projectileId=0 is patched by host after spawn; recorded here with projectileId=0.
+            castEvents.append(CastEvent(
+                wandId: 0,         // patched by caller to actual wand index before emission
+                tick: 0,           // patched by caller to actual tick before emission
+                origin: CellPosition(x: 0, y: 0),
+                direction: CellPosition(x: Int(spreadScalar), y: 0),
+                projectileId: 0,
+                spellId: spell.blueprint.id,
+                manaCost: cost
+            ))
 
             // Advance to next slot
             advanceToNextSlot(after: spellIndex)
@@ -326,23 +408,8 @@ public struct WandController: Equatable, Sendable {
         }
     }
 
-    // Test helper: exposes applyModifier for unit tests without making it public API.
-    mutating func applyModifierForTest(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
+    /// Public test-only wrapper around `applyModifier`.
+    public mutating func applyModifierForTest(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
         applyModifier(modifier, to: blueprints)
-    }
-
-    // Existing slot management (capacity-driven)
-    public mutating func setSpell(_ spell: Spell, at index: Int) {
-        guard index >= 0 && index < wand.capacity else { return }
-        wand.slots[index] = spell
-    }
-
-    public mutating func clearSlot(_ index: Int) {
-        guard index >= 0 && index < wand.capacity else { return }
-        wand.slots[index] = nil
-    }
-
-    public mutating func cycleActiveSlot(_ direction: Int) {
-        wand.cycleActiveSlot(direction)
     }
 }

@@ -313,7 +313,8 @@ public struct SnapshotBundle: Sendable {
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         worldBounds: FixtureViewport.CellRange?,
-        previousSnapshot: SimulationSnapshot?
+        previousSnapshot: SimulationSnapshot?,
+        castEvents: [CastEvent] = []
     ) -> SnapshotBundle {
         let activeWand = run.wands[safe: 0] ?? Wand()
         let secondaryWand = run.wands[safe: 1]

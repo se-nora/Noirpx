@@ -36,7 +36,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 
 ## Current state (main, v0.69.0, 2026-11-23)
 
-- **App:** the macOS/iOS app runs **Cave Run**: a seeded 256 × 128-cell cave
+- **App:** the macOS/iOS app runs **Cave Run**: a seeded 1024 × 512-cell cave
   with a spawn pad and a descent shaft, a following camera, character
   movement and jumping, material painting (hold to paint), wand casting
   toward the cursor (hold right mouse on macOS), mana and cooldown, a spell
@@ -80,7 +80,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); assets/spatial/ambient/settings pending |
-| Scale and performance | 256 × 128 fully resident world, full scans and snapshots | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), Noita-scale streamed world (`world-streaming`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world, full scans and snapshots | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), Noita-scale streamed world (`world-streaming`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -91,11 +91,12 @@ The map is split into 512 × 512 generation chunks that load around the camera
 rects. One screen shows roughly 320 × 180 cells, so the base map is about 119
 screens wide and 145 tall.
 
-Cave Run is 256 × 128 cells (32,768) with a 300-cell viewport long edge: less
-than one screen wide and less than one screen tall, so the entire level is
-visible at once. Generation is clamped at 1,024 × 1,024 (1,048,576 cells), still
-840x smaller than Noita's base map. The area ratio is 26,880x against the base
-map and 80,640x against the main world. Closing that gap is not a parameter
+Cave Run is 1024 × 512 cells (524,288) with a 509-cell viewport long edge
+(`FixtureViewport.longEdgeCells`): roughly two screens wide, so the level is no
+longer fully visible at once. Generation is clamped at 1,024 × 1,024
+(1,048,576 cells), still 840x smaller than Noita's base map. The area ratio is
+1,680x against the base map and 5,040x against the main world. Closing that gap
+is not a parameter
 tweak: it requires streaming (`world-streaming`), a continuous run
 (`world-continuous-descent`), navigation aids (`world-map-discovery`), and
 content per biome (`biome-roster-expansion`, `cave-side-areas`,

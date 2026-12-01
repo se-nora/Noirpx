@@ -6,7 +6,7 @@ most four ticks per timer callback and discards excess elapsed time rather than
 skipping ticks. Lifecycle changes reset the time baseline and accumulated time.
 The Metal renderer reads complete immutable snapshots; each frame uses a fresh
 RGBA texture held by its command buffer through GPU completion. The camera
-tracks the character's center and covers 200 cells along the drawable's long edge, with the short edge
+tracks the character's center and covers 509 cells along the drawable's long edge (`FixtureViewport.longEdgeCells`), with the short edge
 rounded to the nearest whole cell (at least one). Its viewport is uniformly
 scaled to fit and may have small margins; nearest-neighbor sampling does not
 guarantee equal-sized display pixels at fractional scales. Full re-rasterizing

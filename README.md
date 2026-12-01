@@ -16,9 +16,9 @@ descent rendered with Metal and advanced at a fixed 60 ticks per second.
 
 ## Playing Cave Run
 
-Cave Run generates a 256 × 128-cell cave from a seed, with a spawn pad at the
-top and a shaft leading down. The camera follows the character with 200 cells
-along the window's long edge. Falling too far ends the run; restart rebuilds
+Cave Run generates a 1024 × 512-cell cave from a seed, with a spawn pad at the
+top and a shaft leading down. The camera follows the character with 509 cells
+along the window's long edge (`FixtureViewport.longEdgeCells`). Falling too far ends the run; restart rebuilds
 the same seed, New Run advances the seed deterministically.
 
 **macOS**
@@ -150,7 +150,8 @@ not establish physical-device behavior or performance.
 
 `CaptureComparison` renders frames without a window and writes raw RGBA
 frames to standard output; the loop uses it for before/after videos of merged
-goals. The frame size is the viewport in cells (200 × 113 for a 16:9 size).
+goals. The capture tool hardcodes `longEdgeCells: 200`, so its viewport is 200 cells
+on the long edge (200 × 113 for a 16:9 output at 800×450).
 It runs `git checkout <ref>` in the given worktree, so point it at a scratch
 worktree:
 

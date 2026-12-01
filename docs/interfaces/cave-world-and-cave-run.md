@@ -93,7 +93,7 @@ public struct CaveBiomeConfig: Equatable, Sendable {
 }
 ```
 
-### Default bands (height = 128; bands scale proportionally to height)
+### Default bands (height = 512; bands scale proportionally to height)
 
 At height 512 (default): surface top third ≈ rows 0–170, underground middle ≈ 171–341,
 deep bottom third ≈ 342–511. `CaveBiomeRoster.config(forLevel:height:)` scales band
@@ -309,7 +309,7 @@ public struct CaveRun {
     public private(set) var damageProtectionTimer: Int
     public private(set) var lastLandingImpactVelocity: Int
 
-    public init(seed: UInt64, width: Int = 256, height: Int = 128) throws
+    public init(seed: UInt64, width: Int = 1024, height: Int = 512) throws
 
     public enum Outcome: Equatable, Sendable {
         case playing

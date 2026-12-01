@@ -165,7 +165,7 @@ struct HostView: View {
         GeometryReader { geometry in
         ZStack(alignment: .topLeading) {
             // let _ = NSLog("[HostView.body] renderFrame=%@ device=%@", model.renderFrame == nil ? "nil" : "set", device == nil ? "nil" : "set")
-            if let device, model.renderFrame != nil {
+            if let device, model.currentBundle != nil {
                 MetalSurface(
                     device: device,
                     gameModel: model,

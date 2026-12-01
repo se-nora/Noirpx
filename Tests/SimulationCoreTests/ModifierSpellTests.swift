@@ -127,12 +127,12 @@ final class ModifierSpellTests: XCTestCase {
         let registry = RecipeRegistry.standard
 
         // Base recipes = 10 (firebolt through magic_missile)
-        // Plus bomb and dig_bolt = 12 base-like, then 5 modifiers (double_cast, speed_up, heavy_shot, damage_plus, multicast), then dig_bolt
+        // Plus bomb and dig_bolt = 12 base-like, then 6 modifiers (double_cast, speed_up, heavy_shot, damage_plus, multicast, divide_by), then dig_bolt
         let baseCount = 10
-        XCTAssertEqual(registry.recipes.count, 17)
+        XCTAssertEqual(registry.recipes.count, 18)
 
-        // Modifier recipes are at indices 11, 12, 13, 14, 15 (after 10 base + bomb inserted before gunpowder_blast)
-        let modifierIds = ["double_cast", "speed_up", "heavy_shot", "damage_plus", "multicast"]
+        // Modifier recipes are at indices 11, 12, 13, 14, 15, 16 (after 10 base + bomb inserted before gunpowder_blast)
+        let modifierIds = ["double_cast", "speed_up", "heavy_shot", "damage_plus", "multicast", "divide_by"]
         for (index, id) in modifierIds.enumerated() {
             let recipe = registry.recipes[baseCount + 1 + index] // +1 for bomb inserted before gunpowder_blast
             XCTAssertEqual(recipe.id, id)
@@ -741,6 +741,113 @@ extension ModifierSpellTests {
 
         let xs = Set(controller.pendingAimOffsets.map { $0.x })
         XCTAssertGreaterThanOrEqual(xs.count, 2, "at least 2 distinct x offsets from base {-2,0,2} + jitter")
+    }
+}
+
+// MARK: - Divide By Tests
+
+extension ModifierSpellTests {
+    func testDivideByReturnsThreeCarriersWithAimOffsets() {
+        // divide_by returns N=3 copies of the carrier blueprint
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+        var controller = WandController(wand: Wand(), manaPool: ManaPool(), seed: 12345, wandIndex: 0)
+        let results = controller.applyModifierForTest(RecipeRegistry.blueprintById["divide_by"]!, to: [fireboltBp])
+
+        XCTAssertEqual(results.count, 3, "divide_by returns 3 copies of carrier")
+        XCTAssertEqual(controller.pendingAimOffsets.count, 3, "divide_by produces 3 aim offsets")
+        // Base offsets are -1, 0, +1 on y-axis; jitter adds -1, 0, or 1
+        let ys = controller.pendingAimOffsets.map { $0.y }.sorted()
+        // i=0: base -1 + jitter [-1,0,1] => [-2, -1, 0]
+        // i=1: base  0 + jitter [-1,0,1] => [-1,  0,  1]
+        // i=2: base  1 + jitter [-1,0,1] => [ 0,  1,  2]
+        XCTAssertTrue(ys[0] >= -2 && ys[0] <= 0, "first offset near -1, got \(ys[0])")
+        XCTAssertTrue(ys[1] >= -1 && ys[1] <= 1, "second offset near 0, got \(ys[1])")
+        XCTAssertTrue(ys[2] >= 0 && ys[2] <= 2, "third offset near 1, got \(ys[2])")
+        XCTAssertEqual(controller.pendingAimOffsets[0].x, 0)
+        XCTAssertEqual(controller.pendingAimOffsets[1].x, 0)
+        XCTAssertEqual(controller.pendingAimOffsets[2].x, 0)
+    }
+
+    func testDivideByDeterministicSameSeedBitIdentical() {
+        // Same seed + wandIndex = bit-identical aim offsets
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+
+        var controller1 = WandController(wand: Wand(), manaPool: ManaPool(), seed: 999, wandIndex: 42)
+        let _ = controller1.applyModifierForTest(RecipeRegistry.blueprintById["divide_by"]!, to: [fireboltBp])
+        let offsets1 = controller1.pendingAimOffsets
+
+        var controller2 = WandController(wand: Wand(), manaPool: ManaPool(), seed: 999, wandIndex: 42)
+        let _ = controller2.applyModifierForTest(RecipeRegistry.blueprintById["divide_by"]!, to: [fireboltBp])
+        let offsets2 = controller2.pendingAimOffsets
+
+        XCTAssertEqual(offsets1.count, 3, "first call produces 3 offsets")
+        XCTAssertEqual(offsets2.count, 3, "second call produces 3 offsets")
+        XCTAssertEqual(offsets1, offsets2, "same seed produces bit-identical aim offsets")
+    }
+
+    func testDivideByDifferentSeedProducesDifferentRNGState() {
+        // Different seed = different deterministic RNG state after divide_by
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+
+        var controller1 = WandController(wand: Wand(), manaPool: ManaPool(), seed: 111, wandIndex: 0)
+        let _ = controller1.applyModifierForTest(RecipeRegistry.blueprintById["divide_by"]!, to: [fireboltBp])
+
+        var controller2 = WandController(wand: Wand(), manaPool: ManaPool(), seed: 222, wandIndex: 0)
+        let _ = controller2.applyModifierForTest(RecipeRegistry.blueprintById["divide_by"]!, to: [fireboltBp])
+
+        XCTAssertNotEqual(controller1.rng, controller2.rng, "different seeds produce different RNG states")
+    }
+
+    func testDivideByRecipeResolvesInRegistry() {
+        // divide_by recipe exists and has isModifier flag
+        let divideByRecipe = RecipeRegistry.standard.recipes.first { $0.id == "divide_by" }
+        XCTAssertNotNil(divideByRecipe, "divide_by recipe should exist in standard registry")
+        XCTAssertTrue(divideByRecipe?.output.flags.contains(.isModifier) == true, "divide_by should be marked isModifier")
+        XCTAssertEqual(divideByRecipe?.output.id, "divide_by", "divide_by recipe output id")
+        XCTAssertEqual(divideByRecipe?.output.manaCost, 0, "divide_by mana cost is 0")
+        XCTAssertEqual(divideByRecipe?.output.cooldownTicks, 0, "divide_by cooldown is 0")
+    }
+
+    func testDivideByTickProducesPendingCastsWithOffsets() throws {
+        // Integration: tick() on a wand with [divide_by, firebolt, nil] produces 3 PendingCasts,
+        // all with firebolt blueprint, each with an aimOffset.
+        let divideByBp = RecipeRegistry.blueprintById["divide_by"]!
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+
+        var controller = WandController(
+            wand: Wand(slots: [Spell(blueprint: divideByBp), Spell(blueprint: fireboltBp), nil], capacity: 3),
+            manaPool: ManaPool(),
+            seed: 555,
+            wandIndex: 7
+        )
+
+        let startResult = controller.tryStartCast()
+        XCTAssertEqual(startResult, .started, "cast sequence should start")
+
+        // Tick until the carrier fires and modifiers are applied
+        var allPending: [WandController.PendingCast] = []
+        for _ in 0..<10 {
+            allPending.append(contentsOf: controller.tick())
+            if !allPending.isEmpty { break }
+        }
+
+        let divideByPendings = allPending.filter { $0.blueprint.id == "firebolt" }
+        XCTAssertEqual(divideByPendings.count, 3, "divide_by produces 3 firebolt pending casts")
+        let offsets = divideByPendings.map { $0.aimOffset }
+        XCTAssertEqual(offsets.count, 3, "3 aim offsets produced")
+        // At least one offset should be non-zero (jitter makes them distinct)
+        let nonZeroOffsets = offsets.filter { $0.x != 0 || $0.y != 0 }
+        XCTAssertTrue(nonZeroOffsets.count > 0, "at least one aim offset should be non-zero with jitter")
+    }
+
+    func testDivideByDistinctAimDirections() {
+        // divide_by produces aim offsets with distinct y values (-1, 0, 1 base + jitter)
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+        var controller = WandController(wand: Wand(), manaPool: ManaPool(), seed: 777, wandIndex: 3)
+        let _ = controller.applyModifierForTest(RecipeRegistry.blueprintById["divide_by"]!, to: [fireboltBp])
+
+        let ys = Set(controller.pendingAimOffsets.map { $0.y })
+        XCTAssertGreaterThanOrEqual(ys.count, 2, "at least 2 distinct y offsets from base {-1,0,1} + jitter")
     }
 }
 

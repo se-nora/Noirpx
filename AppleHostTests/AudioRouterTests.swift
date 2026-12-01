@@ -20,6 +20,23 @@ XCTAssertEqual(router.soundID(for: .explosion(center: center, power: 10, velocit
         XCTAssertEqual(router.soundID(for: .creatureDeath(creatureId: 7, position: center, velocity: nil, tick: 1)), .creatureDeath)
         XCTAssertEqual(router.soundID(for: .materialContact(material: .sand, secondaryMaterial: nil, position: center, intensity: 4, tick: 1)), .materialContact)
         XCTAssertEqual(router.soundID(for: .ambientBed(biome: "cave", tick: 1)), .ambientBed)
+        XCTAssertEqual(router.soundID(for: .ambientStop(tick: 1)), .ambientStop)
+    }
+
+    func testSoundIDMappingIncludesAmbientStop() {
+        let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
+        XCTAssertEqual(router.soundID(for: .ambientStop(tick: 0)), .ambientStop)
+        XCTAssertEqual(router.soundID(for: .ambientStop(tick: 1234)), .ambientStop)
+    }
+
+    func testEffectiveVolumeAmbientStopUsesMusicChannel() {
+        let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
+        router.setMasterVolume(0.5)
+        router.setSfxVolume(0.2) // must NOT affect ambientStop
+        router.setMusicVolume(0.6)
+        // ambientStop is a music-channel control event: master * music.
+        XCTAssertEqual(router.effectiveVolume(for: .ambientStop), 0.3, accuracy: 0.001)
+        XCTAssertEqual(router.effectiveVolume(for: .ambientBed), 0.3, accuracy: 0.001)
     }
 
     func testEffectiveVolume() {

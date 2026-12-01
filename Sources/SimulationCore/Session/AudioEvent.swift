@@ -32,4 +32,7 @@ public enum AudioEvent: Equatable, Hashable, Sendable {
 
     /// Ambient biome bed `biome` entered on `tick` (positionless). No velocity.
     case ambientBed(biome: String, tick: UInt64)
+
+    /// Stop the current ambient biome bed on `tick` (positionless).
+    case ambientStop(tick: UInt64)
 }

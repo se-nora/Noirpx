@@ -32,6 +32,7 @@ extension AudioEvent {
         case .creatureDeath(_, let position, _, _): return position
         case .materialContact(_, _, let position, _, _): return position
         case .ambientBed: return nil
+        case .ambientStop: return nil
         }
     }
 }
@@ -231,6 +232,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
             case .materialContact:assetName = manifest["materialContact"] ?? "material-contact"
             case .ambientBed:     assetName = manifestDefaults["ambient"] ?? manifest["ambientBed"] ?? "ambient-surface"
+            case .ambientStop:    continue // control event: no asset to preload
             }
             let _ = assetLoader.load(named: assetName)
         }
@@ -261,12 +263,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         // Missing asset → silent no-op with logged warning.
         // In .skipped mode, buffers aren't needed for sink path; only warn if asset missing.
+        // ambientStop is a control event: it has no asset and must always be enqueued.
         if buffer == nil {
-            logMissingAsset(event: event, soundID: soundID)
-            if engineStartMode == .real {
-                return
+            if soundID == .ambientStop {
+                // Control event: enqueue without logging a missing asset.
+            } else {
+                logMissingAsset(event: event, soundID: soundID)
+                if engineStartMode == .real {
+                    return
+                }
+                // .skipped: enqueue anyway (nil buffer) so sink fires with soundID/volume.
             }
-            // .skipped: enqueue anyway (nil buffer) so sink fires with soundID/volume.
         }
 
         // Compute spatial parameters (pan, gain) under listenerLock.
@@ -355,6 +362,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
             return baseBuffer // return base buffer for pending item (sink path)
 
+        case .ambientStop:
+            // Control event: no audio asset to load.
+            return nil
+
         default:
             // Load via asset loader (works in both .real and .skipped modes).
             let assetName: String
@@ -385,6 +396,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     assetName = manifest["materialContact"] ?? "material-contact"
                 }
             case .ambientBed:     assetName = manifest["ambientBed"]     ?? "ambient-surface"
+            case .ambientStop:    fatalError("unreachable - handled above")
             }
             return assetLoader.load(named: assetName)
         }
@@ -516,26 +528,36 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             startIfNeeded()
             guard started else { return }
 
-            // Handle ambientBed items separately (dual-layer).
-            var ambientBiome: String? = nil
-            var ambientVolume: Float = 1.0
-            var hasAmbientBed = false
+            // Ambient events are deferred: only the LAST one in the batch wins,
+            // preserving order between beds and stops.
+            // lastAmbientBiome == nil + hasAmbientAction means "stop".
+            var lastAmbientBiome: String? = nil
+            var lastAmbientVolume: Float = 1.0
+            var hasAmbientAction = false
 
             for item in items {
-                if item.soundID == .ambientBed, let biome = item.biome {
-                    // Use the last ambientBed event's biome and volume.
-                    ambientBiome = biome
-                    ambientVolume = item.volume
-                    hasAmbientBed = true
-                } else {
-                    // Non-ambientBed items: schedule normally.
+                switch item.soundID {
+                case .ambientBed:
+                    if let biome = item.biome {
+                        lastAmbientBiome = biomeSlug(for: biome)
+                        lastAmbientVolume = item.volume
+                        hasAmbientAction = true
+                    }
+                case .ambientStop:
+                    lastAmbientBiome = nil
+                    hasAmbientAction = true
+                default:
+                    // Non-ambient items: schedule normally.
                     schedule(item.soundID, volume: item.volume, pan: item.pan, buffer: item.buffer)
                 }
             }
 
-            // If we had ambientBed events, start/update dual layers for the biome.
-            if hasAmbientBed, let biome = ambientBiome {
-                scheduleDualLayerAmbient(biome: biome, musicVolume: ambientVolume)
+            if hasAmbientAction {
+                if let biome = lastAmbientBiome {
+                    scheduleDualLayerAmbient(biome: biome, musicVolume: lastAmbientVolume)
+                } else {
+                    stopAmbient()
+                }
             }
         }
     }
@@ -607,22 +629,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         // If biome changed, stop old players (no crossfade yet - per non-goals).
         if let current = currentAmbientBiome, current != slug {
-            let oldBaseKey = "\(current):0"
-            let oldLayer1Key = "\(current):1"
-            if let oldBase = ambientPlayers[current]?[0] {
-                oldBase.stop()
-                engine.detach(oldBase)
-                ambientPlayers[current]?[0] = nil
-            }
-            if let oldLayer1 = ambientPlayers[current]?[1] {
-                oldLayer1.stop()
-                engine.detach(oldLayer1)
-                ambientPlayers[current]?[1] = nil
-            }
-            // Remove empty biome entry
-            if ambientPlayers[current]?.isEmpty == true {
-                ambientPlayers.removeValue(forKey: current)
-            }
+            detachAmbientPlayers(current)
         }
 
         // Create or reuse base player (layer 0).
@@ -686,6 +693,31 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
 
         currentAmbientBiome = slug
+    }
+
+    /// Stops and detaches both layers of the currently playing ambient biome.
+    /// Called ONLY on audioQueue.
+    private func stopAmbient() {
+        guard let current = currentAmbientBiome else { return }
+        detachAmbientPlayers(current)
+        currentAmbientBiome = nil
+    }
+
+    /// Detaches ambient players for a slug (used by stopAmbient and scheduleDualLayerAmbient biome-switch).
+    private func detachAmbientPlayers(_ slug: String) {
+        if let base = ambientPlayers[slug]?[0] {
+            base.stop()
+            engine.detach(base)
+            ambientPlayers[slug]?[0] = nil
+        }
+        if let layer1 = ambientPlayers[slug]?[1] {
+            layer1.stop()
+            engine.detach(layer1)
+            ambientPlayers[slug]?[1] = nil
+        }
+        if ambientPlayers[slug]?.isEmpty == true {
+            ambientPlayers.removeValue(forKey: slug)
+        }
     }
 
     private func configureGraphIfNeeded() {
@@ -820,7 +852,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
 extension AudioRouter.SoundID: CaseIterable {
     public static var allCases: [AudioRouter.SoundID] {
-        [.explosionLow, .explosionMedium, .explosionHigh, .spellCast, .creatureHurt, .creatureDeath, .materialContact, .ambientBed]
+        [.explosionLow, .explosionMedium, .explosionHigh, .spellCast, .creatureHurt, .creatureDeath, .materialContact, .ambientBed, .ambientStop]
     }
 }
 

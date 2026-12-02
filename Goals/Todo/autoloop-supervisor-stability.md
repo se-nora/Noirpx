@@ -1,7 +1,7 @@
 ---
 id: autoloop-supervisor-stability
 title: Fix autoloop supervisor stability — generated run scripts crash on unbound vars, missing STATUS::
-status: inprogress
+status: todo
 priority: 1
 track: tooling
 depends: []

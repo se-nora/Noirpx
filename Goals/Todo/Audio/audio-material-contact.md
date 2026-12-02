@@ -5,7 +5,7 @@ status: todo
 priority: 24
 track: noita
 depends: [audio-core, material-reactions]
-blocked-by: [material-reactions]
+blocked-by: []
 areas: [audio, sim-rules]
 group: audio
 ---

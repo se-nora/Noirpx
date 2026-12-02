@@ -1,7 +1,7 @@
 ---
 id: dynamic-lighting-occlusion
 title: Dynamic point lights + occlusion
-status: inprogress
+status: todo
 priority: 13
 track: noita
 depends: [render-graph-infrastructure]

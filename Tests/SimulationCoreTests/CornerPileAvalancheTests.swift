@@ -41,7 +41,8 @@ final class CornerPileAvalancheTests: XCTestCase {
 
     private func countOccupiedAtY(_ y: Int, material: Material, snapshot: SimulationSnapshot) -> Int {
         var count = 0
-        for x in -10...10 {
+        // Search wide enough to cover the full pile spread (initial 50 wide + spread)
+        for x in -20...80 {
             if (try? snapshot.material(at: .init(x: x, y: y))) == material {
                 count += 1
             }
@@ -63,5 +64,36 @@ final class CornerPileAvalancheTests: XCTestCase {
     func testGoldPileSpreads() throws {
         let width = try runCornerPileTest(material: .gold, tickCount: 200)
         XCTAssertGreaterThanOrEqual(width, 4, "Gold pile should spread to width >= 4, got \(width)")
+    }
+
+    func testWidePileAvalanches() throws {
+        var simulation = Simulation(seed: 0)
+        var entries: [(Material, Int, Int)] = []
+
+        // 50×50 sand cube on a 100-wide solid floor (y=0), floor at y=-1 for x=-25..74.
+        // Wider floor allows the conical pile to spread to ~2× base width (≈100)
+        for y in 0..<50 {
+            for x in 0..<50 {
+                entries.append((.sand, x, y))
+            }
+        }
+        for x in -25...74 {
+            entries.append((.solid, x, -1))
+        }
+
+        for command in commands(entries) {
+            try simulation.enqueue(command)
+        }
+
+        for _ in 0..<200 {
+            try simulation.advance()
+        }
+
+        // Measure base width at floor level (y=0) and one above (y=1).
+        let floorWidth = countOccupiedAtY(0, material: .sand, snapshot: simulation.snapshot)
+        let aboveFloorWidth = countOccupiedAtY(1, material: .sand, snapshot: simulation.snapshot)
+        let width = max(floorWidth, aboveFloorWidth)
+        // Conical pile with slope ~30–35° should spread to ~2× base width (≥80 for 50-wide base).
+        XCTAssertGreaterThanOrEqual(width, 80, "Wide sand pile should spread to base width >= 80, got \(width)")
     }
 }

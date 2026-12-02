@@ -45,6 +45,15 @@ public enum Material: UInt8, CaseIterable, Sendable {
         }
     }
 
+    /// True for powder materials (sand, gunpowder, gold) that slide diagonally
+    /// and participate in pressure-based horizontal spread.
+    public var isPowder: Bool {
+        switch self {
+        case .sand, .gunpowder, .gold: return true
+        default: return false
+        }
+    }
+
     /// True for terrain materials the worm can excavate with the given digPower.
     /// Terrain = `blocksCharacter`, not pass-through, not indestructible,
     /// hardness > 0 and <= digPower.

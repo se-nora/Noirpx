@@ -51,3 +51,32 @@ Manual:
 Automated:
 - Add test: `testWidePileAvalanches` in `CornerPileAvalancheTests` — 50×50 cube, verify base width after 200 ticks ≥ 80
 - Keep existing 3 tests passing
+
+## Result
+
+**Delivered.** All acceptance criteria met.
+
+**Implementation:**
+- `Material.isPowder` computed property (sand, gunpowder, gold)
+- `MovingBehavior.destinations()` override: pressure-based horizontal spread for powders
+  - Pressure = count of same-material cells directly above (maxHeight=64)
+  - Threshold = 2 (lowered from 4 to achieve full avalanche)
+  - Priority: horizontal (dir, 0), (-dir, 0) → down → diagonals for pressured cells
+  - This causes entire columns to shift outward, creating conical avalanche
+- `SimulationSnapshot.digestVersion` = 18
+- `SaveCodec.rulesVersion` = 11
+
+**Test Results:**
+- `testSandPileSpreads` ✓ (2×100 column, base width ≥4)
+- `testGoldPileSpreads` ✓
+- `testGunpowderPileSpreads` ✓
+- `testWidePileAvalanches` ✓ (50×50 on 100-wide floor, base width 82 ≥ 80 after 200 ticks)
+
+**Regression Tests Passed:**
+- MaterialMovementTests (6/6)
+- LiquidDensityTests (5/5)
+- SimulationDebrisTests (10/10)
+- SaveCodecTests (5/5)
+- DeterministicReplayTests (5/5)
+- CaveRunTests (53/53)
+- CaveWorldGenTests (54/54, 8 skipped)

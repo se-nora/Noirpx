@@ -5,10 +5,63 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
 
     func offsets(direction: Int) -> [(Int, Int)] { [] }
 
+    /// Maximum number of powder cells scanned above a cell when computing pressure.
+    /// Caps the per-cell scan cost so tall piles don't dominate the tick budget.
+    static let pressureMaxHeight: Int = 64
+
+    /// Pressure threshold above which a supported powder cell attempts horizontal spread.
+    static let pressureThreshold: Int = 2
+
     override func destinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
                                material: (CellPosition) -> Material) -> [CellPosition] {
-        offsets(direction: direction).compactMap { dx, dy in
+        let currentMaterial = material(source)
+        let baseOffsets = offsets(direction: direction)
+
+        // Compute pressure for powders: count same-material cells directly above.
+        // High pressure = deep in a pile. Cells with pressure try horizontal first
+        // (before down) so the entire column shifts outward, creating avalanche.
+        var pressureOffsets: [(Int, Int)] = []
+        var hasPressure = false
+        if isPowder {
+            let pressure = computePressure(
+                source: source,
+                material: material,
+                currentMaterial: currentMaterial,
+                canVisit: canVisit
+            )
+            if pressure >= Self.pressureThreshold {
+                // Horizontal moves tried first, in direction priority
+                pressureOffsets = [(direction, 0), (-direction, 0)]
+                hasPressure = true
+            }
+        }
+
+        // Combine offsets based on pressure:
+        // - Pressured: horizontal → down → diagonals (column shifts outward)
+        // - Normal: down → horizontal (if any) → diagonals
+        var allOffsets: [(Int, Int)] = []
+
+        if hasPressure {
+            // Pressured powder: horizontal first so column flows outward
+            allOffsets.append(contentsOf: pressureOffsets)
+        }
+
+        // Down is always tried (first for normal, second for pressured)
+        let downOffsets = baseOffsets.filter { $0.1 == -1 && $0.0 == 0 }
+        allOffsets.append(contentsOf: downOffsets)
+
+        // Horizontal for normal powders (only when down blocked, handled by resolve)
+        if !hasPressure {
+            allOffsets.append(contentsOf: pressureOffsets)
+        }
+
+        // Diagonals (and any other offsets like fast-fall for gunpowder)
+        let otherOffsets = baseOffsets.filter { !($0.1 == -1 && $0.0 == 0) }
+        allOffsets.append(contentsOf: otherOffsets)
+
+        // Filter through existing logic
+        return allOffsets.compactMap { dx, dy in
             let target = CellPosition(x: source.x + dx, y: source.y + dy)
             guard canVisit(target) else { return nil }
             // Diagonal moves: powders only need the diagonal target empty;
@@ -20,6 +73,27 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
             let targetMaterial = material(target)
             return targetMaterial == .empty || canDisplace(targetMaterial, dy: dy) ? target : nil
         }
+    }
+
+    /// Counts consecutive same-material powder cells directly above `source` in the same column,
+    /// capped at `pressureMaxHeight`. Uses only grid state (no RNG) for determinism.
+    private func computePressure(
+        source: CellPosition,
+        material: (CellPosition) -> Material,
+        currentMaterial: Material,
+        canVisit: (CellPosition) -> Bool
+    ) -> Int {
+        var pressure = 0
+        for dy in 1...Self.pressureMaxHeight {
+            let above = CellPosition(x: source.x, y: source.y + dy)
+            guard canVisit(above) else { break }
+            if material(above) == currentMaterial {
+                pressure += 1
+            } else {
+                break // Stop at first non-matching material
+            }
+        }
+        return pressure
     }
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],

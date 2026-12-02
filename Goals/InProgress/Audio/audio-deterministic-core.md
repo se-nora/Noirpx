@@ -1,7 +1,7 @@
 ---
 id: audio-deterministic-core
 title: Deterministic audio core — fixed buffer, sample-accurate drain, bit-identical tests
-status: todo
+status: inprogress
 priority: 28
 track: noita
 depends: [audio-host-engine]

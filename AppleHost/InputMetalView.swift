@@ -36,6 +36,7 @@ protocol InputMetalViewProtocol: AnyObject {
     var brushRadius: Int { get set }
     var cameraCenter: CellPosition { get set }
     var worldBounds: FixtureViewport.CellRange? { get set }
+    var renderViewport: FixtureViewport? { get set }
 
     func cell(atX x: CGFloat, y: CGFloat) -> CellPosition?
 }

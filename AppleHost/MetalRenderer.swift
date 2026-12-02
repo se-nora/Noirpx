@@ -159,6 +159,28 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         )
         self.cameraController = cameraController
 
+        // Build the render-sourced viewport for input mapping. It uses the
+        // interpolated render camera center (integer-rounded) and no world
+        // bounds, so input hits exactly what is drawn. Delivered synchronously
+        // to the input view each frame; the view keeps the latest value.
+        let renderViewportCenter = CellPosition(
+            x: Int(renderCamera.position.x.rounded()),
+            y: Int(renderCamera.position.y.rounded())
+        )
+        guard let renderViewport = FixtureViewport(
+            drawableWidth: Double(view.drawableSize.width),
+            drawableHeight: Double(view.drawableSize.height),
+            center: renderViewportCenter,
+            longEdgeCells: FixtureViewport.longEdgeCells,
+            worldBounds: nil
+        ) else {
+            if let interval = frameIntervalUs { onFrameTime(interval) }
+            return
+        }
+        if let inputView = view as? InputMetalViewProtocol {
+            inputView.renderViewport = renderViewport
+        }
+
         // Use integer camera target for viewport (bounds clamping)
         let cameraCenter = CellPosition(
             x: Int(renderFrame.camera.targetCenter.x.rounded()),

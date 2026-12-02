@@ -43,11 +43,13 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 
 - **Camera policy:** `FixtureViewport` centered on the interpolated render camera
   center (`GameModel.renderCameraCenter`, matching `MetalRenderer`'s
-  `Int(cameraState.currentPosition.rounded())`) with
-  `longEdgeCells: FixtureViewport.longEdgeCells` (509). Input views use the same
-  viewport scale and center. `activeChunks` for simulation uses a separate
-  simulation-specific constant (300) to keep the simulated area independent of
-  the render viewport scale.
+  `Int(renderCamera.position.rounded())`) with
+  `longEdgeCells: FixtureViewport.longEdgeCells` (509). The renderer constructs
+  a separate **render viewport** (same center, no world bounds) each frame and
+  delivers it to `InputMetalView` via `renderViewport` on `InputMetalViewProtocol`.
+  Input mapping uses this render viewport through `InputViewport.cell(...)`. The
+  simulation viewport (with `worldBounds`) remains separate and drives
+  `activeChunks` (300 cells per edge) independently of render viewport scale.
 - **Default world size:** 256 × 128 cells. Minimum playable: 128 × 64.
 - **Input mapping (CaveRun mode):**
   - macOS: A/← left, D/→ right, W/Space/↑ jump, [ / ] cycle material, R restart, N new run, **M toggle world map**

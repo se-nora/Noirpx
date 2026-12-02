@@ -57,3 +57,28 @@ areas: [sim-engine]
 - `SimulationSnapshot.chunk(at:)` returns correct chunk for any valid position
 - `FixturePixels.rasterize` and `WorldMap.update` can use `chunk(at:)` for O(1) lookup
 - No public API break — `SimulationSnapshot` init still public for tests, `chunks` property type changed but internal consumers updated in SG-4/5
+
+## Result
+
+**Delivered** in commit 590cd32 (branch agent/snapshot-incremental-3-incremental-snapshot).
+
+**Changes:**
+- `SimulationSnapshot.chunks` changed from `[ChunkSnapshot]` to `IncrementalChunks(dirty: [ChunkSnapshot], fullKeys: Set<ChunkPosition>, allCount: Int, all: [ChunkPosition: ChunkSnapshot])`
+- Added `IncrementalChunks.fullChunks` computed property — materializes all live chunks in canonical (chunkY, chunkX) order; zero-copy for shared COW chunks, fresh for dirty
+- Added `SimulationSnapshot.chunk(at:)` — O(1) chunk lookup for renderers (`WorldMap`, `FixturePixels`)
+- `SimulationSnapshot.digest` iterates sorted `fullKeys` — identical hash to full-copy baseline for same world state
+- `Simulation.snapshot` builds `IncrementalChunks` from dirty tracking + full valid keys
+- `SaveCodec` uses `snapshot.fullChunks` — no save format change
+- 26 files migrated across SimulationCore, GamePresentation, AppleHost, SimBenchmark, Tests
+
+**Verification:**
+- Build: `swift build --build-tests` ✅
+- `SnapshotDigestTests`: 3/3 pass (digest invariance across incremental/full)
+- `SaveCodecTests`: 26/26 pass (round-trip integrity)
+- `SaveFormatValidationTests`: 9/9 pass
+- `SaveResumeTests`: 4/4 pass (60-tick resume, terminal runs)
+- `IncrementalSnapshotTests`: all pass (dirty sort, dealloc tracking, deterministic sequence)
+- `LiquidDensityTests`: 9/9 pass (uses `fullChunks`/`chunk(at:)`)
+- All 45 SimulationCore tests pass, 0 failures
+
+**No MARKETING_VERSION or project.pbxproj version changes in branch** — merge-goal.sh handles version bump on main.

@@ -12,6 +12,13 @@ public struct FixtureViewport {
     public let rows: Int
     public let center: CellPosition
 
+    /// Pixels per logical cell. On Retina displays this is typically 2.0
+    /// (drawable pixels = 2× logical cells); on non-Retina, 1.0.
+    public var scale: Double {
+        guard columns > 0 else { return 1.0 }
+        return width / Double(columns)
+    }
+
     /// World bounds in cell coordinates, used for camera clamping.
     /// When provided, the viewport center is clamped so the visible cell rectangle
     /// stays fully inside these bounds. If the world is smaller than the viewport,

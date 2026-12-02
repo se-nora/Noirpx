@@ -1,7 +1,7 @@
 ---
 id: spatial-audio-engine-tests-fix
 title: Fix SpatialAudioEngineTests — materialContact intensity scaling not accounted for in test
-status: todo
+status: inprogress
 priority: 1
 track: audio
 depends: []

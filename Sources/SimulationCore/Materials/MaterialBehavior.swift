@@ -98,27 +98,28 @@ class MaterialBehavior: @unchecked Sendable {
         source: CellPosition,
         direction: Int,
         canVisit: (CellPosition) -> Bool,
-        materialAt: (CellPosition) -> Material
+        materialAt: (CellPosition) -> Material,
+        rng: () -> Bool = { false }
     ) -> [CellPosition] {
         switch material {
         case .empty: return []
         case .solid: return []
-        case .sand: return sand.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .water: return water.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .fire: return fire.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .pitch: return pitch.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .oil: return oil.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .steam: return steam.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .lava: return lava.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .acid: return acid.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .blood: return blood.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .slime: return slime.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .ice: return ice.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .gunpowder: return gunpowder.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .gold: return gold.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .magicLiquid: return magicLiquid.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .sanctuaryWall: return sanctuaryWall.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .crystal: return sanctuaryWall.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
+        case .sand: return sand.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .water: return water.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .fire: return fire.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .pitch: return pitch.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .oil: return oil.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .steam: return steam.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .lava: return lava.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .acid: return acid.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .blood: return blood.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .slime: return slime.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .ice: return ice.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .gunpowder: return gunpowder.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .gold: return gold.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .magicLiquid: return magicLiquid.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .sanctuaryWall: return sanctuaryWall.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .crystal: return sanctuaryWall.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         }
     }
 
@@ -128,27 +129,28 @@ class MaterialBehavior: @unchecked Sendable {
         source: CellPosition,
         direction: Int,
         canVisit: (CellPosition) -> Bool,
-        materialAt: (CellPosition) -> Material
+        materialAt: (CellPosition) -> Material,
+        rng: () -> Bool = { false }
     ) -> [CellPosition] {
         switch material {
         case .empty: return []
         case .solid: return []
-        case .sand: return sand.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .water: return water.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .fire: return fire.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .pitch: return pitch.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .oil: return oil.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .steam: return steam.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .lava: return lava.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .acid: return acid.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .blood: return blood.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .slime: return slime.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .ice: return ice.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .gunpowder: return gunpowder.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .gold: return gold.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .magicLiquid: return magicLiquid.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .sanctuaryWall: return sanctuaryWall.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
-        case .crystal: return sanctuaryWall.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt)
+        case .sand: return sand.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .water: return water.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .fire: return fire.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .pitch: return pitch.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .oil: return oil.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .steam: return steam.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .lava: return lava.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .acid: return acid.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .blood: return blood.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .slime: return slime.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .ice: return ice.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .gunpowder: return gunpowder.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .gold: return gold.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .magicLiquid: return magicLiquid.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .sanctuaryWall: return sanctuaryWall.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .crystal: return sanctuaryWall.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         }
     }
 
@@ -164,27 +166,28 @@ class MaterialBehavior: @unchecked Sendable {
         materialAt: (CellPosition) -> Material,
         moved: MovedTracker,
         secondary: [CellPosition],
-        thermal: (CellPosition) -> ThermalCellState
+        thermal: (CellPosition) -> ThermalCellState,
+        rng: () -> Bool = { false }
     ) -> MaterialAction {
         switch material {
         case .empty: return MaterialAction()
         case .solid: return MaterialAction()
-        case .sand: return sand.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .water: return water.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .fire: return fire.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .pitch: return pitch.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .oil: return oil.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .steam: return steam.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .lava: return lava.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .acid: return acid.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .blood: return blood.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .slime: return slime.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .ice: return ice.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .gunpowder: return gunpowder.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .gold: return gold.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .magicLiquid: return magicLiquid.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .sanctuaryWall: return sanctuaryWall.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
-        case .crystal: return sanctuaryWall.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal)
+        case .sand: return sand.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .water: return water.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .fire: return fire.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .pitch: return pitch.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .oil: return oil.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .steam: return steam.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .lava: return lava.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .acid: return acid.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .blood: return blood.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .slime: return slime.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .ice: return ice.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .gunpowder: return gunpowder.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .gold: return gold.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .magicLiquid: return magicLiquid.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .sanctuaryWall: return sanctuaryWall.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .crystal: return sanctuaryWall.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
         }
     }
 
@@ -238,13 +241,15 @@ class MaterialBehavior: @unchecked Sendable {
 
     func destinations(source: CellPosition, direction: Int,
                       canVisit: (CellPosition) -> Bool,
-                      material: (CellPosition) -> Material) -> [CellPosition] {
+                      material: (CellPosition) -> Material,
+                      rng: () -> Bool = { false }) -> [CellPosition] {
         []
     }
 
     func secondaryDestinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
-                               material: (CellPosition) -> Material) -> [CellPosition] {
+                               material: (CellPosition) -> Material,
+                               rng: () -> Bool = { false }) -> [CellPosition] {
         []
     }
 
@@ -253,7 +258,8 @@ class MaterialBehavior: @unchecked Sendable {
                  material: (CellPosition) -> Material,
                  moved: MovedTracker,
                  secondary: [CellPosition] = [],
-                 thermal: (CellPosition) -> ThermalCellState = { _ in .zero }) -> MaterialAction {
+                 thermal: (CellPosition) -> ThermalCellState = { _ in .zero },
+                 rng: () -> Bool = { false }) -> MaterialAction {
         MaterialAction()
     }
 }

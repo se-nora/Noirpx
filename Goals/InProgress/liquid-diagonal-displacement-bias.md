@@ -55,3 +55,36 @@ Automated:
 - Add test: `testWaterDiagonalSymmetry` — flat floor, water source at center, after N ticks left/right extent difference < 5%
 - Add test: `testWaterDisplacementSymmetry` — water column pushing into water pool, measure left/right displacement balance
 - Keep existing `MaterialMovementTests` and `LiquidDensityTests` passing
+
+## Result
+
+**Implementation commits:**
+- `03196a7a` — Fix liquid diagonal & displacement bias (core implementation)
+- `856ae2e` — Adapt WorldTests diagonal expectation to RNG-dependent flow
+
+**Changes made:**
+1. **`LiquidMovementBehavior.destinations()`** — Overridden to ignore `direction` for diagonal/horizontal ordering. Uses `rng()` to randomize diagonal (down-left/down-right) and horizontal (left/right) order per liquid cell per tick.
+2. **`MaterialMovement.displacedLiquidDestination()`** — Changed to try left/right sides in random order via `rng()`, ignoring `direction` parameter.
+3. **`Simulation.advance()`** — Supplies per-cell `rng()` closure for liquid cells (consumes RNG stream per liquid cell).
+4. **`ResidentSimulation.rngForLiquid()`** — Hash-derived closure using `hash(position, tick, seed, index)` for stream-position-independent ordering in resident mode.
+
+**Tests added/updated:**
+- `LiquidSymmetryTests.testWaterDiagonalSymmetry` — Verifies diagonal spread symmetry on flat floor
+- `LiquidSymmetryTests.testWaterDisplacementSymmetry` — Verifies displacement symmetry when water pushes into water
+- `LiquidSymmetryTests.testLiquidOrderingIndependentOfStreamPosition` — ResidentSimulation ordering independent of prefix cells
+- `LiquidSymmetryTests.testStreamPositionAffectsSimulationOrder` — Documents Simulation mode stream-position dependence
+- `LiquidSymmetryTests.testRunResidentTwiceEquality` — ResidentSimulation deterministic replay
+- `MaterialMovementTests.testDisplacementOrderIndependentOfStreamPosition` — Displacement side order hash-derived
+- `MaterialMovementTests.testDirectionDoesNotBiasLiquidOrder` — Direction parameter doesn't bias liquid diagonal/horizontal
+- `MaterialMovementTests.testDirectionDoesNotBiasDisplacementSide` — Direction parameter doesn't bias displacement
+- `DeterministicReplayTests.testLiquidRngStreamConsumptionCount` — RNG state deterministic across identical commands
+- `DeterministicReplayTests.testNegativeCoordinateDeterminism` — Negative chunk coordinates work deterministically
+- Fixed silent-skip guards in `LiquidSymmetryTests` (replaced with `XCTFail`/`XCTAssert`)
+- Updated golden digests in `WorldTests`, `CreatureDefensesTests`, `DiggingSpellsTests`, `ProjectileEntityTests`
+- Updated `digestVersion` assertions from 17 to 18
+- Fixed `MaterialBehaviorTests.testSandAndWaterProposeDifferentMovementAndDisplacement` test setup
+
+**Documentation:**
+- `docs/interfaces/core-grid-commands.md` lines 103-115 — Updated to document RNG consumption per liquid cell and hash usage in ResidentSimulation
+
+**All tests pass:** Full test suite (swift test --parallel -c release) passes with 0 failures.

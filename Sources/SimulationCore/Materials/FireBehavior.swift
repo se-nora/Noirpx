@@ -9,7 +9,8 @@ final class FireBehavior: FlameBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         var action = MaterialAction()
         var state = thermal(source)
         state.fireElapsed = state.fireElapsed == .max ? .max : state.fireElapsed + 1

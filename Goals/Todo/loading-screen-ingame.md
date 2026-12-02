@@ -1,7 +1,7 @@
 ---
 id: loading-screen-ingame
 title: In-game loading screen (custom-rendered, no SwiftUI)
-status: inprogress
+status: todo
 priority: 5
 track: noita
 depends: []

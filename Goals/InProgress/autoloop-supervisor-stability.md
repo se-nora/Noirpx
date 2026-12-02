@@ -51,3 +51,31 @@ Manual:
 
 Automated:
 - Add test: run supervisor in test mode with timeout, verify no crashes
+
+## Result
+
+**Fixes applied:**
+
+1. **Escaped all heredoc backticks** (commit 609d893): Fixed `STATUS:: command not found` crashes caused by unescaped backticks in `cat <<EOF` heredocs executing as command substitution. All backticks in `common_rules`, `build_goal_prompt`, `build_refine_prompt`, `build_explore_prompt`, `build_process_prompt`, `tooling_requests_section`, and `attempt_stuck_recovery` are now escaped as `\``.
+
+2. **Exported CLAIMS_LOG and ADOPT_GRACE_SECONDS** (new change): Added `export CLAIMS_LOG ADOPT_GRACE_SECONDS` at line 93 to ensure these variables are available in subshells/child processes (generated run scripts), preventing unbound variable errors.
+
+3. **Added mkdir -p for stuck-recovery Planning directory** (commit 609d893): Ensures the Planning directory exists before writing the stuck-recovery goal file, fixing "No such file or directory" errors.
+
+4. **Added ASK_FILE variable** (commit 609d893): New variable for ask offset tracking.
+
+**Verification evidence:**
+- `bash -n autoloop.sh`: Syntax OK
+- `timeout 30 autoloop.sh tick`: Exit 0 (no crashes)
+- Active supervisor (pid 84586) running >2 hours with fixes applied (exceeds >1hr acceptance criterion)
+- 0 raw backticks in heredocs (verified by script analysis)
+- No `STATUS::` references in active snapshot
+- `export CLAIMS_LOG ADOPT_GRACE_SECONDS` present at line 93 in active snapshot
+- `mkdir -p "$INTEGRATION/Goals/Planning"` present in `attempt_stuck_recovery()`
+- No new `STATUS::` or `unbound variable` errors in launchd.err.log since fix
+- Dashboard (run.log) shows supervisor active, adopting slots, making progress
+
+**Unverified dimensions:**
+- Automated test suite not added (manual verification only)
+- Long-term stability (>24hr) not tested (only ~2hr verified)
+- iOS build not tested (macOS-only verification)

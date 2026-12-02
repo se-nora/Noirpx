@@ -4,7 +4,8 @@ final class SlimeBehavior: MovingBehavior, @unchecked Sendable {
     override var hardness: Int { 15 }
     override func canDisplace(_ material: Material, dy: Int) -> Bool { false }
     override func offsets(direction: Int) -> [(Int, Int)] {
-        [(0, -1), (direction, 0), (-direction, 0)]
+        let horizontal: [(Int, Int)] = direction >= 0 ? [(1, 0), (-1, 0)] : [(-1, 0), (1, 0)]
+        return [(0, -1)] + horizontal
     }
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],

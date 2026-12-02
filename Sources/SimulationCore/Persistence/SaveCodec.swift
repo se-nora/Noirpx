@@ -5,8 +5,10 @@ public struct SaveCodec: Sendable {
     /// Beacon Run format version (v1). Kept at 1 for backward compatibility.
     public static let formatVersion: UInt16 = 1
     /// Cave Run format version (v2). Distinct from v1 so old and new saves are
-    /// never misread as one another.
-    public static let v2FormatVersion: UInt16 = 2
+    /// never misread as one another. Bumped to 3 to include `steamDragPhase`
+    /// in persisted thermal state so save/load round-trips preserve steam
+    /// animation phase.
+    public static let v2FormatVersion: UInt16 = 3
     public static let rulesVersion: UInt16 = 10
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
 
@@ -716,6 +718,7 @@ public struct SaveCodec: Sendable {
                 encoder.writeU8(thermal.isBurning ? 1 : 0)
                 encoder.writeU16(thermal.burnElapsed)
                 encoder.writeU16(thermal.fireElapsed)
+                encoder.writeU16(thermal.steamDragPhase)
             }
         }
         guard totalCellEntries <= SaveCodec.maximumCellEntryCount else {
@@ -947,16 +950,19 @@ public struct SaveCodec: Sendable {
                 }
                 let burnElapsed = try payloadU16()
                 let fireElapsed = try payloadU16()
+                let steamDragPhase = try payloadU16()
 
                 let thermal = ThermalCellState(
                     heat: heat,
                     isBurning: burningRaw == 1,
                     burnElapsed: burnElapsed,
-                    fireElapsed: fireElapsed
+                    fireElapsed: fireElapsed,
+                    steamDragPhase: steamDragPhase
                 )
                 cells[Int(localIndex)] = material
                 thermals[Int(localIndex)] = thermal
 
+                // Validate cell position is in coordinate bounds
                 let localX = Int(localIndex % UInt32(SimulationGrid.chunkSize))
                 let localY = Int(localIndex / UInt32(SimulationGrid.chunkSize))
                 let worldX = chunkX * SimulationGrid.chunkSize + localX

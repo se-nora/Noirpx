@@ -85,17 +85,25 @@ final class MaterialBehaviorTests: XCTestCase {
         XCTAssertTrue(action.writes.isEmpty)
     }
 
-    func testBloodSlimeDirectionGateBlocksReaction() {
+    func testBloodSlimeSymmetricReaction() {
         let source = CellPosition(x: 0, y: 0)
         let slime = CellPosition(x: 1, y: 0)
         let world: [CellPosition: Material] = [slime: .slime]
         let blood = MaterialBehavior.forMaterial(.blood)
-        // direction == -1 → gate blocks, no reaction
-        let action = blood.resolve(source: source, current: .blood, destinations: [],
-                                   direction: -1, maximumY: 10, canVisit: { _ in true },
-                                   material: { world[$0] ?? .empty }, moved: .empty,
-                                   secondary: [], thermal: { _ in .zero })
-        XCTAssertTrue(action.writes.isEmpty)
+        // Coordinate gate (source.x & 3) == 0 passes, reaction occurs for both directions
+        let actionLeft = blood.resolve(source: source, current: .blood, destinations: [],
+                                       direction: -1, maximumY: 10, canVisit: { _ in true },
+                                       material: { world[$0] ?? .empty }, moved: .empty,
+                                       secondary: [], thermal: { _ in .zero })
+        let actionRight = blood.resolve(source: source, current: .blood, destinations: [],
+                                        direction: 1, maximumY: 10, canVisit: { _ in true },
+                                        material: { world[$0] ?? .empty }, moved: .empty,
+                                        secondary: [], thermal: { _ in .zero })
+        XCTAssertFalse(actionLeft.writes.isEmpty, "Blood-slime reaction should occur for direction -1")
+        XCTAssertFalse(actionRight.writes.isEmpty, "Blood-slime reaction should occur for direction 1")
+        let leftPositions = actionLeft.writes.map { $0.0 }.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+        let rightPositions = actionRight.writes.map { $0.0 }.sorted { ($0.x, $0.y) < ($1.x, $1.y) }
+        XCTAssertEqual(leftPositions, rightPositions)
     }
 
     func testBloodSlimeCoordinateGateBlocksReaction() {

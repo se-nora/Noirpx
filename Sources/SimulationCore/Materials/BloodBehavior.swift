@@ -36,7 +36,7 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
             .map { CellPosition(x: source.x + $0.0, y: source.y + $0.1) }
             .filter { canVisit($0) && material($0) == .slime }
         if let target = bloodSlimeNeighbors.first,
-           direction == 1, (source.x & 3) == 0 {
+           (source.x & 3) == 0 {
             var action = MaterialAction()
             action.writes.append((source, .empty))
             action.writes.append((target, .empty))

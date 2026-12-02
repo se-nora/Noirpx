@@ -24,7 +24,7 @@ final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
         if candidates.count == 1 {
             index = 0
         } else {
-            let r = Int(direction & 1) ^ (abs(source.x) + abs(source.y))
+            let r = (direction > 0 ? 1 : 0) ^ (abs(source.x) + abs(source.y))
             index = r % candidates.count
         }
         let target = candidates[index]

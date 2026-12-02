@@ -424,9 +424,9 @@ final class SaveCodecTests: XCTestCase {
         let formatVersion = UInt16(bytes[4]) | UInt16(bytes[5]) << 8
         let rulesVersion = UInt16(bytes[8]) | UInt16(bytes[9]) << 8
         let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
-        XCTAssertEqual(formatVersion, SaveCodec.v2FormatVersion) // v2 = 2
+        XCTAssertEqual(formatVersion, SaveCodec.v2FormatVersion) // v2 = 3
         XCTAssertEqual(rulesVersion, SaveCodec.rulesVersion)     // 10 unchanged
-        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 16 unchanged
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 17
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
@@ -617,10 +617,14 @@ final class SaveCodecTests: XCTestCase {
 
         // Save at tick M
         let savedBytes = try control.encodedCaveRun()
+        print("=== After save at tick M ===")
+        print("Control tick: \(control.simulation.snapshot.tick), digest: \(control.simulation.snapshot.digest), randomState: \(control.simulation.snapshot.randomState)")
 
         // Load into a new CaveRun
         var restored = try CaveRun(seed: seed) // same seed to regenerate world identically
         _ = try restored.loadCaveRun(from: savedBytes)
+        print("=== After load at tick M ===")
+        print("Restored tick: \(restored.simulation.snapshot.tick), digest: \(restored.simulation.snapshot.digest), randomState: \(restored.simulation.snapshot.randomState)")
 
         // Both should now be at tick M with identical simulation state
         XCTAssertEqual(restored.simulation.snapshot.tick, control.simulation.snapshot.tick)
@@ -682,7 +686,7 @@ final class SaveCodecTests: XCTestCase {
         grounded: UInt8 = 1,
         verticalVelocity: Int32 = 0,
         verticalRemainder: Int32 = 0,
-        chunks: [(x: Int32, y: Int32, cellCount: UInt32, cells: [(UInt32, UInt8, UInt16, UInt8, UInt16, UInt16)])] = [],
+        chunks: [(x: Int32, y: Int32, cellCount: UInt32, cells: [(UInt32, UInt8, UInt16, UInt8, UInt16, UInt16, UInt16)])] = [],
         commandGroups: [(tick: UInt64, commands: [(Int32, Int32, UInt8, UInt8)])] = []
     ) -> [UInt8] {
         var payload = [UInt8]()
@@ -732,6 +736,7 @@ final class SaveCodecTests: XCTestCase {
                 writeU8(cell.3)
                 writeU16(cell.4)
                 writeU16(cell.5)
+                writeU16(cell.6)
             }
         }
 
@@ -754,14 +759,14 @@ final class SaveCodecTests: XCTestCase {
         var header = [UInt8](repeating: 0, count: 24)
         let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
-        // formatVersion = 2 at offset 4
-        header[4] = 2; header[5] = 0
+        // formatVersion = 3 at offset 4
+        header[4] = 3; header[5] = 0
         // flags = 0 at offset 6
         header[6] = 0; header[7] = 0
         // rulesVersion = 10 at offset 8
         header[8] = 10; header[9] = 0
-        // digestVersion = 16 at offset 10
-        header[10] = 16; header[11] = 0
+        // digestVersion = 17 at offset 10
+        header[10] = 17; header[11] = 0
         // payloadByteCount at offset 12
         let payloadCount = UInt32(payload.count)
         header[12] = UInt8(truncatingIfNeeded: payloadCount)
@@ -780,8 +785,8 @@ final class SaveCodecTests: XCTestCase {
         // Violation: chunk at y=1 before chunk at y=0.
         let payload = buildMinimalV2Payload(
             chunks: [
-                (x: 0, y: 1, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)]), // water at index 0
-                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)])
+                (x: 0, y: 1, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0, 0)]), // water at index 0
+                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0, 0)])
             ]
         )
         let bytes = makeV2Save(payload: payload)
@@ -800,8 +805,8 @@ final class SaveCodecTests: XCTestCase {
         // canonical order validation runs first and rejects equal positions.
         let payload = buildMinimalV2Payload(
             chunks: [
-                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0)]),
-                (x: 0, y: 0, cellCount: 1, cells: [(1, 1, 0, 0, 0, 0)])
+                (x: 0, y: 0, cellCount: 1, cells: [(0, 1, 0, 0, 0, 0, 0)]),
+                (x: 0, y: 0, cellCount: 1, cells: [(1, 1, 0, 0, 0, 0, 0)])
             ]
         )
         let bytes = makeV2Save(payload: payload)

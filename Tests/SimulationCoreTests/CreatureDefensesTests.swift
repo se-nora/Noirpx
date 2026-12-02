@@ -403,7 +403,10 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after fixing budgetDepthScaling for levels 1-2 (was 0xd4a009a701031dca)
         // Updated after fixing powder diagonal sliding (was 0xfa52a8490c41005a)
         // Updated after DiggingSpells test fix
-        let expectedGolden: UInt64 = 0x4b075eb3af4d0116
+        // Updated after liquid horizontal bias fix (was 0x4b075eb3af4d0116)
+        // Updated after steamDragPhase persistence fix (was 0xa6e4d6e3c3d7b9da)
+        // Updated after final liquid bias fix verification (was 0xa6f0276b2c7e405a)
+        let expectedGolden: UInt64 = 0xa6b775f5c7b41842
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
     }
 

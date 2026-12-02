@@ -1,7 +1,7 @@
 ---
 id: liquid-horizontal-bias-bugfix
 title: Fix liquid horizontal bias — water/liquids should spread left/right equally
-status: todo
+status: inprogress
 priority: 5
 track: sim-engine
 depends: []

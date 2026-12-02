@@ -15,7 +15,8 @@ final class GunpowderBehavior: MovingBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         let neighbors8 = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
         var explodes = false
         for (dx, dy) in neighbors8 {
@@ -41,6 +42,6 @@ final class GunpowderBehavior: MovingBehavior, @unchecked Sendable {
         return super.resolve(source: source, current: .gunpowder, destinations: destinations,
                              direction: direction, maximumY: maximumY, canVisit: canVisit,
                              material: material, moved: moved, secondary: secondary,
-                             thermal: thermal)
+                             thermal: thermal, rng: rng)
     }
 }

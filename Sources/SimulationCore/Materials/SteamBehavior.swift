@@ -48,7 +48,8 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
 
     override func destinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
-                               material: (CellPosition) -> Material) -> [CellPosition] {
+                               material: (CellPosition) -> Material,
+                               rng: () -> Bool = { false }) -> [CellPosition] {
         // Include empty cells and liquid cells (water, oil) when moving upward.
         // Sideways destinations only if empty (for ceiling spreading).
         var result: [CellPosition] = []
@@ -88,10 +89,12 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
         direction: Int,
         maximumY: Int,
         canVisit: (CellPosition) -> Bool,
-        material: (CellPosition) -> Material
+        material: (CellPosition) -> Material,
+        rng: () -> Bool
     ) -> CellPosition? {
-        // Try sideways first (left/right at same y)
-        for dx in [direction, -direction] {
+        // Try sideways first (left/right at same y) in random order for symmetry.
+        let tryLeftFirst = rng()
+        for dx in tryLeftFirst ? [-1, 1] : [1, -1] {
             let side = CellPosition(x: destination.x + dx, y: destination.y)
             if canVisit(side) && material(side) == .empty {
                 return side
@@ -116,7 +119,8 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
                           direction: Int, maximumY: Int, canVisit: (CellPosition) -> Bool,
                           material: (CellPosition) -> Material, moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         // 1. Get current thermal state and cool by 1.
         var state = thermal(source)
         if state.heat > 0 { state.heat -= 1 }
@@ -174,7 +178,7 @@ final class SteamBehavior: MovingBehavior, @unchecked Sendable {
                 // Try to find displacement target for the liquid column.
                 if let displacedPos = findDisplacementTarget(
                     from: destination, direction: direction, maximumY: maximumY,
-                    canVisit: canVisit, material: material
+                    canVisit: canVisit, material: material, rng: rng
                 ) {
                     // Displace liquid upward/sideways, steam moves into destination.
                     return MaterialAction(

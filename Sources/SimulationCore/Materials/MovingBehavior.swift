@@ -14,7 +14,8 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
 
     override func destinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
-                               material: (CellPosition) -> Material) -> [CellPosition] {
+                               material: (CellPosition) -> Material,
+                               rng: () -> Bool = { false }) -> [CellPosition] {
         let currentMaterial = material(source)
         let baseOffsets = offsets(direction: direction)
 
@@ -101,7 +102,8 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         for destination in destinations {
             if destination.x != source.x && destination.y != source.y && !isPowder {
                 let side = CellPosition(x: destination.x, y: source.y)
@@ -112,7 +114,7 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
             if canDisplace(target, dy: destination.y - source.y) && !moved.contains(destination) {
                 displaced = MaterialMovement.displacedLiquidDestination(
                     source: source, destination: destination, direction: direction,
-                    maximumY: maximumY, canVisit: canVisit, material: material
+                    maximumY: maximumY, canVisit: canVisit, material: material, rng: rng
                 )
             } else if target != .empty {
                 continue

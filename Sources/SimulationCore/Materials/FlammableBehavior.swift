@@ -22,7 +22,8 @@ class FlammableBehavior: FlameBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         var action = MaterialAction()
         var state = thermal(source)
         if let water = destinations.first(where: { isCardinal($0, to: source) && material($0) == .water }),

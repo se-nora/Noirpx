@@ -133,17 +133,17 @@ final class MaterialMovementTests: XCTestCase {
         // Upward search stops at first occupied cell (y=1), returns nil
         XCTAssertNil(MaterialMovement.displacedLiquidDestination(
             source: source, destination: destination, direction: 1, maximumY: 4,
-            canVisit: { _ in true }, material: material
+            canVisit: { _ in true }, material: material, rng: { false }
         ))
         // Boundary at y=2 also returns nil
         XCTAssertNil(MaterialMovement.displacedLiquidDestination(
             source: source, destination: destination, direction: 1, maximumY: 2,
-            canVisit: { _ in true }, material: material
+            canVisit: { _ in true }, material: material, rng: { false }
         ))
         // canVisit boundary at y=2 returns nil
         XCTAssertNil(MaterialMovement.displacedLiquidDestination(
             source: source, destination: destination, direction: 1, maximumY: 4,
-            canVisit: { $0.y <= 2 }, material: material
+            canVisit: { $0.y <= 2 }, material: material, rng: { false }
         ))
     }
 }

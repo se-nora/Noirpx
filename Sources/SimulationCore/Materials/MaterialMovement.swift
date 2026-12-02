@@ -6,12 +6,14 @@ enum MaterialMovement {
 
     static func displacedLiquidDestination(
         source: CellPosition, destination: CellPosition, direction: Int, maximumY: Int,
-        canVisit: (CellPosition) -> Bool, material: (CellPosition) -> Material
+        canVisit: (CellPosition) -> Bool, material: (CellPosition) -> Material,
+        rng: () -> Bool
     ) -> CellPosition? {
         func available(_ position: CellPosition) -> Bool {
             canVisit(position) && (position == source || material(position) == .empty)
         }
-        for dx in [direction, -direction] {
+        let tryLeftFirst = rng()
+        for dx in tryLeftFirst ? [-1, 1] : [1, -1] {
             let side = CellPosition(x: destination.x + dx, y: destination.y)
             if available(side) { return side }
         }

@@ -105,13 +105,26 @@ public struct ResidentSimulation {
                     continue
                 }
                 guard material(at: proposal.source) == proposal.material else { continue }
+                // Hash-derived random bits for liquid diagonal/horizontal ordering,
+                // independent of per-cell direction bit. Uses a call counter to vary
+                // bits between diagonal and horizontal choices within one tick.
+                var rngCallCount = 0
+                let rng: () -> Bool = MaterialBehavior.forMaterial(proposal.material).usesDirection
+                    ? {
+                        let value = Self.rngForLiquid(seed: randomSeed, tick: nextTick,
+                                                       position: proposal.source, index: rngCallCount)
+                        rngCallCount &+= 1
+                        return value
+                    }
+                    : { false }
                 let action = MaterialBehavior.forMaterial(proposal.material).resolve(
                     source: proposal.source, current: proposal.material,
                     destinations: proposal.destinations, direction: proposal.direction,
                     maximumY: Self.yBounds.upperBound, canVisit: Self.contains,
                     material: { material(at: $0) }, moved: moved,
                     secondary: proposal.secondary,
-                    thermal: { thermalUnchecked(at: $0) }
+                    thermal: { thermalUnchecked(at: $0) },
+                    rng: rng
                 )
                 let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
                     ($0.destination, thermalUnchecked(at: $0.source))
@@ -389,16 +402,34 @@ public struct ResidentSimulation {
             let source = CellPosition(x: chunk.x * width + index % width, y: chunk.y * width + index / width)
             let random = randomValue(seed: seed, tick: tick, position: source)
             let direction = random & 1 == 0 ? -1 : 1
+            // Derive extra random bits for liquid diagonal/horizontal ordering
+            var rngCallCount = 0
+            let rng: () -> Bool = behavior.usesDirection
+                ? {
+                    let value = Self.rngForLiquid(seed: seed, tick: tick,
+                                                   position: source, index: rngCallCount)
+                    rngCallCount &+= 1
+                    return value
+                }
+                : { false }
             let destinations = behavior.destinations(
-                source: source, direction: direction, canVisit: contains, material: material
+                source: source, direction: direction, canVisit: contains, material: material, rng: rng
             )
             let secondary = behavior.secondaryDestinations(
-                source: source, direction: direction, canVisit: contains, material: material
+                source: source, direction: direction, canVisit: contains, material: material, rng: rng
             )
             proposals.append(ResidentProposal(source: source, material: cell,
                                               destinations: destinations, direction: direction, secondary: secondary))
         }
         return proposals
+    }
+
+    // Additional hash-derived random bit for liquid symmetry, independent of direction bit.
+    private static func rngForLiquid(seed: UInt64, tick: UInt64, position: CellPosition, index: Int) -> Bool {
+        var value = randomValue(seed: seed, tick: tick, position: position)
+        value = value &* 0x9e3779b97f4a7c15 &+ UInt64(index)
+        value = value &* 0xbf58476d1ce4e5b9
+        return value & 1 == 0
     }
 
     private static func randomValue(seed: UInt64, tick: UInt64, position: CellPosition) -> UInt64 {

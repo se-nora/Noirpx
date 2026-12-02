@@ -11,7 +11,8 @@ final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         let cardinals = [(0, -1), (-1, 0), (1, 0), (0, 1)]
         let candidates = cardinals.map { CellPosition(x: source.x + $0.0, y: source.y + $0.1) }
             .filter { canVisit($0) && (material($0) == .solid || material($0) == .sand || material($0) == .acid) }
@@ -31,6 +32,6 @@ final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
         return super.resolve(source: source, current: .acid, destinations: destinations,
                              direction: direction, maximumY: maximumY, canVisit: canVisit,
                              material: material, moved: moved, secondary: secondary,
-                             thermal: thermal)
+                             thermal: thermal, rng: rng)
     }
 }

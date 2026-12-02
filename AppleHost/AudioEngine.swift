@@ -19,8 +19,10 @@ import AppKit
 /// NSLock-protected and can be read from any thread.
 ///
 /// `engineStartMode: .skipped` is used by hardware-free unit tests: in that
-/// mode no AVAudioSession / AVAudioEngine start happens and drainPending
-/// forwards captured `(SoundID, Float, Float)` pairs to `router.sink` instead.
+/// mode the mixer graph is configured and the AVAudioEngine is started (errors
+/// are captured into `failed`), but no AVAudioSession is activated. drainPending
+/// forwards captured `(SoundID, Float, Float)` pairs to `router.sink` and also
+/// emits `MixerTrace` records via `mixerSink` for each drained event.
 
 /// Extracts the spatial position from an `AudioEvent`, or `nil` for positionless events.
 extension AudioEvent {
@@ -51,6 +53,29 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let buffer: AVAudioPCMBuffer?
         // Only for .ambientBed: biome string for dual-layer scheduling.
         let biome: String?
+    }
+
+    /// Trace record emitted by .skipped mode for each drained event.
+    /// Separate from the existing `(SoundID, Float, Float)` `sink` path.
+    public struct MixerTrace: Equatable, Sendable {
+        public let soundID: AudioRouter.SoundID
+        public let bus: AudioRouter.Bus
+        public let priority: UInt8
+        public let voiceIndex: Int?
+        public let tick: UInt64
+        public let duckGain: Float
+        public let effectiveVolume: Float
+
+        public init(soundID: AudioRouter.SoundID, bus: AudioRouter.Bus, priority: UInt8,
+                    voiceIndex: Int?, tick: UInt64, duckGain: Float, effectiveVolume: Float) {
+            self.soundID = soundID
+            self.bus = bus
+            self.priority = priority
+            self.voiceIndex = voiceIndex
+            self.tick = tick
+            self.duckGain = duckGain
+            self.effectiveVolume = effectiveVolume
+        }
     }
 
     static let pendingCap = 256
@@ -98,11 +123,51 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     // Graph state — touched only on audioQueue.
     private let engine = AVAudioEngine()
     private let sfxMixer = AVAudioMixerNode()
+    private let ambientMixer = AVAudioMixerNode()
     private let musicMixer = AVAudioMixerNode()
+    private let voiceMixer = AVAudioMixerNode()
+    private let masterMixer = AVAudioMixerNode()
     private var players: [AudioRouter.SoundID: AVAudioPlayerNode] = [:]
     private var graphConfigured = false
     private var started = false
     private var failed = false
+
+    // MARK: - Internal test accessors
+
+    /// The underlying AVAudioEngine instance (for test introspection).
+    internal var avEngine: AVAudioEngine { engine }
+
+    /// Bus mixer nodes (for test introspection of graph connectivity).
+    internal var sfxMixerNode: AVAudioMixerNode { sfxMixer }
+    internal var ambientMixerNode: AVAudioMixerNode { ambientMixer }
+    internal var musicMixerNode: AVAudioMixerNode { musicMixer }
+    internal var voiceMixerNode: AVAudioMixerNode { voiceMixer }
+    internal var masterMixerNode: AVAudioMixerNode { masterMixer }
+
+    /// Force graph configuration (normally lazy on first drain in .real mode).
+    internal func configureGraphIfNeededForTesting() {
+        audioQueue.sync { configureGraphIfNeeded() }
+    }
+
+    /// Synchronously drain the pending buffer on the audio queue (for tests).
+    internal func drainPendingForTesting() {
+        audioQueue.sync { drainPending() }
+    }
+
+    // mixerSink — separate from router.sink; invoked only from audioQueue (serial).
+    private let mixerSinkLock = NSLock()
+    private var _mixerSink: (@Sendable (MixerTrace) -> Void)?
+
+    /// Tick counter — incremented once per non-empty drainPending() batch.
+    /// Accessed ONLY on audioQueue.
+    private var _drainTick: UInt64 = 0
+
+    /// Public accessor for mixerSink under its own lock (avoids lock ordering
+    /// with router.lock / pendingLock).
+    public var mixerSink: (@Sendable (MixerTrace) -> Void)? {
+        get { mixerSinkLock.withLock { _mixerSink } }
+        set { mixerSinkLock.withLock { _mixerSink = newValue } }
+    }
 
     // Music player nodes keyed by biome slug + layer (0 = base, 1 = layer1).
     // Accessed ONLY on audioQueue (in scheduleDualLayerAmbient).
@@ -149,9 +214,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         // Pre-warm the asset cache on audioQueue so the first play() never
         // blocks the fixed simulation tick on a synchronous file read/decode.
-        if engineStartMode == .real {
-            audioQueue.async { [weak self] in self?.preloadAssets() }
-        }
+        // In .skipped mode this enables crossfade tests that inspect musicLayerState.
+        audioQueue.async { [weak self] in self?.preloadAssets() }
     }
 
     private static func loadManifest(from bundle: Bundle) -> [String: String] {
@@ -538,15 +602,23 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     // MARK: - Private
 
-    private func drainPending() {
+    func drainPending() {
         let items: [PendingItem]
         pendingLock.lock()
-        items = pending
-        if drainEnabled {
-            pending.removeAll(keepingCapacity: true)
+        // When the test-only drain switch is off, leave the queue untouched and
+        // emit nothing (tests inspect the queue, then re-enable and drain once).
+        guard drainEnabled else {
+            pendingLock.unlock()
+            return
         }
+        items = pending
+        pending.removeAll(keepingCapacity: true)
         pendingLock.unlock()
         guard !items.isEmpty else { return }
+
+        // Increment tick counter once per non-empty batch (audioQueue only).
+        _drainTick &+= 1
+        let batchTick = _drainTick
 
         switch engineStartMode {
         case .skipped:
@@ -569,8 +641,25 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 } else {
                     router.sink?(item.soundID, item.volume, item.pan)
                 }
+
+                // Emit MixerTrace via mixerSink (test-only, zero alloc in .real).
+                let trace = MixerTrace(
+                    soundID: item.soundID,
+                    bus: item.soundID.bus,
+                    priority: item.soundID.priority,
+                    voiceIndex: nil,
+                    tick: batchTick,
+                    duckGain: 1.0,
+                    effectiveVolume: item.volume
+                )
+                mixerSinkLock.withLock { _mixerSink?(trace) }
             }
 
+            // In .skipped mode, configure the mixer graph and start the engine so
+            // ambientBed crossfade tests can create/connect players and inspect
+            // player state (isPlaying, volume) just like .real mode.
+            configureGraphIfNeeded()
+            startIfNeeded()
             if hasAmbientBed, let biome = ambientBiome {
                 handleAmbientBiomeChange(newBiome: biome, effectiveMusicVolume: ambientVolume)
             }
@@ -649,9 +738,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     private func mixerFor(_ soundID: AudioRouter.SoundID) -> AVAudioMixerNode? {
-        switch soundID {
-        case .ambientBed: return musicMixer
-        default: return sfxMixer
+        switch soundID.bus {
+        case .sfx: return sfxMixer
+        case .ambient: return ambientMixer
+        case .music: return musicMixer
+        case .voice: return voiceMixer
         }
     }
 
@@ -765,9 +856,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let newSlug = biomeSlug(for: newBiome)
         lastKnownMusicVolume = effectiveMusicVolume
 
-        // Case 1: Steady-state re-entry to same biome with no crossfade active.
-        if newSlug == currentAmbientBiome && crossfadeStep == 0 {
-            // Just refresh volumes on existing players.
+        // Case 1: Re-entry to current biome (steady state OR outgoing during crossfade).
+        // No-op for crossfade state; just refresh volumes.
+        if newSlug == currentAmbientBiome {
             if let basePlayer = ambientPlayers[newSlug]?[0] {
                 basePlayer.volume = effectiveMusicVolume * 1.0
             }
@@ -809,11 +900,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
 
         // Case 4: Fresh crossfade (different biome, no crossfade active).
+        // Start at step 0 (full outgoing, silent incoming); the first tick
+        // advances to step 1 so a 120-step crossfade spans exactly 2 seconds.
         crossfadeTargetBiome = newSlug
-        crossfadeStep = 1
-        let p = Float(crossfadeStep) / Float(crossfadeTotalSteps)
-        crossfadeOutgoingGain = cos(p * .pi / 2)
-        crossfadeIncomingGain = sin(p * .pi / 2)
+        crossfadeStep = 0
+        crossfadeOutgoingGain = 1.0
+        crossfadeIncomingGain = 0.0
         // Schedule both current and target biome players.
         if let current = currentAmbientBiome {
             scheduleBiomePlayers(for: current, effectiveMusicVolume: effectiveMusicVolume)
@@ -930,9 +1022,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         graphConfigured = true
 
         engine.attach(sfxMixer)
+        engine.attach(ambientMixer)
         engine.attach(musicMixer)
-        engine.connect(sfxMixer, to: engine.mainMixerNode, format: bufferFormat)
-        engine.connect(musicMixer, to: engine.mainMixerNode, format: bufferFormat)
+        engine.attach(voiceMixer)
+        engine.attach(masterMixer)
+        engine.connect(sfxMixer, to: masterMixer, format: bufferFormat)
+        engine.connect(ambientMixer, to: masterMixer, format: bufferFormat)
+        engine.connect(musicMixer, to: masterMixer, format: bufferFormat)
+        engine.connect(voiceMixer, to: masterMixer, format: bufferFormat)
+        engine.connect(masterMixer, to: engine.mainMixerNode, format: bufferFormat)
     }
 
     private func startIfNeeded() {

@@ -14,6 +14,14 @@ import SimulationCore
 /// `@MainActor` witness cannot be invoked synchronously off the main actor.
 public final class AudioRouter: @unchecked Sendable {
 
+    /// Audio bus classification for a sound. Four buses: sfx, ambient, music, voice.
+    public enum Bus: String, CaseIterable, Sendable {
+        case sfx
+        case ambient
+        case music
+        case voice
+    }
+
     public enum SoundID: Hashable, Sendable {
         case explosionLow
         case explosionMedium
@@ -24,6 +32,31 @@ public final class AudioRouter: @unchecked Sendable {
         case materialContact
         case ambientBed
         case ambientStop
+
+        /// Which bus this sound routes to. `ambientBed`/`ambientStop` → `.music`;
+        /// everything else → `.sfx`.
+        public var bus: Bus {
+            switch self {
+            case .ambientBed, .ambientStop: return .music
+            default: return .sfx
+            }
+        }
+
+        /// Mixing priority (0..255), higher = more important. Used by later
+        /// voice-stealing/ducking slices. Values chosen per-case below.
+        public var priority: UInt8 {
+            switch self {
+            case .explosionHigh: return 255
+            case .explosionMedium: return 200
+            case .explosionLow: return 150
+            case .spellCast: return 180
+            case .creatureDeath: return 160
+            case .creatureHurt: return 140
+            case .materialContact: return 100
+            case .ambientBed: return 50
+            case .ambientStop: return 50
+            }
+        }
     }
 
     /// Storage for persisted volume/mute settings. Inject an in-memory fake
@@ -42,6 +75,8 @@ public final class AudioRouter: @unchecked Sendable {
         static let masterVolume = "noirpx.audio.masterVolume"
         static let sfxVolume = "noirpx.audio.sfxVolume"
         static let musicVolume = "noirpx.audio.musicVolume"
+        static let ambientVolume = "noirpx.audio.ambientVolume"
+        static let voiceVolume = "noirpx.audio.voiceVolume"
         static let muted = "noirpx.audio.muted"
     }
 
@@ -50,6 +85,8 @@ public final class AudioRouter: @unchecked Sendable {
         static let masterVolume: Float = 1.0
         static let sfxVolume: Float = 1.0
         static let musicVolume: Float = 1.0
+        static let ambientVolume: Float = 1.0
+        static let voiceVolume: Float = 1.0
         static let muted = false
     }
 
@@ -70,6 +107,8 @@ public final class AudioRouter: @unchecked Sendable {
     private var _masterVolume: Float
     private var _sfxVolume: Float
     private var _musicVolume: Float
+    private var _ambientVolume: Float
+    private var _voiceVolume: Float
     private var _muted: Bool
 
     public init(storage: AudioSettingsStorage) {
@@ -78,11 +117,15 @@ public final class AudioRouter: @unchecked Sendable {
             Keys.masterVolume: Defaults.masterVolume,
             Keys.sfxVolume: Defaults.sfxVolume,
             Keys.musicVolume: Defaults.musicVolume,
+            Keys.ambientVolume: Defaults.ambientVolume,
+            Keys.voiceVolume: Defaults.voiceVolume,
         ])
         storage.registerBoolDefaults([Keys.muted: Defaults.muted])
         self._masterVolume = Self.clamp(storage.float(forKey: Keys.masterVolume))
         self._sfxVolume = Self.clamp(storage.float(forKey: Keys.sfxVolume))
         self._musicVolume = Self.clamp(storage.float(forKey: Keys.musicVolume))
+        self._ambientVolume = Self.clamp(storage.float(forKey: Keys.ambientVolume))
+        self._voiceVolume = Self.clamp(storage.float(forKey: Keys.voiceVolume))
         self._muted = storage.bool(forKey: Keys.muted)
     }
 
@@ -91,6 +134,8 @@ public final class AudioRouter: @unchecked Sendable {
     public var masterVolume: Float { lock.withLock { _masterVolume } }
     public var sfxVolume: Float { lock.withLock { _sfxVolume } }
     public var musicVolume: Float { lock.withLock { _musicVolume } }
+    public var ambientVolume: Float { lock.withLock { _ambientVolume } }
+    public var voiceVolume: Float { lock.withLock { _voiceVolume } }
     public var isMuted: Bool { lock.withLock { _muted } }
 
     public func setMasterVolume(_ volume: Float) {
@@ -111,6 +156,18 @@ public final class AudioRouter: @unchecked Sendable {
         storage.set(clamped, forKey: Keys.musicVolume)
     }
 
+    public func setAmbientVolume(_ volume: Float) {
+        let clamped = Self.clamp(volume)
+        lock.withLock { _ambientVolume = clamped }
+        storage.set(clamped, forKey: Keys.ambientVolume)
+    }
+
+    public func setVoiceVolume(_ volume: Float) {
+        let clamped = Self.clamp(volume)
+        lock.withLock { _voiceVolume = clamped }
+        storage.set(clamped, forKey: Keys.voiceVolume)
+    }
+
     public func setMuted(_ muted: Bool) {
         lock.withLock { _muted = muted }
         storage.set(muted, forKey: Keys.muted)
@@ -123,10 +180,11 @@ public final class AudioRouter: @unchecked Sendable {
         lock.withLock {
             guard !_muted else { return 0 }
             let channel: Float
-            switch soundID {
-            case .ambientBed: channel = _musicVolume
-            case .ambientStop: channel = _musicVolume
-            default: channel = _sfxVolume
+            switch soundID.bus {
+            case .sfx: channel = _sfxVolume
+            case .ambient: channel = _ambientVolume
+            case .music: channel = _musicVolume
+            case .voice: channel = _voiceVolume
             }
             return Self.clamp(_masterVolume * channel)
         }

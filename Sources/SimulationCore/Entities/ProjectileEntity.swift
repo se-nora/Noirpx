@@ -17,6 +17,9 @@ public struct ProjectileEntity: Sendable {
     /// Projectile flags (bounce, friendlyFire, piercing, etc.) captured at spawn.
     /// Stored on the entity so modified blueprint flags persist through advance().
     public let flags: ProjectileBlueprint.Flags
+    /// Maximum range in cells, captured at spawn from the blueprint.
+    /// Stored on the entity so modified blueprint maxRange persists through advance().
+    public let maxRange: Int
     /// Cells traveled (Chebyshev distance) since spawn, for maxRange clamping.
     public private(set) var distanceTraveled: Int = 0
     public private(set) var age: UInt16 = 0
@@ -35,7 +38,8 @@ public struct ProjectileEntity: Sendable {
                 lifetimeTicks: UInt16,
                 damageBonus: Int = 0,
                 ownerId: UInt64 = 0,
-                flags: ProjectileBlueprint.Flags = []) {
+                flags: ProjectileBlueprint.Flags = [],
+                maxRange: Int = 12) {
         self.id = id
         self.blueprintId = blueprintId
         self.position = position
@@ -46,18 +50,30 @@ public struct ProjectileEntity: Sendable {
         self.damageBonus = damageBonus
         self.ownerId = ownerId
         self.flags = flags
+        self.maxRange = maxRange
         self.distanceTraveled = 0
     }
 
     /// Advances the projectile by one simulation tick.
     /// Returns the impact cell if the projectile collided with a blocking material,
     /// a non-empty material (when not piercing), or the world edge,
-    /// or nil if it is still moving, bounced, or has expired (lifetime reached 0).
+    /// or nil if it is still moving, bounced, or has expired (lifetime/range reached 0).
     mutating func advance(canVisit: (CellPosition) -> Bool,
                           materialAt: (CellPosition) -> Material,
                           blueprint: ProjectileBlueprint,
                           isFriendlyCell: (CellPosition) -> Bool) -> CellPosition? {
         guard !hasImpacted, lifetimeTicks > 0 else { return nil }
+
+        // Range clamp: expire when distance traveled reaches maxRange.
+        // Uses the entity's spawn-captured maxRange (not the registry blueprint)
+        // so modified blueprints passed to spawnProjectile are honored.
+        // Treated as fuse expiry (lifetime → 0, hasImpacted stays false) so an
+        // explosive projectile still detonates at the end of its range rather
+        // than vanishing, matching lifetime expiry semantics.
+        if distanceTraveled >= maxRange {
+            lifetimeTicks = 0
+            return nil
+        }
 
         let fromCell = position.cell()
         lifetimeTicks -= 1

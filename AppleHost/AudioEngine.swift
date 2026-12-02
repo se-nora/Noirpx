@@ -127,7 +127,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private let musicMixer = AVAudioMixerNode()
     private let voiceMixer = AVAudioMixerNode()
     private let masterMixer = AVAudioMixerNode()
-    private var players: [AudioRouter.SoundID: AVAudioPlayerNode] = [:]
+    // Fixed indexed pool of 128 AVAudioPlayerNode, replacing the per-SoundID
+    // `players` dictionary. VoiceAllocator owns index assignment; this pool
+    // holds the nodes.
+    private var voicePool: [AVAudioPlayerNode] = []
+    // Maps voiceIndex → bus it is currently connected to, for reconnection on steal.
+    private var voiceBusMap: [Int: AudioRouter.Bus] = [:]
+    // Pure voice allocator with priority stealing (Foundation-only).
+    private var voiceAllocator = VoiceAllocator()
     private var graphConfigured = false
     private var started = false
     private var failed = false
@@ -622,37 +629,63 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         switch engineStartMode {
         case .skipped:
-            // Hardware-free: forward captured triples (soundID, volume, pan) to the injectable sink.
-            // For ambientBed: emit ONE sink call per play() with effectiveMusicVolume.
-            // Dual-layer gains (base=1.0, layer1=0.0) are internal; not exposed via sink.
-            // Also run the crossfade state machine on audioQueue so .skipped-mode tests can
-            // drive it via advanceCrossfadeForTesting().
+            // Hardware-free: run VoiceAllocator to assign voiceIndex per item,
+            // forward captured triples to the injectable sink, and emit
+            // MixerTrace (with voiceIndex) via mixerSink.
+            // AmbientBed items are NOT allocated a pool voice (looping beds
+            // use ambientPlayers); voiceIndex stays nil for ambientBed.
             var ambientBiome: String? = nil
             var ambientVolume: Float = 1.0
             var hasAmbientBed = false
+            // Per-batch release policy for deterministic occupancy: voices
+            // allocated in .skipped mode have no real playback lifetime, so
+            // release them all after the batch drains. This keeps the pool
+            // deterministic across repeated batches.
+            var allocatedVoiceIndices: [Int] = []
 
             for item in items {
+                // Emit MixerTrace for ALL events (including ambientBed/ambientStop
+                // which have voiceIndex = nil since they don't use pool voices).
+                let allocation: VoiceAllocator.VoiceAllocation?
                 if item.soundID == .ambientBed, let biome = item.biome {
                     ambientBiome = biome
                     ambientVolume = item.volume
                     hasAmbientBed = true
-                    // Still emit sink call so existing tests see ambientBed events.
-                    router.sink?(item.soundID, item.volume, item.pan)
+                    allocation = nil
+                } else if item.soundID == .ambientStop {
+                    allocation = nil
                 } else {
-                    router.sink?(item.soundID, item.volume, item.pan)
+                    // Allocate a voice via VoiceAllocator.
+                    let request = VoiceAllocator.VoiceRequest(
+                        soundID: item.soundID,
+                        bus: item.soundID.bus,
+                        priority: item.soundID.priority,
+                        tick: batchTick
+                    )
+                    allocation = voiceAllocator.allocate(request)
+                    if let allocation {
+                        allocatedVoiceIndices.append(allocation.voiceIndex)
+                    }
                 }
+                router.sink?(item.soundID, item.volume, item.pan)
 
-                // Emit MixerTrace via mixerSink (test-only, zero alloc in .real).
+                // Emit MixerTrace with voiceIndex from allocation (nil for ambient).
                 let trace = MixerTrace(
                     soundID: item.soundID,
                     bus: item.soundID.bus,
                     priority: item.soundID.priority,
-                    voiceIndex: nil,
+                    voiceIndex: allocation?.voiceIndex,
                     tick: batchTick,
                     duckGain: 1.0,
                     effectiveVolume: item.volume
                 )
                 mixerSinkLock.withLock { _mixerSink?(trace) }
+            }
+
+            // Release all voices allocated during this batch for deterministic
+            // per-batch occupancy in .skipped mode.
+            for voiceIndex in allocatedVoiceIndices {
+                voiceAllocator.release(voiceIndex)
             }
 
             // In .skipped mode, configure the mixer graph and start the engine so
@@ -689,8 +722,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     ambientVolume = item.volume
                     hasAmbientBed = true
                 default:
-                    // Non-ambient items: schedule normally.
-                    schedule(item.soundID, volume: item.volume, pan: item.pan, buffer: item.buffer)
+                    // Non-ambient items: allocate voice and schedule via pool.
+                    let request = VoiceAllocator.VoiceRequest(
+                        soundID: item.soundID,
+                        bus: item.soundID.bus,
+                        priority: item.soundID.priority,
+                        tick: batchTick
+                    )
+                    if let allocation = voiceAllocator.allocate(request) {
+                        schedule(request, allocation: allocation, volume: item.volume, pan: item.pan, buffer: item.buffer)
+                    }
+                    // If allocation is nil, the request is dropped (pool exhausted).
                 }
             }
 
@@ -714,24 +756,43 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    private func schedule(_ soundID: AudioRouter.SoundID, volume: Float, pan: Float, buffer: AVAudioPCMBuffer?) {
+    private func schedule(_ request: VoiceAllocator.VoiceRequest, allocation: VoiceAllocator.VoiceAllocation, volume: Float, pan: Float, buffer: AVAudioPCMBuffer?) {
         guard let buffer else { return }
-        let player: AVAudioPlayerNode
-        if let existing = players[soundID] {
-            player = existing
-        } else {
-            player = AVAudioPlayerNode()
-            engine.attach(player)
-            mixerFor(soundID).map { engine.connect(player, to: $0, format: bufferFormat) }
-            players[soundID] = player
+        let voiceIndex = allocation.voiceIndex
+        let player = voicePool[voiceIndex]
+
+        // Ensure the node is connected to the right bus mixer.
+        let targetMixer: AVAudioMixerNode?
+        switch request.bus {
+        case .sfx: targetMixer = sfxMixer
+        case .ambient: targetMixer = ambientMixer
+        case .music: targetMixer = musicMixer
+        case .voice: targetMixer = voiceMixer
         }
+
+        if voiceBusMap[voiceIndex] != request.bus, let targetMixer {
+            // Disconnect from previous bus (if any) and connect to target bus.
+            engine.disconnectNodeOutput(player, bus: 0)
+            engine.connect(player, to: targetMixer, format: bufferFormat)
+            voiceBusMap[voiceIndex] = request.bus
+        }
+
         // Apply captured effective volume and pan immediately before scheduling.
-        // Per-player volume/pan keeps each event's captured gain/pan independent even
-        // when players are reused across plays of the same SoundID.
+        // Per-player volume/pan keeps each event's gain/pan independent even when
+        // voice nodes are reused across plays.
         player.volume = volume
         player.pan = pan
-        let options: AVAudioPlayerNodeBufferOptions = soundID == .ambientBed ? [.loops] : []
-        player.scheduleBuffer(buffer, at: nil, options: options, completionHandler: nil)
+        let options: AVAudioPlayerNodeBufferOptions = []
+        player.scheduleBuffer(buffer, at: nil, options: options) { [weak self] in
+            guard let self else { return }
+            // Release the voice back to the allocator on the audio queue
+            // when the buffer finishes playing. This keeps the pool from
+            // monotonically filling and enables reuse.
+            self.audioQueue.async { [weak self] in
+                guard let self else { return }
+                self.voiceAllocator.release(voiceIndex)
+            }
+        }
         if !player.isPlaying {
             player.play()
         }
@@ -1031,6 +1092,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         engine.connect(musicMixer, to: masterMixer, format: bufferFormat)
         engine.connect(voiceMixer, to: masterMixer, format: bufferFormat)
         engine.connect(masterMixer, to: engine.mainMixerNode, format: bufferFormat)
+
+        // Pre-attach all 128 voice pool nodes (connect to bus mixer on first use).
+        voicePool = (0..<VoiceAllocator.voiceCount).map { _ in
+            let node = AVAudioPlayerNode()
+            engine.attach(node)
+            return node
+        }
     }
 
     private func startIfNeeded() {

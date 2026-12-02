@@ -204,18 +204,20 @@ final class AudioEngineMixerTests: XCTestCase {
 
         // Expected (bus, priority, effectiveVolume). tick=1 for all since drained together.
         // materialContact has intensity=4 → intensityScale = 4/255 ≈ 0.0157.
-        let expected: [(AudioRouter.Bus, UInt8, Float)] = [
-            (.sfx, 255, 1.0),
-            (.music, 50, 1.0),
-            (.sfx, 180, 1.0),
-            (.music, 50, 1.0),
-            (.sfx, 100, 4.0/255.0),
+        // ambientBed/ambientStop don't get voiceIndex (looping beds use ambientPlayers).
+        // Non-ambient items get voiceIndex 0, 1, 2 in allocation order.
+        let expected: [(AudioRouter.Bus, UInt8, Float, Int?)] = [
+            (.sfx, 255, 1.0, 0),
+            (.music, 50, 1.0, nil),    // ambientBed
+            (.sfx, 180, 1.0, 1),
+            (.music, 50, 1.0, nil),    // ambientStop
+            (.sfx, 100, 4.0/255.0, 2),
         ]
         for (i, trace) in traces.enumerated() {
             XCTAssertEqual(trace.bus, expected[i].0, "trace \(i) bus")
             XCTAssertEqual(trace.priority, expected[i].1, "trace \(i) priority")
             XCTAssertEqual(trace.tick, 1, "trace \(i) tick")
-            XCTAssertNil(trace.voiceIndex, "trace \(i) voiceIndex should be nil")
+            XCTAssertEqual(trace.voiceIndex, expected[i].3, "trace \(i) voiceIndex")
             XCTAssertEqual(trace.duckGain, 1.0, accuracy: 0.001, "trace \(i) duckGain")
             XCTAssertEqual(trace.effectiveVolume, expected[i].2, accuracy: 0.001, "trace \(i) effectiveVolume")
         }

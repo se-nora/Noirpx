@@ -44,7 +44,7 @@
 		A10000000000000000000024 /* ambient-mine.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000023 /* ambient-mine.caf */; };
 		A10000000000000000000025 /* AudioManifest.json in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000024 /* AudioManifest.json */; };
 		A10000000000000000000026 /* AudioAssetLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000025 /* AudioAssetLoaderTests.swift */; };
-		A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003a /* ChunkAtlasTests.swift */; };
+		A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003d /* ChunkAtlasTests.swift */; };
 		A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* SpatialAudioEngineTests.swift */; };
 		A10000000000000000000040 /* ChunkAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003c /* ChunkAtlas.swift */; };
 
@@ -66,7 +66,8 @@
 		A10000000000000000000039 /* music-crystallab-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* music-crystallab-layer1.caf */; };
 		A1000000000000000000003a /* LoadingProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* LoadingProgress.swift */; };
 		A1000000000000000000003b /* LoadingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003a /* LoadingView.swift */; };
-		A1000000000000000000003c /* LoadingProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003b /* LoadingProgressTests.swift */; };/* End PBXBuildFile section */
+		A1000000000000000000003c /* LoadingProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003b /* LoadingProgressTests.swift */; };
+		A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003e /* AudioEngineMixerTests.swift */; };/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* NoirpxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoirpxApp.swift; sourceTree = "<group>"; };
@@ -110,6 +111,7 @@
 		A20000000000000000000039 /* LoadingProgress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingProgress.swift; sourceTree = "<group>"; };
 		A2000000000000000000003a /* LoadingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingView.swift; sourceTree = "<group>"; };
 		A2000000000000000000003b /* LoadingProgressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoadingProgressTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000003e /* AudioEngineMixerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineMixerTests.swift; sourceTree = "<group>"; };
 
 		A20000000000000000000029 /* music-surface-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-surface-base.caf; sourceTree = "<group>"; };
 		A2000000000000000000002a /* music-surface-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-surface-layer1.caf; sourceTree = "<group>"; };
@@ -239,6 +241,7 @@
 				A20000000000000000000028 /* SpatialAudioEngineTests.swift */,
 				A2000000000000000000003b /* LoadingProgressTests.swift */,
 				A2000000000000000000003d /* ChunkAtlasTests.swift */,
+				A2000000000000000000003e /* AudioEngineMixerTests.swift */,
 			);
 			path = AppleHostTests;
 			sourceTree = "<group>";
@@ -387,6 +390,7 @@
 				A10000000000000000000028 /* SpatialAudioTests.swift in Sources */,
 				A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */,
 				A1000000000000000000003c /* LoadingProgressTests.swift in Sources */,
+				A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */,
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

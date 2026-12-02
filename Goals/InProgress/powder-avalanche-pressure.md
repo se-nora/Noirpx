@@ -1,7 +1,7 @@
 ---
 id: powder-avalanche-pressure
 title: Powder avalanche via lateral pressure from tall piles
-status: todo
+status: inprogress
 priority: 10
 track: sim-engine
 depends: []

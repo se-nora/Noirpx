@@ -240,8 +240,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             || lastViewportColumns != viewport.columns
             || lastViewportRows != viewport.rows
 
+        let textureWidth = Int(viewport.width)
+        let textureHeight = Int(viewport.height)
         let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm, width: viewport.columns, height: viewport.rows, mipmapped: false
+            pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
         )
         textureDescriptor.usage = [.shaderRead]
         guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
@@ -327,7 +329,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         // --- Build material base (background + materials) from atlas CPU pixel buffers ---
         // Matches FixturePixels.rasterize math exactly: uses viewport.center (integer) for parity.
-        let pixelCount = viewport.columns * viewport.rows
+        let pixelCount = textureWidth * textureHeight
         // Seed with the cave background color (matches FixturePixels.rasterize:
         // UInt32(0xff1f140f) little-endian = [0x0f, 0x14, 0x1f, 0xff]).
         // Viewport pixels not covered by a resident chunk stay background, not black.
@@ -339,6 +341,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             composite[p * 4 + 3] = 0xff
         }
         let chunkSize = Simulation.chunkWidth
+        let scale = viewport.scale
         // Use camera position for projection to match FixturePixels.rasterizeFromRenderFrame
         // and avoid edge misalignment when viewport is clamped.
         let camX = Int(camera.position.x.rounded())
@@ -353,28 +356,42 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             guard let chunkPixels = atlas?.pixelBuffer(for: chunkPos) else { continue }
             let chunkWorldX = chunkPos.x * chunkSize
             let chunkWorldY = chunkPos.y * chunkSize
-            let dstX = chunkWorldX - camX + halfWidth
-            let dstY = viewport.rows / 2 - chunkWorldY - chunkSize + camY
+            let dstX_cells = chunkWorldX - camX + halfWidth
+            let dstY_cells = viewport.rows / 2 - chunkWorldY - chunkSize + camY
 
-            // Clip to viewport bounds
-            let srcOriginX = max(0, -dstX)
-            let srcOriginY = max(0, -dstY)
-            let dstOriginX = max(0, dstX)
-            let dstOriginY = max(0, dstY)
-            let width = min(chunkSize, chunkSize - srcOriginX, viewport.columns - dstOriginX)
-            let height = min(chunkSize, chunkSize - srcOriginY, viewport.rows - dstOriginY)
-            guard width > 0, height > 0 else { continue }
+            // Clip in logical cell coordinates
+            let srcOriginX_cells = max(0, -dstX_cells)
+            let srcOriginY_cells = max(0, -dstY_cells)
+            let dstOriginX_cells = max(0, dstX_cells)
+            let dstOriginY_cells = max(0, dstY_cells)
+            let width_cells = min(chunkSize, chunkSize - srcOriginX_cells, viewport.columns - dstOriginX_cells)
+            let height_cells = min(chunkSize, chunkSize - srcOriginY_cells, viewport.rows - dstOriginY_cells)
+            guard width_cells > 0, height_cells > 0 else { continue }
+
+            // Convert to drawable pixel coordinates
+            let dstOriginX_drawable = Int(Double(dstOriginX_cells) * scale)
+            let dstOriginY_drawable = Int(Double(dstOriginY_cells) * scale)
+            let width_drawable = Int(Double(width_cells) * scale)
+            let height_drawable = Int(Double(height_cells) * scale)
+            guard width_drawable > 0, height_drawable > 0 else { continue }
 
             // CPU blit: chunkPixels is 64x64 RGBA top-to-bottom (row 0 = top of chunk).
-            // Source row = srcOriginY, dest row = dstOriginY.
-            for row in 0..<height {
-                let srcRow = srcOriginY + row
-                let dstRow = dstOriginY + row
-                let srcOffset = srcRow * chunkSize * 4 + srcOriginX * 4
-                let dstOffset = dstRow * viewport.columns * 4 + dstOriginX * 4
-                // Copy width pixels (width * 4 bytes)
-                for i in 0..<width * 4 {
-                    composite[dstOffset + i] = chunkPixels[srcOffset + i]
+            // Source coordinates are in logical cells; destination in drawable pixels.
+            // Upscale by nearest-neighbor: each source cell maps to scale×scale destination pixels.
+            for dstRow_drawable in 0..<height_drawable {
+                let srcRow_cells = srcOriginY_cells + Int(Double(dstRow_drawable) / scale)
+                guard srcRow_cells >= 0, srcRow_cells < chunkSize else { continue }
+                let srcOffset = srcRow_cells * chunkSize * 4 + srcOriginX_cells * 4
+                let dstOffset = (dstOriginY_drawable + dstRow_drawable) * textureWidth * 4 + dstOriginX_drawable * 4
+                for dstCol_drawable in 0..<width_drawable {
+                    let srcCol_cells = srcOriginX_cells + Int(Double(dstCol_drawable) / scale)
+                    guard srcCol_cells >= 0, srcCol_cells < chunkSize else { continue }
+                    let srcIndex = srcOffset + srcCol_cells * 4
+                    let dstIndex = dstOffset + dstCol_drawable * 4
+                    composite[dstIndex]     = chunkPixels[srcIndex]
+                    composite[dstIndex + 1] = chunkPixels[srcIndex + 1]
+                    composite[dstIndex + 2] = chunkPixels[srcIndex + 2]
+                    composite[dstIndex + 3] = chunkPixels[srcIndex + 3]
                 }
             }
         }
@@ -392,31 +409,64 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // Composite layer 1 (materials + character + hazard marks) over atlas base.
         // The atlas base and layer 1 materials are computed identically from the same snapshot,
         // so this correctly overlays the character and hazard marks without visual artifacts.
+        // Layer pixels are at logical resolution (viewport.columns × viewport.rows); scale to drawable pixels.
+        let logicalPixelCount = viewport.columns * viewport.rows
         if layers.count > 1 {
             let layer1 = layers[1]
             for p in 0..<pixelCount {
-                if layer1.pixels[p * 4 + 3] == 255 {
-                    composite[p * 4]     = layer1.pixels[p * 4]
-                    composite[p * 4 + 1] = layer1.pixels[p * 4 + 1]
-                    composite[p * 4 + 2] = layer1.pixels[p * 4 + 2]
-                    composite[p * 4 + 3] = layer1.pixels[p * 4 + 3]
+                // Map drawable pixel index p to logical cell index lp
+                let lp = Int(Double(p) / scale)
+                guard lp < logicalPixelCount else { continue }
+                if layer1.pixels[lp * 4 + 3] == 255 {
+                    composite[p * 4]     = layer1.pixels[lp * 4]
+                    composite[p * 4 + 1] = layer1.pixels[lp * 4 + 1]
+                    composite[p * 4 + 2] = layer1.pixels[lp * 4 + 2]
+                    composite[p * 4 + 3] = layer1.pixels[lp * 4 + 3]
                 }
             }
         }
 
         // Composite overlay layers (use 2..4 projectiles/particles/creatures, 6 UI).
         // Particles (index 3) use source-over alpha blend; projectiles (2) and creatures (4) opaque overwrite.
+        // Layer pixels at logical resolution; scale to drawable pixel count.
         for i in 2..<min(layers.count, 5) {
             let layer = layers[i]
             if i == 3 {
-                Self.blendParticleLayerOver(&composite, layer: layer, pixelCount: pixelCount)
-            } else {
+                // Particles layer: alpha blend (scaled to drawable pixels)
                 for p in 0..<pixelCount {
-                    if layer.pixels[p * 4 + 3] == 255 {
-                        composite[p * 4]     = layer.pixels[p * 4]
-                        composite[p * 4 + 1] = layer.pixels[p * 4 + 1]
-                        composite[p * 4 + 2] = layer.pixels[p * 4 + 2]
-                        composite[p * 4 + 3] = layer.pixels[p * 4 + 3]
+                    let lp = Int(Double(p) / scale)
+                    guard lp < logicalPixelCount else { continue }
+                    let srcA = Int(layer.pixels[lp * 4 + 3])
+                    if srcA == 0 { continue }
+                    if srcA == 255 {
+                        composite[p * 4]     = layer.pixels[lp * 4]
+                        composite[p * 4 + 1] = layer.pixels[lp * 4 + 1]
+                        composite[p * 4 + 2] = layer.pixels[lp * 4 + 2]
+                        composite[p * 4 + 3] = 0xff
+                        continue
+                    }
+                    let inv = 255 - srcA
+                    let sr = Int(layer.pixels[lp * 4])
+                    let sg = Int(layer.pixels[lp * 4 + 1])
+                    let sb = Int(layer.pixels[lp * 4 + 2])
+                    let dr = Int(composite[p * 4])
+                    let dg = Int(composite[p * 4 + 1])
+                    let db = Int(composite[p * 4 + 2])
+                    composite[p * 4]     = UInt8((sr * srcA + dr * inv) / 255)
+                    composite[p * 4 + 1] = UInt8((sg * srcA + dg * inv) / 255)
+                    composite[p * 4 + 2] = UInt8((sb * srcA + db * inv) / 255)
+                    composite[p * 4 + 3] = 0xff
+                }
+            } else {
+                // Projectiles/creatures: opaque overwrite (scaled to drawable pixels)
+                for p in 0..<pixelCount {
+                    let lp = Int(Double(p) / scale)
+                    guard lp < logicalPixelCount else { continue }
+                    if layer.pixels[lp * 4 + 3] == 255 {
+                        composite[p * 4]     = layer.pixels[lp * 4]
+                        composite[p * 4 + 1] = layer.pixels[lp * 4 + 1]
+                        composite[p * 4 + 2] = layer.pixels[lp * 4 + 2]
+                        composite[p * 4 + 3] = layer.pixels[lp * 4 + 3]
                     }
                 }
             }
@@ -469,33 +519,35 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
 
-        // UI layer (index 6)
+        // UI layer (index 6) — scaled from logical to drawable pixels
         if layers.count > 6 {
             let uiLayer = layers[6]
             for p in 0..<pixelCount {
-                if uiLayer.pixels[p * 4 + 3] == 255 {
-                    composite[p * 4]     = uiLayer.pixels[p * 4]
-                    composite[p * 4 + 1] = uiLayer.pixels[p * 4 + 1]
-                    composite[p * 4 + 2] = uiLayer.pixels[p * 4 + 2]
-                    composite[p * 4 + 3] = uiLayer.pixels[p * 4 + 3]
+                let lp = Int(Double(p) / scale)
+                guard lp < logicalPixelCount else { continue }
+                if uiLayer.pixels[lp * 4 + 3] == 255 {
+                    composite[p * 4]     = uiLayer.pixels[lp * 4]
+                    composite[p * 4 + 1] = uiLayer.pixels[lp * 4 + 1]
+                    composite[p * 4 + 2] = uiLayer.pixels[lp * 4 + 2]
+                    composite[p * 4 + 3] = uiLayer.pixels[lp * 4 + 3]
                 }
             }
         }
 
         // Upload composited material + overlays to materialTexture
         composite.withUnsafeBytes { bytes in
-            materialTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
+            materialTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
                                     mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                    bytesPerRow: viewport.columns * 4)
+                                    bytesPerRow: textureWidth * 4)
         }
 
         // Light map from RenderFrame's lightSources
         let lightPixels = FixturePixels.lightMapFromRenderFrame(renderFrame: renderFrame, viewport: viewport, camera: camera)
         let lightEnd = ProcessInfo.processInfo.systemUptime
         lightPixels.withUnsafeBytes { bytes in
-            lightTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
+            lightTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
                                  mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                 bytesPerRow: viewport.columns * 4)
+                                 bytesPerRow: textureWidth * 4)
         }
 
         // Per-frame telemetry callbacks
@@ -585,17 +637,19 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         let graph = RenderGraph(passes: [uiPass])
         let outputs = graph.execute(frame: syntheticFrame, viewport: viewport, camera: nil, snapshot: nil)
         let layerOutput = outputs.first ?? LayerOutput(
-            pixels: [UInt8](repeating: 0, count: viewport.columns * viewport.rows * 4),
+            pixels: [UInt8](repeating: 0, count: Int(viewport.width) * Int(viewport.height) * 4),
             renderedChunks: 0,
             drawCalls: 0
         )
 
-        let pixelCount = viewport.columns * viewport.rows
+        let textureWidth = Int(viewport.width)
+        let textureHeight = Int(viewport.height)
+        let pixelCount = textureWidth * textureHeight
         guard layerOutput.pixels.count >= pixelCount * 4 else { return }
 
-        // Create material and light textures for this frame
+        // Create material and light textures for this frame at drawable size
         let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm, width: viewport.columns, height: viewport.rows, mipmapped: false
+            pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
         )
         textureDescriptor.usage = [.shaderRead]
         guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
@@ -612,17 +666,17 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         // Upload loading screen pixels to materialTexture
         layerOutput.pixels.withUnsafeBytes { bytes in
-            materialTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
+            materialTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
                                     mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                    bytesPerRow: viewport.columns * 4)
+                                    bytesPerRow: textureWidth * 4)
         }
 
         // Black light texture (contributes zero in fragment shader)
         let blackPixels = [UInt8](repeating: 0, count: pixelCount * 4)
         blackPixels.withUnsafeBytes { bytes in
-            lightTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
+            lightTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
                                  mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                 bytesPerRow: viewport.columns * 4)
+                                 bytesPerRow: textureWidth * 4)
         }
 
         // Per-frame telemetry callbacks
@@ -673,7 +727,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     struct VertexOut { float4 position [[position]]; float2 uv; };
     vertex VertexOut vertexMain(uint id [[vertex_id]]) {
         float2 positions[] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
-        float2 uvs[] = { float2(0, 1), float2(2, 1), float2(0, -1) };
+        float2 uvs[] = { float2(0, 1), float2(1, 1), float2(0, 0) };
         return { float4(positions[id], 0, 1), uvs[id] };
     }
     fragment float4 fragmentMain(VertexOut in [[stage_in]],
@@ -691,7 +745,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     struct MaterialVertexOut { float4 position [[position]]; float2 uv; };
     vertex MaterialVertexOut materialVertex(uint id [[vertex_id]]) {
         float2 positions[] = { float2(-1, -1), float2(3, -1), float2(-1, 3) };
-        float2 uvs[] = { float2(0, 1), float2(2, 1), float2(0, -1) };
+        float2 uvs[] = { float2(0, 1), float2(1, 1), float2(0, 0) };
         return { float4(positions[id], 0, 1), uvs[id] };
     }
     fragment float4 materialFragment(

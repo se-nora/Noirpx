@@ -1,7 +1,7 @@
 ---
 id: audio-voice-pool-stealing
 title: 128-voice pool with priority stealing
-status: todo
+status: inprogress
 priority: 27
 track: noita
 depends: [audio-bus-model]

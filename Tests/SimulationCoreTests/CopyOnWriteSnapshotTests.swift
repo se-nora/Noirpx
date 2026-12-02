@@ -9,14 +9,14 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 96, y: 32), material: .solid))
         try sim.advance()
         let snap1 = sim.snapshot
-        let chunkA1 = snap1.chunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
-        let chunkB1 = snap1.chunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
+        let chunkA1 = snap1.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
+        let chunkB1 = snap1.fullChunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
 
         try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 33, y: 32), material: .sand))
         try sim.advance()
         let snap2 = sim.snapshot
-        let chunkA2 = snap2.chunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
-        let chunkB2 = snap2.chunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
+        let chunkA2 = snap2.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
+        let chunkB2 = snap2.fullChunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
 
         XCTAssertNotEqual(chunkA1.cells, chunkA2.cells)
         XCTAssertEqual(chunkB1, chunkB2, "Clean chunk snapshot values must be equal")
@@ -35,12 +35,12 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .solid))
         try sim.advance()
         let snap1 = sim.snapshot
-        let chunk1 = snap1.chunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
+        let chunk1 = snap1.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
 
         try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 33, y: 32), material: .sand))
         try sim.advance()
         let snap2 = sim.snapshot
-        let chunk2 = snap2.chunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
+        let chunk2 = snap2.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
 
         XCTAssertNotEqual(chunk1.cells, chunk2.cells, "Dirty chunk must have new data")
     }
@@ -81,12 +81,12 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         let snap3 = sim.snapshot    // first snapshot after skipped tick 2
 
         // Chunk (0,0) must reflect tick 3 state (water at x=33), NOT tick 1 (sand only)
-        let chunk0 = snap3.chunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
+        let chunk0 = snap3.fullChunks.first { $0.position == ChunkPosition(x: 0, y: 0) }!
         let cellAt33 = chunk0.cells.first { $0 != .empty && $0 != .sand } ?? .empty
         XCTAssertEqual(cellAt33, .water, "Skipped snapshot must not cause stale publish; chunk (0,0) must have water from tick 2")
 
         // New chunk (1,0) from tick 3 must be present
-        let chunk1 = snap3.chunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
+        let chunk1 = snap3.fullChunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
         XCTAssertEqual(chunk1.cells.first { $0 != .empty }, .sand)
     }
 
@@ -97,14 +97,14 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         try sim.advance()
         let snap1 = sim.snapshot
         let pos = ChunkPosition(x: -1, y: -1)
-        let chunk1 = snap1.chunks.first { $0.position == pos }!
+        let chunk1 = snap1.fullChunks.first { $0.position == pos }!
         XCTAssertEqual(chunk1.cells.first { $0 != .empty }, .solid)
 
         // Tick 2: no change to overflow chunk — should reuse via COW
         try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 32, y: 32), material: .sand))
         try sim.advance()
         let snap2 = sim.snapshot
-        let chunk2 = snap2.chunks.first { $0.position == pos }!
+        let chunk2 = snap2.fullChunks.first { $0.position == pos }!
         func baseAddress<T>(of array: [T]) -> UnsafeRawPointer {
             array.withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress!) }
         }
@@ -117,7 +117,7 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         try sim.enqueue(SimulationCommand(tick: 3, position: CellPosition(x: -33, y: -32), material: .water))
         try sim.advance()
         let snap3 = sim.snapshot
-        let chunk3 = snap3.chunks.first { $0.position == pos }!
+        let chunk3 = snap3.fullChunks.first { $0.position == pos }!
         XCTAssertNotEqual(chunk3.cells, chunk2.cells, "Dirty overflow chunk must get fresh copy")
         XCTAssertEqual(chunk3.cells.first { $0 != .empty && $0 != .solid }, .water)
     }
@@ -131,7 +131,7 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         try sim.advance()
         let snap = sim.snapshot
 
-        let positions = snap.chunks.map { $0.position }
+        let positions = snap.fullChunks.map { $0.position }
         // Must be sorted by y, then x: (0,0), (1,0), (0,1)
         XCTAssertEqual(positions, [
             ChunkPosition(x: 0, y: 0),
@@ -150,8 +150,8 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         let snap2 = sim.snapshot // Second call same tick — no advance in between
 
         // Chunks must be equal and clean chunks must still share buffers (COW)
-        XCTAssertEqual(snap1.chunks.count, snap2.chunks.count)
-        for (c1, c2) in zip(snap1.chunks, snap2.chunks) {
+        XCTAssertEqual(snap1.fullChunks.count, snap2.fullChunks.count)
+        for (c1, c2) in zip(snap1.fullChunks, snap2.fullChunks) {
             XCTAssertEqual(c1, c2, "Two snapshots in same tick must return equal chunks")
             func baseAddress<T>(of array: [T]) -> UnsafeRawPointer {
                 array.withUnsafeBufferPointer { UnsafeRawPointer($0.baseAddress!) }
@@ -186,13 +186,13 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .solid))
         try sim.advance()
         let snap1 = sim.snapshot
-        XCTAssertEqual(snap1.chunks.count, 1)
+        XCTAssertEqual(snap1.fullChunks.count, 1)
 
         try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 96, y: 32), material: .water))
         try sim.advance()
         let snap2 = sim.snapshot
-        XCTAssertEqual(snap2.chunks.count, 2)
-        let chunkB = snap2.chunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
+        XCTAssertEqual(snap2.fullChunks.count, 2)
+        let chunkB = snap2.fullChunks.first { $0.position == ChunkPosition(x: 1, y: 0) }!
         XCTAssertEqual(chunkB.cells.first { $0 != .empty }, .water)
     }
 
@@ -201,11 +201,11 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .solid))
         try sim.advance()
         let snap1 = sim.snapshot
-        XCTAssertEqual(snap1.chunks.count, 1)
+        XCTAssertEqual(snap1.fullChunks.count, 1)
 
         try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 32, y: 32), material: .empty))
         try sim.advance()
         let snap2 = sim.snapshot
-        XCTAssertEqual(snap2.chunks.count, 0, "Deallocated chunk must not appear in snapshot")
+        XCTAssertEqual(snap2.fullChunks.count, 0, "Deallocated chunk must not appear in snapshot")
     }
 }

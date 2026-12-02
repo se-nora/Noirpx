@@ -28,7 +28,7 @@ public struct MaterialPass: RenderPass {
             var renderedChunks = 0
             if let snapshot = context.snapshot {
                 let visibleChunks = context.viewport.visibleChunks
-                for chunk in snapshot.chunks where visibleChunks.contains(chunk.position) {
+                for chunk in snapshot.fullChunks where visibleChunks.contains(chunk.position) {
                     var chunkVisible = false
                     for material in chunk.cells where material != .empty {
                         chunkVisible = true

@@ -13,7 +13,7 @@ final class SaveResumeTests: XCTestCase {
             tick: snapshot.tick,
             seed: snapshot.seed,
             randomState: snapshot.randomState,
-            chunks: snapshot.chunks,
+            chunks: snapshot.fullChunks,
             blastFlash: BlastFlash(cells: [], tick: 0),
             projectiles: [],
             debris: [],

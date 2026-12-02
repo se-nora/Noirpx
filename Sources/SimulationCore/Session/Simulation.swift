@@ -231,18 +231,13 @@ public struct Simulation {
 
     public var snapshot: SimulationSnapshot {
         // Read dirty set without clearing (drained at next advance() start or by future incremental publisher)
-        let dirty = dirtyChunks
+        let dirtySet = dirtyChunks
 
         // If the cached tick differs from the current tick, `snapshot` was skipped after
         // a completed `advance()`. The `dirtyChunks` set was already cleared at the start
         // of the new tick, so we cannot rely on it. Force a full copy of all live chunks
         // to guarantee the published snapshot reflects the current tick.
         let fullCopy = previousSnapshotCache.tick != tick
-
-        // Build new published array from CURRENT live chunks only (no resurrection of removed chunks).
-        // Reuse clean chunks from cache via Swift array COW; dirty/new chunks get fresh copies.
-        var newPublished: [ChunkSnapshot] = []
-        newPublished.reserveCapacity(chunks.lazy.filter { $0 != nil }.count + overflowChunks.count)
 
         // Fast lookup of cached ChunkSnapshot by position
         var previousByPosition: [ChunkPosition: ChunkSnapshot] = [:]
@@ -266,34 +261,49 @@ public struct Simulation {
         // Sort by ChunkPosition for deterministic digest
         currentPositions.sort { ordered($0, $1) }
 
-        // For each live chunk in sorted order:
-        // - if fullCopy OR in dirty OR not in cache → create fresh ChunkSnapshot from live SimulationChunk
-        // - else → reuse cached ChunkSnapshot (value copy, arrays shared via COW)
+        // Build `all` dict with COW reuse:
+        // - fullCopy OR dirty OR missing from cache → fresh from live SimulationChunk
+        // - clean → cached ChunkSnapshot (COW buffer share)
+        var all: [ChunkPosition: ChunkSnapshot] = [:]
+        all.reserveCapacity(currentPositions.count)
         for pos in currentPositions {
-            if fullCopy || dirty.contains(pos) || previousByPosition[pos] == nil {
-                // Dirty, new, or full-copy fallback: create fresh snapshot from live data
+            if fullCopy || dirtySet.contains(pos) || previousByPosition[pos] == nil {
                 guard let liveChunk = chunk(at: pos) else { continue }
-                newPublished.append(ChunkSnapshot(
+                all[pos] = ChunkSnapshot(
                     position: pos,
                     cells: liveChunk.cells,
                     thermalStates: liveChunk.thermalStates
-                ))
+                )
             } else {
-                // Clean chunk: reuse cached ChunkSnapshot (COW buffer share)
-                newPublished.append(previousByPosition[pos]!)
+                all[pos] = previousByPosition[pos]!
             }
         }
 
+        // Build dirty array from dirtySet positions, in canonical order, using `all` values
+        var dirty: [ChunkSnapshot] = []
+        dirty.reserveCapacity(dirtySet.count)
+        for pos in currentPositions where dirtySet.contains(pos) {
+            if let snap = all[pos] { dirty.append(snap) }
+        }
+
+        let fullKeys = Set(all.keys)
+        let allCount = all.count
+
         // Update cache for next tick
-        previousSnapshotCache.chunks = newPublished
+        previousSnapshotCache.chunks = currentPositions.compactMap { all[$0] }
         previousSnapshotCache.tick = tick
 
-        // Return SimulationSnapshot with the new published chunks
+        // Return SimulationSnapshot with IncrementalChunks
         return SimulationSnapshot(
             tick: tick,
             seed: seed,
             randomState: randomState,
-            chunks: newPublished,
+            chunks: SimulationSnapshot.IncrementalChunks(
+                dirty: dirty,
+                fullKeys: fullKeys,
+                allCount: allCount,
+                all: all
+            ),
             blastFlash: lastBlastFlash,
             projectiles: projectiles.map { $0.snapshot() },
             debris: debris.map { $0.snapshot() },
@@ -389,7 +399,7 @@ public struct Simulation {
             tick: tick,
             randomState: randomState,
             digest: digest,
-            chunks: snapshot.chunks,
+            chunks: snapshot.fullChunks,
             commands: pendingCommands,
             characterPosition: characterPosition,
             characterGrounded: characterGrounded,

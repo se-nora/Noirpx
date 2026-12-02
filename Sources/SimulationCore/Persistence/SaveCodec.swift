@@ -9,7 +9,7 @@ public struct SaveCodec: Sendable {
     /// in persisted thermal state so save/load round-trips preserve steam
     /// animation phase.
     public static let v2FormatVersion: UInt16 = 3
-    public static let rulesVersion: UInt16 = 10
+    public static let rulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
 
     /// Not saved (intentionally excluded from save payload):

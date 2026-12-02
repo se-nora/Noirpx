@@ -604,8 +604,8 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testShaftDeterministicReplayAndDigestVersion() throws {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 17,
-                       "Digest version must be 17 after cave side-area branches and sealed pockets")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 18,
+                       "Digest version must be 18 after cave side-area branches and sealed pockets")
 
         let gen1 = CaveWorldGenerator(seed: 9, width: 256, height: 128)
         let gen2 = CaveWorldGenerator(seed: 9, width: 256, height: 128)

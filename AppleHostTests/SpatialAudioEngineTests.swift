@@ -204,7 +204,7 @@ final class SpatialAudioEngineTests: XCTestCase {
         engine.listenerPosition = CellPosition(x: 0, y: 0)
         // distance = 30 → gain = 1 - 30/60 = 0.5
         // effectiveVolume = master * sfx * gain = 0.5 * 1.0 * 0.5 = 0.25
-engine.play(.materialContact(material: .water, secondaryMaterial: nil, position: CellPosition(x: 30, y: 0), intensity: 10, tick: 1))
+engine.play(.materialContact(material: .water, secondaryMaterial: nil, position: CellPosition(x: 30, y: 0), intensity: 255, tick: 1))
 
         try await drainExpectation(on: engine, collector: collector, expected: 1)
 
@@ -223,7 +223,7 @@ engine.play(.materialContact(material: .water, secondaryMaterial: nil, position:
             .spellCast(origin: CellPosition(x: 10, y: 0), spellId: "fireball", velocity: nil, tick: 2),
             .creatureHurt(creatureId: 1, position: CellPosition(x: 0, y: 20), damage: 5, velocity: nil, tick: 3),
             .creatureDeath(creatureId: 2, position: CellPosition(x: -10, y: 0), velocity: nil, tick: 4),
-            .materialContact(material: .water, secondaryMaterial: nil, position: CellPosition(x: 24, y: 0), intensity: 10, tick: 5),
+            .materialContact(material: .water, secondaryMaterial: nil, position: CellPosition(x: 24, y: 0), intensity: 255, tick: 5),
         ]
 
         let expectedPositions: [CellPosition] = [

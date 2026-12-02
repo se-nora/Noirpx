@@ -17,6 +17,9 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// i.e. 0.25 cell/tick climb after the impulse counters gravity).
     public static let levitationClimbCap = 1
 
+    /// Unique entity ID for the character (1 = player, >1 = other entities if used).
+    public var id: UInt64 = 1
+
     public private(set) var position: CellPosition
     public private(set) var grounded = false
     internal var verticalVelocity = 0

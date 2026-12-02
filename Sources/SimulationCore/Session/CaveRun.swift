@@ -530,7 +530,8 @@ public struct CaveRun {
         // Spawn collected projectiles.
         for spawn in pendingProjectiles {
             if let blueprint = RecipeRegistry.blueprintById[spawn.blueprintId] {
-                _ = simulation.spawnProjectile(blueprint: blueprint, origin: spawn.origin, target: spawn.target)
+                _ = simulation.spawnProjectile(blueprint: blueprint, origin: spawn.origin,
+                                               target: spawn.target, ownerId: spawn.ownerId)
             }
         }
 
@@ -1309,7 +1310,7 @@ public struct CaveRun {
     ///   - toward: The target cell position (aim point).
     @discardableResult
     public mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64 {
-        simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: toward)
+        simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: toward, ownerId: character.id)
     }
 
     /// Casts a spell projectile from the character position toward the target cell.
@@ -1318,7 +1319,7 @@ public struct CaveRun {
         guard outcome == .playing else { return }
         let origin = CellPosition(x: character.position.x + FixtureCharacter.width / 2,
                                   y: character.position.y + FixtureCharacter.height / 2)
-        _ = simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
+        _ = simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: character.id)
     }
 
     /// Returns the simulation's current `IncrementalSnapshot` without draining dirty/removed sets.

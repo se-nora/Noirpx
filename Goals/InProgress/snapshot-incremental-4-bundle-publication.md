@@ -1,7 +1,7 @@
 ---
 id: snapshot-incremental-4-bundle-publication
 title: Incremental SnapshotBundle publication
-status: todo
+status: inprogress
 priority: 13
 track: infra
 depends: [snapshot-incremental-3-incremental-snapshot]

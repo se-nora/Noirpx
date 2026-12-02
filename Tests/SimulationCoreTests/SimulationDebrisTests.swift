@@ -60,7 +60,7 @@ final class SimulationDebrisTests: XCTestCase {
         // Gunpowder near center often converts to fire/steam, not destroyed to empty
         // Debris count should be <= cells destroyed to .empty
         let snapshot = sim.snapshot
-        let destroyedToEmpty = sim.snapshot.chunks.flatMap { chunk in
+        let destroyedToEmpty = snapshot.fullChunks.flatMap { chunk in
             chunk.cells.enumerated().compactMap { idx, mat in
                 mat == .empty ? CellPosition(x: 0, y: 0) : nil // simplified
             }
@@ -316,7 +316,7 @@ final class SimulationDebrisTests: XCTestCase {
     // MARK: - Helpers
 
     private func countMaterial(in sim: Simulation, _ material: Material) -> Int {
-        sim.snapshot.chunks.reduce(0) { sum, chunk in
+        sim.snapshot.fullChunks.reduce(0) { sum, chunk in
             sum + chunk.cells.filter { $0 == material }.count
         }
     }

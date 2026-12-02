@@ -3,7 +3,7 @@ public struct SimulationSnapshot: Equatable, Sendable {
     public let tick: UInt64
     public let seed: UInt64
     public let randomState: UInt64
-    public let chunks: [ChunkSnapshot]
+    public let chunks: IncrementalChunks
     /// Presentation-only blast flash cells from the completed tick. Excluded from digest.
     public let blastFlash: BlastFlash
     /// Presentation-only projectiles from the completed tick. Excluded from digest.
@@ -13,11 +13,46 @@ public struct SimulationSnapshot: Equatable, Sendable {
     /// Rigid bodies from the completed tick. Included in digest.
     public let rigidBodies: [RigidBodySnapshot]
 
+    public struct IncrementalChunks: Sendable {
+        /// Chunks that changed this tick, fresh copies from live data.
+        /// Sorted by (chunkY, chunkX) for deterministic replay.
+        public let dirty: [ChunkSnapshot]
+
+        /// Validity set: positions of all active chunks after this tick.
+        /// The renderer can use this to know which chunks are currently alive.
+        public let fullKeys: Set<ChunkPosition>
+
+        /// Total count of active chunks (fullKeys.count).
+        public let allCount: Int
+
+        /// Internal O(1) lookup: all live chunks by position.
+        /// Values are either cached (clean) or fresh (dirty/new) ChunkSnapshot.
+        internal let all: [ChunkPosition: ChunkSnapshot]
+
+        public init(dirty: [ChunkSnapshot], fullKeys: Set<ChunkPosition>, allCount: Int, all: [ChunkPosition: ChunkSnapshot]) {
+            self.dirty = dirty
+            self.fullKeys = fullKeys
+            self.allCount = allCount
+            self.all = all
+        }
+
+        /// Returns all live chunks as a sorted array (chunkY, then chunkX).
+        /// Zero-copy for shared chunks; dirty/new chunks are already in `all`.
+        public var fullChunks: [ChunkSnapshot] {
+            fullKeys.sorted { $0.y < $1.y || ($0.y == $1.y && $0.x < $1.x) }.compactMap { all[$0] }
+        }
+
+        /// O(1) lookup of a chunk by position.
+        public func chunk(at position: ChunkPosition) -> ChunkSnapshot? {
+            all[position]
+        }
+    }
+
     public init(
         tick: UInt64,
         seed: UInt64,
         randomState: UInt64,
-        chunks: [ChunkSnapshot],
+        chunks: IncrementalChunks,
         blastFlash: BlastFlash,
         projectiles: [ProjectileSnapshot],
         debris: [DebrisParticleSnapshot],
@@ -33,18 +68,55 @@ public struct SimulationSnapshot: Equatable, Sendable {
         self.rigidBodies = rigidBodies
     }
 
+    // Legacy initializer for tests that still pass [ChunkSnapshot]
+    public init(
+        tick: UInt64,
+        seed: UInt64,
+        randomState: UInt64,
+        chunks: [ChunkSnapshot],
+        blastFlash: BlastFlash,
+        projectiles: [ProjectileSnapshot],
+        debris: [DebrisParticleSnapshot],
+        rigidBodies: [RigidBodySnapshot]
+    ) {
+        let fullKeys = Set(chunks.map { $0.position })
+        var all: [ChunkPosition: ChunkSnapshot] = [:]
+        all.reserveCapacity(chunks.count)
+        for chunk in chunks { all[chunk.position] = chunk }
+        self.init(
+            tick: tick,
+            seed: seed,
+            randomState: randomState,
+            chunks: IncrementalChunks(dirty: chunks, fullKeys: fullKeys, allCount: chunks.count, all: all),
+            blastFlash: blastFlash,
+            projectiles: projectiles,
+            debris: debris,
+            rigidBodies: rigidBodies
+        )
+    }
+
     public static let digestVersion: UInt64 = 16
 
     public func material(at position: CellPosition) throws -> Material {
         try SimulationGrid.validate(position)
         let (chunk, index) = SimulationGrid.locate(position)
-        return chunks.first(where: { $0.position == chunk })?.cells[index] ?? .empty
+        return chunks.chunk(at: chunk)?.cells[index] ?? .empty
     }
 
     public func thermalState(at position: CellPosition) throws -> ThermalCellState {
         try SimulationGrid.validate(position)
         let (chunk, index) = SimulationGrid.locate(position)
-        return chunks.first(where: { $0.position == chunk })?.thermalStates[index] ?? .zero
+        return chunks.chunk(at: chunk)?.thermalStates[index] ?? .zero
+    }
+
+    /// O(1) lookup of a chunk by position.
+    public func chunk(at position: ChunkPosition) -> ChunkSnapshot? {
+        chunks.chunk(at: position)
+    }
+
+    /// All chunk snapshots in canonical sorted order.
+    public var fullChunks: [ChunkSnapshot] {
+        chunks.fullChunks
     }
 
     /// FNV-1a over the versioned, canonical completed state; queued commands are excluded.
@@ -62,10 +134,15 @@ public struct SimulationSnapshot: Equatable, Sendable {
         appendWord(seed)
         appendWord(tick)
         appendWord(randomState)
-        appendWord(UInt64(chunks.count))
-        for chunk in chunks {
-            appendWord(UInt64(bitPattern: Int64(chunk.position.x)))
-            appendWord(UInt64(bitPattern: Int64(chunk.position.y)))
+        appendWord(UInt64(chunks.allCount))
+        let sortedPositions = chunks.fullKeys.sorted { posA, posB in
+            if posA.y != posB.y { return posA.y < posB.y }
+            return posA.x < posB.x
+        }
+        for pos in sortedPositions {
+            guard let chunk = chunks.all[pos] else { continue }
+            appendWord(UInt64(bitPattern: Int64(pos.x)))
+            appendWord(UInt64(bitPattern: Int64(pos.y)))
             for cell in chunk.cells {
                 appendByte(cell.rawValue)
             }
@@ -93,5 +170,13 @@ public struct SimulationSnapshot: Equatable, Sendable {
             appendWord(UInt64(bitPattern: Int64(body.angularVelocity.x)))
         }
         return hash
+    }
+}
+
+// Equatable for IncrementalChunks: compare the `all` dict only (authoritative state)
+// dirty, fullKeys, allCount are derived from `all` and thus redundant for equality.
+extension SimulationSnapshot.IncrementalChunks: Equatable {
+    public static func == (lhs: SimulationSnapshot.IncrementalChunks, rhs: SimulationSnapshot.IncrementalChunks) -> Bool {
+        lhs.all == rhs.all
     }
 }

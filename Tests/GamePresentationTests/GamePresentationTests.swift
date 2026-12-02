@@ -267,7 +267,7 @@ final class GamePresentationTests: XCTestCase {
                       + character.position.x + viewport.columns / 2) * 4
         XCTAssertEqual(Array(frame.pixels[offset..<offset + 4]), [180, 226, 230, 255])
         XCTAssertEqual(frame.renderedChunks, 0)
-        XCTAssertEqual(snapshot.chunks.count, 0)
+        XCTAssertEqual(snapshot.fullChunks.count, 0)
     }
 
     func testCharacterUsesTheSameTicksAtDifferentDisplayRates() throws {

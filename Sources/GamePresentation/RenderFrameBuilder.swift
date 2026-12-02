@@ -100,7 +100,7 @@ public struct RenderFrameBuilder {
     ) -> [CellRect] {
         guard let previous = previous else {
             // First frame: emit all visible chunks as dirty
-            return current.chunks.map { chunk in
+            return current.fullChunks.map { chunk in
                 let minX = chunk.position.x * Simulation.chunkWidth
                 let minY = chunk.position.y * Simulation.chunkWidth
                 let maxX = minX + Simulation.chunkWidth - 1
@@ -114,11 +114,11 @@ public struct RenderFrameBuilder {
 
         // Build a lookup of previous chunks by position
         var previousChunks: [ChunkPosition: ChunkSnapshot] = [:]
-        for chunk in previous.chunks {
+        for chunk in previous.fullChunks {
             previousChunks[chunk.position] = chunk
         }
 
-        for currentChunk in current.chunks {
+        for currentChunk in current.fullChunks {
             guard let previousChunk = previousChunks[currentChunk.position] else {
                 // New chunk: entire chunk is dirty
                 let minX = currentChunk.position.x * Simulation.chunkWidth
@@ -410,7 +410,7 @@ public struct RenderFrameBuilder {
         let visibleChunks = viewport.visibleChunks
 
         // Emissive cells in active (visible) chunks only
-        for chunk in snapshot.chunks where visibleChunks.contains(chunk.position) {
+        for chunk in snapshot.fullChunks where visibleChunks.contains(chunk.position) {
             for (index, material) in chunk.cells.enumerated() where material != .empty {
                 let isPitchOrOil = material == .pitch || material == .oil
                 let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false

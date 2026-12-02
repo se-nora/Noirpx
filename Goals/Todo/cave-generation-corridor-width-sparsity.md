@@ -1,6 +1,6 @@
 ---
 id: cave-generation-corridor-width-sparsity
-title: Fix cave generation — corridors too narrow (3 wide) for 5-wide character, caves too sparse (1-3 branches)
+title: Fix cave generation — replace corridor-heavy layout with Noita-like natural caverns, sparse corridors
 status: todo
 priority: 15
 track: worldgen
@@ -11,44 +11,59 @@ areas: [worldgen]
 
 ## Why
 
-Two cave generation problems make exploration frustrating:
+Current cave generation produces a **corridor-heavy** layout that feels nothing like Noita:
 
-1. **Corridor width mismatch**: Side branch corridors in `BranchGenerator` are carved 3 cells wide (`for dx in -1...1`), but `FixtureCharacter.width = 5`. The player **cannot fit** through side branch corridors at all. Main shafts (7-10 wide) are fine, but the rewarding side content is inaccessible.
+1. **Corridors too narrow**: `BranchGenerator` carves 3-wide corridors (`for dx in -1...1`), but `FixtureCharacter` is **5 wide × 9 tall**. The player cannot fit, let alone jump (needs headroom). Even widened to 5-7, corridors are the wrong primitive.
 
-2. **Cave sparsity**: `BranchGenerator` produces only **1–3 branches per level** (line 99), each with a single room. For a 1024×512 world, this feels empty — long stretches of main shaft with almost no side content.
+2. **Wrong primitive**: Noita's world is **natural caves/caverns** (irregular, organic shapes from cellular automata / noise) with **sparse corridors** connecting them. Our generator makes corridors the *primary* structure and rooms the exception — inverted.
 
-**Noita reference:** Corridors are wide enough for the player (≈8-12px ≈ 4-6 cells at 2px/cell). Side areas are frequent and interconnected.
+3. **Branch count still low**: 1-3 branches (or even 4-7) per 1024×512 level is sparse. Noita feels dense because the *entire space* is explorable cave, not a spine with rare side branches.
+
+**Noita reference (from 80.lv / community analysis):**
+- World generated via cellular automata / noise → large irregular caverns
+- Corridors are rare, short connectors between caverns (often dug by player)
+- Vertical shafts exist but are wide (8-12 cells) and part of the cavern network
+- Player (≈8-12px) fits comfortably with jump headroom in all natural spaces
 
 ## Scope
 
-**Files to modify:**
-- `Sources/SimulationCore/World/BranchGenerator.swift`
-  - Corridor width: change from 3 to at least 5 (match character) or 7 (comfortable + Noita-like)
-  - Branch count: increase from 1-3 to 4-7 or scale with world height/band count
-  - Room sizes: consider slightly larger rooms for combat/loot space
-- `Sources/SimulationCore/World/CaveWorldGenerator.swift` — verify main shaft width (7-10) is sufficient; if not, bump minimum
+**Architectural shift:** Move from "corridors + rooms" to "caverns + rare connectors".
 
-**Specific changes in `BranchGenerator.swift`:**
-- Line 289: `for dx in -1...1` → `for dx in -2...2` (5-wide) or `-3...3` (7-wide)
-- Line 99: `1 + Int(hash2(...) % 3)` → `3 + Int(hash2(...) % 5)` (3-7 branches)
-- Consider adding horizontal connectors between branches at same band level
+**Files to modify:**
+- `Sources/SimulationCore/World/CaveWorldGenerator.swift` — **primary**: replace shaft+branch architecture with cavern generation
+- `Sources/SimulationCore/World/BranchGenerator.swift` — **deprecate/remove** or repurpose as "connector generator"
+- `Sources/SimulationCore/World/CaveWorldSize.swift` — may need new size tiers
+
+**Algorithm sketch (cavern-first):**
+1. **Base noise**: Generate 2-3 layers of simplex/perlin noise at different scales (large caverns, medium chambers, detail)
+2. **Threshold + cellular automata**: Convert to solid/empty, run 1-2 CA smoothing passes for organic walls
+3. **Ensure connectivity**: Flood-fill from spawn; carve shortest-path corridors (5-7 wide) only where needed to connect disjoint regions
+4. **Vertical shafts**: Carve 1-2 wide main descent paths (9-12 wide) through the cavern network — these *are* caverns, not separate structures
+5. **Reward pockets**: Place sealed pockets / vaults as rare dense-material clusters within caverns, not at corridor ends
+6. **Biome bands**: Apply material paints (gold, magic liquid, etc.) as density-modulated noise layers within caverns
+
+**Character fit constraints (non-negotiable):**
+- Minimum horizontal clearance: **7 cells** (5 body + 1 each side for comfort)
+- Minimum vertical clearance in traversable paths: **11 cells** (9 body + 2 jump headroom)
+- All cavern interiors and connectors must meet these
 
 ## Acceptance
 
-- **Corridor fit:** Player (5-wide) can traverse any side branch corridor without digging
-- **Visual density:** At least 4-6 side branches visible per level in a typical 1024×512 run
-- **No regression:** Main shaft descent still works; sanctuary entrance/exit reachable; connectivity repair doesn't break
-- **Deterministic:** Same seed → same layout; no new RNG sources
+- **No corridor maze:** Visual inspection — world looks like interconnected caverns, not a corridor network
+- **Character fits everywhere:** Player can walk/jump through 95%+ of empty space without digging
+- **Density:** At 1024×512, >60% of world area is explorable cavern (vs. ~10% currently)
+- **Vertical flow:** Descent feels like dropping through caverns with occasional tight spots, not a single shaft
+- **Deterministic:** Same seed → identical layout; no new RNG
 
 ## Verification
 
 Manual:
 1. Launch game, start new run
-2. Descend main shaft, look for side branches
-3. Enter side branch — character should pass through without collision
-4. Count side branches per level — should see 4+
+2. Observe world map / debug render — should see organic caverns, not grid corridors
+3. Play 5+ minutes — should rarely need to dig to progress (only for sealed rewards)
+4. Jump in caverns — headroom sufficient
 
 Automated:
-- Add test: `testBranchCorridorWidthFitsCharacter` — verify all corridor cells have horizontal clearance ≥ 5
-- Add test: `testBranchCountInRange` — verify branch count 4-7 for standard world size
-- Keep existing `CaveWorldGenTests` passing
+- Add test: `testCavernClearanceMeetsCharacter` — flood-fill from spawn, verify 95%+ reachable cells have ≥7 horizontal / ≥11 vertical clearance in local neighborhood
+- Add test: `testCavernAreaRatio` — empty area / total area > 0.6
+- Keep `CaveWorldGenTests` passing (update expectations)

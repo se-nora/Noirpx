@@ -22,6 +22,7 @@ final class InputMetalView: MTKView {
     var brushRadius: Int = 1
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
+    var renderViewport: FixtureViewport? = nil
     var lastCell: CellPosition?
     private var activeTouch: UITouch?
     private var cycleMaterialButtonFrame: CGRect = .zero
@@ -139,9 +140,17 @@ final class InputMetalView: MTKView {
     }
 
     func cell(atX x: CGFloat, y: CGFloat) -> CellPosition? {
+        if let rv = renderViewport {
+            return InputViewport.cell(
+                viewport: rv,
+                worldBounds: worldBounds,
+                viewX: Double(x), viewY: Double(y),
+                viewWidth: Double(bounds.width), viewHeight: Double(bounds.height),
+                drawableWidth: Double(drawableSize.width), drawableHeight: Double(drawableSize.height)
+            )
+        }
+        // Pre-first-draw fallback
         guard bounds.width > 0, bounds.height > 0,
-              // Clamp center to worldBounds like MetalRenderer so input maps to
-              // the same cells the renderer draws (no edge-case paint offset).
               let viewport = FixtureViewport(drawableWidth: Double(drawableSize.width),
                                              drawableHeight: Double(drawableSize.height), center: cameraCenter,
                                              longEdgeCells: LiveViewport.longEdgeCells, worldBounds: worldBounds),

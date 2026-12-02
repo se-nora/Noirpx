@@ -1,7 +1,7 @@
 ---
 id: liquid-diagonal-displacement-bias
 title: Fix liquid diagonal & displacement bias — down-left/down-right and displacement must be symmetric
-status: todo
+status: inprogress
 priority: 3
 track: sim-engine
 depends: []

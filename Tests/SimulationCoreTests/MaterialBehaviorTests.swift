@@ -128,10 +128,11 @@ final class MaterialBehaviorTests: XCTestCase {
         let diagonal = CellPosition(x: 1, y: -1)
         let alternative = CellPosition(x: -1, y: -1)
         let blockedSide = CellPosition(x: 1, y: 0)
+        // With powder behavior, diagonal is allowed even when side (1,0) is occupied.
         let movement = sand.resolve(source: origin, current: .sand, destinations: [diagonal, alternative],
                                     direction: 1, maximumY: 10, canVisit: { _ in true },
                                     material: { $0 == blockedSide ? .solid : .empty }, moved: .empty)
-        XCTAssertEqual(movement.writes.map(\.0), [origin, alternative])
+        XCTAssertEqual(movement.writes.map(\.0), [origin, diagonal])
 
         let pitch = CellPosition(x: -1, y: 0)
         let water = CellPosition(x: 1, y: 0)

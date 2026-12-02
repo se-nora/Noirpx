@@ -1,5 +1,6 @@
 final class GunpowderBehavior: MovingBehavior, @unchecked Sendable {
     override var hardness: Int { 5 }
+    override var isPowder: Bool { true }
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .water || material == .oil
     }

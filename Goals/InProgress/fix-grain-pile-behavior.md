@@ -52,3 +52,9 @@ Noita powder behavior (from 80.lv article & community analysis):
 - Diagonal does NOT require side-empty; only diagonal target must be empty
 - When diagonals blocked, powder stays (forms slope); if landed on flat surface, some implementations add sideways spread for powders to accelerate leveling
 - Result: poured sand forms conical piles; large piles avalanche naturally
+
+## Result
+
+**Merge summary**: Relaxed the diagonal side-empty check in `MovingBehavior` for powder materials (sand, gunpowder, gold) only, so powders slide diagonally when blocked below without requiring the side cell (same Y) to be empty — matching Noita angle-of-repose pile behavior. Gold gained a `offsets(direction:)` override `[(0,-1),(direction,-1),(-direction,-1)]` so it falls at all. Liquids keep the side-empty check unchanged via `isPowder == false`.
+
+**Unverified dimensions**: Replay divergence for old seeds with powder diagonals (acceptable; rules version not bumped). Visual pile formation not verified on device — headless test tier only.

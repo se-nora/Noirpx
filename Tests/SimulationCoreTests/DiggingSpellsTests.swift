@@ -318,10 +318,13 @@ final class DiggingSpellsTests: XCTestCase {
             sim.set(.sand, at: CellPosition(x: x, y: 0))
         }
         sim.set(.solid, at: CellPosition(x: 5, y: 0))
-        // Box the sand in (support below, wall left, rock right) so the material
-        // pass cannot slide or drop it before we assert.
+        // Box the sand in (support below, wall left, rock right, and diagonal supports)
+        // so the material pass cannot slide or drop it before we assert.
+        // With new powder diagonal sliding, we must also block diagonals below.
         sim.set(.solid, at: CellPosition(x: 6, y: -1))
         sim.set(.solid, at: CellPosition(x: 7, y: 0))
+        sim.set(.solid, at: CellPosition(x: 5, y: -1)) // Block down-left diagonal
+        sim.set(.solid, at: CellPosition(x: 7, y: -1)) // Block down-right diagonal
         sim.set(.sand, at: CellPosition(x: 6, y: 0)) // Beyond wall, must stay
 
         let bp = makeZeroGravityDigBolt()

@@ -190,6 +190,9 @@ class MaterialBehavior: @unchecked Sendable {
 
     var acts: Bool { false }
     var usesDirection: Bool { false }
+    /// Powders slide diagonally without requiring the side cell to be empty;
+    /// liquids and other movers keep the side-empty rule.
+    var isPowder: Bool { false }
     var ignitionThreshold: UInt16? { nil }
     /// Blast resistance: higher = harder to destroy. 0 means never targeted.
     var hardness: Int { 0 }

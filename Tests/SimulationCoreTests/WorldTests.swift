@@ -301,9 +301,9 @@ final class WorldTests: XCTestCase {
             XCTAssertEqual(first.snapshot.digest, second.snapshot.digest)
         }
         XCTAssertEqual(try cell(first.snapshot, -1, -1), .sand)
-        XCTAssertEqual(try cell(first.snapshot, 0, -1), .water)
-        XCTAssertEqual(try cell(first.snapshot, 1, -1), .sand)
-        XCTAssertEqual(first.snapshot.digest, 6_749_566_988_648_992_926)
+        XCTAssertEqual(try cell(first.snapshot, 0, -1), .sand)
+        XCTAssertEqual(try cell(first.snapshot, 1, -1), .empty)
+        XCTAssertEqual(first.snapshot.digest, 12_734_705_334_070_753_739)
     }
 
     func testEquivalentWorldsIgnoreChunkInsertionOrder() throws {

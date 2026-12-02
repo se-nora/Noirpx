@@ -406,7 +406,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after liquid horizontal bias fix (was 0x4b075eb3af4d0116)
         // Updated after steamDragPhase persistence fix (was 0xa6e4d6e3c3d7b9da)
         // Updated after final liquid bias fix verification (was 0xa6f0276b2c7e405a)
-        let expectedGolden: UInt64 = 0xa6b775f5c7b41842
+        // Updated after liquid diagonal & displacement bias fix (was 0xa6b775f5c7b41842)
+        let expectedGolden: UInt64 = 0x2305f3ff02cdd007
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
     }
 

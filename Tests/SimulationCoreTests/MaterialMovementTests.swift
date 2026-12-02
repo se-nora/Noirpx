@@ -146,4 +146,85 @@ final class MaterialMovementTests: XCTestCase {
             canVisit: { $0.y <= 2 }, material: material, rng: { false }
         ))
     }
+
+    /// Displacement side order is hash-derived in ResidentSimulation (independent of stream position).
+    /// Verifies that adding dummy acting cells before the displacement does not change side choice.
+    func testDisplacementOrderIndependentOfStreamPosition() throws {
+        func runResident(seed: UInt64, prefixCells: [(Int, Int)]) -> CellPosition? {
+            var res = try! ResidentSimulation(seed: seed, chunkWidth: 32)
+            for (px, py) in prefixCells {
+                try! res.enqueue(.init(tick: 1, position: CellPosition(x: px, y: py), material: .sand))
+            }
+            // Water at (0,0) gets displaced by sand from (0,1); side scan at destination (0,0)
+            try! res.enqueue(.init(tick: 1, position: CellPosition(x: 0, y: 0), material: .water))
+            try! res.enqueue(.init(tick: 1, position: CellPosition(x: 0, y: 1), material: .sand))
+            try! res.enqueue(.init(tick: 1, position: CellPosition(x: -1, y: 0), material: .solid))
+            try! res.enqueue(.init(tick: 1, position: CellPosition(x: 1, y: 0), material: .empty))
+            try! res.enqueue(.init(tick: 1, position: CellPosition(x: 0, y: -1), material: .solid))
+            for _ in 0..<5 { try! res.advance(focus: CellPosition(x: 0, y: 0)) { true } }
+            let mat = try! res.snapshot.material(at: CellPosition(x: -1, y: 0))
+            return mat == .water ? CellPosition(x: -1, y: 0) : nil
+        }
+        let noPrefix = try runResident(seed: 999, prefixCells: [])
+        let withPrefix = try runResident(seed: 999, prefixCells: [
+            (100, 100), (101, 100), (-100, -100)
+        ])
+        XCTAssertEqual(noPrefix, withPrefix, "ResidentSimulation displacement side order depends on prefix cells / stream position")
+    }
+
+    /// Direction parameter does NOT bias liquid diagonal/horizontal ordering.
+    /// Fixed direction + mocked rng → same ordering regardless of direction sign.
+    func testDirectionDoesNotBiasLiquidOrder() throws {
+        var rngCalls = 0
+        let source = CellPosition(x: 0, y: 0)
+        let canVisit: (CellPosition) -> Bool = { _ in true }
+        let material: (CellPosition) -> Material = { _ in .empty }
+        let liquidBehavior = LiquidMovementBehavior()
+
+        // Direction = +1
+        rngCalls = 0
+        let orderPlus = liquidBehavior.destinations(
+            source: source, direction: 1, canVisit: canVisit, material: material,
+            rng: { rngCalls &+= 1; return rngCalls & 1 == 0 }
+        )
+
+        // Direction = -1
+        rngCalls = 0
+        let orderMinus = liquidBehavior.destinations(
+            source: source, direction: -1, canVisit: canVisit, material: material,
+            rng: { rngCalls &+= 1; return rngCalls & 1 == 0 }
+        )
+
+        // Orders must be identical since mocked rng sequence is identical
+        XCTAssertEqual(orderPlus, orderMinus, "Liquid diagonal/horizontal order depends on direction parameter")
+    }
+
+    /// Direction parameter does NOT bias displacement side scan.
+    func testDirectionDoesNotBiasDisplacementSide() throws {
+        let source = CellPosition(x: 0, y: 1)
+        let destination = CellPosition(x: 0, y: 0)
+        let canVisit: (CellPosition) -> Bool = { _ in true }
+        let material: (CellPosition) -> Material = { pos in
+            if pos == CellPosition(x: -1, y: 0) || pos == CellPosition(x: 1, y: 0) { return .empty }
+            if pos == CellPosition(x: 0, y: -1) { return .solid }
+            return .empty
+        }
+
+        var rngCalls = 0
+        let plus = MaterialMovement.displacedLiquidDestination(
+            source: source, destination: destination, direction: 1, maximumY: 4,
+            canVisit: canVisit, material: material,
+            rng: { rngCalls &+= 1; return rngCalls & 1 == 0 }
+        )
+
+        rngCalls = 0
+        let minus = MaterialMovement.displacedLiquidDestination(
+            source: source, destination: destination, direction: -1, maximumY: 4,
+            canVisit: canVisit, material: material,
+            rng: { rngCalls &+= 1; return rngCalls & 1 == 0 }
+        )
+
+        // Side scan order must be identical since mocked rng sequence is identical
+        XCTAssertEqual(plus, minus, "Displacement side order depends on direction parameter")
+    }
 }

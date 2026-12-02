@@ -299,10 +299,12 @@ extension Creature {
         public let blueprintId: String
         public let origin: CellPosition
         public let target: CellPosition
-        public init(blueprintId: String, origin: CellPosition, target: CellPosition) {
+        public let ownerId: UInt64
+        public init(blueprintId: String, origin: CellPosition, target: CellPosition, ownerId: UInt64 = 0) {
             self.blueprintId = blueprintId
             self.origin = origin
             self.target = target
+            self.ownerId = ownerId
         }
     }
 
@@ -591,7 +593,7 @@ extension Creature {
         switch spec.attackMode {
         case .aimedBolt:
             if let blueprintId = spec.projectileBlueprintId {
-                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: characterPosition))
+                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: characterPosition, ownerId: id))
             }
 
         case .burst:
@@ -610,15 +612,15 @@ extension Creature {
                 let spread = 3
                 result.projectileSpawns.append(ProjectileSpawn(
                     blueprintId: blueprintId, origin: origin,
-                    target: CellPosition(x: origin.x + dirX * range, y: origin.y + dirY * range)))
+                    target: CellPosition(x: origin.x + dirX * range, y: origin.y + dirY * range), ownerId: id))
                 result.projectileSpawns.append(ProjectileSpawn(
                     blueprintId: blueprintId, origin: origin,
                     target: CellPosition(x: origin.x + dirX * range + perpX * spread,
-                                         y: origin.y + dirY * range + perpY * spread)))
+                                         y: origin.y + dirY * range + perpY * spread), ownerId: id))
                 result.projectileSpawns.append(ProjectileSpawn(
                     blueprintId: blueprintId, origin: origin,
                     target: CellPosition(x: origin.x + dirX * range - perpX * spread,
-                                         y: origin.y + dirY * range - perpY * spread)))
+                                         y: origin.y + dirY * range - perpY * spread), ownerId: id))
             }
 
         case .chargeDash:
@@ -642,7 +644,7 @@ extension Creature {
         case .stationaryTurret:
             if let blueprintId = spec.projectileBlueprintId {
                 // Turret doesn't move; aims at player.
-                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: characterPosition))
+                result.projectileSpawns.append(ProjectileSpawn(blueprintId: blueprintId, origin: origin, target: characterPosition, ownerId: id))
             }
 
         case .allyHealer:

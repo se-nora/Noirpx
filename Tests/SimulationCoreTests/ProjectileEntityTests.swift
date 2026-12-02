@@ -334,9 +334,8 @@ final class ProjectileEntityTests: XCTestCase {
         let target = CellPosition(x: 100, y: 0) // far target, no walls
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
 
-        // Firebolt: maxRange=12, lifetime=48 ticks, speed=256 (1 cell/tick)
-        // On tick 48: lifetime reaches 0 after moving to x=48, then removed
-        // Snapshot after tick 48 shows no projectile, so we record 47 positions (1-47)
+        // Firebolt: maxRange=12, speed=256 (1 cell/tick), lifetime=48 ticks
+        // Range clamp at maxRange=12 cells stops projectile at ~12 cells (tick 12)
         var positions: [CellPosition] = []
         for _ in 0..<50 {
             try sim.advance()
@@ -347,10 +346,10 @@ final class ProjectileEntityTests: XCTestCase {
             }
         }
 
-        // Should record 47 positions (ticks 1-47), projectile reaches x=48 on tick 48 but is removed
-        XCTAssertEqual(positions.count, 47, "Projectile should record 47 positions before lifetime expiry removal")
-        XCTAssertEqual(positions.last?.x, 47, "Last recorded position should be x=47")
-        XCTAssertEqual(sim.snapshot.projectiles.count, 0, "Projectile should be removed after lifetime expiry")
+        // Should record ~12 positions (distanceTraveled reaches maxRange=12 at tick ~12)
+        XCTAssertEqual(positions.count, 12, "Projectile should record 12 positions before range expiry")
+        XCTAssertEqual(positions.last?.x, 12, "Last recorded position should be x=12")
+        XCTAssertEqual(sim.snapshot.projectiles.count, 0, "Projectile should be removed after range expiry")
     }
 
     // MARK: - Bounce Tests
@@ -364,7 +363,7 @@ final class ProjectileEntityTests: XCTestCase {
             name: blueprint.name,
             primaryMaterial: blueprint.primaryMaterial,
             secondaryMaterial: blueprint.secondaryMaterial,
-            maxRange: blueprint.maxRange,
+            maxRange: 32,
             budgetPerTick: blueprint.budgetPerTick,
             cooldownTicks: blueprint.cooldownTicks,
             manaCost: blueprint.manaCost,
@@ -419,7 +418,7 @@ final class ProjectileEntityTests: XCTestCase {
             name: blueprint.name,
             primaryMaterial: blueprint.primaryMaterial,
             secondaryMaterial: blueprint.secondaryMaterial,
-            maxRange: blueprint.maxRange,
+            maxRange: 32,
             budgetPerTick: blueprint.budgetPerTick,
             cooldownTicks: blueprint.cooldownTicks,
             manaCost: blueprint.manaCost,
@@ -470,7 +469,7 @@ final class ProjectileEntityTests: XCTestCase {
             name: blueprint.name,
             primaryMaterial: blueprint.primaryMaterial,
             secondaryMaterial: blueprint.secondaryMaterial,
-            maxRange: blueprint.maxRange,
+            maxRange: 32,
             budgetPerTick: blueprint.budgetPerTick,
             cooldownTicks: blueprint.cooldownTicks,
             manaCost: blueprint.manaCost,
@@ -516,7 +515,7 @@ final class ProjectileEntityTests: XCTestCase {
             name: blueprint.name,
             primaryMaterial: blueprint.primaryMaterial,
             secondaryMaterial: blueprint.secondaryMaterial,
-            maxRange: blueprint.maxRange,
+            maxRange: 32,
             budgetPerTick: blueprint.budgetPerTick,
             cooldownTicks: blueprint.cooldownTicks,
             manaCost: blueprint.manaCost,
@@ -568,7 +567,7 @@ final class ProjectileEntityTests: XCTestCase {
             name: blueprint.name,
             primaryMaterial: blueprint.primaryMaterial,
             secondaryMaterial: blueprint.secondaryMaterial,
-            maxRange: blueprint.maxRange,
+            maxRange: 32,
             budgetPerTick: blueprint.budgetPerTick,
             cooldownTicks: blueprint.cooldownTicks,
             manaCost: blueprint.manaCost,
@@ -632,7 +631,7 @@ final class ProjectileEntityTests: XCTestCase {
             name: blueprint.name,
             primaryMaterial: blueprint.primaryMaterial,
             secondaryMaterial: blueprint.secondaryMaterial,
-            maxRange: blueprint.maxRange,
+            maxRange: 32,
             budgetPerTick: blueprint.budgetPerTick,
             cooldownTicks: blueprint.cooldownTicks,
             manaCost: blueprint.manaCost,
@@ -736,7 +735,7 @@ final class ProjectileEntityTests: XCTestCase {
             name: blueprint.name,
             primaryMaterial: blueprint.primaryMaterial,
             secondaryMaterial: blueprint.secondaryMaterial,
-            maxRange: blueprint.maxRange,
+            maxRange: 32,
             budgetPerTick: blueprint.budgetPerTick,
             cooldownTicks: blueprint.cooldownTicks,
             manaCost: blueprint.manaCost,
@@ -778,7 +777,7 @@ final class ProjectileEntityTests: XCTestCase {
                 name: blueprint.name,
                 primaryMaterial: blueprint.primaryMaterial,
                 secondaryMaterial: blueprint.secondaryMaterial,
-                maxRange: blueprint.maxRange,
+                maxRange: 32,
                 budgetPerTick: blueprint.budgetPerTick,
                 cooldownTicks: blueprint.cooldownTicks,
                 manaCost: blueprint.manaCost,
@@ -849,7 +848,7 @@ final class ProjectileEntityTests: XCTestCase {
                 name: blueprint.name,
                 primaryMaterial: blueprint.primaryMaterial,
                 secondaryMaterial: blueprint.secondaryMaterial,
-                maxRange: blueprint.maxRange,
+                maxRange: 32,
                 budgetPerTick: blueprint.budgetPerTick,
                 cooldownTicks: blueprint.cooldownTicks,
                 manaCost: blueprint.manaCost,

@@ -984,7 +984,8 @@ public struct Simulation {
             lifetimeTicks: lifetime,
             damageBonus: blueprint.damageBonus,
             ownerId: ownerId,
-            flags: blueprint.flags
+            flags: blueprint.flags,
+            maxRange: blueprint.maxRange
         )
         nextProjectileId &+= 1
         projectiles.append(entity)

@@ -526,7 +526,7 @@ final class DiggingSpellsTests: XCTestCase {
             name: bp.name,
             primaryMaterial: bp.primaryMaterial,
             secondaryMaterial: bp.secondaryMaterial,
-            maxRange: bp.maxRange,
+            maxRange: 32,
             budgetPerTick: bp.budgetPerTick,
             cooldownTicks: bp.cooldownTicks,
             manaCost: bp.manaCost,
@@ -542,9 +542,9 @@ final class DiggingSpellsTests: XCTestCase {
     func testBombFuseDetonationCreatesExplosion() throws {
         var sim = makeSimulation()
 
-        // Zero-gravity bomb flies right at speed 1.0 (256 Q8), maxRange=10, lifetime=40 ticks
-        // Expires at x ≈ 40, y = 0. Place sand there.
-        let center = CellPosition(x: 40, y: 0)
+        // Zero-gravity bomb flies right at speed 1.0 (256 Q8), maxRange=32, lifetime=128 ticks
+        // Range clamp at maxRange=32 cells stops projectile at x=32 after 32 ticks.
+        let center = CellPosition(x: 32, y: 0)
         for dx in -3...3 {
             for dy in -3...3 {
                 sim.set(.sand, at: CellPosition(x: center.x + dx, y: center.y + dy))
@@ -556,8 +556,10 @@ final class DiggingSpellsTests: XCTestCase {
         let target = CellPosition(x: 100, y: 0) // Far target
         _ = sim.spawnProjectile(blueprint: bp, origin: origin, target: target)
 
-        // Advance exactly the fuse (40 ticks): explosion is processed on that tick.
-        for _ in 0..<40 {
+        // Advance one tick past the range clamp distance (32 moves + 1 expiry tick).
+        // Range expiry is checked at the start of a tick, so the projectile sits at
+        // x=32 after 32 moves and detonates on the 33rd advance.
+        for _ in 0..<33 {
             try sim.advance()
         }
 

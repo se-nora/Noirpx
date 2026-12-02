@@ -1,7 +1,7 @@
 ---
 id: fix-grain-pile-behavior
 title: Fix grain/powder pile behavior to match Noita (avalanche/spread, not single-cell drip)
-status: todo
+status: inprogress
 priority: 9
 track: noita
 depends: []

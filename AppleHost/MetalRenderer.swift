@@ -144,8 +144,29 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         lastFrameStart = frameStart
 
         guard let gameModel = gameModel,
-              let bundle = gameModel.currentBundle,
-              let renderFrame = bundle.renderFrame else {
+              let bundle = gameModel.currentBundle else {
+            if let interval = frameIntervalUs { onFrameTime(interval) }
+            return
+        }
+
+        // Loading screen path: no render frame yet, but loading progress is active.
+        // Renders through the GPU pipeline (DisplayList → Metal) instead of SwiftUI.
+        if bundle.renderFrame == nil, let loadingProgress = gameModel.loadingProgress {
+            drawLoadingScreen(
+                in: view,
+                loadingProgress: LoadingScreenInput(
+                    stage: LoadingScreenInput.Stage(rawValue: loadingProgress.stage.rawValue) ?? .worldGen,
+                    current: loadingProgress.current,
+                    total: loadingProgress.total,
+                    message: loadingProgress.message
+                ),
+                frameStart: frameStart,
+                frameIntervalUs: frameIntervalUs
+            )
+            return
+        }
+
+        guard let renderFrame = bundle.renderFrame else {
             if let interval = frameIntervalUs { onFrameTime(interval) }
             return
         }
@@ -529,6 +550,109 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 DispatchQueue.main.async { [onFPS] in onFPS(fps) }
             }
         }
+    }
+
+    /// Renders the loading screen through the Metal pipeline.
+    /// Creates a synthetic RenderFrame, runs UIPass with the loading screen input,
+    /// uploads the result to `materialTexture`, and draws with ambient=1.0
+    /// (light texture contributes zero). No atlas or light map needed.
+    private func drawLoadingScreen(
+        in view: MTKView,
+        loadingProgress: LoadingScreenInput,
+        frameStart: Double,
+        frameIntervalUs: UInt64?
+    ) {
+        guard let drawable = view.currentDrawable,
+              let queue = queue,
+              let commandBuffer = queue.makeCommandBuffer() else { return }
+
+        // Synthetic viewport matching the drawable size
+        guard let viewport = FixtureViewport(drawableWidth: Double(drawable.texture.width),
+                                             drawableHeight: Double(drawable.texture.height)) else { return }
+
+        // Synthetic frame: no world content, just valid viewport/camera for projection math
+        let syntheticFrame = RenderFrame(
+            materialDirtyRects: [],
+            creatures: [],
+            particleEmitters: [],
+            lightSources: [],
+            camera: CameraData(targetCenter: SIMD2<Float>(0, 0), zoom: 1.0),
+            tick: 0
+        )
+
+        // Render the loading screen through UIPass
+        let uiPass = UIPass(loadingProgress: loadingProgress)
+        let graph = RenderGraph(passes: [uiPass])
+        let outputs = graph.execute(frame: syntheticFrame, viewport: viewport, camera: nil, snapshot: nil)
+        let layerOutput = outputs.first ?? LayerOutput(
+            pixels: [UInt8](repeating: 0, count: viewport.columns * viewport.rows * 4),
+            renderedChunks: 0,
+            drawCalls: 0
+        )
+
+        let pixelCount = viewport.columns * viewport.rows
+        guard layerOutput.pixels.count >= pixelCount * 4 else { return }
+
+        // Create material and light textures for this frame
+        let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: viewport.columns, height: viewport.rows, mipmapped: false
+        )
+        textureDescriptor.usage = [.shaderRead]
+        guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
+              let lightTexture = device.makeTexture(descriptor: textureDescriptor) else { return }
+
+        // Build render descriptor for a full-screen quad
+        guard let descriptor = view.currentRenderPassDescriptor else { return }
+        descriptor.colorAttachments[0].texture = drawable.texture
+        descriptor.colorAttachments[0].loadAction = .clear
+        descriptor.colorAttachments[0].storeAction = .store
+        descriptor.colorAttachments[0].clearColor = MTLClearColor(
+            red: 0, green: 0, blue: 0, alpha: 1
+        )
+
+        // Upload loading screen pixels to materialTexture
+        layerOutput.pixels.withUnsafeBytes { bytes in
+            materialTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
+                                    mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                                    bytesPerRow: viewport.columns * 4)
+        }
+
+        // Black light texture (contributes zero in fragment shader)
+        let blackPixels = [UInt8](repeating: 0, count: pixelCount * 4)
+        blackPixels.withUnsafeBytes { bytes in
+            lightTexture.replace(region: MTLRegionMake2D(0, 0, viewport.columns, viewport.rows),
+                                 mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                                 bytesPerRow: viewport.columns * 4)
+        }
+
+        // Per-frame telemetry callbacks
+        if let interval = frameIntervalUs { onFrameTime(interval) }
+
+        // Draw: ambient=1.0 so fragment shader output = base.rgb * 1.0 + 0.0 = loading pixels
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor),
+              let pipeline = pipeline else {
+            report("Could not create render encoder or pipeline.")
+            return
+        }
+        encoder.setViewport(MTLViewport(originX: viewport.x, originY: viewport.y,
+                                        width: viewport.width, height: viewport.height, znear: 0, zfar: 1))
+        encoder.setRenderPipelineState(pipeline)
+        encoder.setFragmentTexture(materialTexture, index: 0)
+        encoder.setFragmentTexture(lightTexture, index: 1)
+        if let samplerState {
+            encoder.setFragmentSamplerState(samplerState, index: 0)
+        }
+        var ambient: Float = 1.0
+        encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
+        encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        encoder.endEncoding()
+        commandBuffer.present(drawable)
+        commandBuffer.addCompletedHandler { [onError] (completed: MTLCommandBuffer) in
+            if let error = completed.error {
+                DispatchQueue.main.async { onError("Metal frame failed: \(error.localizedDescription)") }
+            }
+        }
+        commandBuffer.commit()
     }
 
     private func report(_ message: String) {

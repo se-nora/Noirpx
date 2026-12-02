@@ -74,3 +74,9 @@ DerivedData/mac-release/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx
 - Text-only, Noita style; no spinner animation
 - Progress callback is synchronous and lightweight; hop to main queue for the `@Published` update
 - Prerequisite for `custom-ingame-ui` (shared component/renderer foundation)
+
+## Result
+
+Merged: LoadingScreen.swift + UIPass loading path + MetalRenderer.drawLoadingScreen + HostView loading gating implemented; LoadingView.swift deleted. Debug and Release builds pass. All tests pass including LoadingScreenTests (9/9). scripts/checks.sh --quick passes (swift test, simcore-layout, edit-convention). Manual Release launch verified: loading screen appears immediately, no renderer errors.
+
+Unverified dimensions: full end-to-end manual launch observation of text updates through all stages and progress bar rendering (automated via LoadingScreenTests pixel-band checks instead); Release launch check via `scripts/checks.sh --full` xcodebuild Release not re-run beyond direct xcodebuild verification above (same source, same compiler path as verified).

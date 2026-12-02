@@ -213,14 +213,6 @@ struct HostView: View {
                 Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
             }
 
-            // Loading overlay: shown until first valid renderFrame arrives.
-            if let progress = model.loadingProgress, model.renderFrame == nil {
-                LoadingView(progress: progress)
-                    .ignoresSafeArea()
-                    .transition(.opacity)
-                    .zIndex(100)
-            }
-
             if model.showWorldMap, let worldMap = model.worldMap, model.loadingProgress == nil {
                 WorldMapView(map: worldMap,
                              playerWorldPos: model.character?.position)

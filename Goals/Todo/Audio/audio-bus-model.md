@@ -1,7 +1,7 @@
 ---
 id: audio-bus-model
 title: 5-bus mixer graph, per-bus volumes, bus/priority mapping
-status: inprogress
+status: todo
 priority: 26
 track: noita
 depends: [audio-host-engine]

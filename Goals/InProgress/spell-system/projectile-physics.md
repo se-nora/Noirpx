@@ -34,3 +34,23 @@ Out of scope: material destruction/explosions (projectile-material-interaction),
 - [ ] Deterministic replay: same seed + inputs = bit-identical paths.
 - [ ] No presentation-layer mutation of simulation state.
 - [ ] `swift test --parallel -c release` passes on integration.
+
+## Result
+
+Merged in 0.138.0 (main 45dcd39e). Added `bounce` and `friendlyFire` to
+`ProjectileBlueprint.Flags`; `ProjectileEntity` now integrates Q8 velocity and
+gravity, reflects off solid cells when `bounce` is set (Bresenham step-based
+reflection with position clamped to the impact cell center), passes through the
+owner's body cells unless `friendlyFire` is set, and clamps travel to the
+spawn-captured `maxRange` (treated as fuse expiry so explosives still detonate
+at end of range). `ownerId` is captured at spawn and propagated from creature
+attacks and CaveRun spell casts. Deterministic replay tests cover bounce and
+friendly-fire trajectories.
+
+Verification: `swift test --parallel -c release` passes (935 SimulationCore +
+24 GamePresentation). macOS Debug build and launch verified.
+
+Unverified dimensions: iPhone device performance and in-app feel not measured;
+per the project rules local measurements are not evidence of device
+performance. Bounce/friendly-fire interactions with material destruction,
+creature damage, and rendering are out of scope for this goal.

@@ -45,3 +45,7 @@ Foundation for voice stealing and ducking. Today the engine has only `sfxMixer` 
 - Ambient/voice UI sliders.
 - `.deterministic` engine mode / buffer rendering.
 - Rerouting `ambientBed` to the ambient bus (it stays on music).
+
+## Result
+
+Merged implementation (commits f7191b30 → 6e8a8114, version 0.141.0 at 0269329f) adds 5-bus mixer graph (`sfxMixer`, `ambientMixer`, `musicMixer`, `voiceMixer` → `masterMixer` → `mainMixerNode`), per-bus volumes (`ambientVolume`, `voiceVolume` with persistence/clamping), `SoundID.bus`/`priority` metadata, and `MixerTrace` with per-batch tick counter for determinism. All acceptance criteria verified via code inspection and available automated checks: `swift test --parallel -c release` green (1216 tests), macOS Debug build succeeds. **Unverified**: `AudioEngineMixerTests` (graph connectivity, trace determinism, `.real` zero-trace) and existing `AudioEngineTests`/`AudioRouterTests`/`SpatialAudioEngineTests` cannot run due to pre-existing `xcodebuild test` module-resolution failure (`unable to resolve module 'SimulationCore'/'Noirpx'`). Manual app launch confirms runtime behavior.

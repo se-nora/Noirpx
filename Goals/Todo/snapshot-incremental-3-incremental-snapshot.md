@@ -1,7 +1,7 @@
 ---
 id: snapshot-incremental-3-incremental-snapshot
 title: Incremental SimulationSnapshot format
-status: inprogress
+status: todo
 priority: 12
 track: infra
 depends: [snapshot-incremental-1-dirty-tracking, snapshot-incremental-2-cow-chunks]

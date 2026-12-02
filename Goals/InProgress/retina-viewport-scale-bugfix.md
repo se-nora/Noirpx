@@ -1,7 +1,7 @@
 ---
 id: retina-viewport-scale-bugfix
 title: Fix Retina viewport scale — world renders at 2× intended size
-status: todo
+status: inprogress
 priority: 5
 track: infra
 depends: []

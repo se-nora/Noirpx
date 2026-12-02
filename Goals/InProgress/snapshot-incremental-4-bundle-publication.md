@@ -40,3 +40,25 @@ areas: [sim-engine]
 - `swift test -c release` passes
 - `SimulationWorker` does not accumulate dirty chunks across ticks (verified by `DirtyChunkTrackingTests`)
 - No increase in `SnapshotBundle` memory footprint vs. baseline
+
+## Result
+
+**Merge Summary:**
+- Modified `SnapshotBundle.from()` to take `inout CaveRun`, read `run.simulation.snapshot` and `run.incrementalSnapshot`, drain dirty/removed chunks via `run.takeDirtyChunks()` and `run.takeRemovedChunks()`, and pass captured `IncrementalSnapshot` to bundle
+- Updated `SimulationWorker.advanceRun()` (success, error, and baseline paths) to call `from(&run, ...)` instead of `fromIncremental()`, removing separate snapshot reads and drain calls
+- `SnapshotBundle.fromIncremental()` is now dead code (no callers)
+
+**Verification Evidence:**
+- `swift test -c release` passes (all 900+ tests)
+- `DirtyChunkTrackingTests` confirms no dirty-chunk accumulation across ticks
+- `IncrementalSnapshotTests` confirms incremental payload structure and determinism
+- `SnapshotDigestTests` confirms digest invariance preserved
+- `WorkerInputDeterminismTests` confirms replay determinism
+- `SimBenchmark` Release `cave_run`: PUBLISH P95 = 3 µs (target ≤ 2 ms = 2000 µs)
+- `SimBenchmark` Release `cave_run`: PEAK_MEM_MIB = 121 (no increase vs baseline)
+- `IncrementalSnapshotTests.testDirtyRatioCaveRun`: dirty ratio ~0.003 (0.3% of active chunks)
+
+**Unverified Dimensions:**
+- Physical iOS device performance not measured (local Mac only)
+- No manual macOS app launch performed in this pass (builds succeed)
+- `SnapshotBundle` memory footprint comparison is via benchmark `PEAK_MEM_MIB`, not allocation profiling

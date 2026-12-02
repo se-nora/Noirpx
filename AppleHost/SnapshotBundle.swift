@@ -233,8 +233,13 @@ public struct SnapshotBundle: Sendable {
     }
 
     /// Creates a bundle from a `CaveRun` and worker telemetry.
+    /// Reads `run.simulation.snapshot` (which carries `IncrementalChunks` with
+    /// `dirty` and `fullKeys`), captures `run.incrementalSnapshot`, then drains
+    /// dirty/removed chunk sets via `run.takeDirtyChunks()` /
+    /// `run.takeRemovedChunks()`. The captured `IncrementalSnapshot` is stored
+    /// in `SnapshotBundle.incrementalSnapshot`.
     public static func from(
-        _ run: CaveRun,
+        _ run: inout CaveRun,
         wandController: WandController,
         tickTimeUs: UInt64,
         publishTimeUs: UInt64,
@@ -247,20 +252,28 @@ public struct SnapshotBundle: Sendable {
         let secondaryWand = run.wands[safe: 1]
         var deadTracking: [UInt64: UInt64] = [:]
 
+        // Populate COW cache first, then capture incremental payload before draining.
+        let fullSnapshot = run.simulation.snapshot
+        let incremental = run.incrementalSnapshot
+
+        // Drain dirty/removed sets after both snapshots are built.
+        run.takeDirtyChunks()
+        run.takeRemovedChunks()
+
         let renderFrame = RenderFrameBuilder.make(
-            snapshot: run.simulation.snapshot,
+            snapshot: fullSnapshot,
             previousSnapshot: previousSnapshot,
             character: run.character,
             creatures: run.creatures,
-            blastFlash: run.simulation.snapshot.blastFlash,
-            projectileSnapshots: run.simulation.snapshot.projectiles,
-            debrisSnapshots: run.simulation.snapshot.debris,
-            rigidBodySnapshots: run.simulation.snapshot.rigidBodies,
+            blastFlash: fullSnapshot.blastFlash,
+            projectileSnapshots: fullSnapshot.projectiles,
+            debrisSnapshots: fullSnapshot.debris,
+            rigidBodySnapshots: fullSnapshot.rigidBodies,
             deadCreatureTracking: &deadTracking
         )
 
         return SnapshotBundle(
-            snapshot: run.simulation.snapshot,
+            snapshot: fullSnapshot,
             character: run.character,
             creatures: run.creatures,
             flask: run.flask,
@@ -296,7 +309,7 @@ public struct SnapshotBundle: Sendable {
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,
             renderFrame: renderFrame,
-            incrementalSnapshot: nil
+            incrementalSnapshot: incremental
         )
     }
 

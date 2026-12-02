@@ -258,7 +258,7 @@ final class SimulationWorker {
             worldBounds: computeWorldBounds(run: newRun)
         )!
         let bundle = SnapshotBundle.from(
-            newRun,
+            &newRun,
             wandController: wandController ?? WandController(),
             tickTimeUs: 0,
             publishTimeUs: 0,
@@ -398,7 +398,7 @@ final class SimulationWorker {
                 worldBounds: worldBounds
             )!
             let errorBundle = SnapshotBundle.from(
-                run,
+                &run,
                 wandController: wandController ?? WandController(),
                 tickTimeUs: nowUs() - tickStartUs,
                 publishTimeUs: 0,
@@ -423,13 +423,6 @@ final class SimulationWorker {
         
         // Store previous snapshot for next frame's dirty rect diff
         let prevSnapshot = self.previousSnapshot
-        let fullSnapshot = run.simulation.snapshot          // populates COW cache (first call this tick)
-        let incremental = run.incrementalSnapshot            // reuses cache for dirty chunks
-        self.previousSnapshot = fullSnapshot
-
-        // Drain dirty/removed sets AFTER both snapshots are built.
-        _ = run.takeDirtyChunks()
-        _ = run.takeRemovedChunks()
 
         // Get current viewport from main thread
         viewportLock.lock()
@@ -443,11 +436,10 @@ final class SimulationWorker {
             worldBounds: worldBounds
         )!
 
-        let bundle = SnapshotBundle.fromIncremental(
-            run,
+        // from() reads incrementalSnapshot before draining dirty/removed sets internally.
+        let bundle = SnapshotBundle.from(
+            &run,
             wandController: wandController ?? WandController(),
-            snapshot: fullSnapshot,
-            incrementalSnapshot: incremental,
             tickTimeUs: tickTimeUs,
             publishTimeUs: nowUs() - publishStartUs,
             totalSteps: totalSteps,

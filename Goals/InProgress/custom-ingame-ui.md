@@ -1,7 +1,7 @@
 ---
 id: custom-ingame-ui
 title: Noita-style custom in-game UI — component tree, no SwiftUI in window
-status: todo
+status: inprogress
 priority: 8
 track: noita
 depends: [loading-screen-ingame]

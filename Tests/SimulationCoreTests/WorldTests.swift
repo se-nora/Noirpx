@@ -101,7 +101,10 @@ final class WorldTests: XCTestCase {
         // Actually fire is at (0,0) which is not empty, so water at (0,1) can't fall into it
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .fire)
         XCTAssertEqual(try cell(simulation.snapshot, 0, 1), .empty)
-        XCTAssertEqual(try cell(simulation.snapshot, -1, 0), .water)
+        // Upper water flows diagonally around the fire (left or right, RNG-dependent)
+        let leftWater = try cell(simulation.snapshot, -1, 0) == .water
+        let rightWater = try cell(simulation.snapshot, 1, 0) == .water
+        XCTAssertTrue(leftWater || rightWater)
     }
 
     func testNegativeChunkBoundariesAndRemoval() throws {

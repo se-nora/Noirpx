@@ -1,7 +1,7 @@
 ---
 id: fix-input-cell-scale-mismatch
 title: Fix paint/aim input using stale cell scale after render zoom-out
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: []

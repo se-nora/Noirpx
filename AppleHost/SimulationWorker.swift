@@ -219,7 +219,7 @@ final class SimulationWorker {
             // Inject audio playback into every new run so simulation can emit
             // AudioEvent on the fixed tick.
             newRun.setAudioPlayback(audioPlayback)
-            applyNewRun(newRun)
+            applyNewRun(&newRun)
         } catch {
             // Emit error progress so the UI can show a failure state instead of
             // hanging on the loading screen. Writing `.empty` keeps the existing
@@ -229,7 +229,7 @@ final class SimulationWorker {
         }
     }
 
-    private func applyNewRun(_ newRun: CaveRun) {
+    private func applyNewRun(_ newRun: inout CaveRun) {
         caveRun = newRun
         currentSeed = newRun.seed
         runStartTick = newRun.currentTick

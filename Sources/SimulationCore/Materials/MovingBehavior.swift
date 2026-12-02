@@ -11,7 +11,9 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
         offsets(direction: direction).compactMap { dx, dy in
             let target = CellPosition(x: source.x + dx, y: source.y + dy)
             guard canVisit(target) else { return nil }
-            if dx != 0 && dy != 0 {
+            // Diagonal moves: powders only need the diagonal target empty;
+            // liquids and other movers also require the side cell empty.
+            if dx != 0 && dy != 0 && !isPowder {
                 let side = CellPosition(x: source.x + dx, y: source.y)
                 guard canVisit(side), material(side) == .empty else { return nil }
             }
@@ -27,7 +29,7 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
                           secondary: [CellPosition],
                           thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
         for destination in destinations {
-            if destination.x != source.x && destination.y != source.y {
+            if destination.x != source.x && destination.y != source.y && !isPowder {
                 let side = CellPosition(x: destination.x, y: source.y)
                 guard canVisit(side), material(side) == .empty else { continue }
             }

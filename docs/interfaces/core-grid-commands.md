@@ -98,7 +98,8 @@ this discrete density approximation sand may displace water or oil, and water
 may displace oil only when moving down or diagonally down. Oil displaces neither
 water nor sand; no liquid displaces its own kind. The ordered movement candidates
 are tried as usual, so an earlier empty candidate beats a later displacement.
-Diagonal movement requires the adjacent horizontal cell to be empty and active.
+Diagonal movement requires the adjacent horizontal cell to be empty and active for liquids;
+powders require only the diagonal target cell to be empty.
 Only a target that has not already moved can be displaced. The displaced liquid
 is relocated to the first empty side of the destination in the actor's preferred
 direction, then the opposite side, or to the first empty cell found searching

@@ -1,7 +1,7 @@
 ---
 id: save-v4-full-roundtrip
 title: CaveRun.makeSaveState / restore — full round-trip integration
-status: inprogress
+status: todo
 priority: 3
 track: noita
 depends: [save-v4-run-state, save-v4-backward-compat]

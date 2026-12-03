@@ -1,6 +1,12 @@
 /// Count fields whose declared values can exceed the codec's allocation caps.
 public enum SaveCountField: Equatable, Sendable {
     case chunks, cellEntries, commands, pulseFlashCells
+    /// Creature count exceeds maximumCreatureCount.
+    case creatures
+    /// Wand count exceeds maximumWandCount.
+    case wands
+    /// Biome hazard count exceeds maximumHazardCount.
+    case hazards
 }
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
@@ -37,4 +43,11 @@ public enum SaveError: Error, Equatable, Sendable {
     case digestMismatch(stored: UInt64, recomputed: UInt64)
     /// Save attempted while sanctuary is active. Sanctuary state is not persisted.
     case sanctuaryActive
+
+    // v4 additions
+    case unsupportedWandCount(Int)
+    case invalidBlueprintId(String)
+    case worldMetadataMismatch
+    case creatureKindUnknown(String)
+    case biomeHazardKindUnknown(String)
 }

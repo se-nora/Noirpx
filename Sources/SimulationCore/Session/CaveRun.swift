@@ -97,9 +97,9 @@ public struct CaveRun {
 
     /// Persistent excavation tracking for burrowing worms (cap enforcement).
     private var wormExcavationTotals: [UInt64: Int] = [:]
-    private var globalExcavatedCells: Int = 0
+    var globalExcavatedCells: Int = 0
     /// Maximum cells any worm may excavate this run; guarantees >= 50% of world cells stay non-empty.
-    private let maxGlobalExcavations: Int
+    var maxGlobalExcavations: Int
 
     /// Biome hazards (e.g., falling ice). Session state only, not in snapshot/digest.
     internal private(set) var biomeHazards: [BiomeHazard] = []
@@ -125,6 +125,14 @@ public struct CaveRun {
 
     /// Base wand mana regen values captured at first perk apply (for idempotent revert).
     public internal(set) var baseWandManaRegen: [UInt8] = []
+
+    // MARK: - Internal save-state access
+
+    /// Returns worm excavation totals sorted by creature ID (for v4 save serialization).
+    /// Internal access only; not part of the public snapshot digest.
+    internal func wormExcavationsSnapshot() -> [WormExcavationEntry] {
+        wormExcavationTotals.sorted { $0.key < $1.key }.map { WormExcavationEntry(creatureId: $0.key, count: $0.value) }
+    }
 
     /// Creates a new cave run for the given seed and world size.
     /// Verified sizes are 256×128, 512×256, 1024×512, and 128×64. Seeds 1, 2, 3, 4, 42, 64 are tested.

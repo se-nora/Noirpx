@@ -10,6 +10,14 @@ public struct SplitMix64: Equatable, Sendable {
         self.state = seed
     }
 
+    /// Restore full RNG state from a previously saved value.
+    public init(restoreState: UInt64) {
+        self.state = restoreState
+    }
+
+    /// Current internal state (for save/restore serialization).
+    public var stateValue: UInt64 { state }
+
     public mutating func next() -> UInt64 {
         state = state &+ 0x9e3779b97f4a7c15
         var value = state

@@ -1,0 +1,163 @@
+/// Complete serialized state for a Cave Run (v4 format).
+///
+/// Mirrors the v4 wire format field-by-field. All types are `Equatable` + `Sendable`.
+/// Canonical traversal orders are enforced by `SaveCodec.encodeRun`/`decodeRun`.
+public struct RunSaveState: Equatable, Sendable {
+    /// Seed used for world generation and global RNG.
+    public let seed: UInt64
+    /// Completed simulation tick count.
+    public let tick: UInt64
+    /// Global simulation RNG state (SplitMix64).
+    public let randomState: UInt64
+    /// Material digest of the completed world state (FNV-1a over chunks).
+    public let storedDigest: UInt64
+
+    // MARK: - World
+    /// All live chunks in canonical (y, x) order, non-empty cells only with thermal state.
+    public let chunks: [ChunkSnapshot]
+
+    // MARK: - Commands
+    /// Future commands grouped by tick, enqueue order preserved within each tick.
+    public let commands: [UInt64: [SimulationCommand]]
+
+    // MARK: - Character
+    public let characterPosition: CellPosition
+    public let characterGrounded: Bool
+    public let characterVerticalVelocity: Int
+    public let characterVerticalRemainder: Int
+    public let characterLastLandingImpactVelocity: Int
+
+    // MARK: - Run Progression
+    public let health: UInt8
+    public let runGold: UInt32
+    public let runKills: UInt32
+    public let level: Int
+    public let biomeName: String
+    public let outcome: CaveRun.Outcome
+    public let causeOfDeath: CaveRun.DamageCause?
+    public let lastDamageCause: CaveRun.DamageCause?
+    public let runStartTick: UInt64
+    public let damageProtectionTimer: Int
+    public let fallLimit: Int
+    public let nextCreatureId: UInt64
+    public let maxGlobalExcavations: Int
+    public let globalExcavatedCells: Int
+    public let wormExcavations: [WormExcavationEntry]
+
+    // MARK: - Perks
+    public let activePerks: [PerkType]
+
+    // MARK: - Flask
+    public let flaskCapacity: Int
+    public let flaskContents: [FlaskContentEntry]  // sorted by material.rawValue
+
+    // MARK: - Wands (loadout)
+    public let wands: [WandSaveState]
+
+    // MARK: - Wand Runtime (parallel to wands)
+    public let wandRuntimes: [WandController.WandRuntimeState]
+
+    // MARK: - World Metadata
+    public let worldWidth: Int
+    public let worldHeight: Int
+    public let worldSpawn: CellPosition
+    public let worldExtentsMinX: Int
+    public let worldExtentsMinY: Int
+    public let worldExtentsMaxX: Int
+    public let worldExtentsMaxY: Int
+
+    // MARK: - Creatures
+    public let creatures: [CreatureSaveState]
+
+    // MARK: - Biome Hazards
+    public let biomeHazards: [BiomeHazardSaveState]
+
+    // MARK: - Next Hazard ID
+    public let nextHazardId: UInt64
+
+    public init(
+        seed: UInt64,
+        tick: UInt64,
+        randomState: UInt64,
+        storedDigest: UInt64,
+        chunks: [ChunkSnapshot],
+        commands: [UInt64: [SimulationCommand]],
+        characterPosition: CellPosition,
+        characterGrounded: Bool,
+        characterVerticalVelocity: Int,
+        characterVerticalRemainder: Int,
+        characterLastLandingImpactVelocity: Int,
+        health: UInt8,
+        runGold: UInt32,
+        runKills: UInt32,
+        level: Int,
+        biomeName: String,
+        outcome: CaveRun.Outcome,
+        causeOfDeath: CaveRun.DamageCause?,
+        lastDamageCause: CaveRun.DamageCause?,
+        runStartTick: UInt64,
+        damageProtectionTimer: Int,
+        fallLimit: Int,
+        nextCreatureId: UInt64,
+        maxGlobalExcavations: Int,
+        globalExcavatedCells: Int,
+        wormExcavations: [WormExcavationEntry],
+        activePerks: [PerkType],
+        flaskCapacity: Int,
+        flaskContents: [FlaskContentEntry],
+        wands: [WandSaveState],
+        wandRuntimes: [WandController.WandRuntimeState],
+        worldWidth: Int,
+        worldHeight: Int,
+        worldSpawn: CellPosition,
+        worldExtentsMinX: Int,
+        worldExtentsMinY: Int,
+        worldExtentsMaxX: Int,
+        worldExtentsMaxY: Int,
+        creatures: [CreatureSaveState],
+        biomeHazards: [BiomeHazardSaveState],
+        nextHazardId: UInt64
+    ) {
+        self.seed = seed
+        self.tick = tick
+        self.randomState = randomState
+        self.storedDigest = storedDigest
+        self.chunks = chunks
+        self.commands = commands
+        self.characterPosition = characterPosition
+        self.characterGrounded = characterGrounded
+        self.characterVerticalVelocity = characterVerticalVelocity
+        self.characterVerticalRemainder = characterVerticalRemainder
+        self.characterLastLandingImpactVelocity = characterLastLandingImpactVelocity
+        self.health = health
+        self.runGold = runGold
+        self.runKills = runKills
+        self.level = level
+        self.biomeName = biomeName
+        self.outcome = outcome
+        self.causeOfDeath = causeOfDeath
+        self.lastDamageCause = lastDamageCause
+        self.runStartTick = runStartTick
+        self.damageProtectionTimer = damageProtectionTimer
+        self.fallLimit = fallLimit
+        self.nextCreatureId = nextCreatureId
+        self.maxGlobalExcavations = maxGlobalExcavations
+        self.globalExcavatedCells = globalExcavatedCells
+        self.wormExcavations = wormExcavations
+        self.activePerks = activePerks
+        self.flaskCapacity = flaskCapacity
+        self.flaskContents = flaskContents
+        self.wands = wands
+        self.wandRuntimes = wandRuntimes
+        self.worldWidth = worldWidth
+        self.worldHeight = worldHeight
+        self.worldSpawn = worldSpawn
+        self.worldExtentsMinX = worldExtentsMinX
+        self.worldExtentsMinY = worldExtentsMinY
+        self.worldExtentsMaxX = worldExtentsMaxX
+        self.worldExtentsMaxY = worldExtentsMaxY
+        self.creatures = creatures
+        self.biomeHazards = biomeHazards
+        self.nextHazardId = nextHazardId
+    }
+}

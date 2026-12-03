@@ -35,6 +35,73 @@ public struct WandController: Equatable, Sendable {
         case recharging(remaining: Int)                      // after last occupied slot, before next sequence
     }
 
+    // MARK: - WandRuntimeState (v4 save/restore)
+
+    /// Captures the full mutable runtime state of a wand controller for serialization.
+    /// Includes mana, cooldowns, cast state machine, RNG, modifier queue, and pending aim offsets.
+    public struct WandRuntimeState: Equatable, Sendable {
+        public let manaCurrent: UInt8
+        public let cooldowns: [UInt16]              // per-slot cooldownRemaining, parallel to wand.slots
+        public let castState: CastState
+        public let nextSlotIndex: Int
+        public let rngState: UInt64                 // SplitMix64.state
+        public let modifierQueue: [String]          // blueprint IDs
+        public let pendingAimOffsets: [CellPosition]
+
+        public init(
+            manaCurrent: UInt8,
+            cooldowns: [UInt16],
+            castState: CastState,
+            nextSlotIndex: Int,
+            rngState: UInt64,
+            modifierQueue: [String],
+            pendingAimOffsets: [CellPosition]
+        ) {
+            self.manaCurrent = manaCurrent
+            self.cooldowns = cooldowns
+            self.castState = castState
+            self.nextSlotIndex = nextSlotIndex
+            self.rngState = rngState
+            self.modifierQueue = modifierQueue
+            self.pendingAimOffsets = pendingAimOffsets
+        }
+    }
+
+    /// Returns a snapshot of the current runtime state for serialization.
+    public func saveRuntimeState() -> WandRuntimeState {
+        // Capture per-slot cooldowns in wand slot order
+        let cooldowns = wand.slots.map { $0?.cooldownRemaining ?? 0 }
+        // Capture modifier queue as blueprint IDs
+        let modifierQueue = modifierQueue.map { $0.id }
+        return WandRuntimeState(
+            manaCurrent: manaPool.current,
+            cooldowns: cooldowns,
+            castState: castState,
+            nextSlotIndex: nextSlotIndex,
+            rngState: rng.stateValue,
+            modifierQueue: modifierQueue,
+            pendingAimOffsets: pendingAimOffsets
+        )
+    }
+
+    /// Restores runtime state from a snapshot. Does not modify the wand loadout.
+    public mutating func restoreRuntimeState(_ state: WandRuntimeState) {
+        manaPool.setCurrent(state.manaCurrent)
+        // Restore per-slot cooldowns
+        for (index, cooldown) in state.cooldowns.enumerated() where index < wand.capacity {
+            if var spell = wand.slots[index] {
+                spell.cooldownRemaining = cooldown
+                wand.slots[index] = spell
+            }
+        }
+        castState = state.castState
+        nextSlotIndex = state.nextSlotIndex
+        rng = SplitMix64(restoreState: state.rngState)
+        // Restore modifier queue by blueprint ID via the recipe catalog.
+        modifierQueue = state.modifierQueue.compactMap { RecipeRegistry.blueprintById[$0] }
+        pendingAimOffsets = state.pendingAimOffsets
+    }
+
     /// A projectile pending spawn: blueprint + source slot index.
     public struct PendingCast: Equatable, Sendable {
         public let blueprint: ProjectileBlueprint

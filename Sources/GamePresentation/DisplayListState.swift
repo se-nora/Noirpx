@@ -124,6 +124,11 @@ public struct DisplayListState: Equatable, Sendable {
     // Pause overlay
     public let pauseOpen: Bool
 
+    // Title screen
+    public let titleScreen: Bool
+    public let continueEnabled: Bool
+    public let versionString: String
+
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
     public let sanctuaryShopInventory: SanctuaryShopInventory?
@@ -189,7 +194,10 @@ public struct DisplayListState: Equatable, Sendable {
         wandEditMode: Bool = false,
         wandEditBuffer: [Spell?] = [],
         wandEditPending: Bool = false,
-        pauseOpen: Bool = false
+        pauseOpen: Bool = false,
+        titleScreen: Bool = false,
+        continueEnabled: Bool = false,
+        versionString: String = ""
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -243,5 +251,8 @@ public struct DisplayListState: Equatable, Sendable {
         self.wandEditMode = wandEditMode
         self.wandEditBuffer = wandEditBuffer
         self.pauseOpen = pauseOpen
+        self.titleScreen = titleScreen
+        self.continueEnabled = continueEnabled
+        self.versionString = versionString
     }
 }

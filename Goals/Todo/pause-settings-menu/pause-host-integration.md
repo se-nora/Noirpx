@@ -1,7 +1,7 @@
 ---
 id: pause-host-integration
 title: Pause toggle, input skip, and action dispatch
-status: inprogress
+status: todo
 priority: 2
 track: noita
 depends: [pause-worker-flag, pause-overlay-hud]

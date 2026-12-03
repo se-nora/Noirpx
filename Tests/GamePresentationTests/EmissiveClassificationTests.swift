@@ -56,9 +56,8 @@ final class EmissiveClassificationTests: XCTestCase {
         XCTAssertEqual(lightMap, lightMap2)
     }
 
-    /// Player light produces a smooth radial falloff gradient from the character
-    /// body center, reaching zero at the light radius. Mean absolute error per
-    /// channel stays within 2/255 of the reference falloff.
+    /// Player light follows clamped inverse-square falloff and reaches zero at
+    /// the light radius.
     func testPlayerLightFalloffGradient() throws {
         // cameraCenter == (0, 0) world when character is at (-2, -4). The viewport
         // is wider than twice the light radius so the whole falloff is sampled
@@ -72,11 +71,10 @@ final class EmissiveClassificationTests: XCTestCase {
 
         let centerX = viewport.columns / 2           // screen x of world (0,0)
         let centerY = viewport.rows / 2 - 1          // screen y of world (0,0)
-        // Reference: white intensity 0.6×255 = 153, linear falloff to radius 110.
+        // Reference: white intensity 0.6×255 = 153 with clamped inverse-square falloff.
         let samples: [(distance: Int, expected: UInt8)] = [
-            (0, 153), (30, 111), (60, 69), (90, 27), (110, 0)
+            (0, 153), (1, 153), (2, 38), (3, 17), (110, 0)
         ]
-        var totalMAE: Double = 0
         for (distance, expected) in samples {
             let px = centerX + distance
             let py = centerY
@@ -85,15 +83,12 @@ final class EmissiveClassificationTests: XCTestCase {
             // All channels equal (white light).
             XCTAssertEqual(pixel[0], pixel[1], "distance \(distance)")
             XCTAssertEqual(pixel[0], pixel[2], "distance \(distance)")
-            totalMAE += abs(Double(pixel[0]) - Double(expected))
+            XCTAssertEqual(pixel[0], expected, "distance \(distance)")
             // Alpha lit until the radius edge.
             if distance < 110 {
                 XCTAssertEqual(pixel[3], 255, "distance \(distance)")
             }
         }
-        let mae = totalMAE / Double(samples.count)
-        XCTAssertLessThanOrEqual(mae, 2.0, "player light falloff MAE \(mae) exceeds 2/255")
-
         // Beyond the radius there is no player light. World (120, 0) is 120 cells
         // from the light center at world (0, 0).
         let far = CellPosition(x: 120, y: 0)

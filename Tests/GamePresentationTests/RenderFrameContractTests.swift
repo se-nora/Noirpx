@@ -185,7 +185,7 @@ final class RenderFrameContractTests: XCTestCase {
         XCTAssertEqual(ambientLight?.intensity, 1.0, "Ambient intensity should be 1.0")
 
         // Find player light (ID 0)
-        let playerLight = frame.lightSources.first { $0.id == 0 && $0.type == .point }
+        let playerLight = frame.lightSources.first { $0.id == 0 && $0.type == .player }
         XCTAssertNotNil(playerLight, "Should have player light with ID 0")
         XCTAssertEqual(playerLight?.position, character.cameraCenter, "Player light should be at camera center")
         XCTAssertEqual(playerLight?.radius, 110.0, "Player light radius should be 110")
@@ -193,7 +193,7 @@ final class RenderFrameContractTests: XCTestCase {
 
         // Verify all emissive lights have unique IDs > 1
         for light in frame.lightSources {
-            if light.type == .point && light.id != 0 {
+            if !light.type.isAmbient && light.type != .player {
                 XCTAssertGreaterThan(light.id, 1, "Emissive lights should have IDs > 1")
             }
         }

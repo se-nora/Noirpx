@@ -61,10 +61,9 @@ final class CapturePipelineLightingTests: XCTestCase {
         var litPixels = basePixels
         FixturePixels.applyLightMap(to: &litPixels, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
 
-        // Character body center in screen coordinates (world -> screen transform)
-        // character.cameraCenter = position + (0, -4) for body center? Let's use the same logic as lightMap.
-        let centerX = viewport.columns / 2   // world (0,0) maps to screen center
-        let centerY = viewport.rows / 2 - 1
+        // Character body center in screen coordinates (world -> screen transform).
+        let centerX = character.cameraCenter.x - viewport.center.x + viewport.columns / 2
+        let centerY = viewport.rows / 2 - 1 - character.cameraCenter.y + viewport.center.y
 
         // Near center (within player light radius 110): lit should be > base * ambient
         let nearIdx = (centerY * viewport.columns + centerX) * 4

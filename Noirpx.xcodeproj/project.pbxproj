@@ -68,7 +68,9 @@
 		A10000000000000000000039 /* music-crystallab-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* music-crystallab-layer1.caf */; };
 		A1000000000000000000003a /* LoadingProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* LoadingProgress.swift */; };
 		A1000000000000000000003c /* LoadingProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003b /* LoadingProgressTests.swift */; };
-		A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003e /* AudioEngineMixerTests.swift */; };/* End PBXBuildFile section */
+		A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003e /* AudioEngineMixerTests.swift */; };
+		A10000000000000000000044 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000044 /* SettingsStore.swift */; };
+		A10000000000000000000045 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* SettingsStoreTests.swift */; };/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* NoirpxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoirpxApp.swift; sourceTree = "<group>"; };
@@ -130,7 +132,9 @@
 		A20000000000000000000035 /* music-ember-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-ember-base.caf; sourceTree = "<group>"; };
 		A20000000000000000000036 /* music-ember-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-ember-layer1.caf; sourceTree = "<group>"; };
 		A20000000000000000000037 /* music-crystallab-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-base.caf; sourceTree = "<group>"; };
-		A20000000000000000000038 /* music-crystallab-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-layer1.caf; sourceTree = "<group>"; };/* End PBXFileReference section */
+		A20000000000000000000038 /* music-crystallab-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-layer1.caf; sourceTree = "<group>"; };
+		A20000000000000000000044 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
+		A20000000000000000000045 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStoreTests.swift; sourceTree = "<group>"; };/* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A30000000000000000000001 /* Frameworks */ = {
@@ -218,6 +222,7 @@
 				A20000000000000000000011 /* AudioEngine.swift */,
 				A20000000000000000000012 /* SimulationWorker.swift */,
 				A20000000000000000000016 /* AudioRouter.swift */,
+				A20000000000000000000044 /* SettingsStore.swift */,
 				A20000000000000000000042 /* AudioVoicePool.swift */,
 				A20000000000000000000026 /* SpatialAudio.swift */,
 				A20000000000000000000039 /* LoadingProgress.swift */,
@@ -245,6 +250,7 @@
 				A2000000000000000000003d /* ChunkAtlasTests.swift */,
 				A2000000000000000000003e /* AudioEngineMixerTests.swift */,
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
+				A20000000000000000000045 /* SettingsStoreTests.swift */,
 			);
 			path = AppleHostTests;
 			sourceTree = "<group>";
@@ -376,6 +382,7 @@
 				A10000000000000000000017 /* AudioEngine.swift in Sources */,
 				A10000000000000000000012 /* AudioRouter.swift in Sources */,
 				A10000000000000000000042 /* AudioVoicePool.swift in Sources */,
+				A10000000000000000000044 /* SettingsStore.swift in Sources */,
 				A10000000000000000000018 /* AudioAssetLoader.swift in Sources */,
 				A10000000000000000000027 /* SpatialAudio.swift in Sources */,
 				A1000000000000000000003a /* LoadingProgress.swift in Sources */,
@@ -396,6 +403,7 @@
 				A1000000000000000000003c /* LoadingProgressTests.swift in Sources */,
 				A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */,
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
+				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -434,7 +442,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.154.3;
+MARKETING_VERSION = 0.155.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -458,7 +466,7 @@ MARKETING_VERSION = 0.154.3;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.154.3;
+MARKETING_VERSION = 0.155.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -478,7 +486,7 @@ MARKETING_VERSION = 0.154.3;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.154.3;
+MARKETING_VERSION = 0.155.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -497,7 +505,7 @@ MARKETING_VERSION = 0.154.3;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.154.3;
+MARKETING_VERSION = 0.155.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;

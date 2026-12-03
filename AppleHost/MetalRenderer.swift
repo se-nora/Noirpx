@@ -43,6 +43,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     // Camera interpolation controller (renderer owns interpolation)
     private var cameraController: CameraController?
 
+    // Stored graphics settings (read in draw, set via GraphicsSettingsSink)
+    internal var _vsyncEnabled: Bool = true
+    internal var _fpsCap: Int = 60
+
     // Material tile atlas (CPU-side source of truth, generated at startup)
     private let materialAtlas = MaterialAtlas()
 
@@ -118,11 +122,33 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return texture
     }
 
+    @MainActor
     func setGameModel(_ gameModel: GameModel, seed: UInt64) {
+        setGameModel(gameModel, seed: seed, graphicsSink: self)
+    }
+
+    /// Test seam: injects a fake GraphicsSettingsSink to verify the apply wiring
+    /// without asserting on live MTKView state.
+    @MainActor
+    func setGameModel(_ gameModel: GameModel, seed: UInt64, graphicsSink: GraphicsSettingsSink?) {
         self.gameModel = gameModel
         // Initialize camera controller with run seed for deterministic perlin noise
         let tickInterval = 1.0 / 60.0
         self.cameraController = CameraController(seed: seed, tickInterval: tickInterval)
+        // Apply persisted graphics settings (main-thread only; MTKView delegate).
+        gameModel.settingsStore.apply(on: graphicsSink)
+    }
+
+    /// Main-thread-only graphics setters. Store flags only; `draw(in:)` applies them.
+    @MainActor
+    func setVsync(_ enabled: Bool) {
+        _vsyncEnabled = enabled
+    }
+
+    /// Main-thread-only; clamps 30...240 to keep the render loop sane.
+    @MainActor
+    func setFPSCap(_ cap: Int) {
+        _fpsCap = max(30, min(240, cap))
     }
 
     /// Hit-test dispatch against the Metal HUD component tree.
@@ -137,6 +163,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
+        // Apply stored graphics flags (main-thread only; MTKView delegate).
+        // vsync on → cap at fpsCap; vsync off → uncap at 120 Hz ceiling.
+        view.preferredFramesPerSecond = _vsyncEnabled ? _fpsCap : 120
+
         // NSLog("[MetalRenderer.draw] called, drawableSize=%fx%f", view.drawableSize.width, view.drawableSize.height)
         let frameStart = ProcessInfo.processInfo.systemUptime
 
@@ -845,3 +875,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
     }
 }
+
+// MARK: - GraphicsSettingsSink
+
+@MainActor
+extension MetalRenderer: GraphicsSettingsSink {}

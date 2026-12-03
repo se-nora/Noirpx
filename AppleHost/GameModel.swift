@@ -470,7 +470,7 @@ final class GameModel: ObservableObject {
     }
 
     // Simulation worker
-    private let simulationWorker: SimulationWorker
+    internal let simulationWorker: SimulationWorker
     /// Enforces monotonic stage order and maps SimulationProgress -> LoadingProgress.
     private var progressReducer = LoadingProgressReducer()
     /// Latched true when the first valid frame has been published; suppresses
@@ -1073,6 +1073,51 @@ final class GameModel: ObservableObject {
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
         setAppScreen(.title)
+    }
+
+    // MARK: - Daily run
+
+    /// Starts a daily challenge run with today's UTC date seed.
+    /// The seed is deterministic per UTC day; everyone playing on the same
+    /// day shares the same seed. Daily best depth/score is stored in UserDefaults.
+    func dailyRun() {
+        let dailySeed = SimulationCore.DailySeed.seed(for: Date())
+        titleSeed = dailySeed
+        setAppScreen(.playing)
+        newRun(seed: dailySeed, modifiers: .none)
+    }
+
+    /// The date hash (`year*10000 + month*100 + day`) for the current UTC day.
+    static func dateHash(for date: Date = Date()) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = components.year,
+              let month = components.month,
+              let day = components.day else { return 0 }
+        return year * 10000 + month * 100 + day
+    }
+
+    /// UserDefaults key for the daily best depth of a given date hash.
+    private static func dailyBestKey(dateHash: Int) -> String {
+        "noirpx.dailyBest.\(dateHash)"
+    }
+
+    /// Stores the player's best depth for today's daily seed in UserDefaults,
+    /// keeping only the highest value for the day. One entry per day.
+    func recordDailyBest(depth: Int) {
+        guard depth > 0 else { return }
+        let dateHash = Self.dateHash(for: Date())
+        let key = Self.dailyBestKey(dateHash: dateHash)
+        let previous = UserDefaults.standard.integer(forKey: key)
+        if depth > previous {
+            UserDefaults.standard.set(depth, forKey: key)
+        }
+    }
+
+    /// Reads the stored daily best depth for the given date hash.
+    func dailyBestDepth(dateHash: Int) -> Int {
+        UserDefaults.standard.integer(forKey: Self.dailyBestKey(dateHash: dateHash))
     }
 }
 

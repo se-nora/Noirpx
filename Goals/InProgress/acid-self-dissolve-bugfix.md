@@ -1,7 +1,7 @@
 ---
 id: acid-self-dissolve-bugfix
 title: Fix acid self-dissolution — acid should not dissolve acid
-status: todo
+status: inprogress
 priority: 1
 track: sim-engine
 depends: []

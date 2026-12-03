@@ -1,7 +1,7 @@
 ---
 id: quit-action
 title: Quit button terminates app (macOS only)
-status: todo
+status: inprogress
 priority: 4
 track: noita
 depends: [title-screen-hud]

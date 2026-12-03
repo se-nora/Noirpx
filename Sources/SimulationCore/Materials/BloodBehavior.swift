@@ -11,15 +11,17 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
 
     override func destinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
-                               material: (CellPosition) -> Material) -> [CellPosition] {
+                               material: (CellPosition) -> Material,
+                               rng: () -> Bool = { false }) -> [CellPosition] {
         Self.movement.destinations(source: source, direction: direction,
-                                   canVisit: canVisit, material: material)
+                                   canVisit: canVisit, material: material, rng: rng)
     }
 
     override func secondaryDestinations(source: CellPosition, direction: Int,
                                         canVisit: (CellPosition) -> Bool,
-                                        material: (CellPosition) -> Material) -> [CellPosition] {
-        super.destinations(source: source, direction: direction, canVisit: canVisit, material: material)
+                                        material: (CellPosition) -> Material,
+                                        rng: () -> Bool = { false }) -> [CellPosition] {
+        super.destinations(source: source, direction: direction, canVisit: canVisit, material: material, rng: rng)
     }
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
@@ -27,7 +29,8 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         var moved = moved
         // Blood + slime mixing: adjacent blood and slime consume each other
         // with seeded probability (direction gate + coordinate hash).
@@ -49,7 +52,7 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
         var reaction = super.resolve(source: source, current: .blood,
                                      destinations: secondary, direction: direction,
                                      maximumY: maximumY, canVisit: canVisit, material: material,
-                                     moved: moved, secondary: [], thermal: thermal)
+                                     moved: moved, secondary: [], thermal: thermal, rng: rng)
         let isWaterReaction = reaction.writes.contains { write in
             secondary.contains(write.0) && write.1 == .steam
         }
@@ -61,7 +64,7 @@ final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
         let movement = Self.movement.resolve(
             source: source, current: .blood, destinations: destinations, direction: direction,
             maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved, secondary: [], thermal: thermal)
+            moved: moved, secondary: [], thermal: thermal, rng: rng)
         if let destination = movement.thermalTransfers.first?.destination {
             reaction.thermalWrites = reaction.thermalWrites.map {
                 ($0.0 == source ? destination : $0.0, $0.1)

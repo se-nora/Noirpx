@@ -166,7 +166,8 @@ final class LiquidDensityTests: XCTestCase {
         XCTAssertTrue(action.writes.isEmpty)
         XCTAssertNil(MaterialMovement.displacedLiquidDestination(
             source: source, destination: target, direction: 1, maximumY: 1,
-            canVisit: { $0.x >= 0 && $0.y >= 0 && $0.y <= 1 }, material: material
+            canVisit: { $0.x >= 0 && $0.y >= 0 && $0.y <= 1 }, material: material,
+            rng: { false }
         ))
     }
 

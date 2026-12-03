@@ -18,7 +18,8 @@ final class IceBehavior: MovingBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         var moved = moved
         let neighbors8 = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0), (-1, 1), (0, 1), (1, 1)]
         let hasHeatSource = neighbors8.contains { dx, dy in
@@ -53,7 +54,7 @@ final class IceBehavior: MovingBehavior, @unchecked Sendable {
         let movement = super.resolve(source: source, current: .ice, destinations: destinations,
                                      direction: direction, maximumY: maximumY, canVisit: canVisit,
                                      material: material, moved: moved,
-                                     secondary: secondary, thermal: thermal)
+                                     secondary: secondary, thermal: thermal, rng: rng)
         if movement.moved.isEmpty {
             action.thermalWrites.append((source, state))
         } else {

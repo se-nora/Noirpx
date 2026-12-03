@@ -22,14 +22,15 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
 
     override func destinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
-                               material: (CellPosition) -> Material) -> [CellPosition] {
+                               material: (CellPosition) -> Material,
+                               rng: () -> Bool = { false }) -> [CellPosition] {
         let down = CellPosition(x: source.x, y: source.y - 1)
         if canVisit(down) {
             let m = material(down)
             if m == .empty { return [down] }
         }
         return Self.movement.destinations(source: source, direction: direction,
-                                          canVisit: canVisit, material: material)
+                                          canVisit: canVisit, material: material, rng: rng)
     }
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
@@ -37,7 +38,8 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         var action = MaterialAction()
         let cardinals = [(0, -1), (-1, 0), (1, 0), (0, 1)]
         if let waterPos = cardinals.map({ CellPosition(x: source.x + $0.0, y: source.y + $0.1) })
@@ -78,11 +80,11 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
             return action
         }
         let dests = self.destinations(source: source, direction: direction,
-                                      canVisit: canVisit, material: material)
+                                      canVisit: canVisit, material: material, rng: rng)
         let movement = Self.movement.resolve(
             source: source, current: .lava, destinations: dests, direction: direction,
             maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved, secondary: [], thermal: thermal)
+            moved: moved, secondary: [], thermal: thermal, rng: rng)
         if movement.moved.isEmpty {
             action.thermalWrites.append((source, state))
         } else {

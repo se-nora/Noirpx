@@ -101,18 +101,32 @@ are tried as usual, so an earlier empty candidate beats a later displacement.
 Diagonal movement requires the adjacent horizontal cell to be empty and active for liquids;
 powders require only the diagonal target cell to be empty.
 Only a target that has not already moved can be displaced. The displaced liquid
-is relocated to the first empty side of the destination in the actor's preferred
-direction, then the opposite side, or to the first empty cell found searching
-upward in the destination column, passing occupied cells. The actor's vacated
-cell is available. The search stops at the world or active-region boundary; if
-no slot exists that candidate is rejected and later candidates are tried.
-Both relocated liquid and actor are marked moved. Their thermal states are
-captured before any writes, including when the displaced cell takes the actor's
-vacated position; no aliasing or duplication is intended.
-Otherwise the first empty in-bounds destination wins. The left/right
-preference for both diagonal and horizontal choices comes from one SplitMix64
-draw per processed sand, water, or oil cell, even when blocked or falling straight
-down. Seed initializes the state; all arithmetic wraps modulo 2^64.
+is relocated to the first empty side of the destination in a randomly ordered
+side scan (left then right, or right then left), then to the first empty cell
+found searching upward in the destination column, passing occupied cells. The
+actor's vacated cell is available. The search stops at the world or
+active-region boundary; if no slot exists that candidate is rejected and later
+candidates are tried. Both relocated liquid and actor are marked moved. Their
+thermal states are captured before any writes, including when the displaced
+cell takes the actor's vacated position; no aliasing or duplication is
+intended.
+Otherwise the first empty in-bounds destination wins. The left/right preference
+for diagonal and horizontal choices comes from additional SplitMix64 draws per
+processed cell that `usesDirection`:
+- One draw for the per-cell `direction` bit (shared by all `usesDirection`
+  materials: sand, water, oil, fire, etc.).
+- For liquids (water, oil, blood, lava, acid, slime, magic liquid):
+  one draw for diagonal order (down-left vs down-right), one draw for horizontal
+  order (left vs right), per cell per tick.
+- One draw for displacement side scan (left vs right) per displacement event.
+- Steam, fire, acid, and other `usesDirection` materials consume draws per
+  their specific behaviors.
+In ResidentSimulation mode, liquid diagonal/horizontal/displacement ordering
+uses a deterministic hash `rngForLiquid(seed, tick, position, index)` instead
+of the SplitMix64 stream, making liquid ordering independent of chunk processing
+order. Sand, fire, and other non-liquid materials continue to consume the
+SplitMix64 stream in both modes.
+Seed initializes the state; all arithmetic wraps modulo 2^64.
 
 Immutable shared per-material behavior classes calculate movement and thermal
 actions; cell state is never stored in them. Pitch remains ID 5 and blocking,

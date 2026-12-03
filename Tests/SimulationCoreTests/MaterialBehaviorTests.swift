@@ -23,8 +23,9 @@ final class MaterialBehaviorTests: XCTestCase {
     }
 
     func testSandAndWaterProposeDifferentMovementAndDisplacement() {
+        let origin = CellPosition(x: 0, y: 0)
         let below = CellPosition(x: 0, y: -1)
-        let world: [CellPosition: Material] = [below: .water]
+        let world: [CellPosition: Material] = [origin: .sand, below: .water]
         let material: (CellPosition) -> Material = { world[$0] ?? .empty }
         let sand = MaterialBehavior.forMaterial(.sand)
         let water = MaterialBehavior.forMaterial(.water)

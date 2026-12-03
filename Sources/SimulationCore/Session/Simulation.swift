@@ -691,12 +691,17 @@ public struct Simulation {
                         let usesDir = MaterialBehavior.usesDirection(for: cellMaterial)
                         let direction = usesDir ? (nextRandom() & 1 == 0 ? -1 : 1) : 0
 
+                        // RNG closure for random diagonal/horizontal ordering in liquids.
+                        // Consumes nextRandom() stream to maintain determinism.
+                        let rng = usesDir ? { self.nextRandom() & 1 == 0 } : { false }
+
                         let destinations = MaterialBehavior.destinations(
                             for: cellMaterial,
                             source: position,
                             direction: direction,
                             canVisit: canVisit,
-                            materialAt: materialAt
+                            materialAt: materialAt,
+                            rng: rng
                         )
 
                         let secondary = MaterialBehavior.secondaryDestinations(
@@ -704,7 +709,8 @@ public struct Simulation {
                             source: position,
                             direction: direction,
                             canVisit: canVisit,
-                            materialAt: materialAt
+                            materialAt: materialAt,
+                            rng: rng
                         )
 
                         let action = MaterialBehavior.resolve(
@@ -718,7 +724,8 @@ public struct Simulation {
                             materialAt: materialAt,
                             moved: moved,
                             secondary: secondary,
-                            thermal: thermalAt
+                            thermal: thermalAt,
+                            rng: rng
                         )
 
                         let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {

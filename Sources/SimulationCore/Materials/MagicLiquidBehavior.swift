@@ -12,7 +12,8 @@ final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         let adjOffsets = [(-1, -1), (0, -1), (1, -1), (-1, 0), (1, 0),
                           (-1, 1), (0, 1), (1, 1)]
         let candidates = adjOffsets.map { CellPosition(x: source.x + $0.0, y: source.y + $0.1) }

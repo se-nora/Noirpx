@@ -13,7 +13,8 @@ final class SlimeBehavior: MovingBehavior, @unchecked Sendable {
                           material: (CellPosition) -> Material,
                           moved: MovedTracker,
                           secondary: [CellPosition],
-                          thermal: (CellPosition) -> ThermalCellState) -> MaterialAction {
+                          thermal: (CellPosition) -> ThermalCellState,
+                          rng: () -> Bool = { false }) -> MaterialAction {
         var state = thermal(source)
         state.heat = state.heat == .max ? .max : state.heat + 1
         let canMove = (state.heat % 3 == 0)
@@ -23,7 +24,7 @@ final class SlimeBehavior: MovingBehavior, @unchecked Sendable {
         let action = super.resolve(source: source, current: .slime, destinations: destinations,
                                    direction: direction, maximumY: maximumY, canVisit: canVisit,
                                    material: material, moved: moved, secondary: secondary,
-                                   thermal: thermal)
+                                   thermal: thermal, rng: rng)
         if action.moved.isEmpty {
             var result = action
             result.thermalWrites.append((source, state))

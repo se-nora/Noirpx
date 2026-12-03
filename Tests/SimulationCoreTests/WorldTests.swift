@@ -101,7 +101,10 @@ final class WorldTests: XCTestCase {
         // Actually fire is at (0,0) which is not empty, so water at (0,1) can't fall into it
         XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .fire)
         XCTAssertEqual(try cell(simulation.snapshot, 0, 1), .empty)
-        XCTAssertEqual(try cell(simulation.snapshot, -1, 0), .water)
+        // Upper water flows diagonally around the fire (left or right, RNG-dependent)
+        let leftWater = try cell(simulation.snapshot, -1, 0) == .water
+        let rightWater = try cell(simulation.snapshot, 1, 0) == .water
+        XCTAssertTrue(leftWater || rightWater)
     }
 
     func testNegativeChunkBoundariesAndRemoval() throws {
@@ -298,9 +301,9 @@ final class WorldTests: XCTestCase {
             XCTAssertEqual(first.snapshot.digest, second.snapshot.digest)
         }
         XCTAssertEqual(try cell(first.snapshot, -1, -1), .sand)
-        XCTAssertEqual(try cell(first.snapshot, 0, -1), .water)
-        XCTAssertEqual(try cell(first.snapshot, 1, -1), .sand)
-        XCTAssertEqual(first.snapshot.digest, 6_749_566_988_648_992_926)
+        XCTAssertEqual(try cell(first.snapshot, 0, -1), .sand)
+        XCTAssertEqual(try cell(first.snapshot, 1, -1), .empty)
+        XCTAssertEqual(first.snapshot.digest, 12_734_705_334_070_753_739)
     }
 
     func testEquivalentWorldsIgnoreChunkInsertionOrder() throws {

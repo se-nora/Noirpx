@@ -16,9 +16,10 @@ class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
 
     override func destinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
-                               material: (CellPosition) -> Material) -> [CellPosition] {
+                               material: (CellPosition) -> Material,
+                               rng: () -> Bool = { false }) -> [CellPosition] {
         let cardinal = super.destinations(source: source, direction: direction,
-                                          canVisit: canVisit, material: material)
+                                          canVisit: canVisit, material: material, rng: rng)
         let diagonal = [(-1, -1), (1, -1), (-1, 1), (1, 1)].compactMap { dx, dy in
             let target = CellPosition(x: source.x + dx, y: source.y + dy)
             return canVisit(target) && MaterialBehavior.forMaterial(material(target)).ignitionThreshold != nil

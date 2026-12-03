@@ -1107,8 +1107,164 @@ public struct SaveCodec: Sendable {
 
     // MARK: - v4: encodeRun / decodeRun
 
+    /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
+    /// Internal helper; the public `CaveRun.makeSaveState` API is out of scope for this goal.
+    private func runSaveState(from run: CaveRun, wandRuntimes: [WandController.WandRuntimeState]) -> RunSaveState {
+        // Chunks
+        let chunks = run.simulation.snapshot.fullChunks.sorted { a, b in
+            if a.position.y != b.position.y { return a.position.y < b.position.y }
+            return a.position.x < b.position.x
+        }
+
+        // Commands grouped by tick
+        let pending = run.simulation.pendingCommands
+        var commands: [UInt64: [SimulationCommand]] = [:]
+        for cmd in pending {
+            commands[cmd.tick, default: []].append(cmd)
+        }
+
+        // Character
+        let char = run.character
+        let characterPosition = CellPosition(x: char.position.x, y: char.position.y)
+        let characterGrounded = char.grounded
+        let characterVerticalVelocity = char.verticalVelocity
+        let characterVerticalRemainder = char.verticalRemainder
+        let characterLastLandingImpactVelocity = char.lastLandingImpactVelocity
+
+        // Progression
+        let wormExcavations = run.wormExcavationsSnapshot()
+        let sortedPerks = run.activePerks.sorted { $0.description < $1.description }
+        let flaskSorted = run.flask.orderedContents
+
+        // Wands loadout
+        let wands = run.wands.map { WandSaveState(fromWand: $0) }
+
+        // World meta
+        let world = run.world
+        let worldWidth = world.size.width
+        let worldHeight = world.size.height
+        let worldSpawn = world.spawn
+        let worldExtentsMinX = world.extents.minX
+        let worldExtentsMinY = world.extents.minY
+        let worldExtentsMaxX = world.extents.maxX
+        let worldExtentsMaxY = world.extents.maxY
+
+        // Creatures -> CreatureSaveState
+        let sortedCreatures = run.creatures.sorted { $0.id < $1.id }
+        let creatures = sortedCreatures.map { creature in
+            // Map StatusSlots (7 slots) -> [CreatureStatusEffect?] in allCases order
+            var statuses: [CreatureStatusEffect?] = []
+            for status in CreatureStatus.allCases {
+                if let effect = creature.statuses[status] {
+                    statuses.append(CreatureStatusEffect(
+                        status: effect.status,
+                        remainingTicks: effect.remainingTicks,
+                        source: effect.source,
+                        potency: effect.potency
+                    ))
+                } else {
+                    statuses.append(nil)
+                }
+            }
+            // SegmentedBody -> SegmentedBodySaveState
+            let segmentedBody: SegmentedBodySaveState?
+            if let body = creature.segmentedBody {
+                let segments = body.segments.map { WormSegmentSaveState(position: $0.position, contactDamage: $0.contactDamage) }
+                segmentedBody = SegmentedBodySaveState(segments: segments, segmentContactDamage: body.segmentContactDamage)
+            } else {
+                segmentedBody = nil
+            }
+
+            return CreatureSaveState(
+                id: creature.id,
+                kind: creature.kind,
+                position: creature.position,
+                state: creature.state,
+                direction: creature.direction,
+                health: creature.health,
+                phase: creature.phase,
+                stateTicks: creature.stateTicks,
+                damageCooldown: creature.damageCooldown,
+                armor: creature.armor,
+                statuses: statuses,
+                lastDamageSource: creature.lastDamageSource,
+                hitFlashTicksRemaining: creature.hitFlashTicksRemaining,
+                diedThisTick: creature.diedThisTick,
+                movementPhase: creature.movementPhase,
+                attackCooldownRemaining: creature.attackCooldownRemaining,
+                windUpRemaining: creature.windUpRemaining,
+                windUpTarget: creature.windUpTarget,
+                chargeDirection: creature.chargeDirection,
+                segmentedBody: segmentedBody,
+                velocityX: Int(creature.velocity.x),
+                velocityY: Int(creature.velocity.y)
+            )
+        }
+
+        // Biome hazards -> BiomeHazardSaveState
+        let sortedHazards = run.biomeHazards.sorted { $0.id < $1.id }
+        let biomeHazards = sortedHazards.map { hazard in
+            BiomeHazardSaveState(
+                id: hazard.id,
+                kind: hazard.kind,
+                position: hazard.position,
+                size: hazard.size,
+                fallSpeed: hazard.fallSpeed,
+                landed: hazard.landed,
+                stepAccumulator: hazard.stepAccumulator,
+                damage: hazard.damage
+            )
+        }
+
+        return RunSaveState(
+            seed: run.seed,
+            tick: run.currentTick,
+            randomState: run.simulation.snapshot.randomState,
+            storedDigest: 0, // will be computed by encoder
+            chunks: chunks,
+            commands: commands,
+            characterPosition: characterPosition,
+            characterGrounded: characterGrounded,
+            characterVerticalVelocity: characterVerticalVelocity,
+            characterVerticalRemainder: characterVerticalRemainder,
+            characterLastLandingImpactVelocity: characterLastLandingImpactVelocity,
+            health: UInt8(run.health),
+            runGold: UInt32(run.runGold),
+            runKills: UInt32(run.runKills),
+            level: run.level,
+            biomeName: run.biomeName,
+            outcome: run.outcome,
+            causeOfDeath: run.causeOfDeath,
+            lastDamageCause: run.lastDamageCause,
+            runStartTick: run.runStartTick,
+            damageProtectionTimer: run.damageProtectionTimer,
+            fallLimit: run.fallLimit,
+            nextCreatureId: run.nextCreatureId,
+            maxGlobalExcavations: run.maxGlobalExcavations,
+            globalExcavatedCells: run.globalExcavatedCells,
+            wormExcavations: wormExcavations,
+            activePerks: sortedPerks,
+            flaskCapacity: run.flask.capacity,
+            flaskContents: flaskSorted.map { FlaskContentEntry(material: $0.0, count: $0.1) },
+            wands: wands,
+            wandRuntimes: wandRuntimes,
+            worldWidth: worldWidth,
+            worldHeight: worldHeight,
+            worldSpawn: worldSpawn,
+            worldExtentsMinX: worldExtentsMinX,
+            worldExtentsMinY: worldExtentsMinY,
+            worldExtentsMaxX: worldExtentsMaxX,
+            worldExtentsMaxY: worldExtentsMaxY,
+            creatures: creatures,
+            biomeHazards: biomeHazards,
+            nextHazardId: run.nextHazardId
+        )
+    }
+
     /// Encodes a full Cave Run state into v4 format payload (simulation header +
     /// character + chunks + commands + run-state block).
+    /// Builds a `RunSaveState` with empty wand runtimes (since CaveRun has no controllers)
+    /// and delegates to `encodeRun(_ state: RunSaveState)`.
     /// - Throws: `SaveError` for size cap violations, sanctuary-active state,
     ///   invalid creature/hazard kinds, blueprint IDs not found, or world
     ///   metadata mismatch.
@@ -1118,39 +1274,63 @@ public struct SaveCodec: Sendable {
             throw SaveError.sanctuaryActive
         }
 
+        // Build RunSaveState with empty wand runtimes (one zeroed per wand)
+        let emptyWandRuntimes = run.wands.map { wand in
+            WandController.WandRuntimeState(
+                manaCurrent: 0,
+                cooldowns: Array(repeating: 0, count: wand.capacity),
+                castState: .idle,
+                nextSlotIndex: 0,
+                rngState: 0,
+                modifierQueue: [],
+                pendingAimOffsets: []
+            )
+        }
+
+        let state = runSaveState(from: run, wandRuntimes: emptyWandRuntimes)
+        return try encodeRun(state)
+    }
+
+    /// Encodes a fully-populated `RunSaveState` into the v4 wire format.
+    /// This is the canonical encoder for pause/resume; `encodeRun(_: CaveRun)` builds a partial state
+    /// (with empty wand runtime) and delegates here.
+    public func encodeRun(_ state: RunSaveState) throws -> [UInt8] {
+        // Sanctuary is not persisted in v4.
+        // (RunSaveState doesn't carry sanctuary state; callers must ensure not in sanctuary)
+
         let encoder = Encoder()
 
         // ---- Simulation header ----
-        encoder.writeU64(run.seed)
-        encoder.writeU64(run.currentTick)
-        encoder.writeU64(run.simulation.snapshot.randomState)
+        encoder.writeU64(state.seed)
+        encoder.writeU64(state.tick)
+        encoder.writeU64(state.randomState)
 
         // ---- Character ----
-        let char = run.character
-        encoder.writeI32(Int32(char.position.x))
-        encoder.writeI32(Int32(char.position.y))
-        encoder.writeU8(char.grounded ? 1 : 0)
-        encoder.writeI32(Int32(char.verticalVelocity))
-        encoder.writeI32(Int32(char.verticalRemainder))
-        encoder.writeI32(Int32(char.lastLandingImpactVelocity))
+        encoder.writeI32(Int32(state.characterPosition.x))
+        encoder.writeI32(Int32(state.characterPosition.y))
+        encoder.writeU8(state.characterGrounded ? 1 : 0)
+        encoder.writeI32(Int32(state.characterVerticalVelocity))
+        encoder.writeI32(Int32(state.characterVerticalRemainder))
+        encoder.writeI32(Int32(state.characterLastLandingImpactVelocity))
 
-        // ---- Chunks (sorted canonically: y then x) ----
-        let snapshot = run.simulation.snapshot
-        let sortedChunks = snapshot.fullChunks
+        // ---- Chunks (canonical: sort by y then x, cells by localIndex) ----
+        let sortedChunks = state.chunks.sorted { a, b in
+            if a.position.y != b.position.y { return a.position.y < b.position.y }
+            return a.position.x < b.position.x
+        }
         guard sortedChunks.count <= SaveCodec.maximumChunkCount else {
             throw SaveError.oversizedCount(field: .chunks, declared: sortedChunks.count, limit: SaveCodec.maximumChunkCount)
         }
         var totalCellEntries = 0
         encoder.writeU32(UInt32(sortedChunks.count))
         for chunk in sortedChunks {
-            let chunkPos = chunk.position
             var entries: [(index: UInt32, material: Material, thermal: ThermalCellState)] = []
             for (index, material) in chunk.cells.enumerated() where material != .empty {
                 entries.append((UInt32(index), material, chunk.thermalStates[index]))
                 totalCellEntries += 1
             }
-            encoder.writeI32(Int32(chunkPos.x))
-            encoder.writeI32(Int32(chunkPos.y))
+            encoder.writeI32(Int32(chunk.position.x))
+            encoder.writeI32(Int32(chunk.position.y))
             encoder.writeU32(UInt32(entries.count))
             for (localIndex, material, thermal) in entries {
                 encoder.writeU32(localIndex)
@@ -1166,14 +1346,12 @@ public struct SaveCodec: Sendable {
             throw SaveError.oversizedCount(field: .cellEntries, declared: totalCellEntries, limit: SaveCodec.maximumCellEntryCount)
         }
 
-        // ---- Commands grouped by tick ----
-        let pending = run.simulation.pendingCommands
-        let commandsByTick = Dictionary(grouping: pending) { $0.tick }
-        let sortedTicks = commandsByTick.keys.sorted()
+        // ---- Commands grouped by tick (canonical: tick asc, then enqueue order) ----
+        let sortedTicks = state.commands.keys.sorted()
         var totalCommands = 0
         encoder.writeU32(UInt32(sortedTicks.count))
         for cmdTick in sortedTicks {
-            let tickCommands = commandsByTick[cmdTick]!
+            let tickCommands = state.commands[cmdTick]!
             totalCommands += tickCommands.count
             encoder.writeU64(cmdTick)
             encoder.writeU32(UInt32(tickCommands.count))
@@ -1190,14 +1368,14 @@ public struct SaveCodec: Sendable {
 
         // ---- Digest ----
         let digest = computeV4Digest(
-            seed: run.seed,
-            tick: run.currentTick,
-            randomState: run.simulation.snapshot.randomState,
+            seed: state.seed,
+            tick: state.tick,
+            randomState: state.randomState,
             chunks: sortedChunks
         )
 
         // ---- Run-state block ----
-        try encodeRunStateBlock(encoder, run: run, digest: digest)
+        try encodeRunStateBlock(encoder, state: state, digest: digest)
 
         let payloadByteCount = encoder.bytes.count
         guard payloadByteCount <= SaveCodec.maximumPayloadBytes else {
@@ -1218,61 +1396,57 @@ public struct SaveCodec: Sendable {
         return header + encoder.bytes
     }
 
-    /// Encodes the v4 run-state block (after chunks + commands).
-    private func encodeRunStateBlock(_ encoder: Encoder, run: CaveRun, digest: UInt64) throws {
+    /// Encodes the v4 run-state block (after chunks + commands) from a `RunSaveState`.
+    private func encodeRunStateBlock(_ encoder: Encoder, state: RunSaveState, digest: UInt64) throws {
         // Digest
         encoder.writeU64(digest)
 
         // ---- Progression ----
-        encoder.writeU8(UInt8(run.health))
-        encoder.writeU32(UInt32(run.runGold))
-        encoder.writeU32(UInt32(run.runKills))
-        encoder.writeI32(Int32(run.level))
-        encoder.writeString(run.biomeName)
-        encoder.writeU8(outcomeCodeCaveRun(run.outcome))
-        encoder.writeDamageCauseCode(run.causeOfDeath)
-        encoder.writeDamageCauseCode(run.lastDamageCause)
-        encoder.writeU64(run.runStartTick)
-        encoder.writeI32(Int32(run.damageProtectionTimer))
-        encoder.writeI32(Int32(run.fallLimit))
-        encoder.writeU64(run.nextCreatureId)
-        encoder.writeI32(Int32(run.maxGlobalExcavations))
-        encoder.writeI32(Int32(run.globalExcavatedCells))
-        // wormExcavationTotals is private; use reflection-free snapshot via run's public interface
-        let wormExcs = run.wormExcavationsSnapshot()
-        encoder.writeU32(UInt32(wormExcs.count))
-        for entry in wormExcs {
+        encoder.writeU8(state.health)
+        encoder.writeU32(state.runGold)
+        encoder.writeU32(state.runKills)
+        encoder.writeI32(Int32(state.level))
+        encoder.writeString(state.biomeName)
+        encoder.writeU8(outcomeCodeCaveRun(state.outcome))
+        encoder.writeDamageCauseCode(state.causeOfDeath)
+        encoder.writeDamageCauseCode(state.lastDamageCause)
+        encoder.writeU64(state.runStartTick)
+        encoder.writeI32(Int32(state.damageProtectionTimer))
+        encoder.writeI32(Int32(state.fallLimit))
+        encoder.writeU64(state.nextCreatureId)
+        encoder.writeI32(Int32(state.maxGlobalExcavations))
+        encoder.writeI32(Int32(state.globalExcavatedCells))
+        encoder.writeU32(UInt32(state.wormExcavations.count))
+        for entry in state.wormExcavations {
             encoder.writeU64(entry.creatureId)
             encoder.writeI32(Int32(entry.count))
         }
 
-        // ---- Perks ----
-        let sortedPerks = run.activePerks.sorted { $0.description < $1.description }
-        encoder.writeU32(UInt32(sortedPerks.count))
-        for perk in sortedPerks {
+        // ---- Perks (already sorted by description) ----
+        encoder.writeU32(UInt32(state.activePerks.count))
+        for perk in state.activePerks {
             encoder.writePerkCode(perk)
         }
 
-        // ---- Flask ----
-        encoder.writeI32(Int32(run.flask.capacity))
-        let flaskSorted = run.flask.orderedContents
-        encoder.writeU32(UInt32(flaskSorted.count))
-        for (material, count) in flaskSorted {
-            encoder.writeU8(material.rawValue)
-            encoder.writeI32(Int32(count))
+        // ---- Flask (already sorted by material.rawValue) ----
+        encoder.writeI32(Int32(state.flaskCapacity))
+        encoder.writeU32(UInt32(state.flaskContents.count))
+        for entry in state.flaskContents {
+            encoder.writeU8(entry.material.rawValue)
+            encoder.writeI32(Int32(entry.count))
         }
 
         // ---- Wands (loadout) ----
-        guard run.wands.count <= SaveCodec.maximumWandCount else {
-            throw SaveError.oversizedCount(field: .wands, declared: run.wands.count, limit: SaveCodec.maximumWandCount)
+        guard state.wands.count <= SaveCodec.maximumWandCount else {
+            throw SaveError.oversizedCount(field: .wands, declared: state.wands.count, limit: SaveCodec.maximumWandCount)
         }
-        encoder.writeU32(UInt32(run.wands.count))
-        for wand in run.wands {
-            guard wand.capacity <= SaveCodec.maximumSpellSlots else {
-                throw SaveError.oversizedCount(field: .wands, declared: wand.capacity, limit: SaveCodec.maximumSpellSlots)
+        encoder.writeU32(UInt32(state.wands.count))
+        for wand in state.wands {
+            guard Int(wand.capacity) <= SaveCodec.maximumSpellSlots else {
+                throw SaveError.oversizedCount(field: .wands, declared: Int(wand.capacity), limit: SaveCodec.maximumSpellSlots)
             }
-            encoder.writeU8(UInt8(wand.capacity))
-            encoder.writeU8(UInt8(wand.activeSlotIndex))
+            encoder.writeU8(wand.capacity)
+            encoder.writeU8(wand.activeSlotIndex)
             encoder.writeI32(Int32(wand.castDelayTicks))
             encoder.writeI32(Int32(wand.rechargeTimeTicks))
             encoder.writeU8(wand.manaMax)
@@ -1282,7 +1456,7 @@ public struct SaveCodec: Sendable {
             for slot in wand.slots {
                 if let spell = slot {
                     encoder.writeU8(1)
-                    encoder.writeString(spell.blueprint.id)
+                    encoder.writeString(spell.blueprintId)
                     encoder.writeU16(spell.cooldownRemaining)
                     encoder.writeU8(spell.manaReserved)
                     encoder.writeU8(spell.modifierApplied ? 1 : 0)
@@ -1293,45 +1467,58 @@ public struct SaveCodec: Sendable {
         }
 
         // ---- Wand Runtime (parallel to wands) ----
-        // NOTE: encodeRun takes a CaveRun directly; wand controllers are not stored on CaveRun yet.
-        // For v4, we use the wand runtime state stored in RunSaveState.wandRuntimes.
-        // Since encodeRun reads from CaveRun, we need access to wand controllers.
-        // This is a placeholder that writes empty runtime until CaveRun.makeSaveState() is available.
-        encoder.writeU32(UInt32(run.wands.count))
-        for wand in run.wands {
-            // Write empty runtime state (will be populated by full round-trip integration)
-            encoder.writeU8(0)          // manaCurrent
-            encoder.writeU16(0)         // manaMaximum
-            encoder.writeU16(0)         // manaRegenPerTick
-            encoder.writeU32(UInt32(wand.capacity))
-            for _ in 0..<wand.capacity {
-                encoder.writeU16(0)     // cooldownRemaining
+        guard state.wandRuntimes.count == state.wands.count else {
+            throw SaveError.unsupportedWandCount(state.wandRuntimes.count)
+        }
+        encoder.writeU32(UInt32(state.wandRuntimes.count))
+        for runtime in state.wandRuntimes {
+            encoder.writeU8(runtime.manaCurrent)
+            encoder.writeU16(0) // manaMaximum (not part of WandRuntimeState)
+            encoder.writeU16(0) // manaRegenPerTick (not part of WandRuntimeState)
+            encoder.writeU32(UInt32(runtime.cooldowns.count))
+            for cooldown in runtime.cooldowns {
+                encoder.writeU16(cooldown)
             }
-            encoder.writeU8(0)          // castState = idle
-            encoder.writeU32(0)         // nextSlotIndex
-            encoder.writeU64(0)         // rngState
-            encoder.writeU32(0)         // modifierQueue count
-            encoder.writeU32(0)         // pendingAimOffsets count
+            switch runtime.castState {
+            case .idle:
+                encoder.writeU8(0)
+            case .casting(let spellIndex, let delayRemaining):
+                encoder.writeU8(1)
+                encoder.writeU32(UInt32(spellIndex))
+                encoder.writeU32(UInt32(delayRemaining))
+            case .recharging(let remaining):
+                encoder.writeU8(2)
+                encoder.writeU32(UInt32(remaining))
+            }
+            encoder.writeU32(UInt32(runtime.nextSlotIndex))
+            encoder.writeU64(runtime.rngState)
+            encoder.writeU32(UInt32(runtime.modifierQueue.count))
+            for modId in runtime.modifierQueue {
+                encoder.writeString(modId)
+            }
+            encoder.writeU32(UInt32(runtime.pendingAimOffsets.count))
+            for offset in runtime.pendingAimOffsets {
+                encoder.writeI32(Int32(offset.x))
+                encoder.writeI32(Int32(offset.y))
+            }
         }
 
         // ---- World Meta ----
-        let world = run.world
-        encoder.writeI32(Int32(world.size.width))
-        encoder.writeI32(Int32(world.size.height))
-        encoder.writeI32(Int32(world.spawn.x))
-        encoder.writeI32(Int32(world.spawn.y))
-        encoder.writeI32(Int32(world.extents.minX))
-        encoder.writeI32(Int32(world.extents.minY))
-        encoder.writeI32(Int32(world.extents.maxX))
-        encoder.writeI32(Int32(world.extents.maxY))
+        encoder.writeI32(Int32(state.worldWidth))
+        encoder.writeI32(Int32(state.worldHeight))
+        encoder.writeI32(Int32(state.worldSpawn.x))
+        encoder.writeI32(Int32(state.worldSpawn.y))
+        encoder.writeI32(Int32(state.worldExtentsMinX))
+        encoder.writeI32(Int32(state.worldExtentsMinY))
+        encoder.writeI32(Int32(state.worldExtentsMaxX))
+        encoder.writeI32(Int32(state.worldExtentsMaxY))
 
-        // ---- Creatures ----
-        guard run.creatures.count <= SaveCodec.maximumCreatureCount else {
-            throw SaveError.oversizedCount(field: .creatures, declared: run.creatures.count, limit: SaveCodec.maximumCreatureCount)
+        // ---- Creatures (already sorted by id) ----
+        guard state.creatures.count <= SaveCodec.maximumCreatureCount else {
+            throw SaveError.oversizedCount(field: .creatures, declared: state.creatures.count, limit: SaveCodec.maximumCreatureCount)
         }
-        let sortedCreatures = run.creatures.sorted { $0.id < $1.id }
-        encoder.writeU32(UInt32(sortedCreatures.count))
-        for creature in sortedCreatures {
+        encoder.writeU32(UInt32(state.creatures.count))
+        for creature in state.creatures {
             encoder.writeU64(creature.id)
             encoder.writeString(creature.kind.rawValue)
             encoder.writeI32(Int32(creature.position.x))
@@ -1343,7 +1530,7 @@ public struct SaveCodec: Sendable {
             encoder.writeI32(Int32(creature.stateTicks))
             encoder.writeI32(Int32(creature.damageCooldown))
             encoder.writeI32(Int32(creature.armor))
-            encoder.writeStatusSlots(creature.statuses)
+            encoder.writeStatusArray(creature.statuses)
             encoder.writeDamageSourceCode(creature.lastDamageSource)
             encoder.writeI32(Int32(creature.hitFlashTicksRemaining))
             encoder.writeU8(creature.diedThisTick ? 1 : 0)
@@ -1365,21 +1552,20 @@ public struct SaveCodec: Sendable {
             }
             if let body = creature.segmentedBody {
                 encoder.writeU8(1)
-                encoder.writeSegmentedBody(body)
+                encoder.writeSegmentedBodySaveState(body)
             } else {
                 encoder.writeU8(0)
             }
-            encoder.writeI32(Int32(creature.velocity.x))
-            encoder.writeI32(Int32(creature.velocity.y))
+            encoder.writeI32(Int32(creature.velocityX))
+            encoder.writeI32(Int32(creature.velocityY))
         }
 
-        // ---- Biome Hazards ----
-        guard run.biomeHazards.count <= SaveCodec.maximumHazardCount else {
-            throw SaveError.oversizedCount(field: .hazards, declared: run.biomeHazards.count, limit: SaveCodec.maximumHazardCount)
+        // ---- Biome Hazards (already sorted by id) ----
+        guard state.biomeHazards.count <= SaveCodec.maximumHazardCount else {
+            throw SaveError.oversizedCount(field: .hazards, declared: state.biomeHazards.count, limit: SaveCodec.maximumHazardCount)
         }
-        let sortedHazards = run.biomeHazards.sorted { $0.id < $1.id }
-        encoder.writeU32(UInt32(sortedHazards.count))
-        for hazard in sortedHazards {
+        encoder.writeU32(UInt32(state.biomeHazards.count))
+        for hazard in state.biomeHazards {
             encoder.writeU64(hazard.id)
             encoder.writeString(hazard.kind.rawValue)
             encoder.writeI32(Int32(hazard.position.x))
@@ -1393,7 +1579,7 @@ public struct SaveCodec: Sendable {
         }
 
         // ---- Next Hazard ID ----
-        encoder.writeU64(run.nextHazardId)
+        encoder.writeU64(state.nextHazardId)
     }
 
     /// Decodes a v4 Cave Run save blob into a full `RunSaveState`.
@@ -1768,8 +1954,11 @@ public struct SaveCodec: Sendable {
             guard slotCount == capacity else {
                 throw SaveError.invalidGameplayField(.health)
             }
-            guard capacity <= SaveCodec.maximumSpellSlots else {
-                throw SaveError.oversizedCount(field: .wands, declared: capacity, limit: SaveCodec.maximumSpellSlots)
+            guard capacity >= 1 && capacity <= SaveCodec.maximumSpellSlots else {
+                throw SaveError.invalidGameplayField(.health)
+            }
+            guard activeSlotIndex < capacity else {
+                throw SaveError.invalidGameplayField(.health)
             }
 
             var slots: [Spell?] = []
@@ -2206,6 +2395,31 @@ public struct SaveCodec: Sendable {
         }
 
         func writeSegmentedBody(_ body: Creature.SegmentedBody) {
+            writeU32(UInt32(body.segments.count))
+            for segment in body.segments {
+                writeI32(Int32(segment.position.x))
+                writeI32(Int32(segment.position.y))
+                writeI32(Int32(segment.contactDamage))
+            }
+            writeI32(Int32(body.segmentContactDamage))
+        }
+
+        func writeStatusArray(_ slots: [CreatureStatusEffect?]) {
+            // Expects exactly 7 slots in CreatureStatus.allCases order
+            for status in slots {
+                if let effect = status {
+                    writeU8(1)
+                    writeU8(effect.status.rawValue)
+                    writeI32(Int32(effect.remainingTicks))
+                    writeU8(effect.source.rawValue)
+                    writeI32(Int32(effect.potency))
+                } else {
+                    writeU8(0)
+                }
+            }
+        }
+
+        func writeSegmentedBodySaveState(_ body: SegmentedBodySaveState) {
             writeU32(UInt32(body.segments.count))
             for segment in body.segments {
                 writeI32(Int32(segment.position.x))

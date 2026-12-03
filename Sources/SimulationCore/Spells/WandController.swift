@@ -97,8 +97,8 @@ public struct WandController: Equatable, Sendable {
         castState = state.castState
         nextSlotIndex = state.nextSlotIndex
         rng = SplitMix64(restoreState: state.rngState)
-        // Restore modifier queue by blueprint ID (catalog lookup deferred to save-v4-full-roundtrip)
-        modifierQueue = []
+        // Restore modifier queue by blueprint ID via the recipe catalog.
+        modifierQueue = state.modifierQueue.compactMap { RecipeRegistry.blueprintById[$0] }
         pendingAimOffsets = state.pendingAimOffsets
     }
 

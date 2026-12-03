@@ -1184,6 +1184,126 @@ final class SaveCodecTests: XCTestCase {
         let reencoded = try codec.encodeRun(run)
         let redecoded = try codec.decodeRun(reencoded)
         XCTAssertEqual(redecoded, decoded)
+
+        // ---- Wand Runtime round-trip via RunSaveState ----
+        // Build RunSaveState with populated wand runtimes and verify they round-trip.
+        let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
+        var testWand = Wand(slots: [Spell(blueprint: fireboltBp), nil, Spell(blueprint: fireboltBp)],
+                            capacity: 3, manaMax: 120, manaRegenPerTick: 2)
+        var testController = WandController(wand: testWand, manaPool: ManaPool(maximum: 120, regenerationPerTick: 2, startingMana: 80))
+        testController.manaPool.setCurrent(95)
+        testController.wand.slots[0]?.cooldownRemaining = 12
+        testController.wand.slots[2]?.cooldownRemaining = 7
+        testController.castState = .casting(spellIndex: 1, delayRemaining: 3)
+        testController.nextSlotIndex = 2
+        testController.modifierQueue = [fireboltBp] // will be stored as blueprint ID
+        testController.pendingAimOffsets = [CellPosition(x: 1, y: -1), CellPosition(x: 0, y: 1)]
+        let runtime = testController.saveRuntimeState()
+
+        // Construct RunSaveState with this wand runtime
+        let stateWithRuntime = RunSaveState(
+            seed: run.seed,
+            tick: run.currentTick,
+            randomState: run.simulation.snapshot.randomState,
+            storedDigest: 0,
+            chunks: run.simulation.snapshot.fullChunks.sorted { a, b in
+                if a.position.y != b.position.y { return a.position.y < b.position.y }
+                return a.position.x < b.position.x
+            },
+            commands: Dictionary(grouping: run.simulation.pendingCommands) { $0.tick },
+            characterPosition: CellPosition(x: run.character.position.x, y: run.character.position.y),
+            characterGrounded: run.character.grounded,
+            characterVerticalVelocity: run.character.verticalVelocity,
+            characterVerticalRemainder: run.character.verticalRemainder,
+            characterLastLandingImpactVelocity: run.character.lastLandingImpactVelocity,
+            health: UInt8(run.health),
+            runGold: UInt32(run.runGold),
+            runKills: UInt32(run.runKills),
+            level: run.level,
+            biomeName: run.biomeName,
+            outcome: run.outcome,
+            causeOfDeath: run.causeOfDeath,
+            lastDamageCause: run.lastDamageCause,
+            runStartTick: run.runStartTick,
+            damageProtectionTimer: run.damageProtectionTimer,
+            fallLimit: run.fallLimit,
+            nextCreatureId: run.nextCreatureId,
+            maxGlobalExcavations: run.maxGlobalExcavations,
+            globalExcavatedCells: run.globalExcavatedCells,
+            wormExcavations: run.wormExcavationsSnapshot(),
+            activePerks: run.activePerks.sorted { $0.description < $1.description },
+            flaskCapacity: run.flask.capacity,
+            flaskContents: run.flask.orderedContents.map { FlaskContentEntry(material: $0.0, count: $0.1) },
+            wands: [WandSaveState(fromWand: testWand)],
+            wandRuntimes: [runtime], // one wand runtime matching the one-wand loadout
+            worldWidth: run.world.size.width,
+            worldHeight: run.world.size.height,
+            worldSpawn: run.world.spawn,
+            worldExtentsMinX: run.world.extents.minX,
+            worldExtentsMinY: run.world.extents.minY,
+            worldExtentsMaxX: run.world.extents.maxX,
+            worldExtentsMaxY: run.world.extents.maxY,
+            creatures: run.creatures.sorted { $0.id < $1.id }.map { creature in
+                var statuses: [CreatureStatusEffect?] = []
+                for status in CreatureStatus.allCases {
+                    if let effect = creature.statuses[status] {
+                        statuses.append(CreatureStatusEffect(
+                            status: effect.status,
+                            remainingTicks: effect.remainingTicks,
+                            source: effect.source,
+                            potency: effect.potency
+                        ))
+                    } else {
+                        statuses.append(nil)
+                    }
+                }
+                let segmentedBody: SegmentedBodySaveState?
+                if let body = creature.segmentedBody {
+                    segmentedBody = SegmentedBodySaveState(
+                        segments: body.segments.map { WormSegmentSaveState(position: $0.position, contactDamage: $0.contactDamage) },
+                        segmentContactDamage: body.segmentContactDamage
+                    )
+                } else { segmentedBody = nil }
+                return CreatureSaveState(
+                    id: creature.id, kind: creature.kind, position: creature.position, state: creature.state,
+                    direction: creature.direction, health: creature.health, phase: creature.phase,
+                    stateTicks: creature.stateTicks, damageCooldown: creature.damageCooldown, armor: creature.armor,
+                    statuses: statuses, lastDamageSource: creature.lastDamageSource,
+                    hitFlashTicksRemaining: creature.hitFlashTicksRemaining, diedThisTick: creature.diedThisTick,
+                    movementPhase: creature.movementPhase, attackCooldownRemaining: creature.attackCooldownRemaining,
+                    windUpRemaining: creature.windUpRemaining, windUpTarget: creature.windUpTarget,
+                    chargeDirection: creature.chargeDirection, segmentedBody: segmentedBody,
+                    velocityX: Int(creature.velocity.x), velocityY: Int(creature.velocity.y)
+                )
+            },
+            biomeHazards: run.biomeHazards.sorted { $0.id < $1.id }.map { BiomeHazardSaveState(id: $0.id, kind: $0.kind, position: $0.position, size: $0.size, fallSpeed: $0.fallSpeed, landed: $0.landed, stepAccumulator: $0.stepAccumulator, damage: $0.damage) },
+            nextHazardId: run.nextHazardId
+        )
+
+        let runtimeBytes = try codec.encodeRun(stateWithRuntime)
+        let decodedRuntime = try codec.decodeRun(runtimeBytes)
+
+        // Verify wand runtime fields round-tripped
+        XCTAssertEqual(decodedRuntime.wandRuntimes.count, 1)
+        let drt = decodedRuntime.wandRuntimes[0]
+        XCTAssertEqual(drt.manaCurrent, 95)
+        XCTAssertEqual(drt.cooldowns.count, 3)
+        XCTAssertEqual(drt.cooldowns[0], 12)
+        XCTAssertEqual(drt.cooldowns[1], 0)
+        XCTAssertEqual(drt.cooldowns[2], 7)
+        if case .casting(let spellIndex, let delayRemaining) = drt.castState {
+            XCTAssertEqual(spellIndex, 1)
+            XCTAssertEqual(delayRemaining, 3)
+        } else {
+            XCTFail("Expected .casting castState")
+        }
+        XCTAssertEqual(drt.nextSlotIndex, 2)
+        // RNG state should round-trip
+        XCTAssertEqual(drt.rngState, runtime.rngState)
+        // Modifier queue (stored as blueprint IDs)
+        XCTAssertEqual(drt.modifierQueue, ["firebolt"])
+        // Pending aim offsets
+        XCTAssertEqual(drt.pendingAimOffsets, [CellPosition(x: 1, y: -1), CellPosition(x: 0, y: 1)])
     }
 
     /// Two encodes of the same RunSaveState produce identical byte arrays.
@@ -1196,28 +1316,155 @@ final class SaveCodecTests: XCTestCase {
         let bytes2 = try codec.encodeRun(run)
         XCTAssertEqual(bytes1, bytes2)
 
-        // Also test via RunSaveState round-trip
+        // Also test via RunSaveState round-trip: decode then re-encode the decoded state
         let decoded1 = try codec.decodeRun(bytes1)
-        let bytes3 = try codec.encodeRun(run) // re-encode from same run
+        let bytes3 = try codec.encodeRun(decoded1) // re-encode the decoded RunSaveState
         let decoded2 = try codec.decodeRun(bytes3)
         XCTAssertEqual(decoded2, decoded1)
+        XCTAssertEqual(bytes3, bytes1)
     }
 
     /// Oversized creatures/wands/hazards throw before allocation.
     func testV4SizeCaps() throws {
-        var run = try CaveRun(seed: 42)
-
-        // Test oversized creature count
-        // Manually inject creatures beyond cap (not possible via normal gameplay,
-        // but we test the decode path by crafting malformed bytes)
-        // For now, test that the constants are defined
+        // Verify constants
         XCTAssertEqual(SaveCodec.maximumCreatureCount, 2048)
         XCTAssertEqual(SaveCodec.maximumWandCount, 8)
         XCTAssertEqual(SaveCodec.maximumSpellSlots, 8)
         XCTAssertEqual(SaveCodec.maximumHazardCount, 256)
 
-        // TODO: Full malformed byte test requires crafting v4 payload with oversized counts
-        // This is covered by testV4DecodeOversizedCreatureCountThrows when implemented
+        // Helper: build a minimal valid RunSaveState
+        func makeMinimalState(
+            creatures: [CreatureSaveState] = [],
+            wands: [WandSaveState] = [],
+            biomeHazards: [BiomeHazardSaveState] = []
+        ) -> RunSaveState {
+            let emptyChunks: [ChunkSnapshot] = []
+            let emptyCommands: [UInt64: [SimulationCommand]] = [:]
+            let emptyPerks: [PerkType] = []
+            let emptyFlask: [FlaskContentEntry] = []
+            let emptyWandRuntimes: [WandController.WandRuntimeState] = []
+            return RunSaveState(
+                seed: 1,
+                tick: 10,
+                randomState: 42,
+                storedDigest: 0,
+                chunks: emptyChunks,
+                commands: emptyCommands,
+                characterPosition: CellPosition(x: 0, y: 0),
+                characterGrounded: true,
+                characterVerticalVelocity: 0,
+                characterVerticalRemainder: 0,
+                characterLastLandingImpactVelocity: 0,
+                health: 3,
+                runGold: 0,
+                runKills: 0,
+                level: 1,
+                biomeName: "test",
+                outcome: .playing,
+                causeOfDeath: nil,
+                lastDamageCause: nil,
+                runStartTick: 0,
+                damageProtectionTimer: 0,
+                fallLimit: 100,
+                nextCreatureId: 1,
+                maxGlobalExcavations: 0,
+                globalExcavatedCells: 0,
+                wormExcavations: [],
+                activePerks: emptyPerks,
+                flaskCapacity: 10,
+                flaskContents: emptyFlask,
+                wands: wands,
+                wandRuntimes: emptyWandRuntimes,
+                worldWidth: 100,
+                worldHeight: 100,
+                worldSpawn: CellPosition(x: 50, y: 50),
+                worldExtentsMinX: 0,
+                worldExtentsMinY: 0,
+                worldExtentsMaxX: 99,
+                worldExtentsMaxY: 99,
+                creatures: creatures,
+                biomeHazards: biomeHazards,
+                nextHazardId: 1
+            )
+        }
+
+        // Helper: minimal creature
+        func makeCreature(id: UInt64) -> CreatureSaveState {
+            let emptyStatuses: [CreatureStatusEffect?] = Array(repeating: nil, count: 7)
+            return CreatureSaveState(
+                id: id, kind: .crawler, position: CellPosition(x: 0, y: 0), state: .idle,
+                direction: 1, health: 10, phase: 0, stateTicks: 0, damageCooldown: 0, armor: 0,
+                statuses: emptyStatuses, lastDamageSource: nil, hitFlashTicksRemaining: 0, diedThisTick: false,
+                movementPhase: 0, attackCooldownRemaining: 0, windUpRemaining: 0,
+                windUpTarget: nil, chargeDirection: nil, segmentedBody: nil,
+                velocityX: 0, velocityY: 0
+            )
+        }
+
+        // Helper: minimal wand
+        func makeWand() -> WandSaveState {
+            return WandSaveState(
+                capacity: 3, activeSlotIndex: 0, castDelayTicks: 10, rechargeTimeTicks: 20,
+                manaMax: 100, manaRegenPerTick: 1, spreadDegrees: 5,
+                slots: [nil, nil, nil]
+            )
+        }
+
+        // Helper: minimal hazard
+        func makeHazard(id: UInt64) -> BiomeHazardSaveState {
+            return BiomeHazardSaveState(
+                id: id, kind: .fallingIce, position: CellPosition(x: 0, y: 0),
+                size: CellPosition(x: 1, y: 1), fallSpeed: 1, landed: false,
+                stepAccumulator: 0, damage: 10
+            )
+        }
+
+        // Test oversized creature count on encode
+        var oversizedCreatures = [CreatureSaveState]()
+        for i in 0...2048 { oversizedCreatures.append(makeCreature(id: UInt64(i))) }
+        let stateTooManyCreatures = makeMinimalState(creatures: oversizedCreatures)
+        XCTAssertThrowsError(try codec.encodeRun(stateTooManyCreatures)) { error in
+            guard case SaveError.oversizedCount(field: .creatures, declared: 2049, limit: 2048) = error else {
+                XCTFail("Expected oversizedCount(creatures) got \(error)")
+                return
+            }
+        }
+
+        // Test oversized wand count on encode
+        var oversizedWands = [WandSaveState]()
+        for _ in 0..<9 { oversizedWands.append(makeWand()) }
+        let stateTooManyWands = makeMinimalState(wands: oversizedWands)
+        XCTAssertThrowsError(try codec.encodeRun(stateTooManyWands)) { error in
+            guard case SaveError.oversizedCount(field: .wands, declared: 9, limit: 8) = error else {
+                XCTFail("Expected oversizedCount(wands) got \(error)")
+                return
+            }
+        }
+
+        // Test oversized spell slots per wand on encode
+        let wandTooManySlots = WandSaveState(
+            capacity: 9, activeSlotIndex: 0, castDelayTicks: 10, rechargeTimeTicks: 20,
+            manaMax: 100, manaRegenPerTick: 1, spreadDegrees: 5,
+            slots: [nil, nil, nil, nil, nil, nil, nil, nil, nil]
+        )
+        let stateTooManySlots = makeMinimalState(wands: [wandTooManySlots])
+        XCTAssertThrowsError(try codec.encodeRun(stateTooManySlots)) { error in
+            guard case SaveError.oversizedCount(field: .wands, declared: 9, limit: 8) = error else {
+                XCTFail("Expected oversizedCount(wand slots) got \(error)")
+                return
+            }
+        }
+
+        // Test oversized hazard count on encode
+        var oversizedHazards = [BiomeHazardSaveState]()
+        for i in 0...256 { oversizedHazards.append(makeHazard(id: UInt64(i))) }
+        let stateTooManyHazards = makeMinimalState(biomeHazards: oversizedHazards)
+        XCTAssertThrowsError(try codec.encodeRun(stateTooManyHazards)) { error in
+            guard case SaveError.oversizedCount(field: .hazards, declared: 257, limit: 256) = error else {
+                XCTFail("Expected oversizedCount(hazards) got \(error)")
+                return
+            }
+        }
     }
 
     /// WandController save/restore runtime state round-trips.
@@ -1236,7 +1483,7 @@ final class SaveCodecTests: XCTestCase {
         }
         controller.castState = .casting(spellIndex: 0, delayRemaining: 5)
         controller.nextSlotIndex = 2
-        controller.modifierQueue = []
+        controller.modifierQueue = [fireboltBp]
         controller.pendingAimOffsets = [CellPosition(x: 1, y: 0), CellPosition(x: -1, y: 0)]
 
         let saved = controller.saveRuntimeState()
@@ -1252,8 +1499,9 @@ final class SaveCodecTests: XCTestCase {
         }
         XCTAssertEqual(controller2.castState, .casting(spellIndex: 0, delayRemaining: 5))
         XCTAssertEqual(controller2.nextSlotIndex, 2)
-        // RNG state should match
-        // Note: modifierQueue is cleared on restore (deferred to full round-trip)
+        XCTAssertEqual(controller2.rng.stateValue, saved.rngState)
+        // Modifier queue must round-trip (blueprint ID restored via catalog)
+        XCTAssertEqual(controller2.modifierQueue.map { $0.id }, ["firebolt"])
         XCTAssertEqual(controller2.pendingAimOffsets, [CellPosition(x: 1, y: 0), CellPosition(x: -1, y: 0)])
     }
 }

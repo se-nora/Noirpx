@@ -2,7 +2,7 @@
 id: material-horizontal-velocity
 title: Horizontal velocity, overspeed and air drag for sand and water
 status: todo
-priority: 6
+priority: 26
 track: sim-engine
 depends: [material-velocity-pressure]
 blocked-by: []

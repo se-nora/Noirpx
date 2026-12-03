@@ -61,9 +61,15 @@ final class SaveResumeTests: XCTestCase {
         try decoded.advance(horizontal: 0, jump: false)
         try control.advance(horizontal: 0, jump: false)
         assertRunMatches(decoded, control, tick: 4)
-        // Water falls down 1 cell per tick; sand at (80,8) was painted then erased
+        // Water accelerates from rest; sand at (80,8) was painted then erased.
         XCTAssertEqual(try decoded.simulation.snapshot.material(at: .init(x: 80, y: 8)), .empty)
-        XCTAssertEqual(try decoded.simulation.snapshot.material(at: .init(x: 81, y: 7)), .water)
+        XCTAssertEqual(try decoded.simulation.snapshot.motionState(at: .init(x: 81, y: 8)).velocityYQ8, -128)
+        // A save taken mid-acceleration must resume with the same motion.
+        var midFall = try codec.decode(try codec.encode(decoded))
+        try midFall.advance(horizontal: 0, jump: false)
+        try control.advance(horizontal: 0, jump: false)
+        assertRunMatches(midFall, control, tick: 5)
+        XCTAssertEqual(try midFall.simulation.snapshot.material(at: .init(x: 81, y: 7)), .water)
     }
 
     private func assertTerminal(_ outcome: BeaconRun.Outcome, file: StaticString = #filePath,

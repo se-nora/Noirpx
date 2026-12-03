@@ -41,8 +41,34 @@ public struct SnapshotMetrics {
             totalCells += UInt64(chunk.cells.count)
             totalThermal += UInt64(chunk.thermalStates.count)
         }
-        // Material (UInt8) + ThermalState (UInt8)
-        return totalCells + totalThermal
+        let totalMotion = totalCells * 8
+        return totalCells + totalThermal + totalMotion
+    }
+
+    public static func motionBytes(_ snapshot: SimulationSnapshot) -> UInt64 {
+        UInt64(snapshot.fullChunks.count * Simulation.chunkWidth * Simulation.chunkWidth * 8)
+    }
+
+    public static func activeMotionCellCount(_ snapshot: SimulationSnapshot, in region: ChunkRegion) -> Int {
+        snapshot.fullChunks.reduce(into: 0) { count, chunk in
+            guard region.contains(chunk.position) else { return }
+            for index in chunk.cells.indices where chunk.cells[index] != .empty {
+                if chunk.velocityYQ8[index] != 0 || chunk.travelRemainderQ8[index] != 0 {
+                    count += 1
+                }
+            }
+        }
+    }
+
+    public static func activeMaterialCellCount(_ snapshot: SimulationSnapshot, in region: ChunkRegion) -> Int {
+        snapshot.fullChunks.reduce(into: 0) { count, chunk in
+            guard region.contains(chunk.position) else { return }
+            count += chunk.cells.reduce(into: 0) { total, material in
+                if material == .sand || material == .water || material == .steam {
+                    total += 1
+                }
+            }
+        }
     }
 
     /// Returns peak resident memory in MiB (macOS: task_info RSS).

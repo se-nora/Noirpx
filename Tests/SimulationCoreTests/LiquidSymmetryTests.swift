@@ -15,7 +15,8 @@ final class LiquidSymmetryTests: XCTestCase {
         try sim.enqueue(.init(tick: 1, position: CellPosition(x: 0, y: 10), material: .water))
 
         // Run enough ticks for water to fall and spread diagonally across floor
-        for _ in 0..<60 { try sim.advance() }
+        // (stops before the lone drop's random walk can leave the 41-cell floor).
+        for _ in 0..<40 { try sim.advance() }
 
         let snap = sim.snapshot
         var leftmost = 0, rightmost = 0
@@ -76,9 +77,9 @@ final class LiquidSymmetryTests: XCTestCase {
             try sim.enqueue(.init(tick: 1, position: CellPosition(x: -10, y: y), material: .solid))
             try sim.enqueue(.init(tick: 1, position: CellPosition(x: 10, y: y), material: .solid))
         }
-        // Pour water at center (0, 15) for 30 ticks
-        for t in 1...30 { try sim.enqueue(.init(tick: UInt64(t), position: CellPosition(x: 0, y: 15), material: .water)) }
-        for _ in 0..<80 { try sim.advance() }
+        // Pour water at center (0, 15) for 60 ticks; each cell takes two ticks to clear the source.
+        for t in 1...60 { try sim.enqueue(.init(tick: UInt64(t), position: CellPosition(x: 0, y: 15), material: .water)) }
+        for _ in 0..<110 { try sim.advance() }
 
         let snap = sim.snapshot
         var leftHeight: Int? = nil, rightHeight: Int? = nil

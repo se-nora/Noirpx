@@ -586,8 +586,8 @@ final class CaveWorldGenTests: XCTestCase {
     }
 
     func testShaftDeterministicReplayAndDigestVersion() throws {
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 19,
-                       "Digest version must be 19 after the cavern-first layout")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 20,
+                       "Digest version must be 20 after material motion state was added")
 
         let gen1 = CaveWorldGenerator(seed: 9, width: 256, height: 128)
         let gen2 = CaveWorldGenerator(seed: 9, width: 256, height: 128)

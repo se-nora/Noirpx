@@ -66,6 +66,8 @@ final class ThermalStateTests: XCTestCase {
         var (deterministic, resident) = try prepare([(.sand, source)])
         try deterministic.setThermalState(hot, at: source)
         try resident.setThermalState(hot, at: source)
+        // Deterministic sand starts at rest and crosses its first cell on tick two.
+        try deterministic.advance()
         try deterministic.advance()
         try resident.advance(focus: focus) { true }
         XCTAssertEqual(try deterministic.snapshot.material(at: destination), .sand)
@@ -105,6 +107,7 @@ final class ThermalStateTests: XCTestCase {
         var (deterministic, resident) = try prepare([(.water, water)])
         try deterministic.setThermalState(warm, at: water)
         try resident.setThermalState(warm, at: water)
+        try deterministic.advance()
         try deterministic.advance()
         try resident.advance(focus: focus) { true }
         for state in [deterministic.snapshot.thermalState, resident.snapshot.thermalState] {

@@ -150,7 +150,10 @@ final class CopyOnWriteChunkSnapshotTests: XCTestCase {
         let cowDigest = sim.snapshot.digest
 
         // Manually construct equivalent snapshot from arrays (old path simulation)
-        let chunks = sim.snapshot.fullChunks.map { ChunkSnapshot(position: $0.position, cells: $0.cells, thermalStates: $0.thermalStates) }
+        let chunks = sim.snapshot.fullChunks.map { ChunkSnapshot(
+            position: $0.position, cells: $0.cells, thermalStates: $0.thermalStates,
+            velocityYQ8: $0.velocityYQ8, travelRemainderQ8: $0.travelRemainderQ8
+        ) }
         let manualSnap = SimulationSnapshot(
             tick: sim.currentTick,
             seed: 42,

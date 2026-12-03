@@ -204,6 +204,7 @@ struct HUDRender {
             version: version,
             worldKind: .cave,
             seed: seed,
+            runModifiers: run.modifiers,
             worldWidth: run.size.width,
             worldHeight: run.size.height,
             position: position,

@@ -48,6 +48,9 @@ protocol BenchmarkScene: AnyObject {
     /// each tick (warm-up and measured) when `recreatesViewportEachTick` is
     /// true, and once before the measured loop otherwise.
     func currentViewport() throws -> FixtureViewport
+    /// Active physics area for this frame. Scenes may expand it to cover a
+    /// workload that spans more than the rendered viewport.
+    func activeChunks(for viewport: FixtureViewport) -> ChunkRegion
     /// The snapshot to publish and rasterize after each advance.
     var snapshot: SimulationSnapshot { get }
     /// The character to draw, or nil for pure-material scenes.
@@ -62,6 +65,9 @@ protocol BenchmarkScene: AnyObject {
 
 extension BenchmarkScene {
     func prepare() throws {}
+    func activeChunks(for viewport: FixtureViewport) -> ChunkRegion {
+        viewport.activeChunks
+    }
     func input(for index: Int) -> BenchmarkInput {
         BenchmarkInput(horizontal: 0, jump: false)
     }
@@ -509,4 +515,78 @@ final class CaveRun1024x512Scene: BenchmarkScene {
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
+}
+
+/// Ten thousand isolated sand cells falling concurrently in independent columns.
+final class MaterialMotion10KScene: BenchmarkScene {
+    let name = "material_motion_10k"
+    let warmUpCount = 30
+    let measuredCount = 600
+    let recreatesViewportEachTick = false
+
+    private var simulation = Simulation(
+        seed: 10_024,
+        worldRect: ChunkRegion(x: 0...156, y: 132...156)
+    )
+    private var viewport: FixtureViewport?
+
+    func prepare() throws {
+        for x in 0..<10_000 {
+            try simulation.enqueue(SimulationCommand(
+                tick: 1, position: .init(x: x, y: 10_000), material: .sand
+            ))
+        }
+        try simulation.advance()
+        guard let viewport = FixtureViewport(drawableWidth: 480, drawableHeight: 270,
+                                             center: .init(x: 5_000, y: 10_000), longEdgeCells: 50) else {
+            throw BenchmarkError.viewportCreationFailed
+        }
+        self.viewport = viewport
+    }
+
+    func activeChunks(for _: FixtureViewport) -> ChunkRegion {
+        let sandRows = simulation.snapshot.fullChunks.compactMap { chunk in
+            chunk.cells.contains(.sand) ? chunk.position.y : nil
+        }
+        guard let lowestRow = sandRows.min(), let highestRow = sandRows.max() else {
+            return ChunkRegion(x: 0...156, y: 132...156)
+        }
+        return ChunkRegion(x: 0...156, y: (lowestRow - 1)...highestRow)
+    }
+
+    func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
+        try simulation.advance(activeChunks: activeChunks)
+    }
+
+    func currentViewport() throws -> FixtureViewport {
+        guard let viewport else { throw BenchmarkError.viewportCreationFailed }
+        return viewport
+    }
+
+    var snapshot: SimulationSnapshot { simulation.snapshot }
+    var character: FixtureCharacter? { nil }
+    var finalDigest: UInt64 { simulation.snapshot.digest }
+
+    func validate() throws {
+        let snapshot = simulation.snapshot
+        var sandCount = 0
+        var movingSandCount = 0
+        for chunk in snapshot.fullChunks {
+            for (index, material) in chunk.cells.enumerated() where material == .sand {
+                sandCount += 1
+                let velocity = chunk.velocityYQ8[index]
+                guard velocity < 0 else { continue }
+                let position = CellPosition(
+                    x: chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth,
+                    y: chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
+                )
+                if try snapshot.material(at: .init(x: position.x, y: position.y - 1)) == .empty {
+                    movingSandCount += 1
+                }
+            }
+        }
+        guard sandCount == 10_000, movingSandCount == 10_000 else {
+            throw BenchmarkError.sceneNotPlaying(scene: name, tick: snapshot.tick)
+        }
+    }
 }

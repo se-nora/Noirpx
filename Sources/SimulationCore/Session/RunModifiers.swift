@@ -20,4 +20,13 @@ public struct RunModifiers: OptionSet, Equatable, Sendable, Codable {
 
     /// Pacifist mode: no creatures spawn in the run.
     public static let pacifist = RunModifiers(rawValue: 1 << 2)
+
+    /// Display names for the active modifiers, in declaration order.
+    public var modifierNames: [String] {
+        var names: [String] = []
+        if contains(.hardcore) { names.append("hardcore") }
+        if contains(.noSanctuary) { names.append("noSanctuary") }
+        if contains(.pacifist) { names.append("pacifist") }
+        return names
+    }
 }

@@ -1,7 +1,7 @@
 ---
 id: title-seed-entry
 title: Seed entry screen with Metal HUD numeric keypad
-status: todo
+status: inprogress
 priority: 3
 track: noita
 depends: [title-screen-hud]

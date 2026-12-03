@@ -2,7 +2,7 @@
 id: liquid-pressure-squirt
 title: Water squirts from openings under a deep column
 status: todo
-priority: 8
+priority: 28
 track: sim-engine
 depends: [material-horizontal-velocity]
 blocked-by: []

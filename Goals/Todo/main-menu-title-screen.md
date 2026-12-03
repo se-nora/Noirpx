@@ -4,7 +4,7 @@ title: Main menu / title screen with run start, seed entry, and settings
 status: todo
 priority: 3
 track: noita
-depends: [app-screen-state-machine, title-screen-metal-hud, seed-entry-keypad, title-host-integration, continue-save-integration, death-summary-to-title, pause-settings-menu]
+depends: [app-screen-state-machine, title-screen-hud, title-seed-entry, newrun-seed-command, title-continue-flow, settings-integration, quit-action, version-display, title-death-return, pause-settings-menu, save-load-game-model, save-slot-metadata, save-store-io]
 blocked-by: []
 areas: [app-host, ui]
 group: main-menu-title-screen
@@ -19,11 +19,14 @@ The app launches straight into a Cave Run with a random seed. There is no title 
 This is a parent/index goal. The actual work is in its sub-goals:
 
 - **app-screen-state-machine**: AppScreen enum (.title, .playing, .paused, .settings, .died) in GameModel; HostView switches on screen; simulation worker only ticks in .playing
-- **title-screen-metal-hud**: Metal HUD component tree for title screen (logo, New Run, Continue, Settings, Quit, version, static BitmapFont background)
-- **seed-entry-keypad**: Metal HUD custom numeric keypad for seed entry (both platforms), Random button, Start button
-- **title-host-integration**: Wire HostView button actions (New Run→seed entry, Continue→load save, Settings→pause-settings-menu, Quit→NSApp.terminate), death summary returns to title
-- **continue-save-integration**: Read save slot metadata for Continue button; load via run-save-resume (depends on run-save-resume group)
-- **death-summary-to-title**: Modify summaryOverlay buttons to go to title screen instead of direct restart/new run
+- **title-screen-hud**: Metal HUD component tree for title screen (logo, New Run, Continue, Settings, Quit, version, static BitmapFont background)
+- **title-seed-entry**: Metal HUD custom numeric keypad for seed entry (both platforms), Random button, Start button
+- **newrun-seed-command**: `newRun(seed: UInt64)` command path through `RunControlRequest` → `SimulationWorker` → simulation core
+- **title-continue-flow**: Read save slot metadata for Continue button; load via run-save-resume
+- **settings-integration**: Settings button opens pause-settings-menu settings screen (reuses tabbed UI)
+- **quit-action**: Quit button terminates app on macOS only; omitted on iOS
+- **version-display**: Show `CFBundleShortVersionString` below logo on title screen
+- **title-death-return**: Modify summaryOverlay buttons to go to title screen instead of direct restart/new run
 
 ## Acceptance
 

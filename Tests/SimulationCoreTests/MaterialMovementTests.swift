@@ -199,6 +199,53 @@ final class MaterialMovementTests: XCTestCase {
         XCTAssertEqual(orderPlus, orderMinus, "Liquid diagonal/horizontal order depends on direction parameter")
     }
 
+    /// Powder with empty cell below always falls straight down, never sideways/diagonally first.
+    /// Verifies that pressure does not cause horizontal movement when down is available.
+    func testPowderPrefersDown() throws {
+        for material in [Material.sand, .gunpowder, .gold] {
+            var simulation = Simulation(seed: 0)
+            var resident = try ResidentSimulation(seed: 0, chunkWidth: 16)
+            // Single powder cell at (0, 1) with empty below at (0, 0)
+            // No pressure (no cells above), so it should fall straight down
+            let entries: [(Material, Int, Int)] = [
+                (material, 0, 1),
+                (.empty, 0, 0),   // destination
+                (.empty, -1, 0),  // left horizontal
+                (.empty, 1, 0),   // right horizontal
+                (.empty, -1, -1), // left diagonal
+                (.empty, 1, -1),  // right diagonal
+            ]
+            for command in commands(entries) {
+                try simulation.enqueue(command)
+                try resident.enqueue(command)
+            }
+            try simulation.advance()
+            try resident.advance(focus: focus) { true }
+
+            // Powder should have moved straight down to (0, 0)
+            XCTAssertEqual(try simulation.snapshot.material(at: .init(x: 0, y: 0)), material,
+                           "\(material) should fall straight down when below is empty")
+            XCTAssertEqual(try simulation.snapshot.material(at: .init(x: 0, y: 1)), .empty,
+                           "\(material) should vacate origin")
+
+            // Verify it did NOT move sideways or diagonally
+            XCTAssertEqual(try simulation.snapshot.material(at: .init(x: -1, y: 0)), .empty,
+                           "\(material) should not move left when down is available")
+            XCTAssertEqual(try simulation.snapshot.material(at: .init(x: 1, y: 0)), .empty,
+                           "\(material) should not move right when down is available")
+            XCTAssertEqual(try simulation.snapshot.material(at: .init(x: -1, y: -1)), .empty,
+                           "\(material) should not move down-left when down is available")
+            XCTAssertEqual(try simulation.snapshot.material(at: .init(x: 1, y: -1)), .empty,
+                           "\(material) should not move down-right when down is available")
+
+            // Same for resident
+            XCTAssertEqual(try resident.snapshot.material(at: .init(x: 0, y: 0)), material,
+                           "Resident: \(material) should fall straight down")
+            XCTAssertEqual(try resident.snapshot.material(at: .init(x: 0, y: 1)), .empty,
+                           "Resident: \(material) should vacate origin")
+        }
+    }
+
     /// Direction parameter does NOT bias displacement side scan.
     func testDirectionDoesNotBiasDisplacementSide() throws {
         let source = CellPosition(x: 0, y: 1)

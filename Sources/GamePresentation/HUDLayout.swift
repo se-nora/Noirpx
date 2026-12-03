@@ -495,6 +495,110 @@ public enum HUDLayout {
         return list
     }
 
+    // MARK: - Title screen
+
+    /// Builds the title screen display list: full-screen background, a large
+    /// "NOIRPX" logo via `BitmapFont` at scale 3, the version string, and a
+    /// centered button panel (New Run, Continue, Settings, Quit on macOS).
+    /// Returns an empty `DisplayList` when `state.titleScreen == false`.
+    /// Pure: takes state in, returns a DisplayList out; never mutates the world.
+    public static func titleScreen(width: Int, height: Int, state: DisplayListState) -> DisplayList {
+        var list = DisplayList(width: width, height: height)
+        guard state.titleScreen, width > 0, height > 0 else { return list }
+
+        let fs = fontSize(forHeight: height)
+        let lh = lineHeight(forFontSize: fs)
+        let op = outerPadding(forHeight: height)
+        let logoScale = 3
+        let logoHeight = BitmapFont.glyphHeight * logoScale
+
+        // ---- Full-screen background ----
+        list.append(.fillRect(
+            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+            color: .rgba(10, 10, 16, 255)
+        ))
+
+        // ---- Logo: "NOIRPX" centered in top third ----
+        let logoText = "NOIRPX"
+        let logoWidth = BitmapFont.textWidth(logoText, scale: logoScale)
+        let logoRect = DisplayRect(
+            x: max(0, (width - logoWidth) / 2),
+            y: height / 3 - logoHeight / 2,
+            width: logoWidth,
+            height: logoHeight
+        )
+        list.append(.text(
+            rect: logoRect,
+            runs: [DisplayTextRun(text: logoText, color: .rgba(255, 255, 255, 255))],
+            baselineFromTop: (logoHeight - lh * logoScale) / 2
+        ))
+
+        // ---- Version string below logo ----
+        let versionText = state.versionString.isEmpty ? "NOIRPX" : state.versionString
+        let versionWidth = BitmapFont.textWidth(versionText)
+        let versionRect = DisplayRect(
+            x: max(0, (width - versionWidth) / 2),
+            y: logoRect.y + logoRect.height + lh / 2,
+            width: versionWidth,
+            height: lh
+        )
+        list.append(.text(
+            rect: versionRect,
+            runs: [DisplayTextRun(text: versionText, color: .rgba(200, 200, 200, 255))],
+            baselineFromTop: 6
+        ))
+
+        // ---- Button panel (centered vertical stack) ----
+        let buttonHeight = lh + 8
+        let buttonGap: Int = 10
+        let buttonW = max(180, width / 2)
+        let bx = (width - buttonW) / 2
+        var by = versionRect.y + versionRect.height + lh
+
+        func addButton(title: String, rect: DisplayRect, tag: DisplayActionTag, enabled: Bool = true, textColor: DisplayColor = .rgba(255, 255, 255, 255)) {
+            list.append(.roundRect(rect: rect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
+            list.append(.strokeRect(rect: rect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+            let textRect = DisplayRect(x: bx + 16, y: by, width: max(0, buttonW - 32), height: lh)
+            list.append(.text(
+                rect: textRect,
+                runs: [DisplayTextRun(text: title, color: textColor)],
+                baselineFromTop: max(0, (buttonHeight - lh) / 2)
+            ))
+            if enabled {
+                list.append(.hitRegion(rect: rect, actionTag: tag))
+            }
+        }
+
+        // New Run
+        var newRunRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
+        addButton(title: "New Run", rect: newRunRect, tag: .titleNewRun)
+        by += buttonHeight + buttonGap
+
+        // Continue (disabled when !continueEnabled: grayed, no hit region)
+        let continueRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
+        addButton(
+            title: "Continue",
+            rect: continueRect,
+            tag: .titleContinue,
+            enabled: state.continueEnabled,
+            textColor: state.continueEnabled ? .rgba(255, 255, 255, 255) : .rgba(120, 120, 120, 255)
+        )
+        by += buttonHeight + buttonGap
+
+        // Settings
+        let settingsRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
+        addButton(title: "Settings", rect: settingsRect, tag: .titleSettings)
+        by += buttonHeight + buttonGap
+
+        // Quit (macOS only)
+#if os(macOS)
+        let quitRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
+        addButton(title: "Quit", rect: quitRect, tag: .titleQuit)
+#endif
+
+        return list
+    }
+
     // MARK: - Death summary overlay
 
     /// Renders a dimmed full-screen summary when `outcome == .died`.

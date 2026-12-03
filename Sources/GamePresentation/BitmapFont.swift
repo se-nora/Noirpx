@@ -22,6 +22,12 @@ public enum BitmapFont {
         glyphWidth * s.count
     }
 
+    /// Returns the pixel width of a string at the given integer scale factor.
+    /// `scale` scales each glyph cell; scale 1 equals `textWidth(_:)`.
+    public static func textWidth(_ s: String, scale: Int) -> Int {
+        max(1, scale) * glyphWidth * s.count
+    }
+
     /// Normalizes a string to ASCII 32..126 with documented fallbacks.
     /// Non-ASCII characters map to: ❤️/♡→"*", ⚡️/⚡→"!", ⚪️→"o", █→"#", ░→".",
     /// —→"-", ×→"x", ↓→"v", ←→"<", →→">", •→".", ↑→"^", …→"...", any other→"?".

@@ -261,7 +261,11 @@ final class GameModel: ObservableObject {
             masterVolume: masterVolume,
             sfxVolume: sfxVolume,
             musicVolume: musicVolume,
-            isMuted: isMuted
+            isMuted: isMuted,
+            textScale: settingsStore.textScale,
+            reducedMotion: settingsStore.reducedMotion,
+            highContrast: settingsStore.highContrast,
+            colorblindMode: settingsStore.colorblindMode
         )
     }
 
@@ -941,6 +945,14 @@ final class GameModel: ObservableObject {
             musicVolume = v
         case .settingsToggleMute:
             isMuted.toggle()
+        case .setTextScale(let v):
+            settingsStore.setTextScale(v)
+        case .setReducedMotion(let b):
+            settingsStore.setReducedMotion(b)
+        case .setHighContrast(let b):
+            settingsStore.setHighContrast(b)
+        case .setColorblindMode(let m):
+            settingsStore.setColorblindMode(m)
         case .settingsClose:
             closeSettings()
         default:

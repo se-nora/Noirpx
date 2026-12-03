@@ -1,7 +1,7 @@
 ---
 id: pause-settings-menu
 title: Pause overlay and settings screen (audio, graphics, controls)
-status: todo
+status: inprogress
 priority: 2
 track: noita
 depends: [pause-worker-flag, pause-overlay-hud, pause-host-integration, settings-store, settings-screen-ui]

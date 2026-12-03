@@ -1,7 +1,7 @@
 ---
 id: settings-integration
 title: Settings button opens pause-settings-menu settings screen
-status: todo
+status: inprogress
 priority: 3
 track: noita
 depends: [title-screen-hud, pause-settings-menu]

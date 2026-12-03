@@ -1,0 +1,60 @@
+import XCTest
+import GamePresentation
+@testable import Noirpx
+
+/// Tests for GameModel.dailyRun() daily challenge command path.
+@MainActor
+final class DailyRunTests: XCTestCase {
+
+    private func makeModel() -> GameModel {
+        GameModel(settingsStorage: InMemorySettingsStorage())
+    }
+
+    func testDailyRunEnqueuesCorrectSeed() throws {
+        let model = makeModel()
+
+        // Verify initial state
+        XCTAssertEqual(model.appScreen, .title)
+
+        // Call dailyRun
+        model.dailyRun()
+
+        // Verify state changes
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertEqual(model.titleSeed, SimulationCore.DailySeed.seed(for: Date()))
+
+        // Verify the enqueued command has the correct seed
+        let commands = model.simulationWorker.drainTestCommands(upToTick: 0)
+        let newRunCommands = commands.compactMap { cmd -> UInt64? in
+            if case let .newRun(seed: seed?, modifiers: .none) = cmd {
+                return seed
+            }
+            return nil
+        }
+        XCTAssertEqual(newRunCommands.count, 1, "Exactly one newRun command should be enqueued")
+        XCTAssertEqual(newRunCommands.first, SimulationCore.DailySeed.seed(for: Date()))
+    }
+
+    func testDailyRunSetsTitleSeedToDailySeed() throws {
+        let model = makeModel()
+        let expectedSeed = SimulationCore.DailySeed.seed(for: Date())
+
+        model.dailyRun()
+
+        XCTAssertEqual(model.titleSeed, expectedSeed, "titleSeed must be set to today's daily seed")
+    }
+
+    func testDailyRunResetsStateLikeNewRun() throws {
+        let model = makeModel()
+
+        // Set some state that should be reset
+        model.brushRadius = 5
+        model.isPaused = true
+
+        model.dailyRun()
+
+        // newRun resets these to defaults
+        XCTAssertEqual(model.brushRadius, 1)
+        XCTAssertFalse(model.isPaused)
+    }
+}

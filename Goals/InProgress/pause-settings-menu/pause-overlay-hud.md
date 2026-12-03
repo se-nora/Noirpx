@@ -1,7 +1,7 @@
 ---
 id: pause-overlay-hud
 title: Pause overlay HUD component tree
-status: todo
+status: inprogress
 priority: 1
 track: noita
 depends: []

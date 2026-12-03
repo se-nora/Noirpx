@@ -126,6 +126,13 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case pauseNewRun
     case pauseQuitMenu
 
+    // Title screen actions
+    case titleNewRun
+    case titleContinue
+    case titleSettings
+    case titleQuit
+    case titleSeedEntry
+
     public var jsonString: String {
         switch self {
         case .restart: return "restart"
@@ -157,6 +164,11 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .pauseRestart: return "pauseRestart"
         case .pauseNewRun: return "pauseNewRun"
         case .pauseQuitMenu: return "pauseQuitMenu"
+        case .titleNewRun: return "titleNewRun"
+        case .titleContinue: return "titleContinue"
+        case .titleSettings: return "titleSettings"
+        case .titleQuit: return "titleQuit"
+        case .titleSeedEntry: return "titleSeedEntry"
         }
     }
 
@@ -198,6 +210,11 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "pauseRestart": return .pauseRestart
         case "pauseNewRun": return .pauseNewRun
         case "pauseQuitMenu": return .pauseQuitMenu
+        case "titleNewRun": return .titleNewRun
+        case "titleContinue": return .titleContinue
+        case "titleSettings": return .titleSettings
+        case "titleQuit": return .titleQuit
+        case "titleSeedEntry": return .titleSeedEntry
         default: return nil
         }
     }

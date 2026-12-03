@@ -1,7 +1,7 @@
 ---
 id: cave-generation-corridor-width-sparsity
 title: Fix cave generation — replace corridor-heavy layout with Noita-like natural caverns, sparse corridors
-status: todo
+status: inprogress
 priority: 15
 track: worldgen
 depends: []

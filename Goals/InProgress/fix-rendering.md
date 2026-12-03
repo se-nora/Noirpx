@@ -1,7 +1,7 @@
 ---
 id: fix-rendering
 title: Correct gameplay viewport scaling and edge input
-status: todo
+status: inprogress
 priority: 2
 track: infra
 depends: []

@@ -28,6 +28,10 @@ final class GameModel: ObservableObject {
     /// Current app screen. Defaults to `.title` on init; `.playing` only while
     /// a cave run is active. The simulation ticks only when this is `.playing`.
     @Published var appScreen: AppScreen = .title
+    /// Where settings was opened from, so `closeSettings()` can return to the
+    /// right screen (`.title` when opened from the title screen, `.paused` when
+    /// opened from the pause overlay). Nil when settings is not open.
+    private var settingsOrigin: AppScreen? = nil
     /// Whether the simulation is paused. While paused, input is not written to
     /// the worker and the worker does not advance ticks; rendering still
     /// publishes the front buffer so the pause overlay can be drawn.
@@ -232,41 +236,87 @@ final class GameModel: ObservableObject {
     }
 
     /// Presentation state for the Metal HUD component tree.
-    /// Built from front-buffer SnapshotBundle each read; nil when no active run.
+    /// Built from front-buffer SnapshotBundle each read; also valid for title
+    /// and settings screens without an active run (bundle is nil).
     var displayState: DisplayListState? {
-        guard let bundle = currentBundle else { return nil }
-        return DisplayListState(
-            version: "0.144.0",
-            worldKind: .cave,
-            seed: bundle.seed,
-            worldWidth: bundle.worldSize.width,
-            worldHeight: bundle.worldSize.height,
-            tick: bundle.tick,
-            selectedMaterial: selectedMaterial,
-            isCasting: bundle.isCasting,
-            hoveredMaterialName: hoveredMaterialName,
-            hudVisible: true,
-            controls: currentControlScheme,
-            overlays: overlayVisibility,
-            worldMap: worldMap,
-            craftingOpen: showCraftingGrid,
-            wandEditOpen: wandEditMode,
-            worldMapOpen: showWorldMap,
-            hoverLabel: hoveredMaterialName,
-            touchControls: currentControlScheme == .touch,
-            sanctuaryState: bundle.sanctuaryState,
-            pauseOpen: isPaused,
-            settingsOpen: appScreen == .settings,
-            settingsTab: settingsTab,
-            masterVolume: masterVolume,
-            sfxVolume: sfxVolume,
-            musicVolume: musicVolume,
-            isMuted: isMuted,
-            textScale: settingsStore.textScale,
-            reducedMotion: settingsStore.reducedMotion,
-            highContrast: settingsStore.highContrast,
-            colorblindMode: settingsStore.colorblindMode
-        )
+        let onTitleOrSettings = appScreen == .title || appScreen == .settings
+        if let bundle = currentBundle {
+            return DisplayListState(
+                version: "0.144.0",
+                worldKind: .cave,
+                seed: bundle.seed,
+                worldWidth: bundle.worldSize.width,
+                worldHeight: bundle.worldSize.height,
+                tick: bundle.tick,
+                selectedMaterial: selectedMaterial,
+                isCasting: bundle.isCasting,
+                hoveredMaterialName: hoveredMaterialName,
+                hudVisible: true,
+                controls: currentControlScheme,
+                overlays: overlayVisibility,
+                worldMap: worldMap,
+                craftingOpen: showCraftingGrid,
+                wandEditOpen: wandEditMode,
+                worldMapOpen: showWorldMap,
+                hoverLabel: hoveredMaterialName,
+                touchControls: currentControlScheme == .touch,
+                sanctuaryState: bundle.sanctuaryState,
+                pauseOpen: isPaused,
+                titleScreen: appScreen == .title,
+                settingsOpen: appScreen == .settings,
+                settingsTab: settingsTab,
+                masterVolume: masterVolume,
+                sfxVolume: sfxVolume,
+                musicVolume: musicVolume,
+                isMuted: isMuted,
+                textScale: settingsStore.textScale,
+                reducedMotion: settingsStore.reducedMotion,
+                highContrast: settingsStore.highContrast,
+                colorblindMode: settingsStore.colorblindMode
+            )
+        } else if onTitleOrSettings {
+            // No active run (title or settings screen): provide minimal state
+            // for HUD rendering. worldWidth/Height=0 signals "no world" to
+            // HUDLayout, which falls back to viewport size from MetalSurface.
+            let versionStr = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+            return DisplayListState(
+                version: versionStr,
+                worldKind: .cave,
+                seed: titleSeed,
+                worldWidth: 0,
+                worldHeight: 0,
+                tick: 0,
+                selectedMaterial: selectedMaterial,
+                isCasting: false,
+                hoveredMaterialName: nil,
+                hudVisible: true,
+                controls: currentControlScheme,
+                overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
+                worldMap: nil,
+                craftingOpen: false,
+                wandEditOpen: false,
+                worldMapOpen: false,
+                hoverLabel: nil,
+                touchControls: currentControlScheme == .touch,
+                sanctuaryState: .notInSanctuary,
+                pauseOpen: isPaused,
+                titleScreen: appScreen == .title,
+                continueEnabled: false,
+                versionString: versionStr,
+                settingsOpen: appScreen == .settings,
+                settingsTab: settingsTab,
+                masterVolume: masterVolume,
+                sfxVolume: sfxVolume,
+                musicVolume: musicVolume,
+                isMuted: isMuted,
+                textScale: settingsStore.textScale,
+                reducedMotion: settingsStore.reducedMotion,
+                highContrast: settingsStore.highContrast,
+                colorblindMode: settingsStore.colorblindMode
+            )
+        } else {
+            return nil
+        }
     }
 
     /// Elapsed run ticks (snapshot.tick - runStartTick), 0 when no active run.
@@ -890,13 +940,21 @@ final class GameModel: ObservableObject {
     }
 
     /// Opens the settings screen. Simulation stays paused.
+    /// Records the current screen so `closeSettings()` can return to it.
     func openSettings() {
+        settingsOrigin = appScreen
         setAppScreen(.settings)
     }
 
-    /// Closes the settings screen and returns to pause overlay.
+    /// Closes the settings screen and returns to the screen that opened it.
+    /// Falls back to `.title` if origin is unknown.
     func closeSettings() {
-        setAppScreen(.paused)
+        if let origin = settingsOrigin {
+            setAppScreen(origin)
+        } else {
+            setAppScreen(.title)
+        }
+        settingsOrigin = nil
     }
 
     /// Pauses the simulation. Input stops flowing to the worker; the worker
@@ -931,6 +989,8 @@ final class GameModel: ObservableObject {
         case .pauseNewRun:
             newRun()
         case .pauseSettings:
+            openSettings()
+        case .titleSettings:
             openSettings()
         case .pauseSaveQuit, .pauseQuitMenu:
             // No-op until run-save-resume / main-menu-title-screen land

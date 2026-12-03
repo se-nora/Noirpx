@@ -283,7 +283,7 @@ struct HostView: View {
                     Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
                 }
             case .settings:
-                if let device, model.currentBundle != nil {
+                if let device {
                     MetalSurface(
                         device: device,
                         gameModel: model,

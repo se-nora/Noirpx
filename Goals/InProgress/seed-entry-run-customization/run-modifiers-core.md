@@ -1,7 +1,7 @@
 ---
 id: run-modifiers-core
 title: Run modifier simulation core (hardcore, noSanctuary, pacifist)
-status: todo
+status: inprogress
 priority: 2
 track: noita
 depends: [newrun-seed-command]

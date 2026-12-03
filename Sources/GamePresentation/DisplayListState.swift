@@ -121,6 +121,9 @@ public struct DisplayListState: Equatable, Sendable {
     public let hoverLabel: String?
     public let touchControls: Bool
 
+    // Pause overlay
+    public let pauseOpen: Bool
+
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
     public let sanctuaryShopInventory: SanctuaryShopInventory?
@@ -185,7 +188,8 @@ public struct DisplayListState: Equatable, Sendable {
         sanctuaryShopInventory: SanctuaryShopInventory? = nil,
         wandEditMode: Bool = false,
         wandEditBuffer: [Spell?] = [],
-        wandEditPending: Bool = false
+        wandEditPending: Bool = false,
+        pauseOpen: Bool = false
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -238,5 +242,6 @@ public struct DisplayListState: Equatable, Sendable {
         self.sanctuaryShopInventory = sanctuaryShopInventory
         self.wandEditMode = wandEditMode
         self.wandEditBuffer = wandEditBuffer
+        self.pauseOpen = pauseOpen
     }
 }

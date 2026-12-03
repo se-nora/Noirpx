@@ -311,6 +311,11 @@ public enum HUDLayout {
             list.append(contentsOf: summaryOverlay(width: width, height: height, state: state).items)
         }
 
+        // ---- Pause overlay (full-screen modal) ----
+        if state.pauseOpen {
+            list.append(contentsOf: pauseOverlay(width: width, height: height, state: state).items)
+        }
+
         return list
     }
 
@@ -406,6 +411,85 @@ public enum HUDLayout {
         // Wand edit panel overlay (when wand edit mode is active)
         if state.wandEditMode {
             list.append(contentsOf: WandEditLayout.wandEditPanel(width: width, height: height, state: state).items)
+        }
+
+        return list
+    }
+
+    // MARK: - Pause overlay
+
+    /// Full-screen pause overlay: dim scrim (with modal hitRegion) + centered panel with 6 buttons.
+    /// Buttons shrink to fit small viewports; touch target ≥ 44×44 at design height 450.
+    public static func pauseOverlay(width: Int, height: Int, state: DisplayListState) -> DisplayList {
+        var list = DisplayList(width: width, height: height)
+        guard width > 0, height > 0 else { return list }
+
+        let fs = fontSize(forHeight: height)
+        let lh = lineHeight(forFontSize: fs)
+        let op = outerPadding(forHeight: height)
+        let ip = innerPadding(forHeight: height)
+
+        // ---- Scrim (full-screen dim) + modal hitRegion ----
+        list.append(.fillRect(
+            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+            color: .rgba(0, 0, 0, 160)
+        ))
+        // Scrim hitRegion catches taps outside panel/buttons for modal consumption.
+        list.append(.hitRegion(
+            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+            actionTag: .pauseResume
+        ))
+
+        // ---- Panel ----
+        let panelW = max(0, min(360, width - 2 * op))
+        var buttonH = max(44, lh + 8)
+        var buttonGap = 12
+        let availableButtonsH = height - 2 * op - 3 * ip - lh - 8
+        var totalButtonsH = 6 * buttonH + 5 * buttonGap
+
+        // Shrink to fit: reduce gap first (min 4), then button height (min 1).
+        if totalButtonsH > availableButtonsH {
+            buttonGap = max(4, (availableButtonsH - 6 * buttonH) / 5)
+            totalButtonsH = 6 * buttonH + 5 * buttonGap
+            if totalButtonsH > availableButtonsH {
+                buttonH = max(1, (availableButtonsH - 5 * buttonGap) / 6)
+                totalButtonsH = 6 * buttonH + 5 * buttonGap
+            }
+        }
+
+        let panelH = 2 * ip + lh + 8 + totalButtonsH + ip
+        let panelX = max(op, (width - panelW) / 2)
+        let panelY = max(op, (height - panelH) / 2)
+        let panelRect = DisplayRect(x: panelX, y: panelY, width: panelW, height: panelH)
+        list.append(.roundRect(rect: panelRect, color: .rgba(0, 0, 0, 220), cornerRadius: 8))
+        list.append(.strokeRect(rect: panelRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+
+        // ---- Title ----
+        let titleRect = DisplayRect(x: panelX + ip, y: panelY + ip, width: panelW - 2 * ip, height: lh)
+        list.append(.text(rect: titleRect, runs: [DisplayTextRun(text: "PAUSED", color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
+
+        // ---- Buttons ----
+        let buttonW = max(0, panelW - 2 * ip)
+        let buttonX = panelX + ip
+        var buttonY = panelY + ip + lh + 8
+
+        let buttons: [(String, DisplayActionTag)] = [
+            ("Resume", .pauseResume),
+            ("Settings", .pauseSettings),
+            ("Save & Quit", .pauseSaveQuit),
+            ("Restart", .pauseRestart),
+            ("New Run", .pauseNewRun),
+            ("Quit to Menu", .pauseQuitMenu),
+        ]
+
+        for (title, tag) in buttons {
+            let brect = DisplayRect(x: buttonX, y: buttonY, width: buttonW, height: buttonH)
+            list.append(.roundRect(rect: brect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
+            list.append(.strokeRect(rect: brect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+            let textRect = DisplayRect(x: buttonX + 16, y: buttonY, width: max(0, buttonW - 32), height: lh)
+            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: max(0, (buttonH - lh) / 2)))
+            list.append(.hitRegion(rect: brect, actionTag: tag))
+            buttonY += buttonH + buttonGap
         }
 
         return list

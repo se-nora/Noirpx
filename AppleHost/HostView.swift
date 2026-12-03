@@ -211,6 +211,8 @@ struct HostView: View {
                             // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
                             nil
                         },
+                        onActionTag: { tag in model.handleActionTag(tag) },
+                        onPauseToggle: { model.togglePause() },
                         onBrushRadiusChanged: { delta in
                             model.setBrushRadius(model.brushRadius + delta)
                         },
@@ -263,6 +265,8 @@ struct HostView: View {
                             // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
                             nil
                         },
+                        onActionTag: { tag in model.handleActionTag(tag) },
+                        onPauseToggle: { model.togglePause() },
                         onBrushRadiusChanged: { delta in
                             model.setBrushRadius(model.brushRadius + delta)
                         },
@@ -318,6 +322,8 @@ struct HostView: View {
                             // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
                             nil
                         },
+                        onActionTag: { tag in model.handleActionTag(tag) },
+                        onPauseToggle: { model.togglePause() },
                         onBrushRadiusChanged: { delta in
                             model.setBrushRadius(model.brushRadius + delta)
                         },
@@ -487,6 +493,14 @@ struct HostView: View {
                             .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
                     }
                     .accessibilityLabel(model.showWorldMap ? "Hide World Map" : "Show World Map")
+                    Button(action: { model.togglePause() }) {
+                        Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
+                            .font(.title2.bold())
+                            .frame(width: 64, height: 64)
+                            .foregroundStyle(.white)
+                            .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .accessibilityLabel(model.isPaused ? "Resume" : "Pause")
                 }
                 .padding()
             }

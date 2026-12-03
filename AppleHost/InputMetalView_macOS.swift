@@ -5,7 +5,7 @@ import MetalKit
 import SimulationCore
 import SwiftUI
 
-final class InputMetalView: MTKView {
+final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onPaint: ((CellPosition) -> Void)?
     var onAim: ((CellPosition?) -> Void)?
     var onHover: ((CellPosition?) -> Void)?
@@ -22,7 +22,11 @@ final class InputMetalView: MTKView {
     var onCycleMaterial: ((Bool) -> Void)?
     var onToggleHUD: (() -> Void)?
     var onToggleWorldMap: (() -> Void)?
-    var onHitTest: ((Int, Int) -> DisplayActionTag?) = { _, _ in nil }
+    var onHitTest: ((Int, Int) -> DisplayActionTag?)? = { _, _ in nil }
+    /// Called when hitTest returns an action tag from the HUD component tree.
+    var onActionTag: ((DisplayActionTag) -> Void)?
+    /// Called when the platform pause trigger fires (macOS Escape).
+    var onPauseToggle: (() -> Void)?
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
@@ -64,6 +68,13 @@ final class InputMetalView: MTKView {
         resignObserver = ScopedRegistration { NotificationCenter.default.removeObserver(observer) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp], handler: { [weak self] event in
             guard let self, event.window === self.window else { return event }
+            // Escape (53) - Toggle pause
+            if event.keyCode == 53 {
+                if event.type == .keyDown && !event.isARepeat {
+                    self.onPauseToggle?()
+                }
+                return nil
+            }
             if event.keyCode == 15 {
                 if event.type == .keyDown && !event.isARepeat {
                     self.onRestart?()
@@ -194,7 +205,7 @@ final class InputMetalView: MTKView {
             let y = self.isFlipped ? point.y - self.bounds.minY : self.bounds.maxY - point.y
             // Approximate display-list coordinates (scale applied downstream)
             if let tag = renderer.hitTest(x: Int(point.x), y: Int(y)) {
-                print("[HitTest] consumed HUD hit: \(tag.jsonString)")
+                onActionTag?(tag)
                 return
             }
         }
@@ -306,6 +317,8 @@ extension MetalSurface: NSViewRepresentable {
         view.onCycleMaterial = onCycleMaterial
         view.onToggleHUD = onToggleHUD
         view.onBrushRadiusChanged = onBrushRadiusChanged
+        view.onActionTag = onActionTag
+        view.onPauseToggle = onPauseToggle
         // Seed input camera center from the character before the renderer's
         // first cameraState update; afterwards updateNSView keeps it in sync
         // with the render camera (matches MetalRenderer's cameraCenter).
@@ -338,6 +351,8 @@ extension MetalSurface: NSViewRepresentable {
         view.onCycleMaterial = onCycleMaterial
         view.onToggleHUD = onToggleHUD
         view.onBrushRadiusChanged = onBrushRadiusChanged
+        view.onActionTag = onActionTag
+        view.onPauseToggle = onPauseToggle
         view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
         view.worldBounds = worldBounds
     }

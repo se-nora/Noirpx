@@ -30,6 +30,11 @@ protocol InputMetalViewProtocol: AnyObject {
     var onToggleHUD: (() -> Void)? { get set }
     var onToggleWorldMap: (() -> Void)? { get set }
     var onHitTest: ((Int, Int) -> DisplayActionTag?)? { get set }
+    /// Called when hitTest returns an action tag from the HUD component tree.
+    var onActionTag: ((DisplayActionTag) -> Void)? { get set }
+    /// Called when the platform pause trigger fires (macOS Escape / iOS pause
+    /// button).
+    var onPauseToggle: (() -> Void)? { get set }
     var onCollectFluid: (() -> Void)? { get set }
     var onPourFluid: (() -> Void)? { get set }
     var onThrowFlask: (() -> Void)? { get set }

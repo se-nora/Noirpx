@@ -28,6 +28,10 @@ final class GameModel: ObservableObject {
     /// Current app screen. Defaults to `.title` on init; `.playing` only while
     /// a cave run is active. The simulation ticks only when this is `.playing`.
     @Published var appScreen: AppScreen = .title
+    /// Whether the simulation is paused. While paused, input is not written to
+    /// the worker and the worker does not advance ticks; rendering still
+    /// publishes the front buffer so the pause overlay can be drawn.
+    @Published var isPaused: Bool = false
     /// Seed stored on the title screen; applied when the player starts a run.
     var titleSeed: UInt64 = 42
     /// Loading-screen progress, shown by HostView until the first valid frame
@@ -247,7 +251,8 @@ final class GameModel: ObservableObject {
             worldMapOpen: showWorldMap,
             hoverLabel: hoveredMaterialName,
             touchControls: currentControlScheme == .touch,
-            sanctuaryState: bundle.sanctuaryState
+            sanctuaryState: bundle.sanctuaryState,
+            pauseOpen: isPaused
         )
     }
 
@@ -490,7 +495,8 @@ final class GameModel: ObservableObject {
         hasPublishedFirstFrame = true
         progressReducer.dismiss()
         loadingProgress = nil
-        appScreen = .playing
+        isPaused = false
+        setAppScreen(.playing)
         simulationWorker.enqueueCommand(.restart(newSeed: false), targetTick: 0)
     }
 
@@ -501,7 +507,8 @@ final class GameModel: ObservableObject {
         hasPublishedFirstFrame = true
         progressReducer.dismiss()
         loadingProgress = nil
-        appScreen = .playing
+        isPaused = false
+        setAppScreen(.playing)
         simulationWorker.enqueueCommand(.newRun(seed: seed), targetTick: 0)
     }
 
@@ -707,6 +714,15 @@ final class GameModel: ObservableObject {
             return
         }
 
+        // While paused, skip writing input to the worker and clear held input.
+        // Rendering still publishes the front buffer so the pause overlay draws.
+        if isPaused {
+            heldInput.reset()
+            let frameWorkUs = nowUs() - frameStartUs
+            frameWorkRing.append(frameWorkUs)
+            return
+        }
+
         // Consume tick-based input from GameplayInput
         let inputResult = gameplayInput.consumeTick()
 
@@ -863,6 +879,48 @@ final class GameModel: ObservableObject {
     /// Opens the settings screen. Simulation stays paused.
     func openSettings() {
         setAppScreen(.settings)
+    }
+
+    /// Pauses the simulation. Input stops flowing to the worker; the worker
+    /// stops advancing ticks but still drains run-control commands.
+    func pause() {
+        isPaused = true
+        setAppScreen(.paused)
+    }
+
+    /// Resumes the simulation from a paused state.
+    func resume() {
+        isPaused = false
+        setAppScreen(.playing)
+    }
+
+    /// Toggles the pause state.
+    func togglePause() {
+        if isPaused {
+            resume()
+        } else {
+            pause()
+        }
+    }
+
+    /// Handles an action tag from the pause overlay hit-test.
+    func handleActionTag(_ tag: DisplayActionTag) {
+        switch tag {
+        case .pauseResume:
+            togglePause()
+        case .pauseRestart:
+            restart()
+        case .pauseNewRun:
+            newRun()
+        case .pauseSettings:
+            openSettings()
+        case .pauseSaveQuit, .pauseQuitMenu:
+            // No-op until run-save-resume / main-menu-title-screen land
+            break
+        default:
+            // Ignore non-pause tags (e.g., HUD, crafting, wand edit)
+            break
+        }
     }
 
     /// Quits the application (placeholder: delegates to NSApp termination on macOS).

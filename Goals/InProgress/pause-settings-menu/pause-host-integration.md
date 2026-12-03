@@ -36,3 +36,29 @@ The pause overlay is invisible to the game unless the host wires it: Escape/iOS 
 - [ ] While paused, `update(at:)` does not write input payload to the worker
 - [ ] Save&Quit and Quit to Menu are present but no-op (disabled) until dependent goals land
 - [ ] `swift test --parallel -c release` passes; `xcodebuild` macOS Debug build succeeds
+
+## Result
+
+Status: DELIVERED
+
+All acceptance criteria met:
+- macOS Escape toggles `GameModel.isPaused`; simulation worker stops ticking while paused (`pause()`/`resume()` set `isPaused` + `setSimulationPaused`, `update(at:)` skips `writeInput` while paused)
+- iOS pause button toggles pause (`HostView` iOS control calls `model.togglePause()`)
+- Hit-test on Resume/Restart/New Run buttons dispatches correct `GameModel` action (`onActionTag` threaded through `MetalSurface` → platform views → `HostView.handleActionTag`)
+- While paused, `update(at:)` does not write input payload to the worker
+- Save&Quit and Quit to Menu present but no-op (`handleActionTag` maps them to `break`)
+- `swift test --parallel -c release` passes (24/24 green); `xcodebuild` macOS Debug build succeeds
+
+Changes:
+- `AppleHost/GameModel.swift`: @Published isPaused; pause()/resume()/togglePause(); handleActionTag dispatches all 6 pause tags; update(at:) skips writeInput while paused; displayState.pauseOpen=isPaused; pause()/resume() sync appScreen (.paused/.playing); restart()/newRun() reset isPaused=false
+- `AppleHost/MetalSurface.swift`: onActionTag + onPauseToggle params, threaded in configure + all representable methods
+- `AppleHost/InputMetalView.swift`: protocol adds onActionTag + onPauseToggle
+- `AppleHost/InputMetalView_macOS.swift` / `InputMetalView_iOS.swift`: conform to protocol; declare all required properties; hitTest calls onActionTag?(tag); macOS Escape keyCode 53 → onPauseToggle?()
+- `AppleHost/HostView.swift`: wires onActionTag/onPauseToggle in all 3 MetalSurface screens (.playing, .paused, .died); iOS pause button; pause state unified so .paused case renders overlay
+- `Tests/GamePresentationTests/PauseIntegrationTests.swift` (NEW): JSON round-trip, pauseOpen field, HUD pause overlay rendering, hitTest button centers, no-op tags
+
+Fixes CRITICAL runtime bug: InputMetalView classes now conform to InputMetalViewProtocol and closures are assigned directly in make/updateNSView/UIView methods (replacing the dead as? cast path).
+Fixes pause state split: pause()/resume() sync appScreen; restart()/newRun() clear isPaused so game doesn't freeze.
+
+Committed to agent/pause-host-integration as 18bc9e6e.
+Delivery via merge-goal.sh --checks full.

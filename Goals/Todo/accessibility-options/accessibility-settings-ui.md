@@ -1,7 +1,7 @@
 ---
 id: accessibility-settings-ui
 title: Accessibility settings screen controls
-status: inprogress
+status: todo
 priority: 3
 track: noita
 depends: [settings-screen-ui, settings-store]

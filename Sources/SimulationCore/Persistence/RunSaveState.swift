@@ -75,6 +75,9 @@ public struct RunSaveState: Equatable, Sendable {
     // MARK: - Next Hazard ID
     public let nextHazardId: UInt64
 
+    // MARK: - Run Modifiers
+    public let modifiers: RunModifiers
+
     public init(
         seed: UInt64,
         tick: UInt64,
@@ -116,7 +119,8 @@ public struct RunSaveState: Equatable, Sendable {
         worldExtentsMaxY: Int,
         creatures: [CreatureSaveState],
         biomeHazards: [BiomeHazardSaveState],
-        nextHazardId: UInt64
+        nextHazardId: UInt64,
+        modifiers: RunModifiers = .none
     ) {
         self.seed = seed
         self.tick = tick
@@ -159,5 +163,6 @@ public struct RunSaveState: Equatable, Sendable {
         self.creatures = creatures
         self.biomeHazards = biomeHazards
         self.nextHazardId = nextHazardId
+        self.modifiers = modifiers
     }
 }

@@ -1509,7 +1509,8 @@ public struct CaveRun {
     ///   Must be provided in the same order as `wands` (index 0 = active wand).
     /// - Returns: A `RunSaveState` containing all authoritative run fields.
     /// - Throws: `SaveError.sanctuaryActive` if the run is currently in a sanctuary.
-    public func makeSaveState(wandRuntime: [WandController.WandRuntimeState]) throws -> RunSaveState {
+    public func makeSaveState(wandRuntime: [WandController.WandRuntimeState]) throws -> RunSaveState? {
+        guard !modifiers.contains(.hardcore) else { return nil }
         guard case SanctuaryState.notInSanctuary = sanctuaryState else {
             throw SaveError.sanctuaryActive
         }
@@ -1611,7 +1612,7 @@ public struct CaveRun {
             level: state.level,
             biomeName: state.biomeName,
             levelComplete: false,
-            modifiers: .none
+            modifiers: state.modifiers
         )
         result.maxGlobalExcavations = state.maxGlobalExcavations
         result.globalExcavatedCells = state.globalExcavatedCells

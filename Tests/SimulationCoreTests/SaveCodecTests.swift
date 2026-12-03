@@ -1648,7 +1648,7 @@ final class SaveCodecTests: XCTestCase {
                 pendingAimOffsets: []
             )
         }
-        let state = try run.makeSaveState(wandRuntime: wandRuntime)
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
 
         // Verify core fields match
         XCTAssertEqual(state.seed, run.seed)
@@ -1711,7 +1711,7 @@ final class SaveCodecTests: XCTestCase {
         }
 
         // Assemble RunSaveState from run
-        let state = try run.makeSaveState(wandRuntime: wandRuntime)
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
 
         // Encode to bytes, decode back (full wire round-trip)
         let bytes = try codec.encodeRun(state)
@@ -1854,7 +1854,7 @@ final class SaveCodecTests: XCTestCase {
                 modifierQueue: [], pendingAimOffsets: []
             )
         }
-        let state = try run.makeSaveState(wandRuntime: wandRuntime)
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
 
         // Corrupt worldSpawn
         var badState = state
@@ -1936,7 +1936,7 @@ final class SaveCodecTests: XCTestCase {
                 modifierQueue: [], pendingAimOffsets: []
             )
         }
-        let state = try run.makeSaveState(wandRuntime: wandRuntime)
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
 
         // Corrupt a chunk cell
         var badState = state

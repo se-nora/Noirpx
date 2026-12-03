@@ -177,7 +177,8 @@ final class RenderGraphTests: XCTestCase {
         )
         let refLight = FixturePixels.lightMapFromRenderFrame(
             renderFrame: frame,
-            viewport: viewport
+            viewport: viewport,
+            snapshot: snapshot
         )
         var refPixels = raster.pixels
         FixturePixels.applyLightMap(

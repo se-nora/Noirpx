@@ -1,7 +1,7 @@
 ---
 id: pause-worker-flag
 title: Pause flag on simulation worker
-status: todo
+status: inprogress
 priority: 1
 track: noita
 depends: []

@@ -5,7 +5,7 @@ import SimulationCore
 import SwiftUI
 import UIKit
 
-final class InputMetalView: MTKView {
+final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onPaint: ((CellPosition) -> Void)?
     var onAim: ((CellPosition?) -> Void)?
     var onHover: ((CellPosition?) -> Void)?
@@ -14,8 +14,17 @@ final class InputMetalView: MTKView {
     var onCycleWandMaterial: ((Int) -> Void)?
     var onCycleWandSlot: ((Int) -> Void)?
     var onToggleCraftingGrid: (() -> Void)?
+    var onKeyboard: ((GameplayControls) -> Void)?
+    var onInputReset: (() -> Void)?
+    var onRestart: (() -> Void)?
+    var onNewRun: (() -> Void)?
     var onToggleHUD: (() -> Void)?
-    var onHitTest: ((Int, Int) -> DisplayActionTag?) = { _, _ in nil }
+    var onToggleWorldMap: (() -> Void)?
+    var onHitTest: ((Int, Int) -> DisplayActionTag?)? = { _, _ in nil }
+    /// Called when hitTest returns an action tag from the HUD component tree.
+    var onActionTag: ((DisplayActionTag) -> Void)?
+    /// Called when the platform pause trigger fires (iOS pause button).
+    var onPauseToggle: (() -> Void)?
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
@@ -95,7 +104,7 @@ final class InputMetalView: MTKView {
         if let renderer = delegate as? MetalRenderer {
             let point = touch.location(in: self)
             if let tag = renderer.hitTest(x: Int(point.x), y: Int(point.y)) {
-                print("[HitTest] consumed HUD hit: \(tag.jsonString)")
+                onActionTag?(tag)
                 return
             }
         }
@@ -193,6 +202,8 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onToggleHUD = onToggleHUD
+        view.onActionTag = onActionTag
+        view.onPauseToggle = onPauseToggle
         // Seed input camera center from the character before the renderer's
         // first cameraState update; afterwards updateUIView keeps it in sync
         // with the render camera (matches MetalRenderer's cameraCenter).
@@ -218,6 +229,8 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onToggleHUD = onToggleHUD
+        view.onActionTag = onActionTag
+        view.onPauseToggle = onPauseToggle
         view.cameraCenter = gameModel.character?.cameraCenter
         view.worldBounds = worldBounds
     }

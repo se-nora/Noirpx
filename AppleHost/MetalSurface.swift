@@ -30,6 +30,12 @@ struct MetalSurface {
     let onToggleHUD: (() -> Void)?
     let onToggleWorldMap: (() -> Void)?
     let onHitTest: ((Int, Int) -> DisplayActionTag?)
+    /// Called when hitTest returns an action tag from the Metal HUD component
+    /// tree (e.g. Resume/Restart/New Run buttons on the pause overlay).
+    let onActionTag: (DisplayActionTag) -> Void
+    /// Called when the platform pause trigger fires (macOS Escape / iOS pause
+    /// button). Toggles pause on the host.
+    let onPauseToggle: (() -> Void)?
     let onBrushRadiusChanged: ((Int) -> Void)?
     let brushRadius: Int
     let onRasterizeTime: (UInt64) -> Void
@@ -85,6 +91,8 @@ struct MetalSurface {
             inputView.onToggleCraftingGrid = onToggleCraftingGrid
             inputView.onKeyboard = onKeyboard
             inputView.onInputReset = onInputReset
+            inputView.onActionTag = onActionTag
+            inputView.onPauseToggle = onPauseToggle
         }
         #else
         if let inputView = view as? InputMetalViewProtocol {
@@ -94,6 +102,8 @@ struct MetalSurface {
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask
             inputView.onHitTest = { x, y in coordinator.hitTest(x: x, y: y) }
+            inputView.onActionTag = onActionTag
+            inputView.onPauseToggle = onPauseToggle
         }
         #endif
     }

@@ -197,8 +197,8 @@ final class SimulationWorker {
             switch command {
             case .restart(let newSeed):
                 applyRunControl { try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }
-            case .newRun(let seed):
-                applyRunControl { try caveRunSession.newRun(seed: seed) }
+            case let .newRun(seed, modifiers):
+                applyRunControl { try caveRunSession.newRun(seed: seed, modifiers: modifiers) }
             case .nextLevel:
                 if var run = caveRun, run.isLevelComplete,
                    case .notInSanctuary = run.sanctuaryState {
@@ -603,10 +603,10 @@ final class SimulationWorker {
             let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
             return try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config, progressCallback: progressCallback)
         }
-        mutating func newRun(seed: UInt64? = nil) throws -> CaveRun {
+        mutating func newRun(seed: UInt64? = nil, modifiers: RunModifiers = .none) throws -> CaveRun {
             let effectiveSeed = seed ?? (self.seed &+ 0x9e3779b97f4a7c15)
             let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            let run = try CaveRun(seed: effectiveSeed, width: 1024, height: 512, level: 1, biomeConfig: config, progressCallback: progressCallback)
+            let run = try CaveRun(seed: effectiveSeed, width: 1024, height: 512, level: 1, biomeConfig: config, modifiers: modifiers, progressCallback: progressCallback)
             self.seed = effectiveSeed
             level = 1
             return run

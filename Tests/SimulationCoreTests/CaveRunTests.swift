@@ -1391,4 +1391,121 @@ extension CaveRunTests {
             XCTAssertNotNil(event.message)
         }
     }
+
+    // MARK: - Run Modifiers (hardcore, noSanctuary, pacifist)
+
+    /// RunModifiers.none produces default behavior identical to current CaveRun init.
+    func testRunModifiersNoneDefaultBehavior() throws {
+        let seed: UInt64 = 42
+        var runNone = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
+        var runDefault = try CaveRun(seed: seed, width: 256, height: 128)
+
+        XCTAssertEqual(runNone.health, runDefault.health)
+        XCTAssertEqual(runNone.modifiers, .none)
+        XCTAssertEqual(runDefault.modifiers, .none)
+        XCTAssertFalse(runNone.modifiers.contains(.hardcore))
+        XCTAssertFalse(runNone.modifiers.contains(.noSanctuary))
+        XCTAssertFalse(runNone.modifiers.contains(.pacifist))
+    }
+
+    /// hardcore: health starts at 1.
+    func testRunModifiersHardcoreHealthStartsAt1() throws {
+        let seed: UInt64 = 42
+        var run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .hardcore)
+
+        XCTAssertEqual(run.health, 1, "hardcore should start health at 1")
+        XCTAssertTrue(run.modifiers.contains(.hardcore))
+    }
+
+    /// pacifist: no creatures spawn.
+    func testRunModifiersPacifistNoCreatures() throws {
+        let seed: UInt64 = 42
+        var runPacifist = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .pacifist)
+        var runNormal = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
+
+        XCTAssertTrue(runPacifist.modifiers.contains(.pacifist))
+        XCTAssertEqual(runPacifist.creatures.count, 0, "pacifist should spawn no creatures")
+        XCTAssertGreaterThan(runNormal.creatures.count, 0, "normal run should spawn creatures")
+    }
+
+    /// makeSaveState() returns nil when .hardcore is set.
+    func testRunModifiersHardcoreMakeSaveStateReturnsNil() throws {
+        let seed: UInt64 = 42
+        var run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .hardcore)
+
+        let saveBytes = try run.makeSaveState()
+        XCTAssertNil(saveBytes, "makeSaveState should return nil for hardcore runs")
+
+        // Non-hardcore run should not return nil.
+        var runNormal = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
+        let normalSaveBytes = try runNormal.makeSaveState()
+        XCTAssertNotNil(normalSaveBytes, "makeSaveState should return bytes for non-hardcore runs")
+    }
+
+    /// Same seed + modifiers produces deterministic identical run (same digest, health, creatures).
+    func testRunModifiersDeterministicWithModifiers() throws {
+        let seed: UInt64 = 98765
+
+        let modifiers: RunModifiers = [.hardcore, .noSanctuary, .pacifist]
+
+        var run1 = try CaveRun(seed: seed, width: 256, height: 128, modifiers: modifiers)
+        var run2 = try CaveRun(seed: seed, width: 256, height: 128, modifiers: modifiers)
+
+        // Same seed + same modifiers => identical health
+        XCTAssertEqual(run1.health, run2.health)
+
+        // Same seed + same modifiers => same creature count
+        XCTAssertEqual(run1.creatures.count, run2.creatures.count)
+
+        // Same seed + same modifiers => same snapshot digest
+        XCTAssertEqual(run1.simulation.snapshot.digest, run2.simulation.snapshot.digest)
+    }
+
+    /// RunModifiers can combine flags (hardcore + pacifist).
+    func testRunModifiersCombinedFlags() throws {
+        let seed: UInt64 = 42
+        let combined: RunModifiers = [.hardcore, .pacifist]
+        var run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: combined)
+
+        XCTAssertTrue(run.modifiers.contains(.hardcore))
+        XCTAssertTrue(run.modifiers.contains(.pacifist))
+        XCTAssertFalse(run.modifiers.contains(.noSanctuary))
+        XCTAssertEqual(run.health, 1)
+        XCTAssertEqual(run.creatures.count, 0)
+    }
+
+    /// noSanctuary: sanctuary is skipped between levels; nextLevel() returns next level directly.
+    func testRunModifiersNoSanctuarySkipsSanctuary() throws {
+        let seed: UInt64 = 42
+        var run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .noSanctuary)
+
+        XCTAssertTrue(run.modifiers.contains(.noSanctuary))
+        XCTAssertEqual(run.sanctuaryState, .notInSanctuary)
+
+        // Simulate level completion.
+        run.levelComplete = true
+
+        // nextLevel should skip sanctuary and return the next level run directly.
+        let nextRun = run.nextLevel(unlockedSpellIds: [])
+
+        XCTAssertNotNil(nextRun, "nextLevel should return a run when noSanctuary is set and levelComplete is true")
+        XCTAssertEqual(nextRun?.sanctuaryState, .notInSanctuary, "noSanctuary should keep sanctuaryState as notInSanctuary")
+        XCTAssertEqual(nextRun?.level, 2, "Next level should be level 2")
+        XCTAssertFalse(nextRun?.biomeName == "sanctuary", "Biome should not be sanctuary")
+
+        // Non-noSanctuary run should enter sanctuary.
+        var runNormal = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
+        runNormal.levelComplete = true
+        let sanctuaryRun = runNormal.nextLevel(unlockedSpellIds: [])
+
+        XCTAssertNotNil(sanctuaryRun, "nextLevel should return sanctuary run for normal run")
+        guard case .inSanctuary(let level, let shopInventory, let enteredAtTick) = sanctuaryRun?.sanctuaryState else {
+            XCTFail("Normal run should enter sanctuary state")
+            return
+        }
+        XCTAssertEqual(level, 2)
+        XCTAssertEqual(shopInventory.generationSeed, seed)
+        XCTAssertEqual(enteredAtTick, sanctuaryRun?.currentTick)
+        XCTAssertEqual(sanctuaryRun?.biomeName, "sanctuary", "Biome should be sanctuary")
+    }
 }

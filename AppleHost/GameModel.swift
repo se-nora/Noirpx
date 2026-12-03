@@ -509,7 +509,7 @@ final class GameModel: ObservableObject {
         simulationWorker.enqueueCommand(.restart(newSeed: false), targetTick: 0)
     }
 
-    func newRun(seed: UInt64? = nil) {
+    func newRun(seed: UInt64? = nil, modifiers: RunModifiers = .none) {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
@@ -518,7 +518,7 @@ final class GameModel: ObservableObject {
         loadingProgress = nil
         isPaused = false
         setAppScreen(.playing)
-        simulationWorker.enqueueCommand(.newRun(seed: seed), targetTick: 0)
+        simulationWorker.enqueueCommand(.newRun(seed: seed, modifiers: modifiers), targetTick: 0)
     }
 
     /// Advances to the next cave level. Called when the character reaches the goal cell.

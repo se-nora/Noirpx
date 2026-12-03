@@ -125,7 +125,7 @@ enum CraftingAction: Sendable, Equatable {
 /// Run control requests (restart, new run, level transition, etc.).
 enum RunControlRequest: Sendable, Equatable {
     case restart(newSeed: Bool)
-    case newRun(seed: UInt64?)
+    case newRun(seed: UInt64?, modifiers: RunModifiers)
     case nextLevel
     case exitSanctuary
     case purchaseSanctuaryOffer(offerId: String)
@@ -149,8 +149,8 @@ enum SimulationCommand: Sendable, Equatable {
     case cycleWandMaterial(Int)
     /// Restart the current run (optionally with a new seed).
     case restart(newSeed: Bool)
-    /// Start a completely new run, optionally with an explicit seed.
-    case newRun(seed: UInt64?)
+    /// Start a completely new run, optionally with an explicit seed and modifiers.
+    case newRun(seed: UInt64?, modifiers: RunModifiers)
     /// Advance to the next level.
     case nextLevel
     /// Exit the sanctuary.

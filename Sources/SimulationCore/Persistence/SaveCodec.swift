@@ -1323,11 +1323,19 @@ public struct SaveCodec: Sendable {
             )
         }
 
+        // Compute v4 digest so direct makeSaveState(wandRuntime:) → restore(from:)
+        // round-trips without requiring encode/decode.
+        let storedDigest = computeV4Digest(
+            seed: run.seed,
+            tick: run.currentTick,
+            randomState: run.simulation.snapshot.randomState,
+            chunks: chunks
+        )
         return RunSaveState(
             seed: run.seed,
             tick: run.currentTick,
             randomState: run.simulation.snapshot.randomState,
-            storedDigest: 0, // will be computed by encoder
+            storedDigest: storedDigest,
             chunks: chunks,
             commands: commands,
             characterPosition: characterPosition,

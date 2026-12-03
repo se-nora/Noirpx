@@ -1476,8 +1476,10 @@ public struct CaveRun {
     /// Hardcore runs cannot be saved or resumed.
     /// - Throws: `SaveError` for size-limit violations or if sanctuary
     ///   state is active (sanctuary is not persisted).
+    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full v4 run state")
     public func makeSaveState() throws -> [UInt8]? {
         guard !modifiers.contains(.hardcore) else { return nil }
+        guard sanctuaryState == .notInSanctuary else { throw SaveError.sanctuaryActive }
         return try encodedCaveRun()
     }
 
@@ -1547,6 +1549,10 @@ public struct CaveRun {
         let worldRect = ChunkRegion(x: -8...7, y: -8...7) // matches default in Simulation.init
         var chunksDict: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])] = [:]
         for chunkSnap in state.chunks {
+            guard chunkSnap.cells.count == SimulationGrid.cellCount,
+                  chunkSnap.thermalStates.count == SimulationGrid.cellCount else {
+                throw SaveError.malformedChunk
+            }
             var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
             var thermalStates = [ThermalCellState](repeating: ThermalCellState(), count: SimulationGrid.cellCount)
             for (localIndex, material) in chunkSnap.cells.enumerated() {
@@ -1589,7 +1595,7 @@ public struct CaveRun {
         )
 
         // Build run progression fields.
-        var worldSize = CaveWorldSize(width: state.worldWidth, height: state.worldHeight)
+        let worldSize = CaveWorldSize(width: state.worldWidth, height: state.worldHeight)
         var result = CaveRun(
             seed: state.seed,
             size: worldSize,

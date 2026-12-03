@@ -30,7 +30,7 @@ Current `SaveCodec.v2` only saves the simulation grid state. It explicitly does 
 - Add "Save & Quit" to pause menu (later goal), "Load Run" to main menu (later goal)
 - Show slot metadata: level, biome, depth, gold, time, date
 
-## Acceptance (first cut)
+## Acceptance
 
 - [ ] `CaveRun.encodedCaveRun()` round-trips all run state (creatures, wands, flask, health, gold, perks, level, outcome, sanctuary)
 - [ ] `SaveCodec.v2FormatVersion == 4` with decode fallback for v3

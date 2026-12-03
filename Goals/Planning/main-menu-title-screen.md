@@ -34,7 +34,7 @@ The app launches straight into a Cave Run with a random seed. There is no title 
 - HostView switches on screen; simulation worker only ticks in `.playing`
 - Death summary returns to title / new run
 
-## Acceptance (first cut)
+## Acceptance
 
 - [ ] `AppScreen` state machine drives HostView; app launches to `.title`
 - [ ] Title screen with New Run, Continue, Settings, Quit

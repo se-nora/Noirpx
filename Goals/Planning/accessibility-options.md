@@ -41,7 +41,7 @@ M6 milestone explicitly lists "accessibility" as a deliverable. iOS requires acc
 - SwiftUI HUD fallback (`useMetalHUD = false`) with proper accessibility labels
 - Metal HUD: expose hit-test tree to accessibility via `UIAccessibilityElement` overlay (deferred)
 
-## Acceptance (first cut)
+## Acceptance
 
 - [ ] Colorblind modes: 4 CVD simulations in fragment shader; palette preview in settings
 - [ ] Text scale: 5 steps; all HUD text scales; iOS Dynamic Type honored

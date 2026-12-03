@@ -28,7 +28,7 @@ The app has no pause menu, no settings screen, no title screen. Metal HUD framew
 - Accessibility: colorblind modes, text scale, reduced motion, high contrast — stubs here, full impl in accessibility-options goal
 - Persisted to `UserDefaults` (or app sandbox plist); applied on launch
 
-## Acceptance (first cut)
+## Acceptance
 
 - [ ] Pause overlay renders via Metal HUD (`GameUI`), blocks input to game, shows Resume/Settings/Restart/New Run
 - [ ] Escape (macOS) / pause button (iOS) toggles pause; simulation stops ticking

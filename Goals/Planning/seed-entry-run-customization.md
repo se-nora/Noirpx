@@ -34,7 +34,7 @@ PLAN.md vision: "seeded, replayable cave session". Currently `newRun()` only gen
 - `blind`: limited visibility radius (fog of war)
 - Modifiers applied in `CaveRun` init; saved with run; displayed in run summary
 
-## Acceptance (first cut)
+## Acceptance
 
 - [ ] Seed field accepts 64-bit integer; "Random" works; seed shown in HUD
 - [ ] Daily seed computed from UTC date; same seed all day globally

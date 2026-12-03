@@ -17,15 +17,17 @@ final class CreatureDefensesTests: XCTestCase {
                 // Check multiple cells below for solid ground (y decreases downward in this coord system)
                 for footOffset in 1...6 {
                     let below = CellPosition(x: testPos.x, y: testPos.y - footOffset)
-                    if let material = world.cells[below], material.blocksCharacter {
-                        // Verify body cells above ground are empty (no rock overlap)
+                    // Creatures are anchored at their lower-left cell and up to 5 wide:
+                    // the whole footprint, plus room to walk for a few ticks, needs a
+                    // floor and an empty body.
+                    let floor = (-4..<9).allSatisfy {
+                        world.material(at: CellPosition(x: below.x + $0, y: below.y)).blocksCharacter
+                    }
+                    if floor {
                         let bodyBottom = below.y + 1
-                        var fits = true
-                        for dy2 in 0..<6 {
-                            let bodyCell = CellPosition(x: testPos.x, y: bodyBottom + dy2)
-                            if let mat = world.cells[bodyCell], mat.blocksCharacter {
-                                fits = false
-                                break
+                        let fits = (-4..<9).allSatisfy { dx in
+                            (0..<6).allSatisfy { dy2 in
+                                world.material(at: CellPosition(x: testPos.x + dx, y: bodyBottom + dy2)) == .empty
                             }
                         }
                         if fits {
@@ -408,7 +410,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after final liquid bias fix verification (was 0xa6f0276b2c7e405a)
         // Updated after liquid diagonal & displacement bias fix (was 0xa6b775f5c7b41842)
         // Updated after powder-prefer-down fix (powder movement priority: down first)
-        let expectedGolden: UInt64 = 0x631b925b47256d4b
+        // Updated after the cavern-first layout, digest version 19 (was 0x631b925b47256d4b)
+        let expectedGolden: UInt64 = 0xfcf2f310863b8723
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
     }
 

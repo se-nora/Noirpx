@@ -220,7 +220,7 @@ final class SimulationDebrisTests: XCTestCase {
         // But we can verify the digest doesn't include debris by checking that
         // two snapshots with same world but different debris have same digest
         // For now, verify digestVersion is 15
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 18, "Digest version must be 18")
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 19, "Digest version must be 19")
     }
 
     // MARK: - Boundary Tests

@@ -7,6 +7,7 @@ track: perf
 depends: [host-sim-thread-infra, dirty-chunk-tracking]
 blocked-by: []
 areas: [streaming]
+runner: claude
 ---
 
 ## Why

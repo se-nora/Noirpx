@@ -38,9 +38,18 @@ Players need to enter a seed for a new run (macOS keyboard text input + iOS nume
 
 ## Acceptance
 
-- [ ] `seedEntryScreen()` returns `DisplayList` with seed value display, 0–9 keypad, Backspace/Clear/Random/Start buttons
-- [ ] Each digit button has `.titleSeedDigit(i)` hit region at correct position
-- [ ] Random button uses `.titleSeedRandom`; Start uses `.titleSeedStart`
-- [ ] `GameModel.newRun(seed:)` accepts a `UInt64` seed
-- [ ] `swift test --parallel -c release` passes
-- [ ] Xcode macOS Debug build succeeds
+- [x] `seedEntryScreen()` returns `DisplayList` with seed value display, 0–9 keypad, Backspace/Clear/Random/Start buttons
+- [x] Each digit button has `.titleSeedDigit(i)` hit region at correct non-overlapping grid position
+- [x] Random button uses `.titleSeedRandom`; Start uses `.titleSeedStart`
+- [x] `GameModel.newRun(seed:)` accepts a `UInt64` seed
+- [x] `swift test --parallel -c release` passes
+- [x] Xcode macOS Debug build succeeds
+
+## Result
+
+Merge summary: Seed entry screen with Metal HUD numeric keypad. Added `titleSeedDigit(Int)`, `titleSeedBackspace`, `titleSeedClear`, `titleSeedRandom`, `titleSeedStart` action tags with JSON round-trip; `seedEntryOpen`/`seedEntryValue` fields on `DisplayListState`; `seedEntryScreen(width:height:state:)` pure builder in `HUDLayout` with centered "Seed" title, value display, 3x4 keypad grid (1-9, Backspace/0/Clear), Random and Start buttons; `handleActionTag` wiring on `GameModel` for all five tags (digits append, backspace clears last, clear empties, random generates UInt64, start parses or random fallback). 11 new `TitleSeedEntryTests` covering hit regions, grid order/non-overlap, JSON round-trip, Start enable/disable. Full `swift test -c release --parallel` passes; xcodebuild macOS Debug build succeeds.
+
+Unverified dimensions:
+- iOS touch targets (44x44pt) at various scales not measured on device.
+- Visual alignment of keypad at non-standard viewport heights (e.g., iPhone notch, iPad split view).
+- Seed entry persistence across app suspend/resume (not required by acceptance).

@@ -4,8 +4,8 @@
 
 `CaveWorldGenerator` (in `Sources/SimulationCore/World/CaveWorldGenerator.swift`) produces a
 larger multi-material grid deterministically from a seed and a bounded world size.
-It places all 16 materials. Terrain is layered solid carved by 4-octave value noise,
-with flood-fill connectivity repair carving L-shaped tunnels (deterministic). Sand
+It places all 16 materials. Terrain is organic caverns with character-sized clearance
+(see [Cavern layout](#cavern-layout)), followed by connectivity repair. Sand
 fills depressions, sealed water pools are walled in solid, and small
 3-8 cell pitch/oil pockets are scattered. Extents stay within
 `Simulation.coordinateBounds`.
@@ -234,47 +234,42 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
 - Hazard materials never placed within Chebyshev distance 6 of spawn/goal
 - Band config validated at init: contiguous, full coverage, multiplier > 0
 
-### Chamber placement
+### Cavern layout
 
-A chamber placement pass runs after initial connectivity repair and before material
-placement (sand, pools, pockets, veins). It carves 3–6 chambers of interior size
-15×15 to 30×30 cells into solid rock, distributed across biome bands.
+`CavernGenerator` produces the base layout before any material pass. It replaced
+the noise-corridor, rectangular-chamber, walled-shaft, and side-branch passes.
 
-- **Feasibility gate**: If no band has height ≥ 17 rows (chamber 15 + wall ring 2),
-  the pass is skipped entirely. At 64×48 (band height = 16) generation is
-  bit-identical to pre-chamber behavior.
-- **Chamber count**: 3–6, derived from seeded RNG (`3 + hash2(0xC4A900, seed) % 4`).
-- **Band distribution**: Round-robin across feasible bands (bottom-to-top order, then cycle).
-- **Size**: 15–30 per dimension, capped by band height minus 2. RNG per chamber with
-  salts `0xC4A901 + band*100 + idx*1000`.
-- **Position**: Random within band and world borders (1...w-2 × 1...h-2), with
-  bounded retries (max 50 attempts, attempt-indexed salts `chamberSalt + attempt*10000`).
-- **Validation**: Wall ring must be inside band rowRange and world borders; no overlap
-  with other chamber wall rings; Chebyshev distance > 6 from template spawn/goal.
-- **Carving**: Interior cells set to `.empty`, 1-cell wall ring set to `.solid`.
-- **Post-pass revalidation**: After final spawn/goal are chosen (template or fallback),
-  re-check safety radius against FINAL positions. Violating chambers are filled solid.
-- **Second connectivity repair**: After revalidation, `repairConnectivity` runs again
-  to connect any isolated chambers to the main cave network.
+- **Noise**: three value-noise scales (large caverns, medium chambers, wall detail)
+  from the world-seed coordinate hash; no new RNG state. A band's `carveThreshold`
+  biases how open its rows are. `carveFrequency` no longer affects the layout.
+- **Density**: the threshold is a quantile of the field, raised in fixed steps until
+  at least 68% of the world is open before materials are placed.
+- **Shaping**: two cellular-automata majority passes, removal of free-floating rock
+  under 48 cells, then a morphological opening by 7×11. Every open cell therefore lies
+  in an empty 7×11 rectangle (5×9 body, 1 cell each side, 2 cells of headroom).
+- **Descents**: one (two at width ≥ 512) meandering descents 9–12 cells wide, built from
+  segments 32–48 cells tall, without walls. Skipped when no band has ≥ 34 rows, or the
+  world is under 40 rows or too narrow. Interiors stay clear of all material passes.
+- **Connectivity**: caverns under 240 cells are filled; others join the largest one by
+  the shortest route a 7×11 rectangle can take.
+- **Ledges**: hash-picked 9-wide stretches of floor are levelled with at most 5 cells of
+  fill, and 6 rows above them stay clear of material passes, so players and wide creatures
+  have flat ground. A ledge is added only with 16 rows of headroom; this is the one step after the opening that adds rock.
+- **Supports**: sand, ice, slime, gold, lava, and pockets sit on rock below them (`gy - 1`;
+  rows ascend). A last pass removes loose material left over open space.
+- **Material passes** may narrow local clearance. `repairConnectivity` carves 7×11.
 
-### Vertical shaft placement
+### Sealed vaults
 
-A shaft placement pass runs after chamber revalidation and before material
-placement (sand, pools, pockets, veins). It carves 2–4 vertical descent shafts
-into solid rock, connecting chambers or main corridors across biome bands.
-
-- **Feasibility gate**: If world height < 40 or width < 30, or no band has height ≥ 34 rows (32 depth + 1 top wall + 1 bottom wall), the pass is skipped entirely. At 64×48 (band height = 16) generation is bit-identical to pre-shaft behavior.
-- **Shaft count**: 2–4, derived from seeded RNG (`2 + hash2(0x5FAF00, seed) % 3`).
-- **Band distribution**: Round-robin across feasible bands (bottom-to-top order, then cycle).
-- **Size**: Width 7–10, depth 32–48 (capped by band height minus 2). RNG per shaft with salts.
-- **Position**: Random within band and world borders (1...w-2 × 1...h-2), with bounded retries (max 100 attempts).
-- **Validation**: Wall ring (2-cell flank walls ±2 X, ±1 Y) must be inside band rowRange and world borders; no overlap with chamber/other shaft wall rings or template maximal footprint; Chebyshev distance > 6 from provisional spawn/goal.
-- **Carving**: Interior cells set to `.empty`, 2-cell flank walls (interiorLeft-2, -1 and interiorRight+1, +2) set to `.solid` for full depth + 1 cell above/below. Top/bottom caps set to `.solid` except center cell (interiorLeft + width/2) left open for connectivity. Bottom stub carves 1 cell down from cap center.
-- **Protection**: Shaft interior cells (`shaftCells`) and wall cells (`shaftWallCells`) are tracked separately and protected from all subsequent material placement passes (sand, water, pitch/oil, gold, gunpowder, ice, slime, acid, lava, blood). `repairConnectivity` and `sealHazards` receive the union of these sets as `protectedCells` and will not carve through them.
+`VaultGenerator` fills up to ten small cavities (one per 12 288 cells) in solid rock
+with gold or magic liquid, more than 16 cells from spawn and goal. They are listed in
+`CaveWorld.vaults` (which replaced `branches` and `sealedPocket`) and need digging.
 
 ### Digest version
 
-`SimulationSnapshot.digestVersion` bumped from 6 → 7 (biome bands), 7 → 8 (digging/explosive spells), 8 → 9 (debris particles), 9 → 10 (chamber placement), 10 → 11 (vertical shaft placement). Same seed + size + config →
+`SimulationSnapshot.digestVersion` bumped from 6 → 7 (biome bands), 7 → 8 (digging/explosive spells), 8 → 9 (debris particles), 9 → 10 (chamber placement), 10 → 11 (vertical shaft placement), and later 18 → 19 (cavern-first layout).
+Worlds for a given seed differ from version 18, so saves and replays written with digest
+version 18 are rejected (`SaveError.unsupportedDigestVersion`). Same seed + size + config →
 identical digest; changing config → different digest (intentional).
 
 No host features are claimed.
@@ -533,3 +528,10 @@ spawn. (Attach: `spawn.png`, `shaft.png`, `exploration.png`.)
 or `.acid`. Player damage is 1 for all three materials. Note that
 `ChimeWarden.Hazard` models different damage values per material for the
 warden entity; the player always takes 1 damage per tick from any hazard.
+
+### Creature floors
+
+`generateCandidatesForKind` requires a standable floor for every kind, swimmers included,
+because swimmers still use the ground stepper and die on a liquid floor. Slimeskimmers
+therefore do not spawn until a swim stepper exists. Floors within the spawn descent are
+preferred; deeper floors are used only when those run out.

@@ -7,10 +7,8 @@ public struct CaveWorld: Equatable, Sendable {
     public let goal: CellPosition
     /// Non-empty cells only; empty space is implicit.
     public let cells: [CellPosition: Material]
-    /// Side branches from the main descent network ending in reward rooms.
-    public let branches: [BranchPlacement]
-    /// Optional sealed pocket requiring digging to access high-value reward.
-    public let sealedPocket: SealedPocket?
+    /// Sealed reward vaults buried in rock; reaching them requires digging.
+    public let vaults: [SealedPocket]
 
     public func material(at position: CellPosition) -> Material {
         cells[position] ?? .empty

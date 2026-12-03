@@ -426,7 +426,7 @@ final class SaveCodecTests: XCTestCase {
         let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
         XCTAssertEqual(formatVersion, SaveCodec.v3FormatVersion) // v3 = 3
         XCTAssertEqual(rulesVersion, SaveCodec.v3RulesVersion)   // 11 (pressure avalanche)
-        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 18
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 19
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
@@ -785,8 +785,8 @@ final class SaveCodecTests: XCTestCase {
         header[6] = 0; header[7] = 0
         // rulesVersion = 11 at offset 8 (pressure avalanche)
         header[8] = 11; header[9] = 0
-        // digestVersion = 18 at offset 10
-        header[10] = 18; header[11] = 0
+        // digestVersion = 19 at offset 10
+        header[10] = 19; header[11] = 0
         // payloadByteCount at offset 12
         let payloadCount = UInt32(payload.count)
         header[12] = UInt8(truncatingIfNeeded: payloadCount)
@@ -991,9 +991,9 @@ final class SaveCodecTests: XCTestCase {
         // rulesVersion = 13 (acid no longer dissolves acid)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
         XCTAssertEqual(rulesVersion, 13)
-        // digestVersion = 18 (unchanged)
+        // digestVersion = 19 (unchanged)
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
-        XCTAssertEqual(digestVersion, 18)
+        XCTAssertEqual(digestVersion, 19)
     }
 
     /// Round-trip simulation-only fields (seed, tick, randomState, chunks, commands, character).

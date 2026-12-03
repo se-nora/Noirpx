@@ -95,7 +95,7 @@ public struct SimulationSnapshot: Equatable, Sendable {
         )
     }
 
-    public static let digestVersion: UInt64 = 18
+    public static let digestVersion: UInt64 = 19
 
     public func material(at position: CellPosition) throws -> Material {
         try SimulationGrid.validate(position)

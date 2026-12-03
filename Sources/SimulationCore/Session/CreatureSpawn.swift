@@ -45,7 +45,10 @@ internal func generateCreatureSpawns(
 
     let spawnX = layout.worldX(layout.spawnCell.0)
     let spawnY = layout.worldY(layout.spawnCell.1)
-    let fallLimit = spawnY - termination.descent - 4
+    // Floors within the descent below the spawn are preferred; the rest of the
+    // cave only fills in when that window has too little standing room.
+    let preferredLimit = spawnY - termination.descent - 4
+    let fallLimit = min(preferredLimit, layout.worldY(0))
 
     let shaftLeft = layout.worldX(layout.shaftLeftCol)
     let shaftRight = layout.worldX(layout.shaftRightCol)
@@ -88,11 +91,15 @@ internal func generateCreatureSpawns(
         }
     }
 
-    // Compute effective budget per kind
+    // Compute effective budget per kind. Deeper floors count only for kinds
+    // without a preferred one, so they do not dilute the band weights.
+    let preferredCandidates = allCandidates.filter { $0.pos.y > preferredLimit + 2 }
+    let preferredKinds = Set(preferredCandidates.map(\.kind))
+    let budgetCandidates = preferredCandidates + allCandidates.filter { !preferredKinds.contains($0.kind) }
     let kindEffectiveBudget = computeEffectiveBudgets(
         spawnTable: spawnTable,
         biomeBands: biomeBands,
-        candidates: allCandidates,
+        candidates: budgetCandidates,
         level: level
     )
 
@@ -100,14 +107,19 @@ internal func generateCreatureSpawns(
     var candidatesByKind: [Creature.Kind: [SpawnCandidate]] = [:]
     for entry in roster {
         let kind = entry.kind
-        var cands = allCandidates.filter { $0.kind == kind }
-        if cands.count > 1 {
-            for i in (1..<cands.count).reversed() {
-                let j = Int(rng.next() % UInt64(i + 1))
-                cands.swapAt(i, j)
+        let ofKind = allCandidates.filter { $0.kind == kind }
+        var ordered: [SpawnCandidate] = []
+        for var cands in [ofKind.filter { $0.pos.y > preferredLimit + 2 },
+                          ofKind.filter { $0.pos.y <= preferredLimit + 2 }] {
+            if cands.count > 1 {
+                for i in (1..<cands.count).reversed() {
+                    let j = Int(rng.next() % UInt64(i + 1))
+                    cands.swapAt(i, j)
+                }
             }
+            ordered += cands
         }
-        candidatesByKind[kind] = cands
+        candidatesByKind[kind] = ordered
     }
 
     // Round-robin selection with pack spawning
@@ -328,7 +340,6 @@ internal func generateCandidatesForKind(
 
     let corridorLeft = shaftLeft - species.width - 2
     let corridorRight = shaftRight + species.width + 2
-    let isLiquidKind = entry.spawnRules.contains("inSlime") || entry.spawnRules.contains("inWater")
 
     // Band row range is in grid coordinates; iterate grid rows
     for gy in band.rowRange {
@@ -362,7 +373,9 @@ internal func generateCandidatesForKind(
             for dx in 0..<species.width {
                 let floor = materialAt(wx + dx, wy - 1)
                 if floor == .empty { hasFloor = false; break }
-                if !isLiquidKind, !floor.blocksCharacter { hasFloor = false; break }
+                // Swimmers still move as ground walkers (MovementStepperFactory), so a
+                // liquid floor would remove them on their first tick.
+                if !floor.blocksCharacter { hasFloor = false; break }
             }
             if !hasFloor { continue }
 

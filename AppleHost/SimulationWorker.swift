@@ -138,6 +138,13 @@ final class SimulationWorker {
         inputSlot.enqueueCommand(command, targetTick: targetTick)
     }
 
+    // MARK: - Internal test accessors
+
+    /// Drains commands from the input slot up to `upToTick` (for testing).
+    internal func drainTestCommands(upToTick: UInt64) -> [SimulationCommand] {
+        inputSlot.drainCommands(upToTick: upToTick)
+    }
+
     // MARK: - Worker Thread Loop
 
     /// Runs the simulation at a fixed 60 Hz rate, mirroring the host's display-link

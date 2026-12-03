@@ -155,6 +155,10 @@ public struct DisplayListState: Equatable, Sendable {
     public let sfxVolume: Float
     public let musicVolume: Float
     public let isMuted: Bool
+    public let textScale: Float
+    public let reducedMotion: Bool
+    public let highContrast: Bool
+    public let colorblindMode: String
 
     // Pause overlay
     public let pauseOpen: Bool
@@ -238,7 +242,11 @@ public struct DisplayListState: Equatable, Sendable {
         masterVolume: Float = 1.0,
         sfxVolume: Float = 1.0,
         musicVolume: Float = 1.0,
-        isMuted: Bool = false
+        isMuted: Bool = false,
+        textScale: Float = 1.0,
+        reducedMotion: Bool = false,
+        highContrast: Bool = false,
+        colorblindMode: String = "none"
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -298,6 +306,10 @@ public struct DisplayListState: Equatable, Sendable {
         self.sfxVolume = sfxVolume
         self.musicVolume = musicVolume
         self.isMuted = isMuted
+        self.textScale = textScale
+        self.reducedMotion = reducedMotion
+        self.highContrast = highContrast
+        self.colorblindMode = colorblindMode
         self.titleScreen = titleScreen
         self.continueEnabled = continueEnabled
         self.versionString = versionString

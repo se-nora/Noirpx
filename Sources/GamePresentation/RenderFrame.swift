@@ -195,7 +195,18 @@ public struct RenderParticleEmitter: Equatable, Sendable {
 /// Light source for the light map pass.
 public struct RenderLightSource: Equatable, Sendable {
     public enum LightType: String, Equatable, Sendable {
-        case point, ambient
+        case point, fire, lava, spell, player, creature, ambient
+
+        public static func emissiveMaterialType(_ material: Material) -> Self? {
+            switch material {
+            case .fire, .pitch, .oil: return .fire
+            case .lava: return .lava
+            case .magicLiquid: return .spell
+            default: return nil
+            }
+        }
+
+        public var isAmbient: Bool { self == .ambient }
     }
 
     public let id: UInt64
@@ -204,9 +215,9 @@ public struct RenderLightSource: Equatable, Sendable {
     public let position: CellPosition
     /// RGB color in linear 0..1 range.
     public let color: SIMD3<Float>
-    /// Radius in cells (point lights only).
+    /// Full-intensity radius in cells; light fades smoothly to zero at twice this distance.
     public let radius: Float
-    /// Whether this light casts occlusion (future use).
+    /// Whether material opacity blocks this light.
     public let castsOcclusion: Bool
     /// Intensity multiplier (0..1).
     public let intensity: Float

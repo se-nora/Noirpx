@@ -41,11 +41,11 @@ final class CapturePipelineLightingTests: XCTestCase {
     }
 
     /// With a character, player light adds brightness around the character body center.
-    /// Beyond the player light radius (110 cells), pixels equal base * ambient.
+    /// At twice the player light radius (220 cells), pixels equal base * ambient.
     func testCapturePipelinePlayerLightRadius() throws {
         let character = FixtureCharacter(position: .init(x: -2, y: 6)) // default spawn
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1200, drawableHeight: 720,
-                                                     center: .init(x: 0, y: 0), longEdgeCells: 400))
+                                                     center: .init(x: 0, y: 0), longEdgeCells: 500))
         var simulation = Simulation(seed: 12345)
         // Fill with sand so base color is consistent and non-zero.
         for x in -20...20 {
@@ -61,10 +61,9 @@ final class CapturePipelineLightingTests: XCTestCase {
         var litPixels = basePixels
         FixturePixels.applyLightMap(to: &litPixels, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
 
-        // Character body center in screen coordinates (world -> screen transform)
-        // character.cameraCenter = position + (0, -4) for body center? Let's use the same logic as lightMap.
-        let centerX = viewport.columns / 2   // world (0,0) maps to screen center
-        let centerY = viewport.rows / 2 - 1
+        // Character body center in screen coordinates (world -> screen transform).
+        let centerX = character.cameraCenter.x - viewport.center.x + viewport.columns / 2
+        let centerY = viewport.rows / 2 - 1 - character.cameraCenter.y + viewport.center.y
 
         // Near center (within player light radius 110): lit should be > base * ambient
         let nearIdx = (centerY * viewport.columns + centerX) * 4
@@ -72,9 +71,8 @@ final class CapturePipelineLightingTests: XCTestCase {
         let litNearR = Float(litPixels[nearIdx]) / 255.0
         XCTAssertGreaterThan(litNearR, baseNearR * 0.15 + 0.1, "Player light should brighten near center")
 
-        // Far from center (beyond radius 110): lit ≈ base * ambient (no player light)
-        // World (120, 0) is 120 cells from (0,0) — beyond 110 radius.
-        let farX = centerX + 120
+        // At the outer fade boundary (220 cells), there is no player light.
+        let farX = centerX + 220
         let farY = centerY
         guard farX < viewport.columns else {
             throw XCTSkip("Viewport not wide enough for far sample")
@@ -83,7 +81,7 @@ final class CapturePipelineLightingTests: XCTestCase {
         let baseFarR = Float(basePixels[farIdx]) / 255.0
         let litFarR = Float(litPixels[farIdx]) / 255.0
         // With no player light contribution, out = clamp(base * 0.15 + 0) = base * 0.15
-        XCTAssertEqual(litFarR, baseFarR * 0.15, accuracy: 0.02, "Beyond player light radius should be base * ambient")
+        XCTAssertEqual(litFarR, baseFarR * 0.15, accuracy: 0.02, "At the outer radius, only ambient light remains")
     }
 
     /// Pipeline is deterministic: same snapshot always produces identical lit frames.

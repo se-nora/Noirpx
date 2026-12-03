@@ -65,7 +65,9 @@ public struct RenderFrameBuilder {
         let lightSources = computeLightSources(
             snapshot: snapshot,
             character: character,
-            viewport: viewport
+            viewport: viewport,
+            particleEmitters: particleEmitters,
+            creatures: creatures
         )
 
         // 5. Camera target
@@ -398,11 +400,14 @@ public struct RenderFrameBuilder {
         return emitters
     }
 
-    /// Computes light sources from emissive materials in active chunks + player light + ambient.
+    /// Computes light sources from emissive materials, published spell impacts,
+    /// emissive creatures, player light, and ambient.
     private static func computeLightSources(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,
-        viewport: FixtureViewport
+        viewport: FixtureViewport,
+        particleEmitters: [RenderParticleEmitter],
+        creatures: [Creature]
     ) -> [RenderLightSource] {
         var lights: [RenderLightSource] = []
         var nextId: UInt64 = 1000 // Start after fixed IDs
@@ -415,15 +420,16 @@ public struct RenderFrameBuilder {
                 let isPitchOrOil = material == .pitch || material == .oil
                 let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
                 if let emission = FixturePixels.emissiveLight(material: material, isBurning: isBurning) {
+                    let type = RenderLightSource.LightType.emissiveMaterialType(material) ?? .point
                     let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
                     let worldY = chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
                     lights.append(RenderLightSource(
                         id: nextId,
-                        type: .point,
+                        type: type,
                         position: CellPosition(x: worldX, y: worldY),
                         color: SIMD3<Float>(emission.r, emission.g, emission.b),
                         radius: emission.radius,
-                        castsOcclusion: false,
+                        castsOcclusion: true,
                         intensity: emission.intensity
                     ))
                     nextId += 1
@@ -431,14 +437,48 @@ public struct RenderFrameBuilder {
             }
         }
 
+        // Published spell impacts and blast flashes are already tick-aged
+        // presentation data; derive their light without consulting wall time.
+        for emitter in particleEmitters where emitter.type == .magic || emitter.type == .explosion {
+            guard emitter.lifetime > 0, emitter.params.intensity > 0 else {
+                continue
+            }
+            let age = snapshot.tick >= emitter.spawnTick ? snapshot.tick - emitter.spawnTick : 0
+            let remaining = Float(emitter.lifetime) / (Float(emitter.lifetime) + Float(age))
+            let radius = max(6, emitter.params.radius)
+            let lightIntensity = emitter.params.intensity * remaining
+            guard lightIntensity > 0 else { continue }
+            lights.append(RenderLightSource(
+                id: UInt64.max &- emitter.id,
+                type: .spell,
+                position: emitter.position,
+                color: emitter.params.color,
+                radius: radius,
+                castsOcclusion: true,
+                intensity: lightIntensity
+            ))
+        }
+
+        for creature in creatures where creature.alive && creature.kind == .emberwing {
+            lights.append(RenderLightSource(
+                id: 0x4000_0000_0000_0000 | (creature.id & 0x3fff_ffff_ffff_ffff),
+                type: .creature,
+                position: creature.center,
+                color: SIMD3<Float>(1.0, 0.35, 0.08),
+                radius: 14,
+                castsOcclusion: true,
+                intensity: 0.35
+            ))
+        }
+
         // Player light
         lights.append(RenderLightSource(
             id: 0,
-            type: .point,
+            type: .player,
             position: character.cameraCenter,
             color: SIMD3<Float>(1.0, 1.0, 1.0),
             radius: 110.0,
-            castsOcclusion: false,
+            castsOcclusion: true,
             intensity: 0.6
         ))
 

@@ -135,22 +135,6 @@ public enum FixturePixels {
         }
     }
 
-    /// Adds one light splat into the packed 0x00RRGGBB light buffer, clamping
-    /// each channel to 255 so overlapping lights saturate rather than wrap.
-    private static func addLight(into light: inout [UInt32], width: Int, px: Int, py: Int,
-                                 r: Float, g: Float, b: Float) {
-        guard (0..<width).contains(px), py >= 0, py < light.count / width else { return }
-        let idx = py * width + px
-        let existing = light[idx]
-        let er = Float(existing >> 16 & 0xff)
-        let eg = Float(existing >> 8 & 0xff)
-        let eb = Float(existing & 0xff)
-        let nr = min(255, er + r)
-        let ng = min(255, eg + g)
-        let nb = min(255, eb + b)
-        light[idx] = UInt32(nr) << 16 | UInt32(ng) << 8 | UInt32(nb)
-    }
-
     /// Single authoritative Material -> UInt32 RGBA palette for the projectile overlay.
     /// Source of truth for all projectile tint colors; AppleHost has no duplicate palette.
     public static func materialColor(_ material: Material) -> UInt32 {
@@ -435,87 +419,25 @@ public enum FixturePixels {
         rasterize(snapshot: snapshot, viewport: viewport, character: nil, frame: frame).pixels
     }
 
-    /// Precomputed player light offsets for radius 110, white intensity 0.6.
-    /// Each entry: (dx, dy, factor) where factor = 1 - dist/radius, dist <= radius.
-    private static let playerLightOffsets: [(dx: Int, dy: Int, factor: Float)] = {
-        let radius: Float = 110
-        let rInt = Int(radius.rounded())
-        var offsets: [(Int, Int, Float)] = []
-        offsets.reserveCapacity(38000) // ~π·110²
-        for dy in -rInt...rInt {
-            for dx in -rInt...rInt {
-                let dist = hypot(Float(dx), Float(dy))
-                guard dist <= radius else { continue }
-                let factor = 1.0 - dist / radius
-                offsets.append((dx, dy, factor))
-            }
-        }
-        return offsets
-    }()
-
-    /// Emissive+player light map with smooth radial falloff, same dimensions as
-    /// the rasterized frame. Each texel holds accumulated light color (RGB, 0..255)
-    /// with alpha 255 when any light reaches that cell, else 0.
+    /// Emissive+player light map with full-intensity radii and smooth fades to
+    /// twice each radius, same dimensions as the rasterized frame. Each texel holds
+    /// accumulated light color (RGB, 0..255) with alpha 255 when lit, else 0.
     ///
     /// Pure function of material IDs, thermal burning state, cell positions, and
     /// the character position — never frame index or RNG — so replays are
     /// deterministic. Presentation-only: reads the immutable snapshot, never mutates it.
     public static func lightMap(snapshot: SimulationSnapshot, viewport: FixtureViewport,
                                 character: FixtureCharacter? = nil) -> [UInt8] {
-        let width = viewport.columns
-        let height = viewport.rows
-        var light = [UInt32](repeating: 0, count: width * height) // 0x00RRGGBB per texel
-
-        // Splat emissive cells: cheap because emissive cells are sparse.
-        for chunk in snapshot.fullChunks where viewport.visibleChunks.contains(chunk.position) {
-            for (index, material) in chunk.cells.enumerated() where material != .empty {
-                let isPitchOrOil = material == .pitch || material == .oil
-                let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
-                guard let emission = emissiveLight(material: material, isBurning: isBurning) else { continue }
-                let worldX = chunk.position.x * Simulation.chunkWidth + index % Simulation.chunkWidth
-                let worldY = chunk.position.y * Simulation.chunkWidth + index / Simulation.chunkWidth
-                let cx = worldX - viewport.center.x + width / 2
-                let cy = height / 2 - 1 - worldY + viewport.center.y
-                guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
-                let radius = Int(emission.radius.rounded())
-                let r = emission.r * emission.intensity * 255
-                let g = emission.g * emission.intensity * 255
-                let b = emission.b * emission.intensity * 255
-                for dy in -radius...radius {
-                    for dx in -radius...radius {
-                        let dist = hypot(Float(dx), Float(dy))
-                        guard dist <= Float(radius) else { continue }
-                        let factor = 1.0 - dist / Float(radius)
-                        addLight(into: &light, width: width, px: cx + dx, py: cy + dy,
-                                 r: r * factor, g: g * factor, b: b * factor)
-                    }
-                }
-            }
-        }
-
-        // Player light: white radial falloff around the character body center.
-        if let character {
-            let p = character.cameraCenter
-            let cx = p.x - viewport.center.x + width / 2
-            let cy = height / 2 - 1 - p.y + viewport.center.y
-            let intensity: Float = 0.6
-            let r = intensity * 255, g = intensity * 255, b = intensity * 255
-            for offset in playerLightOffsets {
-                addLight(into: &light, width: width, px: cx + offset.dx, py: cy + offset.dy,
-                         r: r * offset.factor, g: g * offset.factor, b: b * offset.factor)
-            }
-        }
-
-        // Pack into RGBA bytes: light color in RGB, alpha 255 where lit.
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(width * height * 4)
-        for value in light {
-            bytes.append(UInt8((value >> 16) & 0xff))
-            bytes.append(UInt8((value >> 8) & 0xff))
-            bytes.append(UInt8(value & 0xff))
-            bytes.append(value == 0 ? 0 : 255)
-        }
-        return bytes
+        let sources = LightingPass.fixtureLightSources(
+            snapshot: snapshot,
+            viewport: viewport,
+            character: character
+        )
+        return LightingPass.lightMap(
+            lightSources: sources,
+            snapshot: snapshot,
+            viewport: viewport
+        )
     }
 
     /// Applies a precomputed light map onto base RGBA pixels in place.
@@ -627,61 +549,15 @@ public enum FixturePixels {
     public static func lightMapFromRenderFrame(
         renderFrame: RenderFrame,
         viewport: FixtureViewport,
-        camera: RenderCamera? = nil
+        camera: RenderCamera? = nil,
+        snapshot: SimulationSnapshot? = nil
     ) -> [UInt8] {
-        let width = viewport.columns
-        let height = viewport.rows
-        var light = [UInt32](repeating: 0, count: width * height) // 0x00RRGGBB per texel
-
-        // Use camera position (sub-cell precision, unclamped) for light map so it matches rasterization.
-        // If camera is nil (legacy call), fall back to viewport center.
-        // Pixel projection uses integer arithmetic to match FixturePixels.lightMap exactly:
-        //   cx = lightX - cameraCenterX + width / 2   (Int division truncates toward zero)
-        //   cy = height / 2 - 1 - lightY + cameraCenterY
-        let cameraCenterX = camera.map { Double($0.position.x) } ?? Double(viewport.center.x)
-        let cameraCenterY = camera.map { Double($0.position.y) } ?? Double(viewport.center.y)
-        
-        // Splat emissive lights from renderFrame
-        for lightSource in renderFrame.lightSources {
-            guard lightSource.type == .point else { continue }
-            // Convert light position to pixel coordinates using camera position.
-            // Use integer projection to match FixturePixels.lightMap byte-for-byte.
-            let lightX = Double(lightSource.position.x)
-            let lightY = Double(lightSource.position.y)
-            let cx = Int(lightX - cameraCenterX) + width / 2
-            let cy = height / 2 - 1 - Int(lightY - cameraCenterY)
-            guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
-            let radius = Int(lightSource.radius.rounded())
-            // Multiply color by intensity to match old lightMap: emission.r * intensity * 255
-            let r = lightSource.color.x * lightSource.intensity * 255
-            let g = lightSource.color.y * lightSource.intensity * 255
-            let b = lightSource.color.z * lightSource.intensity * 255
-            for dy in -radius...radius {
-                for dx in -radius...radius {
-                    let dist = hypot(Float(dx), Float(dy))
-                    guard dist <= Float(radius) else { continue }
-                    let factor = 1.0 - dist / Float(radius)
-                    addLight(into: &light, width: width, px: cx + dx, py: cy + dy,
-                             r: r * factor, g: g * factor, b: b * factor)
-                }
-            }
-        }
-        
-        // NOTE: Ambient light is intentionally NOT added to the light map.
-        // The old FixturePixels.lightMap only contains emissive + player light;
-        // ambient is applied later in applyLightMap (ambient: 0.15). Adding the
-        // ambient light source here would double-apply it and break pixel parity.
-
-        // Pack into RGBA bytes: light color in RGB, alpha 255 where lit.
-        var bytes = [UInt8]()
-        bytes.reserveCapacity(width * height * 4)
-        for value in light {
-            bytes.append(UInt8((value >> 16) & 0xff))
-            bytes.append(UInt8((value >> 8) & 0xff))
-            bytes.append(UInt8(value & 0xff))
-            bytes.append(value == 0 ? 0 : 255)
-        }
-        return bytes
+        LightingPass.lightMap(
+            lightSources: renderFrame.lightSources,
+            snapshot: snapshot,
+            viewport: viewport,
+            camera: camera
+        )
     }
 
     /// Rasterizes a frame from RenderFrame data (material + character + projectiles + debris + creatures + blastFlash).

@@ -1372,7 +1372,8 @@ public struct SaveCodec: Sendable {
             worldExtentsMaxY: worldExtentsMaxY,
             creatures: creatures,
             biomeHazards: biomeHazards,
-            nextHazardId: run.nextHazardId
+            nextHazardId: run.nextHazardId,
+            modifiers: run.modifiers
         )
     }
 
@@ -1695,6 +1696,9 @@ public struct SaveCodec: Sendable {
 
         // ---- Next Hazard ID ----
         encoder.writeU64(state.nextHazardId)
+
+        // ---- Run Modifiers ----
+        encoder.writeU16(state.modifiers.rawValue)
     }
 
     /// Decodes a v4 Cave Run save blob into a full `RunSaveState`.
@@ -2336,6 +2340,10 @@ public struct SaveCodec: Sendable {
         // ---- Next Hazard ID ----
         let nextHazardId = try payloadU64()
 
+        // ---- Run Modifiers ----
+        let modifiersRaw = try payloadU16()
+        let modifiers = RunModifiers(rawValue: modifiersRaw)
+
         // Build chunks array in canonical (y, x) order for deterministic round-trips.
         let sortedChunkKeys = chunks.keys.sorted { posA, posB in
             if posA.y != posB.y { return posA.y < posB.y }
@@ -2387,7 +2395,8 @@ public struct SaveCodec: Sendable {
             worldExtentsMaxY: worldExtentsMaxY,
             creatures: creatures,
             biomeHazards: biomeHazards,
-            nextHazardId: nextHazardId
+            nextHazardId: nextHazardId,
+            modifiers: modifiers
         )
     }
 

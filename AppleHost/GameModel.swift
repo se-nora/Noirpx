@@ -408,6 +408,10 @@ final class GameModel: ObservableObject {
     private let audioEngine = AudioEngine()
     private let audioRouter: AudioRouter
 
+    /// Unified settings store for graphics, controls, accessibility, and audio delegation.
+    /// Created after `audioRouter` in init; `apply(on: nil)` called after audio mirror.
+    let settingsStore: SettingsStore
+
     /// Target tick for per-tick commands. The worker drains commands with
     /// `targetTick <= totalSteps + 1`, so the next tick to apply is one beyond
     /// the last published `totalSteps`. Run-control commands use targetTick 0.
@@ -415,7 +419,7 @@ final class GameModel: ObservableObject {
         (currentBundle?.totalSteps ?? 0) + 1
     }
 
-    init() {
+    init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage()) {
         // Assign loading progress IMMEDIATELY so HostView sees the overlay
         // within <100 ms of app launch.
         self.loadingProgress = LoadingProgress(
@@ -424,6 +428,7 @@ final class GameModel: ObservableObject {
         )
 
         self.audioRouter = audioEngine.router
+        self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
         self.simulationWorker = SimulationWorker()
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
@@ -440,6 +445,10 @@ final class GameModel: ObservableObject {
         sfxVolume = audioRouter.sfxVolume
         musicVolume = audioRouter.musicVolume
         isMuted = audioRouter.isMuted
+
+        // Graphics sink is nil because MetalRenderer does not exist yet;
+        // audio is already mirrored above.
+        settingsStore.apply(on: nil)
 
         // Do not auto-start a run at launch: appScreen stays at .title until the
         // player starts from the title screen. The worker is running but paused.

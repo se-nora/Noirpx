@@ -1,0 +1,57 @@
+---
+id: run-save-resume
+title: Full run save and resume (session meta + save slots UI)
+status: todo
+priority: 1
+track: noita
+depends: [save-v4-run-state, save-v4-backward-compat, save-v4-full-roundtrip, save-v4-tests, save-store-io, save-slot-metadata, save-load-game-model, save-slots-ui-pause, save-slots-ui-title, save-corrupted-handling]
+blocked-by: []
+areas: [persistence-core, persistence-io, app-host, ui]
+group: run-save-resume
+---
+
+## Why
+
+Current `SaveCodec.v2` (format version 3) only saves the simulation grid state and character kinematics. It explicitly does NOT persist: creatures, wands, flask, health, gold, perks, level, outcome, sanctuary state, world metadata, biome hazards. This means runs cannot be truly saved and resumed — quitting loses everything. A roguelite with permadeath needs the ability to pause a run and resume later, and multiple save slots for experimentation. This parent goal delivers the full feature: v4 codec with full session state, 3 save slots persisted to app sandbox, and player-facing UI (Pause → "Save & Quit", Title → "Continue").
+
+## Scope
+
+This is a parent goal tracking 10 sub-goals (listed in `depends`). They deliver in this logical order:
+
+1. **Core codec v4** (`save-v4-run-state`): Bump `v2FormatVersion = 4`; extend `SaveCodec.encodeRun/decodeRun` to serialize all CaveRun fields (simulation, character, creatures, wands loadout + runtime, flask, progression, perks, world meta, biome hazards). New `RunSaveState` struct. Canonical traversal orders for determinism.
+
+2. **Backward compatibility** (`save-v4-backward-compat`): `decodeRun` accepts format version 3; supplies documented defaults for all new fields (level=1, empty creatures/perks/flask, default wands, etc.) while restoring the v3 simulation grid exactly.
+
+3. **CaveRun integration** (`save-v4-full-roundtrip`): Add `CaveRun.makeSaveState(wandRuntime:)` → `RunSaveState` and `CaveRun.restore(from:)` → reconstructs full runnable `CaveRun` (regenerates world from chunks, restores all fields). `encodedCaveRun()` deprecated; throws `SaveError.sanctuaryActive` if sanctuary active.
+
+4. **Deterministic replay tests** (`save-v4-tests`): Full `SaveResumeTests` equivalence for 200 ticks with creatures, wand casts, health/gold/perk changes, flask use, level transitions. v3 fallback test. Sanctuary guard test.
+
+5. **File persistence layer** (`save-store-io`): New `GamePersistence` SwiftPM target. `SaveStore` with atomic write (temp + rename) to `Documents/noirpx/saves/slot_1.nrsv..slot_3.nrsv` + JSON sidecar `slot_N.meta.json` for metadata. `listSlots() -> [SaveSlotMetadata]`, `save/load/delete`. No simulation imports.
+
+6. **Slot metadata** (`save-slot-metadata`): `SaveSlotMetadata` struct (slotIndex, seed, level, biomeName, depthY, runGold, playTimeTicks, saveDate, formatVersion, fileSize). Extraction from `CaveRun` / `SnapshotBundle` for UI previews.
+
+7. **GameModel bridge** (`save-load-game-model`): `GameModel.saveRun(slot:)`, `loadRun(slot:)`, `deleteSlot(slot:)`; `@Published var saveSlots: [SaveSlotMetadata]` refreshed from `SaveStore`. Worker command plumbing: `RunControlRequest.loadRun/saveRun`.
+
+8. **Pause UI** (`save-slots-ui-pause`): Pause overlay "Save & Quit" button → slot picker (3 cards with metadata). Occupied slots show overwrite confirmation; empty slots save immediately. On save, write via `GameModel` + `SaveStore`, then return to title screen.
+
+9. **Title UI** (`save-slots-ui-title`): Main menu "Continue" → sheet listing 3 slots with metadata. Tap slot → load via `GameModel` → transition to `.playing`. Corrupted slots show red "Corrupted" badge, blank metadata, allow delete via long-press/right-click.
+
+10. **Corrupted handling** (`save-corrupted-handling`): `SaveStore.load` returns `.corrupted(SaveError)` on bad magic/truncation/digest mismatch. UI shows red badge, never crashes. Delete action available on corrupted slots.
+
+## Acceptance
+
+- [ ] All 10 sub-goals merged (listed in `depends`)
+- [ ] `v2FormatVersion == 4` with `rulesVersion = 12` (session state in digest/order)
+- [ ] Full CaveRun round-trip: creatures, wands (loadout + runtime), flask, health, gold, perks, level, outcome, sanctuary, world meta, biome hazards
+- [ ] v3 saves decode with defaults; v1 Beacon Run rejected
+- [ ] Deterministic replay: save at tick M, load, advance N ticks → matches unsaved control
+- [ ] 3 save slots persisted to `Documents/noirpx/saves/slot_1..3.nrsv` + sidecar metadata
+- [ ] Pause "Save & Quit" → slot picker → overwrite confirm → title screen
+- [ ] Title "Continue" → 3-slot list with metadata (seed, level/biome, depth, gold, time, date, health/wand preview)
+- [ ] Corrupted slot shows red badge, allows delete, no crash
+- [ ] `swift test --parallel -c release` passes including new tests
+- [ ] Xcode macOS Debug build succeeds, manual save/load flows work
+
+## Result
+
+Merge summary pending. Sub-goals deliver core persistence (S1–S4), file layer (S5–S6), and UI (S7–S10).

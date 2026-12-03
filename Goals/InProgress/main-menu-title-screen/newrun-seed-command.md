@@ -1,7 +1,7 @@
 ---
 id: newrun-seed-command
 title: newRun(seed:) command path through worker
-status: todo
+status: inprogress
 priority: 1
 track: noita
 depends: []

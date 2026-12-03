@@ -1215,8 +1215,8 @@ public struct SaveCodec: Sendable {
     // MARK: - v4: encodeRun / decodeRun
 
     /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
-    /// Internal helper; the public `CaveRun.makeSaveState` API is out of scope for this goal.
-    private func runSaveState(from run: CaveRun, wandRuntimes: [WandController.WandRuntimeState]) -> RunSaveState {
+    /// Internal helper for `CaveRun.makeSaveState(wandRuntime:)`.
+    internal func runSaveState(from run: CaveRun, wandRuntimes: [WandController.WandRuntimeState]) -> RunSaveState {
         // Chunks
         let chunks = run.simulation.snapshot.fullChunks.sorted { a, b in
             if a.position.y != b.position.y { return a.position.y < b.position.y }

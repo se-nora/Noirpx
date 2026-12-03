@@ -151,6 +151,7 @@ struct BeaconCapture {
             version: version,
             worldKind: .beacon,
             seed: seed,
+            runModifiers: .none, // BeaconRun doesn't have modifiers
             worldWidth: 200,  // BeaconRun floor width
             worldHeight: 40,  // BeaconRun floor height
             position: character.position,
@@ -268,6 +269,7 @@ struct CaveCapture {
             version: version,
             worldKind: .cave,
             seed: seed,
+            runModifiers: caveRun.modifiers,
             worldWidth: 256,
             worldHeight: 128,
             position: caveRun.character.position,

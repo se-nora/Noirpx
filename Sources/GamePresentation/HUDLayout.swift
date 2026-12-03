@@ -1105,6 +1105,9 @@ public enum HUDLayout {
 
         lines.append(HUDLine(text: "Session Best: Level \(state.sessionBestLevel) / Depth \(state.sessionBestDepth)", bold: true))
 
+        let active: [String] = state.runModifiers.modifierNames
+        lines.append(HUDLine(text: active.isEmpty ? "Modifiers: none" : "Modifiers: \(active.joined(separator: ", "))"))
+
         return lines
     }
 

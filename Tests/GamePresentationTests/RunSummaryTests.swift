@@ -110,4 +110,105 @@ final class RunSummaryTests: XCTestCase {
         let list2 = HUDLayout.gameUI(width: 480, height: 270, state: buildState())
         XCTAssertEqual(list1, list2, "Same state must produce identical display list")
     }
+
+    // MARK: - Modifier summary
+
+    func testSummaryShowsNoneWhenNoModifiers() {
+        let state = DisplayListState(
+            version: "0.54.0",
+            worldKind: .cave,
+            seed: 42,
+            runModifiers: .none,
+            worldWidth: 256,
+            worldHeight: 128,
+            tick: 3600,
+            depth: 120,
+            level: 3,
+            biomeName: "cinder wastes",
+            outcome: .died,
+            runGold: 142,
+            kills: 4,
+            playTimeTicks: 7200,
+            causeOfDeath: "lava",
+            sessionBestLevel: 5,
+            sessionBestDepth: 300,
+            selectedMaterial: .sand,
+            isCasting: false,
+            hudVisible: true,
+            controls: .touch,
+            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+        )
+        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let text = list.items.compactMap { item -> String? in
+            if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
+            return nil
+        }.joined(separator: "\n")
+        XCTAssertTrue(text.contains("Modifiers: none"), "Summary should show 'Modifiers: none' when no modifiers active")
+    }
+
+    func testSummaryShowsActiveModifiers() {
+        let state = DisplayListState(
+            version: "0.54.0",
+            worldKind: .cave,
+            seed: 42,
+            runModifiers: [.hardcore, .pacifist],
+            worldWidth: 256,
+            worldHeight: 128,
+            tick: 3600,
+            depth: 120,
+            level: 3,
+            biomeName: "cinder wastes",
+            outcome: .died,
+            runGold: 142,
+            kills: 4,
+            playTimeTicks: 7200,
+            causeOfDeath: "lava",
+            sessionBestLevel: 5,
+            sessionBestDepth: 300,
+            selectedMaterial: .sand,
+            isCasting: false,
+            hudVisible: true,
+            controls: .touch,
+            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+        )
+        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let text = list.items.compactMap { item -> String? in
+            if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
+            return nil
+        }.joined(separator: "\n")
+        XCTAssertTrue(text.contains("Modifiers: hardcore, pacifist"), "Summary should list active modifiers: \(text)")
+    }
+
+    func testSummaryShowsSingleModifier() {
+        let state = DisplayListState(
+            version: "0.54.0",
+            worldKind: .cave,
+            seed: 42,
+            runModifiers: .hardcore,
+            worldWidth: 256,
+            worldHeight: 128,
+            tick: 3600,
+            depth: 120,
+            level: 3,
+            biomeName: "cinder wastes",
+            outcome: .died,
+            runGold: 142,
+            kills: 4,
+            playTimeTicks: 7200,
+            causeOfDeath: "lava",
+            sessionBestLevel: 5,
+            sessionBestDepth: 300,
+            selectedMaterial: .sand,
+            isCasting: false,
+            hudVisible: true,
+            controls: .touch,
+            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+        )
+        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let text = list.items.compactMap { item -> String? in
+            if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
+            return nil
+        }.joined(separator: "\n")
+        XCTAssertTrue(text.contains("Modifiers: hardcore"), "Summary should show single modifier: \(text)")
+    }
 }

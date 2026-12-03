@@ -1,7 +1,7 @@
 ---
 id: run-modifiers-summary
 title: Show active modifiers in death summary
-status: inprogress
+status: todo
 priority: 3
 track: noita
 depends: [run-modifiers-core]

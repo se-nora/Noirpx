@@ -1,7 +1,7 @@
 ---
 id: save-v4-run-state
 title: SaveCodec v4 — encode/decode full CaveRun state
-status: todo
+status: inprogress
 priority: 1
 track: noita
 depends: []

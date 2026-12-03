@@ -1,7 +1,7 @@
 ---
 id: settings-store
 title: Settings persistence store (UserDefaults)
-status: inprogress
+status: todo
 priority: 1
 track: noita
 depends: []

@@ -1000,6 +1000,8 @@ final class GameModel: ObservableObject {
             openSettings()
         case .titleSettings:
             openSettings()
+        case .titleQuit:
+            quitApp()
         case .pauseSaveQuit, .pauseQuitMenu:
             // No-op until run-save-resume / main-menu-title-screen land
             break
@@ -1049,8 +1051,8 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Quits the application (placeholder: delegates to NSApp termination on macOS).
-    func quit() {
+    /// Quits the application (macOS only; delegates to NSApp termination).
+    func quitApp() {
 #if os(macOS)
         NSApplication.shared.terminate(nil)
 #else

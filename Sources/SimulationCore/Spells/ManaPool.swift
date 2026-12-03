@@ -41,4 +41,9 @@ public struct ManaPool: Equatable, Sendable {
     public func canAfford(_ amount: UInt8) -> Bool {
         current >= amount
     }
+
+    /// Sets the current mana directly (for save/restore).
+    public mutating func setCurrent(_ value: UInt8) {
+        current = min(value, maximum)
+    }
 }

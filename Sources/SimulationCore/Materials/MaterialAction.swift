@@ -1,13 +1,3 @@
-struct MaterialVerticalMove {
-    let source: CellPosition
-    let destination: CellPosition
-    let direction: Int
-    let stepCount: Int
-    let material: Material
-    let motion: MaterialMotionState
-    let thermalState: ThermalCellState
-}
-
 /// Action produced by a material behavior's `resolve` for one cell this tick.
 struct MaterialAction {
     var verticalMove: MaterialVerticalMove? = nil

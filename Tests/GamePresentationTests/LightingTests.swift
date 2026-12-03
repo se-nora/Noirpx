@@ -10,17 +10,24 @@ final class LightingTests: XCTestCase {
         longEdgeCells: 41
     )!
 
-    func testPointLightUsesClampedInverseSquareFalloff() throws {
+    func testPointLightStaysFullThroughRadiusThenSmoothlyFadesToDoubleRadius() throws {
         let snapshot = try makeSnapshot([])
-        let light = makeLight(position: CellPosition(x: 0, y: 0), radius: 15)
+        let light = makeLight(position: CellPosition(x: 0, y: 0), radius: 5, intensity: 0.4)
         let map = lightMap([light], snapshot: snapshot)
         let source = pixel(map, at: CellPosition(x: 0, y: 0))
-        let oneCellAway = pixel(map, at: CellPosition(x: 1, y: 0))
-        let twoCellsAway = pixel(map, at: CellPosition(x: 2, y: 0))
+        let atRadius = pixel(map, at: CellPosition(x: 5, y: 0))
+        let nearFade = pixel(map, at: CellPosition(x: 6, y: 0))
+        let middleFade = pixel(map, at: CellPosition(x: 7, y: 0))
+        let atOuterRadius = pixel(map, at: CellPosition(x: 10, y: 0))
+        let beyondOuterRadius = pixel(map, at: CellPosition(x: 11, y: 0))
 
-        XCTAssertEqual(source.red, 255)
-        XCTAssertEqual(oneCellAway.red, source.red, "Falloff is clamped for distances below one cell")
-        XCTAssertEqual(Double(twoCellsAway.red) / Double(oneCellAway.red), 0.25, accuracy: 0.01)
+        XCTAssertEqual(source.red, 102)
+        XCTAssertEqual(atRadius.red, source.red, "Configured intensity holds through the radius")
+        XCTAssertGreaterThan(nearFade.red, middleFade.red)
+        XCTAssertGreaterThan(middleFade.red, atOuterRadius.red)
+        XCTAssertGreaterThan(nearFade.red, 0)
+        XCTAssertEqual(atOuterRadius.red, 0)
+        XCTAssertEqual(beyondOuterRadius.red, 0)
     }
 
     func testEverySemanticPointLightKindAccumulatesButAmbientDoesNot() throws {
@@ -167,6 +174,7 @@ final class LightingTests: XCTestCase {
     private func makeLight(
         position: CellPosition,
         radius: Float,
+        intensity: Float = 1,
         color: SIMD3<Float> = SIMD3<Float>(repeating: 1),
         type: RenderLightSource.LightType = .point
     ) -> RenderLightSource {
@@ -177,7 +185,7 @@ final class LightingTests: XCTestCase {
             color: color,
             radius: radius,
             castsOcclusion: true,
-            intensity: 1
+            intensity: intensity
         )
     }
 

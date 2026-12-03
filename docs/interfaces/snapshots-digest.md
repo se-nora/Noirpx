@@ -123,7 +123,7 @@ to equal material/thermal state.
 Rigid bodies are **not saved** (transient session state, like debris). Old saves
 (rulesVersion 9) are rejected with `SaveError.unsupportedRulesVersion(9)`.
 
-## Digest version 19 (material motion)
+## Digest version 20 (material motion)
 
 Each chunk snapshot includes row-major `velocityYQ8` and
 `travelRemainderQ8` Int32 arrays and checked `SimulationSnapshot.motionState(at:)`
@@ -131,8 +131,8 @@ lookup. Missing and empty cells read as zero. The arrays share copy-on-write
 storage with deterministic chunk state; retaining an older snapshot isolates
 both motion arrays from subsequent updates. Snapshot equality includes them.
 
-Digest v19 preserves v18's header, sorted chunk coordinates, all material bytes,
+Digest v20 preserves v19's header, sorted chunk coordinates, all material bytes,
 and all thermal bytes exactly. After each chunk's existing material and thermal
 arrays, it hashes both signed Int32 fields for each cell in row-major order:
 velocity first, remainder second, as two's-complement little-endian bytes.
-Older digests are not comparable with v19.
+Older digests are not comparable with v20.

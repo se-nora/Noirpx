@@ -319,7 +319,7 @@ public struct CaveRun {
                 }
 
                 // Deterministic spawn decision using seed + position hash.
-                let hash = seed &+ UInt64(gx) * 0x9e3779b97f4a7c15 &+ UInt64(gy) * 0xbf58476d1ce4e5b9
+                let hash = seed &+ UInt64(gx) &* 0x9e3779b97f4a7c15 &+ UInt64(gy) &* 0xbf58476d1ce4e5b9
                 guard hash % 13 < 3 else { continue } // ~23% of valid ice ceiling cells
 
                 let hazard = BiomeHazard(
@@ -608,7 +608,7 @@ public struct CaveRun {
     }
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
-    /// covers material/thermal/motion state only (digestVersion 19); creatures are
+    /// covers material/thermal/motion state only (digestVersion 20); creatures are
     /// session state owned by `CaveRun`. This digest folds creature state so a
     /// golden run can verify identical health/armor/statuses at every tick.
     ///
@@ -1451,6 +1451,7 @@ public struct CaveRun {
     /// - Returns: Full file bytes (24-byte NRSV header + v5 payload).
     /// - Throws: `SaveError` for invalid state, size-limit violations, or if
     ///   sanctuary state is active (sanctuary is not persisted).
+    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func encodedCaveRun() throws -> [UInt8] {
         guard sanctuaryState == .notInSanctuary else {
             throw SaveError.sanctuaryActive
@@ -1462,8 +1463,10 @@ public struct CaveRun {
     /// Hardcore runs cannot be saved or resumed.
     /// - Throws: `SaveError` for size-limit violations or if sanctuary
     ///   state is active (sanctuary is not persisted).
+    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func makeSaveState() throws -> [UInt8]? {
         guard !modifiers.contains(.hardcore) else { return nil }
+        guard sanctuaryState == .notInSanctuary else { throw SaveError.sanctuaryActive }
         return try encodedCaveRun()
     }
 
@@ -1474,6 +1477,7 @@ public struct CaveRun {
     ///   violation.
     /// - Returns: A new `FixtureCharacter` reconstructed from the save
     ///   (caller should assign to `character`).
+    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) and CaveRun.restore(from:) for full run state")
     public mutating func loadCaveRun(from bytes: [UInt8]) throws -> FixtureCharacter {
         let state = try SaveCodec().decodeRun(bytes)
         try simulation.loadRunSaveState(state)
@@ -1486,5 +1490,244 @@ public struct CaveRun {
             lastLandingImpactVelocity: state.characterLastLandingImpactVelocity
         )
         return character
+    }
+
+    // MARK: - Save / load (full run state)
+
+    /// Assembles the full run state (simulation + character + wands + creatures +
+    /// hazards + perks + flask + progression) into a `RunSaveState`.
+    /// - Parameter wandRuntime: Runtime state for each wand controller (mana,
+    ///   cooldowns, cast state, RNG, modifier queue, pending aim offsets).
+    ///   Must be provided in the same order as `wands` (index 0 = active wand).
+    /// - Returns: A `RunSaveState` containing all authoritative run fields.
+    /// - Throws: `SaveError.sanctuaryActive` if the run is currently in a sanctuary.
+    public func makeSaveState(wandRuntime: [WandController.WandRuntimeState]) throws -> RunSaveState? {
+        guard !modifiers.contains(.hardcore) else { return nil }
+        guard case SanctuaryState.notInSanctuary = sanctuaryState else {
+            throw SaveError.sanctuaryActive
+        }
+        let codec = SaveCodec()
+        return codec.runSaveState(from: self, wandRuntimes: wandRuntime)
+    }
+
+    /// Restores a fully decoded `RunSaveState` into a new `CaveRun`.
+    /// Reconstructs simulation, character, creatures, wands, hazards, perks,
+    /// flask, progression, and world metadata. Validates world metadata
+    /// against `CaveWorldGenerator` output.
+    /// - Parameter state: A `RunSaveState` from `SaveCodec.decodeRun`.
+    /// - Returns: A fully initialized `CaveRun` ready to advance().
+    /// - Throws: `SaveError.worldMetadataMismatch` if world metadata doesn't match
+    ///   the generated world. Other `SaveError` cases for decoding failures.
+    public static func restore(from state: RunSaveState) throws -> CaveRun {
+        // Validate world metadata against generator output.
+        let biomeConfig = CaveBiomeRoster.config(forLevel: state.level, height: state.worldHeight)
+        let generator = CaveWorldGenerator(
+            seed: state.seed,
+            width: state.worldWidth,
+            height: state.worldHeight,
+            biomeConfig: biomeConfig
+        )
+        let generatedWorld = generator.generate()
+        guard generatedWorld.spawn == state.worldSpawn else {
+            throw SaveError.worldMetadataMismatch
+        }
+        guard generatedWorld.extents.minX == state.worldExtentsMinX &&
+              generatedWorld.extents.minY == state.worldExtentsMinY &&
+              generatedWorld.extents.maxX == state.worldExtentsMaxX &&
+              generatedWorld.extents.maxY == state.worldExtentsMaxY else {
+            throw SaveError.worldMetadataMismatch
+        }
+
+        // Reconstruct simulation from chunks and commands.
+        let worldRect = ChunkRegion(x: -8...7, y: -8...7) // matches default in Simulation.init
+        var chunksDict: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState],
+                                         velocityYQ8: [Int32], travelRemainderQ8: [Int32])] = [:]
+        for chunkSnap in state.chunks {
+            guard chunkSnap.cells.count == SimulationGrid.cellCount,
+                  chunkSnap.thermalStates.count == SimulationGrid.cellCount,
+                  chunkSnap.velocityYQ8.count == SimulationGrid.cellCount,
+                  chunkSnap.travelRemainderQ8.count == SimulationGrid.cellCount else {
+                throw SaveError.malformedChunk
+            }
+            var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
+            var thermalStates = [ThermalCellState](repeating: ThermalCellState(), count: SimulationGrid.cellCount)
+            for (localIndex, material) in chunkSnap.cells.enumerated() {
+                cells[localIndex] = material
+                thermalStates[localIndex] = chunkSnap.thermalStates[localIndex]
+            }
+            chunksDict[chunkSnap.position] = (
+                cells, thermalStates, chunkSnap.velocityYQ8, chunkSnap.travelRemainderQ8
+            )
+        }
+        var commandsDict: [UInt64: [SimulationCommand]] = [:]
+        for (tick, cmds) in state.commands {
+            commandsDict[tick] = cmds
+        }
+        let simulation = Simulation(
+            seed: state.seed,
+            tick: state.tick,
+            randomState: state.randomState,
+            worldRect: worldRect,
+            chunksWithMotion: chunksDict,
+            commands: commandsDict
+        )
+        // Verify digest matches stored digest using the persisted-state digest (excludes rigid bodies).
+        let codec = SaveCodec()
+        let recomputedDigest = codec.computeV4Digest(
+            seed: state.seed,
+            tick: state.tick,
+            randomState: state.randomState,
+            chunks: state.chunks
+        )
+        guard recomputedDigest == state.storedDigest else {
+            throw SaveError.digestMismatch(stored: state.storedDigest, recomputed: recomputedDigest)
+        }
+
+        // Reconstruct character using internal restoring initializer.
+        let character = FixtureCharacter(
+            position: state.characterPosition,
+            grounded: state.characterGrounded,
+            verticalVelocity: state.characterVerticalVelocity,
+            verticalRemainder: state.characterVerticalRemainder,
+            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity
+        )
+
+        // Build run progression fields.
+        let worldSize = CaveWorldSize(width: state.worldWidth, height: state.worldHeight)
+        var result = CaveRun(
+            seed: state.seed,
+            size: worldSize,
+            world: generatedWorld,
+            character: character,
+            outcome: state.outcome,
+            simulation: simulation,
+            fallLimit: state.fallLimit,
+            creatures: [],
+            nextCreatureId: state.nextCreatureId,
+            wands: [],
+            flask: Flask(),
+            level: state.level,
+            biomeName: state.biomeName,
+            levelComplete: false,
+            modifiers: state.modifiers
+        )
+        result.maxGlobalExcavations = state.maxGlobalExcavations
+        result.globalExcavatedCells = state.globalExcavatedCells
+        result.wormExcavationTotals = Dictionary(uniqueKeysWithValues: state.wormExcavations.map { ($0.creatureId, $0.count) })
+
+        // Reconstruct perks.
+        result.activePerks = Set(state.activePerks)
+        result.perkMaxHealthBonus = 0
+        result.perkFasterManaRegenMultiplier = 1.0
+        // Reapply perks to capture base wand mana regen and apply effects.
+        result.reapplyActivePerks()
+
+        // Reconstruct flask.
+        result.flask = Flask(capacity: state.flaskCapacity)
+        for entry in state.flaskContents {
+            for _ in 0..<entry.count {
+                _ = result.flask.collect(material: entry.material, cells: 1)
+            }
+        }
+
+        // Reconstruct health, gold, kills, runStartTick, damage cause, etc.
+        result.health = Int(state.health)
+        result.runGold = Int(state.runGold)
+        result.runKills = Int(state.runKills)
+        result.runStartTick = state.runStartTick
+        result.causeOfDeath = state.causeOfDeath
+        result.lastDamageCause = state.lastDamageCause
+        result.damageProtectionTimer = state.damageProtectionTimer
+
+        // Reconstruct wands (loadout).
+        result.wands = state.wands.map { wandState in
+            var slots: [Spell?] = []
+            for spellState in wandState.slots {
+                if let spellState = spellState,
+                   let blueprint = RecipeRegistry.blueprintById[spellState.blueprintId] {
+                    var spell = Spell(blueprint: blueprint)
+                    spell.cooldownRemaining = spellState.cooldownRemaining
+                    spell.manaReserved = spellState.manaReserved
+                    spell.modifierApplied = spellState.modifierApplied
+                    slots.append(spell)
+                } else {
+                    slots.append(nil)
+                }
+            }
+            return Wand(
+                slots: slots,
+                activeSlotIndex: Int(wandState.activeSlotIndex),
+                capacity: Int(wandState.capacity),
+                castDelayTicks: wandState.castDelayTicks,
+                rechargeTimeTicks: wandState.rechargeTimeTicks,
+                manaMax: wandState.manaMax,
+                manaRegenPerTick: wandState.manaRegenPerTick,
+                spreadDegrees: wandState.spreadDegrees
+            )
+        }
+
+        // Note: wand runtimes are not restored here; caller must restore them
+        // on WandController instances separately after this method returns.
+
+        // Reconstruct creatures.
+        result.creatures = state.creatures.map { creatureState in
+            var creature = Creature(id: creatureState.id, kind: creatureState.kind, position: creatureState.position, direction: creatureState.direction)
+            creature.state = creatureState.state
+            creature.health = creatureState.health
+            creature.phase = creatureState.phase
+            creature.stateTicks = creatureState.stateTicks
+            creature.damageCooldown = creatureState.damageCooldown
+            creature.armor = creatureState.armor
+            var statusSlots = StatusSlots()
+            for (index, effect) in creatureState.statuses.enumerated() {
+                if let effect = effect {
+                    let status = CreatureStatus.allCases[index]
+                    statusSlots[status] = StatusEffect(
+                        status: effect.status,
+                        remainingTicks: effect.remainingTicks,
+                        source: effect.source,
+                        potency: effect.potency
+                    )
+                }
+            }
+            creature.statuses = statusSlots
+            creature.lastDamageSource = creatureState.lastDamageSource
+            creature.hitFlashTicksRemaining = creatureState.hitFlashTicksRemaining
+            creature.diedThisTick = creatureState.diedThisTick
+            creature.movementPhase = creatureState.movementPhase
+            creature.attackCooldownRemaining = creatureState.attackCooldownRemaining
+            creature.windUpRemaining = creatureState.windUpRemaining
+            creature.windUpTarget = creatureState.windUpTarget
+            creature.chargeDirection = creatureState.chargeDirection
+            if let segmentedBodyState = creatureState.segmentedBody {
+                let segments = segmentedBodyState.segments.map { Creature.WormSegment(position: $0.position, contactDamage: $0.contactDamage) }
+                creature.segmentedBody = Creature.SegmentedBody(segments: segments, segmentContactDamage: segmentedBodyState.segmentContactDamage)
+            }
+            creature.velocity = SIMD2<Int32>(Int32(creatureState.velocityX), Int32(creatureState.velocityY))
+            return creature
+        }
+
+        // Reconstruct biome hazards.
+        result.biomeHazards = state.biomeHazards.map { hazardState in
+            BiomeHazard(
+                id: hazardState.id,
+                kind: hazardState.kind,
+                position: hazardState.position,
+                size: hazardState.size,
+                fallSpeed: hazardState.fallSpeed,
+                damage: hazardState.damage
+            )
+        }
+        // Restore mutable hazard fields
+        for (index, hazardState) in state.biomeHazards.enumerated() {
+            result.biomeHazards[index].landed = hazardState.landed
+            result.biomeHazards[index].stepAccumulator = hazardState.stepAccumulator
+        }
+        result.nextHazardId = state.nextHazardId
+
+        // Sanctuary state is not persisted; always reset to notInSanctuary.
+        result.sanctuaryState = .notInSanctuary
+
+        return result
     }
 }

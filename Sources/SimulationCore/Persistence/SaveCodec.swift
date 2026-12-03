@@ -39,6 +39,17 @@ public struct SaveCodec: Sendable {
 
     public init() {}
 
+    /// Per-material bounds for persisted motion; non-profile materials carry none.
+    private static func isValidMotion(_ material: Material, velocity: Int32, remainder: Int32) -> Bool {
+        guard (-255...255).contains(remainder) else { return false }
+        switch material {
+        case .sand: return (-512...0).contains(velocity)
+        case .water: return (-768...0).contains(velocity)
+        case .steam: return (0...1024).contains(velocity)
+        default: return velocity == 0 && remainder == 0
+        }
+    }
+
     /// Encodes the run's authoritative state. Throws `SaveError` only for the
     /// size limits above.
     public func encode(_ run: BeaconRun) throws -> [UInt8] {
@@ -50,16 +61,21 @@ public struct SaveCodec: Sendable {
         encoder.writeU64(run.simulation.snapshot.randomState)
 
         // Collect chunks with their cell entries
-        var chunkEntries: [(position: ChunkPosition, cells: [(index: UInt32, material: Material, thermal: ThermalCellState)])] = []
+        var chunkEntries: [(position: ChunkPosition, cells: [(index: UInt32, material: Material, thermal: ThermalCellState, velocity: Int32, remainder: Int32)])] = []
         var totalCellEntries = 0
 
         for chunkSnapshot in run.simulation.snapshot.fullChunks {
-            var entries: [(UInt32, Material, ThermalCellState)] = []
+            var entries: [(UInt32, Material, ThermalCellState, Int32, Int32)] = []
             let cells = chunkSnapshot.cells
             let thermals = chunkSnapshot.thermalStates
             for (index, material) in cells.enumerated() where material != .empty {
                 let localIndex = UInt32(index)
-                entries.append((localIndex, material, thermals[index]))
+                let velocity = chunkSnapshot.velocityYQ8[index]
+                let remainder = chunkSnapshot.travelRemainderQ8[index]
+                guard Self.isValidMotion(material, velocity: velocity, remainder: remainder) else {
+                    throw SaveError.invalidMotionState(chunk: chunkSnapshot.position, localIndex: localIndex)
+                }
+                entries.append((localIndex, material, thermals[index], velocity, remainder))
                 totalCellEntries += 1
             }
             if !entries.isEmpty {
@@ -86,13 +102,15 @@ public struct SaveCodec: Sendable {
             encoder.writeI32(Int32(chunkPos.x))
             encoder.writeI32(Int32(chunkPos.y))
             encoder.writeU32(UInt32(entries.count))
-            for (localIndex, material, thermal) in entries {
+            for (localIndex, material, thermal, velocity, remainder) in entries {
                 encoder.writeU32(localIndex)
                 encoder.writeU8(material.rawValue)
                 encoder.writeU16(thermal.heat)
                 encoder.writeU8(thermal.isBurning ? 1 : 0)
                 encoder.writeU16(thermal.burnElapsed)
                 encoder.writeU16(thermal.fireElapsed)
+                encoder.writeI32(velocity)
+                encoder.writeI32(remainder)
             }
         }
 
@@ -328,8 +346,8 @@ public struct SaveCodec: Sendable {
 
             var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
             var thermals = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
-            let velocities = [Int32](repeating: 0, count: SimulationGrid.cellCount)
-            let remainders = [Int32](repeating: 0, count: SimulationGrid.cellCount)
+            var velocities = [Int32](repeating: 0, count: SimulationGrid.cellCount)
+            var remainders = [Int32](repeating: 0, count: SimulationGrid.cellCount)
             var previousLocalIndex: UInt32 = 0
             var first = true
 
@@ -356,9 +374,17 @@ public struct SaveCodec: Sendable {
                 let burnElapsed = try payloadU16()
                 let fireElapsed = try payloadU16()
 
+                let velocityYQ8 = try payloadI32()
+                let travelRemainderQ8 = try payloadI32()
+                guard Self.isValidMotion(material, velocity: velocityYQ8, remainder: travelRemainderQ8) else {
+                    throw SaveError.invalidMotionState(chunk: chunkPos, localIndex: localIndex)
+                }
+
                 let thermal = ThermalCellState(heat: heat, isBurning: isBurning, burnElapsed: burnElapsed, fireElapsed: fireElapsed)
                 cells[Int(localIndex)] = material
                 thermals[Int(localIndex)] = thermal
+                velocities[Int(localIndex)] = velocityYQ8
+                remainders[Int(localIndex)] = travelRemainderQ8
 
                 // Validate cell position is in coordinate bounds
                 let localX = Int(localIndex % UInt32(SimulationGrid.chunkSize))
@@ -1224,8 +1250,8 @@ public struct SaveCodec: Sendable {
     // MARK: - v5: encodeRun / decodeRun
 
     /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
-    /// Internal helper; the public `CaveRun.makeSaveState` API is out of scope for this goal.
-    private func runSaveState(from run: CaveRun, wandRuntimes: [WandController.WandRuntimeState]) -> RunSaveState {
+    /// Internal helper for `CaveRun.makeSaveState(wandRuntime:)`.
+    internal func runSaveState(from run: CaveRun, wandRuntimes: [WandController.WandRuntimeState]) -> RunSaveState {
         // Chunks
         let chunks = run.simulation.snapshot.fullChunks.sorted { a, b in
             if a.position.y != b.position.y { return a.position.y < b.position.y }
@@ -1332,11 +1358,19 @@ public struct SaveCodec: Sendable {
             )
         }
 
+        // Compute v4 digest so direct makeSaveState(wandRuntime:) → restore(from:)
+        // round-trips without requiring encode/decode.
+        let storedDigest = computeV4Digest(
+            seed: run.seed,
+            tick: run.currentTick,
+            randomState: run.simulation.snapshot.randomState,
+            chunks: chunks
+        )
         return RunSaveState(
             seed: run.seed,
             tick: run.currentTick,
             randomState: run.simulation.snapshot.randomState,
-            storedDigest: 0, // will be computed by encoder
+            storedDigest: storedDigest,
             chunks: chunks,
             commands: commands,
             characterPosition: characterPosition,
@@ -1373,7 +1407,8 @@ public struct SaveCodec: Sendable {
             worldExtentsMaxY: worldExtentsMaxY,
             creatures: creatures,
             biomeHazards: biomeHazards,
-            nextHazardId: run.nextHazardId
+            nextHazardId: run.nextHazardId,
+            modifiers: run.modifiers
         )
     }
 
@@ -1443,15 +1478,7 @@ public struct SaveCodec: Sendable {
             for (index, material) in chunk.cells.enumerated() {
                 let velocity = chunk.velocityYQ8[index]
                 let remainder = chunk.travelRemainderQ8[index]
-                let velocityValid: Bool
-                switch material {
-                case .empty: velocityValid = velocity == 0 && remainder == 0
-                case .sand: velocityValid = (-512...0).contains(velocity)
-                case .water: velocityValid = (-768...0).contains(velocity)
-                case .steam: velocityValid = (0...1024).contains(velocity)
-                default: velocityValid = velocity == 0 && remainder == 0
-                }
-                guard velocityValid, (-255...255).contains(remainder) else {
+                guard Self.isValidMotion(material, velocity: velocity, remainder: remainder) else {
                     throw SaveError.invalidMotionState(chunk: chunk.position, localIndex: UInt32(index))
                 }
                 if material != .empty {
@@ -1712,6 +1739,9 @@ public struct SaveCodec: Sendable {
 
         // ---- Next Hazard ID ----
         encoder.writeU64(state.nextHazardId)
+
+        // ---- Run Modifiers ----
+        encoder.writeU16(state.modifiers.rawValue)
     }
 
     /// Decodes a v5 Cave Run save blob into a full `RunSaveState`.
@@ -1901,14 +1931,7 @@ public struct SaveCodec: Sendable {
                 let steamDragPhase = try payloadU16()
                 let velocityYQ8 = try payloadI32()
                 let travelRemainderQ8 = try payloadI32()
-                let velocityValid: Bool
-                switch material {
-                case .sand: velocityValid = (-512...0).contains(velocityYQ8)
-                case .water: velocityValid = (-768...0).contains(velocityYQ8)
-                case .steam: velocityValid = (0...1024).contains(velocityYQ8)
-                default: velocityValid = velocityYQ8 == 0 && travelRemainderQ8 == 0
-                }
-                guard velocityValid, (-255...255).contains(travelRemainderQ8) else {
+                guard Self.isValidMotion(material, velocity: velocityYQ8, remainder: travelRemainderQ8) else {
                     throw SaveError.invalidMotionState(chunk: chunkPos, localIndex: localIndex)
                 }
 
@@ -2372,6 +2395,10 @@ public struct SaveCodec: Sendable {
         // ---- Next Hazard ID ----
         let nextHazardId = try payloadU64()
 
+        // ---- Run Modifiers ----
+        let modifiersRaw = try payloadU16()
+        let modifiers = RunModifiers(rawValue: modifiersRaw)
+
         // Build chunks array in canonical (y, x) order for deterministic round-trips.
         let sortedChunkKeys = chunks.keys.sorted { posA, posB in
             if posA.y != posB.y { return posA.y < posB.y }
@@ -2425,7 +2452,8 @@ public struct SaveCodec: Sendable {
             worldExtentsMaxY: worldExtentsMaxY,
             creatures: creatures,
             biomeHazards: biomeHazards,
-            nextHazardId: nextHazardId
+            nextHazardId: nextHazardId,
+            modifiers: modifiers
         )
     }
 

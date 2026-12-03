@@ -45,6 +45,20 @@ final class MaterialVelocityMotionTests: XCTestCase {
         XCTAssertEqual(try blocked.snapshot.motionState(at: sandPosition), .zero)
     }
 
+    func testSandTerminalVelocityIsReachedAndNeverExceeded() throws {
+        var simulation = Simulation(seed: 4)
+        try simulation.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: 60), material: .sand))
+        var observed: [Int32] = []
+        for _ in 0..<8 {
+            try simulation.advance()
+            let velocities = simulation.snapshot.fullChunks.flatMap { chunk in
+                chunk.cells.indices.compactMap { chunk.cells[$0] == .sand ? chunk.velocityYQ8[$0] : nil }
+            }
+            observed.append(try XCTUnwrap(velocities.first))
+        }
+        XCTAssertEqual(observed, [-128, -256, -384, -512, -512, -512, -512, -512])
+    }
+
     func testExplicitReplacementAndDensityDisplacementResetAndTransferMotion() throws {
         var simulation = Simulation(seed: 9)
         let sand = CellPosition(x: 0, y: 1)
@@ -63,6 +77,43 @@ final class MaterialVelocityMotionTests: XCTestCase {
             .flatMap { chunk in chunk.cells.enumerated().compactMap { $0.element == .water ? (chunk, $0.offset) : nil } }
             .first)
         XCTAssertNotEqual(movedWater.0.velocityYQ8[movedWater.1], 0)
+    }
+
+    func testHeldPaintStreamsInsteadOfHangingAtTheSource() throws {
+        var simulation = Simulation(seed: 31)
+        let source = CellPosition(x: 0, y: 200)
+        for tick in 1...20 {
+            try simulation.enqueue(.init(tick: UInt64(tick), position: source, material: .water))
+        }
+        for _ in 0..<20 { try simulation.advance() }
+        let count = simulation.snapshot.fullChunks.reduce(0) { $0 + $1.cells.filter { $0 == .water }.count }
+        XCTAssertGreaterThanOrEqual(count, 10)
+    }
+
+    func testFallingWaterIsMarkedMovedAndNotDisplacedAgainInTheSameTick() throws {
+        var simulation = Simulation(seed: 12)
+        let water = CellPosition(x: 0, y: 2)
+        simulation.set(.solid, at: .init(x: 0, y: 0))
+        simulation.set(.water, at: water)
+        simulation.set(.sand, at: .init(x: 1, y: 2))
+        simulation.set(.solid, at: .init(x: 1, y: 1))
+        simulation.setMotionState(.init(velocityYQ8: -128, travelRemainderQ8: 0), at: water)
+        try simulation.advance()
+        XCTAssertEqual(try simulation.snapshot.material(at: .init(x: 0, y: 1)), .water)
+    }
+
+    func testReactionOnDisplacedWaterNeverYieldsUnsavableMotion() throws {
+        var run = try BeaconRun(seed: 42)
+        for x in 0...8 {
+            try run.paint(.water, at: .init(x: x, y: 30))
+            try run.paint(.lava, at: .init(x: x, y: 31))
+            try run.paint(.sand, at: .init(x: x, y: 32))
+        }
+        for _ in 0..<60 {
+            try run.advance(horizontal: 0, jump: false)
+            let decoded = try SaveCodec().decode(SaveCodec().encode(run))
+            XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
+        }
     }
 
     func testMotionLookupBoundsAndSnapshotDigestSensitivity() throws {
@@ -88,7 +139,7 @@ final class MaterialVelocityMotionTests: XCTestCase {
         XCTAssertThrowsError(try first.motionState(at: .init(x: Simulation.coordinateBounds.upperBound + 1, y: 0)))
     }
 
-    func testDigestV19GoldenCanonicalByteOrder() {
+    func testDigestV20GoldenCanonicalByteOrder() {
         var leftCells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
         var leftThermals = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
         var leftVelocity = [Int32](repeating: 0, count: SimulationGrid.cellCount)
@@ -122,8 +173,8 @@ final class MaterialVelocityMotionTests: XCTestCase {
             chunks: [right, left], blastFlash: .init(cells: [], tick: 0),
             projectiles: [], debris: [], rigidBodies: []
         )
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 19)
-        XCTAssertEqual(snapshot.digest, 0x653985ec56974f4b)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 20)
+        XCTAssertEqual(snapshot.digest, 0x73c9e7a5e46253f0)
     }
 
     func testSameSeedReplayComparesMotionStateEachTick() throws {

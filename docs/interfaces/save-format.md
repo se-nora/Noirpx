@@ -343,11 +343,15 @@ command-enqueueing API other than validated restoration.
 ## Version 5: deterministic material motion
 
 The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 14`
-and `digestVersion = 19`. Each occupied-cell entry keeps its existing material
+and `digestVersion = 20`. Each occupied-cell entry keeps its existing material
 and thermal fields (including `steamDragPhase`) unchanged, then appends signed
 Int32 `velocityYQ8` and `travelRemainderQ8`, each little-endian. Empty cells
 are omitted and therefore have zero motion on restore. The arrays are part of
 the chunk snapshot and the saved-world digest.
+
+The Beacon Run v1 layout appends the same two fields after `fireElapsed`
+(20 bytes per nonempty cell). `rulesVersion = 14` rejects earlier v1 files. The
+legacy Cave Run v3 encoder does not carry motion.
 
 Decode rejects prior canonical run formats and rules rather than migrating
 them. Motion is validated, never clamped: empty/non-profile cells require

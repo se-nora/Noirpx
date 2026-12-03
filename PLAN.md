@@ -52,8 +52,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   discrete density displacement, rising steam, heat transfer, ignition,
   burning and burnout of pitch and oil, quenching, and diagonal heat. Many of
   the newer materials only move; they do not yet react with each other.
-- **Gameplay in the core:** Cave world generation (layered value-noise
-  caves, sand and material pockets, spawn template, descent shaft), `CaveRun` session, a
+- **Gameplay in the core:** Cave world generation (cavern-first layered
+  noise with character clearance, sealed vaults, sand and material pockets, spawn template, descent shaft), `CaveRun` session, a
   fixed-tick character, spells/recipes (ten recipes) with ray-cast
   resolution, wand controller and mana pool, save codec, and the earlier
   **Beacon Run** course (markers, gate, heat vent, Silt Pulse, Chime Warden

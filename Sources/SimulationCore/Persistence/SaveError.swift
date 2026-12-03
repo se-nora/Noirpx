@@ -51,4 +51,5 @@ public enum SaveError: Error, Equatable, Sendable {
     case worldMetadataMismatch
     case creatureKindUnknown(String)
     case biomeHazardKindUnknown(String)
+    case malformedChunk
 }

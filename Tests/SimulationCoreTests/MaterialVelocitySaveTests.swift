@@ -110,6 +110,28 @@ final class MaterialVelocitySaveTests: XCTestCase {
         XCTAssertEqual(restored.simulation.snapshot, control.simulation.snapshot)
     }
 
+    func testRestoreFromRunSaveStatePreservesMotion() throws {
+        var control = try CaveRun(seed: 127)
+        let sand = CellPosition(x: 0, y: 20)
+        try control.paint(.sand, at: sand)
+        try control.advance(horizontal: 0, jump: false)
+        XCTAssertNotEqual(try control.simulation.snapshot.motionState(at: sand), .zero)
+
+        let runtimes = control.wands.map { wand in
+            WandController.WandRuntimeState(
+                manaCurrent: 100, cooldowns: Array(repeating: 0, count: wand.slots.count),
+                castState: .idle, nextSlotIndex: 0, rngState: 42,
+                modifierQueue: [], pendingAimOffsets: []
+            )
+        }
+        let state = try XCTUnwrap(control.makeSaveState(wandRuntime: runtimes))
+        let decoded = try codec.decodeRun(codec.encodeRun(state))
+        let restored = try CaveRun.restore(from: decoded)
+        XCTAssertEqual(try restored.simulation.snapshot.motionState(at: sand),
+                       try control.simulation.snapshot.motionState(at: sand))
+        XCTAssertEqual(restored.simulation.snapshot.digest, control.simulation.snapshot.digest)
+    }
+
     func testV5RejectsOlderFormatRulesAndOutOfRangeMotion() throws {
         var run = try CaveRun(seed: 125, width: 128, height: 64)
         let position = CellPosition(x: 0, y: 0)

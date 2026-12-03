@@ -419,9 +419,9 @@ public enum FixturePixels {
         rasterize(snapshot: snapshot, viewport: viewport, character: nil, frame: frame).pixels
     }
 
-    /// Emissive+player light map with clamped inverse-square falloff, same dimensions as
-    /// the rasterized frame. Each texel holds accumulated light color (RGB, 0..255)
-    /// with alpha 255 when any light reaches that cell, else 0.
+    /// Emissive+player light map with full-intensity radii and smooth fades to
+    /// twice each radius, same dimensions as the rasterized frame. Each texel holds
+    /// accumulated light color (RGB, 0..255) with alpha 255 when lit, else 0.
     ///
     /// Pure function of material IDs, thermal burning state, cell positions, and
     /// the character position — never frame index or RNG — so replays are

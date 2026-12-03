@@ -31,6 +31,8 @@ public struct Simulation {
         /// stamp[index] == currentTick means the cell was moved this tick.
         /// nil = no cells moved in this chunk this tick (not allocated).
         var movedStamp: [UInt64]? = nil
+        /// Equals `Simulation.dirtyGeneration` while this chunk is already in `dirtyChunks`.
+        var dirtyGeneration: UInt64 = 0
     }
 
     private struct LocalXIndices: Sequence {
@@ -117,6 +119,9 @@ public struct Simulation {
     /// Populated by `markDirty(at:)` and `markDirtyEdgeNeighbor`. Cleared by `takeDirtyChunks()`
     /// or at the start of the next tick (`advance()` line 413).
     private var dirtyChunks: Set<ChunkPosition> = []
+    /// Bumped whenever `dirtyChunks` is cleared, so `SimulationChunk.dirtyGeneration`
+    /// can prove membership without hashing on every cell write.
+    private var dirtyGeneration: UInt64 = 1
 
     /// Set of chunk positions deallocated this tick (occupiedCount reached 0).
     /// Populated by `deallocateChunk(at:)`. Cleared by `takeRemovedChunks()` or at the
@@ -391,6 +396,7 @@ public struct Simulation {
     public mutating func takeDirtyChunks() -> Set<ChunkPosition> {
         let result = dirtyChunks
         dirtyChunks.removeAll()
+        dirtyGeneration &+= 1
         return result
     }
 
@@ -587,10 +593,19 @@ public struct Simulation {
         // Enable stamping during this advance. Stamps use nextTick (the in-progress tick)
         // so the end-of-tick sleep check can compare against tick (which will be nextTick).
         isAdvancing = true
-        dirtyChunks.removeAll()
+        dirtyChunks.removeAll(keepingCapacity: true)
+        dirtyGeneration &+= 1
         removedChunksThisTick.removeAll()
         for command in tickCommands {
+            // Repainting a material onto itself is a held brush or pour, not a
+            // replacement: keep its motion or the stream would hang in place.
+            let heldMotion = command.material != .empty
+                && material(at: command.position) == command.material
+                ? motionUnchecked(at: command.position) : .zero
             set(command.material, at: command.position)
+            if heldMotion != .zero {
+                setMotionState(heldMotion, at: command.position)
+            }
         }
 
         // Process entity commands (rigid body spawn/remove/impulse) after material commands.
@@ -913,10 +928,7 @@ public struct Simulation {
                         }
 
                         if let verticalMove = action.verticalMove {
-                            set(.empty, at: verticalMove.source)
-                            set(verticalMove.material, at: verticalMove.destination,
-                                thermal: verticalMove.thermalState)
-                            setMotionState(verticalMove.motion, at: verticalMove.destination)
+                            applyVerticalMove(verticalMove)
                             if verticalMove.direction > 0 {
                                 for step in 1...verticalMove.stepCount {
                                     moved.insert(CellPosition(
@@ -924,6 +936,10 @@ public struct Simulation {
                                         y: verticalMove.source.y + step
                                     ))
                                 }
+                            } else {
+                                // Rows below are already scanned, but the cell can still be
+                                // displaced this tick unless it is marked as moved.
+                                moved.insert(verticalMove.destination)
                             }
                             continue
                         }
@@ -937,9 +953,9 @@ public struct Simulation {
                         let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
                             ($0.destination, thermalUnchecked(at: $0.source))
                         })
-                        let motionTransfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
-                            ($0.destination, motionAt($0.source))
-                        })
+                        let motionTransfers = action.thermalTransfers.map {
+                            (destination: $0.destination, material: materialAt($0.source), motion: motionAt($0.source))
+                        }
                         for (writePos, writeMat) in action.writes {
                             let state = transfers[writePos] ?? thermalUnchecked(at: writePos)
                             set(writeMat, at: writePos, thermal: state)
@@ -947,8 +963,11 @@ public struct Simulation {
                         for (writePos, state) in action.thermalWrites {
                             set(material(at: writePos), at: writePos, thermal: state)
                         }
-                        for (writePos, state) in motionTransfers {
-                            setMotionState(state, at: writePos)
+                        // Motion follows its material only; a reaction that transformed the
+                        // destination must not inherit motion valid for the old material.
+                        for transfer in motionTransfers
+                        where material(at: transfer.destination) == transfer.material {
+                            setMotionState(transfer.motion, at: transfer.destination)
                         }
                         for (writePos, state) in action.motionWrites {
                             setMotionState(state, at: writePos)
@@ -1017,6 +1036,7 @@ public struct Simulation {
                     let chunkY = worldRect.y.lowerBound + slot / worldRect.width
                     let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
                     dirtyChunks.remove(chunkPos)
+                    contents.dirtyGeneration = 0
                 } else if contents.dirtyRect == nil {
                     // Acting chunk was asleep — wake it with a full rect so all
                     // its occupied cells are scanned and RNG draws consumed.
@@ -1033,6 +1053,7 @@ public struct Simulation {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
                     dirtyChunks.remove(chunk)
+                    contents.dirtyGeneration = 0
                 } else if contents.dirtyRect == nil {
                     contents.dirtyRect = ChunkRect(minX: 0, maxX: Self.chunkWidth - 1,
                                                      minY: 0, maxY: Self.chunkWidth - 1)
@@ -1064,6 +1085,44 @@ public struct Simulation {
             velocityYQ8: c.velocityYQ8.storage[index],
             travelRemainderQ8: c.travelRemainderQ8.storage[index]
         )
+    }
+
+    private func motionUnchecked(at position: CellPosition) -> MaterialMotionState {
+        let (chunkPos, index) = SimulationGrid.locate(position)
+        guard let c = chunk(at: chunkPos) else { return .zero }
+        return MaterialMotionState(
+            velocityYQ8: c.velocityYQ8.storage[index],
+            travelRemainderQ8: c.travelRemainderQ8.storage[index]
+        )
+    }
+
+    /// Moves one cell through verified-empty space. Within a chunk the occupancy and
+    /// acting counts cannot change, so the cell is relocated without the generic `set` path.
+    private mutating func applyVerticalMove(_ move: MaterialVerticalMove) {
+        let (sourceChunk, sourceIndex) = SimulationGrid.locate(move.source)
+        let (destinationChunk, destinationIndex) = SimulationGrid.locate(move.destination)
+        guard sourceChunk == destinationChunk,
+              let c = chunkMutating(at: sourceChunk, create: false) else {
+            set(.empty, at: move.source)
+            set(move.material, at: move.destination, thermal: move.thermalState)
+            setMotionState(move.motion, at: move.destination)
+            return
+        }
+        if isAdvancing { c.lastTouchedTick = tick &+ 1 }
+        let thermal = move.thermalState == .zero
+            ? MaterialBehavior.forMaterial(move.material).initialThermalState(mode: .deterministic)
+            : move.thermalState
+        c.cells.write { $0[sourceIndex] = .empty; $0[destinationIndex] = move.material }
+        c.thermalStates.write { $0[sourceIndex] = .zero; $0[destinationIndex] = thermal }
+        c.velocityYQ8.write { $0[sourceIndex] = 0; $0[destinationIndex] = move.motion.velocityYQ8 }
+        c.travelRemainderQ8.write {
+            $0[sourceIndex] = 0
+            $0[destinationIndex] = move.motion.travelRemainderQ8
+        }
+        c.actingRows[sourceIndex / Self.chunkWidth] &= ~(UInt64(1) << UInt64(sourceIndex % Self.chunkWidth))
+        c.actingRows[destinationIndex / Self.chunkWidth] |= UInt64(1) << UInt64(destinationIndex % Self.chunkWidth)
+        markDirty(at: move.source)
+        markDirty(at: move.destination)
     }
 
     mutating func setMotionState(_ state: MaterialMotionState, at position: CellPosition) {
@@ -1169,7 +1228,7 @@ public struct Simulation {
         rect.minY = max(rect.minY, 0)
         rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
         c.dirtyRect = rect
-        dirtyChunks.insert(chunkPos)
+        insertDirty(c, at: chunkPos)
 
         // Edge wake: if rect touches a chunk boundary, mark the neighbor dirty too.
         if rect.minX == 0 {
@@ -1202,6 +1261,12 @@ public struct Simulation {
 
     /// Marks a single cell in a neighbor chunk dirty (used for edge wake).
     /// Does NOT recursively wake further neighbors.
+    private mutating func insertDirty(_ chunk: SimulationChunk, at position: ChunkPosition) {
+        guard chunk.dirtyGeneration != dirtyGeneration else { return }
+        chunk.dirtyGeneration = dirtyGeneration
+        dirtyChunks.insert(position)
+    }
+
     private mutating func markDirtyEdgeNeighbor(chunk: ChunkPosition, localX: Int, localY: Int) {
         guard var c = chunkMutating(at: chunk, create: false) else { return }
         var rect = c.dirtyRect ?? ChunkRect(
@@ -1215,7 +1280,7 @@ public struct Simulation {
         rect.minY = max(rect.minY, 0)
         rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
         c.dirtyRect = rect
-        dirtyChunks.insert(chunk)
+        insertDirty(c, at: chunk)
     }
 
     /// Spawns a new projectile from the given blueprint at the origin toward the target.

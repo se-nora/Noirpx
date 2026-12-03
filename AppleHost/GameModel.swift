@@ -28,12 +28,20 @@ final class GameModel: ObservableObject {
     /// Current app screen. Defaults to `.title` on init; `.playing` only while
     /// a cave run is active. The simulation ticks only when this is `.playing`.
     @Published var appScreen: AppScreen = .title
+    /// Where settings was opened from, so `closeSettings()` can return to the
+    /// right screen (`.title` when opened from the title screen, `.paused` when
+    /// opened from the pause overlay). Nil when settings is not open.
+    private var settingsOrigin: AppScreen? = nil
     /// Whether the simulation is paused. While paused, input is not written to
     /// the worker and the worker does not advance ticks; rendering still
     /// publishes the front buffer so the pause overlay can be drawn.
     @Published var isPaused: Bool = false
     /// Seed stored on the title screen; applied when the player starts a run.
     var titleSeed: UInt64 = 42
+    /// Seed entry keypad open state (title screen).
+    @Published var seedEntryOpen: Bool = false
+    /// Current seed entry value (string for display/backspace).
+    @Published var seedEntryValue: String = ""
     /// Loading-screen progress, shown by HostView until the first valid frame
     /// publishes. Non-nil only during initial launch; cleared by `update()` on
     /// first valid bundle and suppressed on R/N restart/new-run.
@@ -232,41 +240,91 @@ final class GameModel: ObservableObject {
     }
 
     /// Presentation state for the Metal HUD component tree.
-    /// Built from front-buffer SnapshotBundle each read; nil when no active run.
+    /// Built from front-buffer SnapshotBundle each read; also valid for title
+    /// and settings screens without an active run (bundle is nil).
     var displayState: DisplayListState? {
-        guard let bundle = currentBundle else { return nil }
-        return DisplayListState(
-            version: "0.144.0",
-            worldKind: .cave,
-            seed: bundle.seed,
-            worldWidth: bundle.worldSize.width,
-            worldHeight: bundle.worldSize.height,
-            tick: bundle.tick,
-            selectedMaterial: selectedMaterial,
-            isCasting: bundle.isCasting,
-            hoveredMaterialName: hoveredMaterialName,
-            hudVisible: true,
-            controls: currentControlScheme,
-            overlays: overlayVisibility,
-            worldMap: worldMap,
-            craftingOpen: showCraftingGrid,
-            wandEditOpen: wandEditMode,
-            worldMapOpen: showWorldMap,
-            hoverLabel: hoveredMaterialName,
-            touchControls: currentControlScheme == .touch,
-            sanctuaryState: bundle.sanctuaryState,
-            pauseOpen: isPaused,
-            settingsOpen: appScreen == .settings,
-            settingsTab: settingsTab,
-            masterVolume: masterVolume,
-            sfxVolume: sfxVolume,
-            musicVolume: musicVolume,
-            isMuted: isMuted,
-            textScale: settingsStore.textScale,
-            reducedMotion: settingsStore.reducedMotion,
-            highContrast: settingsStore.highContrast,
-            colorblindMode: settingsStore.colorblindMode
-        )
+        let onTitleOrSettings = appScreen == .title || appScreen == .settings
+        if let bundle = currentBundle {
+            return DisplayListState(
+                version: "0.144.0",
+                worldKind: .cave,
+                seed: bundle.seed,
+                worldWidth: bundle.worldSize.width,
+                worldHeight: bundle.worldSize.height,
+                tick: bundle.tick,
+                selectedMaterial: selectedMaterial,
+                isCasting: bundle.isCasting,
+                hoveredMaterialName: hoveredMaterialName,
+                hudVisible: true,
+                controls: currentControlScheme,
+                overlays: overlayVisibility,
+                worldMap: worldMap,
+                craftingOpen: showCraftingGrid,
+                wandEditOpen: wandEditMode,
+                worldMapOpen: showWorldMap,
+                hoverLabel: hoveredMaterialName,
+                touchControls: currentControlScheme == .touch,
+                sanctuaryState: bundle.sanctuaryState,
+                pauseOpen: isPaused,
+                titleScreen: appScreen == .title,
+                seedEntryOpen: seedEntryOpen,
+                seedEntryValue: seedEntryValue,
+                settingsOpen: appScreen == .settings,
+                settingsTab: settingsTab,
+                masterVolume: masterVolume,
+                sfxVolume: sfxVolume,
+                musicVolume: musicVolume,
+                isMuted: isMuted,
+                textScale: settingsStore.textScale,
+                reducedMotion: settingsStore.reducedMotion,
+                highContrast: settingsStore.highContrast,
+                colorblindMode: settingsStore.colorblindMode
+            )
+        } else if onTitleOrSettings {
+            // No active run (title or settings screen): provide minimal state
+            // for HUD rendering. worldWidth/Height=0 signals "no world" to
+            // HUDLayout, which falls back to viewport size from MetalSurface.
+            let versionStr = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+            return DisplayListState(
+                version: versionStr,
+                worldKind: .cave,
+                seed: titleSeed,
+                worldWidth: 0,
+                worldHeight: 0,
+                tick: 0,
+                selectedMaterial: selectedMaterial,
+                isCasting: false,
+                hoveredMaterialName: nil,
+                hudVisible: true,
+                controls: currentControlScheme,
+                overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
+                worldMap: nil,
+                craftingOpen: false,
+                wandEditOpen: false,
+                worldMapOpen: false,
+                hoverLabel: nil,
+                touchControls: currentControlScheme == .touch,
+                sanctuaryState: .notInSanctuary,
+                pauseOpen: isPaused,
+                titleScreen: appScreen == .title,
+                continueEnabled: false,
+                versionString: versionStr,
+                seedEntryOpen: seedEntryOpen,
+                seedEntryValue: seedEntryValue,
+                settingsOpen: appScreen == .settings,
+                settingsTab: settingsTab,
+                masterVolume: masterVolume,
+                sfxVolume: sfxVolume,
+                musicVolume: musicVolume,
+                isMuted: isMuted,
+                textScale: settingsStore.textScale,
+                reducedMotion: settingsStore.reducedMotion,
+                highContrast: settingsStore.highContrast,
+                colorblindMode: settingsStore.colorblindMode
+            )
+        } else {
+            return nil
+        }
     }
 
     /// Elapsed run ticks (snapshot.tick - runStartTick), 0 when no active run.
@@ -412,7 +470,7 @@ final class GameModel: ObservableObject {
     }
 
     // Simulation worker
-    private let simulationWorker: SimulationWorker
+    internal let simulationWorker: SimulationWorker
     /// Enforces monotonic stage order and maps SimulationProgress -> LoadingProgress.
     private var progressReducer = LoadingProgressReducer()
     /// Latched true when the first valid frame has been published; suppresses
@@ -890,13 +948,21 @@ final class GameModel: ObservableObject {
     }
 
     /// Opens the settings screen. Simulation stays paused.
+    /// Records the current screen so `closeSettings()` can return to it.
     func openSettings() {
+        settingsOrigin = appScreen
         setAppScreen(.settings)
     }
 
-    /// Closes the settings screen and returns to pause overlay.
+    /// Closes the settings screen and returns to the screen that opened it.
+    /// Falls back to `.title` if origin is unknown.
     func closeSettings() {
-        setAppScreen(.paused)
+        if let origin = settingsOrigin {
+            setAppScreen(origin)
+        } else {
+            setAppScreen(.title)
+        }
+        settingsOrigin = nil
     }
 
     /// Pauses the simulation. Input stops flowing to the worker; the worker
@@ -932,6 +998,10 @@ final class GameModel: ObservableObject {
             newRun()
         case .pauseSettings:
             openSettings()
+        case .titleSettings:
+            openSettings()
+        case .titleQuit:
+            quitApp()
         case .pauseSaveQuit, .pauseQuitMenu:
             // No-op until run-save-resume / main-menu-title-screen land
             break
@@ -955,14 +1025,34 @@ final class GameModel: ObservableObject {
             settingsStore.setColorblindMode(m)
         case .settingsClose:
             closeSettings()
+        case .titleSeedEntry:
+            seedEntryOpen = true
+        case .titleSeedDigit(let i):
+            if seedEntryValue.count < 20 {
+                seedEntryValue.append("\(i)")
+            }
+        case .titleSeedBackspace:
+            if !seedEntryValue.isEmpty {
+                seedEntryValue.removeLast()
+            }
+        case .titleSeedClear:
+            seedEntryValue = ""
+        case .titleSeedRandom:
+            seedEntryValue = String(UInt64.random(in: UInt64.min ... UInt64.max))
+        case .titleSeedStart:
+            if let seed = UInt64(seedEntryValue) {
+                startTitleRun(seed: seed)
+                seedEntryOpen = false
+                seedEntryValue = ""
+            }
         default:
             // Ignore non-pause tags (e.g., HUD, crafting, wand edit)
             break
         }
     }
 
-    /// Quits the application (placeholder: delegates to NSApp termination on macOS).
-    func quit() {
+    /// Quits the application (macOS only; delegates to NSApp termination).
+    func quitApp() {
 #if os(macOS)
         NSApplication.shared.terminate(nil)
 #else
@@ -985,6 +1075,51 @@ final class GameModel: ObservableObject {
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
         setAppScreen(.title)
+    }
+
+    // MARK: - Daily run
+
+    /// Starts a daily challenge run with today's UTC date seed.
+    /// The seed is deterministic per UTC day; everyone playing on the same
+    /// day shares the same seed. Daily best depth/score is stored in UserDefaults.
+    func dailyRun() {
+        let dailySeed = SimulationCore.DailySeed.seed(for: Date())
+        titleSeed = dailySeed
+        setAppScreen(.playing)
+        newRun(seed: dailySeed, modifiers: .none)
+    }
+
+    /// The date hash (`year*10000 + month*100 + day`) for the current UTC day.
+    static func dateHash(for date: Date = Date()) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        guard let year = components.year,
+              let month = components.month,
+              let day = components.day else { return 0 }
+        return year * 10000 + month * 100 + day
+    }
+
+    /// UserDefaults key for the daily best depth of a given date hash.
+    private static func dailyBestKey(dateHash: Int) -> String {
+        "noirpx.dailyBest.\(dateHash)"
+    }
+
+    /// Stores the player's best depth for today's daily seed in UserDefaults,
+    /// keeping only the highest value for the day. One entry per day.
+    func recordDailyBest(depth: Int) {
+        guard depth > 0 else { return }
+        let dateHash = Self.dateHash(for: Date())
+        let key = Self.dailyBestKey(dateHash: dateHash)
+        let previous = UserDefaults.standard.integer(forKey: key)
+        if depth > previous {
+            UserDefaults.standard.set(depth, forKey: key)
+        }
+    }
+
+    /// Reads the stored daily best depth for the given date hash.
+    func dailyBestDepth(dateHash: Int) -> Int {
+        UserDefaults.standard.integer(forKey: Self.dailyBestKey(dateHash: dateHash))
     }
 }
 

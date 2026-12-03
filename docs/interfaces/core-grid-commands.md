@@ -205,7 +205,8 @@ actor's motion. Clear vertical travel retains its fractional remainder.
 
 Motion follows a moving cell and any liquid displaced by it. Explicit
 replacement, clearing, transformation, and newly created cells reset motion.
-Motion-only changes touch and dirty their chunk. Active-region restrictions
+A command that repaints a cell with the material it already holds (a held brush or
+pour) keeps its motion. Motion-only changes touch and dirty their chunk. Active-region restrictions
 apply to every intermediate cell, so a sweep cannot enter a frozen chunk.
 Steam cooling and condensation still precede movement; deterministic Steam no
 longer waits on `steamDragPhase`, which remains unchanged thermal state.

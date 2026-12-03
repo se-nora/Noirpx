@@ -287,8 +287,7 @@ final class CaveSpawnReplayTests: XCTestCase {
             spawn: world.spawn,
             goal: world.goal,
             cells: mutatedCells,
-            branches: world.branches,
-            sealedPocket: world.sealedPocket
+            vaults: world.vaults
         )
 
         let outcome = replay(world: mutatedWorld, termination: term)
@@ -336,7 +335,7 @@ final class CaveSpawnReplayTests: XCTestCase {
         let mutatedWorld = CaveWorld(
             seed: world.seed, size: world.size, extents: world.extents,
             spawn: world.spawn, goal: world.goal, cells: mutatedCells,
-            branches: world.branches, sealedPocket: world.sealedPocket
+            vaults: world.vaults
         )
 
         let outcome = replay(world: mutatedWorld, termination: term)
@@ -384,7 +383,7 @@ final class CaveSpawnReplayTests: XCTestCase {
         let mutatedWorld = CaveWorld(
             seed: world.seed, size: world.size, extents: world.extents,
             spawn: world.spawn, goal: world.goal, cells: mutatedCells,
-            branches: world.branches, sealedPocket: world.sealedPocket
+            vaults: world.vaults
         )
 
         let outcome = replay(world: mutatedWorld, termination: term)
@@ -434,7 +433,7 @@ final class CaveSpawnReplayTests: XCTestCase {
         let mutatedWorld = CaveWorld(
             seed: world.seed, size: world.size, extents: world.extents,
             spawn: world.spawn, goal: world.goal, cells: mutatedCells,
-            branches: world.branches, sealedPocket: world.sealedPocket
+            vaults: world.vaults
         )
 
         let outcome = replay(world: mutatedWorld, termination: term)

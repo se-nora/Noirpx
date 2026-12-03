@@ -54,6 +54,12 @@ public struct Creature: Sendable {
             self.segments = segs
         }
 
+        /// Internal initializer used to restore a saved segmented body.
+        internal init(segments: [WormSegment], segmentContactDamage: Int) {
+            self.segments = segments
+            self.segmentContactDamage = segmentContactDamage
+        }
+
         public var allCells: [CellPosition] { segments.map(\.position) }
         public var headPosition: CellPosition { segments.first?.position ?? CellPosition(x: 0, y: 0) }
         public var head: WormSegment? { segments.first }

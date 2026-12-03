@@ -446,7 +446,7 @@ final class SaveCodecTests: XCTestCase {
         let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
         XCTAssertEqual(formatVersion, SaveCodec.v3FormatVersion) // v3 = 3
         XCTAssertEqual(rulesVersion, SaveCodec.v3RulesVersion)   // 11 (pressure avalanche)
-        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 19
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 20
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
@@ -638,6 +638,26 @@ final class SaveCodecTests: XCTestCase {
         }
     }
 
+    func testV4SanctuaryThrows() throws {
+        // CaveRun.makeSaveState(wandRuntime:) must throw SaveError.sanctuaryActive
+        // while sanctuaryState == .inSanctuary.
+        var run = try CaveRun(seed: 1)
+        run.sanctuaryState = .inSanctuary(
+            level: 1,
+            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
+            enteredAtTick: 0
+        )
+        let wandRuntime: [WandController.WandRuntimeState] = []
+        do {
+            _ = try run.makeSaveState(wandRuntime: wandRuntime)
+            XCTFail("Expected SaveError.sanctuaryActive")
+        } catch SaveError.sanctuaryActive {
+            // OK
+        } catch {
+            XCTFail("Expected SaveError.sanctuaryActive, got \(error)")
+        }
+    }
+
     // MARK: - v2 decode canonical order & validation tests
 
     // Byte-level payload layout (after 24-byte header):
@@ -741,8 +761,8 @@ final class SaveCodecTests: XCTestCase {
         header[6] = 0; header[7] = 0
         // rulesVersion = 11 at offset 8 (pressure avalanche)
         header[8] = 11; header[9] = 0
-        // digestVersion = 19 at offset 10
-        header[10] = 19; header[11] = 0
+        // digestVersion = 20 at offset 10
+        header[10] = 20; header[11] = 0
         // payloadByteCount at offset 12
         let payloadCount = UInt32(payload.count)
         header[12] = UInt8(truncatingIfNeeded: payloadCount)
@@ -947,9 +967,9 @@ final class SaveCodecTests: XCTestCase {
         // rulesVersion = 14 (motion state persistence)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
         XCTAssertEqual(rulesVersion, 14)
-        // digestVersion = 19
+        // digestVersion = 20
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
-        XCTAssertEqual(digestVersion, 19)
+        XCTAssertEqual(digestVersion, 20)
     }
 
     /// Round-trip simulation-only fields (seed, tick, randomState, chunks, commands, character).
@@ -1518,5 +1538,370 @@ final class SaveCodecTests: XCTestCase {
         // Modifier queue must round-trip (blueprint ID restored via catalog)
         XCTAssertEqual(controller2.modifierQueue.map { $0.id }, ["firebolt"])
         XCTAssertEqual(controller2.pendingAimOffsets, [CellPosition(x: 1, y: 0), CellPosition(x: -1, y: 0)])
+    }
+
+    // MARK: - CaveRun.makeSaveState / restore integration tests
+
+    /// CaveRun.makeSaveState(wandRuntime:) returns RunSaveState (not bytes) with all fields assembled.
+    func testCaveRunMakeSaveStateReturnsRunSaveState() throws {
+        var run = try CaveRun(seed: 42)
+        try run.paint(.water, at: CellPosition(x: 10, y: 5))
+        try run.paint(.fire, at: CellPosition(x: 11, y: 5))
+        run.activePerks.insert(.fireImmunity)
+        run.flask.collect(material: .water, cells: 3)
+        for _ in 0..<10 { try run.advance(horizontal: 1, jump: false) }
+
+        // Build wandRuntime entries matching wands.count
+        let wandRuntime = run.wands.indices.map { _ in
+            WandController.WandRuntimeState(
+                manaCurrent: 100,
+                cooldowns: Array(repeating: 0, count: 3),
+                castState: .idle,
+                nextSlotIndex: 0,
+                rngState: 42,
+                modifierQueue: [],
+                pendingAimOffsets: []
+            )
+        }
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
+
+        // Verify core fields match
+        XCTAssertEqual(state.seed, run.seed)
+        XCTAssertEqual(state.tick, run.currentTick)
+        XCTAssertEqual(state.randomState, run.simulation.snapshot.randomState)
+        XCTAssertEqual(state.characterPosition, run.character.position)
+        XCTAssertEqual(state.characterGrounded, run.character.grounded)
+        XCTAssertEqual(state.characterVerticalVelocity, run.character.verticalVelocity)
+        XCTAssertEqual(state.characterVerticalRemainder, run.character.verticalRemainder)
+        XCTAssertEqual(state.characterLastLandingImpactVelocity, run.character.lastLandingImpactVelocity)
+        XCTAssertEqual(state.health, UInt8(run.health))
+        XCTAssertEqual(state.runGold, UInt32(run.runGold))
+        XCTAssertEqual(state.runKills, UInt32(run.runKills))
+        XCTAssertEqual(state.level, run.level)
+        XCTAssertEqual(state.biomeName, run.biomeName)
+        XCTAssertEqual(state.outcome, run.outcome)
+        XCTAssertEqual(state.causeOfDeath, run.causeOfDeath)
+        XCTAssertEqual(state.lastDamageCause, run.lastDamageCause)
+        XCTAssertEqual(state.runStartTick, run.runStartTick)
+        XCTAssertEqual(state.damageProtectionTimer, run.damageProtectionTimer)
+        XCTAssertEqual(state.fallLimit, run.fallLimit)
+        XCTAssertEqual(state.nextCreatureId, run.nextCreatureId)
+        XCTAssertEqual(state.maxGlobalExcavations, run.maxGlobalExcavations)
+        XCTAssertEqual(state.globalExcavatedCells, run.globalExcavatedCells)
+        XCTAssertEqual(state.activePerks.sorted { $0.description < $1.description }, run.activePerks.sorted { $0.description < $1.description })
+        XCTAssertEqual(state.flaskCapacity, run.flask.capacity)
+        XCTAssertEqual(state.worldWidth, run.world.size.width)
+        XCTAssertEqual(state.worldHeight, run.world.size.height)
+        XCTAssertEqual(state.worldSpawn, run.world.spawn)
+        XCTAssertEqual(state.worldExtentsMinX, run.world.extents.minX)
+        XCTAssertEqual(state.worldExtentsMinY, run.world.extents.minY)
+        XCTAssertEqual(state.worldExtentsMaxX, run.world.extents.maxX)
+        XCTAssertEqual(state.worldExtentsMaxY, run.world.extents.maxY)
+
+        // Verify chunks and commands are populated
+        XCTAssertEqual(state.chunks.count, run.simulation.snapshot.fullChunks.count)
+        XCTAssertEqual(state.wands.count, run.wands.count)
+    }
+
+    /// CaveRun.restore(from:) reconstructs a CaveRun equatable to original after round-trip.
+    func testCaveRunRestoreStaticFactory() throws {
+        var run = try CaveRun(seed: 12345)
+        run.activePerks.insert(.fireImmunity)
+        run.activePerks.insert(.maxHealth)
+        run.flask.collect(material: .water, cells: 5)
+        run.flask.collect(material: .oil, cells: 3)
+        for _ in 0..<20 { try run.advance(horizontal: 1, jump: false) }
+
+        // Build wandRuntime entries matching wands.count
+        let wandRuntime = run.wands.indices.map { _ in
+            WandController.WandRuntimeState(
+                manaCurrent: 100,
+                cooldowns: Array(repeating: 0, count: 3),
+                castState: .idle,
+                nextSlotIndex: 0,
+                rngState: 42,
+                modifierQueue: [],
+                pendingAimOffsets: []
+            )
+        }
+
+        // Assemble RunSaveState from run
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
+
+        // Encode to bytes, decode back (full wire round-trip)
+        let bytes = try codec.encodeRun(state)
+        let decodedState = try codec.decodeRun(bytes)
+
+        // Restore via static factory
+        let restored = try CaveRun.restore(from: decodedState)
+
+        // Verify full equivalence (field-by-field since CaveRun is not Equatable)
+        XCTAssertEqual(restored.seed, run.seed)
+        XCTAssertEqual(restored.currentTick, run.currentTick)
+        XCTAssertEqual(restored.simulation.snapshot.randomState, run.simulation.snapshot.randomState)
+        XCTAssertEqual(restored.simulation.snapshot.digest, run.simulation.snapshot.digest)
+        XCTAssertEqual(restored.character.position, run.character.position)
+        XCTAssertEqual(restored.character.grounded, run.character.grounded)
+        XCTAssertEqual(restored.character.verticalVelocity, run.character.verticalVelocity)
+        XCTAssertEqual(restored.character.verticalRemainder, run.character.verticalRemainder)
+        XCTAssertEqual(restored.character.lastLandingImpactVelocity, run.character.lastLandingImpactVelocity)
+        XCTAssertEqual(restored.health, run.health)
+        XCTAssertEqual(restored.runGold, run.runGold)
+        XCTAssertEqual(restored.runKills, run.runKills)
+        XCTAssertEqual(restored.level, run.level)
+        XCTAssertEqual(restored.biomeName, run.biomeName)
+        XCTAssertEqual(restored.outcome, run.outcome)
+        XCTAssertEqual(restored.causeOfDeath, run.causeOfDeath)
+        XCTAssertEqual(restored.lastDamageCause, run.lastDamageCause)
+        XCTAssertEqual(restored.runStartTick, run.runStartTick)
+        XCTAssertEqual(restored.damageProtectionTimer, run.damageProtectionTimer)
+        XCTAssertEqual(restored.fallLimit, run.fallLimit)
+        XCTAssertEqual(restored.nextCreatureId, run.nextCreatureId)
+        XCTAssertEqual(restored.maxGlobalExcavations, run.maxGlobalExcavations)
+        XCTAssertEqual(restored.globalExcavatedCells, run.globalExcavatedCells)
+        XCTAssertEqual(restored.activePerks, run.activePerks)
+        XCTAssertEqual(restored.flask.capacity, run.flask.capacity)
+        // Compare flask contents element-by-element
+        XCTAssertEqual(restored.flask.orderedContents.count, run.flask.orderedContents.count)
+        for (origEntry, restEntry) in zip(run.flask.orderedContents, restored.flask.orderedContents) {
+            XCTAssertEqual(restEntry.key, origEntry.key)
+            XCTAssertEqual(restEntry.value, origEntry.value)
+        }
+        XCTAssertEqual(restored.world.size.width, run.world.size.width)
+        XCTAssertEqual(restored.world.size.height, run.world.size.height)
+        XCTAssertEqual(restored.world.spawn, run.world.spawn)
+        XCTAssertEqual(restored.world.extents, run.world.extents)
+        XCTAssertEqual(restored.sanctuaryState, .notInSanctuary)
+        XCTAssertFalse(restored.levelComplete)
+
+        // Creatures
+        let sortedOriginal = run.creatures.sorted { $0.id < $1.id }
+        let sortedRestored = restored.creatures.sorted { $0.id < $1.id }
+        XCTAssertEqual(sortedRestored.count, sortedOriginal.count)
+        for (orig, rest) in zip(sortedOriginal, sortedRestored) {
+            XCTAssertEqual(rest.id, orig.id)
+            XCTAssertEqual(rest.kind, orig.kind)
+            XCTAssertEqual(rest.position, orig.position)
+            XCTAssertEqual(rest.state, orig.state)
+            XCTAssertEqual(rest.direction, orig.direction)
+            XCTAssertEqual(rest.health, orig.health)
+            XCTAssertEqual(rest.phase, orig.phase)
+            XCTAssertEqual(rest.stateTicks, orig.stateTicks)
+            XCTAssertEqual(rest.damageCooldown, orig.damageCooldown)
+            XCTAssertEqual(rest.armor, orig.armor)
+            // Statuses
+            for status in CreatureStatus.allCases {
+                XCTAssertEqual(rest.statuses[status]?.status, orig.statuses[status]?.status)
+                XCTAssertEqual(rest.statuses[status]?.remainingTicks, orig.statuses[status]?.remainingTicks)
+                XCTAssertEqual(rest.statuses[status]?.source, orig.statuses[status]?.source)
+                XCTAssertEqual(rest.statuses[status]?.potency, orig.statuses[status]?.potency)
+            }
+            XCTAssertEqual(rest.lastDamageSource, orig.lastDamageSource)
+            XCTAssertEqual(rest.hitFlashTicksRemaining, orig.hitFlashTicksRemaining)
+            XCTAssertEqual(rest.diedThisTick, orig.diedThisTick)
+            XCTAssertEqual(rest.movementPhase, orig.movementPhase)
+            XCTAssertEqual(rest.attackCooldownRemaining, orig.attackCooldownRemaining)
+            XCTAssertEqual(rest.windUpRemaining, orig.windUpRemaining)
+            XCTAssertEqual(rest.windUpTarget, orig.windUpTarget)
+            XCTAssertEqual(rest.chargeDirection, orig.chargeDirection)
+            XCTAssertEqual(rest.segmentedBody?.segments.count, orig.segmentedBody?.segments.count)
+            if let origBody = orig.segmentedBody, let restBody = rest.segmentedBody {
+                XCTAssertEqual(restBody.segmentContactDamage, origBody.segmentContactDamage)
+                for (origSeg, restSeg) in zip(origBody.segments, restBody.segments) {
+                    XCTAssertEqual(restSeg.position, origSeg.position)
+                    XCTAssertEqual(restSeg.contactDamage, origSeg.contactDamage)
+                }
+            }
+            XCTAssertEqual(rest.velocity, orig.velocity)
+        }
+
+        // Biome hazards
+        let sortedOrigHaz = run.biomeHazards.sorted { $0.id < $1.id }
+        let sortedRestHaz = restored.biomeHazards.sorted { $0.id < $1.id }
+        XCTAssertEqual(sortedRestHaz.count, sortedOrigHaz.count)
+        for (orig, rest) in zip(sortedOrigHaz, sortedRestHaz) {
+            XCTAssertEqual(rest.id, orig.id)
+            XCTAssertEqual(rest.kind, orig.kind)
+            XCTAssertEqual(rest.position, orig.position)
+            XCTAssertEqual(rest.size, orig.size)
+            XCTAssertEqual(rest.fallSpeed, orig.fallSpeed)
+            XCTAssertEqual(rest.landed, orig.landed)
+            XCTAssertEqual(rest.stepAccumulator, orig.stepAccumulator)
+            XCTAssertEqual(rest.damage, orig.damage)
+        }
+        XCTAssertEqual(restored.nextHazardId, run.nextHazardId)
+
+        // Wands (loadout)
+        XCTAssertEqual(restored.wands.count, run.wands.count)
+        for (orig, rest) in zip(run.wands, restored.wands) {
+            XCTAssertEqual(rest.capacity, orig.capacity)
+            XCTAssertEqual(rest.activeSlotIndex, orig.activeSlotIndex)
+            XCTAssertEqual(rest.castDelayTicks, orig.castDelayTicks)
+            XCTAssertEqual(rest.rechargeTimeTicks, orig.rechargeTimeTicks)
+            XCTAssertEqual(rest.manaMax, orig.manaMax)
+            XCTAssertEqual(rest.manaRegenPerTick, orig.manaRegenPerTick)
+            XCTAssertEqual(rest.spreadDegrees, orig.spreadDegrees)
+            XCTAssertEqual(rest.slots.count, orig.slots.count)
+            for (origSlot, restSlot) in zip(orig.slots, rest.slots) {
+                if let origSpell = origSlot {
+                    XCTAssertNotNil(restSlot)
+                    XCTAssertEqual(restSlot?.blueprint.id, origSpell.blueprint.id)
+                    XCTAssertEqual(restSlot?.cooldownRemaining, origSpell.cooldownRemaining)
+                    XCTAssertEqual(restSlot?.manaReserved, origSpell.manaReserved)
+                    XCTAssertEqual(restSlot?.modifierApplied, origSpell.modifierApplied)
+                } else {
+                    XCTAssertNil(restSlot)
+                }
+            }
+        }
+    }
+
+    /// Corrupt worldSpawn or extents in RunSaveState -> restore throws worldMetadataMismatch.
+    func testCaveRunRestoreWorldMetadataMismatch() throws {
+        var run = try CaveRun(seed: 999)
+        try run.paint(.water, at: CellPosition(x: 5, y: 5))
+        for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
+
+        let wandRuntime = run.wands.indices.map { _ in
+            WandController.WandRuntimeState(
+                manaCurrent: 100, cooldowns: Array(repeating: 0, count: 3),
+                castState: .idle, nextSlotIndex: 0, rngState: 42,
+                modifierQueue: [], pendingAimOffsets: []
+            )
+        }
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
+
+        // Corrupt worldSpawn
+        var badState = state
+        let corruptedSpawn = CellPosition(x: state.worldSpawn.x + 100, y: state.worldSpawn.y)
+        badState = RunSaveState(
+            seed: state.seed, tick: state.tick, randomState: state.randomState,
+            storedDigest: state.storedDigest, chunks: state.chunks, commands: state.commands,
+            characterPosition: state.characterPosition, characterGrounded: state.characterGrounded,
+            characterVerticalVelocity: state.characterVerticalVelocity,
+            characterVerticalRemainder: state.characterVerticalRemainder,
+            characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+            health: state.health, runGold: state.runGold, runKills: state.runKills,
+            level: state.level, biomeName: state.biomeName, outcome: state.outcome,
+            causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
+            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
+            maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
+            wormExcavations: state.wormExcavations, activePerks: state.activePerks,
+            flaskCapacity: state.flaskCapacity, flaskContents: state.flaskContents,
+            wands: state.wands, wandRuntimes: state.wandRuntimes,
+            worldWidth: state.worldWidth, worldHeight: state.worldHeight,
+            worldSpawn: corruptedSpawn,
+            worldExtentsMinX: state.worldExtentsMinX, worldExtentsMinY: state.worldExtentsMinY,
+            worldExtentsMaxX: state.worldExtentsMaxX, worldExtentsMaxY: state.worldExtentsMaxY,
+            creatures: state.creatures, biomeHazards: state.biomeHazards,
+            nextHazardId: state.nextHazardId
+        )
+
+        XCTAssertThrowsError(try CaveRun.restore(from: badState)) { error in
+            guard case SaveError.worldMetadataMismatch = error else {
+                XCTFail("Expected worldMetadataMismatch got \(error)")
+                return
+            }
+        }
+
+        // Corrupt extents
+        badState = RunSaveState(
+            seed: state.seed, tick: state.tick, randomState: state.randomState,
+            storedDigest: state.storedDigest, chunks: state.chunks, commands: state.commands,
+            characterPosition: state.characterPosition, characterGrounded: state.characterGrounded,
+            characterVerticalVelocity: state.characterVerticalVelocity,
+            characterVerticalRemainder: state.characterVerticalRemainder,
+            characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+            health: state.health, runGold: state.runGold, runKills: state.runKills,
+            level: state.level, biomeName: state.biomeName, outcome: state.outcome,
+            causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
+            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
+            maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
+            wormExcavations: state.wormExcavations, activePerks: state.activePerks,
+            flaskCapacity: state.flaskCapacity, flaskContents: state.flaskContents,
+            wands: state.wands, wandRuntimes: state.wandRuntimes,
+            worldWidth: state.worldWidth, worldHeight: state.worldHeight,
+            worldSpawn: state.worldSpawn,
+            worldExtentsMinX: state.worldExtentsMinX + 5, worldExtentsMinY: state.worldExtentsMinY,
+            worldExtentsMaxX: state.worldExtentsMaxX, worldExtentsMaxY: state.worldExtentsMaxY,
+            creatures: state.creatures, biomeHazards: state.biomeHazards,
+            nextHazardId: state.nextHazardId
+        )
+
+        XCTAssertThrowsError(try CaveRun.restore(from: badState)) { error in
+            guard case SaveError.worldMetadataMismatch = error else {
+                XCTFail("Expected worldMetadataMismatch got \(error)")
+                return
+            }
+        }
+    }
+
+    /// Corrupt chunk cell in RunSaveState -> restore throws digestMismatch.
+    func testCaveRunRestoreDigestMismatch() throws {
+        var run = try CaveRun(seed: 777)
+        try run.paint(.water, at: CellPosition(x: 5, y: 5))
+        for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
+
+        let wandRuntime = run.wands.indices.map { _ in
+            WandController.WandRuntimeState(
+                manaCurrent: 100, cooldowns: Array(repeating: 0, count: 3),
+                castState: .idle, nextSlotIndex: 0, rngState: 42,
+                modifierQueue: [], pendingAimOffsets: []
+            )
+        }
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
+
+        // Corrupt a chunk cell
+        var badState = state
+        var mutatedChunks = state.chunks
+        if let firstChunk = mutatedChunks.first {
+            var mutatedCells = firstChunk.cells
+            if !mutatedCells.isEmpty {
+                // Change first non-empty cell to a different material
+                for i in 0..<mutatedCells.count {
+                    if mutatedCells[i] != .empty {
+                        mutatedCells[i] = mutatedCells[i] == .solid ? .sand : .solid
+                        break
+                    }
+                }
+                mutatedChunks[0] = ChunkSnapshot(
+                    position: firstChunk.position,
+                    cells: mutatedCells,
+                    thermalStates: firstChunk.thermalStates
+                )
+            }
+        }
+        badState = RunSaveState(
+            seed: state.seed, tick: state.tick, randomState: state.randomState,
+            storedDigest: state.storedDigest, chunks: mutatedChunks, commands: state.commands,
+            characterPosition: state.characterPosition, characterGrounded: state.characterGrounded,
+            characterVerticalVelocity: state.characterVerticalVelocity,
+            characterVerticalRemainder: state.characterVerticalRemainder,
+            characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+            health: state.health, runGold: state.runGold, runKills: state.runKills,
+            level: state.level, biomeName: state.biomeName, outcome: state.outcome,
+            causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
+            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
+            maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
+            wormExcavations: state.wormExcavations, activePerks: state.activePerks,
+            flaskCapacity: state.flaskCapacity, flaskContents: state.flaskContents,
+            wands: state.wands, wandRuntimes: state.wandRuntimes,
+            worldWidth: state.worldWidth, worldHeight: state.worldHeight,
+            worldSpawn: state.worldSpawn,
+            worldExtentsMinX: state.worldExtentsMinX, worldExtentsMinY: state.worldExtentsMinY,
+            worldExtentsMaxX: state.worldExtentsMaxX, worldExtentsMaxY: state.worldExtentsMaxY,
+            creatures: state.creatures, biomeHazards: state.biomeHazards,
+            nextHazardId: state.nextHazardId
+        )
+
+        XCTAssertThrowsError(try CaveRun.restore(from: badState)) { error in
+            guard case SaveError.digestMismatch = error else {
+                XCTFail("Expected digestMismatch got \(error)")
+                return
+            }
+        }
     }
 }

@@ -168,6 +168,10 @@ public struct DisplayListState: Equatable, Sendable {
     public let continueEnabled: Bool
     public let versionString: String
 
+    // Title seed entry
+    public let seedEntryOpen: Bool
+    public let seedEntryValue: String
+
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
     public let sanctuaryShopInventory: SanctuaryShopInventory?
@@ -237,6 +241,8 @@ public struct DisplayListState: Equatable, Sendable {
         titleScreen: Bool = false,
         continueEnabled: Bool = false,
         versionString: String = "",
+        seedEntryOpen: Bool = false,
+        seedEntryValue: String = "",
         settingsOpen: Bool = false,
         settingsTab: SettingsTab = .audio,
         masterVolume: Float = 1.0,
@@ -313,5 +319,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.titleScreen = titleScreen
         self.continueEnabled = continueEnabled
         self.versionString = versionString
+        self.seedEntryOpen = seedEntryOpen
+        self.seedEntryValue = seedEntryValue
     }
 }

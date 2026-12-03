@@ -52,4 +52,6 @@ v3 saves (format version 3) exist in tests and potentially in local dev data. v4
 
 ## Result
 
-Merge summary pending. v3 backward compatibility implemented and tested.
+v3 backward compatibility implemented: `decodeRun` routes formatVersion=3 to `decodeCaveRunAsRunSaveState`, restoring v3 simulation grid exactly and supplying documented defaults for all v4 fields (progression, perks, flask, wands, wandRuntime, worldMeta, creatures, hazards). v1 (formatVersion=1) rejected via `unknownFormatVersion(1)`. Both unit tests pass in Debug and Release.
+
+Unverified dimensions: none — all acceptance criteria covered by automated tests (testV3FallbackDefaults, testV1Rejected, full release suite green).

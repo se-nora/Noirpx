@@ -1324,9 +1324,109 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(bytes3, bytes1)
     }
 
+    /// v3 fallback decodes with all documented v4 field defaults.
+    func testV3FallbackDefaults() throws {
+        // Build a v3 save blob via encodeCaveRun (formatVersion=3).
+        let bytes = try codec.encodeCaveRun(
+            seed: 42,
+            tick: 17,
+            randomState: 999,
+            digest: 0,
+            chunks: [],
+            commands: [],
+            characterPosition: CellPosition(x: 3, y: 4),
+            characterGrounded: true,
+            characterVerticalVelocity: -2,
+            characterVerticalRemainder: 3
+        )
+
+        // Verify it is a v3 blob.
+        let formatVersion = UInt16(bytes[4]) | UInt16(bytes[5]) << 8
+        XCTAssertEqual(formatVersion, 3)
+
+        // Decode via decodeRun — must route through v3 fallback.
+        let state = try codec.decodeRun(bytes)
+
+        // --- Simulation fields from v3 payload ---
+        XCTAssertEqual(state.seed, 42)
+        XCTAssertEqual(state.tick, 17)
+        XCTAssertEqual(state.randomState, 999)
+        XCTAssertEqual(state.chunks.count, 0)
+        XCTAssertEqual(state.commands.count, 0)
+        XCTAssertEqual(state.characterPosition, CellPosition(x: 3, y: 4))
+        XCTAssertEqual(state.characterGrounded, true)
+        XCTAssertEqual(state.characterVerticalVelocity, -2)
+        XCTAssertEqual(state.characterVerticalRemainder, 3)
+        XCTAssertEqual(state.characterLastLandingImpactVelocity, 0)
+
+        // --- v4-only field defaults ---
+        XCTAssertEqual(state.health, 3)
+        XCTAssertEqual(state.runGold, 0)
+        XCTAssertEqual(state.runKills, 0)
+        XCTAssertEqual(state.level, 1)
+        XCTAssertEqual(state.outcome, CaveRun.Outcome.playing)
+        XCTAssertEqual(state.causeOfDeath, nil)
+        XCTAssertEqual(state.lastDamageCause, nil)
+        XCTAssertEqual(state.runStartTick, 0)
+        XCTAssertEqual(state.damageProtectionTimer, 0)
+        XCTAssertEqual(state.fallLimit, -4)
+        XCTAssertEqual(state.nextCreatureId, 1)
+        XCTAssertEqual(state.maxGlobalExcavations, 0)
+        XCTAssertEqual(state.globalExcavatedCells, 0)
+        XCTAssertEqual(state.wormExcavations, [WormExcavationEntry]())
+        XCTAssertEqual(state.activePerks, [PerkType]())
+        XCTAssertEqual(state.flaskCapacity, 16)
+        XCTAssertEqual(state.flaskContents, [FlaskContentEntry]())
+        XCTAssertEqual(state.creatures, [CreatureSaveState]())
+        XCTAssertEqual(state.biomeHazards, [BiomeHazardSaveState]())
+        XCTAssertEqual(state.nextHazardId, 1)
+
+        // --- World meta regenerated from seed ---
+        XCTAssertEqual(state.worldWidth, 1024)
+        XCTAssertEqual(state.worldHeight, 512)
+        // Extents are determined by seed via CaveWorldGenerator; just verify they're populated.
+        XCTAssertNotEqual(state.worldExtentsMinX, 0)
+        XCTAssertNotEqual(state.worldExtentsMinY, 0)
+        XCTAssertNotEqual(state.worldExtentsMaxX, 0)
+        XCTAssertNotEqual(state.worldExtentsMaxY, 0)
+
+        // --- Two starting wands ---
+        XCTAssertEqual(state.wands.count, 2)
+        XCTAssertEqual(state.wands[0].capacity, 3)
+        XCTAssertEqual(state.wands[0].manaMax, 100)
+        XCTAssertEqual(state.wands[1].capacity, 5)
+        XCTAssertEqual(state.wands[1].manaMax, 150)
+
+        // --- Wand runtime defaults ---
+        XCTAssertEqual(state.wandRuntimes.count, 2)
+        for (i, runtime) in state.wandRuntimes.enumerated() {
+            XCTAssertEqual(runtime.manaCurrent, state.wands[i].manaMax)
+            XCTAssertEqual(runtime.cooldowns, Array(repeating: UInt16(0), count: Int(state.wands[i].capacity)))
+            XCTAssertEqual(runtime.castState, WandController.CastState.idle)
+            XCTAssertEqual(runtime.nextSlotIndex, 0)
+            XCTAssertEqual(runtime.modifierQueue, [])
+            XCTAssertEqual(runtime.pendingAimOffsets, [])
+            XCTAssertEqual(runtime.rngState, 42 &+ UInt64(i) &* 0x9e3779b97f4a7c15)
+        }
+    }
+
+    /// v1 Beacon Run saves are rejected by decodeRun.
+    func testV1Rejected() throws {
+        let run = try BeaconRun(seed: 1)
+        let v1Bytes = try codec.encode(run)
+
+        do {
+            _ = try codec.decodeRun(v1Bytes)
+            XCTFail("Expected SaveError.unknownFormatVersion(1) for v1 save")
+        } catch SaveError.unknownFormatVersion(let version) {
+            XCTAssertEqual(version, 1)
+        } catch {
+            XCTFail("Expected SaveError.unknownFormatVersion(1), got \(error)")
+        }
+    }
+
     /// Oversized creatures/wands/hazards throw before allocation.
     func testV4SizeCaps() throws {
-        // Verify constants
         XCTAssertEqual(SaveCodec.maximumCreatureCount, 2048)
         XCTAssertEqual(SaveCodec.maximumWandCount, 8)
         XCTAssertEqual(SaveCodec.maximumSpellSlots, 8)

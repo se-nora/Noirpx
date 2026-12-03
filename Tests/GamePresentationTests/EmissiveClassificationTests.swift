@@ -20,11 +20,11 @@ final class EmissiveClassificationTests: XCTestCase {
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1000, drawableHeight: 600,
                                                      center: .init(x: 0, y: 0), longEdgeCells: 200))
         var simulation = Simulation(seed: 0)
-        let fire = CellPosition(x: -15, y: 0)
-        let lava = CellPosition(x: 15, y: 0)
-        let pitch = CellPosition(x: -15, y: 10)
-        let oil = CellPosition(x: 15, y: 10)
-        let magic = CellPosition(x: 0, y: -20)
+        let fire = CellPosition(x: -60, y: 0)
+        let lava = CellPosition(x: 60, y: 0)
+        let pitch = CellPosition(x: -60, y: 45)
+        let oil = CellPosition(x: 60, y: 45)
+        let magic = CellPosition(x: 0, y: -45)
         for (material, position) in [(Material.fire, fire), (.lava, lava), (.pitch, pitch),
                                      (.oil, oil), (.magicLiquid, magic)] {
             try simulation.enqueue(.init(tick: 1, position: position, material: material))
@@ -56,24 +56,25 @@ final class EmissiveClassificationTests: XCTestCase {
         XCTAssertEqual(lightMap, lightMap2)
     }
 
-    /// Player light follows clamped inverse-square falloff and reaches zero at
-    /// the light radius.
+    /// Player light stays at full intensity through its radius, then smoothly
+    /// fades to zero at twice that radius.
     func testPlayerLightFalloffGradient() throws {
         // cameraCenter == (0, 0) world when character is at (-2, -4). The viewport
         // is wider than twice the light radius so the whole falloff is sampled
         // rather than clipped by the frame edge.
         let character = FixtureCharacter(position: .init(x: -2, y: -4))
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1200, drawableHeight: 720,
-                                                     center: .init(x: 0, y: 0), longEdgeCells: 400))
+                                                     center: .init(x: 0, y: 0), longEdgeCells: 500))
         let snapshot = Simulation(seed: 0).snapshot
         let lightMap = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport,
                                               character: character)
 
         let centerX = viewport.columns / 2           // screen x of world (0,0)
         let centerY = viewport.rows / 2 - 1          // screen y of world (0,0)
-        // Reference: white intensity 0.6×255 = 153 with clamped inverse-square falloff.
+        // White player intensity is 0.6×255 = 153 through radius 110; at 1.5×
+        // radius smoothstep is halfway through its fade.
         let samples: [(distance: Int, expected: UInt8)] = [
-            (0, 153), (1, 153), (2, 38), (3, 17), (110, 0)
+            (0, 153), (1, 153), (110, 153), (165, 76), (220, 0)
         ]
         for (distance, expected) in samples {
             let px = centerX + distance
@@ -84,14 +85,11 @@ final class EmissiveClassificationTests: XCTestCase {
             XCTAssertEqual(pixel[0], pixel[1], "distance \(distance)")
             XCTAssertEqual(pixel[0], pixel[2], "distance \(distance)")
             XCTAssertEqual(pixel[0], expected, "distance \(distance)")
-            // Alpha lit until the radius edge.
-            if distance < 110 {
+            if distance < 220 && expected > 0 {
                 XCTAssertEqual(pixel[3], 255, "distance \(distance)")
+            } else {
+                XCTAssertEqual(pixel[3], 0, "distance \(distance)")
             }
         }
-        // Beyond the radius there is no player light. World (120, 0) is 120 cells
-        // from the light center at world (0, 0).
-        let far = CellPosition(x: 120, y: 0)
-        XCTAssertEqual(pixel(lightMap, viewport: viewport, at: far), Self.background)
     }
 }

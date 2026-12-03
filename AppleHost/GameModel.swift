@@ -105,6 +105,9 @@ final class GameModel: ObservableObject {
         didSet { audioRouter.setMuted(isMuted) }
     }
 
+    /// Currently selected settings tab. Written by `.settingsTab` action tags.
+    @Published var settingsTab: SettingsTab = .audio
+
     // MARK: - Computed properties from front buffer
 
     /// Current character (from front buffer).
@@ -252,7 +255,13 @@ final class GameModel: ObservableObject {
             hoverLabel: hoveredMaterialName,
             touchControls: currentControlScheme == .touch,
             sanctuaryState: bundle.sanctuaryState,
-            pauseOpen: isPaused
+            pauseOpen: isPaused,
+            settingsOpen: appScreen == .settings,
+            settingsTab: settingsTab,
+            masterVolume: masterVolume,
+            sfxVolume: sfxVolume,
+            musicVolume: musicVolume,
+            isMuted: isMuted
         )
     }
 
@@ -881,6 +890,11 @@ final class GameModel: ObservableObject {
         setAppScreen(.settings)
     }
 
+    /// Closes the settings screen and returns to pause overlay.
+    func closeSettings() {
+        setAppScreen(.paused)
+    }
+
     /// Pauses the simulation. Input stops flowing to the worker; the worker
     /// stops advancing ticks but still drains run-control commands.
     func pause() {
@@ -917,6 +931,18 @@ final class GameModel: ObservableObject {
         case .pauseSaveQuit, .pauseQuitMenu:
             // No-op until run-save-resume / main-menu-title-screen land
             break
+        case .settingsTab(let tab):
+            settingsTab = tab
+        case .setMasterVolume(let v):
+            masterVolume = v
+        case .setSfxVolume(let v):
+            sfxVolume = v
+        case .setMusicVolume(let v):
+            musicVolume = v
+        case .settingsToggleMute:
+            isMuted.toggle()
+        case .settingsClose:
+            closeSettings()
         default:
             // Ignore non-pause tags (e.g., HUD, crafting, wand edit)
             break

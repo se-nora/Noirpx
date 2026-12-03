@@ -37,6 +37,33 @@ public enum DisplayControlScheme: Equatable, Sendable {
     case touch
 }
 
+/// Which settings tab is currently open.
+public enum SettingsTab: Equatable, Sendable, CaseIterable {
+    case audio
+    case graphics
+    case controls
+    case accessibility
+
+    public var label: String {
+        switch self {
+        case .audio: return "Audio"
+        case .graphics: return "Graphics"
+        case .controls: return "Controls"
+        case .accessibility: return "Accessibility"
+        }
+    }
+
+    init?(label: String) {
+        switch label.lowercased() {
+        case "audio": self = .audio
+        case "graphics": self = .graphics
+        case "controls": self = .controls
+        case "accessibility": self = .accessibility
+        default: return nil
+        }
+    }
+}
+
 /// Overlay visibility flags.
 public struct DisplayOverlayVisibility: Equatable, Sendable {
     public let stats: Bool
@@ -121,6 +148,14 @@ public struct DisplayListState: Equatable, Sendable {
     public let hoverLabel: String?
     public let touchControls: Bool
 
+    // Settings overlay
+    public let settingsOpen: Bool
+    public let settingsTab: SettingsTab
+    public let masterVolume: Float
+    public let sfxVolume: Float
+    public let musicVolume: Float
+    public let isMuted: Bool
+
     // Pause overlay
     public let pauseOpen: Bool
 
@@ -197,7 +232,13 @@ public struct DisplayListState: Equatable, Sendable {
         pauseOpen: Bool = false,
         titleScreen: Bool = false,
         continueEnabled: Bool = false,
-        versionString: String = ""
+        versionString: String = "",
+        settingsOpen: Bool = false,
+        settingsTab: SettingsTab = .audio,
+        masterVolume: Float = 1.0,
+        sfxVolume: Float = 1.0,
+        musicVolume: Float = 1.0,
+        isMuted: Bool = false
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -251,6 +292,12 @@ public struct DisplayListState: Equatable, Sendable {
         self.wandEditMode = wandEditMode
         self.wandEditBuffer = wandEditBuffer
         self.pauseOpen = pauseOpen
+        self.settingsOpen = settingsOpen
+        self.settingsTab = settingsTab
+        self.masterVolume = masterVolume
+        self.sfxVolume = sfxVolume
+        self.musicVolume = musicVolume
+        self.isMuted = isMuted
         self.titleScreen = titleScreen
         self.continueEnabled = continueEnabled
         self.versionString = versionString

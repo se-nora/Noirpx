@@ -312,14 +312,178 @@ public enum HUDLayout {
         }
 
         // ---- Pause overlay (full-screen modal) ----
-        if state.pauseOpen {
+        if state.pauseOpen && !state.settingsOpen {
             list.append(contentsOf: pauseOverlay(width: width, height: height, state: state).items)
+        }
+
+        // ---- Settings overlay (full-screen modal, replaces pause overlay) ----
+        if state.settingsOpen {
+            list.append(contentsOf: settingsScreen(width: width, height: height, state: state).items)
         }
 
         return list
     }
 
-    // MARK: - Sanctuary Shop UI
+    // MARK: - Settings screen
+
+    /// Full-screen settings overlay: dim scrim + centered panel with tab bar
+    /// (Audio/Graphics/Controls/Accessibility) and content area.
+    /// Audio tab shows Master/SFX/Music sliders + Mute toggle; other tabs are
+    /// labeled stubs. Pure Int-only layout; mirror of pauseOverlay sizing.
+    public static func settingsScreen(width: Int, height: Int, state: DisplayListState) -> DisplayList {
+        var list = DisplayList(width: width, height: height)
+        guard width > 0, height > 0 else { return list }
+
+        let fs = fontSize(forHeight: height)
+        let lh = lineHeight(forFontSize: fs)
+        let op = outerPadding(forHeight: height)
+        let ip = innerPadding(forHeight: height)
+
+        // ---- Scrim (full-screen dim) + modal hitRegion ----
+        list.append(.fillRect(
+            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+            color: .rgba(0, 0, 0, 160)
+        ))
+        list.append(.hitRegion(
+            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+            actionTag: .settingsClose
+        ))
+
+        // ---- Panel ----
+        let panelW = max(0, min(420, width - 2 * op))
+        let panelH = max(200, height - 2 * op)
+        let panelX = max(op, (width - panelW) / 2)
+        let panelY = max(op, (height - panelH) / 2)
+        let panelRect = DisplayRect(x: panelX, y: panelY, width: panelW, height: panelH)
+        list.append(.roundRect(rect: panelRect, color: .rgba(0, 0, 0, 220), cornerRadius: 8))
+        list.append(.strokeRect(rect: panelRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+
+        // ---- Title ----
+        let titleRect = DisplayRect(x: panelX + ip, y: panelY + ip, width: panelW - 2 * ip, height: lh)
+        list.append(.text(rect: titleRect, runs: [DisplayTextRun(text: "SETTINGS", color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
+
+        // ---- Tab bar ----
+        let tabHeight = lh + 10
+        let tabGap: Int = 8
+        let tabBarY = panelY + ip + lh + 16
+        let tabTitles: [(String, SettingsTab, DisplayActionTag)] = [
+            ("Audio", .audio, .settingsTab(.audio)),
+            ("Graphics", .graphics, .settingsTab(.graphics)),
+            ("Controls", .controls, .settingsTab(.controls)),
+            ("Accessibility", .accessibility, .settingsTab(.accessibility)),
+        ]
+
+        var tabX = panelX + ip
+        var tabRects: [DisplayRect] = []
+        for (title, tab, tag) in tabTitles {
+            let tw = BitmapFont.textWidth(title)
+            let tbw = max(120, tw + 32)
+            let trect = DisplayRect(x: tabX, y: tabBarY, width: tbw, height: tabHeight)
+            tabRects.append(trect)
+            let active = state.settingsTab == tab
+            let bgColor: DisplayColor = active ? .rgba(90, 90, 90, 255) : .rgba(60, 60, 60, 255)
+            list.append(.roundRect(rect: trect, color: bgColor, cornerRadius: 4))
+            list.append(.strokeRect(rect: trect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+            let textColor: DisplayColor = active ? .rgba(255, 255, 255, 255) : .rgba(180, 180, 180, 255)
+            let textRect = DisplayRect(x: tabX + (tbw - tw) / 2, y: tabBarY + (tabHeight - lh) / 2, width: tw, height: lh)
+            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: title, color: textColor)], baselineFromTop: 6))
+            list.append(.hitRegion(rect: trect, actionTag: tag))
+            tabX += tbw + tabGap
+        }
+
+        // ---- Content area ----
+        let contentY = tabBarY + tabHeight + 16
+        let contentRect = DisplayRect(x: panelX + ip, y: contentY, width: panelW - 2 * ip, height: panelH - (contentY - panelY) - ip)
+
+        switch state.settingsTab {
+        case .audio:
+            list.append(contentsOf: audioTabContent(width: contentRect.width, height: contentRect.height, x: contentRect.x, y: contentRect.y, state: state).items)
+        case .graphics:
+            stubTabContent(into: &list, title: "Graphics", subtitle: "Coming soon", x: contentRect.x, y: contentRect.y)
+        case .controls:
+            stubTabContent(into: &list, title: "Controls", subtitle: "Coming soon", x: contentRect.x, y: contentRect.y)
+        case .accessibility:
+            stubTabContent(into: &list, title: "Accessibility", subtitle: "Coming soon", x: contentRect.x, y: contentRect.y)
+        }
+
+        return list
+    }
+
+    /// Audio tab: Master/SFX/Music sliders + Mute toggle rows.
+    private static func audioTabContent(width: Int, height: Int, x: Int, y: Int, state: DisplayListState) -> DisplayList {
+        var list = DisplayList(width: width, height: height)
+
+        let lh = lineHeight(forFontSize: fontSize(forHeight: height))
+        let rowHeight = lh + 20
+        let sliderW = max(200, width - 160)
+
+        let rows: [(String, Float, DisplayActionTag)] = [
+            ("Master", state.masterVolume, .setMasterVolume(0)),
+            ("SFX", state.sfxVolume, .setSfxVolume(0)),
+            ("Music", state.musicVolume, .setMusicVolume(0)),
+        ]
+
+        var rowY = y
+        for (label, volume, tag) in rows {
+            // Label
+            let lw = BitmapFont.textWidth(label)
+            let labelRect = DisplayRect(x: x, y: rowY, width: lw, height: lh)
+            list.append(.text(rect: labelRect, runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+
+            // Slider track
+            let trackX = x + lw + 20
+            let trackW = sliderW
+            let trackH = 8
+            let trackY = rowY + (rowHeight - trackH) / 2
+            let trackRect = DisplayRect(x: trackX, y: trackY, width: trackW, height: trackH)
+            list.append(.fillRect(rect: trackRect, color: .rgba(80, 80, 80, 255)))
+            list.append(.strokeRect(rect: trackRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+
+            // Fill
+            let fillW = max(1, trackW * Int(round(volume * Float(trackW))) / max(trackW, 1))
+            let fillRect = DisplayRect(x: trackX, y: trackY, width: fillW, height: trackH)
+            list.append(.fillRect(rect: fillRect, color: .rgba(200, 200, 50, 255)))
+
+            // Thumb
+            let thumbSize = 24
+            let thumbX = trackX + (trackW - thumbSize) * Int(round(volume * Float(trackW - thumbSize))) / max(trackW - thumbSize, 1)
+            let thumbY = rowY + (rowHeight - thumbSize) / 2
+            let thumbRect = DisplayRect(x: max(trackX, thumbX), y: thumbY, width: thumbSize, height: thumbSize)
+            list.append(.roundRect(rect: thumbRect, color: .rgba(240, 240, 240, 255), cornerRadius: 4))
+            list.append(.strokeRect(rect: thumbRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+
+            // Value text
+            let valueText = "\(Int(volume * 100))%"
+            let vw = BitmapFont.textWidth(valueText)
+            let valueRect = DisplayRect(x: trackX + trackW + 8, y: rowY, width: vw, height: lh)
+            list.append(.text(rect: valueRect, runs: [DisplayTextRun(text: valueText, color: .rgba(180, 180, 180, 255))], baselineFromTop: (rowHeight - lh) / 2))
+
+            // Hit region over entire row
+            let hitRect = DisplayRect(x: x, y: rowY, width: width, height: rowHeight)
+            list.append(.hitRegion(rect: hitRect, actionTag: tag))
+
+            rowY += rowHeight + 12
+        }
+
+        // Mute toggle row
+        let muteLabel = state.isMuted ? "Muted" : "Unmuted"
+        let muteRect = DisplayRect(x: x, y: rowY, width: max(120, BitmapFont.textWidth(muteLabel) + 32), height: lh + 8)
+        list.append(.roundRect(rect: muteRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
+        list.append(.strokeRect(rect: muteRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+        let muteTextRect = DisplayRect(x: muteRect.x + 16, y: muteRect.y, width: muteRect.width - 32, height: lh)
+        list.append(.text(rect: muteTextRect, runs: [DisplayTextRun(text: muteLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (muteRect.height - lh) / 2))
+        list.append(.hitRegion(rect: muteRect, actionTag: .settingsToggleMute))
+
+        return list
+    }
+
+    /// Labeled stub for non-Audio tabs.
+    private static func stubTabContent(into list: inout DisplayList, title: String, subtitle: String, x: Int, y: Int) {
+        list.append(.text(rect: DisplayRect(x: x, y: y, width: BitmapFont.textWidth(title), height: 24), runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
+        list.append(.text(rect: DisplayRect(x: x, y: y + 28, width: BitmapFont.textWidth(subtitle), height: 20), runs: [DisplayTextRun(text: subtitle, color: .rgba(160, 160, 160, 255))], baselineFromTop: 6))
+    }
+
+    // MARK: - Title screen
 
     private static func sanctuaryShopUI(
         width: Int, height: Int, state: DisplayListState, inventory: SanctuaryShopInventory,

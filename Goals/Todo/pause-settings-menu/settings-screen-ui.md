@@ -1,7 +1,7 @@
 ---
 id: settings-screen-ui
 title: Settings screen UI with tabs
-status: inprogress
+status: todo
 priority: 2
 track: noita
 depends: [pause-host-integration, settings-store]

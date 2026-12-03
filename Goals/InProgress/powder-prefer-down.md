@@ -65,3 +65,8 @@ Automated:
 - Add test: `testPowderPrefersDown` — single powder cell with empty below, verify it moves down not sideways
 - Keep all existing `CornerPileAvalancheTests` passing (4 tests)
 - Keep `MaterialMovementTests`, `SimulationDebrisTests` passing
+
+## Result
+
+Merge summary: Restructured `MovingBehavior.destinations()` to always try straight down first, then horizontal (pressure) only when down blocked, then diagonals last. The existing `resolve()` picks the first valid move, so ordering alone fixes pressured powder spreading sideways when down is empty. Pressure-based avalanche spread preserved (testWidePileAvalanches: 50×50 cube spreads to width 82 ≥ 80). Golden digest updated in `CreatureDefensesTests.testDeterministicReplayGoldenDigest` (legitimate simulation behavior change).
+Unverified dimensions: Manual game-launch visual check (single particle falls straight down; 50×50 sand cube base spreads after settling) — CI does not run app launch.

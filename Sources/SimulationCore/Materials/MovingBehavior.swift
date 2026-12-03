@@ -20,8 +20,9 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
         let baseOffsets = offsets(direction: direction)
 
         // Compute pressure for powders: count same-material cells directly above.
-        // High pressure = deep in a pile. Cells with pressure try horizontal first
-        // (before down) so the entire column shifts outward, creating avalanche.
+        // High pressure = deep in a pile. Cells with pressure try horizontal only
+        // once down is blocked (resolve iterates destinations in order). Down is
+        // always tried first so powder falls straight down whenever possible.
         var pressureOffsets: [(Int, Int)] = []
         var hasPressure = false
         if isPowder {
@@ -38,26 +39,22 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
             }
         }
 
-        // Combine offsets based on pressure:
-        // - Pressured: horizontal → down → diagonals (column shifts outward)
-        // - Normal: down → horizontal (if any) → diagonals
+        // Combine offsets: ALWAYS try down first, then horizontal (only if pressured),
+        // then diagonals. The resolve() iteration picks the first valid move, so
+        // pressured powder only spreads horizontally when down is blocked.
         var allOffsets: [(Int, Int)] = []
 
-        if hasPressure {
-            // Pressured powder: horizontal first so column flows outward
-            allOffsets.append(contentsOf: pressureOffsets)
-        }
-
-        // Down is always tried (first for normal, second for pressured)
+        // ALWAYS try down first (straight down)
         let downOffsets = baseOffsets.filter { $0.1 == -1 && $0.0 == 0 }
         allOffsets.append(contentsOf: downOffsets)
 
-        // Horizontal for normal powders (only when down blocked, handled by resolve)
-        if !hasPressure {
+        // For pressured powder: try horizontal ONLY after down
+        // (when down blocked, resolve() will skip to horizontal)
+        if hasPressure {
             allOffsets.append(contentsOf: pressureOffsets)
         }
 
-        // Diagonals (and any other offsets like fast-fall for gunpowder)
+        // Diagonals (and any other offsets like fast-fall for gunpowder) last
         let otherOffsets = baseOffsets.filter { !($0.1 == -1 && $0.0 == 0) }
         allOffsets.append(contentsOf: otherOffsets)
 

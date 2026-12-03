@@ -27,8 +27,17 @@ The Accessibility tab in the settings screen is currently a stub (from settings-
 
 ## Acceptance
 
-- [ ] Accessibility tab renders colorblind selector, text scale slider, reduced motion toggle
-- [ ] Control hit regions return expected action tags
-- [ ] Changing controls updates SettingsStore values
-- [ ] `swift test --parallel -c release` passes
-- [ ] Xcode macOS Debug build succeeds
+- [x] Accessibility tab renders colorblind selector, text scale slider, reduced motion toggle
+- [x] Control hit regions return expected action tags
+- [x] Changing controls updates SettingsStore values
+- [x] `swift test --parallel -c release` passes
+- [x] Xcode macOS Debug build succeeds
+
+## Result
+
+Merge summary: Added real Accessibility tab controls to the settings screen — colorblind selector (Off/Protanopia/Deuteranopia/Tritanopia/Achromatopsia), text scale slider (0.75x–2.0x in 5 discrete steps), reduced motion toggle, and high contrast toggle — each with hit regions, wired through GameModel.handleActionTag → SettingsStore setters, and reflected in DisplayListState. 1317 tests pass; macOS Debug and Release builds succeed.
+
+Unverified dimensions:
+- SettingsStore dispatch path not unit-tested (AppleHost has no SwiftPM test target); integration verified by build only.
+- Physical-device performance, touch ergonomics, visual quality on iOS not measured (macOS validation only).
+- End-to-end visual regression of settings tab rendering not captured (no screenshots).

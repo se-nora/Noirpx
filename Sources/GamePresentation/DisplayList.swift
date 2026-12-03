@@ -132,6 +132,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case setSfxVolume(Float)
     case setMusicVolume(Float)
     case settingsToggleMute
+    case setTextScale(Float)
+    case setReducedMotion(Bool)
+    case setHighContrast(Bool)
+    case setColorblindMode(String)
     case settingsClose
 
     // Title screen actions
@@ -177,6 +181,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .setSfxVolume(let v): return "setSfxVolume:\(Int(v * 100))"
         case .setMusicVolume(let v): return "setMusicVolume:\(Int(v * 100))"
         case .settingsToggleMute: return "settingsToggleMute"
+        case .setTextScale(let v): return "setTextScale:\(Int(v * 100))"
+        case .setReducedMotion(let b): return "setReducedMotion:\(b ? 1 : 0)"
+        case .setHighContrast(let b): return "setHighContrast:\(b ? 1 : 0)"
+        case .setColorblindMode(let m): return "setColorblindMode:\(m)"
         case .settingsClose: return "settingsClose"
         case .titleNewRun: return "titleNewRun"
         case .titleContinue: return "titleContinue"
@@ -202,8 +210,17 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             case "settingsTab":
                 return SettingsTab(label: suffix).map { .settingsTab($0) }
             case "setMasterVolume": return .setMasterVolume(Float(Int(suffix)!) / 100.0)
+            case "setTextScale": return .setTextScale(Float(Int(suffix)!) / 100.0)
             case "setSfxVolume": return .setSfxVolume(Float(Int(suffix)!) / 100.0)
             case "setMusicVolume": return .setMusicVolume(Float(Int(suffix)!) / 100.0)
+            case "setReducedMotion":
+                let b = Int(suffix)! != 0
+                return .setReducedMotion(b)
+            case "setHighContrast":
+                let b = Int(suffix)! != 0
+                return .setHighContrast(b)
+            case "setColorblindMode":
+                return .setColorblindMode(suffix)
             default: return nil
             }
         }

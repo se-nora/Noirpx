@@ -403,7 +403,7 @@ public enum HUDLayout {
         case .controls:
             stubTabContent(into: &list, title: "Controls", subtitle: "Coming soon", x: contentRect.x, y: contentRect.y)
         case .accessibility:
-            stubTabContent(into: &list, title: "Accessibility", subtitle: "Coming soon", x: contentRect.x, y: contentRect.y)
+            list.append(contentsOf: accessibilityTabContent(width: contentRect.width, height: contentRect.height, x: contentRect.x, y: contentRect.y, state: state).items)
         }
 
         return list
@@ -473,6 +473,139 @@ public enum HUDLayout {
         let muteTextRect = DisplayRect(x: muteRect.x + 16, y: muteRect.y, width: muteRect.width - 32, height: lh)
         list.append(.text(rect: muteTextRect, runs: [DisplayTextRun(text: muteLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (muteRect.height - lh) / 2))
         list.append(.hitRegion(rect: muteRect, actionTag: .settingsToggleMute))
+
+        return list
+    }
+
+    private static func accessibilityTabContent(width: Int, height: Int, x: Int, y: Int, state: DisplayListState) -> DisplayList {
+        var list = DisplayList(width: width, height: height)
+
+        let lh = lineHeight(forFontSize: fontSize(forHeight: height))
+        let rowHeight = lh + 20
+        let sliderW = max(200, width - 160)
+
+        // Colorblind mode selector row (segmented option buttons)
+        let colorblindLabel = "Colorblind"
+        let colorblindLabelWidth = BitmapFont.textWidth(colorblindLabel)
+        let colorblindLabelRect = DisplayRect(x: x, y: y, width: colorblindLabelWidth, height: lh)
+        list.append(.text(rect: colorblindLabelRect, runs: [DisplayTextRun(text: colorblindLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+
+        let colorblindModes: [(String, String)] = [
+            ("Off", "none"),
+            ("Protanopia", "protanopia"),
+            ("Deuteranopia", "deuteranopia"),
+            ("Tritanopia", "tritanopia"),
+            ("Achromatopsia", "achromatopsia"),
+        ]
+        let buttonH = lh + 8
+        let buttonGap = 8
+        let colorblindStartX = x + colorblindLabelWidth + 20
+        var buttonX = colorblindStartX
+        for (label, mode) in colorblindModes {
+            let bw = max(80, BitmapFont.textWidth(label) + 16)
+            let bRect = DisplayRect(x: buttonX, y: y + (rowHeight - buttonH) / 2, width: bw, height: buttonH)
+            let isActive = state.colorblindMode == mode
+            let bgColor = isActive ? DisplayColor.rgba(80, 120, 80, 255) : DisplayColor.rgba(60, 60, 60, 255)
+            let strokeColor = isActive ? DisplayColor.rgba(120, 200, 120, 255) : DisplayColor.rgba(160, 160, 160, 255)
+            list.append(.roundRect(rect: bRect, color: bgColor, cornerRadius: 4))
+            list.append(.strokeRect(rect: bRect, color: strokeColor, lineWidth: isActive ? 2 : 1))
+            let textRect = DisplayRect(x: bRect.x + 8, y: bRect.y, width: bRect.width - 16, height: lh)
+            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonH - lh) / 2))
+            list.append(.hitRegion(rect: bRect, actionTag: .setColorblindMode(mode)))
+            buttonX += bw + buttonGap
+        }
+
+        var rowY = y + rowHeight + 12
+
+        // Text scale slider row — 5 discrete steps (0.75, 1.0, 1.25, 1.5, 2.0)
+        let textScaleLabel = "Text Scale"
+        let textScaleLabelWidth = BitmapFont.textWidth(textScaleLabel)
+        let textScaleLabelRect = DisplayRect(x: x, y: rowY, width: textScaleLabelWidth, height: lh)
+        list.append(.text(rect: textScaleLabelRect, runs: [DisplayTextRun(text: textScaleLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+
+        // Slider track
+        let trackX = x + textScaleLabelWidth + 20
+        let trackW = sliderW
+        let trackH = 8
+        let trackY = rowY + (rowHeight - trackH) / 2
+        let trackRect = DisplayRect(x: trackX, y: trackY, width: trackW, height: trackH)
+        list.append(.fillRect(rect: trackRect, color: .rgba(80, 80, 80, 255)))
+        list.append(.strokeRect(rect: trackRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+
+        // 5 discrete text scale steps matching Colorblind.TextScale enum
+        let steps: [Float] = [0.75, 1.0, 1.25, 1.5, 2.0]
+
+        // Determine current step index from state.textScale (nearest step, ties round up)
+        var currentStep = 0
+        var bestDist = abs(state.textScale - steps[0])
+        for (i, step) in steps.enumerated() {
+            let dist = abs(state.textScale - step)
+            if dist < bestDist || (dist == bestDist && step > steps[currentStep]) {
+                bestDist = dist
+                currentStep = i
+            }
+        }
+
+        // Fill from track start to center of current step
+        let stepCenterProgress = (Float(currentStep) + 0.5) / Float(steps.count)
+        let fillW = trackW * Int(round(stepCenterProgress * Float(trackW))) / max(trackW, 1)
+        let fillRect = DisplayRect(x: trackX, y: trackY, width: max(1, fillW), height: trackH)
+        list.append(.fillRect(rect: fillRect, color: .rgba(200, 200, 50, 255)))
+
+        // Thumb at center of current step
+        let thumbSize = 24
+        let thumbProgress = (Float(currentStep) + 0.5) / Float(steps.count)
+        let thumbX = trackX + (trackW - thumbSize) * Int(round(thumbProgress * Float(trackW - thumbSize))) / max(trackW - thumbSize, 1)
+        let thumbY = rowY + (rowHeight - thumbSize) / 2
+        let thumbRect = DisplayRect(x: max(trackX, thumbX), y: thumbY, width: thumbSize, height: thumbSize)
+        list.append(.roundRect(rect: thumbRect, color: .rgba(240, 240, 240, 255), cornerRadius: 4))
+        list.append(.strokeRect(rect: thumbRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+
+        // Value text (e.g., "1.25x")
+        let valueText = String(format: "%.2fx", steps[currentStep])
+        let vw = BitmapFont.textWidth(valueText)
+        let valueRect = DisplayRect(x: trackX + trackW + 8, y: rowY, width: vw, height: lh)
+        list.append(.text(rect: valueRect, runs: [DisplayTextRun(text: valueText, color: .rgba(180, 180, 180, 255))], baselineFromTop: (rowHeight - lh) / 2))
+
+        // Segmented hit regions — one per step, each covering 1/5 of track width
+        let segmentW = max(1, trackW / steps.count)
+        for (i, step) in steps.enumerated() {
+            let segX = trackX + i * segmentW
+            let segRect = DisplayRect(x: segX, y: rowY, width: segmentW, height: rowHeight)
+            list.append(.hitRegion(rect: segRect, actionTag: .setTextScale(step)))
+        }
+
+        rowY += rowHeight + 12
+
+        // Reduced motion toggle row
+        let reducedMotionLabel = "Reduced Motion"
+        let reducedMotionLabelWidth = BitmapFont.textWidth(reducedMotionLabel)
+        let reducedMotionLabelRect = DisplayRect(x: x, y: rowY, width: reducedMotionLabelWidth, height: lh)
+        list.append(.text(rect: reducedMotionLabelRect, runs: [DisplayTextRun(text: reducedMotionLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+
+        let reducedMotionText = state.reducedMotion ? "On" : "Off"
+        let rmRect = DisplayRect(x: x + reducedMotionLabelWidth + 20, y: rowY + (rowHeight - buttonH) / 2, width: max(80, BitmapFont.textWidth(reducedMotionText) + 32), height: buttonH)
+        list.append(.roundRect(rect: rmRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
+        list.append(.strokeRect(rect: rmRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+        let rmTextRect = DisplayRect(x: rmRect.x + 16, y: rmRect.y, width: rmRect.width - 32, height: lh)
+        list.append(.text(rect: rmTextRect, runs: [DisplayTextRun(text: reducedMotionText, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonH - lh) / 2))
+        list.append(.hitRegion(rect: rmRect, actionTag: .setReducedMotion(!state.reducedMotion)))
+
+        rowY += rowHeight + 12
+
+        // High contrast toggle row
+        let highContrastLabel = "High Contrast"
+        let highContrastLabelWidth = BitmapFont.textWidth(highContrastLabel)
+        let highContrastLabelRect = DisplayRect(x: x, y: rowY, width: highContrastLabelWidth, height: lh)
+        list.append(.text(rect: highContrastLabelRect, runs: [DisplayTextRun(text: highContrastLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+
+        let highContrastText = state.highContrast ? "On" : "Off"
+        let hcRect = DisplayRect(x: x + highContrastLabelWidth + 20, y: rowY + (rowHeight - buttonH) / 2, width: max(80, BitmapFont.textWidth(highContrastText) + 32), height: buttonH)
+        list.append(.roundRect(rect: hcRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
+        list.append(.strokeRect(rect: hcRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+        let hcTextRect = DisplayRect(x: hcRect.x + 16, y: hcRect.y, width: hcRect.width - 32, height: lh)
+        list.append(.text(rect: hcTextRect, runs: [DisplayTextRun(text: highContrastText, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonH - lh) / 2))
+        list.append(.hitRegion(rect: hcRect, actionTag: .setHighContrast(!state.highContrast)))
 
         return list
     }

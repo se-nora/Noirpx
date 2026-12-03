@@ -152,13 +152,15 @@ final class SettingsScreenTests: XCTestCase {
         XCTAssertGreaterThan(masterFill.width, 100, "master volume fill is wide at 1.0")
     }
 
-    // MARK: - Acceptance Criterion 4: Graphics/Controls/Accessibility tabs render labeled stubs
+    // MARK: - Acceptance Criterion 4: Graphics/Controls tabs render labeled stubs
 
     func testStubTabsRenderLabeledContent() {
         let width = 480
         let height = 270
 
-        for tab in SettingsTab.allCases where tab != .audio {
+        // Only Graphics and Controls are stub tabs now; Accessibility has real controls.
+        let stubTabs: [SettingsTab] = [.graphics, .controls]
+        for tab in stubTabs {
             let state = baseState(settingsTab: tab)
             let list = HUDLayout.settingsScreen(width: width, height: height, state: state)
 

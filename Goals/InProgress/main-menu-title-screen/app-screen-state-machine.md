@@ -1,7 +1,7 @@
 ---
 id: app-screen-state-machine
 title: AppScreen state machine in GameModel and HostView
-status: todo
+status: inprogress
 priority: 1
 track: noita
 depends: []

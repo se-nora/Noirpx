@@ -67,9 +67,9 @@ public struct LightingPass: RenderPass {
         return opacity
     }
 
-    /// Accumulates point lights using clamped inverse-square falloff and material
-    /// transmission along each light ray. Ambient illumination remains a separate
-    /// composite input.
+    /// Keeps point lights at full intensity through their radius, then smoothly
+    /// fades them to zero at twice that radius. Material transmission is applied
+    /// along each light ray; ambient illumination remains a separate composite input.
     public static func lightMap(
         lightSources: [RenderLightSource],
         snapshot: SimulationSnapshot?,
@@ -93,10 +93,11 @@ public struct LightingPass: RenderPass {
             let lightX = Double(Int(Double(source.position.x) - cameraX) + width / 2)
             let lightY = Double(height / 2 - 1 - Int(Double(source.position.y) - cameraY))
             let radius = min(Double(source.radius), hypot(Double(width), Double(height)))
-            let minX = max(0, Int(floor(lightX - radius)))
-            let maxX = min(width - 1, Int(ceil(lightX + radius)))
-            let minY = max(0, Int(floor(lightY - radius)))
-            let maxY = min(height - 1, Int(ceil(lightY + radius)))
+            let outerRadius = radius * 2
+            let minX = max(0, Int(floor(lightX - outerRadius)))
+            let maxX = min(width - 1, Int(ceil(lightX + outerRadius)))
+            let minY = max(0, Int(floor(lightY - outerRadius)))
+            let maxY = min(height - 1, Int(ceil(lightY + outerRadius)))
             guard minX <= maxX, minY <= maxY else { continue }
 
             for y in minY...maxY {
@@ -104,7 +105,7 @@ public struct LightingPass: RenderPass {
                     let dx = Double(x) - lightX
                     let dy = Double(y) - lightY
                     let distanceSquared = dx * dx + dy * dy
-                    guard distanceSquared < radius * radius else { continue }
+                    guard distanceSquared < outerRadius * outerRadius else { continue }
                     var transmission: Float = 1
                     if source.castsOcclusion {
                         transmission = rayTransmission(
@@ -114,7 +115,15 @@ public struct LightingPass: RenderPass {
                         )
                     }
                     guard transmission > 0 else { continue }
-                    let falloff = Float(1 / max(1, distanceSquared))
+                    let falloff: Float
+                    if distanceSquared <= radius * radius {
+                        falloff = 1
+                    } else {
+                        let normalizedDistance = Float((sqrt(distanceSquared) - radius) / radius)
+                        let smoothstep = normalizedDistance * normalizedDistance
+                            * (3 - 2 * normalizedDistance)
+                        falloff = 1 - smoothstep
+                    }
                     let contribution = source.color * (source.intensity * falloff * transmission)
                     accumulated[y * width + x] += contribution
                 }

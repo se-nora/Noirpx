@@ -215,7 +215,7 @@ public struct RenderLightSource: Equatable, Sendable {
     public let position: CellPosition
     /// RGB color in linear 0..1 range.
     public let color: SIMD3<Float>
-    /// Radius in cells (all types except ambient).
+    /// Full-intensity radius in cells; light fades smoothly to zero at twice this distance.
     public let radius: Float
     /// Whether material opacity blocks this light.
     public let castsOcclusion: Bool

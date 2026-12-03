@@ -1007,7 +1007,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             float2 delta = target - origin;
             float distanceSquared = dot(delta, delta);
             float radius = light.positionRadius.z;
-            if (distanceSquared >= radius * radius) {
+            float outerRadius = radius * 2.0;
+            if (distanceSquared >= outerRadius * outerRadius) {
                 continue;
             }
 
@@ -1038,7 +1039,13 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                     }
                 }
             }
-            float falloff = 1.0 / max(1.0, distanceSquared);
+            float falloff = 1.0;
+            if (distanceSquared > radius * radius) {
+                float normalizedDistance = (sqrt(distanceSquared) - radius) / radius;
+                float smoothstep = normalizedDistance * normalizedDistance *
+                    (3.0 - 2.0 * normalizedDistance);
+                falloff = 1.0 - smoothstep;
+            }
             accumulated += light.colorIntensity.rgb *
                 (light.colorIntensity.a * falloff * transmission);
         }

@@ -121,4 +121,41 @@ final class InputViewportTests: XCTestCase {
         )
         XCTAssertEqual(cell, .init(x: 5, y: -1))
     }
+
+    func testRetinaInputMapsToClampedWorldEdge() {
+        let bounds = FixtureViewport.CellRange(x: -512...511, y: -256...255)
+        let viewport = try! XCTUnwrap(FixtureViewport(
+            drawableWidth: 1159,
+            drawableHeight: 697,
+            center: .init(x: -500, y: 234),
+            longEdgeCells: FixtureViewport.longEdgeCells,
+            worldBounds: bounds
+        ))
+
+        XCTAssertEqual(viewport.center.x, -258)
+
+        let leftEdgeCell = InputViewport.cell(
+            viewport: viewport,
+            worldBounds: bounds,
+            viewX: 0,
+            viewY: 174.25,
+            viewWidth: 579.5,
+            viewHeight: 348.5,
+            drawableWidth: 1159,
+            drawableHeight: 697
+        )
+        let nextCell = InputViewport.cell(
+            viewport: viewport,
+            worldBounds: bounds,
+            viewX: 1.2,
+            viewY: 174.25,
+            viewWidth: 579.5,
+            viewHeight: 348.5,
+            drawableWidth: 1159,
+            drawableHeight: 697
+        )
+
+        XCTAssertEqual(leftEdgeCell?.x, -512)
+        XCTAssertEqual(nextCell?.x, -511)
+    }
 }

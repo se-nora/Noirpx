@@ -265,3 +265,31 @@ final class ChunkAtlasTests: XCTestCase {
         return ChunkSnapshot(position: position, cells: cells, thermalStates: thermalStates)
     }
 }
+
+final class MetalRendererScalingTests: XCTestCase {
+    func testNearestNeighborScalePreservesBothAxes() {
+        let red: [UInt8] = [255, 0, 0, 255]
+        let green: [UInt8] = [0, 255, 0, 255]
+        let blue: [UInt8] = [0, 0, 255, 255]
+        let white: [UInt8] = [255, 255, 255, 255]
+        let source = red + green + blue + white
+
+        let scaled = MetalRenderer.nearestNeighborScale(
+            pixels: source,
+            sourceWidth: 2,
+            sourceHeight: 2,
+            destinationWidth: 4,
+            destinationHeight: 4
+        )
+
+        XCTAssertEqual(
+            scaled,
+            [
+                red, red, green, green,
+                red, red, green, green,
+                blue, blue, white, white,
+                blue, blue, white, white
+            ].flatMap { $0 }
+        )
+    }
+}

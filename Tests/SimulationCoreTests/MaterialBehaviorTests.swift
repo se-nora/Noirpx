@@ -119,7 +119,7 @@ final class MaterialBehaviorTests: XCTestCase {
         XCTAssertTrue(action.writes.isEmpty)
     }
 
-    func testAcidDissolvesItself() {
+    func testAcidDoesNotDissolveAcid() {
         let source = CellPosition(x: 0, y: 0)
         let otherAcid = CellPosition(x: 1, y: 0)
         let world: [CellPosition: Material] = [otherAcid: .acid]
@@ -128,8 +128,24 @@ final class MaterialBehaviorTests: XCTestCase {
                                   direction: 1, maximumY: 10, canVisit: { _ in true },
                                   material: { world[$0] ?? .empty }, moved: .empty,
                                   secondary: [], thermal: { _ in .zero })
-        XCTAssertEqual(action.writes.map(\.1), [.empty, .empty])
-        XCTAssertEqual(action.moved, [source, otherAcid])
+        XCTAssertTrue(action.writes.isEmpty)
+        XCTAssertEqual(action.moved, [])
+    }
+
+    func testAcidDoesNotDissolveLiquids() {
+        let source = CellPosition(x: 0, y: 0)
+        let acid = MaterialBehavior.forMaterial(.acid)
+        for liquid: Material in [.water, .oil, .blood, .slime, .magicLiquid] {
+            let target = CellPosition(x: source.x + 1, y: source.y)
+            let world: [CellPosition: Material] = [target: liquid]
+            let action = acid.resolve(source: source, current: .acid, destinations: [],
+                                      direction: 1, maximumY: 10, canVisit: { _ in true },
+                                      material: { world[$0] ?? .empty }, moved: .empty,
+                                      secondary: [], thermal: { _ in .zero })
+            // Acid must not dissolve a liquid: no dissolve write pair [source, target] -> [empty, empty].
+            // Liquid movement (super.resolve) may produce movement writes; only dissolution is forbidden.
+            XCTAssertNotEqual(action.writes.map(\.1), [.empty, .empty], "Acid must not dissolve \(liquid)")
+        }
     }
 
     func testCommitRechecksSideAndFirePrioritizesWater() {

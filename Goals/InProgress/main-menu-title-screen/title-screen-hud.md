@@ -1,7 +1,7 @@
 ---
 id: title-screen-hud
 title: Title screen Metal HUD component
-status: todo
+status: inprogress
 priority: 2
 track: noita
 depends: []

@@ -118,6 +118,14 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case discardWandEdit          // discard uncommitted edits
     case enterWandEdit            // enter wand edit mode from sanctuary UI
 
+    // Pause overlay actions
+    case pauseResume
+    case pauseSettings
+    case pauseSaveQuit
+    case pauseRestart
+    case pauseNewRun
+    case pauseQuitMenu
+
     public var jsonString: String {
         switch self {
         case .restart: return "restart"
@@ -143,6 +151,12 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .commitWandEdit: return "commitWandEdit"
         case .discardWandEdit: return "discardWandEdit"
         case .enterWandEdit: return "enterWandEdit"
+        case .pauseResume: return "pauseResume"
+        case .pauseSettings: return "pauseSettings"
+        case .pauseSaveQuit: return "pauseSaveQuit"
+        case .pauseRestart: return "pauseRestart"
+        case .pauseNewRun: return "pauseNewRun"
+        case .pauseQuitMenu: return "pauseQuitMenu"
         }
     }
 
@@ -178,6 +192,12 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "commitWandEdit": return .commitWandEdit
         case "discardWandEdit": return .discardWandEdit
         case "enterWandEdit": return .enterWandEdit
+        case "pauseResume": return .pauseResume
+        case "pauseSettings": return .pauseSettings
+        case "pauseSaveQuit": return .pauseSaveQuit
+        case "pauseRestart": return .pauseRestart
+        case "pauseNewRun": return .pauseNewRun
+        case "pauseQuitMenu": return .pauseQuitMenu
         default: return nil
         }
     }

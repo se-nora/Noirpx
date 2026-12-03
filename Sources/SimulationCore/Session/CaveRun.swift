@@ -62,6 +62,8 @@ public struct CaveRun {
 
     /// Current level index (starts at 1). Increments when the character reaches the goal.
     public private(set) var level: Int = 1
+    /// Run modifiers applied at creation (hardcore, noSanctuary, pacifist).
+    public let modifiers: RunModifiers
     /// Biome name for the current level (e.g., "surface", "collapsed mine").
     public private(set) var biomeName: String = "surface"
     /// Set to true when the character reaches the goal cell (bottom of shaft).
@@ -141,10 +143,14 @@ public struct CaveRun {
     /// - Parameter progressCallback: Optional synchronous progress observer.
     ///   Pure observation: does not consume RNG and does not affect the snapshot
     ///   or session digest. Defaults to `nil`.
-    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil) throws {
+    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil) throws {
         self.seed = seed
         self.size = CaveWorldSize(width: width, height: height)
         self.level = level
+        self.modifiers = modifiers
+        if modifiers.contains(.hardcore) {
+            self.health = 1
+        }
 
         // Mix seed by level for deterministic per-level generation.
         // Level 1 uses raw seed; level >= 2 uses seed mixed with level index.
@@ -209,9 +215,11 @@ public struct CaveRun {
 
         // Spawn deterministic creatures using the final stamped world for validation.
         progressCallback?(SimulationProgress(stage: .creaturePlacement, current: 0, total: 2, message: "Placing creatures…"))
-        spawnCreatures(layout: layout, termination: termination, materialAt: { x, y in
-            world.cells[CellPosition(x: x, y: y)] ?? .empty
-        })
+        if !modifiers.contains(.pacifist) {
+            spawnCreatures(layout: layout, termination: termination, materialAt: { x, y in
+                world.cells[CellPosition(x: x, y: y)] ?? .empty
+            })
+        }
 
         // Spawn biome hazards (falling ice in Frozen Vault).
         progressCallback?(SimulationProgress(stage: .creaturePlacement, current: 1, total: 2, message: "Spawning biome hazards…"))
@@ -854,12 +862,37 @@ public struct CaveRun {
     /// Advances to the next level. Requires `levelComplete == true`.
     /// If not currently in a sanctuary, generates the sanctuary world + shop inventory,
     /// applies full heal, and returns the sanctuary run.
+    /// If `.noSanctuary` modifier is set, skips sanctuary and directly creates the next level.
     /// If currently in a sanctuary, this should not be called directly; use `exitSanctuary(purchase:)` instead.
     public mutating func nextLevel(unlockedSpellIds: [String]) -> CaveRun? {
         guard levelComplete else { return nil }
 
         // If already in sanctuary, this is a programming error — use exitSanctuary instead.
         guard sanctuaryState == .notInSanctuary else { return nil }
+
+        if modifiers.contains(.noSanctuary) {
+            // Skip sanctuary: directly create the next level, preserving cross-level state.
+            let nextLevelIndex = level &+ 1
+            let newConfig = CaveBiomeRoster.config(forLevel: nextLevelIndex, height: size.height)
+            let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
+            guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
+                                          level: nextLevelIndex, biomeConfig: newConfig,
+                                          modifiers: modifiers) else { return nil }
+
+            next.wands = self.wands
+            next.runGold = self.runGold
+            next.flask = self.flask
+            next.sanctuaryState = .notInSanctuary
+            next.level = nextLevelIndex
+            next.activePerks = self.activePerks
+            next.perkMaxHealthBonus = self.perkMaxHealthBonus
+            next.perkFasterManaRegenMultiplier = self.perkFasterManaRegenMultiplier
+            next.baseWandManaRegen = self.baseWandManaRegen
+            next.health = self.health
+            next.reapplyActivePerks()
+            levelComplete = false
+            return next
+        }
 
         // Enter sanctuary: generate sanctuary world and shop, apply full heal.
         enterSanctuary(unlockedSpellIds: unlockedSpellIds)
@@ -921,7 +954,8 @@ public struct CaveRun {
         let newConfig = CaveBiomeRoster.config(forLevel: nextLevelIndex, height: size.height)
         let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
         guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
-                                      level: nextLevelIndex, biomeConfig: newConfig) else { return nil }
+                                      level: nextLevelIndex, biomeConfig: newConfig,
+                                      modifiers: modifiers) else { return nil }
 
         // Preserve cross-level state.
         next.wands = self.wands
@@ -1387,7 +1421,8 @@ public struct CaveRun {
          outcome: Outcome, simulation: Simulation, fallLimit: Int,
          creatures: [Creature] = [], nextCreatureId: UInt64 = 1,
          wands: [Wand] = [], flask: Flask = Flask(),
-         level: Int = 1, biomeName: String = "surface", levelComplete: Bool = false) {
+         level: Int = 1, biomeName: String = "surface", levelComplete: Bool = false,
+         modifiers: RunModifiers = .none) {
         self.seed = seed
         self.size = size
         self.world = world
@@ -1400,6 +1435,7 @@ public struct CaveRun {
         self.wands = wands
         self.flask = flask
         self.level = level
+        self.modifiers = modifiers
         self.biomeName = biomeName
         self.levelComplete = levelComplete
         // Compute same global cap as main init (world already generated).
@@ -1429,6 +1465,15 @@ public struct CaveRun {
             characterVerticalVelocity: character.verticalVelocity,
             characterVerticalRemainder: character.verticalRemainder
         )
+    }
+
+    /// Returns save bytes for this run, or `nil` when `.hardcore` is set.
+    /// Hardcore runs cannot be saved or resumed.
+    /// - Throws: `SaveError` for size-limit violations or if sanctuary
+    ///   state is active (sanctuary is not persisted).
+    public func makeSaveState() throws -> [UInt8]? {
+        guard !modifiers.contains(.hardcore) else { return nil }
+        return try encodedCaveRun()
     }
 
     /// Replaces this cave run's simulation state from a v2 save blob.

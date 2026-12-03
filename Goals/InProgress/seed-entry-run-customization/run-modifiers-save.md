@@ -1,7 +1,7 @@
 ---
 id: run-modifiers-save
 title: Persist run modifiers in save state
-status: todo
+status: inprogress
 priority: 3
 track: noita
 depends: [run-modifiers-core, save-v4-full-roundtrip]

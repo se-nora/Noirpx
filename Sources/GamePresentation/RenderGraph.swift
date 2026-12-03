@@ -83,11 +83,13 @@ public final class RenderGraph: Sendable {
 
     /// Executes all passes in order and returns individual layer outputs.
     /// Does not composite; call `composite(_:viewport:frame:camera:)` on the result.
+    /// Set `includeLighting` to false when the host generates the light layer on GPU.
     public func execute(
         frame: RenderFrame,
         viewport: FixtureViewport,
         camera: RenderCamera? = nil,
-        snapshot: SimulationSnapshot? = nil
+        snapshot: SimulationSnapshot? = nil,
+        includeLighting: Bool = true
     ) -> [LayerOutput] {
         let context = RenderContext(
             viewport: viewport,
@@ -99,7 +101,15 @@ public final class RenderGraph: Sendable {
         )
         var outputs: [LayerOutput] = []
         for pass in passes {
-            let output = pass.execute(context: context, frame: frame)
+            let output: LayerOutput
+            if !includeLighting, pass is LightingPass {
+                output = LayerOutput(
+                    pixels: [UInt8](repeating: 0, count: viewport.columns * viewport.rows * 4),
+                    drawCalls: frame.lightSources.count
+                )
+            } else {
+                output = pass.execute(context: context, frame: frame)
+            }
             outputs.append(output)
         }
         return outputs

@@ -9,6 +9,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
     private var materialPipeline: MTLRenderPipelineState?
+    private var lightingPipeline: MTLComputePipelineState?
+    private var lightingPipelineFailure: String?
+    private var didReportLightingFailure = false
     private var samplerState: MTLSamplerState?
     private var lightSamplerState: MTLSamplerState?
     private var materialAtlasTexture: MTLTexture?
@@ -113,6 +116,20 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             atlasDescriptor.fragmentFunction = library.makeFunction(name: "materialFragment")
             atlasDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
             self.materialPipeline = try device.makeRenderPipelineState(descriptor: atlasDescriptor)
+
+            if let lightingFunction = library.makeFunction(name: "lightingCompute") {
+                do {
+                    self.lightingPipeline = try device.makeComputePipelineState(function: lightingFunction)
+                } catch {
+                    let message = "Could not create Metal lighting pipeline; using CPU lighting fallback: \(error.localizedDescription)"
+                    self.lightingPipelineFailure = message
+                    reportLightingFailureOnce(message)
+                }
+            } else {
+                let message = "Metal lightingCompute function is missing; using CPU lighting fallback."
+                self.lightingPipelineFailure = message
+                reportLightingFailureOnce(message)
+            }
 
             self.queue = queue
         } catch {
@@ -290,7 +307,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
         )
-        textureDescriptor.usage = [.shaderRead]
+        textureDescriptor.usage = [.shaderRead, .shaderWrite]
         guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
               let lightTexture = device.makeTexture(descriptor: textureDescriptor),
               let hudTexture = device.makeTexture(descriptor: textureDescriptor),
@@ -431,7 +448,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             frame: renderFrame,
             viewport: viewport,
             camera: camera,
-            snapshot: bundle.snapshot
+            snapshot: bundle.snapshot,
+            includeLighting: false
         )
         let lightStart = ProcessInfo.processInfo.systemUptime
 
@@ -571,14 +589,97 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                     bytesPerRow: textureWidth * 4)
         }
 
-        // Light map from RenderFrame's lightSources
-        let lightPixels = FixturePixels.lightMapFromRenderFrame(renderFrame: renderFrame, viewport: viewport, camera: camera)
-        let lightEnd = ProcessInfo.processInfo.systemUptime
-        lightPixels.withUnsafeBytes { bytes in
-            lightTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                                 mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                 bytesPerRow: textureWidth * 4)
+        // Build only the presentation opacity mask on the CPU; light accumulation
+        // runs on Metal and writes the texture sampled by the composite shader.
+        let lightingCamera = LightingPass.projectionCamera(for: camera, viewport: viewport)
+        let opacity = LightingPass.materialOpacityMask(
+            snapshot: bundle.snapshot,
+            viewport: viewport,
+            camera: lightingCamera
+        )
+        let opacityDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .r32Float,
+            width: textureWidth,
+            height: textureHeight,
+            mipmapped: false
+        )
+        opacityDescriptor.usage = [.shaderRead]
+        var gpuLightingEncoded = false
+        if let lightingPipeline {
+            if let opacityTexture = device.makeTexture(descriptor: opacityDescriptor) {
+                opacity.withUnsafeBytes { bytes in
+                    opacityTexture.replace(
+                        region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                        mipmapLevel: 0,
+                        withBytes: bytes.baseAddress!,
+                        bytesPerRow: textureWidth * MemoryLayout<Float>.size
+                    )
+                }
+                let packedLights = Self.gpuLights(
+                    from: renderFrame.lightSources,
+                    camera: lightingCamera,
+                    width: textureWidth,
+                    height: textureHeight
+                )
+                let bufferLights = packedLights.isEmpty ? [Self.GPULight.zero] : packedLights
+                let lightBuffer = bufferLights.withUnsafeBufferPointer { pointer -> MTLBuffer? in
+                    guard let baseAddress = pointer.baseAddress else { return nil }
+                    return device.makeBuffer(
+                        bytes: baseAddress,
+                        length: MemoryLayout<GPULight>.stride * pointer.count,
+                        options: .storageModeShared
+                    )
+                }
+                if let lightBuffer {
+                    if let encoder = buffer.makeComputeCommandEncoder() {
+                        encoder.setComputePipelineState(lightingPipeline)
+                        encoder.setTexture(lightTexture, index: 0)
+                        encoder.setTexture(opacityTexture, index: 1)
+                        encoder.setBuffer(lightBuffer, offset: 0, index: 0)
+                        var lightCount = UInt32(packedLights.count)
+                        encoder.setBytes(&lightCount, length: MemoryLayout<UInt32>.size, index: 1)
+                        let threadgroup = MTLSize(
+                            width: lightingPipeline.threadExecutionWidth,
+                            height: 4,
+                            depth: 1
+                        )
+                        encoder.dispatchThreads(
+                            MTLSize(width: textureWidth, height: textureHeight, depth: 1),
+                            threadsPerThreadgroup: threadgroup
+                        )
+                        encoder.endEncoding()
+                        gpuLightingEncoded = true
+                    } else {
+                        reportLightingFailureOnce("Could not create Metal lighting encoder; using CPU lighting fallback.")
+                    }
+                } else {
+                    reportLightingFailureOnce("Could not create Metal light buffer; using CPU lighting fallback.")
+                }
+            } else {
+                reportLightingFailureOnce("Could not create Metal opacity texture; using CPU lighting fallback.")
+            }
+        } else {
+            reportLightingFailureOnce(
+                lightingPipelineFailure ?? "Metal lighting pipeline is unavailable; using CPU lighting fallback."
+            )
         }
+        if !gpuLightingEncoded {
+            let lightPixels = FixturePixels.lightMapFromRenderFrame(
+                renderFrame: renderFrame,
+                viewport: viewport,
+                camera: lightingCamera,
+                snapshot: bundle.snapshot
+            )
+            lightPixels.withUnsafeBytes { bytes in
+                lightTexture.replace(
+                    region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                    mipmapLevel: 0,
+                    withBytes: bytes.baseAddress!,
+                    bytesPerRow: textureWidth * 4
+                )
+            }
+        }
+        let lightEnd = ProcessInfo.processInfo.systemUptime
 
         // Per-frame telemetry callbacks
         let rasterMicros = UInt64((lightStart - rasterStart) * 1_000_000)
@@ -761,6 +862,12 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         DispatchQueue.main.async { [onError] in onError(message) }
     }
 
+    private func reportLightingFailureOnce(_ message: String) {
+        guard !didReportLightingFailure else { return }
+        didReportLightingFailure = true
+        report(message)
+    }
+
     static func sourcePixelIndex(
         x: Int,
         y: Int,
@@ -806,6 +913,45 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return output
     }
 
+    private struct GPULight {
+        var positionRadius: SIMD4<Float>
+        var colorIntensity: SIMD4<Float>
+        var padding: SIMD4<Float>
+
+        static let zero = GPULight(positionRadius: .zero, colorIntensity: .zero, padding: .zero)
+    }
+
+    private static func gpuLights(
+        from sources: [RenderLightSource],
+        camera: RenderCamera,
+        width: Int,
+        height: Int
+    ) -> [GPULight] {
+        sources.compactMap { source in
+            guard !source.type.isAmbient,
+                  source.radius.isFinite, source.radius > 0,
+                  source.intensity.isFinite, source.intensity > 0,
+                  source.color.x.isFinite, source.color.y.isFinite, source.color.z.isFinite else { return nil }
+            let x = Int(Double(source.position.x) - Double(camera.position.x)) + width / 2
+            let y = height / 2 - 1 - Int(Double(source.position.y) - Double(camera.position.y))
+            return GPULight(
+                positionRadius: SIMD4<Float>(
+                    Float(x),
+                    Float(y),
+                    min(source.radius, hypot(Float(width), Float(height))),
+                    source.castsOcclusion ? 1 : 0
+                ),
+                colorIntensity: SIMD4<Float>(
+                    source.color.x,
+                    source.color.y,
+                    source.color.z,
+                    source.intensity
+                ),
+                padding: .zero
+            )
+        }
+    }
+
     private enum RendererError: LocalizedError {
         case message(String)
         var errorDescription: String? {
@@ -836,6 +982,69 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         float3 baseLight = base.rgb * ambient + lightColor.rgb;
         float3 outColor = mix(baseLight, hudColor.rgb, hudColor.a);
         return float4(clamp(outColor, 0.0, 1.0), 1.0);
+    }
+
+    struct GPULight {
+        float4 positionRadius;
+        float4 colorIntensity;
+        float4 padding;
+    };
+    kernel void lightingCompute(
+        texture2d<float, access::write> output [[texture(0)]],
+        texture2d<float, access::read> opacity [[texture(1)]],
+        constant GPULight *lights [[buffer(0)]],
+        constant uint &lightCount [[buffer(1)]],
+        uint2 position [[thread_position_in_grid]]
+    ) {
+        if (position.x >= output.get_width() || position.y >= output.get_height()) {
+            return;
+        }
+        float3 accumulated = float3(0.0);
+        float2 target = float2(position);
+        for (uint lightIndex = 0; lightIndex < lightCount; ++lightIndex) {
+            GPULight light = lights[lightIndex];
+            float2 origin = light.positionRadius.xy;
+            float2 delta = target - origin;
+            float distanceSquared = dot(delta, delta);
+            float radius = light.positionRadius.z;
+            if (distanceSquared >= radius * radius) {
+                continue;
+            }
+
+            float transmission = 1.0;
+            if (light.positionRadius.w > 0.5) {
+                int steps = int(ceil(sqrt(distanceSquared)));
+                int2 previous = int2(round(origin));
+                for (int step = 1; step < steps; ++step) {
+                    float fraction = float(step) / float(steps);
+                    int2 cell = int2(round(mix(origin, target, fraction)));
+                    if (all(cell == previous)) {
+                        continue;
+                    }
+                    previous = cell;
+                    if (cell.x < 0 || cell.y < 0 ||
+                        cell.x >= int(opacity.get_width()) || cell.y >= int(opacity.get_height())) {
+                        continue;
+                    }
+                    float cellOpacity = opacity.read(uint2(cell)).r;
+                    if (cellOpacity >= 1.0) {
+                        transmission = 0.0;
+                        break;
+                    }
+                    transmission *= 1.0 - cellOpacity;
+                    if (transmission < 0.001) {
+                        transmission = 0.0;
+                        break;
+                    }
+                }
+            }
+            float falloff = 1.0 / max(1.0, distanceSquared);
+            accumulated += light.colorIntensity.rgb *
+                (light.colorIntensity.a * falloff * transmission);
+        }
+        float3 color = clamp(accumulated, 0.0, 1.0);
+        float alpha = any(color > 0.0) ? 1.0 : 0.0;
+        output.write(float4(color, alpha), position);
     }
 
     // Material tile atlas shaders

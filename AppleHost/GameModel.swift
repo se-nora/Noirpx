@@ -38,6 +38,10 @@ final class GameModel: ObservableObject {
     @Published var isPaused: Bool = false
     /// Seed stored on the title screen; applied when the player starts a run.
     var titleSeed: UInt64 = 42
+    /// Seed entry keypad open state (title screen).
+    @Published var seedEntryOpen: Bool = false
+    /// Current seed entry value (string for display/backspace).
+    @Published var seedEntryValue: String = ""
     /// Loading-screen progress, shown by HostView until the first valid frame
     /// publishes. Non-nil only during initial launch; cleared by `update()` on
     /// first valid bundle and suppressed on R/N restart/new-run.
@@ -263,6 +267,8 @@ final class GameModel: ObservableObject {
                 sanctuaryState: bundle.sanctuaryState,
                 pauseOpen: isPaused,
                 titleScreen: appScreen == .title,
+                seedEntryOpen: seedEntryOpen,
+                seedEntryValue: seedEntryValue,
                 settingsOpen: appScreen == .settings,
                 settingsTab: settingsTab,
                 masterVolume: masterVolume,
@@ -303,6 +309,8 @@ final class GameModel: ObservableObject {
                 titleScreen: appScreen == .title,
                 continueEnabled: false,
                 versionString: versionStr,
+                seedEntryOpen: seedEntryOpen,
+                seedEntryValue: seedEntryValue,
                 settingsOpen: appScreen == .settings,
                 settingsTab: settingsTab,
                 masterVolume: masterVolume,
@@ -1015,6 +1023,26 @@ final class GameModel: ObservableObject {
             settingsStore.setColorblindMode(m)
         case .settingsClose:
             closeSettings()
+        case .titleSeedEntry:
+            seedEntryOpen = true
+        case .titleSeedDigit(let i):
+            if seedEntryValue.count < 20 {
+                seedEntryValue.append("\(i)")
+            }
+        case .titleSeedBackspace:
+            if !seedEntryValue.isEmpty {
+                seedEntryValue.removeLast()
+            }
+        case .titleSeedClear:
+            seedEntryValue = ""
+        case .titleSeedRandom:
+            seedEntryValue = String(UInt64.random(in: UInt64.min ... UInt64.max))
+        case .titleSeedStart:
+            if let seed = UInt64(seedEntryValue) {
+                startTitleRun(seed: seed)
+                seedEntryOpen = false
+                seedEntryValue = ""
+            }
         default:
             // Ignore non-pause tags (e.g., HUD, crafting, wand edit)
             break

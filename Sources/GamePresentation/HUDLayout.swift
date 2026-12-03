@@ -896,6 +896,135 @@ public enum HUDLayout {
         return list
     }
 
+    // MARK: - Title seed entry
+
+    /// Builds the seed entry keypad screen: full-screen background, centered
+    /// "Seed" title, seed value display, 3x4 numeric keypad grid
+    /// (1-2-3 / 4-5-6 / 7-8-9 / Backspace-0-Clear), and Right column buttons
+    /// (Random, Start). Start has no hit region (disabled) when the current
+    /// entry does not parse as a UInt64. Returns an empty `DisplayList` when
+    /// `state.seedEntryOpen == false` or size is non-positive.
+    /// Pure: takes state in, returns a DisplayList out; never mutates state.
+    public static func seedEntryScreen(width: Int, height: Int, state: DisplayListState) -> DisplayList {
+        var list = DisplayList(width: width, height: height)
+        guard state.seedEntryOpen, width > 0, height > 0 else { return list }
+
+        let fs = fontSize(forHeight: height)
+        let lh = lineHeight(forFontSize: fs)
+        let op = outerPadding(forHeight: height)
+
+        // ---- Full-screen background ----
+        list.append(.fillRect(
+            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+            color: .rgba(10, 10, 16, 255)
+        ))
+
+        // ---- Title: "Seed" centered ----
+        let titleText = "Seed"
+        let titleWidth = BitmapFont.textWidth(titleText)
+        let titleRect = DisplayRect(
+            x: max(0, (width - titleWidth) / 2),
+            y: height / 4 - lh / 2,
+            width: titleWidth,
+            height: lh
+        )
+        list.append(.text(
+            rect: titleRect,
+            runs: [DisplayTextRun(text: titleText, color: .rgba(255, 255, 255, 255), bold: true)],
+            baselineFromTop: 6
+        ))
+
+        // ---- Seed value display below title ----
+        let valueText = state.seedEntryValue.isEmpty ? "-" : state.seedEntryValue
+        let valueWidth = BitmapFont.textWidth(valueText)
+        let valueRect = DisplayRect(
+            x: max(0, (width - valueWidth) / 2),
+            y: titleRect.y + titleRect.height + lh,
+            width: valueWidth,
+            height: lh
+        )
+        let valueColor: DisplayColor = state.seedEntryValue.isEmpty ? .rgba(120, 120, 120, 255) : .rgba(0, 255, 160, 255)
+        list.append(.text(
+            rect: valueRect,
+            runs: [DisplayTextRun(text: valueText, color: valueColor)],
+            baselineFromTop: 6
+        ))
+
+        // ---- Keypad grid: 3x4 (1-2-3 / 4-5-6 / 7-8-9 / Backspace-0-Clear) ----
+        let keyW = min(120, (width - 4 * op) / 3)
+        let keyH = max(44, lh + 12)
+        let keyGap: Int = 8
+        let gridX = max(op, (width - (3 * keyW + 2 * keyGap)) / 2)
+        var gridY = valueRect.y + valueRect.height + lh * 2
+
+        let keyRows: [[(String, DisplayActionTag?)]] = [
+            [("1", .titleSeedDigit(1)), ("2", .titleSeedDigit(2)), ("3", .titleSeedDigit(3))],
+            [("4", .titleSeedDigit(4)), ("5", .titleSeedDigit(5)), ("6", .titleSeedDigit(6))],
+            [("7", .titleSeedDigit(7)), ("8", .titleSeedDigit(8)), ("9", .titleSeedDigit(9))],
+            [("Backspace", .titleSeedBackspace), ("0", .titleSeedDigit(0)), ("Clear", .titleSeedClear)],
+        ]
+
+        for row in keyRows {
+            var gx = gridX
+            for (label, tag) in row {
+                let keyRect = DisplayRect(x: gx, y: gridY, width: keyW, height: keyH)
+                let isBackspaceClear = label == "Backspace" || label == "Clear"
+                list.append(.roundRect(rect: keyRect, color: isBackspaceClear ? .rgba(70, 70, 70, 255) : .rgba(60, 60, 60, 255), cornerRadius: 6))
+                list.append(.strokeRect(rect: keyRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+                let textWidth = BitmapFont.textWidth(label)
+                let textRect = DisplayRect(x: gx + max(0, (keyW - textWidth) / 2), y: gridY, width: textWidth, height: lh)
+                list.append(.text(
+                    rect: textRect,
+                    runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))],
+                    baselineFromTop: max(0, (keyH - lh) / 2)
+                ))
+                if let tag { list.append(.hitRegion(rect: keyRect, actionTag: tag)) }
+                gx += keyW + keyGap
+            }
+            gridY += keyH + keyGap
+        }
+
+        // ---- Button row: Random, Start ----
+        let buttonW = keyW
+        let buttonH = keyH
+        let buttonGap: Int = 8
+        let buttonX = gridX + 3 * keyW + 2 * keyGap
+        var buttonY = gridY - keyH * 4 - keyGap * 3 // align with top of grid
+
+        // Random button
+        let randomRect = DisplayRect(x: buttonX, y: buttonY, width: buttonW, height: buttonH)
+        list.append(.roundRect(rect: randomRect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
+        list.append(.strokeRect(rect: randomRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+        let randomTextWidth = BitmapFont.textWidth("Random")
+        let randomTextRect = DisplayRect(x: buttonX + max(0, (buttonW - randomTextWidth) / 2), y: buttonY, width: randomTextWidth, height: lh)
+        list.append(.text(
+            rect: randomTextRect,
+            runs: [DisplayTextRun(text: "Random", color: .rgba(255, 255, 255, 255))],
+            baselineFromTop: max(0, (buttonH - lh) / 2)
+        ))
+        list.append(.hitRegion(rect: randomRect, actionTag: .titleSeedRandom))
+        buttonY += buttonH + buttonGap
+
+        // Start button (disabled/no hit region when seed value doesn't parse as UInt64)
+        let canStart = UInt64(state.seedEntryValue) != nil
+        let startRect = DisplayRect(x: buttonX, y: buttonY, width: buttonW, height: buttonH)
+        list.append(.roundRect(rect: startRect, color: .rgba(canStart ? 60 : 30, 60, 60, 255), cornerRadius: 6))
+        list.append(.strokeRect(rect: startRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+        let startTextColor: DisplayColor = canStart ? .rgba(255, 255, 255, 255) : .rgba(120, 120, 120, 255)
+        let startTextWidth = BitmapFont.textWidth("Start")
+        let startTextRect = DisplayRect(x: buttonX + max(0, (buttonW - startTextWidth) / 2), y: buttonY, width: startTextWidth, height: lh)
+        list.append(.text(
+            rect: startTextRect,
+            runs: [DisplayTextRun(text: "Start", color: startTextColor)],
+            baselineFromTop: max(0, (buttonH - lh) / 2)
+        ))
+        if canStart {
+            list.append(.hitRegion(rect: startRect, actionTag: .titleSeedStart))
+        }
+
+        return list
+    }
+
     // MARK: - Death summary overlay
 
     /// Renders a dimmed full-screen summary when `outcome == .died`.

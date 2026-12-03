@@ -249,6 +249,7 @@ final class GameModel: ObservableObject {
                 version: "0.144.0",
                 worldKind: .cave,
                 seed: bundle.seed,
+                runModifiers: bundle.runModifiers,
                 worldWidth: bundle.worldSize.width,
                 worldHeight: bundle.worldSize.height,
                 tick: bundle.tick,

@@ -85,6 +85,8 @@ public struct DisplayListState: Equatable, Sendable {
     public let version: String
     public let worldKind: DisplayWorldKind
     public let seed: UInt64
+    /// Run modifiers applied at creation (hardcore, noSanctuary, pacifist).
+    public let runModifiers: RunModifiers
     public let worldWidth: Int
     public let worldHeight: Int
 
@@ -188,6 +190,7 @@ public struct DisplayListState: Equatable, Sendable {
         version: String,
         worldKind: DisplayWorldKind,
         seed: UInt64,
+        runModifiers: RunModifiers = .none,
         worldWidth: Int,
         worldHeight: Int,
         position: CellPosition? = nil,
@@ -257,6 +260,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.version = version
         self.worldKind = worldKind
         self.seed = seed
+        self.runModifiers = runModifiers
         self.worldWidth = worldWidth
         self.worldHeight = worldHeight
         self.position = position

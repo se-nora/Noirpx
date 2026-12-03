@@ -100,6 +100,9 @@ public struct SnapshotBundle: Sendable {
     /// Matches FixedTickScheduler.simulatedToWallRatio (1.0 = on time).
     public let simulatedToWallRatio: Double
 
+    /// Run modifiers applied at creation (hardcore, noSanctuary, pacifist).
+    public let runModifiers: RunModifiers
+
     /// Seed of the current run.
     public let seed: UInt64
 
@@ -144,6 +147,7 @@ public struct SnapshotBundle: Sendable {
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         seed: UInt64,
+        runModifiers: RunModifiers,
         renderFrame: RenderFrame?,
         incrementalSnapshot: IncrementalSnapshot? = nil
     ) {
@@ -179,6 +183,7 @@ public struct SnapshotBundle: Sendable {
         self.totalSteps = totalSteps
         self.simulatedToWallRatio = simulatedToWallRatio
         self.seed = seed
+        self.runModifiers = runModifiers
         self.renderFrame = renderFrame
         self.incrementalSnapshot = incrementalSnapshot
     }
@@ -227,6 +232,7 @@ public struct SnapshotBundle: Sendable {
             totalSteps: 0,
             simulatedToWallRatio: 1.0,
             seed: 0,
+            runModifiers: .none,
             renderFrame: nil,
             incrementalSnapshot: nil
         )
@@ -308,6 +314,7 @@ public struct SnapshotBundle: Sendable {
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,
+            runModifiers: run.modifiers,
             renderFrame: renderFrame,
             incrementalSnapshot: incremental
         )
@@ -381,6 +388,7 @@ public struct SnapshotBundle: Sendable {
             totalSteps: totalSteps,
             simulatedToWallRatio: simulatedToWallRatio,
             seed: run.seed,
+            runModifiers: run.modifiers,
             renderFrame: renderFrame,
             incrementalSnapshot: incrementalSnapshot
         )

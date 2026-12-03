@@ -3,6 +3,21 @@ import Foundation
 import GamePresentation
 import SimulationCore
 
+#if os(macOS)
+import AppKit
+#endif
+
+/// App-wide screen state. HostView switches on this to show the title screen,
+/// the running cave, pause/settings overlays, or the death summary. The
+/// simulation only ticks when the screen is `.playing`.
+enum AppScreen: Equatable, Sendable {
+    case title
+    case playing
+    case paused
+    case settings
+    case died
+}
+
 @MainActor
 final class GameModel: ObservableObject {
     @Published private(set) var snapshot: SimulationSnapshot?
@@ -10,6 +25,11 @@ final class GameModel: ObservableObject {
     @Published var renderedChunks: Int?
     @Published var errorMessage: String?
     @Published private(set) var renderGeneration = 0
+    /// Current app screen. Defaults to `.title` on init; `.playing` only while
+    /// a cave run is active. The simulation ticks only when this is `.playing`.
+    @Published var appScreen: AppScreen = .title
+    /// Seed stored on the title screen; applied when the player starts a run.
+    var titleSeed: UInt64 = 42
     /// Loading-screen progress, shown by HostView until the first valid frame
     /// publishes. Non-nil only during initial launch; cleared by `update()` on
     /// first valid bundle and suppressed on R/N restart/new-run.
@@ -421,7 +441,9 @@ final class GameModel: ObservableObject {
         musicVolume = audioRouter.musicVolume
         isMuted = audioRouter.isMuted
 
-        restart()
+        // Do not auto-start a run at launch: appScreen stays at .title until the
+        // player starts from the title screen. The worker is running but paused.
+        appScreen = .title
     }
 
     /// Called from SimulationWorker's progressCallback on the worker thread.
@@ -459,6 +481,7 @@ final class GameModel: ObservableObject {
         hasPublishedFirstFrame = true
         progressReducer.dismiss()
         loadingProgress = nil
+        appScreen = .playing
         simulationWorker.enqueueCommand(.restart(newSeed: false), targetTick: 0)
     }
 
@@ -469,6 +492,7 @@ final class GameModel: ObservableObject {
         hasPublishedFirstFrame = true
         progressReducer.dismiss()
         loadingProgress = nil
+        appScreen = .playing
         simulationWorker.enqueueCommand(.newRun, targetTick: 0)
     }
 
@@ -666,6 +690,14 @@ final class GameModel: ObservableObject {
         }
         wallStart = now
 
+        // Only advance the simulation when a run is active. Menu screens keep
+        // the worker paused and do not consume tick input.
+        guard appScreen == .playing else {
+            let frameWorkUs = nowUs() - frameStartUs
+            frameWorkRing.append(frameWorkUs)
+            return
+        }
+
         // Consume tick-based input from GameplayInput
         let inputResult = gameplayInput.consumeTick()
 
@@ -807,6 +839,47 @@ final class GameModel: ObservableObject {
         if !found.isEmpty {
             materialDiscovery.observe(Array(found))
         }
+    }
+
+    // MARK: - AppScreen state machine
+
+    /// Sets the app screen and tells the simulation worker to pause/resume
+    /// accordingly. The worker only ticks when the screen is `.playing`.
+    private func setAppScreen(_ screen: AppScreen) {
+        appScreen = screen
+        let paused = screen != .playing
+        simulationWorker.setSimulationPaused(paused)
+    }
+
+    /// Opens the settings screen. Simulation stays paused.
+    func openSettings() {
+        setAppScreen(.settings)
+    }
+
+    /// Quits the application (placeholder: delegates to NSApp termination on macOS).
+    func quit() {
+#if os(macOS)
+        NSApplication.shared.terminate(nil)
+#else
+        // iOS: no direct quit API; leave running.
+#endif
+    }
+
+    /// Stores the seed chosen on the title screen for use when a run starts.
+    func setTitleSeed(_ seed: UInt64) {
+        titleSeed = seed
+    }
+
+    /// Starts a cave run with the given seed, switching to `.playing`.
+    func startTitleRun(seed: UInt64) {
+        titleSeed = seed
+        setAppScreen(.playing)
+        newRun()
+    }
+
+    /// Returns to the title screen, pausing the simulation.
+    func returnToTitle() {
+        setAppScreen(.title)
     }
 }
 

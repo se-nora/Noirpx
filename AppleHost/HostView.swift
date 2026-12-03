@@ -168,56 +168,171 @@ struct HostView: View {
         GeometryReader { geometry in
         ZStack(alignment: .topLeading) {
             // let _ = NSLog("[HostView.body] renderFrame=%@ device=%@", model.renderFrame == nil ? "nil" : "set", device == nil ? "nil" : "set")
-            if let device, model.currentBundle != nil {
-                MetalSurface(
-                    device: device,
-                    gameModel: model,
-                    worldBounds: model.worldBounds,
-                    onFPS: { model.framesPerSecond = $0 },
-                    onRenderedChunks: { model.renderedChunks = $0 },
-                    onError: { model.errorMessage = $0 },
-                    onViewport: { model.setViewport($0) },
-                    onPaint: { model.paint($0) },
-                    onAim: { model.setCastAim($0) },
-                    onHover: { model.setHover($0) },
-                    onCastChanged: { casting in
-                        if casting { model.startCasting() } else { model.stopCasting() }
-                    },
-                    onPaintHeld: { held, cell in
-                        model.setPaintHeld(held, cell: cell)
-                        if held { model.updatePaintHeldCell(cell) }
-                    },
-                    onCastHeld: { held in model.setCastHeld(held) },
-                    onCycleWandMaterial: { direction in model.cycleWandMaterial(direction) },
-                    onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
-                    onToggleCraftingGrid: { model.toggleCraftingGrid() },
-                    onCollectFluid: { model.collectFluid() },
-                    onPourFluid: { model.pourFluid() },
-                    onThrowFlask: { model.throwFlask() },
-                    onKeyboard: { model.setKeyboard($0) },
-                    onInputReset: { model.resetClock() },
-                    onRestart: { model.restart() },
-                    onNewRun: { model.newRun() },
-                    onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
-                    onToggleHUD: { isHUDVisible.toggle() },
-                    onToggleWorldMap: { model.showWorldMap.toggle() },
-                    onHitTest: { x, y in
-                        // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
-                        nil
-                    },
-                    onBrushRadiusChanged: { delta in
-                        model.setBrushRadius(model.brushRadius + delta)
-                    },
-                    brushRadius: model.brushRadius,
-                    onRasterizeTime: { model.recordRasterizeTime($0) },
-                    onLightMapTime: { model.recordLightMapTime($0) },
-                    onFrameTime: { model.recordFrameInterval($0) },
-                    onUpdate: { timestamp in model.update(at: timestamp) },
-                )
-                .id(model.renderGeneration)
-                .ignoresSafeArea()
-            } else {
-                Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
+            switch model.appScreen {
+            case .title:
+                TitleScreenPlaceholder(startRun: {
+                    model.startTitleRun(seed: model.titleSeed)
+                })
+            case .playing:
+                if let device, model.currentBundle != nil {
+                    MetalSurface(
+                        device: device,
+                        gameModel: model,
+                        worldBounds: model.worldBounds,
+                        onFPS: { model.framesPerSecond = $0 },
+                        onRenderedChunks: { model.renderedChunks = $0 },
+                        onError: { model.errorMessage = $0 },
+                        onViewport: { model.setViewport($0) },
+                        onPaint: { model.paint($0) },
+                        onAim: { model.setCastAim($0) },
+                        onHover: { model.setHover($0) },
+                        onCastChanged: { casting in
+                            if casting { model.startCasting() } else { model.stopCasting() }
+                        },
+                        onPaintHeld: { held, cell in
+                            model.setPaintHeld(held, cell: cell)
+                            if held { model.updatePaintHeldCell(cell) }
+                        },
+                        onCastHeld: { held in model.setCastHeld(held) },
+                        onCycleWandMaterial: { direction in model.cycleWandMaterial(direction) },
+                        onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
+                        onToggleCraftingGrid: { model.toggleCraftingGrid() },
+                        onCollectFluid: { model.collectFluid() },
+                        onPourFluid: { model.pourFluid() },
+                        onThrowFlask: { model.throwFlask() },
+                        onKeyboard: { model.setKeyboard($0) },
+                        onInputReset: { model.resetClock() },
+                        onRestart: { model.restart() },
+                        onNewRun: { model.newRun() },
+                        onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
+                        onToggleHUD: { isHUDVisible.toggle() },
+                        onToggleWorldMap: { model.showWorldMap.toggle() },
+                        onHitTest: { x, y in
+                            // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
+                            nil
+                        },
+                        onBrushRadiusChanged: { delta in
+                            model.setBrushRadius(model.brushRadius + delta)
+                        },
+                        brushRadius: model.brushRadius,
+                        onRasterizeTime: { model.recordRasterizeTime($0) },
+                        onLightMapTime: { model.recordLightMapTime($0) },
+                        onFrameTime: { model.recordFrameInterval($0) },
+                        onUpdate: { timestamp in model.update(at: timestamp) },
+                    )
+                    .id(model.renderGeneration)
+                    .ignoresSafeArea()
+                } else {
+                    Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
+                }
+            case .paused:
+                if let device, model.currentBundle != nil {
+                    MetalSurface(
+                        device: device,
+                        gameModel: model,
+                        worldBounds: model.worldBounds,
+                        onFPS: { model.framesPerSecond = $0 },
+                        onRenderedChunks: { model.renderedChunks = $0 },
+                        onError: { model.errorMessage = $0 },
+                        onViewport: { model.setViewport($0) },
+                        onPaint: { model.paint($0) },
+                        onAim: { model.setCastAim($0) },
+                        onHover: { model.setHover($0) },
+                        onCastChanged: { casting in
+                            if casting { model.startCasting() } else { model.stopCasting() }
+                        },
+                        onPaintHeld: { held, cell in
+                            model.setPaintHeld(held, cell: cell)
+                            if held { model.updatePaintHeldCell(cell) }
+                        },
+                        onCastHeld: { held in model.setCastHeld(held) },
+                        onCycleWandMaterial: { direction in model.cycleWandMaterial(direction) },
+                        onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
+                        onToggleCraftingGrid: { model.toggleCraftingGrid() },
+                        onCollectFluid: { model.collectFluid() },
+                        onPourFluid: { model.pourFluid() },
+                        onThrowFlask: { model.throwFlask() },
+                        onKeyboard: { model.setKeyboard($0) },
+                        onInputReset: { model.resetClock() },
+                        onRestart: { model.restart() },
+                        onNewRun: { model.newRun() },
+                        onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
+                        onToggleHUD: { isHUDVisible.toggle() },
+                        onToggleWorldMap: { model.showWorldMap.toggle() },
+                        onHitTest: { x, y in
+                            // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
+                            nil
+                        },
+                        onBrushRadiusChanged: { delta in
+                            model.setBrushRadius(model.brushRadius + delta)
+                        },
+                        brushRadius: model.brushRadius,
+                        onRasterizeTime: { model.recordRasterizeTime($0) },
+                        onLightMapTime: { model.recordLightMapTime($0) },
+                        onFrameTime: { model.recordFrameInterval($0) },
+                        onUpdate: { timestamp in model.update(at: timestamp) },
+                    )
+                    .id(model.renderGeneration)
+                    .ignoresSafeArea()
+                    PauseOverlayPlaceholder()
+                } else {
+                    Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
+                }
+            case .settings:
+                SettingsScreenPlaceholder()
+            case .died:
+                if let device, model.currentBundle != nil {
+                    MetalSurface(
+                        device: device,
+                        gameModel: model,
+                        worldBounds: model.worldBounds,
+                        onFPS: { model.framesPerSecond = $0 },
+                        onRenderedChunks: { model.renderedChunks = $0 },
+                        onError: { model.errorMessage = $0 },
+                        onViewport: { model.setViewport($0) },
+                        onPaint: { model.paint($0) },
+                        onAim: { model.setCastAim($0) },
+                        onHover: { model.setHover($0) },
+                        onCastChanged: { casting in
+                            if casting { model.startCasting() } else { model.stopCasting() }
+                        },
+                        onPaintHeld: { held, cell in
+                            model.setPaintHeld(held, cell: cell)
+                            if held { model.updatePaintHeldCell(cell) }
+                        },
+                        onCastHeld: { held in model.setCastHeld(held) },
+                        onCycleWandMaterial: { direction in model.cycleWandMaterial(direction) },
+                        onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
+                        onToggleCraftingGrid: { model.toggleCraftingGrid() },
+                        onCollectFluid: { model.collectFluid() },
+                        onPourFluid: { model.pourFluid() },
+                        onThrowFlask: { model.throwFlask() },
+                        onKeyboard: { model.setKeyboard($0) },
+                        onInputReset: { model.resetClock() },
+                        onRestart: { model.restart() },
+                        onNewRun: { model.newRun() },
+                        onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
+                        onToggleHUD: { isHUDVisible.toggle() },
+                        onToggleWorldMap: { model.showWorldMap.toggle() },
+                        onHitTest: { x, y in
+                            // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
+                            nil
+                        },
+                        onBrushRadiusChanged: { delta in
+                            model.setBrushRadius(model.brushRadius + delta)
+                        },
+                        brushRadius: model.brushRadius,
+                        onRasterizeTime: { model.recordRasterizeTime($0) },
+                        onLightMapTime: { model.recordLightMapTime($0) },
+                        onFrameTime: { model.recordFrameInterval($0) },
+                        onUpdate: { timestamp in model.update(at: timestamp) },
+                    )
+                    .id(model.renderGeneration)
+                    .ignoresSafeArea()
+                    DeathSummaryPlaceholder(returnToTitle: { model.returnToTitle() })
+                } else {
+                    Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
+                }
             }
 
             if model.showWorldMap, let worldMap = model.worldMap, model.loadingProgress == nil {
@@ -457,6 +572,71 @@ struct HostView: View {
     private func formatPlayTime(_ ticks: UInt64) -> String {
         let seconds = Int(ticks / 60)
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+}
+
+// MARK: - Placeholder views (non-goals: full UI content lives in sub-goals)
+
+struct TitleScreenPlaceholder: View {
+    let startRun: () -> Void
+    var body: some View {
+        ZStack {
+            Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
+            VStack(spacing: 24) {
+                Text("NOIRPX").font(.system(size: 64, weight: .bold)).foregroundColor(.white)
+                Text("Cave Run").font(.system(size: 24, weight: .medium)).foregroundColor(.gray)
+                Button(action: startRun) {
+                    Text("Start Run").font(.system(size: 20, weight: .semibold))
+                        .padding(.horizontal, 32).padding(.vertical, 12)
+                        .background(Color.white).foregroundColor(.black)
+                        .cornerRadius(8)
+                }
+            }
+        }
+    }
+}
+
+struct PauseOverlayPlaceholder: View {
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.4).ignoresSafeArea()
+            VStack {
+                Text("Paused").font(.system(size: 40, weight: .bold)).foregroundColor(.white)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+}
+
+struct SettingsScreenPlaceholder: View {
+    var body: some View {
+        ZStack {
+            Color(red: 0.09, green: 0.12, blue: 0.18).ignoresSafeArea()
+            VStack(spacing: 16) {
+                Text("Settings").font(.system(size: 32, weight: .bold)).foregroundColor(.white)
+                Text("Placeholder — settings UI comes from pause-settings-menu").font(.system(size: 16)).foregroundColor(.gray)
+            }
+        }
+    }
+}
+
+struct DeathSummaryPlaceholder: View {
+    let returnToTitle: () -> Void
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.5).ignoresSafeArea()
+            VStack(spacing: 24) {
+                Text("Died").font(.system(size: 48, weight: .bold)).foregroundColor(.white)
+                Text("Run over").font(.system(size: 20)).foregroundColor(.gray)
+                Button(action: returnToTitle) {
+                    Text("Return to Title").font(.system(size: 20, weight: .semibold))
+                        .padding(.horizontal, 32).padding(.vertical, 12)
+                        .background(Color.white).foregroundColor(.black)
+                        .cornerRadius(8)
+                }
+            }
+        }
     }
 }
 

@@ -49,6 +49,9 @@ final class SimulationWorker {
     // Lifecycle
     private var isRunning = false
     private var shouldStop = false
+    /// When true, the worker skips advancing the simulation but still drains
+    /// commands so run-control (.restart, .newRun) works from any screen.
+    private var isPaused = false
 
 
 
@@ -100,6 +103,16 @@ final class SimulationWorker {
         condition.broadcast()
         // Wait for thread to exit via semaphore
         threadExitSemaphore.wait()
+    }
+
+    /// Pauses or resumes simulation advancement. Called from MainActor when
+    /// `GameModel.appScreen` changes away from or to `.playing`. When paused,
+    /// the worker skips `advanceRun()` but still drains commands.
+    func setSimulationPaused(_ paused: Bool) {
+        condition.lock()
+        isPaused = paused
+        condition.unlock()
+        condition.broadcast()
     }
 
     /// Writes the latest input payload. Called from MainActor each frame.
@@ -157,13 +170,14 @@ final class SimulationWorker {
             // scheduler so totalWallTime tracks actual elapsed time (matches main).
             let fireTime = ProcessInfo.processInfo.systemUptime
             let steps = scheduler.steps(at: fireTime)
+            let paused = isPaused
             condition.unlock()
 
             // Always drain commands so run-control (.restart, .newRun) are processed
-            // even before the first run exists or when steps > 0 but caveRun is nil.
+            // even when paused (e.g. starting a run from the title screen).
             drainAndProcessCommands(upToTick: totalSteps + 1)
 
-            if steps > 0, caveRun != nil {
+            if !paused, steps > 0, caveRun != nil {
                 for _ in 0..<steps {
                     advanceRun()
                 }

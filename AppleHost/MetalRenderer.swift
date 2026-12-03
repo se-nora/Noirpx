@@ -11,6 +11,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var materialPipeline: MTLRenderPipelineState?
     private var samplerState: MTLSamplerState?
     private var materialAtlasTexture: MTLTexture?
+    private var hudTexture: MTLTexture?
     private let onFPS: (Double) -> Void
     private let onRenderedChunks: (Int) -> Void
     private let onError: (String) -> Void
@@ -21,6 +22,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private let onUpdate: (Double) -> Void
     private var lastDrawableSize: CGSize?
     private var lastRenderedChunks: Int?
+    /// Metal HUD component tree root (GameUI). Built lazily on first draw.
+    private var gameUI: GameUI?
     private var fpsStart = ProcessInfo.processInfo.systemUptime
     private var frameCount = 0
     private var lastFrameStart: Double?
@@ -120,6 +123,15 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // Initialize camera controller with run seed for deterministic perlin noise
         let tickInterval = 1.0 / 60.0
         self.cameraController = CameraController(seed: seed, tickInterval: tickInterval)
+    }
+
+    /// Hit-test dispatch against the Metal HUD component tree.
+    /// Returns the action tag of the topmost region containing (x, y) in
+    /// display-list logical pixel coordinates, or nil if none.
+    /// Called by InputMetalView before falling through to world paint/aim.
+    public func hitTest(x: Int, y: Int) -> DisplayActionTag? {
+        guard let gameUI = gameUI else { return nil }
+        return gameUI.hitTest(x: x, y: y)
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -228,6 +240,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             DispatchQueue.main.async { [onViewport] in onViewport(viewport) }
         }
 
+        // Initialize Metal HUD component tree lazily on first draw.
+        if gameUI == nil {
+            gameUI = GameUI(outputHeight: viewport.rows)
+        }
+
         guard let queue, let pipeline,
               let drawable = view.currentDrawable,
               let descriptor = view.currentRenderPassDescriptor else { return }
@@ -248,6 +265,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         textureDescriptor.usage = [.shaderRead]
         guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
               let lightTexture = device.makeTexture(descriptor: textureDescriptor),
+              let hudTexture = device.makeTexture(descriptor: textureDescriptor),
               let buffer = queue.makeCommandBuffer() else {
             report("Could not create Metal frame resources.")
             return
@@ -519,18 +537,23 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
 
-        // UI layer (index 6) — scaled from logical to drawable pixels
-        if layers.count > 6 {
-            let uiLayer = layers[6]
-            for p in 0..<pixelCount {
-                let lp = Int(Double(p) / scale)
-                guard lp < logicalPixelCount else { continue }
-                if uiLayer.pixels[lp * 4 + 3] == 255 {
-                    composite[p * 4]     = uiLayer.pixels[lp * 4]
-                    composite[p * 4 + 1] = uiLayer.pixels[lp * 4 + 1]
-                    composite[p * 4 + 2] = uiLayer.pixels[lp * 4 + 2]
-                    composite[p * 4 + 3] = uiLayer.pixels[lp * 4 + 3]
-                }
+        // HUD layer (index 6) — rendered via GameUI component tree to GPU HUD texture.
+        // Composited in fragment shader via source-over alpha on texture(2).
+        if var gameUI = gameUI, let state = gameModel.displayState {
+            let hudList = gameUI.displayList(state: state)
+            let hudPixels = DisplayListRaster.overlay(hudList)
+            hudPixels.withUnsafeBytes { bytes in
+                hudTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                                   mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                                   bytesPerRow: textureWidth * 4)
+            }
+        } else {
+            // No HUD state: clear HUD texture to fully transparent.
+            let empty = [UInt8](repeating: 0, count: textureWidth * textureHeight * 4)
+            empty.withUnsafeBytes { bytes in
+                hudTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                                   mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                                   bytesPerRow: textureWidth * 4)
             }
         }
 
@@ -567,6 +590,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentTexture(materialTexture, index: 0)
         encoder.setFragmentTexture(lightTexture, index: 1)
+        encoder.setFragmentTexture(hudTexture, index: 2)
         if let samplerState {
             encoder.setFragmentSamplerState(samplerState, index: 0)
         }
@@ -653,7 +677,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         )
         textureDescriptor.usage = [.shaderRead]
         guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
-              let lightTexture = device.makeTexture(descriptor: textureDescriptor) else { return }
+              let lightTexture = device.makeTexture(descriptor: textureDescriptor),
+              let hudTexture = device.makeTexture(descriptor: textureDescriptor) else { return }
 
         // Build render descriptor for a full-screen quad
         guard let descriptor = view.currentRenderPassDescriptor else { return }
@@ -679,6 +704,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                  bytesPerRow: textureWidth * 4)
         }
 
+        // Transparent hud texture (no HUD during loading; ambient=1.0 masks it)
+        let transparentPixels = [UInt8](repeating: 0, count: pixelCount * 4)
+        transparentPixels.withUnsafeBytes { bytes in
+            hudTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                               mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                               bytesPerRow: textureWidth * 4)
+        }
+
         // Per-frame telemetry callbacks
         if let interval = frameIntervalUs { onFrameTime(interval) }
 
@@ -693,6 +726,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentTexture(materialTexture, index: 0)
         encoder.setFragmentTexture(lightTexture, index: 1)
+        encoder.setFragmentTexture(hudTexture, index: 2)
         if let samplerState {
             encoder.setFragmentSamplerState(samplerState, index: 0)
         }
@@ -733,11 +767,15 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     fragment float4 fragmentMain(VertexOut in [[stage_in]],
                                   texture2d<float> image [[texture(0)]],
                                   texture2d<float> light [[texture(1)]],
+                                  texture2d<float> hud [[texture(2)]],
                                   constant float &ambient [[buffer(0)]],
                                   sampler smp [[sampler(0)]]) {
         float4 base = image.sample(smp, in.uv);
         float4 lightColor = light.sample(smp, in.uv);
-        float3 outColor = base.rgb * ambient + lightColor.rgb;
+        float4 hudColor = hud.sample(smp, in.uv);
+        // Composite: base * ambient + light, then source-over blend HUD alpha
+        float3 baseLight = base.rgb * ambient + lightColor.rgb;
+        float3 outColor = mix(baseLight, hudColor.rgb, hudColor.a);
         return float4(clamp(outColor, 0.0, 1.0), 1.0);
     }
 

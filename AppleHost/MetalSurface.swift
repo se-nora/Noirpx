@@ -29,6 +29,7 @@ struct MetalSurface {
     let onCycleMaterial: ((Bool) -> Void)?
     let onToggleHUD: (() -> Void)?
     let onToggleWorldMap: (() -> Void)?
+    let onHitTest: ((Int, Int) -> DisplayActionTag?)
     let onBrushRadiusChanged: ((Int) -> Void)?
     let brushRadius: Int
     let onRasterizeTime: (UInt64) -> Void
@@ -67,6 +68,7 @@ struct MetalSurface {
             inputView.onCycleMaterial = onCycleMaterial
             inputView.onToggleHUD = onToggleHUD
             inputView.onToggleWorldMap = onToggleWorldMap
+            inputView.onHitTest = { x, y in coordinator.hitTest(x: x, y: y) }
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.brushRadius = brushRadius
             inputView.onCollectFluid = onCollectFluid
@@ -91,6 +93,7 @@ struct MetalSurface {
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask
+            inputView.onHitTest = { x, y in coordinator.hitTest(x: x, y: y) }
         }
         #endif
     }

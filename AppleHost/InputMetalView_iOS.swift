@@ -15,11 +15,20 @@ final class InputMetalView: MTKView {
     var onCycleWandSlot: ((Int) -> Void)?
     var onToggleCraftingGrid: (() -> Void)?
     var onToggleHUD: (() -> Void)?
+    var onHitTest: ((Int, Int) -> DisplayActionTag?) = { _, _ in nil }
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
     var onBrushRadiusChanged: ((Int) -> Void)?
     var brushRadius: Int = 1
+
+    init(frame frameRect: CGRect) {
+        super.init(frame: frameRect)
+    }
+
+    required init(coder: NSCoder) {
+        super.init(coder: coder)
+    }
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
     var renderViewport: FixtureViewport? = nil
@@ -81,6 +90,16 @@ final class InputMetalView: MTKView {
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard activeTouch == nil, let touch = touches.first else { return }
+        
+        // Hit-test dispatch: check Metal HUD component tree first.
+        if let renderer = delegate as? MetalRenderer {
+            let point = touch.location(in: self)
+            if let tag = renderer.hitTest(x: Int(point.x), y: Int(point.y)) {
+                print("[HitTest] consumed HUD hit: \(tag.jsonString)")
+                return
+            }
+        }
+        
         activeTouch = touch
         lastCell = nil
         paint(touch)

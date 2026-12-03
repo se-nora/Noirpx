@@ -114,6 +114,13 @@ public struct DisplayListState: Equatable, Sendable {
     public let overlays: DisplayOverlayVisibility
     public let worldMap: WorldMap?
 
+    // Metal HUD component tree state (slice s1)
+    public let craftingOpen: Bool
+    public let wandEditOpen: Bool
+    public let worldMapOpen: Bool
+    public let hoverLabel: String?
+    public let touchControls: Bool
+
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
     public let sanctuaryShopInventory: SanctuaryShopInventory?
@@ -169,6 +176,11 @@ public struct DisplayListState: Equatable, Sendable {
         controls: DisplayControlScheme = .keyboard,
         overlays: DisplayOverlayVisibility = DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
         worldMap: WorldMap? = nil,
+        craftingOpen: Bool = false,
+        wandEditOpen: Bool = false,
+        worldMapOpen: Bool = false,
+        hoverLabel: String? = nil,
+        touchControls: Bool = false,
         sanctuaryState: SanctuaryState? = nil,
         sanctuaryShopInventory: SanctuaryShopInventory? = nil,
         wandEditMode: Bool = false,
@@ -217,6 +229,11 @@ public struct DisplayListState: Equatable, Sendable {
         self.controls = controls
         self.overlays = overlays
         self.worldMap = worldMap
+        self.craftingOpen = craftingOpen
+        self.wandEditOpen = wandEditOpen
+        self.worldMapOpen = worldMapOpen
+        self.hoverLabel = hoverLabel
+        self.touchControls = touchControls
         self.sanctuaryState = sanctuaryState
         self.sanctuaryShopInventory = sanctuaryShopInventory
         self.wandEditMode = wandEditMode

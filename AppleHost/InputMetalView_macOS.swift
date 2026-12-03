@@ -22,11 +22,20 @@ final class InputMetalView: MTKView {
     var onCycleMaterial: ((Bool) -> Void)?
     var onToggleHUD: (() -> Void)?
     var onToggleWorldMap: (() -> Void)?
+    var onHitTest: ((Int, Int) -> DisplayActionTag?) = { _, _ in nil }
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
     var onBrushRadiusChanged: ((Int) -> Void)?
     var brushRadius: Int = 1
+
+    init(frame frameRect: CGRect) {
+        super.init(frame: frameRect, device: MTLCreateSystemDefaultDevice())
+    }
+
+    required init(coder: NSCoder) {
+        super.init(coder: coder)
+    }
     var cameraCenter = CellPosition(x: 0, y: 0)
     var worldBounds: FixtureViewport.CellRange? = nil
     var renderViewport: FixtureViewport? = nil
@@ -179,6 +188,16 @@ final class InputMetalView: MTKView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // Hit-test dispatch: check Metal HUD component tree first.
+        if let renderer = delegate as? MetalRenderer {
+            let point = self.convert(event.locationInWindow, from: nil)
+            let y = self.isFlipped ? point.y - self.bounds.minY : self.bounds.maxY - point.y
+            // Approximate display-list coordinates (scale applied downstream)
+            if let tag = renderer.hitTest(x: Int(point.x), y: Int(y)) {
+                print("[HitTest] consumed HUD hit: \(tag.jsonString)")
+                return
+            }
+        }
         lastCell = nil
         paint(event)
         aim(event)
@@ -270,7 +289,7 @@ final class InputMetalView: MTKView {
 
 extension MetalSurface: NSViewRepresentable {
     func makeNSView(context: Context) -> InputMetalView {
-        let view = InputMetalView()
+        let view = InputMetalView(frame: .zero)
         view.onPaint = onPaint
         view.onAim = onAim
         view.onHover = onHover

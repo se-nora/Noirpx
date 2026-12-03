@@ -4,7 +4,7 @@ title: Main menu / title screen with run start, seed entry, and settings
 status: todo
 priority: 3
 track: noita
-depends: [app-screen-state-machine, title-screen-hud, title-seed-entry, newrun-seed-command, title-continue-flow, settings-integration, quit-action, version-display, title-death-return, pause-settings-menu]
+depends: [app-screen-state-machine, title-screen-hud, title-seed-entry, newrun-seed-command, title-continue-flow, settings-integration, quit-action, version-display, title-death-return, pause-settings-menu, save-load-game-model, save-slot-metadata, save-store-io]
 blocked-by: []
 areas: [app-host, ui]
 group: main-menu-title-screen

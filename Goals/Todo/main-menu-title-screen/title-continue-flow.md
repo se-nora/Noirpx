@@ -4,7 +4,7 @@ title: Continue button reads save metadata and loads run
 status: todo
 priority: 5
 track: noita
-depends: [title-screen-hud, run-save-resume]
+depends: [title-screen-hud, save-load-game-model, save-slot-metadata, save-store-io]
 blocked-by: []
 areas: [app-host, ui]
 group: main-menu-title-screen

@@ -35,3 +35,12 @@ The pause overlay needs a Metal HUD visual: semi-transparent full-screen panel w
 - [ ] Overlay buttons render above HUD (appended last in display list)
 - [ ] `pauseOpen=false` produces no pause overlay items
 - [ ] `swift test --parallel -c release` passes
+
+## Result
+
+Merge summary: Added pause overlay HUD component tree — 6 pause action tags (.pauseResume, .pauseSettings, .pauseSaveQuit, .pauseRestart, .pauseNewRun, .pauseQuitMenu) with JSON serialization, `pauseOpen: Bool` on `DisplayListState`, and `pauseOverlay(width:height:state:)` builder on `HUDLayout` with scrim, panel, and 6 buttons. `gameUI` appends overlay items last when `pauseOpen` for topmost hit-test focus. All 14 PauseOverlayTests pass; full `swift test --parallel -c release` suite green.
+
+Unverified dimensions:
+- Overlay not yet wired to pause state toggle (pause-worker-flag) — `pauseOpen` is a display-only flag with no host dispatch
+- Release build Metal renderer not exercised by this change (GamePresentation only)
+- Touch target ≥ 44×44 verified at design height 450 only; iPhone runtime sizes untested

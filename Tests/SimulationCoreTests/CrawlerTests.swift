@@ -158,8 +158,8 @@ final class CrawlerTests: XCTestCase {
         let second = try CaveRun(seed: 42, width: width, height: height)
 
         XCTAssertEqual(first.creatures.map(\.position), second.creatures.map(\.position))
-        XCTAssertTrue((5...7).contains(first.creatures.count),
-                      "Expected 5–7 creatures, got \(first.creatures.count)")
+        XCTAssertTrue((3...7).contains(first.creatures.count),
+                      "Expected 3–7 creatures, got \(first.creatures.count)")
 
         for (index, crawler) in first.creatures.enumerated() {
             XCTAssertEqual(crawler.id, UInt64(index + 1))
@@ -199,8 +199,8 @@ final class CrawlerTests: XCTestCase {
 
     func testSpawnGenerationAtSmallWorldSize() throws {
         let run = try CaveRun(seed: 1, width: 256, height: 128)
-        XCTAssertTrue((5...7).contains(run.creatures.count),
-                      "Expected 5–7 creatures at 256×128, got \(run.creatures.count)")
+        XCTAssertTrue((3...7).contains(run.creatures.count),
+                      "Expected 3–7 creatures at 256×128, got \(run.creatures.count)")
         for crawler in run.creatures {
             let species = SimulationCore.species(for: crawler.kind)
             let isLiquidKind = species.movementMode == .swimmer

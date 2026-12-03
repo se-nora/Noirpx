@@ -5,6 +5,9 @@ identifies the constraints that make generated caves too small for player naviga
 defines achievable target dimensions and the sub-goals that will close the gap. No implementation
 is included here — this is analysis only.
 
+> Historical: this analysis predates the cavern-first layout. The current generator is
+> described in [Cave world and Cave Run](cave-world-and-cave-run.md#cavern-layout).
+
 ## Scope
 
 - `Sources/SimulationCore/World/CaveWorldGenerator.swift` — noise carving, biome bands, pools,

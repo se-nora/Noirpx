@@ -319,7 +319,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     /// Default-tier deterministic-replay proxy: cross-seed divergence at 256×128.
-    /// Positions first diverge at tick 23, so this runs 25 ticks.
+    /// Seeds share the spawn template, so positions only diverge below it.
     func testDeterministicReplayCrossSeed_256x128() throws {
         let width = 256
         let height = 128
@@ -328,7 +328,7 @@ final class CaveRunTests: XCTestCase {
             var run = try CaveRun(seed: seed, width: width, height: height)
             var positions: [CellPosition] = []
             var digests: [UInt64] = []
-            for tick in 1...25 {
+            for tick in 1...120 {
                 let horizontal = tick <= 7 ? -1 : 0
                 try run.advance(horizontal: horizontal, jump: false)
                 positions.append(run.character.position)
@@ -372,8 +372,7 @@ final class CaveRunTests: XCTestCase {
             spawn: world.spawn,
             goal: world.goal,
             cells: mutatedCells,
-            branches: world.branches,
-            sealedPocket: world.sealedPocket
+            vaults: world.vaults
         )
 
         // Build simulation with mutated world
@@ -477,7 +476,7 @@ final class CaveRunTests: XCTestCase {
         let mutatedWorld = CaveWorld(
             seed: world.seed, size: world.size, extents: world.extents,
             spawn: world.spawn, goal: world.goal, cells: mutatedCells,
-            branches: world.branches, sealedPocket: world.sealedPocket
+            vaults: world.vaults
         )
 
         var simulation = Simulation(seed: 42)

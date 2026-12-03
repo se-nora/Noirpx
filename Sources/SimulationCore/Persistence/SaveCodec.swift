@@ -13,7 +13,7 @@ public struct SaveCodec: Sendable {
     /// Distinct from v3 so old and new saves are never misread as one another.
     public static let v4FormatVersion: UInt16 = 4
     /// Rules version for v4 format (gameplay logic affecting save content).
-    public static let rulesVersion: UInt16 = 12
+    public static let rulesVersion: UInt16 = 13
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)

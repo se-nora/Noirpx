@@ -16,7 +16,9 @@ added.
 - `acid` (9): liquid like water. Each tick, with small deterministic probability
   (direction draw plus coordinate hash), dissolves one adjacent solid/sand cell:
   both the acid cell and the dissolved cell become empty. Does not dissolve pitch
-  or other liquids.
+  or other liquids — including acid itself. Acid does not dissolve acid.
+  Rule change (rulesVersion 12→13): acid no longer dissolves adjacent acid; it
+  dissolves only solid/sand cells.
 - `blood` (10): liquid like water (same movement and displacement as water).
   Flammable with ignition threshold 60 and burnout 24. Otherwise standard
   flammable reactions.

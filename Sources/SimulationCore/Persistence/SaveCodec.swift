@@ -1058,6 +1058,113 @@ public struct SaveCodec: Sendable {
         )
     }
 
+    /// Decodes a v3 Cave Run save blob into a full `RunSaveState`, supplying
+    /// documented defaults for all v4-only fields.
+    /// - Parameter bytes: Raw v3 save bytes (formatVersion=3).
+    /// - Returns: `RunSaveState` with v3 simulation verbatim and v4 defaults.
+    /// - Throws: `SaveError` for any v3 format, version, size, or content violation.
+    private func decodeCaveRunAsRunSaveState(_ bytes: [UInt8]) throws -> RunSaveState {
+        // Decode v3 simulation components.
+        let decoded = try decodeCaveRun(bytes)
+
+        // Regenerate world metadata from the saved seed at level 1.
+        let worldWidth = 1024
+        let worldHeight = 512
+        let generator = CaveWorldGenerator(seed: decoded.seed, width: worldWidth, height: worldHeight)
+        let world = generator.generate()
+
+        // Build two starting wands per CaveRun.init.
+        let wandA = Wand(
+            slots: [Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!), nil, nil],
+            activeSlotIndex: 0,
+            capacity: 3,
+            castDelayTicks: 8,
+            rechargeTimeTicks: 30,
+            manaMax: 100,
+            manaRegenPerTick: 1,
+            spreadDegrees: 0
+        )
+        let wandB = Wand(
+            slots: [Spell(blueprint: RecipeRegistry.blueprintById["ice_shard"]!),
+                    Spell(blueprint: RecipeRegistry.blueprintById["waterjet"]!),
+                    nil, nil, nil],
+            activeSlotIndex: 0,
+            capacity: 5,
+            castDelayTicks: 4,
+            rechargeTimeTicks: 20,
+            manaMax: 150,
+            manaRegenPerTick: 2,
+            spreadDegrees: 0
+        )
+        let wands = [wandA, wandB]
+
+        // Build wand runtimes: full mana, idle castState, deterministic RNG seed.
+        let wandRuntimes = wands.enumerated().map { index, wand in
+            WandController.WandRuntimeState(
+                manaCurrent: wand.manaMax,
+                cooldowns: Array(repeating: 0, count: wand.capacity),
+                castState: .idle,
+                nextSlotIndex: 0,
+                rngState: decoded.seed &+ UInt64(index) &* 0x9e3779b97f4a7c15,
+                modifierQueue: [],
+                pendingAimOffsets: []
+            )
+        }
+
+        // Convert chunks to canonical order.
+        let chunkSnapshots = decoded.chunks
+            .sorted { $0.key.y < $1.key.y || ($0.key.y == $1.key.y && $0.key.x < $1.key.x) }
+            .map { ChunkSnapshot(position: $0.key, cells: $0.value.cells, thermalStates: $0.value.thermalStates) }
+
+        // Biome name for level 1.
+        let biomeName = CaveBiomeRoster.biomeName(forLevel: 1)
+
+        // Build RunSaveState with v3 simulation + v4 defaults.
+        return RunSaveState(
+            seed: decoded.seed,
+            tick: decoded.tick,
+            randomState: decoded.randomState,
+            storedDigest: decoded.storedDigest,
+            chunks: chunkSnapshots,
+            commands: decoded.commands,
+            characterPosition: decoded.character.position,
+            characterGrounded: decoded.character.grounded,
+            characterVerticalVelocity: decoded.character.verticalVelocity,
+            characterVerticalRemainder: decoded.character.verticalRemainder,
+            characterLastLandingImpactVelocity: 0,
+            health: 3,
+            runGold: 0,
+            runKills: 0,
+            level: 1,
+            biomeName: biomeName,
+            outcome: .playing,
+            causeOfDeath: nil,
+            lastDamageCause: nil,
+            runStartTick: 0,
+            damageProtectionTimer: 0,
+            fallLimit: -4,
+            nextCreatureId: 1,
+            maxGlobalExcavations: 0,
+            globalExcavatedCells: 0,
+            wormExcavations: [],
+            activePerks: [],
+            flaskCapacity: 16,
+            flaskContents: [],
+            wands: wands.map { WandSaveState(fromWand: $0) },
+            wandRuntimes: wandRuntimes,
+            worldWidth: worldWidth,
+            worldHeight: worldHeight,
+            worldSpawn: world.spawn,
+            worldExtentsMinX: world.extents.minX,
+            worldExtentsMinY: world.extents.minY,
+            worldExtentsMaxX: world.extents.maxX,
+            worldExtentsMaxY: world.extents.maxY,
+            creatures: [],
+            biomeHazards: [],
+            nextHazardId: 1
+        )
+    }
+
     /// Computes the v4 save digest from the simulation components that are actually persisted.
     /// This matches the digest computation in `decodeRun` and excludes rigid bodies
     /// (which are not saved in v4) while including tick and randomState (which are saved).
@@ -1596,6 +1703,9 @@ public struct SaveCodec: Sendable {
             throw SaveError.badMagic
         }
         let formatVersion = readU16(bytes, at: 4)
+        if formatVersion == SaveCodec.v3FormatVersion {
+            return try decodeCaveRunAsRunSaveState(bytes)
+        }
         guard formatVersion == SaveCodec.v4FormatVersion else {
             throw SaveError.unknownFormatVersion(formatVersion)
         }

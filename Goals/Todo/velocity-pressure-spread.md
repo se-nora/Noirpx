@@ -1,7 +1,7 @@
 ---
 id: velocity-pressure-spread
 title: Impact-velocity spreading for sand piles
-status: inprogress
+status: todo
 priority: 6
 track: sim-engine
 depends: [material-velocity-pressure]

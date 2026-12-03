@@ -27,6 +27,20 @@ final class GameModel: ObservableObject {
 
     /// Wand edit mode state (sanctuary only).
     @Published var wandEditMode: Bool = false
+
+    /// Control scheme in effect (keyboard on macOS, touch on iOS).
+    var currentControlScheme: DisplayControlScheme {
+#if os(macOS)
+        .keyboard
+#else
+        .touch
+#endif
+    }
+
+    /// Overlay visibility flags for the current run.
+    var overlayVisibility: DisplayOverlayVisibility {
+        DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+    }
     /// Working copy of wand slots during edit.
     @Published var wandEditBuffer: [SimulationCore.Spell?] = []
 
@@ -188,6 +202,33 @@ final class GameModel: ObservableObject {
     var hoveredMaterialName: String? {
         guard let cell = hoverCell, let snapshot else { return nil }
         return MaterialProbe.name(at: cell, in: snapshot)
+    }
+
+    /// Presentation state for the Metal HUD component tree.
+    /// Built from front-buffer SnapshotBundle each read; nil when no active run.
+    var displayState: DisplayListState? {
+        guard let bundle = currentBundle else { return nil }
+        return DisplayListState(
+            version: "0.144.0",
+            worldKind: .cave,
+            seed: bundle.seed,
+            worldWidth: bundle.worldSize.width,
+            worldHeight: bundle.worldSize.height,
+            tick: bundle.tick,
+            selectedMaterial: selectedMaterial,
+            isCasting: bundle.isCasting,
+            hoveredMaterialName: hoveredMaterialName,
+            hudVisible: true,
+            controls: currentControlScheme,
+            overlays: overlayVisibility,
+            worldMap: worldMap,
+            craftingOpen: showCraftingGrid,
+            wandEditOpen: wandEditMode,
+            worldMapOpen: showWorldMap,
+            hoverLabel: hoveredMaterialName,
+            touchControls: currentControlScheme == .touch,
+            sanctuaryState: bundle.sanctuaryState
+        )
     }
 
     /// Elapsed run ticks (snapshot.tick - runStartTick), 0 when no active run.

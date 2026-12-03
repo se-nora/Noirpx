@@ -155,6 +155,9 @@ struct HostView: View {
     @State private var showingDiagnostics = false
     @State private var showingHelp = false
     @State private var isHUDVisible = true
+    /// When true, HUD is rendered via Metal HUD component tree (GameUI/HudBar);
+    /// SwiftUI HUDControls is hidden behind this gate.
+    @State private var useMetalHUD = true
     private let device = MTLCreateSystemDefaultDevice()
 
     private var version: String {
@@ -198,6 +201,10 @@ struct HostView: View {
                     onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
                     onToggleHUD: { isHUDVisible.toggle() },
                     onToggleWorldMap: { model.showWorldMap.toggle() },
+                    onHitTest: { x, y in
+                        // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
+                        nil
+                    },
                     onBrushRadiusChanged: { delta in
                         model.setBrushRadius(model.brushRadius + delta)
                     },
@@ -266,36 +273,38 @@ struct HostView: View {
                     Text("Descend the shaft.")
                 }
 
-                HUDControls(selected: model.selectedMaterial,
-                            restart: { model.restart() }, newRun: { model.newRun() },
-                            diagnostics: { model.resetClock(); showingDiagnostics = true },
-                            help: { model.resetClock(); showingHelp = true },
-                            select: { model.selectedMaterial = $0 },
-                            discoveredMaterials: model.materialDiscovery.selectable,
-                            onToggleSpellCrafting: { model.toggleCraftingGrid() },
-                            showSpellCrafting: model.showCraftingGrid,
-                            showSpellCraftingAllowed: model.isCraftingAllowed,
-                            onToggleWandEdit: {
-                                if model.wandEditMode {
-                                    model.discardWandEdit()
-                                } else {
-                                    model.enterWandEdit()
-                                }
-                            },
-                            showWandEdit: model.wandEditMode,
-                            showWandEditAllowed: model.isSanctuaryWandEditAllowed,
-                            wand: model.activeWand,
-                            manaPool: model.manaPool,
-                            onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
-                            health: model.health,
-                            maxHealth: model.maxHealth,
-                            energy: model.levitationEnergy,
-                            maxEnergy: FixtureCharacter.maxLevitationEnergy,
-                            flaskContents: model.flaskContents,
-                            flaskCapacity: model.flaskCapacity,
-                            onCollectFluid: { model.collectFluid() },
-                            onPourFluid: { model.pourFluid() },
-                            onThrowFlask: { model.throwFlask() })
+                if !useMetalHUD {
+                    HUDControls(selected: model.selectedMaterial,
+                                restart: { model.restart() }, newRun: { model.newRun() },
+                                diagnostics: { model.resetClock(); showingDiagnostics = true },
+                                help: { model.resetClock(); showingHelp = true },
+                                select: { model.selectedMaterial = $0 },
+                                discoveredMaterials: model.materialDiscovery.selectable,
+                                onToggleSpellCrafting: { model.toggleCraftingGrid() },
+                                showSpellCrafting: model.showCraftingGrid,
+                                showSpellCraftingAllowed: model.isCraftingAllowed,
+                                onToggleWandEdit: {
+                                    if model.wandEditMode {
+                                        model.discardWandEdit()
+                                    } else {
+                                        model.enterWandEdit()
+                                    }
+                                },
+                                showWandEdit: model.wandEditMode,
+                                showWandEditAllowed: model.isSanctuaryWandEditAllowed,
+                                wand: model.activeWand,
+                                manaPool: model.manaPool,
+                                onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
+                                health: model.health,
+                                maxHealth: model.maxHealth,
+                                energy: model.levitationEnergy,
+                                maxEnergy: FixtureCharacter.maxLevitationEnergy,
+                                flaskContents: model.flaskContents,
+                                flaskCapacity: model.flaskCapacity,
+                                onCollectFluid: { model.collectFluid() },
+                                onPourFluid: { model.pourFluid() },
+                                onThrowFlask: { model.throwFlask() })
+                }
                 Text("Paint: drag; keys 1–9, 0 (discovered materials)")
                 Text("Wand: \(model.selectedMaterial.wandName)\(model.isCasting ? " (casting)" : "")")
                 if model.brushRadius > 1 {

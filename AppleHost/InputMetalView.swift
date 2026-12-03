@@ -29,6 +29,7 @@ protocol InputMetalViewProtocol: AnyObject {
     var onCycleMaterial: ((Bool) -> Void)? { get set }
     var onToggleHUD: (() -> Void)? { get set }
     var onToggleWorldMap: (() -> Void)? { get set }
+    var onHitTest: ((Int, Int) -> DisplayActionTag?)? { get set }
     var onCollectFluid: (() -> Void)? { get set }
     var onPourFluid: (() -> Void)? { get set }
     var onThrowFlask: (() -> Void)? { get set }

@@ -1,7 +1,7 @@
 ---
 id: save-v4-backward-compat
 title: SaveCodec v4 — v3 decode fallback with defaults
-status: inprogress
+status: todo
 priority: 2
 track: noita
 depends: [save-v4-run-state]

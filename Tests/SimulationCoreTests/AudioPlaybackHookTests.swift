@@ -432,7 +432,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
                 for col in 0..<creatureWidth {
                     let footX = testPos.x + col
                     var foundSolidBelow = false
-                    for footOffset in 1...6 {
+                    for footOffset in 1...1 {
                         let below = CellPosition(x: footX, y: testPos.y - footOffset)
                         if let material = world.cells[below], material.blocksCharacter {
                             foundSolidBelow = true
@@ -451,7 +451,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
                 for col in 0..<creatureWidth {
                     for dy2 in 0..<creatureHeight {
                         let bodyCell = CellPosition(x: testPos.x + col, y: testPos.y + dy2)
-                        if let mat = world.cells[bodyCell], mat.blocksCharacter {
+                        if world.material(at: bodyCell) != .empty {
                             fits = false
                             break
                         }

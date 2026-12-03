@@ -319,7 +319,7 @@ public struct CaveRun {
                 }
 
                 // Deterministic spawn decision using seed + position hash.
-                let hash = seed &+ UInt64(gx) * 0x9e3779b97f4a7c15 &+ UInt64(gy) * 0xbf58476d1ce4e5b9
+                let hash = seed &+ UInt64(gx) &* 0x9e3779b97f4a7c15 &+ UInt64(gy) &* 0xbf58476d1ce4e5b9
                 guard hash % 13 < 3 else { continue } // ~23% of valid ice ceiling cells
 
                 let hazard = BiomeHazard(

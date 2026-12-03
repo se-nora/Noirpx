@@ -4,7 +4,7 @@ title: Connected water columns level out
 status: todo
 priority: 9
 track: sim-engine
-depends: [liquid-pressure-squirt]
+depends: [material-velocity-pressure]
 blocked-by: []
 areas: [sim-engine, sim-rules]
 ---

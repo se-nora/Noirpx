@@ -1,7 +1,7 @@
 ---
 id: powder-prefer-down
 title: Powder materials should prefer falling straight down over side/diagonal movement
-status: inprogress
+status: todo
 priority: 1
 track: sim-engine
 depends: []

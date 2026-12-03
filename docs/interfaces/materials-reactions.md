@@ -91,3 +91,14 @@ added.
 - Replay/save compatibility changes: removing charring eliminates solid->pitch
   writes from fire and burning flammables, so old digests and old saves are not
   compatible.
+
+## Deterministic Steam velocity rule
+
+Deterministic `Simulation` now gives Steam per-tick upward Q8 acceleration and
+terminal velocity. Cooling and condensation retain precedence, and the first
+blocked upward liquid still uses the established push-up-or-swap behavior.
+Deterministic Steam no longer gates movement on `steamDragPhase`; that thermal
+field is neither read nor changed by this motion rule. This changes deterministic
+Steam replay outcomes and requires save format v5/rules version 14. The
+`ResidentSimulation` path still uses the shared phase-gated Steam resolver, so
+its cadence is unchanged.

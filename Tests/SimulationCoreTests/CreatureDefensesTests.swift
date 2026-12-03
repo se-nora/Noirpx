@@ -411,7 +411,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after liquid diagonal & displacement bias fix (was 0xa6b775f5c7b41842)
         // Updated after powder-prefer-down fix (powder movement priority: down first)
         // Updated after the cavern-first layout, digest version 19 (was 0x631b925b47256d4b)
-        let expectedGolden: UInt64 = 0xfcf2f310863b8723
+        // Updated after material motion state, digest version 20 (was 0xfcf2f310863b8723)
+        let expectedGolden: UInt64 = 0x2e197167ec5bd37c
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
     }
 

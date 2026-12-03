@@ -608,7 +608,7 @@ public struct CaveRun {
     }
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
-    /// covers material/thermal state only (digestVersion 16); creatures are
+    /// covers material/thermal/motion state only (digestVersion 20); creatures are
     /// session state owned by `CaveRun`. This digest folds creature state so a
     /// golden run can verify identical health/armor/statuses at every tick.
     ///
@@ -1444,63 +1444,55 @@ public struct CaveRun {
         self.maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
     }
 
-    // MARK: - Save / load (Cave Run v2)
+    // MARK: - Save / load
 
-    /// Encodes this cave run's simulation state to a v2 save file.
-    /// Persists: Simulation seed, tick, randomState, all chunks with
-    /// thermal state, queued commands, and character state.
-    /// Does NOT persist: world (regenerated from seed), creatures, wands,
-    /// flask, health, gold, perks, level, outcome, sanctuary state.
-    /// - Returns: Full file bytes (24-byte NRSV header + v2 payload).
-    /// - Throws: `SaveError` for size-limit violations or if sanctuary
-    ///   state is active (sanctuary is not persisted).
-    /// Encodes this cave run into a v2 save blob (simulation + character state only).
-    /// Non-persisted fields (creatures, wands, flask, health, gold, perks,
-    /// level, biome, sanctuary) are NOT included.
-    /// - Throws: `SaveError.sanctuaryActive` if sanctuary state is active.
-    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full v4 run state")
+    /// Encodes this cave run using the canonical v5 save format, including
+    /// per-cell material motion state.
+    /// - Returns: Full file bytes (24-byte NRSV header + v5 payload).
+    /// - Throws: `SaveError` for invalid state, size-limit violations, or if
+    ///   sanctuary state is active (sanctuary is not persisted).
+    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func encodedCaveRun() throws -> [UInt8] {
         guard sanctuaryState == .notInSanctuary else {
             throw SaveError.sanctuaryActive
         }
-        return try simulation.encodedCaveRun(
-            digest: simulation.snapshot.digest,
-            characterPosition: character.position,
-            characterGrounded: character.grounded,
-            characterVerticalVelocity: character.verticalVelocity,
-            characterVerticalRemainder: character.verticalRemainder
-        )
+        return try SaveCodec().encodeRun(self)
     }
 
     /// Returns save bytes for this run, or `nil` when `.hardcore` is set.
     /// Hardcore runs cannot be saved or resumed.
     /// - Throws: `SaveError` for size-limit violations or if sanctuary
     ///   state is active (sanctuary is not persisted).
-    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full v4 run state")
+    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
     public func makeSaveState() throws -> [UInt8]? {
         guard !modifiers.contains(.hardcore) else { return nil }
         guard sanctuaryState == .notInSanctuary else { throw SaveError.sanctuaryActive }
         return try encodedCaveRun()
     }
 
-    /// Replaces this cave run's simulation state from a v2 save blob.
-    /// Reconstructs the simulation from the saved snapshot; character state
-    /// is restored from the save; non-persisted fields (creatures, wands,
-    /// flask, health, gold, perks, level, biome, sanctuary) are NOT
-    /// restored and remain at their current values (or defaults for a new run).
-    /// - Parameter bytes: A v2 save blob from `encodedCaveRun()`.
+    /// Replaces this cave run's simulation and character state from a v5 save
+    /// blob. Other session fields remain at their current values.
+    /// - Parameter bytes: A v5 save blob from `encodedCaveRun()`.
     /// - Throws: `SaveError` for any format, version, size, or content
     ///   violation.
     /// - Returns: A new `FixtureCharacter` reconstructed from the save
     ///   (caller should assign to `character`).
-    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) and CaveRun.restore(from:) for full run state v4")
+    @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) and CaveRun.restore(from:) for full run state")
     public mutating func loadCaveRun(from bytes: [UInt8]) throws -> FixtureCharacter {
-        try simulation.loadCaveRun(from: bytes)
-        // Note: character is reconstructed by the caller from the returned value.
+        let state = try SaveCodec().decodeRun(bytes)
+        try simulation.loadRunSaveState(state)
+        seed = state.seed
+        character = FixtureCharacter(
+            position: state.characterPosition,
+            grounded: state.characterGrounded,
+            verticalVelocity: state.characterVerticalVelocity,
+            verticalRemainder: state.characterVerticalRemainder,
+            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity
+        )
         return character
     }
 
-    // MARK: - Save / load v4 (full run state)
+    // MARK: - Save / load (full run state)
 
     /// Assembles the full run state (simulation + character + wands + creatures +
     /// hazards + perks + flask + progression) into a `RunSaveState`.
@@ -1518,7 +1510,7 @@ public struct CaveRun {
         return codec.runSaveState(from: self, wandRuntimes: wandRuntime)
     }
 
-    /// Restores a fully decoded v4 `RunSaveState` into a new `CaveRun`.
+    /// Restores a fully decoded `RunSaveState` into a new `CaveRun`.
     /// Reconstructs simulation, character, creatures, wands, hazards, perks,
     /// flask, progression, and world metadata. Validates world metadata
     /// against `CaveWorldGenerator` output.
@@ -1548,10 +1540,13 @@ public struct CaveRun {
 
         // Reconstruct simulation from chunks and commands.
         let worldRect = ChunkRegion(x: -8...7, y: -8...7) // matches default in Simulation.init
-        var chunksDict: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])] = [:]
+        var chunksDict: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState],
+                                         velocityYQ8: [Int32], travelRemainderQ8: [Int32])] = [:]
         for chunkSnap in state.chunks {
             guard chunkSnap.cells.count == SimulationGrid.cellCount,
-                  chunkSnap.thermalStates.count == SimulationGrid.cellCount else {
+                  chunkSnap.thermalStates.count == SimulationGrid.cellCount,
+                  chunkSnap.velocityYQ8.count == SimulationGrid.cellCount,
+                  chunkSnap.travelRemainderQ8.count == SimulationGrid.cellCount else {
                 throw SaveError.malformedChunk
             }
             var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
@@ -1560,7 +1555,9 @@ public struct CaveRun {
                 cells[localIndex] = material
                 thermalStates[localIndex] = chunkSnap.thermalStates[localIndex]
             }
-            chunksDict[chunkSnap.position] = (cells, thermalStates)
+            chunksDict[chunkSnap.position] = (
+                cells, thermalStates, chunkSnap.velocityYQ8, chunkSnap.travelRemainderQ8
+            )
         }
         var commandsDict: [UInt64: [SimulationCommand]] = [:]
         for (tick, cmds) in state.commands {
@@ -1571,10 +1568,10 @@ public struct CaveRun {
             tick: state.tick,
             randomState: state.randomState,
             worldRect: worldRect,
-            chunks: chunksDict,
+            chunksWithMotion: chunksDict,
             commands: commandsDict
         )
-        // Verify digest matches stored digest using v4 digest (excludes empty cells and rigid bodies).
+        // Verify digest matches stored digest using the persisted-state digest (excludes rigid bodies).
         let codec = SaveCodec()
         let recomputedDigest = codec.computeV4Digest(
             seed: state.seed,

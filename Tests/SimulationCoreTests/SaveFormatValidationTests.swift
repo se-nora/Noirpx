@@ -257,8 +257,8 @@ final class SaveFormatValidationTests: XCTestCase {
                 CellEntry(localIndex: 100, material: .sand) // valid, will corrupt to 4096
             ])
         ])
-        // Second cell's localIndex is at: cellCountOffset + 4(cellCount) + 12(first cell) = cellCountOffset + 16
-        let secondCellLocalIndexOffset = cellCountOffset + 4 + 12
+        // Second cell's localIndex is at: cellCountOffset + 4(cellCount) + 20(first cell) = cellCountOffset + 24
+        let secondCellLocalIndexOffset = cellCountOffset + 4 + 20
         badIdxBytes = replaced32(4096, at: secondCellLocalIndexOffset, in: badIdxBytes)
         assertThrows(badIdxBytes, SaveError.invalidCellEntry(chunk: ChunkPosition(x: 1, y: 1), localIndex: 4096))
 
@@ -269,8 +269,8 @@ final class SaveFormatValidationTests: XCTestCase {
                 CellEntry(localIndex: 200, material: .water) // valid, will corrupt to 100
             ])
         ])
-        // Second cell's localIndex is at cellCountOffset + 4 + 12 = cellCountOffset + 16
-        let dupSecondCellLocalIndexOffset = cellCountOffset + 4 + 12
+        // Second cell's localIndex is at cellCountOffset + 4 + 20 = cellCountOffset + 24
+        let dupSecondCellLocalIndexOffset = cellCountOffset + 4 + 20
         dupIdxBytes = replaced32(100, at: dupSecondCellLocalIndexOffset, in: dupIdxBytes)
         assertThrows(dupIdxBytes, SaveError.invalidCellEntry(chunk: ChunkPosition(x: 1, y: 1), localIndex: 100))
 
@@ -281,8 +281,8 @@ final class SaveFormatValidationTests: XCTestCase {
                 CellEntry(localIndex: 200, material: .water) // valid, will corrupt to 50
             ])
         ])
-        // Second cell's localIndex is at cellCountOffset + 4 + 12 = cellCountOffset + 16
-        let orderSecondCellLocalIndexOffset = cellCountOffset + 4 + 12
+        // Second cell's localIndex is at cellCountOffset + 4 + 20 = cellCountOffset + 24
+        let orderSecondCellLocalIndexOffset = cellCountOffset + 4 + 20
         orderIdxBytes = replaced32(50, at: orderSecondCellLocalIndexOffset, in: orderIdxBytes) // 50 < 100, out of order
         assertThrows(orderIdxBytes, SaveError.invalidCellEntry(chunk: ChunkPosition(x: 1, y: 1), localIndex: 50))
     }
@@ -302,7 +302,7 @@ final class SaveFormatValidationTests: XCTestCase {
         let chunkCountOffset = 24 + 24
         let cellCountOffset = chunkCountOffset + 4 + 8
         // After chunk: cellCount(4) + 1 cell * 12 = 16 bytes
-        let commandCountOffset = cellCountOffset + 4 + 12
+        let commandCountOffset = cellCountOffset + 4 + 20
 
         // command tick not in future (tick <= completed tick)
         // completed tick is 0 (from buildSaveWithChunks), commands are at tick 4
@@ -320,7 +320,7 @@ final class SaveFormatValidationTests: XCTestCase {
             PendingCommand(tick: 4, position: CellPosition(x: 80, y: 8), material: .sand),
             PendingCommand(tick: 5, position: CellPosition(x: 81, y: 8), material: .water),
         ])
-        let orderCommandCountOffset = cellCountOffset + 4 + 12 // same structure
+        let orderCommandCountOffset = cellCountOffset + 4 + 20 // same structure
         let orderFirstCmdOffset = orderCommandCountOffset + 4
         // First command at tick 4, second at tick 5 - canonical
         // Corrupt: make first command tick 5, second tick 4
@@ -359,11 +359,11 @@ final class SaveFormatValidationTests: XCTestCase {
         // Header: 24
         // World header: 24 (seed + tick + randomState)
         // Chunk count: 4
-        // 1 chunk: chunkX(4) + chunkY(4) + cellCount(4) + 1 cell * 12 = 24
+        // 1 chunk: chunkX(4) + chunkY(4) + cellCount(4) + 1 cell * 20 = 32
         // Command count: 4
         // 0 commands: 0
-        // Total from start of save: 24 + 24 + 4 + 24 + 4 = 80
-        let gameplayOffset = 80
+        // Total from start of save: 24 + 24 + 4 + 32 + 4 = 88
+        let gameplayOffset = 88
 
         // Gameplay block internal offsets (from gameplay block start):
         // runSeed: 0 (8 bytes)
@@ -640,6 +640,8 @@ final class SaveFormatValidationTests: XCTestCase {
                 encoder.writeU8(0)  // burning
                 encoder.writeU16(0) // burnElapsed
                 encoder.writeU16(0) // fireElapsed
+                encoder.writeI32(0) // velocityYQ8
+                encoder.writeI32(0) // travelRemainderQ8
             }
         }
 
@@ -810,7 +812,7 @@ final class SaveFormatValidationTests: XCTestCase {
         for _ in 0..<chunkCount {
             offset += 12 // chunkX + chunkY + cellCount
             let cellCount = Int(readU32(bytes, at: offset - 4))
-            offset += cellCount * 12
+            offset += cellCount * 20
         }
         // Now at command count
         return offset
@@ -883,9 +885,9 @@ final class SaveFormatValidationTests: XCTestCase {
 
     /// Calculate the size of a chunk entry at the given offset
     private func chunkEntrySize(_ bytes: [UInt8], at offset: Int) -> Int {
-        // chunkX(4) + chunkY(4) + cellCount(4) + cellCount * 12
+        // chunkX(4) + chunkY(4) + cellCount(4) + cellCount * 20
         let cellCount = Int(readU32(bytes, at: offset + 8))
-        return 12 + cellCount * 12
+        return 12 + cellCount * 20
     }
 }
 

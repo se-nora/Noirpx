@@ -36,16 +36,17 @@ final class DirtyRectTests: XCTestCase {
     // MARK: - Wake across chunk edge
 
     /// Sand one cell above the bottom edge of chunk (0, 0) must fall into
-    /// chunk (0, -1) below it after two ticks, proving dirty-rect skipping
+    /// chunk (0, -1) below it after three ticks, proving dirty-rect skipping
     /// doesn't block cross-chunk motion. Sand falls toward decreasing y.
     func testWakeAcrossChunkEdge() throws {
         var sim = Simulation(seed: 7)
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 1), material: .sand))
-        try sim.advance() // tick 1: sand falls to bottom edge (y=0)
-        try sim.advance() // tick 2: sand falls into chunk (0, -1)
+        try sim.advance() // tick 1: sand accumulates half a cell
+        try sim.advance() // tick 2: sand falls to bottom edge (y=0)
+        try sim.advance() // tick 3: sand falls two cells into chunk (0, -1)
 
         // Sand should have fallen into chunk (0, -1) (world y < 0).
-        XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: 32, y: -1)), .sand,
+        XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: 32, y: -2)), .sand,
                        "Sand must fall across the chunk edge")
         XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: 32, y: 0)), .empty,
                        "Bottom edge cell must be empty after sand fell")
@@ -56,14 +57,15 @@ final class DirtyRectTests: XCTestCase {
     /// Materials in chunks with negative chunk indices (x < 0 / y < 0) must
     /// simulate correctly, exercising floor-division chunk lookup.
     /// Sand at the bottom edge of chunk (-1, 0) falls into chunk (-1, -1)
-    /// after two ticks.
+    /// and keeps accelerating.
     func testNegativeCoordinates() throws {
         var sim = Simulation(seed: 11)
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: -1, y: 0), material: .sand))
-        try sim.advance() // tick 1: sand falls to bottom edge (y=-1, chunk below)
-        try sim.advance() // tick 2: sand falls further (y=-2)
+        try sim.advance() // tick 1: sand accumulates half a cell
+        try sim.advance() // tick 2: sand falls into the chunk below (y=-1)
+        try sim.advance() // tick 3: sand falls two more cells (y=-3)
 
-        XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: -1, y: -2)), .sand,
+        XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: -1, y: -3)), .sand,
                        "Sand at negative coords must fall")
         XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: -1, y: 0)), .empty,
                        "Original cell must be empty after sand fell")
@@ -83,7 +85,8 @@ final class DirtyRectTests: XCTestCase {
 
         // Enqueue sand below the solid; the command must wake the chunk.
         try sim.enqueue(SimulationCommand(tick: 21, position: CellPosition(x: 10, y: 9), material: .sand))
-        try sim.advance() // tick 21
+        try sim.advance() // tick 21: sand accumulates half a cell
+        try sim.advance() // tick 22: sand falls one cell
 
         // Sand should fall down (chunk was woken by the command).
         XCTAssertEqual(try sim.snapshot.material(at: CellPosition(x: 10, y: 8)), .sand,

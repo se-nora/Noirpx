@@ -170,16 +170,18 @@ device performance certification:
 NOIRPX_BENCHMARK=1 swift test -c release --filter ResidentSchedulingBenchmark/testSchedulingOverhead
 ```
 
-`SimBenchmark` runs five seeded Release scenes (sand avalanche, water/oil
-pool, fire/oil burn, idle cave, Cave Run) for 600 measured ticks each and
+`SimBenchmark` runs seeded Release scenes for 600 measured ticks each and
 prints one line per scene with p50/p95/max tick time plus snapshot-publish
 and rasterization microseconds. Pass `--digest` to also print each scene's
-final snapshot digest as 16 hex characters:
+final snapshot digest as 16 hex characters. `--motion-10k` runs the warmed
+10,000-cell material-motion workload and reports active/allocated chunks and
+motion-storage bytes:
 
 ```sh
 swift build -c release --product SimBenchmark
 .build/release/SimBenchmark
 .build/release/SimBenchmark --digest
+.build/release/SimBenchmark --motion-10k
 ```
 
 ## Toolchain and targets

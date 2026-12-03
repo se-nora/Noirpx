@@ -14,16 +14,18 @@ final class WorldTests: XCTestCase {
         try snapshot.material(at: CellPosition(x: x, y: y))
     }
 
-    func testSandFallsOnlyOneCellAndSnapshotsRemainImmutable() throws {
+    func testSandAcceleratesFromRestAndSnapshotsRemainImmutable() throws {
         var simulation = Simulation(seed: 1)
         try place(.sand, 0, 1, in: &simulation)
+        try simulation.advance()
+        XCTAssertEqual(try cell(simulation.snapshot, 0, 1), .sand)
         try simulation.advance()
         let first = simulation.snapshot
         XCTAssertEqual(try cell(first, 0, 0), .sand)
         XCTAssertEqual(try cell(first, 0, -1), .empty)
         try simulation.advance()
         XCTAssertEqual(try cell(first, 0, 0), .sand)
-        XCTAssertEqual(try cell(simulation.snapshot, 0, -1), .sand)
+        XCTAssertEqual(try cell(simulation.snapshot, 0, -2), .sand)
     }
 
     func testWaterFlowsSidewaysWhenDownwardPathsAreBlocked() throws {
@@ -157,6 +159,7 @@ final class WorldTests: XCTestCase {
         var simulation = Simulation(seed: 0)
         try place(.sand, -64, 0, in: &simulation)
         try simulation.advance()
+        try simulation.advance()
         XCTAssertEqual(try cell(simulation.snapshot, -64, -1), .sand)
         XCTAssertEqual(simulation.snapshot.fullChunks.first?.position.y, -1)
     }
@@ -168,6 +171,7 @@ final class WorldTests: XCTestCase {
         try place(.sand, 64, 10, in: &simulation)
         try place(.fire, -1, 10, in: &simulation)
         try simulation.advance(activeChunks: region)
+        try simulation.advance(activeChunks: region)
         let first = simulation.snapshot
         XCTAssertEqual(try cell(first, 10, 9), .sand)
         XCTAssertEqual(try cell(first, 64, 10), .sand)
@@ -176,9 +180,13 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(try cell(simulation.snapshot, 64, 10), .sand)
         XCTAssertEqual(try cell(simulation.snapshot, -1, 10), .fire)
         try simulation.advance()
-        XCTAssertEqual(try cell(simulation.snapshot, 64, 9), .sand)
+        // Frozen cells accumulated no motion: the first live tick starts from rest.
+        XCTAssertEqual(try cell(simulation.snapshot, 64, 10), .sand)
+        XCTAssertEqual(try simulation.snapshot.motionState(at: .init(x: 64, y: 10)).velocityYQ8, -128)
         XCTAssertEqual(try cell(simulation.snapshot, -1, 10), .fire)
         XCTAssertEqual(try simulation.snapshot.thermalState(at: .init(x: -1, y: 10)).fireElapsed, 1)
+        try simulation.advance()
+        XCTAssertEqual(try cell(simulation.snapshot, 64, 9), .sand)
         XCTAssertEqual(try cell(first, 64, 10), .sand)
     }
 
@@ -303,7 +311,7 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(try cell(first.snapshot, -1, -1), .sand)
         XCTAssertEqual(try cell(first.snapshot, 0, -1), .sand)
         XCTAssertEqual(try cell(first.snapshot, 1, -1), .empty)
-        XCTAssertEqual(first.snapshot.digest, 10_361_026_745_085_986_594)
+        XCTAssertEqual(first.snapshot.digest, 5_410_155_877_379_333_926)
     }
 
     func testEquivalentWorldsIgnoreChunkInsertionOrder() throws {

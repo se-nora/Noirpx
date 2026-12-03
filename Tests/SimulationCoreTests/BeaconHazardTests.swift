@@ -112,10 +112,12 @@ final class BeaconHazardTests: XCTestCase {
         let base = CellPosition(x: 126, y: 0)
         let floor = CellPosition(x: 126, y: -2)
         XCTAssertEqual(try run.simulation.snapshot.material(at: floor), .solid)
-        while run.damageCooldown > 1 {
+        while run.damageCooldown > 2 {
             try run.advance(horizontal: 0, jump: false)
         }
         try run.paint(.water, at: base)
+        // Water starts at rest: half a cell on the first tick, one whole cell on the second.
+        try run.advance(horizontal: 0, jump: false)
         try run.advance(horizontal: 0, jump: false)
         XCTAssertEqual(try run.simulation.snapshot.material(at: base), .empty)
         XCTAssertEqual(try run.simulation.snapshot.material(at: .init(x: 126, y: -1)), .water)

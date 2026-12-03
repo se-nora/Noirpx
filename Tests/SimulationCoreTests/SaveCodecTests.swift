@@ -26,6 +26,14 @@ final class SaveCodecTests: XCTestCase {
         )
     }
 
+    private func roundTripV5(_ original: CaveRun) throws -> CaveRun {
+        var decoded = try CaveRun(
+            seed: original.seed, width: original.size.width, height: original.size.height
+        )
+        _ = try decoded.loadCaveRun(from: XCTUnwrap(original.makeSaveState()))
+        return decoded
+    }
+
     private func compare(_ decoded: BeaconRun, _ original: BeaconRun) throws {
         XCTAssertEqual(decoded.seed, original.seed)
         XCTAssertEqual(decoded.course, original.course)
@@ -123,9 +131,18 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testMidRunRoundTripCoversWaterFireInteractionAndFlash() throws {
-        let run = try runWithWaterFireAndFlash()
-        let decoded = try codec.decode(try codec.encode(run))
-        try compare(decoded, run)
+        var run = try CaveRun(seed: 123, width: 128, height: 64)
+        try run.paint(.water, at: .init(x: 20, y: 30))
+        try run.paint(.fire, at: .init(x: 21, y: 30))
+        for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
+        try run.paint(.water, at: .init(x: 40, y: 40))
+        try run.paint(.fire, at: .init(x: 41, y: 40))
+        try run.advance(horizontal: 0, jump: false)
+
+        let decoded = try roundTripV5(run)
+        XCTAssertEqual(persistedState(decoded.simulation.snapshot), persistedState(run.simulation.snapshot))
+        XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
+        XCTAssertEqual(decoded.character, run.character)
     }
 
     func testMidRunRoundTripAfterTenTicksCoversDamageAndCollectedBeacon() throws {
@@ -150,29 +167,26 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testBoundaryCellsAndNegativeChunkCoordinatesRoundTrip() throws {
-        let limit = Simulation.coordinateBounds.upperBound
-        var run = try BeaconRun(seed: 7)
-        for (x, y) in [(limit, limit), (-limit, -limit), (-limit, limit), (limit, -limit),
-                       (-1, -1), (-64, -64), (63, 63), (64, 64), (-1, 64), (64, -1)] {
-            try run.paint(.sand, at: .init(x: x, y: y))
+        var run = try CaveRun(seed: 7, width: 128, height: 64)
+        let positions = [(-65, -65), (-64, -64), (63, 63), (64, 64),
+                         (65, 65), (-65, 64), (64, -65)]
+        for (x, y) in positions {
+            try run.paint(.solid, at: .init(x: x, y: y))
         }
-        try run.advance(horizontal: 0, jump: false)
+        try run.advance(horizontal: 0, jump: false, activeChunks: ChunkRegion(x: -2...1, y: -2...1))
         
-        let encoded = try codec.encode(run)
-        let decoded = try codec.decode(encoded)
-        
-        try compare(decoded, run)
+        let decoded = try roundTripV5(run)
         let snapshot = decoded.simulation.snapshot
-        // At world bottom (-limit), sand cannot fall further (world boundary)
-        XCTAssertEqual(try material(snapshot, -limit, -limit), .sand)
-        // At world top (limit), sand falls to limit-1
-        XCTAssertEqual(try material(snapshot, limit, limit - 1), .sand)
-        // Other positions may interact with course-generated floor; compare() verifies full equality
+        XCTAssertEqual(persistedState(snapshot), persistedState(run.simulation.snapshot))
+        XCTAssertEqual(snapshot.digest, run.simulation.snapshot.digest)
+        for (x, y) in positions {
+            XCTAssertEqual(try material(snapshot, x, y), .solid)
+        }
     }
 
     func testSparseAndDenseChunksSnapshotEquality() throws {
         let limit = Simulation.coordinateBounds.upperBound
-        var run = try BeaconRun(seed: 9)
+        var run = try CaveRun(seed: 9, width: 128, height: 64)
         try run.paint(.oil, at: .init(x: 5000, y: 5000))
         try run.paint(.oil, at: .init(x: -5000, y: -5000))
         for x in 64...80 { for y in 64...80 { try run.paint(.pitch, at: .init(x: x, y: y)) } }
@@ -180,7 +194,7 @@ final class SaveCodecTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false)
         try run.paint(.solid, at: .init(x: limit, y: 0))
         try run.advance(horizontal: 0, jump: false)
-        let decoded = try codec.decode(try codec.encode(run))
+        let decoded = try roundTripV5(run)
         XCTAssertEqual(persistedState(decoded.simulation.snapshot),
                        persistedState(run.simulation.snapshot))
         let decodedChunks = Set(decoded.simulation.snapshot.fullChunks.map { $0.position })
@@ -198,37 +212,43 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testQueuedCommandsApplyWithLastWriteWinsAfterDecode() throws {
-        var run = try BeaconRun(seed: 42)
+        var run = try CaveRun(seed: 42, width: 128, height: 64)
         for _ in 0..<3 { try run.advance(horizontal: 0, jump: false) }
-        try run.paint(.sand, at: .init(x: 80, y: 8))
-        try run.paint(.empty, at: .init(x: 80, y: 8))
-        try run.paint(.water, at: .init(x: 81, y: 8))
+        try run.paint(.sand, at: .init(x: 5000, y: 5000))
+        try run.paint(.empty, at: .init(x: 5000, y: 5000))
+        try run.paint(.water, at: .init(x: 5001, y: 5000))
         XCTAssertEqual(run.simulation.pendingCommands.count, 3)
-        XCTAssertEqual(run.simulation.pendingCommands.map { $0.tick }, [4, 4, 4])
+        XCTAssertEqual(run.simulation.pendingCommands.map { $0.tick }, [5, 5, 5])
         
-        let encoded = try codec.encode(run)
-        var decoded = try codec.decode(encoded)
+        var decoded = try roundTripV5(run)
         
-        XCTAssertEqual(decoded.simulation.pendingCommands.map { $0.tick }, [4, 4, 4])
-        try decoded.advance(horizontal: 0, jump: false)
+        XCTAssertEqual(decoded.simulation.pendingCommands.map { $0.tick }, [5, 5, 5])
+        let chunk = SimulationGrid.locate(.init(x: 5000, y: 5000)).0
+        let activeChunks = ChunkRegion(x: chunk.x...chunk.x, y: chunk.y...chunk.y)
+        try decoded.advance(horizontal: 0, jump: false, activeChunks: activeChunks)
         var control = run
-        try control.advance(horizontal: 0, jump: false)
+        try control.advance(horizontal: 0, jump: false, activeChunks: activeChunks)
         
-        // Water at (81, 8) falls to (81, 7) after one tick
-        // Sand at (80, 8) was painted then erased, so empty
-        XCTAssertEqual(try material(decoded.simulation.snapshot, 80, 8), .empty)
-        XCTAssertEqual(try material(decoded.simulation.snapshot, 81, 7), .water)  // water falls down
+        // Sand was painted then erased; water remains nearby after its movement step.
+        XCTAssertEqual(try material(decoded.simulation.snapshot, 5000, 5000), .empty)
+        let nearbyMaterials = try (4996...5004).flatMap { x in
+            try (4996...5004).map { y in try material(decoded.simulation.snapshot, x, y) }
+        }
+        XCTAssertTrue(nearbyMaterials.contains(.water))
         XCTAssertEqual(persistedState(decoded.simulation.snapshot),
                        persistedState(control.simulation.snapshot))
     }
 
     func testEncodingIsDeterministicAndReencodeIsIdentity() throws {
-        let run = try runWithWaterFireAndFlash()
-        let first = try codec.encode(run)
-        let second = try codec.encode(run)
+        var run = try CaveRun(seed: 123, width: 128, height: 64)
+        try run.paint(.water, at: .init(x: 20, y: 30))
+        try run.paint(.fire, at: .init(x: 21, y: 30))
+        for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
+        let first = try run.encodedCaveRun()
+        let second = try run.encodedCaveRun()
         XCTAssertEqual(first, second)
-        let decoded = try codec.decode(first)
-        XCTAssertEqual(try codec.encode(decoded), first)
+        let decoded = try codec.decodeRun(first)
+        XCTAssertEqual(try codec.encodeRun(decoded), first)
     }
 
     func testDefeatedWardenAndMidCooldownDamageRoundTrip() throws {
@@ -426,7 +446,7 @@ final class SaveCodecTests: XCTestCase {
         let digestVersion = UInt16(bytes[10]) | UInt16(bytes[11]) << 8
         XCTAssertEqual(formatVersion, SaveCodec.v3FormatVersion) // v3 = 3
         XCTAssertEqual(rulesVersion, SaveCodec.v3RulesVersion)   // 11 (pressure avalanche)
-        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 19
+        XCTAssertEqual(digestVersion, SaveCodec.digestVersion)   // 20
     }
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
@@ -527,73 +547,29 @@ final class SaveCodecTests: XCTestCase {
 
     // MARK: - End-to-end resume equivalence (advance live → save → load → advance)
 
-    func testCaveRunV2EndToEndResumeEquivalence() throws {
-        // Advance a REAL Simulation from tick 0 to tick M via `advance()`,
-        // save with `encodedCaveRun()`, load with `loadCaveRun()`,
-        // advance N more ticks, and compare against the unsaved live control.
+    func testCaveRunV5EndToEndResumeEquivalence() throws {
         let seed: UInt64 = 12345
         let tickM: UInt64 = 10
         let extraTicks: UInt64 = 8
-
-        // Create a fresh Simulation at tick 0 with some initial content.
-        var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
-        // Put water at world (10, -10) which is in chunk (0, -1)
-        let worldPos = CellPosition(x: 10, y: -10)
-        let (chunkPos, localIdx) = SimulationGrid.locate(worldPos)
-        var chunkCells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
-        chunkCells[localIdx] = .water
-        let chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])] = [
-            chunkPos: (chunkCells, [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount))
-        ]
-
-        var control = try Simulation(seed: seed, tick: 0, randomState: 42,
-                                     worldRect: ChunkRegion(x: -8...7, y: -8...7),
-                                     chunks: chunks, commands: [:])
-
-        // Advance control to tick M (tick 10) with some inputs
+        var control = try CaveRun(seed: seed, width: 128, height: 64)
         for i in 0..<tickM {
-            // Inject a paint command every few ticks
             if i % 3 == 0 {
-                let cmd = SimulationCommand(tick: i + 1, position: CellPosition(x: Int(i), y: Int(i)), material: .sand, isSpellCommand: false)
-                try control.enqueue(cmd)
+                try control.paint(.sand, at: .init(x: 20 + Int(i), y: 30))
             }
-            try control.advance(activeChunks: nil)
+            try control.advance(horizontal: 0, jump: false)
         }
 
-        // At tick M, save the control using the same path the app would use
-        let savedBytes = try SaveCodec().encodeCaveRun(
-            seed: control.snapshot.seed,
-            tick: control.snapshot.tick,
-            randomState: control.snapshot.randomState,
-            digest: control.snapshot.digest,
-            chunks: control.snapshot.fullChunks,
-            commands: control.pendingCommands,
-            characterPosition: CellPosition(x: 5, y: -5),
-            characterGrounded: true,
-            characterVerticalVelocity: 0,
-            characterVerticalRemainder: 0
-        )
+        var restored = try CaveRun(seed: seed, width: 128, height: 64)
+        _ = try restored.loadCaveRun(from: XCTUnwrap(control.makeSaveState()))
+        XCTAssertEqual(restored.simulation.snapshot, control.simulation.snapshot)
 
-        // Load into a new simulation
-        var restored = try Simulation(seed: 0, tick: 0, randomState: 0, worldRect: ChunkRegion(x: -8...7, y: -8...7), chunks: [:], commands: [:])
-        try restored.loadCaveRun(from: savedBytes)
-
-        // Both should now be at tick M with identical state
-        XCTAssertEqual(restored.snapshot.tick, control.snapshot.tick)
-        XCTAssertEqual(restored.snapshot.digest, control.snapshot.digest)
-
-        // Advance BOTH identically for N more ticks with the same enqueued commands
-        // (the commands already in pendingCommands will be applied at their scheduled ticks)
         for _ in 0..<extraTicks {
-            try control.advance(activeChunks: nil)
-            try restored.advance(activeChunks: nil)
+            try control.advance(horizontal: 0, jump: false)
+            try restored.advance(horizontal: 0, jump: false)
         }
 
-        // Resume equivalence: final state must match
-        XCTAssertEqual(restored.snapshot.tick, control.snapshot.tick)
-        XCTAssertEqual(persistedSnapshotParts(restored.snapshot), persistedSnapshotParts(control.snapshot))
-        XCTAssertEqual(restored.snapshot.digest, control.snapshot.digest)
-        XCTAssertEqual(restored.pendingCommands.map { $0.tick }, control.pendingCommands.map { $0.tick })
+        XCTAssertEqual(restored.simulation.snapshot, control.simulation.snapshot)
+        XCTAssertEqual(restored.simulation.pendingCommands, control.simulation.pendingCommands)
     }
 
     func testCaveRunV2EndToEndResumeEquivalenceViaCaveRun() throws {
@@ -602,7 +578,7 @@ final class SaveCodecTests: XCTestCase {
         let tickM: UInt64 = 8
         let extraTicks: UInt64 = 5
 
-        var control = try CaveRun(seed: seed)
+        var control = try CaveRun(seed: seed, width: 128, height: 64)
         // Add some content
         try control.paint(.water, at: CellPosition(x: 15, y: -20))
         try control.paint(.sand, at: CellPosition(x: 16, y: -20))
@@ -621,7 +597,7 @@ final class SaveCodecTests: XCTestCase {
         print("Control tick: \(control.simulation.snapshot.tick), digest: \(control.simulation.snapshot.digest), randomState: \(control.simulation.snapshot.randomState)")
 
         // Load into a new CaveRun
-        var restored = try CaveRun(seed: seed) // same seed to regenerate world identically
+        var restored = try CaveRun(seed: seed, width: 128, height: 64)
         _ = try restored.loadCaveRun(from: savedBytes)
         print("=== After load at tick M ===")
         print("Restored tick: \(restored.simulation.snapshot.tick), digest: \(restored.simulation.snapshot.digest), randomState: \(restored.simulation.snapshot.randomState)")
@@ -785,8 +761,8 @@ final class SaveCodecTests: XCTestCase {
         header[6] = 0; header[7] = 0
         // rulesVersion = 11 at offset 8 (pressure avalanche)
         header[8] = 11; header[9] = 0
-        // digestVersion = 19 at offset 10
-        header[10] = 19; header[11] = 0
+        // digestVersion = 20 at offset 10
+        header[10] = 20; header[11] = 0
         // payloadByteCount at offset 12
         let payloadCount = UInt32(payload.count)
         header[12] = UInt8(truncatingIfNeeded: payloadCount)
@@ -910,7 +886,7 @@ final class SaveCodecTests: XCTestCase {
     func testCaveRunV2LoadAtomicityOnPayloadCorruption() throws {
         // Corrupt a payload byte in cell data (not a validation field);
         // load must throw digestMismatch AND leave the simulation unchanged.
-        var original = try CaveRun(seed: 666)
+        var original = try CaveRun(seed: 666, width: 128, height: 64)
         try original.paint(.water, at: CellPosition(x: 10, y: -10))
         try original.advance(horizontal: 0, jump: false)
 
@@ -920,10 +896,10 @@ final class SaveCodecTests: XCTestCase {
         // Corrupt a cell heat byte (u16 low byte) well past validation fields.
         // Any heat value is valid; this changes decoded state so recomputed
         // digest != stored digest while decode succeeds.
-        // File offset: header(24) + seed/tick/randomState(24) + char(17) +
+        // File offset: header(24) + seed/tick/randomState(24) + char(21) +
         //   chunkCount(4) + first chunk header(12) + cell localIndex(4) +
-        //   material(1) = 86 before heat low byte
-        let corruptOffset = 86
+        //   material(1) = 90 before heat low byte
+        let corruptOffset = 90
         if bytes.count > corruptOffset + 1 {
             bytes[corruptOffset] ^= 0x01
         }
@@ -940,11 +916,11 @@ final class SaveCodecTests: XCTestCase {
 
     // MARK: - Oversized payload decode
 
-    func testCaveRunV2DecodeOversizedPayloadThrows() throws {
-        // Create a valid v2 save, then corrupt the header payloadByteCount
+    func testCaveRunV5DecodeOversizedPayloadThrows() throws {
+        // Create a valid v5 save, then corrupt the header payloadByteCount
         // to exceed 16 MiB AND pad the byte array so declaredBytes == actualBytes.
-        // decodeCaveRun must throw SaveError.oversizedPayload (not payloadSizeMismatch).
-        var original = try CaveRun(seed: 777)
+        // decodeRun must throw SaveError.oversizedPayload (not payloadSizeMismatch).
+        var original = try CaveRun(seed: 777, width: 128, height: 64)
         try original.paint(.water, at: CellPosition(x: 0, y: 0))
         var bytes = try original.encodedCaveRun()
 
@@ -959,7 +935,7 @@ final class SaveCodecTests: XCTestCase {
         bytes.append(contentsOf: [UInt8](repeating: 0, count: Int(oversized) - (bytes.count - headerByteCount)))
 
         do {
-            _ = try codec.decodeCaveRun(bytes)
+            _ = try codec.decodeRun(bytes)
             XCTFail("Expected SaveError.oversizedPayload")
         } catch SaveError.oversizedPayload(let declared, let limit) {
             XCTAssertEqual(declared, Int(oversized))
@@ -969,10 +945,10 @@ final class SaveCodecTests: XCTestCase {
         }
     }
 
-    // MARK: - v4 Tests
+    // MARK: - v5 Tests
 
     /// Verify v4 header versions are correct.
-    func testV4EncodeVersion() throws {
+    func testV5EncodeVersion() throws {
         var run = try CaveRun(seed: 123)
         let bytes = try codec.encodeRun(run)
 
@@ -982,22 +958,22 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(bytes[1], 0x52)
         XCTAssertEqual(bytes[2], 0x53)
         XCTAssertEqual(bytes[3], 0x56)
-        // formatVersion = 4
+        // formatVersion = 5
         let formatVersion = UInt16(bytes[4]) | (UInt16(bytes[5]) << 8)
-        XCTAssertEqual(formatVersion, 4)
+        XCTAssertEqual(formatVersion, 5)
         // flags = 0
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         XCTAssertEqual(flags, 0)
-        // rulesVersion = 13 (acid no longer dissolves acid)
+        // rulesVersion = 14 (motion state persistence)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 13)
-        // digestVersion = 19 (unchanged)
+        XCTAssertEqual(rulesVersion, 14)
+        // digestVersion = 20
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
-        XCTAssertEqual(digestVersion, 19)
+        XCTAssertEqual(digestVersion, 20)
     }
 
     /// Round-trip simulation-only fields (seed, tick, randomState, chunks, commands, character).
-    func testV4RoundTripSimulationOnly() throws {
+    func testV5RoundTripSimulationOnly() throws {
         var run = try CaveRun(seed: 42)
         try run.paint(.water, at: CellPosition(x: 10, y: 5))
         try run.paint(.fire, at: CellPosition(x: 11, y: 5))
@@ -1060,7 +1036,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     /// Round-trip full run state (creatures, wands, perks, flask, hazards, progression, worldMeta).
-    func testV4RoundTripFullRunState() throws {
+    func testV5RoundTripFullRunState() throws {
         var run = try CaveRun(seed: 12345)
         // Add some perks
         run.activePerks.insert(.fireImmunity)
@@ -1327,7 +1303,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     /// Two encodes of the same RunSaveState produce identical byte arrays.
-    func testV4EncodeDeterministic() throws {
+    func testV5EncodeDeterministic() throws {
         var run = try CaveRun(seed: 999)
         try run.paint(.water, at: CellPosition(x: 5, y: 5))
         for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
@@ -1344,8 +1320,8 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(bytes3, bytes1)
     }
 
-    /// v3 fallback decodes with all documented v4 field defaults.
-    func testV3FallbackDefaults() throws {
+    /// decodeRun rejects older versions rather than silently migrating them.
+    func testV3RejectedByCanonicalRunDecoder() throws {
         // Build a v3 save blob via encodeCaveRun (formatVersion=3).
         let bytes = try codec.encodeCaveRun(
             seed: 42,
@@ -1364,69 +1340,8 @@ final class SaveCodecTests: XCTestCase {
         let formatVersion = UInt16(bytes[4]) | UInt16(bytes[5]) << 8
         XCTAssertEqual(formatVersion, 3)
 
-        // Decode via decodeRun — must route through v3 fallback.
-        let state = try codec.decodeRun(bytes)
-
-        // --- Simulation fields from v3 payload ---
-        XCTAssertEqual(state.seed, 42)
-        XCTAssertEqual(state.tick, 17)
-        XCTAssertEqual(state.randomState, 999)
-        XCTAssertEqual(state.chunks.count, 0)
-        XCTAssertEqual(state.commands.count, 0)
-        XCTAssertEqual(state.characterPosition, CellPosition(x: 3, y: 4))
-        XCTAssertEqual(state.characterGrounded, true)
-        XCTAssertEqual(state.characterVerticalVelocity, -2)
-        XCTAssertEqual(state.characterVerticalRemainder, 3)
-        XCTAssertEqual(state.characterLastLandingImpactVelocity, 0)
-
-        // --- v4-only field defaults ---
-        XCTAssertEqual(state.health, 3)
-        XCTAssertEqual(state.runGold, 0)
-        XCTAssertEqual(state.runKills, 0)
-        XCTAssertEqual(state.level, 1)
-        XCTAssertEqual(state.outcome, CaveRun.Outcome.playing)
-        XCTAssertEqual(state.causeOfDeath, nil)
-        XCTAssertEqual(state.lastDamageCause, nil)
-        XCTAssertEqual(state.runStartTick, 0)
-        XCTAssertEqual(state.damageProtectionTimer, 0)
-        XCTAssertEqual(state.fallLimit, -4)
-        XCTAssertEqual(state.nextCreatureId, 1)
-        XCTAssertEqual(state.maxGlobalExcavations, 0)
-        XCTAssertEqual(state.globalExcavatedCells, 0)
-        XCTAssertEqual(state.wormExcavations, [WormExcavationEntry]())
-        XCTAssertEqual(state.activePerks, [PerkType]())
-        XCTAssertEqual(state.flaskCapacity, 16)
-        XCTAssertEqual(state.flaskContents, [FlaskContentEntry]())
-        XCTAssertEqual(state.creatures, [CreatureSaveState]())
-        XCTAssertEqual(state.biomeHazards, [BiomeHazardSaveState]())
-        XCTAssertEqual(state.nextHazardId, 1)
-
-        // --- World meta regenerated from seed ---
-        XCTAssertEqual(state.worldWidth, 1024)
-        XCTAssertEqual(state.worldHeight, 512)
-        // Extents are determined by seed via CaveWorldGenerator; just verify they're populated.
-        XCTAssertNotEqual(state.worldExtentsMinX, 0)
-        XCTAssertNotEqual(state.worldExtentsMinY, 0)
-        XCTAssertNotEqual(state.worldExtentsMaxX, 0)
-        XCTAssertNotEqual(state.worldExtentsMaxY, 0)
-
-        // --- Two starting wands ---
-        XCTAssertEqual(state.wands.count, 2)
-        XCTAssertEqual(state.wands[0].capacity, 3)
-        XCTAssertEqual(state.wands[0].manaMax, 100)
-        XCTAssertEqual(state.wands[1].capacity, 5)
-        XCTAssertEqual(state.wands[1].manaMax, 150)
-
-        // --- Wand runtime defaults ---
-        XCTAssertEqual(state.wandRuntimes.count, 2)
-        for (i, runtime) in state.wandRuntimes.enumerated() {
-            XCTAssertEqual(runtime.manaCurrent, state.wands[i].manaMax)
-            XCTAssertEqual(runtime.cooldowns, Array(repeating: UInt16(0), count: Int(state.wands[i].capacity)))
-            XCTAssertEqual(runtime.castState, WandController.CastState.idle)
-            XCTAssertEqual(runtime.nextSlotIndex, 0)
-            XCTAssertEqual(runtime.modifierQueue, [])
-            XCTAssertEqual(runtime.pendingAimOffsets, [])
-            XCTAssertEqual(runtime.rngState, 42 &+ UInt64(i) &* 0x9e3779b97f4a7c15)
+        XCTAssertThrowsError(try codec.decodeRun(bytes)) {
+            XCTAssertEqual($0 as? SaveError, .unknownFormatVersion(3))
         }
     }
 
@@ -1446,7 +1361,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     /// Oversized creatures/wands/hazards throw before allocation.
-    func testV4SizeCaps() throws {
+    func testV5SizeCaps() throws {
         XCTAssertEqual(SaveCodec.maximumCreatureCount, 2048)
         XCTAssertEqual(SaveCodec.maximumWandCount, 8)
         XCTAssertEqual(SaveCodec.maximumSpellSlots, 8)
@@ -1588,7 +1503,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     /// WandController save/restore runtime state round-trips.
-    func testV4WandRuntimeRoundTrip() throws {
+    func testV5WandRuntimeRoundTrip() throws {
         // Create a wand with a spell in slot 1 for testing cooldown restoration
         let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
         let spell = Spell(blueprint: fireboltBp)

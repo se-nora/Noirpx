@@ -175,6 +175,22 @@ final class ResidentSimulationTests: XCTestCase {
         XCTAssertFalse(simulation.snapshot.chunks.isEmpty)
     }
 
+    func testResidentSteamKeepsPhaseGatedCadence() throws {
+        var simulation = try ResidentSimulation(seed: 55)
+        try place(.steam, 0, 0, in: &simulation)
+
+        for _ in 0..<7 {
+            try simulation.advance(focus: focus) { true }
+        }
+        XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .steam)
+        XCTAssertEqual(try simulation.snapshot.thermalState(at: focus).steamDragPhase, 7)
+
+        try simulation.advance(focus: focus) { true }
+        XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .empty)
+        XCTAssertEqual(try cell(simulation.snapshot, 0, 1), .steam)
+        XCTAssertEqual(try simulation.snapshot.thermalState(at: .init(x: 0, y: 1)).steamDragPhase, 0)
+    }
+
     func testGunpowderChainInResidentMode() throws {
         var simulation = try ResidentSimulation(seed: 7, chunkWidth: 16)
         try place(.fire, 0, 0, in: &simulation)

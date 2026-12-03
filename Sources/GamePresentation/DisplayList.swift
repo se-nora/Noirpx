@@ -145,6 +145,13 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case titleQuit
     case titleSeedEntry
 
+    // Title seed entry keypad actions
+    case titleSeedDigit(Int)
+    case titleSeedBackspace
+    case titleSeedClear
+    case titleSeedRandom
+    case titleSeedStart
+
     public var jsonString: String {
         switch self {
         case .restart: return "restart"
@@ -191,6 +198,11 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleSettings: return "titleSettings"
         case .titleQuit: return "titleQuit"
         case .titleSeedEntry: return "titleSeedEntry"
+        case .titleSeedDigit(let i): return "titleSeedDigit:\(i)"
+        case .titleSeedBackspace: return "titleSeedBackspace"
+        case .titleSeedClear: return "titleSeedClear"
+        case .titleSeedRandom: return "titleSeedRandom"
+        case .titleSeedStart: return "titleSeedStart"
         }
     }
 
@@ -221,7 +233,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return .setHighContrast(b)
             case "setColorblindMode":
                 return .setColorblindMode(suffix)
-            default: return nil
+            default: break
             }
         }
         switch json {
@@ -253,7 +265,16 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "titleSettings": return .titleSettings
         case "titleQuit": return .titleQuit
         case "titleSeedEntry": return .titleSeedEntry
-        default: return nil
+        case "titleSeedBackspace": return .titleSeedBackspace
+        case "titleSeedClear": return .titleSeedClear
+        case "titleSeedRandom": return .titleSeedRandom
+        case "titleSeedStart": return .titleSeedStart
+        default:
+            if json.hasPrefix("titleSeedDigit:"),
+               let i = Int(json.dropFirst("titleSeedDigit:".count)) {
+                return .titleSeedDigit(i)
+            }
+            return nil
         }
     }
 }

@@ -1,7 +1,7 @@
 ---
 id: accessibility-renderer
 title: Accessibility rendering: colorblind modes, text scale, reduced motion
-status: todo
+status: inprogress
 priority: 3
 track: noita
 depends: [settings-store]

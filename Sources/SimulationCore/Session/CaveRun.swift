@@ -608,7 +608,7 @@ public struct CaveRun {
     }
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
-    /// covers material/thermal state only (digestVersion 16); creatures are
+    /// covers material/thermal/motion state only (digestVersion 19); creatures are
     /// session state owned by `CaveRun`. This digest folds creature state so a
     /// golden run can verify identical health/armor/statuses at every tick.
     ///
@@ -1444,27 +1444,18 @@ public struct CaveRun {
         self.maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
     }
 
-    // MARK: - Save / load (Cave Run v2)
+    // MARK: - Save / load
 
-    /// Encodes this cave run's simulation state to a v2 save file.
-    /// Persists: Simulation seed, tick, randomState, all chunks with
-    /// thermal state, queued commands, and character state.
-    /// Does NOT persist: world (regenerated from seed), creatures, wands,
-    /// flask, health, gold, perks, level, outcome, sanctuary state.
-    /// - Returns: Full file bytes (24-byte NRSV header + v2 payload).
-    /// - Throws: `SaveError` for size-limit violations or if sanctuary
-    ///   state is active (sanctuary is not persisted).
+    /// Encodes this cave run using the canonical v5 save format, including
+    /// per-cell material motion state.
+    /// - Returns: Full file bytes (24-byte NRSV header + v5 payload).
+    /// - Throws: `SaveError` for invalid state, size-limit violations, or if
+    ///   sanctuary state is active (sanctuary is not persisted).
     public func encodedCaveRun() throws -> [UInt8] {
         guard sanctuaryState == .notInSanctuary else {
             throw SaveError.sanctuaryActive
         }
-        return try simulation.encodedCaveRun(
-            digest: simulation.snapshot.digest,
-            characterPosition: character.position,
-            characterGrounded: character.grounded,
-            characterVerticalVelocity: character.verticalVelocity,
-            characterVerticalRemainder: character.verticalRemainder
-        )
+        return try SaveCodec().encodeRun(self)
     }
 
     /// Returns save bytes for this run, or `nil` when `.hardcore` is set.
@@ -1476,19 +1467,24 @@ public struct CaveRun {
         return try encodedCaveRun()
     }
 
-    /// Replaces this cave run's simulation state from a v2 save blob.
-    /// Reconstructs the simulation from the saved snapshot; character state
-    /// is restored from the save; non-persisted fields (creatures, wands,
-    /// flask, health, gold, perks, level, biome, sanctuary) are NOT
-    /// restored and remain at their current values (or defaults for a new run).
-    /// - Parameter bytes: A v2 save blob from `encodedCaveRun()`.
+    /// Replaces this cave run's simulation and character state from a v5 save
+    /// blob. Other session fields remain at their current values.
+    /// - Parameter bytes: A v5 save blob from `encodedCaveRun()`.
     /// - Throws: `SaveError` for any format, version, size, or content
     ///   violation.
     /// - Returns: A new `FixtureCharacter` reconstructed from the save
     ///   (caller should assign to `character`).
     public mutating func loadCaveRun(from bytes: [UInt8]) throws -> FixtureCharacter {
-        try simulation.loadCaveRun(from: bytes)
-        // Note: character is reconstructed by the caller from the returned value.
+        let state = try SaveCodec().decodeRun(bytes)
+        try simulation.loadRunSaveState(state)
+        seed = state.seed
+        character = FixtureCharacter(
+            position: state.characterPosition,
+            grounded: state.characterGrounded,
+            verticalVelocity: state.characterVerticalVelocity,
+            verticalRemainder: state.characterVerticalRemainder,
+            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity
+        )
         return character
     }
 }

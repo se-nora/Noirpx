@@ -87,6 +87,9 @@ class MovingBehavior: MaterialBehavior, @unchecked Sendable {
             guard canVisit(above) else { break }
             if material(above) == currentMaterial {
                 pressure += 1
+                if pressure >= Self.pressureThreshold {
+                    return pressure
+                }
             } else {
                 break // Stop at first non-matching material
             }

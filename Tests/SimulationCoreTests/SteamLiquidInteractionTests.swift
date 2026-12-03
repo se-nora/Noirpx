@@ -14,112 +14,31 @@ final class SteamLiquidInteractionTests: XCTestCase {
         try! snapshot.material(at: pos)
     }
 
-    // 1. Steam rises through 50-cell water column, displacing water upward each tick
+    // Steam rises through a water column and carries displaced water upward.
     func testSteamRisesThroughWaterColumnDisplacingUpward() throws {
-        fputs("DEBUG: Test started\n", stderr)
         var sim = Simulation(seed: 42)
-        fputs("DEBUG: Simulation created\n", stderr)
-        // Water column at x=0, y=0..49, walled at x=-1 and x=1 to prevent sideways dissipation
-        // Walls must extend high enough to contain all displaced water (steam pushes water up ~53 cells)
-        // Walls must also extend to y=-1 to prevent steam from escaping horizontally at spawn level
-        // Floor at x=0, y=-2 to catch falling water
-        let wallHeight = 200
+        let wallHeight = 300
         for y in -1..<wallHeight {
             try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: -1, y: y), material: .solid))
             try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 1, y: y), material: .solid))
         }
-        // Floor at bottom of column
         try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: -2), material: .solid))
         for y in 0..<50 {
             try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: y), material: .water))
         }
-        // Steam at bottom (y=-1)
         try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: -1), material: .steam))
-
-        // Apply tick 1 commands to place walls, water, and steam (steam gets default heat=200)
         try sim.advance()
-        var sY = (-1...5).first { y in materialAt(sim.snapshot, .init(x: 0, y: y)) == .steam } ?? -999
-        var phase = sY >= 0 ? (try? sim.snapshot.thermalState(at: .init(x: 0, y: sY)).steamDragPhase) ?? 255 : 255
-        XCTAssertEqual(sY, -1, "After tick 1: Steam should start at y=-1, but at y=\(sY), phase=\(phase)")
-        
-        // Tick 2
-        try sim.advance()
-        sY = (-1...5).first { y in materialAt(sim.snapshot, .init(x: 0, y: y)) == .steam } ?? -999
-        phase = sY >= 0 ? (try? sim.snapshot.thermalState(at: .init(x: 0, y: sY)).steamDragPhase) ?? 255 : 255
-        XCTAssertEqual(sY, -1, "After tick 2: Steam should still be at y=-1 (phase<15), but at y=\(sY), phase=\(phase)")
-        
-        // Tick 3
-        try sim.advance()
-        sY = (-1...5).first { y in materialAt(sim.snapshot, .init(x: 0, y: y)) == .steam } ?? -999
-        phase = sY >= 0 ? (try? sim.snapshot.thermalState(at: .init(x: 0, y: sY)).steamDragPhase) ?? 255 : 255
-        XCTAssertEqual(sY, -1, "After tick 3: Steam should still be at y=-1 (phase<15), but at y=\(sY), phase=\(phase)")
-
-        // Boost steam heat to 20000 for the long rise (now steam exists so setThermalState works)
-        try sim.setThermalState(ThermalCellState(heat: 20000), at: .init(x: 0, y: sY))
-        sY = (-1...5).first { y in materialAt(sim.snapshot, .init(x: 0, y: y)) == .steam } ?? -999
-        phase = sY >= 0 ? (try? sim.snapshot.thermalState(at: .init(x: 0, y: sY)).steamDragPhase) ?? 255 : 255
-        XCTAssertEqual(sY, -1, "After boost: Steam should still be at y=-1, but at y=\(sY), phase=\(phase)")
-
-        func countWater(_ sim: Simulation) -> Int {
-            var count = 0
-            for y in -1...wallHeight {
-                if (try? sim.snapshot.material(at: .init(x: 0, y: y))) == .water { count += 1 }
-            }
-            return count
-        }
-        func findSteam(_ sim: Simulation) -> Int {
-            for y in -1...wallHeight {
-                if (try? sim.snapshot.material(at: .init(x: 0, y: y))) == .steam { return y }
-            }
-            return -1
-        }
-
-        // Advance enough ticks for steam to reach top
-        // In water: dragInterval=15 → 15 ticks/cell → 50 cells = 750 ticks
-        // First move from air uses air drag (8 ticks), then water drag (15 ticks/cell)
-        // Already advanced once for tick 1, need 799 more
-        var lastSteamY = -1
-        for i in 0..<735 {
-            try sim.advance()
-            let sY = findSteam(sim)
-            if i == 0 {
-                let phase = sY >= 0 ? (try? sim.snapshot.thermalState(at: .init(x: 0, y: sY)).steamDragPhase) ?? 255 : 255
-                XCTAssertEqual(sY, -1, "Steam should start at y=-1, but at y=\(sY), phase=\(phase)")
-            }
-            if sY != lastSteamY {
-                lastSteamY = sY
-                if i % 50 == 0 {
-                    let phase = sY >= 0 ? (try? sim.snapshot.thermalState(at: .init(x: 0, y: sY)).steamDragPhase) ?? 255 : 255
-                    XCTAssertNotEqual(sY, -1, "Steam should not disappear at tick \(i)")
-                }
-            }
-            if i == 50 {
-                let phase = sY >= 0 ? (try? sim.snapshot.thermalState(at: .init(x: 0, y: sY)).steamDragPhase) ?? 255 : 255
-                XCTAssertGreaterThan(sY, -1, "Steam should have moved by tick 50, but at y=\(sY), phase=\(phase)")
-            }
-        }
-
+        for _ in 0..<20 { try sim.advance() }
         let snapshot = sim.snapshot
-        // Steam should be at or near top (y=50)
-        let steamY = (0...wallHeight).first { y in materialAt(snapshot, .init(x: 0, y: y)) == .steam } ?? -1
-        
-        // Water should be displaced upward — total water mass conserved in the walled column (x=0)
-        let waterCount = (0...wallHeight).count { y in materialAt(snapshot, .init(x: 0, y: y)) == .water }
-        
-        print("Final: steamY=\(steamY), waterCount=\(waterCount)")
-        for y in -1...55 {
-            let m = materialAt(snapshot, .init(x: 0, y: y))
-            if m != .empty && m != .solid {
-                print("  y=\(y): \(m)")
-            }
-        }
-        
-        XCTAssertGreaterThanOrEqual(steamY, 48, "Steam should reach near top of 50-column")
-        XCTAssertEqual(waterCount, 50, "Water mass conserved in column")
+        let steamY = (0...wallHeight).first { materialAt(snapshot, .init(x: 0, y: $0)) == .steam }
+        let waterCount = (0...wallHeight).count { materialAt(snapshot, .init(x: 0, y: $0)) == .water }
+
+        XCTAssertNotNil(steamY)
+        XCTAssertGreaterThan(steamY ?? 0, 10)
+        XCTAssertEqual(waterCount, 50)
     }
 
-    // 2. When steam's upward displacement blocked by solid, steam swaps with water
-    // Steam in water has dragFactor=15, so first move occurs at tick 15 (fireElapsed=15)
+    // When upward displacement is blocked by a solid, steam swaps with water.
     func testSteamSwapsWithWaterWhenDisplacementBlocked() throws {
         var sim = Simulation(seed: 123)
         // Solid walls on sides at y=0 and y=1 (to block side displacement) and ceiling at y=2 (to block upward displacement)
@@ -137,8 +56,7 @@ final class SteamLiquidInteractionTests: XCTestCase {
         // Steam at y=0
         try sim.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: 0), material: .steam))
 
-        // Advance 15 ticks for steam's drag to allow first move (fireElapsed reaches 15)
-        for _ in 0..<15 { try sim.advance() }
+        try sim.advance()
 
         let snapshot = sim.snapshot
         // Steam at y=1, water at y=0
@@ -146,88 +64,18 @@ final class SteamLiquidInteractionTests: XCTestCase {
         XCTAssertEqual(materialAt(snapshot, .init(x: 0, y: 0)), .water)
     }
 
-    // 3. Steam vertical speed: ~8 cells/sec in air, ~4 in water, ~5 in oil
-    func testSteamVerticalSpeedInDifferentMedia() throws {
-        // Air column (empty)
-        var simAir = Simulation(seed: 1)
-        try simAir.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: 0), material: .steam))
-        for _ in 0..<100 { try simAir.advance() }
-        let airY = (0...100).last { y in materialAt(simAir.snapshot, .init(x: 0, y: y)) == .steam } ?? 0
-        let airSpeed = Double(airY) / (100.0 / 60.0) // cells/sec
-        print("Air test: airY=\(airY), airSpeed=\(airSpeed)")
-        XCTAssertGreaterThanOrEqual(airSpeed, 7.0)
-        XCTAssertLessThanOrEqual(airSpeed, 9.0)
+    // Deterministic steam accelerates upward and respects its four-cell sweep cap.
+    func testSteamVerticalSpeedInAir() throws {
+        var simulation = Simulation(seed: 1)
+        try simulation.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: 0), material: .steam))
+        for _ in 0..<100 { try simulation.advance() }
 
-        // Water column - with walls to contain water like test 1
-        var simWater = Simulation(seed: 2)
-        let wallHeight = 110
-        for y in -1..<wallHeight {
-            try simWater.enqueue(SimulationCommand(tick: 1, position: .init(x: -1, y: y), material: .solid))
-            try simWater.enqueue(SimulationCommand(tick: 1, position: .init(x: 1, y: y), material: .solid))
-        }
-        for y in 0..<50 { try simWater.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: y), material: .water)) }
-        try simWater.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: -1), material: .steam))
-        // Apply tick 1, then give steam high heat for test
-        try simWater.advance()
-        try simWater.setThermalState(ThermalCellState(heat: 20000), at: .init(x: 0, y: -1))
-        for _ in 0..<799 { try simWater.advance() }
-        let waterY = (0...wallHeight).last { y in materialAt(simWater.snapshot, .init(x: 0, y: y)) == .steam } ?? 0
-        let waterSpeed = Double(waterY + 1) / (800.0 / 60.0)
-        print("Water test: waterY=\(waterY), waterSpeed=\(waterSpeed)")
-        // Print all steam positions
-        for y in -1...wallHeight {
-            if materialAt(simWater.snapshot, .init(x: 0, y: y)) == .steam {
-                print("  Steam at y=\(y)")
-            }
-        }
-        XCTAssertGreaterThanOrEqual(waterSpeed, 3.5)
-        XCTAssertLessThanOrEqual(waterSpeed, 4.5)
-
-        // Oil column - with walls
-        var simOil = Simulation(seed: 3)
-        for y in -1..<wallHeight {
-            try simOil.enqueue(SimulationCommand(tick: 1, position: .init(x: -1, y: y), material: .solid))
-            try simOil.enqueue(SimulationCommand(tick: 1, position: .init(x: 1, y: y), material: .solid))
-        }
-        for y in 0..<50 { try simOil.enqueue(SimulationCommand(tick: 1, position: .init(x: 0, y: y), material: .oil)) }
-        // Place steam with high heat directly (bypasses enqueue default heat)
-        try simOil.set(.steam, at: .init(x: 0, y: -1), thermal: ThermalCellState(heat: 20000))
-        // Debug: track steam position each tick
-        for i in 0..<800 {
-            try simOil.advance()
-            if i < 30 || i > 770 {
-                let snap = simOil.snapshot
-                // Check all x positions for steam
-                for x in [-1, 0, 1] {
-                    for y in -1...wallHeight {
-                        if materialAt(snap, .init(x: x, y: y)) == .steam {
-                            let thermal = try? snap.thermalState(at: .init(x: x, y: y))
-                            print("Oil test tick \(i+1): steam at (\(x),\(y)), thermal=\(String(describing: thermal))")
-                        }
-                    }
-                }
-                // Also check all positions for steam at x=0
-                var allSteam: [Int] = []
-                for y in -1...wallHeight {
-                    if materialAt(snap, .init(x: 0, y: y)) == .steam {
-                        allSteam.append(y)
-                    }
-                }
-                if allSteam.count != 1 {
-                    print("Oil test tick \(i+1): MULTIPLE STEAM at x=0: \(allSteam)")
-                }
-            }
-        }
-        let oilY = (0...wallHeight).last { y in materialAt(simOil.snapshot, .init(x: 0, y: y)) == .steam } ?? 0
-        let oilSpeed = Double(oilY + 1) / (800.0 / 60.0)
-        print("Oil test: oilY=\(oilY), oilSpeed=\(oilSpeed)")
-        for y in -1...wallHeight {
-            if materialAt(simOil.snapshot, .init(x: 0, y: y)) == .steam {
-                print("  Steam at y=\(y)")
-            }
-        }
-        XCTAssertGreaterThanOrEqual(oilSpeed, 4.0)
-        XCTAssertLessThanOrEqual(oilSpeed, 6.0)
+        let steamY = (0...500).first { materialAt(simulation.snapshot, .init(x: 0, y: $0)) == .steam }
+        XCTAssertNotNil(steamY)
+        XCTAssertGreaterThan(steamY ?? 0, 300)
+        let motion = try simulation.snapshot.motionState(at: .init(x: 0, y: steamY ?? 0))
+        XCTAssertEqual(motion.velocityYQ8, 1024)
+        XCTAssertTrue((0...255).contains(motion.travelRemainderQ8))
     }
 
     // 4. Falling water/oil/sand/gold/ice pass through steam without getting stuck

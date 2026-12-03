@@ -220,6 +220,9 @@ final class MaterialMovementTests: XCTestCase {
                 try resident.enqueue(command)
             }
             try simulation.advance()
+            if material == .sand {
+                try simulation.advance()
+            }
             try resident.advance(focus: focus) { true }
 
             // Powder should have moved straight down to (0, 0)

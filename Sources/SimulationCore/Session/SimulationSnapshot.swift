@@ -95,7 +95,7 @@ public struct SimulationSnapshot: Equatable, Sendable {
         )
     }
 
-    public static let digestVersion: UInt64 = 18
+    public static let digestVersion: UInt64 = 19
 
     public func material(at position: CellPosition) throws -> Material {
         try SimulationGrid.validate(position)
@@ -107,6 +107,17 @@ public struct SimulationSnapshot: Equatable, Sendable {
         try SimulationGrid.validate(position)
         let (chunk, index) = SimulationGrid.locate(position)
         return chunks.chunk(at: chunk)?.thermalStates[index] ?? .zero
+    }
+
+    public func motionState(at position: CellPosition) throws -> MaterialMotionState {
+        try SimulationGrid.validate(position)
+        let (chunk, index) = SimulationGrid.locate(position)
+        guard let snapshot = chunks.chunk(at: chunk) else { return .zero }
+        guard snapshot.cells[index] != .empty else { return .zero }
+        return MaterialMotionState(
+            velocityYQ8: snapshot.velocityYQ8[index],
+            travelRemainderQ8: snapshot.travelRemainderQ8[index]
+        )
     }
 
     /// O(1) lookup of a chunk by position.
@@ -155,6 +166,10 @@ public struct SimulationSnapshot: Equatable, Sendable {
                 appendByte(UInt8(truncatingIfNeeded: state.fireElapsed))
                 appendByte(UInt8(truncatingIfNeeded: state.fireElapsed >> 8))
             }
+            for index in 0..<chunk.cells.count {
+                appendI32(chunk.velocityYQ8[index], to: &hash)
+                appendI32(chunk.travelRemainderQ8[index], to: &hash)
+            }
         }
         // Rigid bodies are included in digest (authoritative state)
         appendWord(UInt64(rigidBodies.count))
@@ -170,6 +185,12 @@ public struct SimulationSnapshot: Equatable, Sendable {
             appendWord(UInt64(bitPattern: Int64(body.angularVelocity.x)))
         }
         return hash
+    }
+
+    private func appendI32(_ value: Int32, to hash: inout UInt64) {
+        for shift in stride(from: 0, to: 32, by: 8) {
+            hash = (hash ^ UInt64(UInt8(truncatingIfNeeded: UInt32(bitPattern: value) >> shift))) &* 0x100000001b3
+        }
     }
 }
 

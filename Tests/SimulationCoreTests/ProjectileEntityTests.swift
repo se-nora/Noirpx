@@ -220,7 +220,7 @@ final class ProjectileEntityTests: XCTestCase {
         // Digest equality (world-only, same as before)
         XCTAssertEqual(digest1, digest2)
         // Digest version is constant
-        XCTAssertEqual(SimulationSnapshot.digestVersion, 18)
+        XCTAssertEqual(SimulationSnapshot.digestVersion, 19)
     }
 
     func testCommandBudgetWithProjectiles() throws {
@@ -233,32 +233,38 @@ final class ProjectileEntityTests: XCTestCase {
         // Place solid wall at x=2 for early impact (speed 256 = 1 cell/tick)
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 2, y: 0), material: .solid))
 
-        // Fill command budget with paint commands at tick 2 (maxSpellCommandsPerTick = 148)
+        // Compete 9 explicit spell commands against 150 paint commands.
         for i in 0..<150 {
-            try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: i, y: 10), material: .sand))
+            try sim.enqueue(SimulationCommand(
+                tick: 2, position: CellPosition(x: i, y: 100), material: .solid
+            ))
+        }
+        for i in 0..<9 {
+            try sim.enqueue(SimulationCommand(
+                tick: 2, position: CellPosition(x: 1_000 + i, y: 100),
+                material: .solid, isSpellCommand: true
+            ))
         }
 
         // Tick 1: wall placed, projectile moves to x=1
         try sim.advance()
-        // Tick 2: projectile moves to x=2, hits wall, footprint applied
-        // 150 paint commands + footprint spell commands (firebolt has 9 cells)
-        // Budget is 148, spell commands take precedence
+        // Tick 2: projectile moves to x=2 and hits the wall.
         try sim.advance()
 
-        // Footprint commands (spell) should be applied, paint commands dropped
-        // Firebolt footprint is 3x3 at impact (2,0) = 9 cells
         let material = sim.material(at: CellPosition(x: 2, y: 0))
         XCTAssertEqual(material, .fire)
 
-        // Most paint commands should be dropped (budget 148 - 9 spell = 139 paint max)
+        for i in 0..<9 {
+            XCTAssertEqual(sim.material(at: CellPosition(x: 1_000 + i, y: 100)), .solid)
+        }
+
         var paintCount = 0
         for i in 0..<150 {
-            if sim.material(at: CellPosition(x: i, y: 10)) == .sand {
+            if sim.material(at: CellPosition(x: i, y: 100)) == .solid {
                 paintCount += 1
             }
         }
-        // At most 139 paint commands should apply
-        XCTAssertLessThanOrEqual(paintCount, 139)
+        XCTAssertEqual(paintCount, 139)
     }
 
     /// Deterministic replay test for firebolt: fixed seed, cast firebolt, verify

@@ -190,3 +190,24 @@ Thermal choices are not random. This expanded neighborhood intentionally changes
 old seeded replays when diagonal candidates are present. Beacon Run separately samples the completed
 material state for character damage as described in [Beacon Run](beacon-run.md). Frozen chunks neither
 cool nor age, and cannot exchange heat across the active boundary.
+
+## Velocity-driven material travel
+
+The deterministic `Simulation` stores signed Int32 Q8 `velocityYQ8` and
+`travelRemainderQ8` per cell (8 bytes per cell); positive Y is upward. Sand
+accelerates by -128 per processed tick to -512, water by -128 to -768, and
+Steam by +128 to +1024. The signed remainder is divided by 256 using truncation
+toward zero and retained in [-255, 255]. Sweeps check every intermediate cell,
+and are limited to 2 sand, 3 water, or 4 Steam cells per turn. A first-cell
+blockage uses the existing material-specific candidates and displacement rules;
+a later blockage stops at the last clear cell. Landing or fallback clears the
+actor's motion. Clear vertical travel retains its fractional remainder.
+
+Motion follows a moving cell and any liquid displaced by it. Explicit
+replacement, clearing, transformation, and newly created cells reset motion.
+Motion-only changes touch and dirty their chunk. Active-region restrictions
+apply to every intermediate cell, so a sweep cannot enter a frozen chunk.
+Steam cooling and condensation still precede movement; deterministic Steam no
+longer waits on `steamDragPhase`, which remains unchanged thermal state.
+`ResidentSimulation` continues using the shared phase-gated Steam resolver and
+does not use deterministic motion storage.

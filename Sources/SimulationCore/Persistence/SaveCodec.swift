@@ -1,7 +1,6 @@
 import Foundation
 
-/// Stateless value codec for the deterministic Beacon Run save format (v1) and
-/// the Cave Run save format (v2).
+/// Stateless value codec for deterministic run saves.
 public struct SaveCodec: Sendable {
     public static let headerByteCount = 24
     /// Beacon Run format version (v1). Kept at 1 for backward compatibility.
@@ -12,8 +11,10 @@ public struct SaveCodec: Sendable {
     /// Cave Run v4 format version (v2 with full run-state block).
     /// Distinct from v3 so old and new saves are never misread as one another.
     public static let v4FormatVersion: UInt16 = 4
-    /// Rules version for v4 format (gameplay logic affecting save content).
-    public static let rulesVersion: UInt16 = 13
+    /// Canonical run format; v5 adds deterministic material motion state.
+    public static let v5FormatVersion: UInt16 = 5
+    /// Rules version for the canonical save format.
+    public static let rulesVersion: UInt16 = 14
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -284,7 +285,7 @@ public struct SaveCodec: Sendable {
             throw SaveError.oversizedCount(field: .chunks, declared: chunkCount, limit: SaveCodec.maximumChunkCount)
         }
 
-        var chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])] = [:]
+        var chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState], velocityYQ8: [Int32], travelRemainderQ8: [Int32])] = [:]
         var previousChunkPos: ChunkPosition?
         var totalCellEntries = 0
 
@@ -327,6 +328,8 @@ public struct SaveCodec: Sendable {
 
             var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
             var thermals = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
+            let velocities = [Int32](repeating: 0, count: SimulationGrid.cellCount)
+            let remainders = [Int32](repeating: 0, count: SimulationGrid.cellCount)
             var previousLocalIndex: UInt32 = 0
             var first = true
 
@@ -368,7 +371,7 @@ public struct SaveCodec: Sendable {
                     throw SaveError.outOfRangeCell(cellPos)
                 }
             }
-            chunks[chunkPos] = (cells, thermals)
+            chunks[chunkPos] = (cells, thermals, velocities, remainders)
         }
 
         // Verify chunk count matches declared count
@@ -621,7 +624,7 @@ public struct SaveCodec: Sendable {
             tick: tick,
             randomState: randomState,
             worldRect: worldRect,
-            chunks: chunks,
+            chunksWithMotion: chunks,
             commands: commands
         )
 
@@ -1114,7 +1117,9 @@ public struct SaveCodec: Sendable {
         // Convert chunks to canonical order.
         let chunkSnapshots = decoded.chunks
             .sorted { $0.key.y < $1.key.y || ($0.key.y == $1.key.y && $0.key.x < $1.key.x) }
-            .map { ChunkSnapshot(position: $0.key, cells: $0.value.cells, thermalStates: $0.value.thermalStates) }
+            .map {
+                ChunkSnapshot(position: $0.key, cells: $0.value.cells, thermalStates: $0.value.thermalStates)
+            }
 
         // Biome name for level 1.
         let biomeName = CaveBiomeRoster.biomeName(forLevel: 1)
@@ -1165,10 +1170,7 @@ public struct SaveCodec: Sendable {
         )
     }
 
-    /// Computes the v4 save digest from the simulation components that are actually persisted.
-    /// This matches the digest computation in `decodeRun` and excludes rigid bodies
-    /// (which are not saved in v4) while including tick and randomState (which are saved).
-    /// Only non-empty cells are included since empty cells' thermal state is not persisted.
+    /// Computes the persisted simulation digest, excluding transient rigid bodies.
     package func computeV4Digest(
         seed: UInt64,
         tick: UInt64,
@@ -1194,9 +1196,10 @@ public struct SaveCodec: Sendable {
             let pos = chunk.position
             appendWord(UInt64(bitPattern: Int64(pos.x)))
             appendWord(UInt64(bitPattern: Int64(pos.y)))
-            // Only include non-empty cells (matching what's persisted in the payload)
-            for (index, cell) in chunk.cells.enumerated() where cell != .empty {
+            for cell in chunk.cells {
                 appendByte(cell.rawValue)
+            }
+            for (index, _) in chunk.cells.enumerated() {
                 let state = chunk.thermalStates[index]
                 appendByte(UInt8(truncatingIfNeeded: state.heat))
                 appendByte(UInt8(truncatingIfNeeded: state.heat >> 8))
@@ -1205,14 +1208,20 @@ public struct SaveCodec: Sendable {
                 appendByte(UInt8(truncatingIfNeeded: state.burnElapsed >> 8))
                 appendByte(UInt8(truncatingIfNeeded: state.fireElapsed))
                 appendByte(UInt8(truncatingIfNeeded: state.fireElapsed >> 8))
-                appendByte(UInt8(truncatingIfNeeded: state.steamDragPhase))
-                appendByte(UInt8(truncatingIfNeeded: state.steamDragPhase >> 8))
+            }
+            for index in chunk.cells.indices {
+                for value in [chunk.velocityYQ8[index], chunk.travelRemainderQ8[index]] {
+                    let bits = UInt32(bitPattern: value)
+                    for shift in stride(from: 0, to: 32, by: 8) {
+                        appendByte(UInt8(truncatingIfNeeded: bits >> shift))
+                    }
+                }
             }
         }
         return hash
     }
 
-    // MARK: - v4: encodeRun / decodeRun
+    // MARK: - v5: encodeRun / decodeRun
 
     /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
     /// Internal helper; the public `CaveRun.makeSaveState` API is out of scope for this goal.
@@ -1368,15 +1377,14 @@ public struct SaveCodec: Sendable {
         )
     }
 
-    /// Encodes a full Cave Run state into v4 format payload (simulation header +
+    /// Encodes a full Cave Run state into v5 format payload (simulation header +
     /// character + chunks + commands + run-state block).
     /// Builds a `RunSaveState` with empty wand runtimes (since CaveRun has no controllers)
     /// and delegates to `encodeRun(_ state: RunSaveState)`.
-    /// - Throws: `SaveError` for size cap violations, sanctuary-active state,
-    ///   invalid creature/hazard kinds, blueprint IDs not found, or world
-    ///   metadata mismatch.
+    /// - Throws: `SaveError` for invalid state, size caps, unsupported values,
+    ///   or world metadata mismatch.
     public func encodeRun(_ run: CaveRun) throws -> [UInt8] {
-        // Sanctuary is not persisted in v4.
+        // Sanctuary is not persisted.
         guard case SanctuaryState.notInSanctuary = run.sanctuaryState else {
             throw SaveError.sanctuaryActive
         }
@@ -1398,11 +1406,11 @@ public struct SaveCodec: Sendable {
         return try encodeRun(state)
     }
 
-    /// Encodes a fully-populated `RunSaveState` into the v4 wire format.
+    /// Encodes a fully-populated `RunSaveState` into the v5 wire format.
     /// This is the canonical encoder for pause/resume; `encodeRun(_: CaveRun)` builds a partial state
     /// (with empty wand runtime) and delegates here.
     public func encodeRun(_ state: RunSaveState) throws -> [UInt8] {
-        // Sanctuary is not persisted in v4.
+        // Sanctuary is not persisted.
         // (RunSaveState doesn't carry sanctuary state; callers must ensure not in sanctuary)
 
         let encoder = Encoder()
@@ -1431,15 +1439,30 @@ public struct SaveCodec: Sendable {
         var totalCellEntries = 0
         encoder.writeU32(UInt32(sortedChunks.count))
         for chunk in sortedChunks {
-            var entries: [(index: UInt32, material: Material, thermal: ThermalCellState)] = []
-            for (index, material) in chunk.cells.enumerated() where material != .empty {
-                entries.append((UInt32(index), material, chunk.thermalStates[index]))
-                totalCellEntries += 1
+            var entries: [(index: UInt32, material: Material, thermal: ThermalCellState, velocity: Int32, remainder: Int32)] = []
+            for (index, material) in chunk.cells.enumerated() {
+                let velocity = chunk.velocityYQ8[index]
+                let remainder = chunk.travelRemainderQ8[index]
+                let velocityValid: Bool
+                switch material {
+                case .empty: velocityValid = velocity == 0 && remainder == 0
+                case .sand: velocityValid = (-512...0).contains(velocity)
+                case .water: velocityValid = (-768...0).contains(velocity)
+                case .steam: velocityValid = (0...1024).contains(velocity)
+                default: velocityValid = velocity == 0 && remainder == 0
+                }
+                guard velocityValid, (-255...255).contains(remainder) else {
+                    throw SaveError.invalidMotionState(chunk: chunk.position, localIndex: UInt32(index))
+                }
+                if material != .empty {
+                    entries.append((UInt32(index), material, chunk.thermalStates[index], velocity, remainder))
+                    totalCellEntries += 1
+                }
             }
             encoder.writeI32(Int32(chunk.position.x))
             encoder.writeI32(Int32(chunk.position.y))
             encoder.writeU32(UInt32(entries.count))
-            for (localIndex, material, thermal) in entries {
+            for (localIndex, material, thermal, velocity, remainder) in entries {
                 encoder.writeU32(localIndex)
                 encoder.writeU8(material.rawValue)
                 encoder.writeU16(thermal.heat)
@@ -1447,6 +1470,8 @@ public struct SaveCodec: Sendable {
                 encoder.writeU16(thermal.burnElapsed)
                 encoder.writeU16(thermal.fireElapsed)
                 encoder.writeU16(thermal.steamDragPhase)
+                encoder.writeI32(velocity)
+                encoder.writeI32(remainder)
             }
         }
         guard totalCellEntries <= SaveCodec.maximumCellEntryCount else {
@@ -1493,7 +1518,7 @@ public struct SaveCodec: Sendable {
         var header = [UInt8](repeating: 0, count: 24)
         let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
-        writeU16(SaveCodec.v4FormatVersion, into: &header, at: 4)
+        writeU16(SaveCodec.v5FormatVersion, into: &header, at: 4)
         writeU16(0, into: &header, at: 6) // flags
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
         writeU16(SaveCodec.digestVersion, into: &header, at: 10)
@@ -1503,7 +1528,7 @@ public struct SaveCodec: Sendable {
         return header + encoder.bytes
     }
 
-    /// Encodes the v4 run-state block (after chunks + commands) from a `RunSaveState`.
+    /// Encodes the run-state block (after chunks + commands) from a `RunSaveState`.
     private func encodeRunStateBlock(_ encoder: Encoder, state: RunSaveState, digest: UInt64) throws {
         // Digest
         encoder.writeU64(digest)
@@ -1689,9 +1714,7 @@ public struct SaveCodec: Sendable {
         encoder.writeU64(state.nextHazardId)
     }
 
-    /// Decodes a v4 Cave Run save blob into a full `RunSaveState`.
-    /// Only accepts formatVersion=4. v3 fallback is deferred to
-    /// save-v4-backward-compat.
+    /// Decodes a v5 Cave Run save blob into a full `RunSaveState`.
     /// - Throws: `SaveError` for any format, version, size, or content violation.
     public func decodeRun(_ bytes: [UInt8]) throws -> RunSaveState {
         guard bytes.count >= SaveCodec.headerByteCount else {
@@ -1703,10 +1726,7 @@ public struct SaveCodec: Sendable {
             throw SaveError.badMagic
         }
         let formatVersion = readU16(bytes, at: 4)
-        if formatVersion == SaveCodec.v3FormatVersion {
-            return try decodeCaveRunAsRunSaveState(bytes)
-        }
-        guard formatVersion == SaveCodec.v4FormatVersion else {
+        guard formatVersion == SaveCodec.v5FormatVersion else {
             throw SaveError.unknownFormatVersion(formatVersion)
         }
         let flags = readU16(bytes, at: 6)
@@ -1814,7 +1834,7 @@ public struct SaveCodec: Sendable {
         guard chunkCount <= SaveCodec.maximumChunkCount else {
             throw SaveError.oversizedCount(field: .chunks, declared: chunkCount, limit: SaveCodec.maximumChunkCount)
         }
-        var chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState])] = [:]
+        var chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState], velocityYQ8: [Int32], travelRemainderQ8: [Int32])] = [:]
         var previousChunkPos: ChunkPosition?
         var totalCellEntries = 0
 
@@ -1849,6 +1869,8 @@ public struct SaveCodec: Sendable {
 
             var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
             var thermals = [ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)
+            var velocities = [Int32](repeating: 0, count: SimulationGrid.cellCount)
+            var remainders = [Int32](repeating: 0, count: SimulationGrid.cellCount)
             var previousLocalIndex: UInt32 = 0
             var first = true
 
@@ -1877,6 +1899,18 @@ public struct SaveCodec: Sendable {
                 let burnElapsed = try payloadU16()
                 let fireElapsed = try payloadU16()
                 let steamDragPhase = try payloadU16()
+                let velocityYQ8 = try payloadI32()
+                let travelRemainderQ8 = try payloadI32()
+                let velocityValid: Bool
+                switch material {
+                case .sand: velocityValid = (-512...0).contains(velocityYQ8)
+                case .water: velocityValid = (-768...0).contains(velocityYQ8)
+                case .steam: velocityValid = (0...1024).contains(velocityYQ8)
+                default: velocityValid = velocityYQ8 == 0 && travelRemainderQ8 == 0
+                }
+                guard velocityValid, (-255...255).contains(travelRemainderQ8) else {
+                    throw SaveError.invalidMotionState(chunk: chunkPos, localIndex: localIndex)
+                }
 
                 let thermal = ThermalCellState(
                     heat: heat,
@@ -1887,6 +1921,8 @@ public struct SaveCodec: Sendable {
                 )
                 cells[Int(localIndex)] = material
                 thermals[Int(localIndex)] = thermal
+                velocities[Int(localIndex)] = velocityYQ8
+                remainders[Int(localIndex)] = travelRemainderQ8
 
                 let localX = Int(localIndex % UInt32(SimulationGrid.chunkSize))
                 let localY = Int(localIndex / UInt32(SimulationGrid.chunkSize))
@@ -1898,7 +1934,7 @@ public struct SaveCodec: Sendable {
                     throw SaveError.outOfRangeCell(cellPos)
                 }
             }
-            chunks[chunkPos] = (cells, thermals)
+            chunks[chunkPos] = (cells, thermals, velocities, remainders)
         }
         guard chunks.count == chunkCount else {
             throw SaveError.chunkCountMismatch(declared: chunkCount, decoded: chunks.count)
@@ -1956,9 +1992,7 @@ public struct SaveCodec: Sendable {
         // ---- Run-state block ----
         let digestFromPayload = try payloadU64()
 
-        // Validate digest matches recomputed digest from decoded chunks.
-        // Reconstruct snapshot-like digest manually (same algorithm as SimulationSnapshot.digest).
-        // Only non-empty cells are included since empty cells' thermal state is not persisted.
+        // Validate the completed-state digest using the same full chunk layout as snapshots.
         var recomputedDigest: UInt64 = 0xcbf29ce484222325
         func appendByte(_ byte: UInt8) {
             recomputedDigest = (recomputedDigest ^ UInt64(byte)) &* 0x100000001b3
@@ -1981,9 +2015,10 @@ public struct SaveCodec: Sendable {
             guard let entry = chunks[pos] else { continue }
             appendWord(UInt64(bitPattern: Int64(pos.x)))
             appendWord(UInt64(bitPattern: Int64(pos.y)))
-            // Only include non-empty cells (matching what's persisted in the payload)
-            for (index, cell) in entry.cells.enumerated() where cell != .empty {
+            for cell in entry.cells {
                 appendByte(cell.rawValue)
+            }
+            for (index, _) in entry.cells.enumerated() {
                 let state = entry.thermalStates[index]
                 appendByte(UInt8(truncatingIfNeeded: state.heat))
                 appendByte(UInt8(truncatingIfNeeded: state.heat >> 8))
@@ -1992,12 +2027,21 @@ public struct SaveCodec: Sendable {
                 appendByte(UInt8(truncatingIfNeeded: state.burnElapsed >> 8))
                 appendByte(UInt8(truncatingIfNeeded: state.fireElapsed))
                 appendByte(UInt8(truncatingIfNeeded: state.fireElapsed >> 8))
-                appendByte(UInt8(truncatingIfNeeded: state.steamDragPhase))
-                appendByte(UInt8(truncatingIfNeeded: state.steamDragPhase >> 8))
+            }
+            for index in entry.cells.indices {
+                for value in [entry.velocityYQ8[index], entry.travelRemainderQ8[index]] {
+                    let bits = UInt32(bitPattern: value)
+                    for shift in stride(from: 0, to: 32, by: 8) {
+                        appendByte(UInt8(truncatingIfNeeded: bits >> shift))
+                    }
+                }
             }
         }
         guard digestFromPayload == recomputedDigest else {
             throw SaveError.digestMismatch(stored: digestFromPayload, recomputed: recomputedDigest)
+        }
+        guard storedDigest == recomputedDigest else {
+            throw SaveError.digestMismatch(stored: storedDigest, recomputed: recomputedDigest)
         }
 
         // ---- Progression ----
@@ -2335,7 +2379,9 @@ public struct SaveCodec: Sendable {
         }
         let sortedChunks = sortedChunkKeys.map { key in
             let value = chunks[key]!
-            return ChunkSnapshot(position: key, cells: value.cells, thermalStates: value.thermalStates)
+            return ChunkSnapshot(position: key, cells: value.cells, thermalStates: value.thermalStates,
+                                 velocityYQ8: value.velocityYQ8,
+                                 travelRemainderQ8: value.travelRemainderQ8)
         }
 
         return RunSaveState(

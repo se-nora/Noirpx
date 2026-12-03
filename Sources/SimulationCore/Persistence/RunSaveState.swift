@@ -1,6 +1,6 @@
-/// Complete serialized state for a Cave Run (v4 format).
+/// Complete serialized state for a Cave Run (v5 format).
 ///
-/// Mirrors the v4 wire format field-by-field. All types are `Equatable` + `Sendable`.
+/// Mirrors the v5 wire format field-by-field. All types are `Equatable` + `Sendable`.
 /// Canonical traversal orders are enforced by `SaveCodec.encodeRun`/`decodeRun`.
 public struct RunSaveState: Equatable, Sendable {
     /// Seed used for world generation and global RNG.

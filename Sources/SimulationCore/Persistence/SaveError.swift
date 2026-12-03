@@ -37,6 +37,7 @@ public enum SaveError: Error, Equatable, Sendable {
     case outOfRangeCell(CellPosition)
     case unknownMaterial(UInt8)
     case invalidCellEntry(chunk: ChunkPosition, localIndex: UInt32)
+    case invalidMotionState(chunk: ChunkPosition, localIndex: UInt32)
     case commandTickNotInFuture(tick: UInt64, completedTick: UInt64)
     case invalidCommandFlag(UInt8)
     case invalidGameplayField(SaveField)

@@ -1,7 +1,7 @@
 ---
 id: daily-seed
 title: Daily seed from UTC date + Daily Run button
-status: inprogress
+status: todo
 priority: 3
 track: noita
 depends: [newrun-seed-command]

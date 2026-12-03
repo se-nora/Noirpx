@@ -1,7 +1,7 @@
 ---
 id: smooth-light-radius-falloff
 title: Smoothing light falloff beyond radius
-status: todo
+status: inprogress
 priority: 10
 track: noita
 depends: []

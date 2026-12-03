@@ -126,6 +126,14 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case pauseNewRun
     case pauseQuitMenu
 
+    // Settings screen actions
+    case settingsTab(SettingsTab)
+    case setMasterVolume(Float)
+    case setSfxVolume(Float)
+    case setMusicVolume(Float)
+    case settingsToggleMute
+    case settingsClose
+
     // Title screen actions
     case titleNewRun
     case titleContinue
@@ -164,6 +172,12 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .pauseRestart: return "pauseRestart"
         case .pauseNewRun: return "pauseNewRun"
         case .pauseQuitMenu: return "pauseQuitMenu"
+        case .settingsTab(let t): return "settingsTab:\(t.label.lowercased())"
+        case .setMasterVolume(let v): return "setMasterVolume:\(Int(v * 100))"
+        case .setSfxVolume(let v): return "setSfxVolume:\(Int(v * 100))"
+        case .setMusicVolume(let v): return "setMusicVolume:\(Int(v * 100))"
+        case .settingsToggleMute: return "settingsToggleMute"
+        case .settingsClose: return "settingsClose"
         case .titleNewRun: return "titleNewRun"
         case .titleContinue: return "titleContinue"
         case .titleSettings: return "titleSettings"
@@ -185,6 +199,11 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             case "wandSlot": return .wandSlot(Int(suffix)!)
             case "wandDropTarget": return .wandDropTarget(Int(suffix)!)
             case "removeWandSpell": return .removeWandSpell(Int(suffix)!)
+            case "settingsTab":
+                return SettingsTab(label: suffix).map { .settingsTab($0) }
+            case "setMasterVolume": return .setMasterVolume(Float(Int(suffix)!) / 100.0)
+            case "setSfxVolume": return .setSfxVolume(Float(Int(suffix)!) / 100.0)
+            case "setMusicVolume": return .setMusicVolume(Float(Int(suffix)!) / 100.0)
             default: return nil
             }
         }
@@ -210,6 +229,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "pauseRestart": return .pauseRestart
         case "pauseNewRun": return .pauseNewRun
         case "pauseQuitMenu": return .pauseQuitMenu
+        case "settingsToggleMute": return .settingsToggleMute
+        case "settingsClose": return .settingsClose
         case "titleNewRun": return .titleNewRun
         case "titleContinue": return .titleContinue
         case "titleSettings": return .titleSettings

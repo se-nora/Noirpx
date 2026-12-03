@@ -283,7 +283,59 @@ struct HostView: View {
                     Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
                 }
             case .settings:
-                SettingsScreenPlaceholder()
+                if let device, model.currentBundle != nil {
+                    MetalSurface(
+                        device: device,
+                        gameModel: model,
+                        worldBounds: model.worldBounds,
+                        onFPS: { model.framesPerSecond = $0 },
+                        onRenderedChunks: { model.renderedChunks = $0 },
+                        onError: { model.errorMessage = $0 },
+                        onViewport: { model.setViewport($0) },
+                        onPaint: { model.paint($0) },
+                        onAim: { model.setCastAim($0) },
+                        onHover: { model.setHover($0) },
+                        onCastChanged: { casting in
+                            if casting { model.startCasting() } else { model.stopCasting() }
+                        },
+                        onPaintHeld: { held, cell in
+                            model.setPaintHeld(held, cell: cell)
+                            if held { model.updatePaintHeldCell(cell) }
+                        },
+                        onCastHeld: { held in model.setCastHeld(held) },
+                        onCycleWandMaterial: { direction in model.cycleWandMaterial(direction) },
+                        onCycleWandSlot: { direction in model.cycleWandSlot(direction) },
+                        onToggleCraftingGrid: { model.toggleCraftingGrid() },
+                        onCollectFluid: { model.collectFluid() },
+                        onPourFluid: { model.pourFluid() },
+                        onThrowFlask: { model.throwFlask() },
+                        onKeyboard: { model.setKeyboard($0) },
+                        onInputReset: { model.resetClock() },
+                        onRestart: { model.restart() },
+                        onNewRun: { model.newRun() },
+                        onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
+                        onToggleHUD: { isHUDVisible.toggle() },
+                        onToggleWorldMap: { model.showWorldMap.toggle() },
+                        onHitTest: { x, y in
+                            // Stub: HUD hit-test consumes events (wired to GameUI via MetalRenderer)
+                            nil
+                        },
+                        onActionTag: { tag in model.handleActionTag(tag) },
+                        onPauseToggle: { model.togglePause() },
+                        onBrushRadiusChanged: { delta in
+                            model.setBrushRadius(model.brushRadius + delta)
+                        },
+                        brushRadius: model.brushRadius,
+                        onRasterizeTime: { model.recordRasterizeTime($0) },
+                        onLightMapTime: { model.recordLightMapTime($0) },
+                        onFrameTime: { model.recordFrameInterval($0) },
+                        onUpdate: { timestamp in model.update(at: timestamp) },
+                    )
+                    .id(model.renderGeneration)
+                    .ignoresSafeArea()
+                } else {
+                    Color(red: 0.06, green: 0.08, blue: 0.12).ignoresSafeArea()
+                }
             case .died:
                 if let device, model.currentBundle != nil {
                     MetalSurface(
@@ -619,18 +671,6 @@ struct PauseOverlayPlaceholder: View {
                 Spacer()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-struct SettingsScreenPlaceholder: View {
-    var body: some View {
-        ZStack {
-            Color(red: 0.09, green: 0.12, blue: 0.18).ignoresSafeArea()
-            VStack(spacing: 16) {
-                Text("Settings").font(.system(size: 32, weight: .bold)).foregroundColor(.white)
-                Text("Placeholder — settings UI comes from pause-settings-menu").font(.system(size: 16)).foregroundColor(.gray)
-            }
         }
     }
 }

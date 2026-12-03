@@ -1,7 +1,7 @@
 ---
 id: run-modifiers-ui
 title: Run modifier checkboxes on New Run screen
-status: todo
+status: inprogress
 priority: 3
 track: noita
 depends: [title-seed-entry, run-modifiers-core]

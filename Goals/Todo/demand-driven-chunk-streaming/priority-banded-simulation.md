@@ -3,6 +3,7 @@ id: priority-banded-simulation
 title: Priority-gated simulation tick for chunk bands
 status: todo
 priority: 30
+complexity: 7
 track: perf
 depends: [chunk-priority-tracker]
 blocked-by: []

@@ -3,6 +3,7 @@ id: input-slot-migration
 title: Replace InputPayload with InputSnapshot in InputSlot
 status: todo
 priority: 44
+complexity: 4
 track: core
 depends: [input-snapshot-contract]
 blocked-by: []

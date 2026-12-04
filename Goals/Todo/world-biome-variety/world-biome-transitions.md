@@ -3,6 +3,7 @@ id: world-biome-transitions
 title: Blended biome transitions at band boundaries
 status: todo
 priority: 44
+complexity: 6
 track: noita
 depends: [world-biome-registry]
 blocked-by: []

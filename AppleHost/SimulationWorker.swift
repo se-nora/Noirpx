@@ -241,7 +241,11 @@ final class SimulationWorker {
             case let .saveRun(slot):
                 guard var run = caveRun, let wc = wandController else { break }
                 do {
-                    let runtimeStates = [wc.saveRuntimeState()]
+                    // One runtime state per wand (wands[0] active, wands[1] secondary).
+                    // Secondary wands carry zeroed runtime state by default.
+                    let runtimeStates = run.wands.indices.map { idx in
+                        idx == 0 ? wc.saveRuntimeState() : WandRuntimeState(idle: false, cooldowns: [])
+                    }
                     guard let saveState = try run.makeSaveState(wandRuntime: runtimeStates) else {
                         // Hardcore run — cannot save, silently skip
                         break
@@ -260,7 +264,8 @@ final class SimulationWorker {
                     let state = try SaveCodec().decodeRun([UInt8](bytes))
                     var newRun = try CaveRun.restore(from: state)
                     newRun.setAudioPlayback(audioPlayback)
-                    // Rebuild wand controller with restored runtime state
+                    // Rebuild wand controller with restored runtime state for active wand.
+                    // Secondary wands are created with default runtime state.
                     let activeWand = newRun.wands[0]
                     var wc = WandController(
                         wand: activeWand,
@@ -275,6 +280,8 @@ final class SimulationWorker {
                     if state.wandRuntimes.indices.contains(0) {
                         wc.restoreRuntimeState(state.wandRuntimes[0])
                     }
+                    // Sync session seed/level from restored run so restart/level flows match.
+                    caveRunSession = CaveRunSession(seed: newRun.seed, level: newRun.currentLevel)
                     applyNewRun(&newRun, wandController: wc)
                     onLoadCompleted?()
                 } catch {

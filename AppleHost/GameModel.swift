@@ -687,6 +687,7 @@ final class GameModel: ObservableObject {
         heldInput.reset()
         switch SaveStore.shared.load(slot: slot) {
         case .success(let data, _):
+            setAppScreen(.playing)
             simulationWorker.enqueueCommand(.loadRun(slot: slot, bytes: [UInt8](data)), targetTick: 0)
         case .empty:
             throw SaveStoreError.missingFile("slot_\(slot).nrsv")

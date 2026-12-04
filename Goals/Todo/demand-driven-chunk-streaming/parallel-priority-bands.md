@@ -4,6 +4,7 @@ title: Parallel processing of priority bands
 status: todo
 priority: 20
 complexity: 9
+runner: claude
 track: perf
 depends: [priority-banded-simulation]
 blocked-by: []

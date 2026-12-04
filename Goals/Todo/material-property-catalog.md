@@ -4,6 +4,7 @@ title: Data-driven material properties replace per-material switches
 status: todo
 priority: 47
 complexity: 8
+runner: claude
 track: noita
 depends: [material-reactions]
 blocked-by: []

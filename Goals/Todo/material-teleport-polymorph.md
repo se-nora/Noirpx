@@ -4,6 +4,7 @@ title: Teleport and polymorph liquids
 status: todo
 priority: 57
 complexity: 8
+runner: claude
 track: noita
 depends: [material-stains-and-coatings, material-liquid-roster]
 blocked-by: []

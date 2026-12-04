@@ -4,6 +4,7 @@ title: Mixing recipes and a limited fungal shift
 status: todo
 priority: 55
 complexity: 8
+runner: claude
 track: noita
 depends: [material-reaction-graph, material-liquid-roster]
 blocked-by: []

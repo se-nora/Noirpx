@@ -4,6 +4,7 @@ title: Character pushed by liquid currents
 status: todo
 priority: 30
 complexity: 8
+runner: claude
 track: noita
 depends: [material-reactions, liquid-flow-velocity-exploration]
 blocked-by: [material-reactions]

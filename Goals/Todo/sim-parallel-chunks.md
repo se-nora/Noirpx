@@ -5,7 +5,7 @@ status: todo
 priority: 10
 complexity: 10
 track: perf
-depends: [snapshot-incremental, host-sim-thread]
+depends: [snapshot-incremental-unblock, host-sim-thread]
 blocked-by: []
 areas: [sim-engine]
 ---

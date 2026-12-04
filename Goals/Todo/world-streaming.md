@@ -5,7 +5,7 @@ status: todo
 priority: 21
 complexity: 10
 track: noita
-depends: [snapshot-incremental, sim-dirty-rects, biome-descent]
+depends: [snapshot-incremental-unblock, sim-dirty-rects, biome-descent]
 blocked-by: []
 areas: [sim-engine, worldgen]
 ---

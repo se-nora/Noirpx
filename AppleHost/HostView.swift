@@ -160,17 +160,13 @@ struct HostView: View {
     @State private var useMetalHUD = true
     private let device = MTLCreateSystemDefaultDevice()
 
-    private var version: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
-    }
-
     var body: some View {
         GeometryReader { geometry in
         ZStack(alignment: .topLeading) {
             // let _ = NSLog("[HostView.body] renderFrame=%@ device=%@", model.renderFrame == nil ? "nil" : "set", device == nil ? "nil" : "set")
             switch model.appScreen {
             case .title:
-                TitleScreenPlaceholder(startRun: {
+                TitleScreenPlaceholder(versionString: model.versionString, startRun: {
                     model.startTitleRun(seed: model.titleSeed)
                 })
             case .playing:
@@ -406,7 +402,7 @@ struct HostView: View {
                 if geometry.size.width < 400 || geometry.size.height < 400 {
                     Text("Scroll for controls ↓")
                 }
-                Text("NOIRPX  v\(version)").fontWeight(.bold)
+                Text("NOIRPX  v\(model.versionString)").fontWeight(.bold)
                 Text("CAVE RUN").fontWeight(.bold)
 
                 // Read all run state from GameModel's published properties (front buffer)
@@ -645,6 +641,7 @@ struct HostView: View {
 // MARK: - Placeholder views (non-goals: full UI content lives in sub-goals)
 
 struct TitleScreenPlaceholder: View {
+    let versionString: String
     let startRun: () -> Void
     var body: some View {
         ZStack {
@@ -652,6 +649,7 @@ struct TitleScreenPlaceholder: View {
             VStack(spacing: 24) {
                 Text("NOIRPX").font(.system(size: 64, weight: .bold)).foregroundColor(.white)
                 Text("Cave Run").font(.system(size: 24, weight: .medium)).foregroundColor(.gray)
+                Text(versionString).font(.caption).foregroundStyle(.secondary)
                 Button(action: startRun) {
                     Text("Start Run").font(.system(size: 20, weight: .semibold))
                         .padding(.horizontal, 32).padding(.vertical, 12)

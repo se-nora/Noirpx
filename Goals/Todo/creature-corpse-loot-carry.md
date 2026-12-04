@@ -4,6 +4,7 @@ title: Corpses, loot tables, and carried wands
 status: todo
 priority: 42
 complexity: 8
+runner: claude
 track: noita
 depends: [creature-species-framework, creature-attack-archetypes, gold-pickups, wand-stats, flasks]
 blocked-by: []

@@ -4,6 +4,7 @@ title: Density, viscosity, buoyancy, and a broad liquid set
 status: todo
 priority: 49
 complexity: 9
+runner: claude
 track: noita
 depends: [material-property-catalog, material-thermal-model]
 blocked-by: []

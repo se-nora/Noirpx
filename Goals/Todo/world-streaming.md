@@ -4,6 +4,7 @@ title: Noita-scale streamed world with on-demand chunks
 status: todo
 priority: 21
 complexity: 10
+runner: claude
 track: noita
 depends: [snapshot-incremental-unblock, sim-dirty-rects, biome-descent]
 blocked-by: []

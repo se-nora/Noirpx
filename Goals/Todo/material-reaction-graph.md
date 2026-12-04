@@ -4,6 +4,7 @@ title: Tag-based reactions instead of hardcoded pairs
 status: todo
 priority: 52
 complexity: 8
+runner: claude
 track: noita
 depends: [material-property-catalog, material-terrain-tiers, material-liquid-roster]
 blocked-by: []

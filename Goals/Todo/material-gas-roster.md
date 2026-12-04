@@ -4,6 +4,7 @@ title: Smoke, toxic, flammable, spore, and vapour gases
 status: todo
 priority: 50
 complexity: 8
+runner: claude
 track: noita
 depends: [material-property-catalog, material-thermal-model]
 blocked-by: []

@@ -3,6 +3,7 @@ id: recoil-application
 title: Recoil application
 status: todo
 priority: 30
+complexity: 3
 track: noita
 depends: [wand-casting-core, character-controller]
 blocked-by: []

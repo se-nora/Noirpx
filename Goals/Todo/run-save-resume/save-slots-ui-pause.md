@@ -3,6 +3,7 @@ id: save-slots-ui-pause
 title: Pause overlay "Save & Quit" + slot picker
 status: todo
 priority: 8
+complexity: 6
 track: noita
 depends: [save-load-game-model, pause-settings-menu]
 blocked-by: []

@@ -3,6 +3,7 @@ id: creature-infighting
 title: Faction-less infighting between different species
 status: todo
 priority: 25
+complexity: 5
 track: noita
 depends: [creature-ai-pathfinding]
 blocked-by: []

@@ -3,6 +3,7 @@ id: demand-driven-chunk-streaming
 title: Demand-driven chunk streaming
 status: todo
 priority: 40
+complexity: 3
 track: perf
 depends: [chunk-priority-tracker, priority-banded-simulation, on-demand-chunk-loading, parallel-priority-bands, inconsistent-state-tolerance]
 blocked-by: []

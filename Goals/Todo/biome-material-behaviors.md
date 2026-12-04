@@ -3,6 +3,7 @@ id: biome-material-behaviors
 title: Biome-specific material behaviors
 status: todo
 priority: 42
+complexity: 3
 track: noita
 depends: [biome-material-behavior-registry, biome-snowy-ice-formation, biome-coal-gas-ignition, biome-fungal-spread, biome-conductive-metals]
 blocked-by: []

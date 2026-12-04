@@ -3,6 +3,7 @@ id: run-save-resume
 title: Full run save and resume (session meta + save slots UI)
 status: todo
 priority: 1
+complexity: 3
 track: noita
 depends: [save-v4-run-state, save-v4-backward-compat, save-v4-full-roundtrip, save-v4-tests, save-store-io, save-slot-metadata, save-load-game-model, save-slots-ui-pause, save-slots-ui-title, save-corrupted-handling]
 blocked-by: []

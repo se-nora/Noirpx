@@ -3,6 +3,7 @@ id: world-dynamic-events-biome-tall-persistence
 title: Single event plan across biome bands in tall world
 status: todo
 priority: 26
+complexity: 7
 track: noita
 depends: [world-continuous-descent, world-dynamic-events-biome-registry, world-dynamic-events-viewport-targeting]
 blocked-by: []

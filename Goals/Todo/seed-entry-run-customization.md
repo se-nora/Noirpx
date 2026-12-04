@@ -3,6 +3,7 @@ id: seed-entry-run-customization
 title: Manual seed entry, daily seeds, and run modifiers
 status: todo
 priority: 4
+complexity: 2
 track: noita
 depends: [main-menu-title-screen, daily-seed, run-modifiers-core, run-modifiers-ui, run-modifiers-save, run-modifiers-summary]
 blocked-by: []

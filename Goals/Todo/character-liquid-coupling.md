@@ -3,6 +3,7 @@ id: character-liquid-coupling
 title: Character pushed by liquid currents
 status: todo
 priority: 30
+complexity: 8
 track: noita
 depends: [material-reactions]
 blocked-by: [material-reactions]

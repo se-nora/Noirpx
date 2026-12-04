@@ -3,6 +3,7 @@ id: gas-liquid-phase-change
 title: Gas expansion on boil and contraction on condense
 status: todo
 priority: 50
+complexity: 3
 track: noita
 depends: [material-thermal-model, phase-change-expander, phase-change-integration, phase-change-contracts, phase-change-verify]
 blocked-by: []

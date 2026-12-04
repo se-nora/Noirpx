@@ -3,6 +3,7 @@ id: world-dynamic-events-gas
 title: Gas ignition sweep event
 status: todo
 priority: 50
+complexity: 2
 track: noita
 depends: [world-dynamic-events-scheduler, gas-ignition-sweep-kind, gas-ignition-sweep-biome-affinity, gas-ignition-sweep-viewport-proximity, gas-ignition-sweep-tests]
 blocked-by: []

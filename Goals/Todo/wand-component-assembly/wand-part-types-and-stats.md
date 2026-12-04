@@ -3,6 +3,7 @@ id: wand-part-types-and-stats
 title: Wand part types (core/grip/emitter) and deterministic stat composition
 status: todo
 priority: 35
+complexity: 4
 track: noita
 depends: [wand-casting-core]
 blocked-by: []

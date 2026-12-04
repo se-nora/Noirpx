@@ -3,6 +3,7 @@ id: caverun-advance-signature
 title: Change CaveRun.advance signature to take InputSnapshot
 status: todo
 priority: 44
+complexity: 4
 track: core
 depends: [input-snapshot-contract]
 blocked-by: []

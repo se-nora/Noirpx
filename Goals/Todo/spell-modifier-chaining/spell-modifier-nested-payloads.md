@@ -3,6 +3,7 @@ id: spell-modifier-nested-payloads
 title: Recursive/nested payload modifiers
 status: todo
 priority: 32
+complexity: 5
 track: noita
 depends: [spell-modifier-payloads]
 blocked-by: []

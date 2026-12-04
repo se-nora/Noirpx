@@ -3,6 +3,7 @@ id: replay-recorder
 title: JSON Lines replay recorder with header + snapshot per tick
 status: todo
 priority: 41
+complexity: 5
 track: feature
 depends: [input-snapshot-contract]
 blocked-by: []

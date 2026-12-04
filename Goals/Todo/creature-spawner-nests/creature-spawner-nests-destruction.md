@@ -3,6 +3,7 @@ id: creature-spawner-nests-destruction
 title: Nest destruction and damage handling
 status: todo
 priority: 43
+complexity: 5
 track: noita
 depends: [creature-spawner-nests-entity]
 blocked-by: []

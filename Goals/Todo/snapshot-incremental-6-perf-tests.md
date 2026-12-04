@@ -3,6 +3,7 @@ id: snapshot-incremental-6-perf-tests
 title: Incremental snapshot performance regression harness
 status: todo
 priority: 15
+complexity: 7
 track: infra
 depends: [snapshot-incremental-3-incremental-snapshot, snapshot-incremental-4-bundle-publication, snapshot-incremental-5-renderer-atlas]
 blocked-by: []

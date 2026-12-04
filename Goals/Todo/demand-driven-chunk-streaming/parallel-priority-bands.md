@@ -3,6 +3,7 @@ id: parallel-priority-bands
 title: Parallel processing of priority bands
 status: todo
 priority: 20
+complexity: 9
 track: perf
 depends: [priority-banded-simulation]
 blocked-by: []

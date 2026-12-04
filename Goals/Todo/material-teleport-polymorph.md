@@ -3,6 +3,7 @@ id: material-teleport-polymorph
 title: Teleport and polymorph liquids
 status: todo
 priority: 57
+complexity: 8
 track: noita
 depends: [material-stains-and-coatings, material-liquid-roster]
 blocked-by: []

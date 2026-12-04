@@ -3,6 +3,7 @@ id: checks-edit-oldstring-fix
 title: Fix edit oldString mismatch in scripts/checks.sh Release launch check
 status: todo
 priority: 35
+complexity: 1
 track: infra
 depends: []
 blocked-by: []

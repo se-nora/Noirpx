@@ -3,6 +3,7 @@ id: simulation-worker-input
 title: Update SimulationWorker to use InputSnapshot
 status: todo
 priority: 44
+complexity: 5
 track: core
 depends: [input-slot-migration, caverun-advance-signature]
 blocked-by: []

@@ -3,6 +3,7 @@ id: creature-wand-casting-core
 title: Creature wand casting core (SimulationCore)
 status: todo
 priority: 33
+complexity: 6
 track: noita
 depends: [creature-pathfinding-unblock, projectile-creature-interaction, health-damage-system]
 blocked-by: []

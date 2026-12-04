@@ -3,6 +3,7 @@ id: random-starting-wand
 title: Random starting wand/spell per run seed
 status: todo
 priority: 20
+complexity: 5
 track: noita
 depends: []
 blocked-by: []

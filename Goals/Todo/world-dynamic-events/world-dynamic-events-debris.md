@@ -3,6 +3,7 @@ id: world-dynamic-events-debris
 title: Falling debris shower — event kind, spawn, and physics
 status: todo
 priority: 51
+complexity: 6
 track: noita
 depends: [world-dynamic-events-scheduler]
 blocked-by: []

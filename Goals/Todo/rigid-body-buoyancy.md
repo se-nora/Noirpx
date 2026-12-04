@@ -3,6 +3,7 @@ id: rigid-body-buoyancy
 title: Rigid bodies float, sink, and displace in liquids and gases
 status: todo
 priority: 55
+complexity: 7
 track: noita
 depends: [material-liquid-roster]
 blocked-by: []

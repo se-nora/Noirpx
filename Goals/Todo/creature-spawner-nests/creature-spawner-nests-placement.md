@@ -3,6 +3,7 @@ id: creature-spawner-nests-placement
 title: Nest placement during world generation
 status: todo
 priority: 43
+complexity: 6
 track: noita
 depends: [creature-spawner-nests-entity]
 blocked-by: []

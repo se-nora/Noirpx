@@ -3,6 +3,7 @@ id: material-roster-breadth
 title: Reach a broad, documented material set across every biome
 status: todo
 priority: 59
+complexity: 7
 track: noita
 depends: [material-property-catalog, material-thermal-model, material-liquid-roster, material-gas-roster, material-terrain-tiers, material-reaction-graph, material-stains-and-coatings, material-ingestion-effects, material-alchemy-shift, material-electricity, material-teleport-polymorph, material-visual-states]
 blocked-by: []

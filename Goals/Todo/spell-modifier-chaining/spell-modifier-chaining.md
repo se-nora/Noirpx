@@ -3,6 +3,7 @@ id: spell-modifier-chaining
 title: Spell modifier chaining
 status: todo
 priority: 35
+complexity: 2
 track: noita
 depends: [spell-modifier-payloads, spell-modifier-divide-by]
 blocked-by: []

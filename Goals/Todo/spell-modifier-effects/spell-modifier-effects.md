@@ -3,6 +3,7 @@ id: spell-modifier-effects
 title: Spell modifier effects
 status: todo
 priority: 10
+complexity: 2
 track: noita
 depends: [spell-modifier-core-effects, spell-modifier-multicast, spell-modifier-divide-by, spell-modifier-payloads]
 blocked-by: []

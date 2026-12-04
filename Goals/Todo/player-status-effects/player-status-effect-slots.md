@@ -3,6 +3,7 @@ id: player-status-effect-slots
 title: Player status slots and tick pipeline
 status: todo
 priority: 35
+complexity: 5
 track: noita
 depends: []
 blocked-by: []

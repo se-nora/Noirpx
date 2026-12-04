@@ -3,6 +3,7 @@ id: gas-ignition-sweep-viewport-proximity
 title: Gas ignition sweep viewport proximity targeting
 status: todo
 priority: 60
+complexity: 4
 track: noita
 depends: [world-dynamic-events-scheduler, world-dynamic-events-viewport-targeting, gas-ignition-sweep-kind]
 blocked-by: []

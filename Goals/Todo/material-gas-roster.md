@@ -3,6 +3,7 @@ id: material-gas-roster
 title: Smoke, toxic, flammable, spore, and vapour gases
 status: todo
 priority: 50
+complexity: 8
 track: noita
 depends: [material-property-catalog, material-thermal-model]
 blocked-by: []

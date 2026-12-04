@@ -3,6 +3,7 @@ id: creature-wand-casting-integration
 title: Creature wand casting integration (CaveRun)
 status: todo
 priority: 33
+complexity: 5
 track: noita
 depends: [creature-wand-casting-core, projectile-creature-interaction]
 blocked-by: []

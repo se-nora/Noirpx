@@ -3,6 +3,7 @@ id: audio-assets-music-layers
 title: Music stem assets + crossfade support
 status: todo
 priority: 20
+complexity: 2
 track: noita
 depends: [audio-assets, audio-assets-music-layers-assets, audio-assets-music-layers-manifest, audio-assets-music-layers-engine-dual, audio-assets-music-layers-engine-crossfade, audio-assets-music-layers-tests]
 blocked-by: []

@@ -3,6 +3,7 @@ id: creature-spawner-nests-entity
 title: SpawnerNest entity type
 status: todo
 priority: 43
+complexity: 3
 track: noita
 depends: []
 blocked-by: []

@@ -3,6 +3,7 @@ id: creature-territorial-behavior
 title: Creature territorial behavior: patrol, defend, infight
 status: todo
 priority: 25
+complexity: 3
 track: noita
 depends: [creature-ai-pathfinding, territory-component, territorial-patrol, territorial-aggro, creature-infighting]
 blocked-by: []

@@ -3,6 +3,7 @@ id: projectile-material-interaction
 title: Projectile material interaction
 status: todo
 priority: 40
+complexity: 6
 track: noita
 depends: [projectile-physics, material-property-catalog]
 blocked-by: []

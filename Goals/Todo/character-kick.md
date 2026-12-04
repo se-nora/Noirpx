@@ -3,6 +3,7 @@ id: character-kick
 title: Character kick action
 status: todo
 priority: 50
+complexity: 5
 track: noita
 depends: [character-dig]
 blocked-by: []

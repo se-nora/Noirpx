@@ -3,6 +3,7 @@ id: character-input-buffer
 title: Character input buffer (jump)
 status: todo
 priority: 50
+complexity: 4
 track: noita
 depends: [character-dig]
 blocked-by: []

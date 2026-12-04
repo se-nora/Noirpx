@@ -3,6 +3,7 @@ id: creature-spawner-nests-integration
 title: CaveRun integration, snapshots, digest, and test coverage
 status: todo
 priority: 43
+complexity: 7
 track: noita
 depends: [creature-spawner-nests-entity, creature-spawner-nests-placement, creature-spawner-nests-spawn-logic, creature-spawner-nests-destruction]
 blocked-by: []

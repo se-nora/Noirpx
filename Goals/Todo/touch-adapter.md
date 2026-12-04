@@ -3,6 +3,7 @@ id: touch-adapter
 title: Implement TouchAdapter (UITouch → InputSnapshot)
 status: todo
 priority: 44
+complexity: 6
 track: platform
 depends: [input-snapshot-contract, binding-store]
 blocked-by: []

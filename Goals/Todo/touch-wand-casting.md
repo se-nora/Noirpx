@@ -3,6 +3,7 @@ id: touch-wand-casting
 title: Touch controls for wand casting (iOS platform parity)
 status: todo
 priority: 35
+complexity: 3
 track: platform
 depends: [input-snapshot-contract, replay-recorder]
 blocked-by: []

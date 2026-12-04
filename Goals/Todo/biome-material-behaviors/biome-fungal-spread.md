@@ -3,6 +3,7 @@ id: biome-fungal-spread
 title: Fungal matter spreads to adjacent organic cells in Fungal Hollow
 status: todo
 priority: 46
+complexity: 6
 track: noita
 depends: [biome-material-behavior-registry]
 blocked-by: []

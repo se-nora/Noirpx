@@ -3,6 +3,7 @@ id: sim-allocation-free-tick
 title: Allocation-free simulation tick
 status: todo
 priority: 50
+complexity: 7
 track: perf
 depends: [sim-scratch-buffers, sim-destinations-in-scratch, sim-thermal-transfers-inline, sim-explosion-queue-ring, sim-chunk-row-bands-prealloc]
 blocked-by: []

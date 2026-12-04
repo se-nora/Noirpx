@@ -3,6 +3,7 @@ id: audio-material-contact
 title: Hook material reactions → audio events
 status: todo
 priority: 24
+complexity: 1
 track: noita
 depends: [audio-core, material-reactions]
 blocked-by: []

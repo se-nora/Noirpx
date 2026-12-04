@@ -3,6 +3,7 @@ id: touch-virtual-stick
 title: Touch virtual stick for move/jump (left half)
 status: todo
 priority: 42
+complexity: 4
 track: platform
 depends: [input-adapters-module, input-snapshot-contract]
 blocked-by: []

@@ -3,6 +3,7 @@ id: creature-summoner-minions
 title: Creature summoner minions
 status: todo
 priority: 42
+complexity: 2
 track: noita
 depends: [creature-roster-breadth, creature-summoner-species, creature-summoner-spawn-logic, creature-minion-ttl]
 blocked-by: []

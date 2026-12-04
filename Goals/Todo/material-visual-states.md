@@ -3,6 +3,7 @@ id: material-visual-states
 title: Heat glow, emissive light, transparency, and texture
 status: todo
 priority: 58
+complexity: 8
 track: noita
 depends: [material-property-catalog, material-thermal-model]
 blocked-by: []

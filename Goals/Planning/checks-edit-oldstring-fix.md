@@ -1,7 +1,7 @@
 ---
 id: checks-edit-oldstring-fix
 title: Fix edit oldString mismatch in scripts/checks.sh Release launch check
-status: todo
+status: planning
 priority: 35
 complexity: 1
 track: infra
@@ -38,3 +38,15 @@ The tooling digest reports `pass-tool :: edit :: Could not find oldString in ...
 - Goal file moved to Goals/Todo/ with `status: todo`
 - `python3 /Users/nora/.config/opencode/skills/noirpx-loop-v2/scripts/goalq.py validate` passes
 - `scripts/checks.sh --quick` passes on the branch (no regression)
+
+## Re-validate
+
+Moved back to Planning because the goal file is out of date with the code.
+The refinement pass must re-validate it against current `main` before it
+returns to Todo: check whether the work is already delivered, rewrite Scope
+and Acceptance to what is actually left, and set `complexity` again. If
+nothing is left, drop it (`Goals/Dropped/<yyyy-MM-dd>.<id>.md` with a
+`## Drop reason`) and remove it from its parent's `depends` in the same merge.
+
+Found during the 2026-12-04 queue review:
+- `docs/goal-runbooks/fix-checks-edit-oldstring.md` and `scripts/verify-checks-anchors.sh` already exist on main. Likely delivered.

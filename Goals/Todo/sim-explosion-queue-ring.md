@@ -3,6 +3,7 @@ id: sim-explosion-queue-ring
 title: Ring buffer for pending explosions
 status: todo
 priority: 30
+complexity: 4
 track: perf
 depends: []
 blocked-by: []

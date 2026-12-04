@@ -1,7 +1,7 @@
 ---
 id: audio-assets-creature-vocals
 title: Creature vocal sound assets + manifest
-status: dropped
+status: planning
 priority: 22
 track: noita
 depends: [audio-assets]
@@ -48,14 +48,23 @@ Out of scope: Defining creature species (see `creatures` goal), creature AI soun
 - Dynamic vocal synthesis
 - Cross-species vocal sharing (each species gets unique assets)
 
-## Drop reason
+## Re-open note
 
-Per-species creature vocals deferred to post-M6 polish. The generic `creature-hurt.caf` / `creature-death.caf` assets from `audio-assets` (0.90.1) already work as fallback. Key reasons:
-- `AudioEvent.creatureHurt`/`creatureDeath` carry `creatureId` but NOT species/kind; adding species to `AudioEvent` would be a sim-core contract change affecting snapshot/digest.
-- `AudioEngine` has no creatureId→species mapping and never sees creature spawn events.
-- `audio-creature` (which wires hurt/death events from CaveRun) is still `Todo` — nothing currently emits these events.
-- No gameplay depends on species-specific sounds; generic assets provide sufficient feedback for now.
+Re-opened from `Goals/Dropped/` because the parent `audio-engine-foundation`
+still lists it in `depends` and its Acceptance still requires creature vocal
+assets, and the drop's revisit condition is met: `audio-creature` merged in
+0.131.1, so hurt/death events are now emitted.
 
-Revisit when `audio-creature` lands and per-species sound becomes a visible gap.
-
-## Result
+The drop's technical findings still hold and the refinement pass must resolve
+them before this returns to Todo:
+- `AudioEvent.creatureHurt` / `creatureDeath` carry `creatureId` but not the
+  species, so the host cannot pick a per-species asset. Decide between adding
+  species to the event (a SimulationCore contract change that touches the
+  snapshot/digest) and a host-side creatureId -> species mapping fed by spawn
+  data; the sim must stay audio-free and deterministic.
+- Re-check the Scope above against the current code (`AudioEngine`,
+  `AudioManifest.json`, the species catalog) and rewrite it; it predates the
+  merged audio work.
+- If per-species vocals are judged not worth the contract change, drop this
+  again with a reason and remove it from `audio-engine-foundation`'s `depends`
+  and Acceptance in the same merge.

@@ -3,6 +3,7 @@ id: wand-part-replay-tests
 title: Deterministic replay tests proving part assembly changes cast behavior
 status: todo
 priority: 36
+complexity: 4
 track: noita
 depends: [wand-part-save-codec]
 blocked-by: []

@@ -3,6 +3,7 @@ id: audio
 title: Audio engine and sound events
 status: todo
 priority: 25
+complexity: 2
 track: noita
 depends: [audio-core, audio-host-engine, audio-assets, audio-material-contact, audio-creature, audio-ambient, audio-spatial, audio-settings]
 blocked-by: []

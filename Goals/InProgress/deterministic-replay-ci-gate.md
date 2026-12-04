@@ -1,7 +1,7 @@
 ---
 id: deterministic-replay-ci-gate
 title: CI gate for deterministic replay digests
-status: todo
+status: inprogress
 priority: 15
 track: infra
 depends: []

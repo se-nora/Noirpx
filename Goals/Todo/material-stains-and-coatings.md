@@ -3,6 +3,7 @@ id: material-stains-and-coatings
 title: Liquids coat entities and wash off
 status: todo
 priority: 53
+complexity: 7
 track: noita
 depends: [material-liquid-roster, creature-defenses-and-status]
 blocked-by: []

@@ -3,6 +3,7 @@ id: creature-pathfinding-core
 title: Core A* pathfinder on chunk grid with material-aware costs
 status: todo
 priority: 45
+complexity: 7
 track: noita
 depends: [host-sim-thread-infra]
 blocked-by: []

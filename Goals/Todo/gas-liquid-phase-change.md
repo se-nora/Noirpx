@@ -1,10 +1,10 @@
 ---
 id: gas-liquid-phase-change
 title: Gas expansion on boil and contraction on condense
-status: planning
+status: todo
 priority: 50
 track: noita
-depends: [material-thermal-model]
+depends: [material-thermal-model, phase-change-expander, phase-change-integration, phase-change-contracts, phase-change-verify]
 blocked-by: []
 areas: [sim-rules]
 group: phase-change
@@ -30,3 +30,10 @@ Non-goals: the phase machine itself (boil/freeze/melt/condensation thresholds �
 ## Evidence Required
 
 New PhaseChangeTests with exact tick counts + digest; expansion count assertions per liquid; full default tier green; no test over 3 s.
+
+## Sub-goals (depends)
+
+- phase-change-expander — core expansion/contraction logic + tests
+- phase-change-integration — Simulation.advance integration + per-tick cap
+- phase-change-contracts — docs updates, digest/rules version bump
+- phase-change-verify — benchmark, manual verification, performance guard

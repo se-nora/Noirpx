@@ -29,6 +29,19 @@ Delivered by sub-goals:
 
 ## Acceptance
 
-- [ ] All sub-goals accepted and merged
-- [ ] `swift test --parallel -c release` passes
-- [ ] Xcode macOS Debug build succeeds
+## Result
+
+- All sub-goals accepted and merged:
+  - `accessibility-renderer` -> 0.163.0 (CVD colorblind matrices, text scale, reduced motion)
+  - `accessibility-settings-ui` -> 0.167.0 (Accessibility tab controls)
+  - `accessibility-voiceover` -> 0.181.0 (VoiceOver labels)
+- `swift test --parallel -c release` passed: 0 failures, all test suites green (verified on worktree `/Users/nora/Noirpx-worktrees/accessibility-options`, branch `agent/accessibility-options`).
+- Xcode macOS Debug build succeeded: `xcodebuild -scheme Noirpx -configuration Debug` produced `DerivedData/mac/Build/Products/Debug/Noirpx.app`.
+
+This parent goal introduces no new code — it verifies integration of the three merged sub-goals against M6 milestone acceptance criteria.
+
+## Acceptance
+
+- [x] All sub-goals accepted and merged
+- [x] `swift test --parallel -c release` passes
+- [x] Xcode macOS Debug build succeeds

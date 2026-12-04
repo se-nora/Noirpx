@@ -3,6 +3,7 @@ id: phase-change-integration
 title: Integrate PhaseChangeExpander into Simulation.advance with per-tick cap
 status: todo
 priority: 50
+complexity: 7
 track: noita
 depends: [phase-change-expander, material-thermal-model]
 blocked-by: []

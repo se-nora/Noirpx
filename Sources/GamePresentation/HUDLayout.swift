@@ -1111,13 +1111,13 @@ public enum HUDLayout {
             lineTop += lh
         }
 
-        // Buttons: Restart (same seed), New Run (fresh seed).
+        // Buttons: Return to Title, New Run (fresh seed).
         let buttonHeight = lh + 8
         let buttonGap: Int = 8
         let buttonY = lineTop + op / 2
         let buttons: [(String, DisplayActionTag)] = [
-            ("Restart", .restart),
-            ("New Run", .newRun),
+            ("Return to Title", .deathToTitle),
+            ("New Run", .titleNewRun),
         ]
         var bx = contentX
         for (title, tag) in buttons {

@@ -86,6 +86,7 @@ public enum HUDAccessibility {
         case .titleSeedRandom: return "Random seed"
         case .titleSeedStart: return "Start"
         case .titleModifierToggle(let m): return "Toggle modifier: \(modifierName(m))"
+        case .deathToTitle: return "Return to Title"
         }
     }
 
@@ -141,6 +142,7 @@ public enum HUDAccessibility {
         case .titleSeedRandom: return "Generates a random seed"
         case .titleSeedStart: return "Starts the run with the entered seed"
         case .titleModifierToggle(_): return "Toggles the run modifier"
+        case .deathToTitle: return "Returns to the title screen"
         }
     }
 
@@ -184,6 +186,7 @@ public enum HUDAccessibility {
              .titleSeedBackspace, .titleSeedClear,
              .titleSeedRandom, .titleSeedStart,
              .titleModifierToggle(_),
+             .deathToTitle,
              .buySanctuarySpell(_), .buySanctuaryWand,
              .exitSanctuary:
             return nil

@@ -3,6 +3,7 @@ id: inconsistent-state-tolerance
 title: Inconsistent-state tolerance (no global invariant checks)
 status: todo
 priority: 15
+complexity: 4
 track: perf
 depends: [priority-banded-simulation]
 blocked-by: []

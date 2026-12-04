@@ -3,6 +3,7 @@ id: world-continuous-descent
 title: One continuous world per run
 status: todo
 priority: 26
+complexity: 10
 track: noita
 depends: [world-streaming, world-scale-baseline, biome-roster-expansion]
 blocked-by: []

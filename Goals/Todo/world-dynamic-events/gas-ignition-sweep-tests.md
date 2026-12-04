@@ -3,6 +3,7 @@ id: gas-ignition-sweep-tests
 title: Gas ignition sweep fixture tests
 status: todo
 priority: 53
+complexity: 4
 track: noita
 depends: [gas-ignition-sweep-kind]
 blocked-by: []

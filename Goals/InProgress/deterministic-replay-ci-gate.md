@@ -63,3 +63,7 @@ This goal is small enough for a single implementation pass. If splitting is need
 3. **deterministic-replay-gate-verify** — Verify time budget, run full validation, document.
 
 All three share `areas: [test, ci, sim-engine]` so they cannot run concurrently.
+
+## Result
+
+Merged: CI gate for deterministic replay digests. Added `scripts/replay-gate.sh` (default mode runs 8 seeded tests in Release in ~2-3s; cross-check-only mode parses golden table in ~0s), `Tests/SimulationCoreTests/GoldenDigests.swift` (2 absolute digests), `scripts/regenerate-golden-digests.sh` (per-test extraction patterns, byte-identical reruns), and `checks.sh --quick` hook. All acceptance criteria met: checks.sh --quick exits 0 with replay-gate step; negative tests (corrupted digest cross-check, corrupted test literal) fail gate; golden digests checked in with regen script; gate runs swift test -c release --parallel default-tier; full suite passes. Unverified: iOS/physical-device determinism, fresh independent re-run of exit codes, gate covers 8 representative tests / 2 absolute digests only.

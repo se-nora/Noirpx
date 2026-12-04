@@ -1,0 +1,19 @@
+// Golden replay digests for the deterministic-replay CI gate.
+// One entry per gated test that pins an absolute digest.
+//
+// Tests that only assert same-seed determinism (no absolute golden) are not
+// listed here; they are covered by the gate's pass/fail check.
+//
+// Regenerate after an intentional sim-rules change:
+//   scripts/regenerate-golden-digests.sh <worktree>
+//
+// Do not edit by hand — values must match the literals asserted in the test
+// sources exactly, otherwise scripts/replay-gate.sh --cross-check-only fails.
+import Foundation
+
+internal struct GoldenDigests {
+    static let table: [String: UInt64] = [
+        "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0x2e197167ec5bd37c,
+        "WorldTests/testFixtureReplayAndGoldenDigest": 5_410_155_877_379_333_926,
+    ]
+}

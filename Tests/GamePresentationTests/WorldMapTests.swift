@@ -543,6 +543,231 @@ struct WorldMapTests {
         #expect(listNoMap.items.count > 0, "HUDLayout should produce items without map overlay")
     }
 
+    @Test("Incremental update matches full-rebuild baseline")
+    func incrementalUpdateMatchesBaseline() {
+        let extents = CaveWorldExtents(minX: 0, maxX: 127, minY: 0, maxY: 63)
+        let spawn = CellPosition(x: -1, y: -1)
+        let goal = CellPosition(x: -2, y: -2)
+
+        var cells00a = [Material](repeating: .empty, count: 64 * 64)
+        cells00a[0] = .gold
+        let chunk00a = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: cells00a)
+
+        var cells10 = [Material](repeating: .empty, count: 64 * 64)
+        cells10[0] = .magicLiquid
+        let chunk10 = ChunkSnapshot(position: ChunkPosition(x: 1, y: 0), cells: cells10)
+
+        // Tick 2: chunk (0,0) changes.
+        var cells00b = cells00a
+        cells00b[0] = .solid
+        cells00b[1] = .gold
+        let chunk00b = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: cells00b)
+
+        let allKeys = Set([chunk00a.position, chunk10.position])
+
+        let tick1Incremental = SimulationSnapshot(
+            tick: 1, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(
+                dirty: [chunk00a, chunk10], fullKeys: allKeys, allCount: 2,
+                all: [chunk00a.position: chunk00a, chunk10.position: chunk10]),
+            blastFlash: BlastFlash(cells: [], tick: 0),
+            projectiles: [], debris: [], rigidBodies: [])
+        let tick1Rebuild = SimulationSnapshot(
+            tick: 1, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(
+                dirty: [chunk00a, chunk10], fullKeys: allKeys, allCount: 2,
+                all: [chunk00a.position: chunk00a, chunk10.position: chunk10]),
+            blastFlash: BlastFlash(cells: [], tick: 0),
+            projectiles: [], debris: [], rigidBodies: [])
+
+        let tick2All: [ChunkPosition: ChunkSnapshot] = [chunk00b.position: chunk00b, chunk10.position: chunk10]
+        let tick2Incremental = SimulationSnapshot(
+            tick: 2, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(
+                dirty: [chunk00b], fullKeys: allKeys, allCount: 2, all: tick2All),
+            blastFlash: BlastFlash(cells: [], tick: 0),
+            projectiles: [], debris: [], rigidBodies: [])
+        let tick2Rebuild = SimulationSnapshot(
+            tick: 2, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(
+                dirty: Array(tick2All.values), fullKeys: allKeys, allCount: 2, all: tick2All),
+            blastFlash: BlastFlash(cells: [], tick: 0),
+            projectiles: [], debris: [], rigidBodies: [])
+
+        var incrementalMap = WorldMap(extents: extents, blockSize: 4)
+        var rebuildMap = WorldMap(extents: extents, blockSize: 4)
+
+        let vp1 = FixtureViewport.CellRange(x: 0...7, y: 0...7)
+        let vp2 = FixtureViewport.CellRange(x: 64...71, y: 0...7)
+
+        incrementalMap.update(snapshot: tick1Incremental, visibleCells: vp1, biomeConfig: nil, spawn: spawn, goal: goal)
+        rebuildMap.update(snapshot: tick1Rebuild, visibleCells: vp1, biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(incrementalMap == rebuildMap, "Tick 1: incremental must match full rebuild")
+
+        incrementalMap.update(snapshot: tick2Incremental, visibleCells: vp2, biomeConfig: nil, spawn: spawn, goal: goal)
+        rebuildMap.update(snapshot: tick2Rebuild, visibleCells: vp2, biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(incrementalMap == rebuildMap, "Tick 2: incremental must match full rebuild")
+    }
+
+    @Test("Stale chunk removed from fullKeys no longer contributes materials")
+    func staleChunkPruning() {
+        let extents = CaveWorldExtents(minX: 0, maxX: 63, minY: 0, maxY: 63)
+        let spawn = CellPosition(x: -1, y: -1)
+        let goal = CellPosition(x: -2, y: -2)
+
+        // Whole chunk (0,0) filled with gold.
+        let cells = [Material](repeating: .gold, count: 64 * 64)
+        let goldChunk = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: cells)
+        let allKeys = Set([goldChunk.position])
+
+        // Tick 1: chunk present, reveal block (0,0) -> gold POI at map (0,0).
+        let tick1 = SimulationSnapshot(
+            tick: 1, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(dirty: [goldChunk], fullKeys: allKeys, allCount: 1, all: [goldChunk.position: goldChunk]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+        var map = WorldMap(extents: extents, blockSize: 4)
+        let vp1 = FixtureViewport.CellRange(x: 0...3, y: 0...3)
+        map.update(snapshot: tick1, visibleCells: vp1, biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(map.has(.gold, mx: 0, my: 0), "Tick 1: gold POI marked for revealed block")
+
+        // Tick 2: chunk removed (fullKeys empty). Reveal new block (4..7, 4..7)
+        // which would be inside the removed chunk. Since cache is pruned, no gold.
+        let tick2 = SimulationSnapshot(
+            tick: 2, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(dirty: [], fullKeys: [], allCount: 0, all: [:]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+        let vp2 = FixtureViewport.CellRange(x: 4...7, y: 4...7)
+        map.update(snapshot: tick2, visibleCells: vp2, biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(!map.has(.gold, mx: 1, my: 1), "Tick 2: pruned chunk must not contribute gold")
+        #expect(map.isRevealed(mx: 1, my: 1), "Tick 2: new block should be revealed")
+    }
+
+    @Test("reset() clears the persistent chunk cache")
+    func resetClearsChunkCache() {
+        let extents = CaveWorldExtents(minX: 0, maxX: 63, minY: 0, maxY: 63)
+        let spawn = CellPosition(x: -1, y: -1)
+        let goal = CellPosition(x: -2, y: -2)
+
+        var cells = [Material](repeating: .empty, count: 64 * 64)
+        cells[0] = .gold
+        let goldChunk = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: cells)
+        let allKeys = Set([goldChunk.position])
+
+        let snapshot = SimulationSnapshot(tick: 1, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(dirty: [goldChunk], fullKeys: allKeys, allCount: 1, all: [goldChunk.position: goldChunk]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+
+        var map = WorldMap(extents: extents, blockSize: 4)
+        let vp = FixtureViewport.CellRange(x: 0...3, y: 0...3)
+        map.update(snapshot: snapshot, visibleCells: vp, biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(map.has(.gold, mx: 0, my: 0), "Gold marked before reset")
+
+        map.reset()
+        #expect(map.lastUpdatedTick == nil)
+
+        // Feed tick 1' with SAME chunk position but DIFFERENT content (empty),
+        // marked CLEAN (dirty = []). If cache was cleared, first-tick path
+        // populates from fullChunks (empty chunk). If cache not cleared,
+        // incremental path uses stale cached gold chunk.
+        var emptyCells = [Material](repeating: .empty, count: 64 * 64)
+        let emptyChunk = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: emptyCells)
+        let tick2 = SimulationSnapshot(tick: 1, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(dirty: [], fullKeys: allKeys, allCount: 1, all: [emptyChunk.position: emptyChunk]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+        let vp2 = FixtureViewport.CellRange(x: 4...7, y: 4...7)
+        map.update(snapshot: tick2, visibleCells: vp2, biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(!map.has(.gold, mx: 1, my: 1), "After reset, stale gold must not reappear on new block")
+        #expect(map.isRevealed(mx: 1, my: 1), "New block should be revealed")
+    }
+
+    @Test("Tick gap triggers full rebuild so intermediate changes are not lost")
+    func tickGapTriggersFullRebuild() {
+        let extents = CaveWorldExtents(minX: 0, maxX: 127, minY: 0, maxY: 63)
+        let spawn = CellPosition(x: -1, y: -1)
+        let goal = CellPosition(x: -2, y: -2)
+
+        // Tick 1: chunk (0,0) all gold.
+        let goldCells = [Material](repeating: .gold, count: 64 * 64)
+        let goldChunk = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: goldCells)
+        let emptyCells = [Material](repeating: .empty, count: 64 * 64)
+        let emptyChunk01 = ChunkSnapshot(position: ChunkPosition(x: 1, y: 0), cells: emptyCells)
+        let allKeys = Set([goldChunk.position, emptyChunk01.position])
+
+        let tick1 = SimulationSnapshot(tick: 1, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(
+                dirty: [goldChunk, emptyChunk01], fullKeys: allKeys, allCount: 2,
+                all: [goldChunk.position: goldChunk, emptyChunk01.position: emptyChunk01]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+        var map = WorldMap(extents: extents, blockSize: 4)
+        map.update(snapshot: tick1, visibleCells: FixtureViewport.CellRange(x: 0...3, y: 0...3),
+                   biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(map.has(.gold, mx: 0, my: 0), "Tick 1: gold POI marked")
+
+        // Tick 3 (gap of 2): chunk (0,0) was emptied in tick 2, but tick 3's
+        // dirty set only carries chunk (1,0) (changed this tick). Dirty-only
+        // merge would keep stale gold in chunk (0,0). Gap detection must
+        // full-rebuild from fullChunks, which holds the emptied chunk.
+        let empty00 = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: emptyCells)
+        var waterCells = [Material](repeating: .empty, count: 64 * 64)
+        waterCells[0] = .water
+        let waterChunk01 = ChunkSnapshot(position: ChunkPosition(x: 1, y: 0), cells: waterCells)
+        let tick3 = SimulationSnapshot(tick: 3, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(
+                dirty: [waterChunk01], fullKeys: allKeys, allCount: 2,
+                all: [empty00.position: empty00, waterChunk01.position: waterChunk01]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+        // Reveal a new block (1,1) inside chunk (0,0). If stale gold survived,
+        // this block would be marked gold.
+        map.update(snapshot: tick3, visibleCells: FixtureViewport.CellRange(x: 4...7, y: 4...7),
+                   biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(map.isRevealed(mx: 1, my: 1), "New block revealed")
+        #expect(!map.has(.gold, mx: 1, my: 1), "Tick gap: stale gold must not survive full rebuild")
+    }
+
+    @Test("Off-map viewport tick still merges dirty chunks into the cache")
+    func offMapViewportMergesDirty() {
+        let extents = CaveWorldExtents(minX: 0, maxX: 63, minY: 0, maxY: 63)
+        let spawn = CellPosition(x: -1, y: -1)
+        let goal = CellPosition(x: -2, y: -2)
+
+        var goldCellsA = [Material](repeating: .empty, count: 64 * 64)
+        goldCellsA[0] = .gold
+        let goldChunkA = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: goldCellsA)
+        let allKeys = Set([goldChunkA.position])
+
+        let tick1 = SimulationSnapshot(tick: 1, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(dirty: [goldChunkA], fullKeys: allKeys, allCount: 1, all: [goldChunkA.position: goldChunkA]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+        var map = WorldMap(extents: extents, blockSize: 4)
+        map.update(snapshot: tick1, visibleCells: FixtureViewport.CellRange(x: 0...3, y: 0...3),
+                   biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(map.has(.gold, mx: 0, my: 0), "Tick 1: gold POI marked")
+
+        // Tick 2: chunk changes (gold moves from local (0,0) to (4,4)), but the
+        // viewport is completely off-map. The cache must still merge this dirty
+        // chunk, otherwise tick 3's clean snapshot leaves the stale chunk cached.
+        var goldCellsB = [Material](repeating: .empty, count: 64 * 64)
+        goldCellsB[4 * 64 + 4] = .gold
+        let goldChunkB = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: goldCellsB)
+        let tick2 = SimulationSnapshot(tick: 2, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(dirty: [goldChunkB], fullKeys: allKeys, allCount: 1, all: [goldChunkB.position: goldChunkB]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+        map.update(snapshot: tick2, visibleCells: FixtureViewport.CellRange(x: 0...3, y: 1000...1007),
+                   biomeConfig: nil, spawn: spawn, goal: goal)
+
+        // Tick 3: clean tick (dirty empty), contiguous with tick 2. Reveal block
+        // (1,1) = world cells (4..7, 4..7), where gold now lives. If tick 2's
+        // dirty merge had been skipped by the off-map early return, the stale
+        // goldChunkA (no gold at (4,4)) would yield no POI here.
+        let tick3 = SimulationSnapshot(tick: 3, seed: 1, randomState: 0,
+            chunks: SimulationSnapshot.IncrementalChunks(dirty: [], fullKeys: allKeys, allCount: 1, all: [goldChunkB.position: goldChunkB]),
+            blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
+        map.update(snapshot: tick3, visibleCells: FixtureViewport.CellRange(x: 4...7, y: 4...7),
+                   biomeConfig: nil, spawn: spawn, goal: goal)
+        #expect(map.isRevealed(mx: 1, my: 1), "New block revealed")
+        #expect(map.has(.gold, mx: 1, my: 1), "Off-map tick must have merged dirty chunk into cache")
+    }
+
     // MARK: - Helpers
 
     private func makeSnapshot(

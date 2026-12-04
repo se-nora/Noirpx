@@ -6,7 +6,7 @@ priority: 44
 track: core
 depends: [input-snapshot-contract]
 blocked-by: []
-areas: [simulation-core]
+areas: [simulation-core, sim-engine]
 group: input-controls-core
 ---
 

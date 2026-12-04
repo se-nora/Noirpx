@@ -1,7 +1,7 @@
 ---
 id: save-slot-metadata
 title: SaveSlotMetadata extraction from CaveRun / SnapshotBundle
-status: todo
+status: inprogress
 priority: 6
 track: noita
 depends: [save-store-io, save-v4-full-roundtrip]

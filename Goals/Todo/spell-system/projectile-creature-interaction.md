@@ -3,6 +3,7 @@ id: projectile-creature-interaction
 title: Projectile creature interaction
 status: todo
 priority: 45
+complexity: 5
 track: noita
 depends: [projectile-physics, health-damage-system]
 blocked-by: []

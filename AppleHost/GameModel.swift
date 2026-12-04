@@ -1034,6 +1034,11 @@ final class GameModel: ObservableObject {
             openSettings()
         case .titleQuit:
             quitApp()
+        case .deathToTitle:
+            returnToTitle()
+        case .titleNewRun:
+            seedEntryOpen = true
+            setAppScreen(.title)
         case .pauseSaveQuit, .pauseQuitMenu:
             // No-op until run-save-resume / main-menu-title-screen land
             break

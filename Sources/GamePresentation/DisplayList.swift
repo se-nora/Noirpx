@@ -153,6 +153,9 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case titleSeedStart
     case titleModifierToggle(RunModifiers)
 
+    // Death summary actions
+    case deathToTitle
+
     public var jsonString: String {
         switch self {
         case .restart: return "restart"
@@ -205,6 +208,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleSeedRandom: return "titleSeedRandom"
         case .titleSeedStart: return "titleSeedStart"
         case .titleModifierToggle(let m): return "titleModifierToggle:\(m.rawValue)"
+        case .deathToTitle: return "deathToTitle"
         }
     }
 
@@ -237,6 +241,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return .setColorblindMode(suffix)
             case "titleModifierToggle":
                 return .titleModifierToggle(RunModifiers(rawValue: UInt16(suffix)!))
+            case "deathToTitle":
+                return .deathToTitle
             default: break
             }
         }
@@ -273,6 +279,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "titleSeedClear": return .titleSeedClear
         case "titleSeedRandom": return .titleSeedRandom
         case "titleSeedStart": return .titleSeedStart
+        case "deathToTitle": return .deathToTitle
         default:
             if json.hasPrefix("titleSeedDigit:"),
                let i = Int(json.dropFirst("titleSeedDigit:".count)) {

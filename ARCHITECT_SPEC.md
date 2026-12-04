@@ -1,151 +1,108 @@
-# Architecture Spec: Powder Prefers Down
+# Architecture Spec: CI gate for deterministic replay digests (revised v2)
 
 ## Goal
-Powder materials with an empty cell directly below always fall straight down first, before any horizontal or diagonal movement.
 
-## Design
+Add a CI gate (`scripts/replay-gate.sh`) that runs a fixed set of default-tier seeded deterministic replays in Release (`swift test -c release --parallel --filter`) and fails non-zero on any failure or digest mismatch. Hook it into `scripts/checks.sh --quick`. Add a checked-in golden digest table plus a regeneration script, and a negative test proving the gate catches regressions.
 
-### Problem
-The original `MovingBehavior.destinations()` ordered movement offsets incorrectly for pressured powder (pressure ≥ 2):
-- **Old order (pressured):** horizontal → down → diagonals
-- **Old order (normal):** down → horizontal → diagonals
+## Scope
 
-This caused pressured powder to spread sideways even when the cell directly below was empty — contrary to physics and Noita behavior where down is priority #1.
+**8 gated tests (default tier only):**
 
-### Solution
-Restructure `destinations()` to **always** try straight down first, regardless of pressure:
-1. **Down** `(0, -1)` — straight down, always first
-2. **Horizontal** `(direction, 0), (-direction, 0)` — only for pressured powder (pressure ≥ 2), tried after down
-3. **Diagonals & other** `(±direction, -1)` and gunpowder fast-fall `(0, -2)` — last
+1. `CaveSpawnReplayTests.testLiveReplayRep_1_128x64` — same-seed equality (no absolute digest)
+2. `CaveSpawnReplayTests.testLiveReplayRep_42_128x64` — same-seed equality (no absolute digest)
+3. `CaveSpawnReplayTests.testLiveReplayRep_64_128x64` — same-seed equality (no absolute digest)
+4. `CaveRunTests.testDeterministicReplayQuick_128x64` — same-seed equality + cross-seed divergence (no absolute digest)
+5. `CaveRunTests.testDeterministicReplayCrossSeed_256x128` — cross-seed divergence (no absolute digest)
+6. `CaveRunTests.testDeterministicReplayWithHealth` — health trajectory + outcome equality (no absolute digest)
+7. `WorldTests.testFixtureReplayAndGoldenDigest` — **absolute golden digest**: inline literal `5_410_155_877_379_333_926`
+8. `CreatureDefensesTests.testDeterministicReplayGoldenDigest` — **absolute golden digest**: named constant `expectedGolden = 0x2e197167ec5bd37c`
 
-The existing `resolve()` iterates destinations in order and picks the first valid move, so ordering alone fixes the behavior.
+Only tests 7 and 8 pin absolute digests. Tests 1–6 are determinism smoke tests (same-seed must produce identical digests; cross-seed must diverge). The gate verifies **pass/fail** for all 8, and for tests 7 and 8 it also verifies the absolute digest against `GoldenDigests.swift` (cross-check mode).
 
-### Pressure Logic (Unchanged)
-- `computePressure()` counts consecutive same-material powder cells directly above, capped at `pressureMaxHeight = 64`
-- `pressureThreshold = 2` — only cells with ≥2 powder above become "pressured"
-- Pressured cells gain horizontal offsets `(direction, 0), (-direction, 0)`
-- Pressure computation and threshold are **not modified**
+Out of scope: slow-tier exhaustive matrices, cross-device determinism, benchmarking, `--full`/`--ios` checks changes, `MARKETING_VERSION`, new slow-tier tests, changes to simulation code or digest computation.
 
-### Diagonal Filtering (Unchanged)
-- Non-powder movers (liquids, etc.) require side cell empty for diagonal moves
-- Powders only require diagonal target empty
-- This filtering happens in the final `compactMap` and in `resolve()`, both unchanged
+## Contracts
+
+### `scripts/replay-gate.sh`
+- Usage: `scripts/replay-gate.sh <worktree-path> [--cross-check-only]`
+- **Default mode**: Runs `swift test --parallel -c release --scratch-path <worktree>/.build --filter "<test1>|<test2>|...|<test8>"` in the given worktree. Exits 0 if all 8 tests pass. Exits non-zero on any failure.
+- **Cross-check-only mode** (`--cross-check-only`): Does **not** run tests. Only parses `Tests/SimulationCoreTests/GoldenDigests.swift`, extracts the two absolute digest entries, cross-checks them against the hardcoded literals in the corresponding test source files using per-test extraction patterns. If a mismatch is found, prints `MISMATCH: <test> expected <hex> got <hex>` and exits 1. If parsing fails (missing entry, unparseable), exits 1 fail-closed.
+- Prints per-test elapsed time (default mode only).
+- Does not set `NOIRPX_SLOW_TESTS`.
+
+### `Tests/SimulationCoreTests/GoldenDigests.swift`
+- A Swift file defining `GoldenDigests` with static expected digest values for the two absolute-digest tests:
+  - `WorldTests/testFixtureReplayAndGoldenDigest` → `5_410_155_877_379_333_926`
+  - `CreatureDefensesTests/testDeterministicReplayGoldenDigest` → `0x2e197167ec5bd37c`
+- The other 6 tests are **not** in this table (they have no absolute digest to pin).
+- Header comment documents: "Update goldens after intentional sim-rules changes: `scripts/regenerate-golden-digests.sh`"
+
+### `scripts/regenerate-golden-digests.sh`
+- Reads the two absolute digest literals from the test source files using **per-test extraction patterns**:
+  - `WorldTests.testFixtureReplayAndGoldenDigest`: regex `XCTAssertEqual\([^,]+,\s*([0-9_]+)\)` (captures the inline UInt64 literal)
+  - `CreatureDefensesTests.testDeterministicReplayGoldenDigest`: regex `let expectedGolden:\s*UInt64\s*=\s*0x([0-9a-fA-F]+)` (captures the named constant)
+- Rewrites `GoldenDigests.swift` with those values.
+- Re-running produces byte-identical output (sorted keys, no timestamps, deterministic formatting).
+- Exits non-zero if either pattern yields zero or multiple matches (fail-closed).
+
+### `scripts/checks.sh --quick` hook
+- After the existing `swift test` step, add: `run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only`.
+- No changes to `--full` or `--ios` modes.
+
+### Negative test (two paths)
+1. **Cross-check failure**: Create a scratch copy of `GoldenDigests.swift` with one digest corrupted (e.g. `5_410_155_877_379_333_927`). Run `GOLDEN_DIGEST_OVERRIDE=path/to/corrupted.swift scripts/replay-gate.sh <wt> --cross-check-only` → exits non-zero, `MISMATCH` printed.
+2. **Runtime regression failure**: Temporarily modify one test's expected literal (e.g. `sed -i 's/5_410_155_877_379_333_926/5_410_155_877_379_333_927/' Tests/SimulationCoreTests/WorldTests.swift`) and run `scripts/replay-gate.sh <wt>` (default mode) → `swift test` fails, gate exits non-zero. Capture output as evidence, then restore the test file.
 
 ## Data Flow
 
 ```
-destinations(source, direction, canVisit, material, rng)
-    → computePressure() [if isPowder]
-    → build allOffsets in priority order:
-        1. downOffsets = baseOffsets.filter { dx==0, dy==-1 }
-        2. pressureOffsets = [(direction,0), (-direction,0)] (iff hasPressure)
-        3. otherOffsets = baseOffsets.filter { !(dx==0, dy==-1) }
-    → filter via compactMap:
-        - canVisit(target)
-        - non-powder diagonal side-cell check
-        - target empty or displaceable
-    → return [CellPosition] in priority order
-
-resolve(source, current, destinations, ...)
-    → iterates destinations IN ORDER
-    → first valid move wins
-    → returns MaterialAction
+scripts/checks.sh --quick <wt>
+  ├── swift test --parallel -c release (default suite, includes all 8 tests)
+  ├── scripts/replay-gate.sh <wt> --cross-check-only     ← NEW
+  │     ├── parse GoldenDigests.swift (2 absolute digests)
+  │     ├── extract inline literals from test sources using per-test patterns
+  │     └── cross-check: table vs source; any mismatch → exit 1
+  ├── simcore-layout
+  └── edit-convention
 ```
 
-## Contract Impact
+Regeneration flow:
+```
+scripts/regenerate-golden-digests.sh <wt>
+  ├── extract absolute digest literals using per-test patterns from WorldTests.swift and CreatureDefensesTests.swift
+  └── rewrite Tests/SimulationCoreTests/GoldenDigests.swift (byte-identical on rerun)
+```
 
-| Contract | Impact |
-|----------|--------|
-| `MovingBehavior.destinations()` | Return order changed; same signature, same filtering semantics |
-| `MovingBehavior.resolve()` | Unchanged; consumes ordered destinations |
-| `MaterialBehavior` subclasses | Unchanged; `offsets(direction:)` provides base offsets |
-| Simulation tick | Unchanged; deterministic ordering preserved |
-| Snapshot/digest | Unchanged; same final state for same inputs |
+## File Impact
 
-No public API changes. No new types. No serialization changes.
+| File | Change | Reason |
+|------|--------|--------|
+| `scripts/replay-gate.sh` | New | Gate entry point; default mode runs 8 tests; cross-check-only mode validates table vs source |
+| `scripts/regenerate-golden-digests.sh` | New | Regenerates GoldenDigests.swift from test source literals using per-test patterns |
+| `Tests/SimulationCoreTests/GoldenDigests.swift` | New | Checked-in absolute digest table (2 entries) |
+| `scripts/checks.sh` | Modified | Add `run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only` in `--quick` only |
 
-## File Map
+No simulation code changes, no digest computation changes, no existing test logic changes, no `MARKETING_VERSION` bump.
 
-| File | Change |
-|------|--------|
-| `Sources/SimulationCore/Materials/MovingBehavior.swift` | Reorder `allOffsets` construction in `destinations()`; update comments |
-| `Tests/SimulationCoreTests/MaterialMovementTests.swift` | Add `testPowderPrefersDown` (already present) |
+## Risks & Mitigations
 
-**Only these two files change.** No other materials, behaviors, or systems touched.
-
-## Boundary Behavior
-
-### Pressure Spread at Pile Base
-- Tall pile (50×50) on flat floor: bottom row has pressure (cells above) but down blocked by floor
-- `resolve()` tries down → blocked → tries horizontal → spreads laterally
-- Upper rows: down empty → fall straight down → no horizontal until they settle
-- Result: conical pile with angle of repose ~30–35°, base width ≥ 80 for 50-wide base
-
-### Diagonal Rules
-- **Powders (sand, gunpowder, gold):** diagonal allowed if target empty; side cells ignored
-- **Non-powders (water, oil, etc.):** diagonal requires target empty **and** side cell empty
-- Unchanged; verified by `testPowderDiagonalSlidesPastOccupiedSide` and `testDiagonalMovementCannotPassAnOccupiedSideForLiquids`
-
-### Gunpowder Fast-Fall
-- `GunpowderBehavior.offsets()` returns `[(0,-2), (0,-1), (direction,-1), (-direction,-1)]`
-- Fast-fall `(0,-2)` is in `otherOffsets` (diagonals group), tried **after** horizontal when pressured
-- If down `(0,-1)` blocked but fast-fall `(0,-2)` empty: pressured gunpowder spreads horizontally first
-- This is acceptable; fast-fall is a secondary down movement, not primary
-
-### Edge Cases
-- **Pressure at world boundary:** `computePressure` stops at `canVisit` boundary; capped at 64
-- **Single isolated powder cell:** pressure = 0 → no horizontal offsets → falls straight down
-- **Powder on liquid:** `canDisplace(.water, dy: -1)` → sand displaces water up; down still tried first
-
-## Determinism & Performance Risk
-
-| Risk | Assessment |
+| Risk | Mitigation |
 |------|------------|
-| Determinism | **No risk.** Same offsets, same filter logic, same RNG usage. Order change is pure reordering of deterministic candidates. Same seed → same result. |
-| Performance | **Negligible.** Same number of offsets computed, same filtering. Array construction order changed only. No new allocations, no hot-path complexity change. |
-| Regression | **Low.** All existing tests pass. Pressure spread behavior preserved (just gated behind down check). |
+| Time budget (5s start / 60s total) | `--cross-check-only` adds negligible overhead (parsing only). Reuse `.build` scratch path for default mode. Filter limits to 8 default-tier tests (~seconds total). Measure gate elapsed in delivery. |
+| Determinism of the gate itself | Fixed seed list, no wall-clock dependence, Release-only build. |
+| False confidence (8 tests only, 2 absolute) | Documented as unverified dimension; gate is representative, not exhaustive. |
+| Golden digests legitimately change on sim rules change | `regenerate-golden-digests.sh` documented; a rules PR must run it and update goldens deliberately. |
+| Filter matches slow-tier sibling | Use anchored exact filters (`^Class/test$|...`) so no prefix collision possible. |
+| Extraction pattern drift | Per-test patterns are explicit; regen script fails closed if patterns yield 0 or >1 matches. |
 
 ## Verification Plan
 
-### Automated Tests (Must Pass)
-| Test | Purpose |
-|------|---------|
-| `MaterialMovementTests.testPowderPrefersDown` | Single powder cell with empty below → falls straight down, never sideways/diagonally (sand, gunpowder, gold) |
-| `CornerPileAvalancheTests.testSandPileSpreads` | 2×100 corner column spreads to width ≥ 4 |
-| `CornerPileAvalancheTests.testGunpowderPileSpreads` | Gunpowder pile spreads (fast-fall + pressure) |
-| `CornerPileAvalancheTests.testGoldPileSpreads` | Gold pile spreads (harder, same movement) |
-| `CornerPileAvalancheTests.testWidePileAvalanches` | 50×50 sand cube on 100-wide floor → base width ≥ 80 |
-| `MaterialMovementTests` (all) | Displacement, diagonal rules, direction independence |
-| `SimulationDebrisTests` (all) | Explosion debris, conservation, determinism, boundaries, caps |
-
-### Manual Verification
-1. **Launch game** (macOS app, Debug or Release)
-2. **Spawn single sand mid-air** → observe: falls straight down, no wobble
-3. **Spawn 50×50 sand cube** on flat floor → observe: base spreads laterally after bottom row settles, conical shape forms
-
-### Determinism Check
-- Run `CornerPileAvalancheTests.testWidePileAvalanches` with seed 0 twice → identical final snapshots (digest match)
-
-## Rollback
-Revert `MovingBehavior.destinations()` to previous ordering:
-```swift
-// OLD (buggy) ordering:
-if hasPressure {
-    allOffsets.append(contentsOf: pressureOffsets)  // horizontal FIRST
-}
-allOffsets.append(contentsOf: downOffsets)           // down SECOND
-if !hasPressure {
-    allOffsets.append(contentsOf: pressureOffsets)  // horizontal for normal
-}
-allOffsets.append(contentsOf: otherOffsets)          // diagonals last
-```
-Delete `testPowderPrefersDown` from `MaterialMovementTests.swift`.
-
-## Blocking Questions
-None. The spec is complete and implementable. The change is isolated to offset ordering in one method, with one focused test added. All acceptance criteria map to existing or new tests.
-
----
-
-**Spec Status:** APPROVED for implementation
-**Files to Modify:** `Sources/SimulationCore/Materials/MovingBehavior.swift`, `Tests/SimulationCoreTests/MaterialMovementTests.swift`
-**Tests to Run:** `swift test --filter "CornerPileAvalancheTests|MaterialMovementTests|SimulationDebrisTests"`
+1. `scripts/checks.sh /Users/nora/Noirpx-worktrees/deterministic-replay-ci-gate --quick` (run twice) → `replay-gate` step passes; record `elapsed` for gate step (should be < 2s); total ≤ 60s; no-change rerun starts within 5s.
+2. `scripts/replay-gate.sh <wt>` alone (default mode) → exit 0 on current main.
+3. Negative test path 1 (cross-check): `sed` one digest in scratch copy of `GoldenDigests.swift`; run `GOLDEN_DIGEST_OVERRIDE=path/to/scratch.swift scripts/replay-gate.sh <wt> --cross-check-only` → exit non-zero, `MISMATCH` printed; capture output as evidence.
+4. Negative test path 2 (runtime): temporarily `sed` the inline literal in `WorldTests.swift` (or the constant in `CreatureDefensesTests.swift`), run `scripts/replay-gate.sh <wt>` (default mode) → exit non-zero; capture output; restore test file.
+5. `swift test -c release --parallel --filter "<each of 8 tests>"` → all pass.
+6. `scripts/regenerate-golden-digests.sh` → diff against committed `GoldenDigests.swift` is empty (byte-identical); rerun → empty diff.
+7. Full default suite passes: `swift test --parallel -c release` (no new slow-tier tests added).
+8. Gate uses Release + `--parallel` + only default-tier filters — verify script invokes `swift test -c release --parallel --filter` for exactly the 8 named tests, no `NOIRPX_SLOW_TESTS`.
+9. Anchored filter selects exactly 8 tests: run gate filter with `--verbose` and assert exactly 8 `Test Case ...` entries, all default-tier.

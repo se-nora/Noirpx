@@ -1,0 +1,72 @@
+#!/bin/sh
+# scripts/regenerate-golden-digests.sh <worktree-path>
+#
+# Regenerates Tests/SimulationCoreTests/GoldenDigests.swift from the absolute
+# digest literals embedded in the two gated test source files:
+#
+#   WorldTests/testFixtureReplayAndGoldenDigest   -> inline literal in
+#                                                     XCTAssertEqual(first.snapshot.digest, NNN)
+#   CreatureDefensesTests/testDeterministicReplayGoldenDigest -> named constant
+#                                                    let expectedGolden: UInt64 = 0x...
+#
+# Re-running with no source change produces a byte-identical file
+# (sorted keys, no timestamps, deterministic formatting).
+#
+set -eu
+
+wt="${1:?usage: $0 <worktree-path>}"
+[ -d "$wt" ] || { echo "error: worktree not found: $wt" >&2; exit 1; }
+
+cd "$wt"
+
+OUT="Tests/SimulationCoreTests/GoldenDigests.swift"
+TMP="$OUT.tmp.$$"
+
+extract_literal() {
+  local test_file="$1" pattern="$2" capture="$3"
+  local count val
+  count=$(grep -cE "$pattern" "$test_file" 2>/dev/null || true)
+  if [ "$count" -eq 0 ]; then
+    echo "error: extraction pattern matched 0 occurrences in $test_file" >&2
+    return 1
+  fi
+  if [ "$count" -gt 1 ]; then
+    echo "error: extraction pattern matched $count occurrences in $test_file (expected exactly 1)" >&2
+    return 1
+  fi
+  val=$(grep -oE "$pattern" "$test_file" | grep -oE "$capture")
+  printf '%s' "$val"
+}
+
+world_val=$(extract_literal "Tests/SimulationCoreTests/WorldTests.swift" \
+  'XCTAssertEqual\([^)]*\.snapshot\.digest,\s*[0-9_]+\)' '[0-9_]+') || exit 1
+creature_val=$(extract_literal "Tests/SimulationCoreTests/CreatureDefensesTests.swift" \
+  'let expectedGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F]+' '0x[0-9a-fA-F]+') || exit 1
+
+cat > "$TMP" <<EOF
+// Golden replay digests for the deterministic-replay CI gate.
+// One entry per gated test that pins an absolute digest.
+//
+// Tests that only assert same-seed determinism (no absolute golden) are not
+// listed here; they are covered by the gate's pass/fail check.
+//
+// Regenerate after an intentional sim-rules change:
+//   scripts/regenerate-golden-digests.sh <worktree>
+//
+// Do not edit by hand — values must match the literals asserted in the test
+// sources exactly, otherwise scripts/replay-gate.sh --cross-check-only fails.
+import Foundation
+
+internal struct GoldenDigests {
+    static let table: [String: UInt64] = [
+        "CreatureDefensesTests/testDeterministicReplayGoldenDigest": $creature_val,
+        "WorldTests/testFixtureReplayAndGoldenDigest": $world_val,
+    ]
+}
+EOF
+
+# Atomic replace
+mv "$TMP" "$OUT"
+echo "Regenerated $OUT"
+echo "  CreatureDefensesTests/testDeterministicReplayGoldenDigest = $creature_val"
+echo "  WorldTests/testFixtureReplayAndGoldenDigest = $world_val"

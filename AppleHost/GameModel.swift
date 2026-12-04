@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import GamePersistence
 import GamePresentation
 import SimulationCore
 
@@ -47,6 +48,12 @@ final class GameModel: ObservableObject {
     /// Pending run modifiers selected by the player on the seed-entry screen.
     /// Reset to `.none` after the run begins.
     @Published var pendingRunModifiers: RunModifiers = .none
+    /// Save slot metadata for all populated slots (1...3), refreshed from
+    /// `SaveStore.listSlots()` on launch and after save/delete.
+    @Published private(set) var saveSlots: [SaveSlotMetadata] = []
+    /// Last save/load error message, shown to the player. Cleared on next
+    /// successful save/load or new run.
+    @Published private(set) var saveError: String?
     /// Loading-screen progress, shown by HostView until the first valid frame
     /// publishes. Non-nil only during initial launch; cleared by `update()` on
     /// first valid bundle and suppressed on R/N restart/new-run.
@@ -546,7 +553,30 @@ final class GameModel: ObservableObject {
                 self?.handleSimulationProgress(simProgress)
             }
         }
+        simulationWorker.onSaveCompleted = { [weak self] slot, metadata in
+            Task { @MainActor in
+                self?.refreshSaveSlots()
+                self?.saveError = nil
+            }
+        }
+        simulationWorker.onSaveFailed = { [weak self] slot, error in
+            Task { @MainActor in
+                self?.saveError = error.localizedDescription
+            }
+        }
+        simulationWorker.onLoadCompleted = { [weak self] in
+            Task { @MainActor in
+                self?.refreshSaveSlots()
+                self?.saveError = nil
+            }
+        }
+        simulationWorker.onLoadFailed = { [weak self] error in
+            Task { @MainActor in
+                self?.saveError = error.localizedDescription
+            }
+        }
         simulationWorker.start()
+        refreshSaveSlots()
 
         // Mirror persisted audio state into HUD-published properties.
         masterVolume = audioRouter.masterVolume
@@ -633,6 +663,42 @@ final class GameModel: ObservableObject {
             discardWandEdit()
         }
         simulationWorker.enqueueCommand(.exitSanctuary, targetTick: 0)
+    }
+
+    // MARK: - Save / load / delete
+
+    /// Refreshes `saveSlots` from `SaveStore.listSlots()`. Called on launch
+    /// and after every save/delete/load.
+    func refreshSaveSlots() {
+        saveSlots = SaveStore.shared.listSlots()
+        saveError = nil
+    }
+
+    /// Requests a save of the current run to `slot` (1...3). Writes bytes
+    /// via `SaveStore` on the worker and refreshes slots on completion.
+    func saveRun(slot: Int) {
+        heldInput.reset()
+        simulationWorker.enqueueCommand(.saveRun(slot: slot), targetTick: 0)
+    }
+
+    /// Loads the run from `slot` (1...3): reads bytes via `SaveStore`, then
+    /// enqueues `loadRun(slot:bytes:)` on the worker thread.
+    func loadRun(slot: Int) throws {
+        heldInput.reset()
+        switch SaveStore.shared.load(slot: slot) {
+        case .success(let data, _):
+            simulationWorker.enqueueCommand(.loadRun(slot: slot, bytes: [UInt8](data)), targetTick: 0)
+        case .empty:
+            throw SaveStoreError.missingFile("slot_\(slot).nrsv")
+        case .corrupted(let error):
+            throw error
+        }
+    }
+
+    /// Deletes slot `slot` (1...3) and refreshes the slot list.
+    func deleteSlot(slot: Int) throws {
+        try SaveStore.shared.delete(slot: slot)
+        refreshSaveSlots()
     }
 
     func resetClock() {

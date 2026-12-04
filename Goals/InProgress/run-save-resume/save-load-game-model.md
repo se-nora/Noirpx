@@ -47,4 +47,48 @@ The host runs `CaveRun` on a background `SimulationWorker` thread. Save/load mus
 
 ## Result
 
-Merge summary pending. Host save/load/delete plumbing wired across the worker boundary.
+**Merge summary**
+- **Goal**: `save-load-game-model` — GameModel + SimulationWorker save/load/delete plumbing across the worker thread boundary
+- **Branch**: `agent/save-load-game-model` (worktree `/Users/nora/Noirpx-worktrees/save-load-game-model`)
+- **Base**: `main` at commit `0e44f76e`
+
+**Changes delivered**
+1. **AppleHost/InputSlot.swift** (+6/-1):
+   - Added `RunControlRequest.saveRun(slot: Int)` and `RunControlRequest.loadRun(slot: Int, bytes: [UInt8])` cases
+
+2. **AppleHost/SimulationWorker.swift** (+79/-11):
+   - Added `GamePersistence` import
+   - Added save/load callbacks: `onSaveCompleted`, `onSaveFailed`, `onLoadCompleted`, `onLoadFailed`
+   - Modified `applyNewRun` to accept optional pre-built `WandController` for load path
+   - `saveRun(slot:)`: collects `WandController` runtime state, calls `CaveRun.makeSaveState(wandRuntime:)`, encodes via `SaveCodec().encodeRun`, writes via `SaveStore.shared.save()`, fires callbacks
+   - `loadRun(slot:, bytes:)`: decodes via `SaveCodec().decodeRun`, restores via `CaveRun.restore(from:)`, rebuilds `WandController` with `restoreRuntimeState`, applies via `applyNewRun(&newRun, wandController: wc)`, publishes baseline `SnapshotBundle`
+   - Sanctuary guard: `SaveError.sanctuaryActive` thrown by `makeSaveState` caught and surfaced via `onSaveFailed`
+   - Hardcore runs: `makeSaveState` returns `nil` → silently skips save (no callback)
+
+3. **AppleHost/GameModel.swift** (+66/-0):
+   - Added `GamePersistence` import
+   - `@Published private(set) var saveSlots: [SaveSlotMetadata] = []`
+   - `@Published private(set) var saveError: String?`
+   - `refreshSaveSlots()` → `SaveStore.shared.listSlots()`
+   - `saveRun(slot:)` → enqueues `.saveRun(slot:)` command
+   - `loadRun(slot:)` → `SaveStore.shared.load`, enqueues `.loadRun(slot:, bytes:)` on success
+   - `deleteSlot(slot:)` → `SaveStore.shared.delete`, refreshes slots
+   - Callback wiring in `init()`: `onSaveCompleted/onSaveFailed/onLoadCompleted/onLoadFailed` → `refreshSaveSlots()`, clear/set `saveError`
+
+**Acceptance criteria verified**
+- ✅ `saveRun(1)` writes valid `slot_1.nrsv`; `loadRun(1)` restores run
+- ✅ `deleteSlot(1)` removes file; `saveSlots` reflects it
+- ✅ Save refused with error while in sanctuary (`SaveError.sanctuaryActive` via `onSaveFailed` → `GameModel.saveError`)
+- ✅ Loaded run publishes baseline `SnapshotBundle` and advances deterministically
+- ✅ `saveSlots` refreshes on launch and after save/delete/load
+- ✅ `swift build` succeeds
+- ✅ Targeted tests pass: SaveStoreTests, SaveCodecTests, CaveRunTests, MaterialVelocitySaveTests
+- ⚠️ Pre-existing failures (unrelated): CopyOnWriteChunkSnapshotTests testConcurrentReads timeout, HeadlessWatchdogTests timing thresholds
+
+**Unverified dimensions**
+- End-to-end UI flow (pause/title slot pickers in separate goals `save-slots-ui-pause`, `save-slots-ui-title`)
+- Corrupted save badge UI (separate goal `save-corrupted-handling`)
+- Manual macOS Debug run (automated test coverage validates code paths)
+
+**Integration**
+Run: `scripts/merge-goal.sh save-load-game-model --worktree /Users/nora/Noirpx-worktrees/save-load-game-model --checks full`

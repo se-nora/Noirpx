@@ -122,13 +122,17 @@ enum CraftingAction: Sendable, Equatable {
     case toggleGrid
 }
 
-/// Run control requests (restart, new run, level transition, etc.).
+/// Run control requests (restart, new run, level transition, save/load, etc.).
 enum RunControlRequest: Sendable, Equatable {
     case restart(newSeed: Bool)
     case newRun(seed: UInt64?, modifiers: RunModifiers)
     case nextLevel
     case exitSanctuary
     case purchaseSanctuaryOffer(offerId: String)
+    /// Save the current run to slot `slot` (1...3).
+    case saveRun(slot: Int)
+    /// Load the run from slot `slot` using the provided save bytes.
+    case loadRun(slot: Int, bytes: [UInt8])
 }
 
 /// World-mutating commands sent from the main thread to the simulation worker.

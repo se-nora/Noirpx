@@ -1,4 +1,5 @@
 import Foundation
+import GamePersistence
 import GamePresentation
 import SimulationCore
 import os
@@ -81,6 +82,22 @@ final class SimulationWorker {
     func setProgressCallback(_ callback: (@Sendable (SimulationProgress) -> Void)?) {
         progressCallback = callback
     }
+
+    /// Called on the worker thread when a save completes successfully.
+    /// Provides the slot index and `SaveSlotMetadata` for the saved slot.
+    var onSaveCompleted: ((Int, SaveSlotMetadata) -> Void)?
+
+    /// Called on the worker thread when a save fails.
+    /// Provides the slot index and the error.
+    var onSaveFailed: ((Int, Error) -> Void)?
+
+    /// Called on the worker thread when a load completes (baseline bundle
+    /// already published to the double buffer).
+    var onLoadCompleted: (() -> Void)?
+
+    /// Called on the worker thread when a load fails.
+    /// Provides the error.
+    var onLoadFailed: ((Error) -> Void)?
 
     /// Starts the worker thread and initializes the first run.
     func start() {
@@ -221,6 +238,48 @@ final class SimulationWorker {
                     _ = run.purchaseSanctuaryOffer(offerId)
                     applyRunControl { run }
                 }
+            case let .saveRun(slot):
+                guard var run = caveRun, let wc = wandController else { break }
+                do {
+                    let runtimeStates = [wc.saveRuntimeState()]
+                    guard let saveState = try run.makeSaveState(wandRuntime: runtimeStates) else {
+                        // Hardcore run — cannot save, silently skip
+                        break
+                    }
+                    let bytes = try SaveCodec().encodeRun(saveState)
+                    let metadata = SaveSlotMetadataExtraction().metadata(
+                        from: run, slot: slot, date: Date(), fileSize: bytes.count
+                    )
+                    try SaveStore.shared.save(slot: slot, runBytes: bytes, metadata: metadata)
+                    onSaveCompleted?(slot, metadata)
+                } catch {
+                    onSaveFailed?(slot, error)
+                }
+            case let .loadRun(slot, bytes):
+                do {
+                    let state = try SaveCodec().decodeRun([UInt8](bytes))
+                    var newRun = try CaveRun.restore(from: state)
+                    newRun.setAudioPlayback(audioPlayback)
+                    // Rebuild wand controller with restored runtime state
+                    let activeWand = newRun.wands[0]
+                    var wc = WandController(
+                        wand: activeWand,
+                        manaPool: ManaPool(
+                            maximum: activeWand.manaMax,
+                            regenerationPerTick: activeWand.manaRegenPerTick,
+                            startingMana: activeWand.manaMax
+                        ),
+                        seed: newRun.seed,
+                        wandIndex: 0
+                    )
+                    if state.wandRuntimes.indices.contains(0) {
+                        wc.restoreRuntimeState(state.wandRuntimes[0])
+                    }
+                    applyNewRun(&newRun, wandController: wc)
+                    onLoadCompleted?()
+                } catch {
+                    onLoadFailed?(error)
+                }
             default:
                 // Regular commands require existing caveRun
                 if var run = caveRun {
@@ -250,7 +309,12 @@ final class SimulationWorker {
         }
     }
 
-    private func applyNewRun(_ newRun: inout CaveRun) {
+    /// Applies a newly created `CaveRun` as the active run, resetting the
+    /// scheduler, total steps, and publishing a baseline bundle.
+    /// - Parameter wandController: Optional pre-built wand controller (used for
+    ///   load, where runtime state must be restored from the save). When nil,
+    ///   a fresh controller is created (used for newRun / restart).
+    private func applyNewRun(_ newRun: inout CaveRun, wandController: WandController? = nil) {
         caveRun = newRun
         currentSeed = newRun.seed
         runStartTick = newRun.currentTick
@@ -260,16 +324,20 @@ final class SimulationWorker {
         // Initialize wandController unconditionally — safe even in sanctuary
         // (no aim/cast commands are sent there), avoids nil on edge paths.
         let activeWand = newRun.wands[0]
-        wandController = WandController(
-            wand: activeWand,
-            manaPool: ManaPool(
-                maximum: activeWand.manaMax,
-                regenerationPerTick: activeWand.manaRegenPerTick,
-                startingMana: activeWand.manaMax
-            ),
-            seed: newRun.seed,
-            wandIndex: 0
-        )
+        if let wc = wandController {
+            self.wandController = wc
+        } else {
+            wandController = WandController(
+                wand: activeWand,
+                manaPool: ManaPool(
+                    maximum: activeWand.manaMax,
+                    regenerationPerTick: activeWand.manaRegenPerTick,
+                    startingMana: activeWand.manaMax
+                ),
+                seed: newRun.seed,
+                wandIndex: 0
+            )
+        }
         // Publish baseline bundle immediately
         let viewport = FixtureViewport(
             drawableWidth: Double(FixtureViewport.longEdgeCells),

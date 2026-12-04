@@ -3,6 +3,7 @@ id: sim-chunk-row-bands-prealloc
 title: Pre-allocate chunk row-band structures
 status: todo
 priority: 30
+complexity: 4
 track: perf
 depends: []
 blocked-by: []

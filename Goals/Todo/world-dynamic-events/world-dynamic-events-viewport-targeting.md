@@ -3,6 +3,7 @@ id: world-dynamic-events-viewport-targeting
 title: Viewport-proximity region resolution at fire time
 status: todo
 priority: 53
+complexity: 5
 track: noita
 depends: [world-dynamic-events-scheduler, world-dynamic-events-biome-registry]
 blocked-by: []

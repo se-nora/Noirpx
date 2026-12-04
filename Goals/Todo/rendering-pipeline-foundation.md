@@ -3,6 +3,7 @@ id: rendering-pipeline-foundation
 title: Rendering pipeline foundation
 status: todo
 priority: 42
+complexity: 3
 track: noita
 depends: [render-frame-contract, render-graph-infrastructure, material-tile-atlas, creature-sprite-rendering, gpu-particle-system, dynamic-lighting-occlusion, camera-follow-interpolation]
 blocked-by: []

@@ -3,6 +3,7 @@ id: perk-expansion
 title: Add 12+ new perks for build variety
 status: todo
 priority: 35
+complexity: 5
 track: noita
 depends: []
 blocked-by: []

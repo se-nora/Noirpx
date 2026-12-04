@@ -128,3 +128,37 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 - **Event positions**: Carried by `AudioEvent` payloads (`.explosion(center:)`, `.spellCast(origin:)`, `.creatureHurt(_, position:)`, `.creatureDeath(_, position:)`, `.materialContact(_, _, position:)`). `.ambientBed` is positionless → pan 0, gain 1.
 - **Determinism**: Pure `Float` arithmetic (`hypotf`, division, clamp); no SIMD, transcendental functions, or RNG. Deterministic for identical inputs on a given platform; repeated calls produce identical results.
 - **Non-goals**: True 3D audio (AVAudioEnvironmentNode), Doppler, occlusion, reverb, elevation, y-panning, ambientBed spatialization.
+
+### Chunk priority bands (not wired)
+
+`ViewportTracker` (GamePresentation) assigns a `ChunkPriority` (SimulationCore)
+to every chunk in a queried `ChunkRegion`. No host code calls it; the simulation
+advances every chunk in `activeChunks`.
+
+- **Distance:** `max(|gapX|, |gapY|)` in chunks from `viewport.visibleChunks`,
+  where a gap is 0 inside the visible range and otherwise the number of columns
+  or rows beyond the nearest visible edge. Distance 0-1 is `critical`, 2-4 is
+  `high`, and 5 or more is `low` or `frozen`. Only the far bands depend on
+  camera history.
+- **Approach:** a far chunk is `low` when, on an axis whose gap equals the
+  distance, the camera heading is unknown or points toward the chunk; otherwise
+  it is `frozen`. When both gaps equal the distance, either axis is enough.
+- **Heading:** each axis starts unknown and takes the sign of any centre motion
+  at once, including reversals. The 30th consecutive update without motion on an
+  axis settles it, so that axis approaches nothing until it moves. A centre
+  change of more than 64 cells on either axis in one update is a teleport: both
+  headings become unknown and both still counts restart. Exactly 64 cells is
+  ordinary motion.
+- **Calling rule:** call `update` exactly once per simulation tick and use a
+  fresh tracker for each run. The first update only records the centre. A
+  repeated centre counts as still, including a resize that does not move it.
+- **Region:** the result has exactly one entry per position in the region and
+  the region never affects tracker state. Regions whose `chunkCount` overflows
+  are unsupported.
+- **Determinism:** results depend only on the viewport sequence and the region.
+  Dictionary order is unspecified; iterate `region.positions` or sort the keys.
+- **Wiring constraints:** use a viewport covering the rendered extent
+  (`FixtureViewport.longEdgeCells`, 509 cells), not the 300-cell simulation
+  viewport. Decide unloading by distance, because a far chunk can alternate
+  between `low` and `frozen`. The 30-update and 64-cell limits are untuned
+  assumptions.

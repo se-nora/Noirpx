@@ -3,6 +3,7 @@ id: save-corrupted-handling
 title: Corrupted save handling — red badge, delete, no crash
 status: todo
 priority: 10
+complexity: 4
 track: noita
 depends: [save-load-game-model, save-slots-ui-title]
 blocked-by: []

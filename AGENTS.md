@@ -10,8 +10,9 @@
   `python3 ~/.config/opencode/skills/noirpx-loop-v2/scripts/goalq.py claim <id>`
   and do not start a goal that is already claimed. Goals sharing an `areas`
   value must not run concurrently. Delivery moves the goal file to
-  `Goals/Merged/<version>.<id>.md`; the supervisor does that, so do not edit
-  goal files from a feature branch.
+  `Goals/Merged/<version>.<id>.md`; `merge-goal.sh` does that in the delivery
+  commit it adds to the branch, so do not move, rename, or change the status
+  of goal files yourself.
 - Target macOS and iOS from the start. Keep the Swift simulation core independent
   of UI, Metal, audio, platform input, and wall-clock timing. Rendering consumes
   published simulation state and must not mutate the world.
@@ -56,11 +57,15 @@
   criteria. Prefer small, testable changes and add focused tests for behavior,
   boundaries, deterministic replay, and regressions as relevant.
 - `MARKETING_VERSION` changes only at integration, when a change merges into
-  `main`: `scripts/merge-goal.sh` sets it once per merge, a minor bump (patch
-  reset to zero) when the change touched app sources and a patch bump for
-  documentation, refactoring, internal cleanups, and tests-only changes. Do not
-  bump the version inside a feature branch; branch-side bumps only cause
-  collisions when several goals merge. Keep `MARKETING_VERSION` consistent
+  `main`: `merge-goal.sh` sets it once per merge, a minor bump (patch reset to
+  zero) when the change touched app sources and a patch bump for
+  documentation, refactoring, internal cleanups, and tests-only changes. It
+  does so in one delivery commit on the branch, on top of the newest `main`,
+  together with the goal file's move to `Goals/Merged/`; the merge into `main`
+  carries both. When that merge is not clean, it drops the delivery commit,
+  merges `main` into the branch again, and rebuilds the commit with a fresh
+  version. Do not bump the version yourself; hand bumps only cause collisions
+  when several goals merge. Keep `MARKETING_VERSION` consistent
   across the app's Debug and Release build configurations.
 - For now, run applicable automated checks locally, build the macOS app, and
   launch it locally after each implementation iteration. Report the results and

@@ -3,6 +3,7 @@ id: character-stamina
 title: Character stamina resource
 status: todo
 priority: 40
+complexity: 5
 track: noita
 depends: [character-wall-climb]
 blocked-by: []

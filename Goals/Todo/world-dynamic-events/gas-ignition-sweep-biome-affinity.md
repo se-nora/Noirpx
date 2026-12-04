@@ -4,7 +4,7 @@ title: Gas ignition sweep biome affinity registry
 status: todo
 priority: 52
 track: noita
-depends: [world-dynamic-events-scheduler, world-dynamic-events-biome, gas-ignition-sweep-kind]
+depends: [world-dynamic-events-scheduler, world-dynamic-events-biome-registry, gas-ignition-sweep-kind]
 blocked-by: []
 areas: [sim-rules, worldgen]
 group: world-dynamic-events-gas
@@ -12,16 +12,15 @@ group: world-dynamic-events-gas
 
 ## Why
 
-Biome-specific tuning for `gasIgnitionSweep` event frequency, intensity, and region sizing. High-flammable biomes (Collapsed Mine, Coal Works, Ember Shafts) should see more frequent and intense gas ignition sweeps, while biomes with no flammable materials should never fire this event. Uses the biome event registry infrastructure from `world-dynamic-events-biome`.
+Biome-specific tuning for `gasIgnitionSweep` event frequency, intensity, and region sizing. High-flammable biomes (Collapsed Mine, Coal Works, Ember Shafts) should see more frequent and intense gas ignition sweeps, while biomes with no flammable materials should never fire this event. Uses the biome event registry infrastructure from `world-dynamic-events-biome-registry`.
 
 ## Scope
 
 ### Files to create / modify
-- `Sources/SimulationCore/Session/WorldEventBiomeAffinity.swift` (new) — `GasIgnitionSweepBiomeConfig` struct and registry
-- `Sources/SimulationCore/Session/WorldEventScheduler.swift` — integrate biome config into plan generation for `gasIgnitionSweep`
+- `Sources/SimulationCore/Session/WorldEventScheduler.swift` — integrate biome config into plan generation for `gasIgnitionSweep` (reads `BiomeEventConfig` from `world-dynamic-events-biome-registry`)
 
 ### Implementation details
-- Define `GasIgnitionSweepBiomeConfig` with fields:
+- Define `GasIgnitionSweepBiomeConfig` as the gas-specific override layer on top of `BiomeEventConfig` (from `world-dynamic-events-biome-registry`) with fields:
   - `weight: Double` — relative frequency multiplier (0.0 = never)
   - `baseIntervalTicks: UInt64` — base attempt interval per active chunk
   - `intensityRange: ClosedRange<Int>` — scales region radius (base 8 ± intensity)

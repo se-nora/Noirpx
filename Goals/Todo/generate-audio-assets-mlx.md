@@ -1,7 +1,7 @@
 ---
 id: generate-audio-assets-mlx
 title: Generate original Noirpx audio assets with mlx-audiocraft
-status: inprogress
+status: todo
 priority: 15
 track: noita
 depends: [audio-core]

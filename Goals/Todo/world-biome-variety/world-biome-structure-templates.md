@@ -3,6 +3,7 @@ id: world-biome-structure-templates
 title: Biome-themed structural templates
 status: todo
 priority: 42
+complexity: 7
 track: noita
 depends: [world-continuous-descent]
 blocked-by: []

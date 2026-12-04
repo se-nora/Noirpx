@@ -1,5 +1,6 @@
 import XCTest
 @testable import GamePresentation
+import SimulationCore
 
 final class TitleSeedEntryTests: XCTestCase {
 
@@ -7,7 +8,8 @@ final class TitleSeedEntryTests: XCTestCase {
 
     private func baseState(
         seedEntryOpen: Bool = true,
-        seedEntryValue: String = ""
+        seedEntryValue: String = "",
+        pendingRunModifiers: RunModifiers = .none
     ) -> DisplayListState {
         DisplayListState(
             version: "v0.69.0",
@@ -24,7 +26,8 @@ final class TitleSeedEntryTests: XCTestCase {
             continueEnabled: false,
             versionString: "v0.69.0",
             seedEntryOpen: seedEntryOpen,
-            seedEntryValue: seedEntryValue
+            seedEntryValue: seedEntryValue,
+            pendingRunModifiers: pendingRunModifiers
         )
     }
 
@@ -207,5 +210,126 @@ final class TitleSeedEntryTests: XCTestCase {
     func testTitleSeedDigitJSONStringFormat() {
         XCTAssertEqual(DisplayActionTag.titleSeedDigit(7).jsonString, "titleSeedDigit:7")
         XCTAssertEqual(DisplayActionTag.from(json: "titleSeedDigit:7"), .titleSeedDigit(7))
+    }
+
+    // MARK: - Acceptance: modifier checkboxes render on seed-entry screen
+
+    func testModifierCheckboxesRendered() {
+        let width = 480
+        let height = 270
+        let list = HUDLayout.seedEntryScreen(width: width, height: height, state: baseState())
+
+        // Checkbox labels present
+        let labels = list.items.compactMap { item -> String? in
+            if case .text(let rect, let runs, _) = item,
+               let first = runs.first {
+                return first.text
+            }
+            return nil
+        }
+        XCTAssertTrue(labels.contains("Hardcore"), "Hardcore checkbox label rendered")
+        XCTAssertTrue(labels.contains("No Sanctuary"), "No Sanctuary checkbox label rendered")
+        XCTAssertTrue(labels.contains("Pacifist"), "Pacifist checkbox label rendered")
+
+        // One hit region per modifier toggle tag
+        let toggleTags = list.items.compactMap { item -> DisplayActionTag? in
+            if case .hitRegion(_, let tag) = item {
+                if case .titleModifierToggle = tag { return tag }
+            }
+            return nil
+        }
+        XCTAssertEqual(toggleTags.count, 3, "exactly 3 modifier toggle hit regions")
+        XCTAssertTrue(toggleTags.contains(.titleModifierToggle(.hardcore)))
+        XCTAssertTrue(toggleTags.contains(.titleModifierToggle(.noSanctuary)))
+        XCTAssertTrue(toggleTags.contains(.titleModifierToggle(.pacifist)))
+
+        // Each toggle hit region is hit-testable at its own center
+        for tag in toggleTags {
+            guard let (x, y) = centerOfHitRegion(list, tag: tag) else {
+                XCTFail("no hit region found for \(tag.jsonString)")
+                continue
+            }
+            XCTAssertEqual(list.hitTest(x: x, y: y), tag, "hitTest at center of \(tag.jsonString)")
+        }
+    }
+
+    func testModifierCheckboxCheckedStateReflectsPendingModifiers() {
+        let width = 480
+        let height = 270
+
+        let boxCheckedColor = DisplayColor.rgba(0, 180, 120, 255)
+        let boxUncheckedColor = DisplayColor.rgba(60, 60, 60, 255)
+
+        func boxColorForModifier(_ modifier: RunModifiers, in list: DisplayList) -> DisplayColor? {
+            // Find the checkbox roundRect for this modifier by looking at hit regions
+            // tagged .titleModifierToggle(modifier), then find its roundRect neighbor
+            guard let tagRect = list.items.first(where: { item in
+                if case .hitRegion(let rect, let t) = item,
+                   case .titleModifierToggle(let m) = t, m == modifier {
+                    return true
+                }
+                return false
+            }) else { return nil }
+            if case .hitRegion(let tagRect, _) = tagRect {
+                // Find a roundRect that overlaps this hit region's box area
+                for item in list.items {
+                    if case .roundRect(let rect, let color, _) = item,
+                       rect.x == tagRect.x && rect.y == tagRect.y && rect.width == tagRect.height {
+                        return color
+                    }
+                }
+            }
+            return nil
+        }
+
+        // No modifiers set -> all unchecked (box color dark)
+        let uncheckedList = HUDLayout.seedEntryScreen(width: width, height: height, state: baseState(pendingRunModifiers: .none))
+        for modifier in [RunModifiers.hardcore, .noSanctuary, .pacifist] {
+            XCTAssertEqual(boxColorForModifier(modifier, in: uncheckedList), boxUncheckedColor,
+                           "\(modifier) unchecked by default")
+        }
+
+        // Hardcore set -> only hardcore checked
+        let hardcoreList = HUDLayout.seedEntryScreen(width: width, height: height, state: baseState(pendingRunModifiers: .hardcore))
+        XCTAssertEqual(boxColorForModifier(.hardcore, in: hardcoreList), boxCheckedColor,
+                       "hardcore checked when pending")
+        XCTAssertEqual(boxColorForModifier(.noSanctuary, in: hardcoreList), boxUncheckedColor,
+                       "noSanctuary unchecked when hardcore pending")
+        XCTAssertEqual(boxColorForModifier(.pacifist, in: hardcoreList), boxUncheckedColor,
+                       "pacifist unchecked when hardcore pending")
+
+        // All modifiers set -> all checked
+        let allList = HUDLayout.seedEntryScreen(width: width, height: height, state: baseState(pendingRunModifiers: [.hardcore, .noSanctuary, .pacifist]))
+        for modifier in [RunModifiers.hardcore, .noSanctuary, .pacifist] {
+            XCTAssertEqual(boxColorForModifier(modifier, in: allList), boxCheckedColor,
+                           "\(modifier) checked when all pending")
+        }
+    }
+
+    // MARK: - Acceptance: JSON round-trip of modifier toggle action tags
+
+    func testTitleModifierToggleJSONRoundTrip() {
+        let tags: [DisplayActionTag] = [
+            .titleModifierToggle(.hardcore),
+            .titleModifierToggle(.noSanctuary),
+            .titleModifierToggle(.pacifist),
+            .titleModifierToggle([.hardcore, .pacifist]),
+        ]
+        for tag in tags {
+            let json = tag.jsonString
+            let back = DisplayActionTag.from(json: json)
+            XCTAssertEqual(back, tag, "\(tag) round-trips through JSON: \(json)")
+        }
+    }
+
+    // MARK: - Helpers
+
+    private func centerOfHitRegion(_ list: DisplayList, tag: DisplayActionTag) -> (Int, Int)? {
+        for item in list.items.reversed() {
+            if case .hitRegion(let rect, let t) = item, t == tag {
+                return (rect.x + rect.width / 2, rect.y + rect.height / 2)
+            }
+        }
+        return nil
     }
 }

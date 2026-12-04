@@ -151,6 +151,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case titleSeedClear
     case titleSeedRandom
     case titleSeedStart
+    case titleModifierToggle(RunModifiers)
 
     public var jsonString: String {
         switch self {
@@ -203,6 +204,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleSeedClear: return "titleSeedClear"
         case .titleSeedRandom: return "titleSeedRandom"
         case .titleSeedStart: return "titleSeedStart"
+        case .titleModifierToggle(let m): return "titleModifierToggle:\(m.rawValue)"
         }
     }
 
@@ -233,6 +235,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return .setHighContrast(b)
             case "setColorblindMode":
                 return .setColorblindMode(suffix)
+            case "titleModifierToggle":
+                return .titleModifierToggle(RunModifiers(rawValue: UInt16(suffix)!))
             default: break
             }
         }

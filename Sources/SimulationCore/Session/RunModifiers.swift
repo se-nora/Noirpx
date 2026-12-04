@@ -1,7 +1,7 @@
 /// Run modifiers that alter gameplay rules for a cave run.
 /// Applied deterministically at run creation so the same seed + modifiers
 /// always produces the same run.
-public struct RunModifiers: OptionSet, Equatable, Sendable, Codable {
+public struct RunModifiers: OptionSet, Equatable, Sendable, Codable, Hashable {
     public let rawValue: UInt16
 
     public init(rawValue: UInt16) {

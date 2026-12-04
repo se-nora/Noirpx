@@ -950,12 +950,67 @@ public enum HUDLayout {
             baselineFromTop: 6
         ))
 
-        // ---- Keypad grid: 3x4 (1-2-3 / 4-5-6 / 7-8-9 / Backspace-0-Clear) ----
+        // ---- Modifier checkbox rows ----
+        let modifierRows: [(RunModifiers, String)] = [
+            (.hardcore, "Hardcore"),
+            (.noSanctuary, "No Sanctuary"),
+            (.pacifist, "Pacifist"),
+        ]
+        let checkboxSize = max(44, lh + 12)
+        let checkboxGap: Int = 8
+        let checkboxLabelGap: Int = 10
         let keyW = min(120, (width - 4 * op) / 3)
-        let keyH = max(44, lh + 12)
         let keyGap: Int = 8
         let gridX = max(op, (width - (3 * keyW + 2 * keyGap)) / 2)
-        var gridY = valueRect.y + valueRect.height + lh * 2
+        let checkboxX = gridX // align with keypad left edge
+        var checkboxY = valueRect.y + valueRect.height + lh * 2
+
+        for (modifier, label) in modifierRows {
+            let isChecked = state.pendingRunModifiers.contains(modifier)
+            let checkboxRect = DisplayRect(x: checkboxX, y: checkboxY, width: checkboxSize, height: checkboxSize)
+            let boxColor: DisplayColor = isChecked ? .rgba(0, 180, 120, 255) : .rgba(60, 60, 60, 255)
+            list.append(.roundRect(rect: checkboxRect, color: boxColor, cornerRadius: 4))
+            list.append(.strokeRect(rect: checkboxRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+            if isChecked {
+                let checkText = "✓"
+                let checkWidth = BitmapFont.textWidth(checkText)
+                let checkRect = DisplayRect(
+                    x: checkboxX + max(0, (checkboxSize - checkWidth) / 2),
+                    y: checkboxY,
+                    width: checkWidth,
+                    height: lh
+                )
+                list.append(.text(
+                    rect: checkRect,
+                    runs: [DisplayTextRun(text: checkText, color: .rgba(255, 255, 255, 255))],
+                    baselineFromTop: max(0, (checkboxSize - lh) / 2)
+                ))
+            }
+            let labelWidth = BitmapFont.textWidth(label)
+            let labelRect = DisplayRect(
+                x: checkboxX + checkboxSize + checkboxLabelGap,
+                y: checkboxY,
+                width: labelWidth,
+                height: lh
+            )
+            list.append(.text(
+                rect: labelRect,
+                runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))],
+                baselineFromTop: max(0, (checkboxSize - lh) / 2)
+            ))
+            let hitRect = DisplayRect(
+                x: checkboxX,
+                y: checkboxY,
+                width: checkboxSize + checkboxLabelGap + labelWidth,
+                height: checkboxSize
+            )
+            list.append(.hitRegion(rect: hitRect, actionTag: .titleModifierToggle(modifier)))
+            checkboxY += checkboxSize + checkboxGap
+        }
+
+        // ---- Keypad grid: 3x4 (1-2-3 / 4-5-6 / 7-8-9 / Backspace-0-Clear) ----
+        let keyH = max(44, lh + 12)
+        var gridY = checkboxY + lh
 
         let keyRows: [[(String, DisplayActionTag?)]] = [
             [("1", .titleSeedDigit(1)), ("2", .titleSeedDigit(2)), ("3", .titleSeedDigit(3))],

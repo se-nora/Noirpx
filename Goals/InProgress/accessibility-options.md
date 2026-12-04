@@ -1,7 +1,7 @@
 ---
 id: accessibility-options
 title: Accessibility options (colorblind, text scale, reduced motion, remap)
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: [pause-settings-menu, accessibility-renderer, accessibility-settings-ui, accessibility-voiceover]

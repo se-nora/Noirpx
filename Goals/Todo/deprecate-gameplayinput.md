@@ -3,6 +3,7 @@ id: deprecate-gameplayinput
 title: Mark GameplayInput, HeldInput deprecated in GamePresentation
 status: todo
 priority: 25
+complexity: 2
 track: cleanup
 depends: [gamemodel-adapter]
 blocked-by: []

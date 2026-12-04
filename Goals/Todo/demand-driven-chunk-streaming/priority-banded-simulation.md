@@ -31,7 +31,6 @@ Out of scope: parallel band processing (see `parallel-priority-bands`), chunk lo
 - [ ] Critical path (viewport + margin) deterministic replay matches full-sim baseline digest.
 - [ ] High band effective rate 30 Hz, low band 10 Hz, frozen band 0 Hz under steady camera.
 - [ ] `goalq.py validate` passes.
-- [ ] MARKETING_VERSION minor bump (app sources touched: Simulation.swift).
 
 ## Result
 

@@ -5,7 +5,7 @@ status: todo
 priority: 30
 complexity: 8
 track: noita
-depends: [material-reactions]
+depends: [material-reactions, liquid-flow-velocity-exploration]
 blocked-by: [material-reactions]
 areas: [character, sim-rules]
 group: character-controller
@@ -13,7 +13,10 @@ group: character-controller
 
 ## Why
 
-Noita's liquids have velocity fields that push the player. This couples character movement to the material simulation's flow dynamics. Requires `material-reactions` to expose liquid velocity per cell.
+Noita's liquids have velocity fields that push the player. This couples character movement to the material simulation's flow dynamics. Requires a liquid flow-velocity query per cell. `material-reactions` (merged)
+did not provide one and nothing on `main` exposes liquid flow yet;
+`liquid-flow-velocity-exploration` designs it and writes the goal(s) that
+implement it, which this goal will depend on.
 
 ## Scope
 
@@ -42,5 +45,5 @@ Add liquid current coupling to `FixtureCharacter.advance`:
 - Max push capped at 1 cell/tick
 - Only affects airborne/clinging character (not grounded)
 - Deterministic replay test passes
-- Requires `material-reactions` to expose `liquidVelocity(at:)`
+- Uses the liquid flow-velocity query defined by `liquid-flow-velocity-exploration`
 - No presentation-layer mutation

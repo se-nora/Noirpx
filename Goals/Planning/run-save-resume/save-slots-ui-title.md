@@ -1,7 +1,7 @@
 ---
 id: save-slots-ui-title
 title: Title screen "Continue" + 3-slot load list
-status: todo
+status: planning
 priority: 9
 complexity: 4
 track: noita
@@ -41,6 +41,19 @@ Players need to resume a saved run from the title screen. The main menu gains a 
 - [ ] `saveSlots` refreshes on screen appearance
 - [ ] Manual macOS Debug: launch → Continue → slot → run resumes (tick, health, gold, creatures, mana preserved)
 - [ ] `swift test --parallel -c release` passes; Xcode macOS Debug build succeeds
+
+## Re-validate
+
+Moved back to Planning because the goal file is out of date with the code.
+The refinement pass must re-validate it against current `main` before it
+returns to Todo: check whether the work is already delivered, rewrite Scope
+and Acceptance to what is actually left, and set `complexity` again. If
+nothing is left, drop it (`Goals/Dropped/<yyyy-MM-dd>.<id>.md` with a
+`## Drop reason`) and remove it from its parent's `depends` in the same merge.
+
+Found during the 2026-12-04 queue review:
+- The file carries a premature `## Result` ("Merge summary pending. Title-side load flow delivered.") although it was never merged; clear it.
+- `title-continue-flow` (merged 0.187.0) already added `saveSlots`, `refreshSaveSlots`, `loadRun` and a Continue slot picker on the title screen; narrow this goal to what that left.
 
 ## Result
 

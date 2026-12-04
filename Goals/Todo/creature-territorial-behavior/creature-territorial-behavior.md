@@ -5,14 +5,14 @@ status: todo
 priority: 25
 complexity: 3
 track: noita
-depends: [creature-ai-pathfinding, territory-component, territorial-patrol, territorial-aggro, creature-infighting]
+depends: [creature-pathfinding-unblock, territory-component, territorial-patrol, territorial-aggro, creature-infighting]
 blocked-by: []
-areas: [creature-ai]
+areas: [creature-ai, entities]
 ---
 
 ## Why
 
-Implements project owner feedback: "world feel more alive as things happen when player is there" and "prioritize close chunks, update far chunks on demand." Patrol/defend/fight-each-other is emergent, chunk-local, parallelizable, and builds on ready `creature-ai-pathfinding`. Simpler than full factions system, higher surprise factor than static traps.
+Implements project owner feedback: "world feel more alive as things happen when player is there" and "prioritize close chunks, update far chunks on demand." Patrol/defend/fight-each-other is emergent, chunk-local, parallelizable, and builds on `creature-pathfinding-unblock` (chunk-grid A* chase and waypoints). Simpler than full factions system, higher surprise factor than static traps.
 
 ## Scope
 

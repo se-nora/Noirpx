@@ -7,7 +7,7 @@ complexity: 5
 track: noita
 depends: [territory-component]
 blocked-by: []
-areas: [creature-ai]
+areas: [creature-ai, entities]
 group: creature-territorial-behavior
 ---
 

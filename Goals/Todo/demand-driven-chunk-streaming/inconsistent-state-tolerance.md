@@ -29,7 +29,6 @@ Out of scope: priority gating (see `priority-banded-simulation`), parallel bands
 - [ ] Tests pass with frozen chunks, out-of-sync bands, and reactivation scenarios.
 - [ ] Deterministic replay of critical path still matches full-sim baseline.
 - [ ] `goalq.py validate` passes.
-- [ ] MARKETING_VERSION patch bump (test/docs change).
 
 ## Result
 

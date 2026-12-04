@@ -1,7 +1,7 @@
 ---
 id: save-corrupted-handling
 title: Corrupted save handling — red badge, delete, no crash
-status: todo
+status: planning
 priority: 10
 complexity: 4
 track: noita
@@ -38,6 +38,18 @@ group: run-save-resume
 - [ ] Valid slots still load normally; corruption in one slot doesn't affect others
 - [ ] Manual macOS Debug: corrupt a slot file, verify badge + delete works
 - [ ] `swift test --parallel -c release` passes
+
+## Re-validate
+
+Moved back to Planning because the goal file is out of date with the code.
+The refinement pass must re-validate it against current `main` before it
+returns to Todo: check whether the work is already delivered, rewrite Scope
+and Acceptance to what is actually left, and set `complexity` again. If
+nothing is left, drop it (`Goals/Dropped/<yyyy-MM-dd>.<id>.md` with a
+`## Drop reason`) and remove it from its parent's `depends` in the same merge.
+
+Found during the 2026-12-04 queue review:
+- The file carries a `## Result` ("Merge summary pending. Corrupted-save UX delivered safely.") although it was never merged; verify what exists and clear that premature Result.
 
 ## Result
 

@@ -1,7 +1,7 @@
 ---
 id: audio-material-contact
 title: Hook material reactions → audio events
-status: todo
+status: planning
 priority: 24
 complexity: 1
 track: noita
@@ -29,5 +29,17 @@ Material interactions (water splashing, fire crackling, acid hissing, etc.) need
 ## Non-Goals
 
 - Defining the material reaction system itself (see `material-reactions`)
+
+## Re-validate
+
+Moved back to Planning because the goal file is out of date with the code.
+The refinement pass must re-validate it against current `main` before it
+returns to Todo: check whether the work is already delivered, rewrite Scope
+and Acceptance to what is actually left, and set `complexity` again. If
+nothing is left, drop it (`Goals/Dropped/<yyyy-MM-dd>.<id>.md` with a
+`## Drop reason`) and remove it from its parent's `depends` in the same merge.
+
+Found during the 2026-12-04 queue review:
+- `Simulation.swift` already emits `.materialContact` audio events and `AudioRouter` handles them; `material-reactions` merged in 0.52.0. Likely delivered.
 
 ## Result

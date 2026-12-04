@@ -3,6 +3,7 @@ id: phase-change-contracts
 title: Contract docs updates and digest/rules version bump for phase change expansion
 status: todo
 priority: 49
+complexity: 2
 track: noita
 depends: [phase-change-integration]
 blocked-by: []

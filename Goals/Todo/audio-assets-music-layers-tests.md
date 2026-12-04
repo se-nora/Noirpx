@@ -3,6 +3,7 @@ id: audio-assets-music-layers-tests
 title: Dual-layer, crossfade, ducking, determinism tests
 status: todo
 priority: 30
+complexity: 3
 track: noita
 depends: [audio-assets-music-layers-engine-crossfade]
 blocked-by: []

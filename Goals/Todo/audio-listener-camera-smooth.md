@@ -3,6 +3,7 @@ id: audio-listener-camera-smooth
 title: Listener camera smoothing + velocity integration
 status: todo
 priority: 30
+complexity: 5
 track: noita
 depends: [audio-spatial-3d-doppler]
 blocked-by: []

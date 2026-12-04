@@ -3,6 +3,7 @@ id: player-status-replay-test
 title: Player status effects deterministic replay test
 status: todo
 priority: 30
+complexity: 3
 track: noita
 depends: [player-status-hazard-mapping]
 blocked-by: []

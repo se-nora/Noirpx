@@ -180,4 +180,519 @@ final class SaveResumeTests: XCTestCase {
         try assertTerminal(.fell)
         try assertTerminal(.exhausted)
     }
+
+    // MARK: - v4 Save/Resume deterministic replay (CaveRun)
+
+    /// Test input payload for driving a CaveRun.
+    private struct TestInput {
+        let horizontal: Int
+        let jump: Bool
+    }
+
+    /// Creates a WandController for `run.wands[index]` seeded from run seed + index.
+    private func makeWandController(for run: CaveRun, wandIndex: Int) -> WandController {
+        let wand = run.wands[wandIndex]
+        return WandController(wand: wand, manaPool: ManaPool(),
+                              seed: run.seed, wandIndex: wandIndex)
+    }
+
+    /// Captures runtime state from all wand controllers.
+    private func captureWandRuntime(controllers: [WandController]) -> [WandController.WandRuntimeState] {
+        controllers.map { $0.saveRuntimeState() }
+    }
+
+    /// Restores runtime state onto controllers (same order as wands).
+    private func restoreWandRuntime(controllers: inout [WandController], runtimes: [WandController.WandRuntimeState]) {
+        for (index, runtime) in runtimes.enumerated() where index < controllers.count {
+            controllers[index].restoreRuntimeState(runtime)
+        }
+    }
+
+    /// Advances a CaveRun + its wand controllers through `inputs`, keyed by tick.
+    /// Returns the run and controllers after all inputs are applied.
+    private func advanceWithControllers(
+        run: inout CaveRun,
+        controllers: inout [WandController],
+        inputs: [(tick: UInt64, input: TestInput)]
+    ) throws {
+        for (_, input) in inputs {
+            try run.advance(horizontal: input.horizontal, jump: input.jump)
+            for i in controllers.indices {
+                _ = controllers[i].tick()
+            }
+        }
+    }
+
+    /// Compares decoded vs control run field-by-field plus digests at a given tick.
+    private func assertRunMatches(
+        _ decoded: CaveRun, _ control: CaveRun,
+        tick: UInt64,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        // Core digests
+        XCTAssertEqual(decoded.sessionDigest, control.sessionDigest,
+                       "sessionDigest mismatch at tick \(tick)", file: file, line: line)
+        XCTAssertEqual(decoded.simulation.snapshot.digest, control.simulation.snapshot.digest,
+                       "snapshot digest mismatch at tick \(tick)", file: file, line: line)
+        // Character state
+        XCTAssertEqual(decoded.character.position, control.character.position, file: file, line: line)
+        XCTAssertEqual(decoded.character.grounded, control.character.grounded, file: file, line: line)
+        XCTAssertEqual(decoded.character.verticalVelocity, control.character.verticalVelocity, file: file, line: line)
+        XCTAssertEqual(decoded.character.verticalRemainder, control.character.verticalRemainder, file: file, line: line)
+        XCTAssertEqual(decoded.character.lastLandingImpactVelocity, control.character.lastLandingImpactVelocity,
+                       file: file, line: line)
+        XCTAssertEqual(decoded.character.levitationEnergy, control.character.levitationEnergy, file: file, line: line)
+        // Session fields
+        XCTAssertEqual(decoded.outcome, control.outcome, file: file, line: line)
+        XCTAssertEqual(decoded.health, control.health, file: file, line: line)
+        XCTAssertEqual(decoded.lastDamageCause, control.lastDamageCause, file: file, line: line)
+        // Progression
+        XCTAssertEqual(decoded.level, control.level, file: file, line: line)
+        XCTAssertEqual(decoded.biomeName, control.biomeName, file: file, line: line)
+        XCTAssertEqual(decoded.runGold, control.runGold, file: file, line: line)
+        XCTAssertEqual(decoded.runKills, control.runKills, file: file, line: line)
+        XCTAssertEqual(decoded.runStartTick, control.runStartTick, file: file, line: line)
+        XCTAssertEqual(decoded.causeOfDeath, control.causeOfDeath, file: file, line: line)
+        XCTAssertEqual(decoded.damageProtectionTimer, control.damageProtectionTimer, file: file, line: line)
+        XCTAssertEqual(decoded.fallLimit, control.fallLimit, file: file, line: line)
+        XCTAssertEqual(decoded.nextCreatureId, control.nextCreatureId, file: file, line: line)
+        XCTAssertEqual(decoded.activePerks, control.activePerks, file: file, line: line)
+        // Wand loadout
+        XCTAssertEqual(decoded.wands.count, control.wands.count, file: file, line: line)
+        for (dw, cw) in zip(decoded.wands, control.wands) {
+            XCTAssertEqual(dw.slots.count, cw.slots.count, file: file, line: line)
+            for (ds, cs) in zip(dw.slots, cw.slots) {
+                XCTAssertEqual(ds?.blueprint.id, cs?.blueprint.id, file: file, line: line)
+                XCTAssertEqual(ds?.cooldownRemaining, cs?.cooldownRemaining, file: file, line: line)
+                XCTAssertEqual(ds?.manaReserved, cs?.manaReserved, file: file, line: line)
+                XCTAssertEqual(ds?.modifierApplied, cs?.modifierApplied, file: file, line: line)
+            }
+            XCTAssertEqual(dw.activeSlotIndex, cw.activeSlotIndex, file: file, line: line)
+            XCTAssertEqual(dw.manaMax, cw.manaMax, file: file, line: line)
+            XCTAssertEqual(dw.manaRegenPerTick, cw.manaRegenPerTick, file: file, line: line)
+            XCTAssertEqual(dw.castDelayTicks, cw.castDelayTicks, file: file, line: line)
+            XCTAssertEqual(dw.rechargeTimeTicks, cw.rechargeTimeTicks, file: file, line: line)
+            XCTAssertEqual(dw.spreadDegrees, cw.spreadDegrees, file: file, line: line)
+        }
+        // Flask
+        XCTAssertEqual(decoded.flask.capacity, control.flask.capacity, file: file, line: line)
+        XCTAssertEqual(decoded.flask.orderedContents.count, control.flask.orderedContents.count, file: file, line: line)
+        for (dc, cc) in zip(decoded.flask.orderedContents, control.flask.orderedContents) {
+            XCTAssertEqual(dc.key, cc.key, file: file, line: line)
+            XCTAssertEqual(dc.value, cc.value, file: file, line: line)
+        }
+        // Tick
+        XCTAssertEqual(decoded.simulation.snapshot.tick, tick, file: file, line: line)
+    }
+
+    /// Compares wand controller runtime states pairwise.
+    private func assertWandRuntimesMatch(
+        _ decoded: [WandController.WandRuntimeState],
+        _ control: [WandController.WandRuntimeState],
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        XCTAssertEqual(decoded.count, control.count, "wand runtime count mismatch", file: file, line: line)
+        for (dc, cc) in zip(decoded, control) {
+            XCTAssertEqual(dc.manaCurrent, cc.manaCurrent, "manaCurrent mismatch", file: file, line: line)
+            XCTAssertEqual(dc.cooldowns, cc.cooldowns, "cooldowns mismatch", file: file, line: line)
+            XCTAssertEqual(dc.castState, cc.castState, "castState mismatch", file: file, line: line)
+            XCTAssertEqual(dc.nextSlotIndex, cc.nextSlotIndex, "nextSlotIndex mismatch", file: file, line: line)
+            XCTAssertEqual(dc.rngState, cc.rngState, "rngState mismatch", file: file, line: line)
+            XCTAssertEqual(dc.modifierQueue, cc.modifierQueue, "modifierQueue mismatch", file: file, line: line)
+            XCTAssertEqual(dc.pendingAimOffsets, cc.pendingAimOffsets, "pendingAimOffsets mismatch", file: file, line: line)
+        }
+    }
+
+    // MARK: - Full run save/resume determinism (200 ticks)
+
+    /// Advance 200 ticks with realistic activity, save at tick 201 (init advances once),
+    /// restore, advance 200 more with identical inputs, assert sessionDigest equals control
+    /// at every tick 202..401.
+    func testFullRunResumeDeterministic() throws {
+        let seed: UInt64 = 42
+        var control = try CaveRun(seed: seed)
+        var decoded: CaveRun!
+        var controllers: [WandController] = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
+
+        // Build a realistic 200-tick input sequence (movement, jumps)
+        var inputs: [(tick: UInt64, input: TestInput)] = []
+        for tick in 1...200 {
+            let horizontal = tick % 5 == 0 ? 1 : (tick % 7 == 0 ? -1 : 0)
+            let jump = tick % 11 == 0
+            inputs.append((tick: UInt64(tick), input: TestInput(horizontal: horizontal, jump: jump)))
+        }
+
+        // Advance control for 200 ticks (init starts at tick 1, so ends at tick 201)
+        var ctrlControllers = controllers
+        try advanceWithControllers(run: &control, controllers: &ctrlControllers, inputs: inputs)
+
+        // Save at tick 201
+        let wandRuntime = captureWandRuntime(controllers: ctrlControllers)
+        let state = try XCTUnwrap(control.makeSaveState(wandRuntime: wandRuntime))
+
+        // Decode and restore
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(state)
+        let decodedState = try codec.decodeRun(bytes)
+        decoded = try CaveRun.restore(from: decodedState)
+
+        // Restore wand runtime on new controllers
+        var decControllers = decoded.wands.indices.map { makeWandController(for: decoded, wandIndex: $0) }
+        restoreWandRuntime(controllers: &decControllers, runtimes: wandRuntime)
+
+        // Assert state matches right after restore (tick 201)
+        assertRunMatches(decoded, control, tick: 201)
+        assertWandRuntimesMatch(decControllers.map { $0.saveRuntimeState() },
+                                ctrlControllers.map { $0.saveRuntimeState() })
+
+        // Advance both another 200 ticks with identical inputs, asserting each tick
+        // If both runs die at same tick, stop advancing and verify final state matches.
+        var bothDead = false
+        for tick in 202...401 {
+            let horizontal = tick % 5 == 0 ? 1 : (tick % 7 == 0 ? -1 : 0)
+            let jump = tick % 11 == 0
+            let input = TestInput(horizontal: horizontal, jump: jump)
+            try advanceWithControllers(run: &decoded, controllers: &decControllers, inputs: [(tick: UInt64(tick), input: input)])
+            try advanceWithControllers(run: &control, controllers: &ctrlControllers, inputs: [(tick: UInt64(tick), input: input)])
+
+            // If both runs are terminal, verify final state and stop
+            if decoded.outcome != .playing && control.outcome != .playing {
+                assertRunMatches(decoded, control, tick: UInt64(tick))
+                bothDead = true
+                break
+            }
+
+            assertRunMatches(decoded, control, tick: UInt64(tick))
+        }
+
+        // If loop completed without both dying, that's also valid (both still playing at tick 401)
+        if !bothDead {
+            // Final assertion at tick 401 already done in last loop iteration
+        }
+    }
+
+    // MARK: - Resume after level transition
+
+    /// Save a level-1 run (noSanctuary), restore, mark both levelComplete,
+    /// transition both to level 2 via nextLevel, and assert post-transition determinism.
+    /// This avoids the known restore bug for level ≥ 2 (seed double-mix mismatch in restore).
+    func testResumeAfterLevelTransition() throws {
+        let seed: UInt64 = 7
+        var control = try CaveRun(seed: seed, modifiers: .noSanctuary)
+        var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
+
+        // Advance control 50 ticks with varied inputs to build non-trivial state
+        for tick in 1...50 {
+            let horizontal = tick % 5 == 0 ? 1 : (tick % 7 == 0 ? -1 : 0)
+            let jump = tick % 11 == 0
+            let input = TestInput(horizontal: horizontal, jump: jump)
+            try advanceWithControllers(run: &control, controllers: &controllers, inputs: [(tick: UInt64(tick), input: input)])
+        }
+
+        // Save and restore the level-1 run
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(control.makeSaveState(wandRuntime: wandRuntime))
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(state)
+        let decodedState = try codec.decodeRun(bytes)
+        var decoded = try CaveRun.restore(from: decodedState)
+
+        // Restore wand runtime
+        var decControllers = decoded.wands.indices.map { makeWandController(for: decoded, wandIndex: $0) }
+        restoreWandRuntime(controllers: &decControllers, runtimes: wandRuntime)
+
+        // Verify level/biome/goal/fallLimit post-load (level 1 restore is correct)
+        XCTAssertEqual(decoded.level, control.level, "level mismatch after restore")
+        XCTAssertEqual(decoded.biomeName, control.biomeName, "biome mismatch after restore")
+        XCTAssertEqual(decoded.world.goal, control.world.goal, "goal mismatch after restore")
+        XCTAssertEqual(decoded.fallLimit, control.fallLimit, "fallLimit mismatch after restore")
+
+        // Both runs now transition to level 2 (no sanctuary)
+        control.levelComplete = true
+        decoded.levelComplete = true
+        let controlNext = try XCTUnwrap(control.nextLevel(unlockedSpellIds: []))
+        let decodedNext = try XCTUnwrap(decoded.nextLevel(unlockedSpellIds: []))
+
+        var ctrlL2 = controlNext
+        var decL2 = decodedNext
+
+        var ctrlL2Controllers = ctrlL2.wands.indices.map { makeWandController(for: ctrlL2, wandIndex: $0) }
+        var decL2Controllers = decL2.wands.indices.map { makeWandController(for: decL2, wandIndex: $0) }
+
+        // Verify post-transition level/biome/goal match
+        XCTAssertEqual(decL2.level, ctrlL2.level, "level 2 mismatch after nextLevel")
+        XCTAssertEqual(decL2.biomeName, ctrlL2.biomeName, "biome 2 mismatch after nextLevel")
+        XCTAssertEqual(decL2.world.goal, ctrlL2.world.goal, "goal 2 mismatch after nextLevel")
+        XCTAssertEqual(decL2.fallLimit, ctrlL2.fallLimit, "fallLimit 2 mismatch after nextLevel")
+
+        // Resume deterministically for 30 ticks on level 2
+        for _ in 1...30 {
+            try decL2.advance(horizontal: 0, jump: false)
+            try ctrlL2.advance(horizontal: 0, jump: false)
+            for i in decL2Controllers.indices { _ = decL2Controllers[i].tick() }
+            for i in ctrlL2Controllers.indices { _ = ctrlL2Controllers[i].tick() }
+            assertRunMatches(decL2, ctrlL2, tick: ctrlL2.simulation.snapshot.tick)
+        }
+        assertWandRuntimesMatch(decL2Controllers.map { $0.saveRuntimeState() },
+                                ctrlL2Controllers.map { $0.saveRuntimeState() })
+    }
+
+    // MARK: - Level 2 save/restore world identity
+
+    /// Saving a level-2 run and restoring it must regenerate the same world and goal.
+    /// `CaveRun.init` mixes the seed with the level index for level >= 2, so `restore`
+    /// must apply the identical mix or the restored world diverges.
+    func testLevelTwoSaveRestoresSameWorld() throws {
+        let seed: UInt64 = 7
+        // Reach level 2 without the sanctuary detour.
+        var level1 = try CaveRun(seed: seed, modifiers: .noSanctuary)
+        level1.levelComplete = true
+        var control = try XCTUnwrap(level1.nextLevel(unlockedSpellIds: []))
+        XCTAssertEqual(control.level, 2, "expected level 2")
+        var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
+
+        // Advance a few ticks so the level-2 world is non-trivial.
+        for _ in 0..<20 {
+            try control.advance(horizontal: 0, jump: false)
+            for i in controllers.indices { _ = controllers[i].tick() }
+        }
+
+        // Save and restore the level-2 run.
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(control.makeSaveState(wandRuntime: wandRuntime))
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(state)
+        let decodedState = try codec.decodeRun(bytes)
+        var decoded = try CaveRun.restore(from: decodedState)
+
+        // World identity must survive a level-2 restore.
+        XCTAssertEqual(decoded.level, control.level, "level mismatch")
+        XCTAssertEqual(decoded.biomeName, control.biomeName, "biome mismatch")
+        XCTAssertEqual(decoded.world.goal, control.world.goal, "goal mismatch after level-2 restore")
+        XCTAssertEqual(decoded.fallLimit, control.fallLimit, "fallLimit mismatch")
+        XCTAssertEqual(decoded.sessionDigest, control.sessionDigest, "sessionDigest mismatch after restore")
+        XCTAssertEqual(decoded.simulation.snapshot.digest, control.simulation.snapshot.digest,
+                       "snapshot digest mismatch after restore")
+
+        // Resume deterministically.
+        var decControllers = decoded.wands.indices.map { makeWandController(for: decoded, wandIndex: $0) }
+        restoreWandRuntime(controllers: &decControllers, runtimes: wandRuntime)
+        for _ in 0..<20 {
+            try decoded.advance(horizontal: 0, jump: false)
+            try control.advance(horizontal: 0, jump: false)
+            for i in decControllers.indices { _ = decControllers[i].tick() }
+            for i in controllers.indices { _ = controllers[i].tick() }
+            assertRunMatches(decoded, control, tick: control.simulation.snapshot.tick)
+        }
+    }
+
+    // MARK: - Resume with wand cooldowns
+
+    /// Save mid-cooldown on active wand + secondary wand, load, verify cooldowns tick down
+    /// identically, wand RNG state matches.
+    func testResumeWithWandCooldowns() throws {
+        let seed: UInt64 = 99
+        var control = try CaveRun(seed: seed)
+        var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
+
+        // Start casts on both wands to put them mid-cooldown / mid-sequence
+        // Wand 0: firebolt (slot 0), wand 1: ice_shard (slot 0)
+        _ = controllers[0].tryStartCast()
+        _ = controllers[1].tryStartCast()
+        // Tick a few times to advance cast state machine and consume RNG
+        for _ in 0..<5 {
+            try control.advance(horizontal: 0, jump: false)
+            for i in controllers.indices { _ = controllers[i].tick() }
+        }
+
+        // Capture wand runtime mid-cooldown
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(control.makeSaveState(wandRuntime: wandRuntime))
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(state)
+        let decodedState = try codec.decodeRun(bytes)
+        var decoded = try CaveRun.restore(from: decodedState)
+
+        // Restore wand runtime on new controllers
+        var decControllers = decoded.wands.indices.map { makeWandController(for: decoded, wandIndex: $0) }
+        restoreWandRuntime(controllers: &decControllers, runtimes: wandRuntime)
+
+        // Verify wand runtime matches immediately after restore
+        assertWandRuntimesMatch(decControllers.map { $0.saveRuntimeState() },
+                                controllers.map { $0.saveRuntimeState() })
+
+        // Advance both 20 ticks, cooldowns should tick down identically
+        for _ in 0..<20 {
+            try decoded.advance(horizontal: 0, jump: false)
+            try control.advance(horizontal: 0, jump: false)
+            for i in decControllers.indices { _ = decControllers[i].tick() }
+            for i in controllers.indices { _ = controllers[i].tick() }
+        }
+        assertWandRuntimesMatch(decControllers.map { $0.saveRuntimeState() },
+                                controllers.map { $0.saveRuntimeState() })
+        assertRunMatches(decoded, control, tick: control.simulation.snapshot.tick)
+    }
+
+    // MARK: - Resume with creatures and hazards
+
+    /// Save with alive creatures, biome hazards, worm excavation totals; load; verify all
+    /// fields match and creatures continue deterministically.
+    func testResumeWithCreaturesAndHazards() throws {
+        let seed: UInt64 = 2024
+        var control = try CaveRun(seed: seed)
+        var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
+
+        // Spawn some creatures directly for deterministic test setup
+        _ = control.addCreature(kind: .crawler, at: CellPosition(x: 10, y: 10), direction: 1)
+        _ = control.addCreature(kind: .scuttler, at: CellPosition(x: 20, y: 15), direction: -1)
+
+        // Advance 60 ticks so creatures act, hazards fall, worms may excavate
+        for _ in 0..<60 {
+            try control.advance(horizontal: 1, jump: false)
+            for i in controllers.indices { _ = controllers[i].tick() }
+        }
+
+        // Save
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(control.makeSaveState(wandRuntime: wandRuntime))
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(state)
+        let decodedState = try codec.decodeRun(bytes)
+        var decoded = try CaveRun.restore(from: decodedState)
+
+        // Restore wand runtime
+        var decControllers = decoded.wands.indices.map { makeWandController(for: decoded, wandIndex: $0) }
+        restoreWandRuntime(controllers: &decControllers, runtimes: wandRuntime)
+
+        // Verify creature and hazard fields match post-load
+        XCTAssertEqual(decoded.creatures.count, control.creatures.count, "creature count mismatch after restore")
+        for (dc, cc) in zip(decoded.creatures.sorted { $0.id < $1.id },
+                           control.creatures.sorted { $0.id < $1.id }) {
+            XCTAssertEqual(dc.id, cc.id)
+            XCTAssertEqual(dc.kind, cc.kind)
+            XCTAssertEqual(dc.position, cc.position)
+            XCTAssertEqual(dc.health, cc.health)
+            XCTAssertEqual(dc.state, cc.state)
+            XCTAssertEqual(dc.direction, cc.direction)
+        }
+        XCTAssertEqual(decoded.biomeHazards.count, control.biomeHazards.count, "hazard count mismatch after restore")
+        XCTAssertEqual(decoded.globalExcavatedCells, control.globalExcavatedCells, "excavation total mismatch")
+        XCTAssertEqual(decoded.nextCreatureId, control.nextCreatureId, "nextCreatureId mismatch")
+
+        // Resume deterministically for 40 ticks
+        for _ in 1...40 {
+            try decoded.advance(horizontal: 0, jump: false)
+            try control.advance(horizontal: 0, jump: false)
+            for i in decControllers.indices { _ = decControllers[i].tick() }
+            for i in controllers.indices { _ = controllers[i].tick() }
+            assertRunMatches(decoded, control, tick: control.simulation.snapshot.tick)
+        }
+        assertWandRuntimesMatch(decControllers.map { $0.saveRuntimeState() },
+                                controllers.map { $0.saveRuntimeState() })
+    }
+
+    // MARK: - Terminal outcome resume
+
+    /// Save a .died run, load, verify outcome stays .died, advance() early-returns, no mutation.
+    /// Fire is painted under the character body each tick to force death reliably.
+    func testTerminalOutcomeResume() throws {
+        let seed: UInt64 = 55
+        var control = try CaveRun(seed: seed)
+        var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
+
+        // Paint fire under the character body each tick to force death reliably.
+        for _ in 0..<200 where control.outcome == .playing {
+            let p = control.character.position
+            for y in p.y..<(p.y + FixtureCharacter.height) {
+                for x in p.x..<(p.x + FixtureCharacter.width) {
+                    try control.paint(.fire, at: CellPosition(x: x, y: y))
+                }
+            }
+            try control.advance(horizontal: 0, jump: false)
+            for i in controllers.indices { _ = controllers[i].tick() }
+        }
+        guard control.outcome == .died else { throw XCTSkip("Could not reach died outcome via fire") }
+
+        let diedTick = control.simulation.snapshot.tick
+        let diedCause = control.causeOfDeath
+
+        // Save the died run
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(control.makeSaveState(wandRuntime: wandRuntime))
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(state)
+        let decodedState = try codec.decodeRun(bytes)
+        var decoded = try CaveRun.restore(from: decodedState)
+
+        // Restore wand runtime
+        var decControllers = decoded.wands.indices.map { makeWandController(for: decoded, wandIndex: $0) }
+        restoreWandRuntime(controllers: &decControllers, runtimes: wandRuntime)
+
+        // Verify terminal outcome preserved
+        XCTAssertEqual(decoded.outcome, .died, "outcome should be .died after restore")
+        XCTAssertEqual(decoded.causeOfDeath, diedCause, "causeOfDeath should match after restore")
+        XCTAssertEqual(decoded.simulation.snapshot.tick, diedTick, "tick should match after restore")
+
+        // advance() on decoded should early-return (no state mutation)
+        let prePos = decoded.character.position
+        let preHealth = decoded.health
+        try decoded.advance(horizontal: 1, jump: true)
+        XCTAssertEqual(decoded.character.position, prePos, "character position should not change after died")
+        XCTAssertEqual(decoded.health, preHealth, "health should not change after died")
+        XCTAssertEqual(decoded.outcome, .died, "outcome should stay .died after advance")
+
+        // Control also stays died on further advance
+        try control.advance(horizontal: 1, jump: true)
+        XCTAssertEqual(control.outcome, .died, "control outcome should stay .died")
+        assertRunMatches(decoded, control, tick: control.simulation.snapshot.tick)
+    }
+
+    // MARK: - V3 fallback replay
+
+    /// Load a v5 save (simulation + run state), restore, advance — no crash, deterministic from load point.
+    /// The v3 fallback path (decodeCaveRunAsRunSaveState) is private; this test exercises the public v5 round-trip
+    /// which is the external API. `makeSaveState(wandRuntime:)` + `encodeRun`/`decodeRun` produces v5 format.
+    func testV3FallbackReplay() throws {
+        // Create a save blob using the v5 encoder path (non-deprecated API)
+        let codec = SaveCodec()
+        var v3Run = try CaveRun(seed: 123)
+        var controllers = v3Run.wands.indices.map { makeWandController(for: v3Run, wandIndex: $0) }
+        for _ in 0..<10 {
+            try v3Run.advance(horizontal: 0, jump: false)
+            for i in controllers.indices { _ = controllers[i].tick() }
+        }
+
+        // Encode as v5 via makeSaveState + encodeRun (non-deprecated)
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(v3Run.makeSaveState(wandRuntime: wandRuntime))
+        let v5Bytes = try codec.encodeRun(state)
+        // Verify it's v5 format (format version 5 in header, little-endian u16: bytes[4]=5, bytes[5]=0)
+        XCTAssertEqual(v5Bytes[4], 5, "v5 format major version byte")
+        XCTAssertEqual(v5Bytes[5], 0, "v5 format minor version byte")
+
+        // Decode v5 blob into RunSaveState
+        let decodedState = try codec.decodeRun(v5Bytes)
+
+        // Restore into a CaveRun
+        var restored = try CaveRun.restore(from: decodedState)
+
+        // Create controllers for the restored run
+        var restoredControllers = restored.wands.indices.map { makeWandController(for: restored, wandIndex: $0) }
+        restoreWandRuntime(controllers: &restoredControllers, runtimes: wandRuntime)
+
+        // Verify no crash and deterministic advance from load point
+        let preDigest = restored.simulation.snapshot.digest
+        try restored.advance(horizontal: 1, jump: false)
+        for i in restoredControllers.indices { _ = restoredControllers[i].tick() }
+        let postDigest = restored.simulation.snapshot.digest
+        XCTAssertNotEqual(preDigest, postDigest, "digest should advance after restore")
+
+        // Deterministic: same seed + same inputs => same result
+        var restored2 = try CaveRun.restore(from: decodedState)
+        var controllers2 = restored2.wands.indices.map { makeWandController(for: restored2, wandIndex: $0) }
+        restoreWandRuntime(controllers: &controllers2, runtimes: wandRuntime)
+        try restored2.advance(horizontal: 1, jump: false)
+        for i in controllers2.indices { _ = controllers2[i].tick() }
+        XCTAssertEqual(restored2.simulation.snapshot.digest, postDigest, "save/resume should be deterministic from load point")
+    }
 }

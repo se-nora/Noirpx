@@ -1520,9 +1520,15 @@ public struct CaveRun {
     ///   the generated world. Other `SaveError` cases for decoding failures.
     public static func restore(from state: RunSaveState) throws -> CaveRun {
         // Validate world metadata against generator output.
+        // Match `CaveRun.init`'s per-level seed mixing: level 1 uses the raw seed,
+        // level >= 2 mixes the seed with the level index. Restoring with the raw
+        // seed would regenerate a different world (mismatched goal) for levels > 1.
         let biomeConfig = CaveBiomeRoster.config(forLevel: state.level, height: state.worldHeight)
+        let generationSeed = state.level == 1
+            ? state.seed
+            : state.seed &+ 0x9e3779b97f4a7c15 &* UInt64(state.level)
         let generator = CaveWorldGenerator(
-            seed: state.seed,
+            seed: generationSeed,
             width: state.worldWidth,
             height: state.worldHeight,
             biomeConfig: biomeConfig

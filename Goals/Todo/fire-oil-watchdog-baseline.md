@@ -1,7 +1,7 @@
 ---
 id: fire-oil-watchdog-baseline
 title: Establish why the fire-over-oil watchdog is near its budget
-status: inprogress
+status: todo
 priority: 20
 track: perf
 depends: []

@@ -7,6 +7,7 @@ track: perf
 depends: [chunk-priority-tracker]
 blocked-by: []
 areas: [world, streaming]
+runner: claude
 ---
 
 ## Why

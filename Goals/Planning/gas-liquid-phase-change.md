@@ -16,7 +16,7 @@ Water↔steam exists but boiling is a 1:1 cell swap: one water cell becomes one 
 
 ## Scope
 
-In sim-rules, when material-thermal-model's phase machine converts liquid→gas, spawn K gas cells (K from the catalog, default 2-4 per material) into empty or displaceable neighbors, capped per tick; when gas→liquid, collapse K cells into 1 liquid cell. Expansion never overwrites solids. Data-driven via the material-property-catalog when it lands; until then hardcoded pairs consistent with material-reactions style. Replay-identical digests; seeded RNG only.
+In sim-rules, when material-thermal-model's phase machine converts liquid→gas, spawn K gas cells (K from the catalog, default 2-4 per material) into empty or displaceable neighbors, capped per tick; when gas→liquid, collapse K cells into 1 liquid cell. Expansion never overwrites solids. Data-driven via the material-property-catalog entries; K and phase pairs come from the same catalog rows material-thermal-model consumes. Replay-identical digests; seeded RNG only.
 
 Non-goals: the phase machine itself (boil/freeze/melt/condensation thresholds — material-thermal-model), new materials (rosters), reaction-graph refactor, renderer changes.
 

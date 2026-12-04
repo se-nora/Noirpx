@@ -248,7 +248,7 @@ final class SimulationWorker {
                         cooldowns: wc.saveRuntimeState().cooldowns,
                         castState: .idle,
                         nextSlotIndex: 0,
-                        rngState: newRun.seed,
+                        rngState: run.seed,
                         modifierQueue: [],
                         pendingAimOffsets: []
                     )
@@ -258,7 +258,7 @@ final class SimulationWorker {
                             cooldowns: Array(repeating: 0, count: run.wands[idx].slots.count),
                             castState: .idle,
                             nextSlotIndex: 0,
-                            rngState: newRun.seed,
+                            rngState: run.seed,
                             modifierQueue: [],
                             pendingAimOffsets: []
                         )

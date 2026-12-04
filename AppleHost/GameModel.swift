@@ -685,7 +685,7 @@ final class GameModel: ObservableObject {
     /// enqueues `loadRun(slot:bytes:)` on the worker thread.
     func loadRun(slot: Int) throws {
         heldInput.reset()
-        switch SaveStore.shared.load(slot: slot) {
+        switch try SaveStore.shared.load(slot: slot) {
         case .success(let data, _):
             setAppScreen(.playing)
             simulationWorker.enqueueCommand(.loadRun(slot: slot, bytes: [UInt8](data)), targetTick: 0)

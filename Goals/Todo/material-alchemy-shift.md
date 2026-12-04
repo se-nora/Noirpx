@@ -3,6 +3,7 @@ id: material-alchemy-shift
 title: Mixing recipes and a limited fungal shift
 status: todo
 priority: 55
+complexity: 8
 track: noita
 depends: [material-reaction-graph, material-liquid-roster]
 blocked-by: []

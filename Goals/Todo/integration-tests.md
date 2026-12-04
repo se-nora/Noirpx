@@ -3,6 +3,7 @@ id: integration-tests
 title: Add InputAdaptersTests; update CaveRunTests replay test
 status: todo
 priority: 44
+complexity: 5
 track: test
 depends: [replay-player, caverun-advance-signature, gamemodel-adapter]
 blocked-by: []

@@ -1,10 +1,10 @@
 ---
 id: gas-liquid-phase-change
-title: Liquid-gas phase transitions (boiling, condensation, freezing, melting)
+title: Gas expansion on boil and contraction on condense
 status: planning
 priority: 50
 track: noita
-depends: [material-liquid-roster, material-gas-roster, phase-change-boil-point, phase-change-condensation, phase-change-freeze-melt]
+depends: [material-thermal-model]
 blocked-by: []
 areas: [sim-rules]
 group: phase-change
@@ -12,24 +12,21 @@ group: phase-change
 
 ## Why
 
-Water↔steam exists but the roster goals (liquid-roster, gas-roster) add materials without cross-phase behavior; boiling/condensation/freezing-thaw are the highest-emergence-per-line material interactions left (pillar 1). The generic phase machine lives in material-thermal-model; this goal defines the concrete liquid→gas and gas→liquid pairs, volume expansion, and threshold-based freeze/melt for the materials those rosters add.
+Water↔steam exists but boiling is a 1:1 cell swap: one water cell becomes one steam cell. Noita's boiling liquid expands — it fills caves, pushes matter, and reads as one thermal system instead of a localized swap. Volume expansion/contraction is the highest-emergence-per-line material interaction missing from sim-rules (pillar 1). The generic phase machine (boil/freeze/melt/condensation thresholds) lives in material-thermal-model; this goal owns only the expansion and contraction side of liquid↔gas conversion.
 
 ## Scope
 
-In sim-rules, phase transitions keyed off the thermal model: liquid→gas at boil point with volume expansion, gas→liquid on cooling, plus one solid↔liquid pair (ice↔water). Data-driven via material-property-catalog entries when it lands; until then hardcoded pairs consistent with material-reactions style. Out of scope: new materials, reaction-graph refactor.
+In sim-rules, when material-thermal-model's phase machine converts liquid→gas, spawn K gas cells (K from the catalog, default 2-4 per material) into empty or displaceable neighbors, capped per tick; when gas→liquid, collapse K cells into 1 liquid cell. Expansion never overwrites solids. Data-driven via the material-property-catalog when it lands; until then hardcoded pairs consistent with material-reactions style. Replay-identical digests; seeded RNG only.
 
-Split into three dispatchable sub-goals under Goals/Todo/phase-change/:
-- phase-change-boil-point: liquid→gas at boil point with volume expansion
-- phase-change-condensation: gas→liquid on cooling below condensation point
-- phase-change-freeze-melt: solid↔liquid at freeze/melt points (ice↔water)
+Non-goals: the phase machine itself (boil/freeze/melt/condensation thresholds — material-thermal-model), new materials (rosters), reaction-graph refactor, renderer changes.
 
 ## Acceptance
 
-- Fixture: water cell under lava boils to steam within T ticks (deterministic tick count asserted); steam above cold rock condenses back to water.
-- Ice adjacent to heat source melts to water; water adjacent to cold freezes to ice — replay-identical digests across seeds.
-- No regression in existing thermal tests (swift test filter Thermal/Reactions).
-- Each sub-goal's acceptance criteria met independently; sub-goals share the sim-rules area and do not run concurrently.
+- Water at boil threshold becomes ≥2 steam cells within an asserted deterministic tick count; replay-identical digest across seeds.
+- K steam cells condense to 1 liquid cell.
+- Expansion is capped per tick and never overwrites solids.
+- PhaseChangeTests green; full default test tier green; no Thermal/Reactions regression (swift test filter Thermal/Reactions).
 
 ## Evidence Required
 
-New PhaseChangeTests with exact tick counts + digest; full default test tier green.
+New PhaseChangeTests with exact tick counts + digest; expansion count assertions per liquid; full default tier green; no test over 3 s.

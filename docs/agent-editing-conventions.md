@@ -131,12 +131,12 @@ indentation), then constructed `oldString` from memory without a fresh pre-read.
 - **Line-wrap differences in markdown tables**: oldString from a spec may wrap a table cell across lines differently than the working file. Copy from the file, not the spec.
 - **state/ vs worktree paths**: State files live under `~/.config/opencode/skills/noirpx-loop/state/`, not under the goal worktree. Never read/write them from a goal pass.
 
-## Cross-worktree note
+## Worktrees root
 
-A separate copy of `AGENTS.md` exists at `/Users/nora/Noirpx-worktrees/AGENTS.md`
-outside this repository. It is out of repo scope and cannot be committed or
-guarded. The repo copy of `AGENTS.md` (this file's companion in each worktree)
-is the single authoritative source for these conventions.
+`/Users/nora/Noirpx-worktrees` holds worktrees only. Specs, briefs, QA reports,
+handoff notes, and every other goal artifact are written inside the goal's own
+worktree, never in the root. The repository `AGENTS.md` (this file's companion
+in each worktree) is the single authoritative source for these conventions.
 
 ## Link target
 

@@ -3,6 +3,7 @@ id: sim-destinations-in-scratch
 title: Destination arrays written into ChunkScratch
 status: todo
 priority: 35
+complexity: 7
 track: perf
 depends: [sim-scratch-buffers]
 blocked-by: []

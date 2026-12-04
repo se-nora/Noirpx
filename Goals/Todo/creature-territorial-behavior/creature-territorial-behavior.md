@@ -7,7 +7,7 @@ complexity: 3
 track: noita
 depends: [creature-pathfinding-unblock, territory-component, territorial-patrol, territorial-aggro, creature-infighting]
 blocked-by: []
-areas: [creature-ai]
+areas: [creature-ai, entities]
 ---
 
 ## Why

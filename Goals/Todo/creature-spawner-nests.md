@@ -3,6 +3,7 @@ id: creature-spawner-nests
 title: Creature spawner nests
 status: todo
 priority: 43
+complexity: 2
 track: noita
 depends: [creature-spawner-nests-entity, creature-spawner-nests-placement, creature-spawner-nests-spawn-logic, creature-spawner-nests-destruction, creature-spawner-nests-integration]
 blocked-by: []

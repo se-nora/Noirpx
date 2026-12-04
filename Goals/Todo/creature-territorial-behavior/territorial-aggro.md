@@ -3,6 +3,7 @@ id: territorial-aggro
 title: Aggro radius chase when player enters territory
 status: todo
 priority: 25
+complexity: 4
 track: noita
 depends: [territory-component]
 blocked-by: []

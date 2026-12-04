@@ -7,6 +7,7 @@ track: sim-engine
 depends: [material-velocity-pressure]
 blocked-by: []
 areas: [sim-engine, sim-rules, persistence-core]
+runner: claude
 ---
 
 ## Why

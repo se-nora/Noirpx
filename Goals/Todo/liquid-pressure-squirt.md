@@ -7,6 +7,7 @@ track: sim-engine
 depends: [material-horizontal-velocity]
 blocked-by: []
 areas: [sim-engine, sim-rules]
+runner: claude
 ---
 
 ## Why

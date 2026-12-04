@@ -175,6 +175,10 @@ enum SimulationCommand: Sendable, Equatable {
     case commitWandEdit(buffer: [Spell?])
     /// Discard uncommitted wand edits (restores pre-edit wand on worker).
     case discardWandEdit(preEditWand: Wand)
+    /// Save the current run to slot `slot` (1...3).
+    case saveRun(slot: Int)
+    /// Load the run from slot `slot` using the provided save bytes.
+    case loadRun(slot: Int, bytes: [UInt8])
 }
 
 /// Helper for consuming tick-based input on the main thread.

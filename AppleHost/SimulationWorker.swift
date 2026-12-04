@@ -327,7 +327,7 @@ final class SimulationWorker {
         if let wc = wandController {
             self.wandController = wc
         } else {
-            wandController = WandController(
+            self.wandController = WandController(
                 wand: activeWand,
                 manaPool: ManaPool(
                     maximum: activeWand.manaMax,

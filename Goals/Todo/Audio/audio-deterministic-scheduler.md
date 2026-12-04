@@ -3,6 +3,7 @@ id: audio-deterministic-scheduler
 title: Deterministic audio scheduler — bit-identical buffer rendering
 status: todo
 priority: 28
+complexity: 2
 track: noita
 depends: [audio-deterministic-core, audio-deterministic-doppler, audio-deterministic-occlusion]
 blocked-by: []

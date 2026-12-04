@@ -3,6 +3,7 @@ id: gas-ignition-sweep-kind
 title: Gas ignition sweep event kind + handler
 status: todo
 priority: 51
+complexity: 5
 track: noita
 depends: [world-dynamic-events-scheduler]
 blocked-by: []

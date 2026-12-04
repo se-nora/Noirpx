@@ -437,6 +437,55 @@ final class SaveResumeTests: XCTestCase {
                                 ctrlL2Controllers.map { $0.saveRuntimeState() })
     }
 
+    // MARK: - Level 2 save/restore world identity
+
+    /// Saving a level-2 run and restoring it must regenerate the same world and goal.
+    /// `CaveRun.init` mixes the seed with the level index for level >= 2, so `restore`
+    /// must apply the identical mix or the restored world diverges.
+    func testLevelTwoSaveRestoresSameWorld() throws {
+        let seed: UInt64 = 7
+        // Reach level 2 without the sanctuary detour.
+        var level1 = try CaveRun(seed: seed, modifiers: .noSanctuary)
+        level1.levelComplete = true
+        var control = try XCTUnwrap(level1.nextLevel(unlockedSpellIds: []))
+        XCTAssertEqual(control.level, 2, "expected level 2")
+        var controllers = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
+
+        // Advance a few ticks so the level-2 world is non-trivial.
+        for _ in 0..<20 {
+            try control.advance(horizontal: 0, jump: false)
+            for i in controllers.indices { _ = controllers[i].tick() }
+        }
+
+        // Save and restore the level-2 run.
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(control.makeSaveState(wandRuntime: wandRuntime))
+        let codec = SaveCodec()
+        let bytes = try codec.encodeRun(state)
+        let decodedState = try codec.decodeRun(bytes)
+        var decoded = try CaveRun.restore(from: decodedState)
+
+        // World identity must survive a level-2 restore.
+        XCTAssertEqual(decoded.level, control.level, "level mismatch")
+        XCTAssertEqual(decoded.biomeName, control.biomeName, "biome mismatch")
+        XCTAssertEqual(decoded.world.goal, control.world.goal, "goal mismatch after level-2 restore")
+        XCTAssertEqual(decoded.fallLimit, control.fallLimit, "fallLimit mismatch")
+        XCTAssertEqual(decoded.sessionDigest, control.sessionDigest, "sessionDigest mismatch after restore")
+        XCTAssertEqual(decoded.simulation.snapshot.digest, control.simulation.snapshot.digest,
+                       "snapshot digest mismatch after restore")
+
+        // Resume deterministically.
+        var decControllers = decoded.wands.indices.map { makeWandController(for: decoded, wandIndex: $0) }
+        restoreWandRuntime(controllers: &decControllers, runtimes: wandRuntime)
+        for _ in 0..<20 {
+            try decoded.advance(horizontal: 0, jump: false)
+            try control.advance(horizontal: 0, jump: false)
+            for i in decControllers.indices { _ = decControllers[i].tick() }
+            for i in controllers.indices { _ = controllers[i].tick() }
+            assertRunMatches(decoded, control, tick: control.simulation.snapshot.tick)
+        }
+    }
+
     // MARK: - Resume with wand cooldowns
 
     /// Save mid-cooldown on active wand + secondary wand, load, verify cooldowns tick down

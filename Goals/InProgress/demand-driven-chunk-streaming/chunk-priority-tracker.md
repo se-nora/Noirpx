@@ -34,4 +34,24 @@ Out of scope: changing `Simulation.advance` (see `priority-banded-simulation`), 
 
 ## Result
 
-Written at delivery: merge summary and unverified dimensions.
+Added `ChunkPriority` (SimulationCore) and `ViewportTracker` (GamePresentation),
+with 19 tests and a contract section in `docs/interfaces/host-and-input.md`. No
+host code calls them yet; `priority-band-host-wiring` does that. Distance is the
+Chebyshev chunk gap from the visible region. Far chunks (5+) are low while the
+camera approaches or its heading is unknown, otherwise frozen. The one new
+SimulationCore file is needed by `Simulation.advance`; the version is set by
+merge-goal.sh, not a patch bump in the branch. The camera "seeds" drive
+generated walks in the tests, because the logic has no RNG.
+
+Unverified:
+
+- `scripts/checks.sh --full` has not passed on this branch. Two full runs failed
+  only on `HeadlessWatchdogTests.testTenThousandTicksFireOverOilCompletes`
+  (51260 ms against 45000 ms, load 14-20); one isolated run passed (41618 ms).
+  There is no same-load baseline on main, so the cause is not established
+  (`fire-oil-watchdog-baseline`). Remove this item once the merge gate is green.
+- macOS launch and quit: denied by the pass permissions. The Debug build passed.
+- Host behavior, gameplay feel, and simulation savings (not wired).
+- The 30-update and 64-cell constants are untuned assumptions.
+- Per-update dictionary cost is unmeasured.
+- iOS build, physical devices, and the slow test tier were not run.

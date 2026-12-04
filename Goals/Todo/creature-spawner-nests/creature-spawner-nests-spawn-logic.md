@@ -3,6 +3,7 @@ id: creature-spawner-nests-spawn-logic
 title: Runtime nest spawn logic
 status: todo
 priority: 43
+complexity: 5
 track: noita
 depends: [creature-spawner-nests-entity, creature-spawner-nests-placement]
 blocked-by: []

@@ -8,6 +8,7 @@ depends: []
 blocked-by: []
 areas: [rendering]
 group: ""
+runner: claude
 ---
 
 ## Why

@@ -55,6 +55,10 @@ final class GameModel: ObservableObject {
     /// Current paint brush radius (1...10). Exposed to the HUD; resets to 1 on new run/restart.
     @Published var brushRadius: Int = 1
 
+    /// App version from CFBundleShortVersionString, read once at init.
+    /// Fallback "unknown" when the key is absent.
+    let versionString: String
+
     /// Held paint/cast state for input aggregation across ticks.
     @Published private(set) var heldInput: HeldInput = HeldInput()
 
@@ -263,7 +267,7 @@ final class GameModel: ObservableObject {
         let onTitleOrSettings = appScreen == .title || appScreen == .settings
         if let bundle = currentBundle {
             return DisplayListState(
-                version: "0.144.0",
+                version: versionString,
                 worldKind: .cave,
                 seed: bundle.seed,
                 runModifiers: bundle.runModifiers,
@@ -286,6 +290,7 @@ final class GameModel: ObservableObject {
                 sanctuaryState: bundle.sanctuaryState,
                 pauseOpen: isPaused,
                 titleScreen: appScreen == .title,
+                versionString: versionString,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
                 pendingRunModifiers: pendingRunModifiers,
@@ -304,9 +309,8 @@ final class GameModel: ObservableObject {
             // No active run (title or settings screen): provide minimal state
             // for HUD rendering. worldWidth/Height=0 signals "no world" to
             // HUDLayout, which falls back to viewport size from MetalSurface.
-            let versionStr = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
             return DisplayListState(
-                version: versionStr,
+                version: versionString,
                 worldKind: .cave,
                 seed: titleSeed,
                 worldWidth: 0,
@@ -329,7 +333,7 @@ final class GameModel: ObservableObject {
                 pauseOpen: isPaused,
                 titleScreen: appScreen == .title,
                 continueEnabled: false,
-                versionString: versionStr,
+                versionString: versionString,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
                 pendingRunModifiers: pendingRunModifiers,
@@ -533,6 +537,7 @@ final class GameModel: ObservableObject {
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
         self.simulationWorker = SimulationWorker()
+        self.versionString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
         simulationWorker.setAudioPlayback(audioEngine)

@@ -3,6 +3,7 @@ id: gamepad-adapter-stub
 title: Implement GamepadAdapter stub (GCController → InputSnapshot)
 status: todo
 priority: 42
+complexity: 2
 track: platform
 depends: [input-snapshot-contract, binding-store]
 blocked-by: []

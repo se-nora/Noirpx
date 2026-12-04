@@ -30,9 +30,19 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onThrowFlask: (() -> Void)?
     var onBrushRadiusChanged: ((Int) -> Void)?
     var brushRadius: Int = 1
+    var onCastHeld: ((Bool) -> Void)?
+    var onCycleMaterial: ((Bool) -> Void)?
+
+    /// Accessibility overlay for the Metal HUD (iOS only).
+    private let accessibilityOverlay = MetalAccessibilityOverlay()
+    /// Renderer reference set by the host so layoutSubviews can refresh the overlay.
+    weak var accessibilityRenderer: MetalRenderer?
+    /// Model reference used to build accessibility specs from display state.
+    weak var accessibilityModel: GameModel?
 
     init(frame frameRect: CGRect) {
         super.init(frame: frameRect)
+        isAccessibilityElement = false
     }
 
     required init(coder: NSCoder) {
@@ -61,6 +71,28 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
             width: 64,
             height: 64
         )
+        // Geometry changed: force a full accessibility overlay rebuild.
+        refreshAccessibility(force: true)
+    }
+
+    /// Rebuilds the accessibility elements from the renderer's last hit regions
+    /// and the model's current display state. `force` bypasses signature caching
+    /// (used when view geometry changes).
+    func refreshAccessibility(force: Bool) {
+        guard let renderer = accessibilityRenderer ?? (delegate as? MetalRenderer),
+              let model = accessibilityModel,
+              let state = model.displayState else {
+            accessibilityElements = nil
+            return
+        }
+        if force {
+            accessibilityOverlay.invalidate()
+        }
+        let specs = HUDAccessibility.elementSpecs(for: renderer.lastHitRegions(), state: state)
+        if let elements = accessibilityOverlay.update(specs: specs, in: self) {
+            accessibilityElements = elements
+        }
+        isAccessibilityElement = false
     }
 
     private func setupGestureRecognizers() {

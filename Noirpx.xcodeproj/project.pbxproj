@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* NoirpxApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* NoirpxApp.swift */; };
+		A1000000000000000000000C /* MetalAccessibilityOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000050 /* MetalAccessibilityOverlay.swift */; };
 		A10000000000000000000004 /* GameModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* GameModel.swift */; };
 		A10000000000000000000005 /* HostView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* HostView.swift */; };
 		A10000000000000000000006 /* MetalSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* MetalSurface.swift */; };
@@ -48,6 +49,7 @@
 		A10000000000000000000026 /* AudioAssetLoaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000025 /* AudioAssetLoaderTests.swift */; };
 		A2000000000000000000004F /* GameModelSettingsDispatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000004E /* GameModelSettingsDispatchTests.swift */; };
 		A2000000000000000000004E /* GameModelSettingsDispatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelSettingsDispatchTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000050 /* MetalAccessibilityOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalAccessibilityOverlay.swift; sourceTree = "<group>"; };
 		A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003d /* ChunkAtlasTests.swift */; };
 		A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* SpatialAudioEngineTests.swift */; };
 		A10000000000000000000040 /* ChunkAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003c /* ChunkAtlas.swift */; };
@@ -218,6 +220,7 @@
 				A20000000000000000000007 /* InputMetalView_iOS.swift */,
 				A20000000000000000000008 /* InputMetalView.swift */,
 				A20000000000000000000009 /* MetalRenderer.swift */,
+				A20000000000000000000050 /* MetalAccessibilityOverlay.swift */,
 				A2000000000000000000000C /* DoubleBuffer.swift */,
 				A2000000000000000000000E /* SnapshotBundle.swift */,
 				A20000000000000000000010 /* InputSlot.swift */,
@@ -378,6 +381,7 @@
 				A10000000000000000000008 /* InputMetalView_iOS.swift in Sources */,
 				A10000000000000000000009 /* InputMetalView.swift in Sources */,
 				A1000000000000000000000A /* MetalRenderer.swift in Sources */,
+				A1000000000000000000000C /* MetalAccessibilityOverlay.swift in Sources */,
 				A1000000000000000000000B /* DoubleBuffer.swift in Sources */,
 				A1000000000000000000000D /* SnapshotBundle.swift in Sources */,
 				A1000000000000000000000F /* InputSlot.swift in Sources */,
@@ -446,7 +450,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.180.0;
+MARKETING_VERSION = 0.181.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -470,7 +474,7 @@ MARKETING_VERSION = 0.180.0;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.180.0;
+MARKETING_VERSION = 0.181.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -490,7 +494,7 @@ MARKETING_VERSION = 0.180.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.180.0;
+MARKETING_VERSION = 0.181.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -509,7 +513,7 @@ MARKETING_VERSION = 0.180.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.180.0;
+MARKETING_VERSION = 0.181.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;

@@ -201,12 +201,16 @@ public struct HUDControls: View {
                 Button(showSpellCrafting ? "Hide Spells" : "Show Spells", action: onToggleSpellCrafting)
                     .buttonStyle(.bordered)
                     .tint(.purple)
+                    .accessibilityLabel(HUDAccessibility.label(for: .toggleCrafting))
+                    .accessibilityHint(HUDAccessibility.hint(for: .toggleCrafting) ?? "")
             }
             // Wand edit toggle (sanctuary only)
             if showWandEditAllowed {
                 Button(showWandEdit ? "Hide Wand Edit" : "Edit Wand", action: onToggleWandEdit)
                     .buttonStyle(.bordered)
                     .tint(.orange)
+                    .accessibilityLabel(HUDAccessibility.label(for: .enterWandEdit))
+                    .accessibilityHint(HUDAccessibility.hint(for: .enterWandEdit) ?? "")
             }
         }
     }
@@ -237,18 +241,27 @@ public struct HUDControls: View {
 
     @ViewBuilder private var runButtons: some View {
         Button("Restart", action: restart)
+            .accessibilityLabel(HUDAccessibility.label(for: .restart))
+            .accessibilityHint(HUDAccessibility.hint(for: .restart) ?? "")
         Button("New Run", action: newRun)
+            .accessibilityLabel(HUDAccessibility.label(for: .newRun))
+            .accessibilityHint(HUDAccessibility.hint(for: .newRun) ?? "")
     }
 
     @ViewBuilder private var infoButtons: some View {
-        Button("Stats", action: diagnostics).accessibilityLabel("Show diagnostics")
+        Button("Stats", action: diagnostics)
+            .accessibilityLabel(HUDAccessibility.label(for: .stats))
+            .accessibilityHint(HUDAccessibility.hint(for: .stats) ?? "")
         Button("Help", action: help)
+            .accessibilityLabel(HUDAccessibility.label(for: .help))
+            .accessibilityHint(HUDAccessibility.hint(for: .help) ?? "")
     }
 
     @ViewBuilder
     private func materialIconButton(_ item: PaletteItem) -> some View {
         let isSelected = selected == item.material
         let swatchColor: Color = item.material == .empty ? .clear : materialColor(item.material)
+        let paletteTag: DisplayActionTag = item.material == .empty ? .selectErase : .selectMaterial(item.material)
 
         let baseButton = Button(action: { select(item.material) }) {
             VStack(spacing: 2) {
@@ -273,8 +286,10 @@ public struct HUDControls: View {
             )
         }
         .buttonStyle(.bordered)
-        .accessibilityLabel("\(item.title) material")
+        .accessibilityLabel(HUDAccessibility.label(for: paletteTag))
+        .accessibilityHint(HUDAccessibility.hint(for: paletteTag) ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityValue(selected == item.material ? "Selected" : "")
 
         if let keyEquiv = item.keyEquivalent {
             baseButton.keyboardShortcut(keyEquiv, modifiers: [])
@@ -312,14 +327,17 @@ private struct FlaskHUD: View {
                     Image(systemName: "drop.fill")
                         .font(.system(size: 12))
                 }
+                .accessibilityLabel("Collect fluid")
                 Button(action: onPour) {
                     Image(systemName: "drop")
                         .font(.system(size: 12))
                 }
+                .accessibilityLabel("Pour fluid")
                 Button(action: onThrow) {
                     Image(systemName: "drop.circle")
                         .font(.system(size: 12))
                 }
+                .accessibilityLabel("Throw flask")
             }
             if total > 0 {
                 HStack(spacing: 4) {

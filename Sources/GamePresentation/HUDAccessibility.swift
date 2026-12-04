@@ -1,0 +1,263 @@
+import Foundation
+import SimulationCore
+
+/// Platform-neutral accessibility traits.
+public enum AccessibilityTraits: Equatable, Sendable {
+    case button
+    case staticText
+}
+
+/// Specification for a single accessibility element, derived from hit regions.
+public struct AccessibilityElementSpec: Equatable, Sendable {
+    public let rect: DisplayRect
+    public let label: String
+    public let hint: String?
+    public let traits: AccessibilityTraits
+    public let value: String?
+
+    public init(rect: DisplayRect, label: String, hint: String?, traits: AccessibilityTraits, value: String?) {
+        self.rect = rect
+        self.label = label
+        self.hint = hint
+        self.traits = traits
+        self.value = value
+    }
+}
+
+/// Pure accessibility mappings for the HUD. Platform-independent; no UIKit/SwiftUI imports.
+public enum HUDAccessibility {
+
+    /// Single source of truth for effective reduce motion: system OR user preference.
+    public static func effectiveReduceMotion(system: Bool, preference: Bool) -> Bool {
+        system || preference
+    }
+
+    // MARK: - Label / Hint / Value Mapping (exhaustive on DisplayActionTag — NO default)
+
+    public static func label(for tag: DisplayActionTag) -> String {
+        switch tag {
+        case .restart: return "Restart"
+        case .newRun: return "New Run"
+        case .stats: return "Show diagnostics"
+        case .help: return "Help"
+        case .closeStats: return "Close Statistics"
+        case .closeHelp: return "Close Help"
+        case .toggleCrafting: return "Toggle Crafting"
+        case .closeCrafting: return "Close Crafting"
+        case .craft: return "Craft"
+        case .selectMaterial(let m): return "\(materialName(m)) material"
+        case .selectErase: return "Erase"
+        case .cycleWandSlot(let i): return "Wand slot \(i + 1)"
+        case .craftingSlot(let i): return "Crafting slot \(i + 1)"
+        case .clearCraftingSlot(let i): return "Clear crafting slot \(i + 1)"
+        case .buySanctuarySpell(let i): return "Buy sanctuary spell \(i + 1)"
+        case .buySanctuaryWand: return "Buy sanctuary wand"
+        case .exitSanctuary: return "Exit Sanctuary"
+        case .wandSlot(let i): return "Wand slot \(i + 1)"
+        case .wandDropTarget(let i): return "Wand drop target \(i + 1)"
+        case .removeWandSpell(let i): return "Remove wand spell \(i + 1)"
+        case .commitWandEdit: return "Commit wand edit"
+        case .discardWandEdit: return "Discard wand edit"
+        case .enterWandEdit: return "Enter wand edit"
+        case .pauseResume: return "Resume"
+        case .pauseSettings: return "Settings"
+        case .pauseSaveQuit: return "Save and Quit"
+        case .pauseRestart: return "Restart"
+        case .pauseNewRun: return "New Run"
+        case .pauseQuitMenu: return "Quit to Menu"
+        case .settingsTab(let tab): return "\(tab.label) settings"
+        case .setMasterVolume(let v): return "Master volume \(Int(v * 100)) percent"
+        case .setSfxVolume(let v): return "Sound effects volume \(Int(v * 100)) percent"
+        case .setMusicVolume(let v): return "Music volume \(Int(v * 100)) percent"
+        case .settingsToggleMute: return "Toggle mute"
+        case .setTextScale(let v): return "Text scale \(Int(v * 100)) percent"
+        case .setReducedMotion(_): return "Reduced motion"
+        case .setHighContrast(_): return "High contrast"
+        case .setColorblindMode(let m): return "Colorblind mode: \(colorblindModeName(m))"
+        case .settingsClose: return "Close Settings"
+        case .titleNewRun: return "Start Run"
+        case .titleContinue: return "Continue"
+        case .titleSettings: return "Settings"
+        case .titleQuit: return "Quit"
+        case .titleSeedEntry: return "Seed entry"
+        case .titleSeedDigit(let d): return "Seed digit \(d)"
+        case .titleSeedBackspace: return "Backspace"
+        case .titleSeedClear: return "Clear seed"
+        case .titleSeedRandom: return "Random seed"
+        case .titleSeedStart: return "Start"
+        case .titleModifierToggle(let m): return "Toggle modifier: \(modifierName(m))"
+        }
+    }
+
+    public static func hint(for tag: DisplayActionTag) -> String? {
+        switch tag {
+        case .restart: return "Restarts the current run"
+        case .newRun: return "Starts a new run"
+        case .stats: return "Shows run statistics"
+        case .help: return "Shows help overlay"
+        case .closeStats: return "Closes statistics"
+        case .closeHelp: return "Closes help"
+        case .toggleCrafting: return "Opens or closes the crafting grid"
+        case .closeCrafting: return "Closes the crafting grid"
+        case .craft: return "Crafts the selected recipe"
+        case .selectMaterial(let m): return "Selects \(materialName(m)) as the brush material"
+        case .selectErase: return "Selects erase mode"
+        case .cycleWandSlot(let i): return "Cycles wand slot \(i + 1)"
+        case .craftingSlot(let i): return "Selects crafting slot \(i + 1)"
+        case .clearCraftingSlot(let i): return "Clears crafting slot \(i + 1)"
+        case .buySanctuarySpell(let i): return "Purchases sanctuary spell \(i + 1)"
+        case .buySanctuaryWand: return "Purchases the sanctuary wand"
+        case .exitSanctuary: return "Exits the sanctuary"
+        case .wandSlot(let i): return "Drags wand slot \(i + 1)"
+        case .wandDropTarget(let i): return "Drops spell into wand slot \(i + 1)"
+        case .removeWandSpell(let i): return "Removes spell from wand slot \(i + 1)"
+        case .commitWandEdit: return "Saves wand changes"
+        case .discardWandEdit: return "Discards wand changes"
+        case .enterWandEdit: return "Opens wand edit mode"
+        case .pauseResume: return "Resumes the game"
+        case .pauseSettings: return "Opens settings"
+        case .pauseSaveQuit: return "Saves and quits to title"
+        case .pauseRestart: return "Restarts the run"
+        case .pauseNewRun: return "Starts a new run"
+        case .pauseQuitMenu: return "Quits to main menu"
+        case .settingsTab(let tab): return "Opens \(tab.label.lowercased()) settings"
+        case .setMasterVolume(_): return "Adjusts master volume"
+        case .setSfxVolume(_): return "Adjusts sound effects volume"
+        case .setMusicVolume(_): return "Adjusts music volume"
+        case .settingsToggleMute: return "Toggles mute"
+        case .setTextScale(_): return "Adjusts text scale"
+        case .setReducedMotion(_): return "Toggles reduced motion"
+        case .setHighContrast(_): return "Toggles high contrast"
+        case .setColorblindMode(_): return "Changes colorblind mode"
+        case .settingsClose: return "Closes settings"
+        case .titleNewRun: return "Starts a new run"
+        case .titleContinue: return "Continues the last run"
+        case .titleSettings: return "Opens settings"
+        case .titleQuit: return "Quits the game"
+        case .titleSeedEntry: return "Enters a custom seed"
+        case .titleSeedDigit(_): return "Appends a digit to the seed"
+        case .titleSeedBackspace: return "Removes the last digit"
+        case .titleSeedClear: return "Clears the seed entry"
+        case .titleSeedRandom: return "Generates a random seed"
+        case .titleSeedStart: return "Starts the run with the entered seed"
+        case .titleModifierToggle(_): return "Toggles the run modifier"
+        }
+    }
+
+    public static func value(for tag: DisplayActionTag, state: DisplayListState) -> String? {
+        switch tag {
+        case .selectMaterial(let m):
+            return state.selectedMaterial == m ? "Selected" : nil
+        case .selectErase:
+            return state.selectedMaterial == .empty ? "Selected" : nil
+        case .setReducedMotion(let on):
+            return on ? "On" : "Off"
+        case .setHighContrast(let on):
+            return on ? "On" : "Off"
+        case .setColorblindMode(let m):
+            return state.colorblindMode == m ? "Selected" : nil
+        case .setTextScale(let v):
+            return "\(Int(v * 100))%"
+        case .setMasterVolume(let v):
+            return "\(Int(v * 100))%"
+        case .setSfxVolume(let v):
+            return "\(Int(v * 100))%"
+        case .setMusicVolume(let v):
+            return "\(Int(v * 100))%"
+        case .settingsToggleMute:
+            return state.isMuted ? "On" : "Off"
+        case .cycleWandSlot(let i):
+            return i == state.wand.activeSlotIndex ? "Active" : nil
+        case .wandSlot(let i):
+            return i == state.wand.activeSlotIndex ? "Active" : nil
+        case .restart, .newRun, .stats, .help, .closeStats, .closeHelp,
+             .toggleCrafting, .closeCrafting, .craft,
+             .craftingSlot(_), .clearCraftingSlot(_),
+             .wandDropTarget(_), .removeWandSpell(_),
+             .commitWandEdit, .discardWandEdit, .enterWandEdit,
+             .pauseResume, .pauseSettings, .pauseSaveQuit,
+             .pauseRestart, .pauseNewRun, .pauseQuitMenu,
+             .settingsTab(_),
+             .settingsClose,
+             .titleNewRun, .titleContinue, .titleSettings,
+             .titleQuit, .titleSeedEntry, .titleSeedDigit(_),
+             .titleSeedBackspace, .titleSeedClear,
+             .titleSeedRandom, .titleSeedStart,
+             .titleModifierToggle(_),
+             .buySanctuarySpell(_), .buySanctuaryWand,
+             .exitSanctuary:
+            return nil
+        }
+    }
+
+    // MARK: - Element Specs from Hit Regions
+
+    /// Builds accessibility element specs from hit regions.
+    /// Pure function: sorted by (minY, minX); no internal caching.
+    public static func elementSpecs(for regions: [HitRegion], state: DisplayListState) -> [AccessibilityElementSpec] {
+        regions
+            .sorted { (a, b) in
+                if a.rect.y != b.rect.y {
+                    return a.rect.y < b.rect.y
+                }
+                return a.rect.x < b.rect.x
+            }
+            .map { region in
+                let tag = region.tag
+                let label = self.label(for: tag)
+                let hint = self.hint(for: tag)
+                let value = self.value(for: tag, state: state)
+                return AccessibilityElementSpec(
+                    rect: region.rect,
+                    label: label,
+                    hint: hint,
+                    traits: .button,
+                    value: value
+                )
+            }
+    }
+
+    // MARK: - Private helpers for label formatting
+
+    private static func materialName(_ m: Material) -> String {
+        switch m {
+        case .solid: return "Solid"
+        case .sand: return "Sand"
+        case .water: return "Water"
+        case .fire: return "Fire"
+        case .steam: return "Steam"
+        case .lava: return "Lava"
+        case .acid: return "Acid"
+        case .blood: return "Blood"
+        case .gold: return "Gold"
+        case .magicLiquid: return "Magic Liquid"
+        case .slime: return "Slime"
+        case .ice: return "Ice"
+        case .gunpowder: return "Gunpowder"
+        case .oil: return "Oil"
+        case .pitch: return "Pitch"
+        case .empty: return "Erase"
+        case .crystal: return "Crystal"
+        case .sanctuaryWall: return "Sanctuary Wall"
+        }
+    }
+
+    private static func colorblindModeName(_ m: String) -> String {
+        switch m.lowercased() {
+        case "none": return "Off"
+        case "protanopia": return "Protanopia"
+        case "deuteranopia": return "Deuteranopia"
+        case "tritanopia": return "Tritanopia"
+        case "achromatopsia": return "Achromatopsia"
+        default: return m.capitalized
+        }
+    }
+
+    private static func modifierName(_ m: RunModifiers) -> String {
+        var parts: [String] = []
+        if m.contains(.hardcore) { parts.append("Hardcore") }
+        if m.contains(.noSanctuary) { parts.append("No Sanctuary") }
+        if m.contains(.pacifist) { parts.append("Pacifist") }
+        return parts.isEmpty ? "None" : parts.joined(separator: ", ")
+    }
+}

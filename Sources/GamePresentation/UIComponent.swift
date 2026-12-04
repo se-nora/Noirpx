@@ -91,6 +91,11 @@ public struct HitRectRegistry: Sendable {
     }
 
     public var count: Int { regions.count }
+
+    /// All registered hit regions in registration order (read-only).
+    public var allRegions: [HitRegion] {
+        regions.map { HitRegion(rect: $0.rect, tag: $0.tag) }
+    }
 }
 
 /// An interactive hit region emitted by a component.

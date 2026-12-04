@@ -1,7 +1,7 @@
 ---
 id: version-display
 title: Show app version on title screen
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: [title-screen-hud]

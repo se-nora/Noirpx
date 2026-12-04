@@ -1,0 +1,51 @@
+---
+id: wand-part-save-codec
+title: Save codec round-trips carried parts + assembled wand part identity
+status: todo
+priority: 42
+track: noita
+depends: [wand-part-types-and-stats, wand-part-loot-drops, wand-sanctuary-assemble-ui]
+blocked-by: []
+areas: [persistence-core]
+group: wand-component-assembly
+---
+
+## Why
+
+Saves must persist wand parts so that reloading a save produces the same wand (same parts + seed → identical digest). Currently WandSaveState stores only stats and spell slots, not part identity. Without part persistence, assembled wands lose their component identity on reload.
+
+## Scope
+
+**WandPartSaveState (SimulationCore/Persistence/):**
+- `WandPartSaveState`: `partType: WandPartType`, `statDeltas: WandStatDeltas`, `flags: WandPartFlags`, `partId: String`
+- New top-level array in v5 save: `carriedParts: [WandPartSaveState]` (parts in player inventory, not yet assembled)
+
+**WandSaveState extension:**
+- Add `partIds: [String?]` (exactly 3 slots: [coreId?, gripId?, emitterId?]) to track which parts are assembled into this wand
+- Preserves part identity for replay verification
+
+**SaveCodec v5 changes:**
+- Encode/decode `carriedParts` array
+- Encode/decode `WandSaveState.partIds`
+- Bump `rulesVersion` to 15 (app sources touched → minor version bump at merge)
+- Bump `digestVersion` (SimulationSnapshot.digestVersion) because wand part identity affects digest
+
+**Tests:**
+- SaveCodec round-trip test: wand with parts + carried parts → decode → identical state
+- Digest equality: same parts + seed → identical digest across save/load
+- SaveFormatValidationTests updated for new rulesVersion/digestVersion
+- Replay test: save → load → assemble different parts → different digest
+
+## Acceptance
+
+- `WandPartSaveState` defined and serializable
+- `carriedParts` array in save format
+- `WandSaveState.partIds` (3 slots: core, grip, emitter)
+- Save/load round-trip preserves parts: `decode(encode(state)) == state`
+- DigestVersion and rulesVersion bumped appropriately
+- All tests pass: `swift test --parallel -c release`
+
+## Non-Goals
+
+- Runtime part state at cast time (wand stats already capture part effects)
+- Part inventory persistence outside wand save state (carriedParts covers it)

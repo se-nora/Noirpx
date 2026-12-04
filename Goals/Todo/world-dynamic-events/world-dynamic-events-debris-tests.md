@@ -3,6 +3,7 @@ id: world-dynamic-events-debris-tests
 title: Debris shower fixture + deterministic digest tests
 status: todo
 priority: 52
+complexity: 4
 track: noita
 depends: [world-dynamic-events-debris]
 blocked-by: []

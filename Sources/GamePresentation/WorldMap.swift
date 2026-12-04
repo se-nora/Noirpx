@@ -34,6 +34,12 @@ public struct WorldMap: Equatable, Sendable {
     /// Last snapshot tick applied (monotonic guard). `nil` = no tick processed yet.
     public private(set) var lastUpdatedTick: UInt64?
 
+    /// Internal chunk cache for incremental updates across ticks.
+    /// Populated from snapshot.fullChunks on first tick, then merged with
+    /// snapshot.chunks.dirty and pruned by snapshot.chunks.fullKeys each tick.
+    /// Excluded from Equatable comparison (only public observable state compared).
+    private var chunkByPosition: [ChunkPosition: ChunkSnapshot] = [:]
+
     /// POI flag bits.
     public enum POI: UInt8 {
         case gold = 1
@@ -75,6 +81,23 @@ public struct WorldMap: Equatable, Sendable {
                   blockSize: blockSize)
     }
 
+    // Equatable compares only public observable state; the private chunk cache
+    // is excluded so two maps with identical public state compare equal
+    // regardless of cache contents.
+    public static func == (lhs: WorldMap, rhs: WorldMap) -> Bool {
+        lhs.blockSize == rhs.blockSize
+            && lhs.mapWidth == rhs.mapWidth
+            && lhs.mapHeight == rhs.mapHeight
+            && lhs.worldMinX == rhs.worldMinX
+            && lhs.worldMinY == rhs.worldMinY
+            && lhs.worldWidth == rhs.worldWidth
+            && lhs.worldHeight == rhs.worldHeight
+            && lhs.revealed == rhs.revealed
+            && lhs.poiFlags == rhs.poiFlags
+            && lhs.biomeBoundaryRows == rhs.biomeBoundaryRows
+            && lhs.lastUpdatedTick == rhs.lastUpdatedTick
+    }
+
     // MARK: - Queries
 
     public func isRevealed(mx: Int, my: Int) -> Bool {
@@ -109,6 +132,7 @@ public struct WorldMap: Equatable, Sendable {
         for i in poiFlags.indices { poiFlags[i] = 0 }
         biomeBoundaryRows.removeAll()
         lastUpdatedTick = nil
+        chunkByPosition.removeAll()
     }
 
     /// Incrementally reveal map cells that overlap `visibleCells` and sample POIs
@@ -129,6 +153,24 @@ public struct WorldMap: Equatable, Sendable {
     ) {
         // Tick guard: process strictly newer ticks only. nil means first tick (0) is processed.
         if let last = lastUpdatedTick, snapshot.tick <= last { return }
+
+        // Cache maintenance: full rebuild on first tick, after reset, or
+        // when tick gap > 1 (dirty set only covers last advance; gaps
+        // lose intermediate chunk changes). Otherwise merge dirty + prune.
+        if lastUpdatedTick == nil || snapshot.tick > lastUpdatedTick! + 1 {
+            chunkByPosition.removeAll()
+            chunkByPosition.reserveCapacity(snapshot.fullChunks.count)
+            for chunk in snapshot.fullChunks {
+                chunkByPosition[chunk.position] = chunk
+            }
+        } else {
+            for chunk in snapshot.chunks.dirty {
+                chunkByPosition[chunk.position] = chunk
+            }
+            // In-place prune of chunks no longer alive (no new dict allocation).
+            let staleKeys = chunkByPosition.keys.filter { !snapshot.chunks.fullKeys.contains($0) }
+            for key in staleKeys { chunkByPosition.removeValue(forKey: key) }
+        }
 
         // Record biome boundary rows from the config.
         // biomeConfig.bands ordered bottom-to-top: [deep, mid, surface].
@@ -161,11 +203,6 @@ public struct WorldMap: Equatable, Sendable {
             return
         }
 
-        // Build O(1) chunk lookup once per tick.
-        var chunkByPosition: [ChunkPosition: ChunkSnapshot] = [:]
-        chunkByPosition.reserveCapacity(snapshot.fullChunks.count)
-        for chunk in snapshot.fullChunks { chunkByPosition[chunk.position] = chunk }
-
         for my in my0...my1 {
             for mx in mx0...mx1 {
                 let idx = my * mapWidth + mx
@@ -179,7 +216,7 @@ public struct WorldMap: Equatable, Sendable {
                 let by0 = worldY(forMapY: my)
                 for wy in by0..<(by0 + blockSize) {
                     for wx in bx0..<(bx0 + blockSize) {
-                        guard let material = material(at: wx, wy, chunkByPosition) else { continue }
+                        guard let material = material(at: wx, wy) else { continue }
                         switch material {
                         case .gold: flags |= POI.gold.rawValue
                         case .magicLiquid: flags |= POI.magicLiquid.rawValue
@@ -235,10 +272,10 @@ public struct WorldMap: Equatable, Sendable {
         wx >= bx0 && wx < bx0 + blockSize && wy >= by0 && wy < by0 + blockSize
     }
 
-    /// Look up a non-empty material at a world cell via the per-tick chunk map.
+    /// Look up a non-empty material at a world cell via the persistent chunk cache.
     /// Reimplements `SimulationGrid.locate` (internal to SimulationCore) with
     /// floor-correct chunk and local coordinates.
-    private func material(at wx: Int, _ wy: Int, _ chunkByPosition: [ChunkPosition: ChunkSnapshot]) -> Material? {
+    private func material(at wx: Int, _ wy: Int) -> Material? {
         let (cx, lx) = Self.split(wx)
         let (cy, ly) = Self.split(wy)
         guard let chunk = chunkByPosition[ChunkPosition(x: cx, y: cy)] else { return nil }

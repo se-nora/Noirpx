@@ -1,0 +1,74 @@
+import Foundation
+
+public struct SaveSlotMetadata: Codable, Equatable, Sendable {
+    public var slotIndex: Int
+    public var seed: UInt64
+    public var level: Int
+    public var biomeName: String
+    public var depthY: Int
+    public var runGold: Int
+    public var playTimeTicks: UInt64
+    public var saveDate: Date
+    public var formatVersion: UInt16
+    public var fileSize: Int
+
+    public init(
+        slotIndex: Int,
+        seed: UInt64,
+        level: Int,
+        biomeName: String,
+        depthY: Int,
+        runGold: Int,
+        playTimeTicks: UInt64,
+        saveDate: Date,
+        formatVersion: UInt16,
+        fileSize: Int
+    ) {
+        self.slotIndex = slotIndex
+        self.seed = seed
+        self.level = level
+        self.biomeName = biomeName
+        self.depthY = depthY
+        self.runGold = runGold
+        self.playTimeTicks = playTimeTicks
+        self.saveDate = saveDate
+        self.formatVersion = formatVersion
+        self.fileSize = fileSize
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case slotIndex, seed, level, biomeName, depthY, runGold, playTimeTicks, saveDate, formatVersion, fileSize
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        slotIndex = try container.decode(Int.self, forKey: .slotIndex)
+        let seedString = try container.decode(String.self, forKey: .seed)
+        guard let seedValue = UInt64(seedString) else {
+            throw DecodingError.dataCorruptedError(forKey: .seed, in: container, debugDescription: "Seed value '\(seedString)' cannot be parsed as UInt64")
+        }
+        seed = seedValue
+        level = try container.decode(Int.self, forKey: .level)
+        biomeName = try container.decode(String.self, forKey: .biomeName)
+        depthY = try container.decode(Int.self, forKey: .depthY)
+        runGold = try container.decode(Int.self, forKey: .runGold)
+        playTimeTicks = try container.decode(UInt64.self, forKey: .playTimeTicks)
+        saveDate = try container.decode(Date.self, forKey: .saveDate)
+        formatVersion = try container.decode(UInt16.self, forKey: .formatVersion)
+        fileSize = try container.decode(Int.self, forKey: .fileSize)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(slotIndex, forKey: .slotIndex)
+        try container.encode(String(seed), forKey: .seed)
+        try container.encode(level, forKey: .level)
+        try container.encode(biomeName, forKey: .biomeName)
+        try container.encode(depthY, forKey: .depthY)
+        try container.encode(runGold, forKey: .runGold)
+        try container.encode(playTimeTicks, forKey: .playTimeTicks)
+        try container.encode(saveDate, forKey: .saveDate)
+        try container.encode(formatVersion, forKey: .formatVersion)
+        try container.encode(fileSize, forKey: .fileSize)
+    }
+}

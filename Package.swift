@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "SimulationCore", targets: ["SimulationCore"]),
         .library(name: "GamePresentation", targets: ["GamePresentation"]),
+        .library(name: "GamePersistence", targets: ["GamePersistence"]),
         .executable(name: "CaptureComparison", targets: ["CaptureComparison"]),
         .executable(name: "HUDRender", targets: ["HUDRender"]),
         .executable(name: "TestAnimationRenderer", targets: ["TestAnimationRenderer"]),
@@ -15,12 +16,14 @@ let package = Package(
     targets: [
         .target(name: "SimulationCore"),
         .target(name: "GamePresentation", dependencies: ["SimulationCore"]),
+        .target(name: "GamePersistence", dependencies: []),
         .executableTarget(name: "CaptureComparison", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "HUDRender", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "TestAnimationRenderer", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "SimBenchmark", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "CaptureProjectile", dependencies: ["SimulationCore", "GamePresentation"]),
         .testTarget(name: "SimulationCoreTests", dependencies: ["SimulationCore", "SimBenchmark"]),
-        .testTarget(name: "GamePresentationTests", dependencies: ["GamePresentation", "SimulationCore"])
+        .testTarget(name: "GamePresentationTests", dependencies: ["GamePresentation", "SimulationCore"]),
+        .testTarget(name: "GamePersistenceTests", dependencies: ["GamePersistence"])
     ]
 )

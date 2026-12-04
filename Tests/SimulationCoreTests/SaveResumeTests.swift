@@ -531,7 +531,7 @@ final class SaveResumeTests: XCTestCase {
         XCTAssertEqual(decoded.nextCreatureId, control.nextCreatureId, "nextCreatureId mismatch")
 
         // Resume deterministically for 40 ticks
-        for tick in 1...40 {
+        for _ in 1...40 {
             try decoded.advance(horizontal: 0, jump: false)
             try control.advance(horizontal: 0, jump: false)
             for i in decControllers.indices { _ = decControllers[i].tick() }

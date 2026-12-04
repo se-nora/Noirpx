@@ -3,6 +3,7 @@ id: creature-summoner-species
 title: Summoner and minion species definitions
 status: todo
 priority: 43
+complexity: 2
 track: noita
 depends: [creature-roster-breadth]
 blocked-by: []

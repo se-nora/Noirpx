@@ -3,6 +3,7 @@ id: biome-material-behavior-registry
 title: BiomeMaterialBehavior registry keyed by biome band
 status: todo
 priority: 43
+complexity: 5
 track: noita
 depends: [world-biome-registry]
 blocked-by: []

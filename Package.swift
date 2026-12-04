@@ -14,7 +14,7 @@ let package = Package(
         .executable(name: "SimBenchmark", targets: ["SimBenchmark"])
     ],
     targets: [
-        .target(name: "SimulationCore"),
+        .target(name: "SimulationCore", dependencies: ["GamePersistence"]),
         .target(name: "GamePresentation", dependencies: ["SimulationCore"]),
         .target(name: "GamePersistence", dependencies: []),
         .executableTarget(name: "CaptureComparison", dependencies: ["SimulationCore", "GamePresentation"]),
@@ -22,7 +22,7 @@ let package = Package(
         .executableTarget(name: "TestAnimationRenderer", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "SimBenchmark", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "CaptureProjectile", dependencies: ["SimulationCore", "GamePresentation"]),
-        .testTarget(name: "SimulationCoreTests", dependencies: ["SimulationCore", "SimBenchmark"]),
+        .testTarget(name: "SimulationCoreTests", dependencies: ["SimulationCore", "SimBenchmark", "GamePersistence"]),
         .testTarget(name: "GamePresentationTests", dependencies: ["GamePresentation", "SimulationCore"]),
         .testTarget(name: "GamePersistenceTests", dependencies: ["GamePersistence"])
     ]

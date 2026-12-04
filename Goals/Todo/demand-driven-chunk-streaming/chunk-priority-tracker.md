@@ -1,7 +1,7 @@
 ---
 id: chunk-priority-tracker
 title: Chunk priority types and viewport-driven priority tracker
-status: inprogress
+status: todo
 priority: 35
 track: perf
 depends: [host-sim-thread-infra, dirty-chunk-tracking]

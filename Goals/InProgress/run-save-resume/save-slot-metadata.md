@@ -46,4 +46,25 @@ The save-slot UI needs per-slot previews (seed, level/biome, depth, gold, playti
 
 ## Result
 
-Merge summary pending. Metadata extraction wired for slot previews.
+Implemented `SaveSlotMetadata.from(run:slot:date:fileSize:)` convenience factory plus `SaveSlotMetadataExtraction` struct in `Sources/SimulationCore/Persistence/SaveSlotMetadataExtraction.swift`.
+
+Architecture decisions:
+- Extraction lives in `SimulationCore/Persistence/` (has access to `CaveRun` internals); `GamePersistence` stays simulation-agnostic with no `SimulationCore` import.
+- `SimulationCore` depends on `GamePersistence` in `Package.swift` (one new dependency edge).
+- `depthY` = `run.character.position.y - run.world.spawn.y` (descent depth from spawn).
+- `playTimeTicks` = `run.currentTick - run.runStartTick` (ticks while outcome == .playing).
+- `formatVersion` = `SaveCodec.v4FormatVersion` (4).
+- `SaveSlotMetadata.from(...)` delegates to `SaveSlotMetadataExtraction().metadata(from:...)`.
+
+Field mapping verified by unit tests:
+- `slotIndex`, `seed`, `level`, `biomeName`, `depthY`, `runGold`, `playTimeTicks`, `saveDate`, `formatVersion`, `fileSize` — all map 1:1 from live `CaveRun`.
+
+Files changed:
+- `Sources/SimulationCore/Persistence/SaveSlotMetadataExtraction.swift` (new) — extraction struct + convenience factory.
+- `Tests/SimulationCoreTests/SaveSlotMetadataExtractionTests.swift` (new) — `testExtraction` + `testExtractionMultipleSeeds`, asserting every field.
+- `Package.swift` (modified) — added `GamePersistence` dependency to `SimulationCoreTests` target.
+
+Verification:
+- `swift test --parallel -c release` — full suite green, 0 failures.
+- `SaveSlotMetadataExtractionTests/testExtraction` — passed.
+- `SaveSlotMetadataExtractionTests/testExtractionMultipleSeeds` — passed.

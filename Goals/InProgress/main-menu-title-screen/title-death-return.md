@@ -1,7 +1,7 @@
 ---
 id: title-death-return
 title: Death summary buttons return to title screen
-status: todo
+status: inprogress
 priority: 6
 track: noita
 depends: [app-screen-state-machine]

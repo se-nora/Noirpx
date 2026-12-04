@@ -3,6 +3,7 @@ id: priority-band-host-wiring
 title: Feed camera priority bands into the simulation worker
 status: todo
 priority: 28
+complexity: 6
 track: perf
 depends: [chunk-priority-tracker, priority-banded-simulation]
 blocked-by: []

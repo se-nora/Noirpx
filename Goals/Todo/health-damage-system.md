@@ -3,6 +3,7 @@ id: health-damage-system
 title: Health and damage system
 status: todo
 priority: 48
+complexity: 3
 track: noita
 depends: [player-typed-damage, player-status-effect-slots, player-status-hazard-mapping]
 blocked-by: []

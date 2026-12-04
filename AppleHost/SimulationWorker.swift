@@ -242,9 +242,26 @@ final class SimulationWorker {
                 guard var run = caveRun, let wc = wandController else { break }
                 do {
                     // One runtime state per wand (wands[0] active, wands[1] secondary).
-                    // Secondary wands carry zeroed runtime state by default.
+                    // Active wand carries live runtime state; secondary wands use defaults.
+                    let activeRuntime = WandController.WandRuntimeState(
+                        manaCurrent: wc.manaPool.current,
+                        cooldowns: wc.saveRuntimeState().cooldowns,
+                        castState: .idle,
+                        nextSlotIndex: 0,
+                        rngState: newRun.seed,
+                        modifierQueue: [],
+                        pendingAimOffsets: []
+                    )
                     let runtimeStates = run.wands.indices.map { idx in
-                        idx == 0 ? wc.saveRuntimeState() : WandRuntimeState(idle: false, cooldowns: [])
+                        idx == 0 ? activeRuntime : WandController.WandRuntimeState(
+                            manaCurrent: 100,
+                            cooldowns: Array(repeating: 0, count: run.wands[idx].slots.count),
+                            castState: .idle,
+                            nextSlotIndex: 0,
+                            rngState: newRun.seed,
+                            modifierQueue: [],
+                            pendingAimOffsets: []
+                        )
                     }
                     guard let saveState = try run.makeSaveState(wandRuntime: runtimeStates) else {
                         // Hardcore run — cannot save, silently skip
@@ -280,8 +297,8 @@ final class SimulationWorker {
                     if state.wandRuntimes.indices.contains(0) {
                         wc.restoreRuntimeState(state.wandRuntimes[0])
                     }
-                    // Sync session seed/level from restored run so restart/level flows match.
-                    caveRunSession = CaveRunSession(seed: newRun.seed, level: newRun.currentLevel)
+                    // Sync session seed from restored run so restart/level flows match.
+                    caveRunSession = CaveRunSession(seed: newRun.seed)
                     applyNewRun(&newRun, wandController: wc)
                     onLoadCompleted?()
                 } catch {
@@ -625,7 +642,7 @@ final class SimulationWorker {
             totalSteps = 0
             runStartTick = run.currentTick
 
-        case .restart, .newRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer:
+        case .restart, .newRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun:
             // Handled in drainAndProcessCommands; should not reach here.
             break
         }

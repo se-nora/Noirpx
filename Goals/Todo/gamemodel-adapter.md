@@ -3,6 +3,7 @@ id: gamemodel-adapter
 title: GameModel holds InputAdapter; update() calls tick() → writeInput()
 status: todo
 priority: 44
+complexity: 7
 track: platform
 depends: [keyboard-mouse-adapter, touch-adapter, gamepad-adapter-stub, simulation-worker-input, input-slot-migration, replay-recorder]
 blocked-by: []

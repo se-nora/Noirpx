@@ -1,7 +1,7 @@
 ---
 id: save-store-io
 title: GamePersistence target + SaveStore (atomic file I/O for 3 slots)
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: [save-v4-run-state]

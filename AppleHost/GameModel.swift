@@ -42,6 +42,9 @@ final class GameModel: ObservableObject {
     @Published var seedEntryOpen: Bool = false
     /// Current seed entry value (string for display/backspace).
     @Published var seedEntryValue: String = ""
+    /// Pending run modifiers selected by the player on the seed-entry screen.
+    /// Reset to `.none` after the run begins.
+    @Published var pendingRunModifiers: RunModifiers = .none
     /// Loading-screen progress, shown by HostView until the first valid frame
     /// publishes. Non-nil only during initial launch; cleared by `update()` on
     /// first valid bundle and suppressed on R/N restart/new-run.
@@ -270,6 +273,7 @@ final class GameModel: ObservableObject {
                 titleScreen: appScreen == .title,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
+                pendingRunModifiers: pendingRunModifiers,
                 settingsOpen: appScreen == .settings,
                 settingsTab: settingsTab,
                 masterVolume: masterVolume,
@@ -312,6 +316,7 @@ final class GameModel: ObservableObject {
                 versionString: versionStr,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
+                pendingRunModifiers: pendingRunModifiers,
                 settingsOpen: appScreen == .settings,
                 settingsTab: settingsTab,
                 masterVolume: masterVolume,
@@ -1046,6 +1051,8 @@ final class GameModel: ObservableObject {
                 seedEntryOpen = false
                 seedEntryValue = ""
             }
+        case .titleModifierToggle(let modifier):
+            pendingRunModifiers.formSymmetricDifference(modifier)
         default:
             // Ignore non-pause tags (e.g., HUD, crafting, wand edit)
             break
@@ -1070,7 +1077,8 @@ final class GameModel: ObservableObject {
     func startTitleRun(seed: UInt64) {
         titleSeed = seed
         setAppScreen(.playing)
-        newRun(seed: seed)
+        newRun(seed: seed, modifiers: pendingRunModifiers)
+        pendingRunModifiers = .none
     }
 
     /// Returns to the title screen, pausing the simulation.

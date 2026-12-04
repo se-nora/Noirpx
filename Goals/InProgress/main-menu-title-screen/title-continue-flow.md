@@ -1,7 +1,7 @@
 ---
 id: title-continue-flow
 title: Continue button reads save metadata and loads run
-status: todo
+status: inprogress
 priority: 5
 track: noita
 depends: [title-screen-hud, save-load-game-model, save-slot-metadata, save-store-io]

@@ -104,6 +104,13 @@ struct MetalSurface {
             inputView.onHitTest = { x, y in coordinator.hitTest(x: x, y: y) }
             inputView.onActionTag = onActionTag
             inputView.onPauseToggle = onPauseToggle
+            if let iosInputView = view as? InputMetalView {
+                iosInputView.accessibilityRenderer = coordinator
+                iosInputView.accessibilityModel = gameModel
+                coordinator.onDisplayStateDrawn = { [weak iosInputView] in
+                    iosInputView?.refreshAccessibility(force: false)
+                }
+            }
         }
         #endif
     }

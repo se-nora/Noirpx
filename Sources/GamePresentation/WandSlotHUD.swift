@@ -22,6 +22,7 @@ public struct WandSlotHUD: View {
                     WandSlotView(
                         spell: wand.slots[index],
                         isActive: index == wand.activeSlotIndex,
+                        index: index,
                         onTap: { onCycleSlot(index) }
                     )
                 }
@@ -61,6 +62,7 @@ public struct WandSlotHUD: View {
 private struct WandSlotView: View {
     let spell: Spell?
     let isActive: Bool
+    let index: Int
     let onTap: () -> Void
 
     var body: some View {
@@ -108,6 +110,11 @@ private struct WandSlotView: View {
         )
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(HUDAccessibility.label(for: .cycleWandSlot(index)))
+        .accessibilityHint(HUDAccessibility.hint(for: .cycleWandSlot(index)) ?? "")
+        .accessibilityValue(isActive ? "Active" : "")
+        .accessibilityAddTraits(.isButton)
     }
 }
 

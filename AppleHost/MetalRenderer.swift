@@ -28,6 +28,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var lastRenderedChunks: Int?
     /// Metal HUD component tree root (GameUI). Built lazily on first draw.
     private var gameUI: GameUI?
+    /// Called on the main thread after each successful `gameUI.displayList(state:)`
+    /// build, so platform hosts can refresh accessibility elements.
+    var onDisplayStateDrawn: (() -> Void)?
     private var fpsStart = ProcessInfo.processInfo.systemUptime
     private var frameCount = 0
     private var lastFrameStart: Double?
@@ -188,6 +191,12 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return gameUI.hitTest(x: x, y: y)
     }
 
+    /// Hit regions registered during the last HUD display-list build.
+    /// Read-only snapshot for platform accessibility overlays.
+    func lastHitRegions() -> [HitRegion] {
+        gameUI?.hitRegistry.allRegions ?? []
+    }
+
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
@@ -287,7 +296,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         // Initialize Metal HUD component tree lazily on first draw.
         if gameUI == nil {
-            gameUI = GameUI(outputHeight: viewport.rows)
+            var ui = GameUI(outputHeight: viewport.rows)
+            ui.addChild(HudBar())
+            gameUI = ui
         }
 
         guard let queue, let pipeline,
@@ -559,6 +570,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // Composited in fragment shader via source-over alpha on texture(2).
         if var gameUI = gameUI, let state = gameModel.displayState {
             let hudList = gameUI.displayList(state: state)
+            // Persist the mutated copy so hitRegistry is visible to hitTest/lastHitRegions.
+            self.gameUI = gameUI
+            onDisplayStateDrawn?()
             let hudPixels = DisplayListRaster.overlay(hudList)
             let drawableHUD = Self.nearestNeighborScale(
                 pixels: hudPixels,

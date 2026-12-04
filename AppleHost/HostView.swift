@@ -589,6 +589,7 @@ struct HostView: View {
                     }
                 }
                 Button("Done") { showingHelp = false }
+                    .accessibilityLabel("Done")
             }
             .padding(24)
             .frame(maxWidth: 480)
@@ -657,6 +658,7 @@ struct TitleScreenPlaceholder: View {
                         .background(Color.white).foregroundColor(.black)
                         .cornerRadius(8)
                 }
+                .accessibilityLabel("Start Run")
             }
         }
     }
@@ -689,6 +691,7 @@ struct DeathSummaryPlaceholder: View {
                         .background(Color.white).foregroundColor(.black)
                         .cornerRadius(8)
                 }
+                .accessibilityLabel("Return to Title")
             }
         }
     }
@@ -724,6 +727,7 @@ struct DiagnosticsView: View {
                 Text("Sim/Wall:    \(t.simWallRatio, specifier: "%.3f")x")
             }
             Button("Done", action: dismiss)
+                .accessibilityLabel("Done")
         }
         .font(.system(.body, design: .monospaced))
         .padding(24)

@@ -3,6 +3,7 @@ id: territory-component
 title: Territory component and deterministic territory generation
 status: todo
 priority: 25
+complexity: 5
 track: noita
 depends: [creature-ai-pathfinding]
 blocked-by: []

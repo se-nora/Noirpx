@@ -3,6 +3,7 @@ id: wand-part-save-codec
 title: Save codec round-trips carried parts + assembled wand part identity
 status: todo
 priority: 42
+complexity: 5
 track: noita
 depends: [wand-part-types-and-stats, wand-part-loot-drops, wand-sanctuary-assemble-ui]
 blocked-by: []

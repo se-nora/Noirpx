@@ -3,6 +3,7 @@ id: audio-spatial-3d-doppler
 title: Spatial audio — 3D mix with Doppler shift
 status: todo
 priority: 28
+complexity: 5
 track: noita
 depends: [audio-spatial, audio-event-velocity]
 blocked-by: []

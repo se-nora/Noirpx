@@ -46,7 +46,7 @@ final class SaveSlotMetadataExtractionTests: XCTestCase {
         let expectedPlayTime = run.currentTick - run.runStartTick
         XCTAssertEqual(metadata.playTimeTicks, expectedPlayTime)
         XCTAssertEqual(metadata.saveDate, date)
-        XCTAssertEqual(metadata.formatVersion, SaveCodec.v4FormatVersion)
+        XCTAssertEqual(metadata.formatVersion, SaveCodec.v5FormatVersion)
         XCTAssertEqual(metadata.fileSize, fileSize)
     }
 
@@ -73,7 +73,7 @@ final class SaveSlotMetadataExtractionTests: XCTestCase {
             XCTAssertEqual(metadata.runGold, run.runGold)
             XCTAssertEqual(metadata.playTimeTicks, run.currentTick - run.runStartTick)
             XCTAssertEqual(metadata.saveDate.timeIntervalSince1970, Date.distantPast.timeIntervalSince1970)
-            XCTAssertEqual(metadata.formatVersion, SaveCodec.v4FormatVersion)
+            XCTAssertEqual(metadata.formatVersion, SaveCodec.v5FormatVersion)
             XCTAssertEqual(metadata.fileSize, 9999)
         }
     }

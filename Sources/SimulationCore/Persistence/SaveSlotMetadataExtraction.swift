@@ -33,7 +33,7 @@ public struct SaveSlotMetadataExtraction {
             runGold: run.runGold,
             playTimeTicks: playTimeTicks,
             saveDate: date,
-            formatVersion: SaveCodec.v4FormatVersion,
+            formatVersion: SaveCodec.v5FormatVersion,
             fileSize: fileSize
         )
     }

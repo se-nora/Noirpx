@@ -173,6 +173,9 @@ public struct DisplayListState: Equatable, Sendable {
     // Title seed entry
     public let seedEntryOpen: Bool
     public let seedEntryValue: String
+    /// Pending run modifiers selected by the player on the seed-entry screen
+    /// before starting a run. Reset to `.none` after the run begins.
+    public let pendingRunModifiers: RunModifiers
 
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
@@ -246,6 +249,7 @@ public struct DisplayListState: Equatable, Sendable {
         versionString: String = "",
         seedEntryOpen: Bool = false,
         seedEntryValue: String = "",
+        pendingRunModifiers: RunModifiers = .none,
         settingsOpen: Bool = false,
         settingsTab: SettingsTab = .audio,
         masterVolume: Float = 1.0,
@@ -325,5 +329,6 @@ public struct DisplayListState: Equatable, Sendable {
         self.versionString = versionString
         self.seedEntryOpen = seedEntryOpen
         self.seedEntryValue = seedEntryValue
+        self.pendingRunModifiers = pendingRunModifiers
     }
 }

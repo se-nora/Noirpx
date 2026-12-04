@@ -1,7 +1,7 @@
 ---
 id: accessibility-voiceover
 title: VoiceOver / screen reader support
-status: todo
+status: inprogress
 priority: 4
 track: noita
 depends: [settings-screen-ui]

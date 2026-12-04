@@ -27,8 +27,6 @@ Delivered by sub-goals:
 - Gamepad custom mapping UI
 - iCloud/cross-device sync
 
-## Acceptance
-
 ## Result
 
 - All sub-goals accepted and merged:

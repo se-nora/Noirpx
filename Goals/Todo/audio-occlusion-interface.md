@@ -3,6 +3,7 @@ id: audio-occlusion-interface
 title: Audio occlusion — protocol, DDA math, and play() multiply
 status: todo
 priority: 28
+complexity: 4
 track: noita
 depends: []
 blocked-by: []

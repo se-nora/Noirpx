@@ -5,6 +5,8 @@ import SimulationCore
 
 #if os(macOS)
 import AppKit
+#elseif os(iOS)
+import UIKit
 #endif
 
 /// App-wide screen state. HostView switches on this to show the title screen,
@@ -242,10 +244,22 @@ final class GameModel: ObservableObject {
         return MaterialProbe.name(at: cell, in: snapshot)
     }
 
+    private static var systemReduceMotionEnabled: Bool {
+#if os(iOS)
+        UIAccessibility.isReduceMotionEnabled
+#else
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+#endif
+    }
+
     /// Presentation state for the Metal HUD component tree.
     /// Built from front-buffer SnapshotBundle each read; also valid for title
     /// and settings screens without an active run (bundle is nil).
     var displayState: DisplayListState? {
+        let effectiveReduceMotion = HUDAccessibility.effectiveReduceMotion(
+            system: systemReduceMotionProvider?() ?? Self.systemReduceMotionEnabled,
+            preference: settingsStore.reducedMotion
+        )
         let onTitleOrSettings = appScreen == .title || appScreen == .settings
         if let bundle = currentBundle {
             return DisplayListState(
@@ -257,6 +271,7 @@ final class GameModel: ObservableObject {
                 worldHeight: bundle.worldSize.height,
                 tick: bundle.tick,
                 selectedMaterial: selectedMaterial,
+                brushRadius: brushRadius,
                 isCasting: bundle.isCasting,
                 hoveredMaterialName: hoveredMaterialName,
                 hudVisible: true,
@@ -281,7 +296,7 @@ final class GameModel: ObservableObject {
                 musicVolume: musicVolume,
                 isMuted: isMuted,
                 textScale: settingsStore.textScale,
-                reducedMotion: settingsStore.reducedMotion,
+                reducedMotion: effectiveReduceMotion,
                 highContrast: settingsStore.highContrast,
                 colorblindMode: settingsStore.colorblindMode
             )
@@ -298,6 +313,7 @@ final class GameModel: ObservableObject {
                 worldHeight: 0,
                 tick: 0,
                 selectedMaterial: selectedMaterial,
+                brushRadius: brushRadius,
                 isCasting: false,
                 hoveredMaterialName: nil,
                 hudVisible: true,
@@ -324,7 +340,7 @@ final class GameModel: ObservableObject {
                 musicVolume: musicVolume,
                 isMuted: isMuted,
                 textScale: settingsStore.textScale,
-                reducedMotion: settingsStore.reducedMotion,
+                reducedMotion: effectiveReduceMotion,
                 highContrast: settingsStore.highContrast,
                 colorblindMode: settingsStore.colorblindMode
             )
@@ -493,6 +509,11 @@ final class GameModel: ObservableObject {
     /// Unified settings store for graphics, controls, accessibility, and audio delegation.
     /// Created after `audioRouter` in init; `apply(on: nil)` called after audio mirror.
     let settingsStore: SettingsStore
+
+    /// Optional provider for system reduce motion state. When nil, falls back to
+    /// platform default (`UIAccessibility.isReduceMotionEnabled` / `NSWorkspace.accessibilityDisplayShouldReduceMotion`).
+    /// Exposed for test injection.
+    var systemReduceMotionProvider: (() -> Bool)? = nil
 
     /// Target tick for per-tick commands. The worker drains commands with
     /// `targetTick <= totalSteps + 1`, so the next tick to apply is one beyond

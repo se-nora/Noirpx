@@ -1,7 +1,7 @@
 ---
 id: snapshot-incremental-5-renderer-atlas
 title: MetalRenderer incremental texture atlas
-status: todo
+status: inprogress
 priority: 14
 track: infra
 depends: [snapshot-incremental-4-bundle-publication]

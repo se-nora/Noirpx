@@ -1,7 +1,7 @@
 ---
 id: save-v4-tests
 title: SaveResume v4 — deterministic replay equivalence tests
-status: todo
+status: inprogress
 priority: 4
 track: noita
 depends: [save-v4-full-roundtrip]

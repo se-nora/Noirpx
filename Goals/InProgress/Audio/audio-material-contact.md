@@ -1,7 +1,7 @@
 ---
 id: audio-material-contact
 title: Hook material reactions → audio events
-status: todo
+status: inprogress
 priority: 24
 track: noita
 depends: [audio-core, material-reactions]

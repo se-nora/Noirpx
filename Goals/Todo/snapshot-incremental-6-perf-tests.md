@@ -8,6 +8,7 @@ track: infra
 depends: [snapshot-incremental-3-incremental-snapshot, snapshot-incremental-4-bundle-publication, snapshot-incremental-5-renderer-atlas]
 blocked-by: []
 areas: [sim-engine]
+runner: claude
 ---
 
 ## Why

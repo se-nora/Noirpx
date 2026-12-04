@@ -30,7 +30,6 @@ Out of scope: chunk loading (see `on-demand-chunk-loading`), inconsistent-state 
 - [ ] Parallel tick digest matches serial baseline for all benchmark scenes and seeds.
 - [ ] No TSan warnings in functional tests.
 - [ ] `goalq.py validate` passes.
-- [ ] MARKETING_VERSION minor bump (app sources touched: Simulation.swift).
 
 ## Result
 

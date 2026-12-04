@@ -27,7 +27,6 @@ The tooling digest reports `pass-tool :: edit :: Could not find oldString in ...
 - Any change to `scripts/checks.sh` behavior or content (no gameplay, build, or test logic changes)
 - Any change to loop machinery (`autoloop.sh`, `goalq.py`, `toolreview.py`, prompts, agents)
 - Any change to `Sources/` or `Tests/`
-- MARKETING_VERSION bump (docs-only, follows `fix-levitation-edit-failures` precedent — patch if merge-goal.sh version_guard requires, else no bump)
 
 ## Acceptance
 

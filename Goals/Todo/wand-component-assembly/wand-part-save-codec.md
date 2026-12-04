@@ -28,7 +28,7 @@ Saves must persist wand parts so that reloading a save produces the same wand (s
 **SaveCodec v5 changes:**
 - Encode/decode `carriedParts` array
 - Encode/decode `WandSaveState.partIds`
-- Bump `rulesVersion` to 15 (app sources touched → minor version bump at merge)
+- Bump `rulesVersion` to 15
 - Bump `digestVersion` (SimulationSnapshot.digestVersion) because wand part identity affects digest
 
 **Tests:**

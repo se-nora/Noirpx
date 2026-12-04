@@ -22,7 +22,7 @@ Parent umbrella goal for seeded, tick-scheduled world events in CaveRun. Sub-goa
 - `world-dynamic-events-hud`: HUD event banner/flash via `DisplayListState.eventBanner` (≥5 s = 300 ticks visible), presentation test.
 - `world-dynamic-events-gas`: `gasIgnitionSweep` event type (iterates region, enqueues explosions at flammable materials — needs steam/oil/pitch/gunpowder behavior).
 - `world-dynamic-events-debris`: `fallingDebrisShower` event type (rigid-body shower from ceiling, uses `RigidBodyCommand.spawn`).
-- `world-dynamic-events-biome`: Biome-affinity tuning, cross-band persistence in tall world (requires `world-continuous-descent`), player-proximity targeting using viewport.
+- `world-dynamic-events-biome`: Biome-affinity tuning (registry, no tall world needed), player-proximity targeting using viewport (works today), and cross-band event persistence in tall world (requires `world-continuous-descent`). Split into `world-dynamic-events-biome-registry`, `world-dynamic-events-viewport-targeting`, and `world-dynamic-events-biome-tall-persistence`.
 
 The scheduler uses its own salted SplitMix64 stream (`seed &+ eventSalt`) so event scheduling never perturbs the material RNG stream. Events fire at fixed points in `CaveRun.advance` (before material tick), enqueue commands for the current tick via existing budgets. Schedule is generated at `CaveRun.init` per level (regenerated on `nextLevel`). Same-build replay determinism is a hard criterion; cross-version/cross-device replay is explicitly NOT a criterion.
 

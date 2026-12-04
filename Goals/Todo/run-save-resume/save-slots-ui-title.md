@@ -3,6 +3,7 @@ id: save-slots-ui-title
 title: Title screen "Continue" + 3-slot load list
 status: todo
 priority: 9
+complexity: 4
 track: noita
 depends: [save-load-game-model, save-slots-ui-pause, main-menu-title-screen]
 blocked-by: []

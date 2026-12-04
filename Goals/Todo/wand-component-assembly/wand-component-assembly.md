@@ -3,6 +3,7 @@ id: wand-component-assembly
 title: Wand building from looted core/grip/emitter parts
 status: todo
 priority: 38
+complexity: 2
 track: noita
 depends: [wand-part-types-and-stats, wand-part-loot-drops, wand-sanctuary-assemble-ui, wand-part-save-codec, wand-part-replay-tests]
 blocked-by: []

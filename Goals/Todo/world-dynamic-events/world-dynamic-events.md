@@ -4,7 +4,7 @@ title: Seeded world events (cave-in, flood pulse, gas sweep, debris shower)
 status: todo
 priority: 45
 track: noita
-depends: [world-dynamic-events-scheduler, world-dynamic-events-hud, world-dynamic-events-gas, world-dynamic-events-debris, world-dynamic-events-biome]
+depends: [world-dynamic-events-scheduler, world-dynamic-events-hud, world-dynamic-events-gas, world-dynamic-events-debris, world-dynamic-events-debris-tests, world-dynamic-events-biome]
 blocked-by: []
 areas: [sim-rules, worldgen, hud]
 group: world-dynamic-events

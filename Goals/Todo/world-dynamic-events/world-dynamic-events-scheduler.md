@@ -28,7 +28,7 @@ Core infrastructure for seeded, tick-scheduled world events. The scheduler owns 
 - **Salted RNG**: `WorldEventScheduler` takes `seed` and constructs a SplitMix64 with `seed &+ 0x9e3779b97f4a7c15` (different from material RNG). All schedule decisions (first event tick, interval, event type, target region) draw from this stream.
 - **Plan generation at init**: `generatePlan(runLength: 600, worldSize: CaveWorldSize, spawnPad: CellPosition, goal: CellPosition)` returns a fixed `WorldEventPlan` array. Each entry: `triggerTick`, `kind`, `region` (center + radius), `intensity`.
 - **Spawn clearance**: Target regions never within Chebyshev distance 6 of spawn pad or shaft goal (reuse `CaveSpawnTemplate.layout` for coordinates).
-- **Firing point in tick**: `CaveRun.advance` calls `advanceWorldEvents` **after biome hazards (line ~757) and before `simulation.advance` (line ~747)** — events see post-material world from previous tick, enqueue commands for the **current** tick.
+- **Firing point in tick**: `CaveRun.advance` calls `advanceWorldEvents` **at the top, before `simulation.advance`** — events see post-material world from previous tick and enqueue commands for `simulation.currentTick + 1`, so they apply in the `simulation.advance` that immediately follows.
 - **Command budgets**: Events respect existing `Simulation.maxSpellCommandsPerTick` (material commands) and explosion chain depth (`maxChainDepth`). Large events truncate; partial fire is acceptable.
 - **Session-only state**: `WorldEventPlan` and `lastFiredEvent` are not in `SimulationSnapshot`, not in digest. Save/load re-inits `CaveRun` → regenerates identically.
 
@@ -45,6 +45,8 @@ public struct WorldEventPlanEntry: Equatable, Sendable {
     public let kind: WorldEventKind
     public let center: CellPosition
     public let radius: Int
+    /// 1...3; drives event magnitude (e.g. debris body count and size range).
+    public let intensity: UInt8
 }
 public struct FiredEvent: Equatable, Sendable {
     public let tick: UInt64

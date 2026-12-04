@@ -5,7 +5,7 @@ status: todo
 priority: 45
 complexity: 9
 track: noita
-depends: [creature-species-framework, creature-attack-archetypes, creature-ai-pathfinding, biome-descent]
+depends: [creature-species-framework, creature-attack-archetypes, creature-pathfinding-unblock, biome-descent]
 blocked-by: []
 areas: [entities, worldgen, hud]
 ---

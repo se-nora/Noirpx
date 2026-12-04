@@ -5,7 +5,7 @@ status: todo
 priority: 25
 complexity: 5
 track: noita
-depends: [creature-ai-pathfinding]
+depends: [creature-pathfinding-unblock]
 blocked-by: []
 areas: [creature-ai]
 group: creature-territorial-behavior

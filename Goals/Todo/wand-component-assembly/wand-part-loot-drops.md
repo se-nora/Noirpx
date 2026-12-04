@@ -3,6 +3,7 @@ id: wand-part-loot-drops
 title: Creature loot tables emit wand parts (core/grip/emitter)
 status: todo
 priority: 40
+complexity: 5
 track: noita
 depends: [creature-corpse-loot-carry, wand-part-types-and-stats]
 blocked-by: []

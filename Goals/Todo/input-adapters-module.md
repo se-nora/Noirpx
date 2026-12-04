@@ -3,6 +3,7 @@ id: input-adapters-module
 title: Create InputAdapters SwiftPM target
 status: todo
 priority: 44
+complexity: 4
 track: infra
 depends: []
 blocked-by: []

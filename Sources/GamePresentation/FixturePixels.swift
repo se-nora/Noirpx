@@ -441,9 +441,11 @@ public enum FixturePixels {
     }
 
     /// Applies a precomputed light map onto base RGBA pixels in place.
-    /// Formula per channel: out = clamp(base * ambient + light, 0, 1) * 255.
-    /// Alpha is taken from the base pixels (unchanged).
-    /// Matches the MetalRenderer fragment shader: `base * ambient + light` clamped to [0,1].
+    /// Formula per channel: out = base * clamp(ambient + light, 0, maxBrightness),
+    /// rounded to the nearest byte, so light brightens a pixel up to its own
+    /// base colour and never adds glow on top of it. Alpha is unchanged.
+    /// Matches `noirpxLit` in `LightingShaderSource.metal`, which the
+    /// MetalRenderer fragment shader uses.
     public static func applyLightMap(to basePixels: inout [UInt8],
                                      lightMap: [UInt8],
                                      width: Int,
@@ -451,19 +453,14 @@ public enum FixturePixels {
                                      ambient: Float = 0.15) {
         precondition(basePixels.count >= width * height * 4)
         precondition(lightMap.count >= width * height * 4)
+        precondition(ambient.isFinite)
         let pixelCount = width * height
         for i in 0..<pixelCount {
-            let baseIdx = i * 4
-            let lightIdx = i * 4
-            let br = Float(basePixels[baseIdx]) / 255.0
-            let bg = Float(basePixels[baseIdx + 1]) / 255.0
-            let bb = Float(basePixels[baseIdx + 2]) / 255.0
-            let lr = Float(lightMap[lightIdx]) / 255.0
-            let lg = Float(lightMap[lightIdx + 1]) / 255.0
-            let lb = Float(lightMap[lightIdx + 2]) / 255.0
-            basePixels[baseIdx] = UInt8(min(255, max(0, Int((br * ambient + lr) * 255))))
-            basePixels[baseIdx + 1] = UInt8(min(255, max(0, Int((bg * ambient + lg) * 255))))
-            basePixels[baseIdx + 2] = UInt8(min(255, max(0, Int((bb * ambient + lb) * 255))))
+            let offset = i * 4
+            for channel in offset..<(offset + 3) {
+                let factor = min(max(ambient + Float(lightMap[channel]) / 255, 0), LightingPass.maxBrightness)
+                basePixels[channel] = UInt8(min(255, (Float(basePixels[channel]) * factor).rounded(.toNearestOrEven)))
+            }
             // alpha unchanged
         }
     }

@@ -1,7 +1,7 @@
 ---
 id: ios-simulator-build-broken
 title: Make the iOS Simulator build compile again
-status: todo
+status: inprogress
 priority: 2
 complexity: 2
 track: noita

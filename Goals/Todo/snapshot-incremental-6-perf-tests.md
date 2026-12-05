@@ -1,7 +1,7 @@
 ---
 id: snapshot-incremental-6-perf-tests
 title: Incremental snapshot performance regression harness
-status: inprogress
+status: todo
 priority: 15
 complexity: 7
 track: infra

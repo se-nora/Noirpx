@@ -708,4 +708,51 @@ final class GameModelTitleScreenTests: XCTestCase {
         // Since we didn't save, just verify no crash and title state is correct
         XCTAssertFalse(model.seedEntryOpen)
     }
+
+    // MARK: - Loading screen only while a run is being generated
+
+    /// Pumps `update(at:)` and the main run loop until the loading screen is
+    /// dismissed or `timeout` elapses. Asserts that the screen is never
+    /// dismissed by a bundle from a different run than `expectedSeed`.
+    private func pumpUntilLoaded(_ model: GameModel, expectedSeed: UInt64, timeout: TimeInterval = 20) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while model.loadingProgress != nil, Date() < deadline {
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            if model.loadingProgress == nil {
+                XCTAssertEqual(model.currentBundle?.seed, expectedSeed,
+                               "Loading screen dismissed by a stale bundle")
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
+    }
+
+    func testNoLoadingScreenAtLaunch() {
+        let model = makeModel()
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertNil(model.loadingProgress)
+    }
+
+    func testLoadingScreenShownWhileNewRunGeneratesThenDismissed() {
+        let model = makeModel()
+        model.startTitleRun(seed: 1234)
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertEqual(model.loadingProgress?.stage, .worldGen)
+        pumpUntilLoaded(model, expectedSeed: 1234)
+    }
+
+    func testLoadingScreenNotDismissedByPreviousRunFrame() {
+        let model = makeModel()
+        model.startTitleRun(seed: 1234)
+        pumpUntilLoaded(model, expectedSeed: 1234)
+
+        model.returnToTitle()
+        XCTAssertNil(model.loadingProgress)
+
+        // The front buffer still holds seed 1234's frame; the new run must
+        // keep the loading screen up until its own bundle arrives.
+        model.startTitleRun(seed: 5678)
+        XCTAssertNotNil(model.loadingProgress)
+        pumpUntilLoaded(model, expectedSeed: 5678)
+    }
 }

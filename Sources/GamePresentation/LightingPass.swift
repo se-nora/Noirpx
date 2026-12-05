@@ -133,7 +133,7 @@ public struct LightingPass: RenderPass {
         // Rows are independent reads of the immutable snapshot; bands write
         // disjoint rows, so the parallel result equals a serial pass.
         attenuation.withUnsafeMutableBufferPointer { attenuationBuffer in
-            let output = attenuationBuffer
+            nonisolated(unsafe) let output = attenuationBuffer
             DispatchQueue.concurrentPerform(iterations: bandCount) { band in
                 for y in (band * bandRows)..<min(height, (band + 1) * bandRows) {
                     let worldY = cameraY + height / 2 - 1 - y
@@ -224,12 +224,16 @@ public struct LightingPass: RenderPass {
         var accumulated = [SIMD3<Float>](repeating: .zero, count: pixelCount)
         let bandCount = (height + bandRows - 1) / bandRows
         // Every buffer the bands read is borrowed once here, so the hot loop
-        // touches no shared reference counts.
-        lights.withUnsafeBufferPointer { lightBuffer in
-            attenuationMask.withUnsafeBufferPointer { maskBuffer in
-                shadowDiscOffsets.withUnsafeBufferPointer { discBuffer in
+        // touches no shared reference counts. The bands only read the inputs and
+        // write disjoint rows, and every borrow outlives `concurrentPerform`.
+        lights.withUnsafeBufferPointer { lightPointer in
+            attenuationMask.withUnsafeBufferPointer { maskPointer in
+                shadowDiscOffsets.withUnsafeBufferPointer { discPointer in
                     accumulated.withUnsafeMutableBufferPointer { accumulatedBuffer in
-                        let output = accumulatedBuffer
+                        nonisolated(unsafe) let lightBuffer = lightPointer
+                        nonisolated(unsafe) let maskBuffer = maskPointer
+                        nonisolated(unsafe) let discBuffer = discPointer
+                        nonisolated(unsafe) let output = accumulatedBuffer
                         DispatchQueue.concurrentPerform(iterations: bandCount) { band in
                             accumulateBand(
                                 band,
@@ -275,12 +279,6 @@ public struct LightingPass: RenderPass {
         return remaining * remaining * (3 - 2 * remaining)
     }
 
-    /// Rays cast per light and texel: one centre ray for `softness <= 0`,
-    /// otherwise `shadowSampleCount`.
-    public static func shadowRayCount(softness: Float) -> Int {
-        softness > 0 ? shadowSampleCount : 1
-    }
-
     /// Transmission of one ray from `origin` (texel space) to the centre of the
     /// target texel. The light's own cell never attenuates; every other cell in
     /// the grid adds `pathLength * attenuation`, the target cell up to its centre.
@@ -310,8 +308,9 @@ public struct LightingPass: RenderPass {
         }
     }
 
-    /// Soft-shadow transmission of a packed light at a texel: the mean over the
-    /// light's ray origins (see `shadowRayCount(softness:)`).
+    /// Soft-shadow transmission of a packed light at a texel: one centre ray for
+    /// `shadowSoftness <= 0`, otherwise the mean over `shadowSampleCount` disc
+    /// origins.
     public static func shadowTransmission(
         light: GPULight,
         targetX: Int,

@@ -184,10 +184,6 @@ final class LightingTests: XCTestCase {
     // MARK: - Soft shadows (criteria 7, 8, 9)
 
     func testZeroSoftnessIsOneCentreRay() throws {
-        XCTAssertEqual(LightingPass.shadowRayCount(softness: 0), 1)
-        XCTAssertEqual(LightingPass.shadowRayCount(softness: -0.0), 1)
-        XCTAssertEqual(LightingPass.shadowRayCount(softness: 1.5), LightingPass.shadowSampleCount)
-
         let snapshot = try makeSnapshot([
             (CellPosition(x: -4, y: 0), .solid),
             (CellPosition(x: -4, y: 1), .solid),
@@ -201,6 +197,10 @@ final class LightingTests: XCTestCase {
         let hard = makeLight(position: CellPosition(x: -8, y: 1), radius: 30, softness: 0)
         let negativeZero = makeLight(position: CellPosition(x: -8, y: 1), radius: 30, softness: -0.0)
         let packed = try XCTUnwrap(LightingPass.packedLights(from: [hard], camera: camera, width: width, height: height).first)
+        let packedNegativeZero = try XCTUnwrap(
+            LightingPass.packedLights(from: [negativeZero], camera: camera, width: width, height: height).first
+        )
+        XCTAssertEqual(packedNegativeZero.shadowSoftness.sign, .minus)
         let lightCellX = Int(packed.positionRadius.x)
         let lightCellY = Int(packed.positionRadius.y)
         let centre = SIMD2<Float>(packed.positionRadius.x + 0.5, packed.positionRadius.y + 0.5)
@@ -214,6 +214,10 @@ final class LightingTests: XCTestCase {
                     attenuationMask: mask, width: width, height: height
                 )
                 XCTAssertEqual(shadow.bitPattern, ray.bitPattern, "texel (\(x), \(y))")
+                let negativeZeroShadow = LightingPass.shadowTransmission(
+                    light: packedNegativeZero, targetX: x, targetY: y, attenuationMask: mask, width: width, height: height
+                )
+                XCTAssertEqual(negativeZeroShadow.bitPattern, ray.bitPattern, "-0.0 texel (\(x), \(y))")
             }
         }
         XCTAssertEqual(lightMap([negativeZero], snapshot: snapshot), lightMap([hard], snapshot: snapshot))

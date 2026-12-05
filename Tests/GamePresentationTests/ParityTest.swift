@@ -231,7 +231,8 @@ final class ParityTest: XCTestCase {
                 rigidBodySnapshots: snapshot.rigidBodies,
                 deadCreatureTracking: &deadTracking
             )
-            
+            previousSnapshot = snapshot
+
             let viewport = FixtureViewport(
                 drawableWidth: Double(FixtureViewport.longEdgeCells),
                 drawableHeight: Double(FixtureViewport.longEdgeCells),
@@ -239,30 +240,6 @@ final class ParityTest: XCTestCase {
                 longEdgeCells: FixtureViewport.longEdgeCells,
                 worldBounds: nil
             )!
-            
-            // OLD pipeline
-            let oldRaster = FixturePixels.rasterize(
-                snapshot: snapshot,
-                viewport: viewport,
-                character: run.character,
-                creatures: run.creatures,
-                frame: snapshot.tick
-            )
-
-            // NEW pipeline
-            let renderCamera = RenderCamera(
-                position: SIMD2<Float>(Float(run.character.cameraCenter.x), Float(run.character.cameraCenter.y)),
-                columns: viewport.columns,
-                rows: viewport.rows,
-                longEdgeCells: FixtureViewport.longEdgeCells
-            )
-            let newRaster = FixturePixels.rasterizeFromRenderFrame(
-                renderFrame: frame,
-                viewport: viewport,
-                camera: renderCamera,
-                snapshot: snapshot
-            )
-            XCTAssertEqual(oldRaster.pixels, newRaster.pixels, "Tick \(tick): raster mismatch")
 
             // Both pipelines light the frame from the same packed lights every tick.
             let projection = LightingPass.projectionCamera(for: nil, viewport: viewport)
@@ -277,11 +254,28 @@ final class ParityTest: XCTestCase {
                 "Tick \(tick): packed lights differ"
             )
 
-            // The lit comparison runs the full light map, so it covers the first and last tick only.
-            guard tick == 0 || tick == 19 else {
-                previousSnapshot = snapshot
-                continue
-            }
+            // The lit comparison runs both full light maps, so it covers the final tick only.
+            // testRasterizeParityMultiTick compares the unlit rasters of this run on every tick.
+            guard tick == 19 else { continue }
+            let oldRaster = FixturePixels.rasterize(
+                snapshot: snapshot,
+                viewport: viewport,
+                character: run.character,
+                creatures: run.creatures,
+                frame: snapshot.tick
+            )
+            let renderCamera = RenderCamera(
+                position: SIMD2<Float>(Float(run.character.cameraCenter.x), Float(run.character.cameraCenter.y)),
+                columns: viewport.columns,
+                rows: viewport.rows,
+                longEdgeCells: FixtureViewport.longEdgeCells
+            )
+            let newRaster = FixturePixels.rasterizeFromRenderFrame(
+                renderFrame: frame,
+                viewport: viewport,
+                camera: renderCamera,
+                snapshot: snapshot
+            )
             let oldLight = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
             var oldPixels = oldRaster.pixels
             FixturePixels.applyLightMap(to: &oldPixels, lightMap: oldLight, width: viewport.columns, height: viewport.rows, ambient: 0.15)
@@ -311,7 +305,6 @@ final class ParityTest: XCTestCase {
                     break
                 }
             }
-            previousSnapshot = snapshot
         }
         print("Full pipeline parity: PASS")
     }

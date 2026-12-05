@@ -106,8 +106,8 @@ final class RunSummaryTests: XCTestCase {
                 overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
             )
         }
-        let list1 = HUDLayout.gameUI(width: 480, height: 270, state: buildState())
-        let list2 = HUDLayout.gameUI(width: 480, height: 270, state: buildState())
+        let list1 = HUDLayout.summaryOverlay(width: 480, height: 270, state: buildState())
+        let list2 = HUDLayout.summaryOverlay(width: 480, height: 270, state: buildState())
         XCTAssertEqual(list1, list2, "Same state must produce identical display list")
     }
 
@@ -138,7 +138,7 @@ final class RunSummaryTests: XCTestCase {
             controls: .touch,
             overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
         )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in
             if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
             return nil
@@ -171,7 +171,7 @@ final class RunSummaryTests: XCTestCase {
             controls: .touch,
             overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
         )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in
             if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
             return nil
@@ -204,7 +204,7 @@ final class RunSummaryTests: XCTestCase {
             controls: .touch,
             overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
         )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in
             if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
             return nil

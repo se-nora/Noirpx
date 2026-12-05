@@ -156,6 +156,16 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     // Death summary actions
     case deathToTitle
 
+    // In-game controls (world map, touch controls)
+    case toggleWorldMap               // opens / closes the explored world map
+    case toggleHUD                    // shows / hides the in-game HUD (touch controls)
+    case cycleMaterial                // selects the next discovered brush material
+    case pauseGame                    // opens the pause overlay
+    /// Held movement control: pressed while the touch that began on it is
+    /// down, released when that touch ends (see `InputMetalView` on iOS).
+    /// A one-shot activation (accessibility, mouse click) steps once.
+    case touchControl(GameplayControl)
+
     public var jsonString: String {
         switch self {
         case .restart: return "restart"
@@ -210,6 +220,11 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleSeedStart: return "titleSeedStart"
         case .titleModifierToggle(let m): return "titleModifierToggle:\(m.rawValue)"
         case .deathToTitle: return "deathToTitle"
+        case .toggleWorldMap: return "toggleWorldMap"
+        case .toggleHUD: return "toggleHUD"
+        case .cycleMaterial: return "cycleMaterial"
+        case .pauseGame: return "pauseGame"
+        case .touchControl(let control): return "touchControl:\(control.rawValue)"
         }
     }
 
@@ -244,6 +259,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return .titleModifierToggle(RunModifiers(rawValue: UInt16(suffix)!))
             case "deathToTitle":
                 return .deathToTitle
+            case "touchControl":
+                return GameplayControl(rawValue: suffix).map { .touchControl($0) }
             default: break
             }
         }
@@ -282,6 +299,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "titleSeedRandom": return .titleSeedRandom
         case "titleSeedStart": return .titleSeedStart
         case "deathToTitle": return .deathToTitle
+        case "toggleWorldMap": return .toggleWorldMap
+        case "toggleHUD": return .toggleHUD
+        case "cycleMaterial": return .cycleMaterial
+        case "pauseGame": return .pauseGame
         default:
             if json.hasPrefix("titleSeedDigit:"),
                let i = Int(json.dropFirst("titleSeedDigit:".count)) {
@@ -352,5 +373,18 @@ public struct DisplayList: Equatable, Sendable {
     /// All action tags in the list (for --json).
     public func actionTags() -> [DisplayActionTag] {
         items.compactMap { $0.actionTag }
+    }
+}
+extension DisplayActionTag {
+    /// The tag a host dispatches when a press (mouse down / touch began) that
+    /// hit `pressed` is released over `released`. HUD presses act on press;
+    /// the release only completes a drag from one wand edit slot onto another
+    /// (dropping on the slot the drag started from does nothing).
+    public static func releaseAction(pressed: DisplayActionTag, released: DisplayActionTag?) -> DisplayActionTag? {
+        guard let released, released != pressed, case .wandDropTarget = released else { return nil }
+        switch pressed {
+        case .wandSlot, .wandDropTarget: return released
+        default: return nil
+        }
     }
 }

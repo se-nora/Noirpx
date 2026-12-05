@@ -898,17 +898,21 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private func prepareHUD(for canvas: HUDCanvas, in view: MTKView, destination: CGRect) {
         gameModel?.updateHUDCanvas(width: canvas.width, height: canvas.height,
                                    safeAreaInsets: hudSafeAreaInsets(in: view, destination: destination,
-                                                                     canvas: canvas))
+                                                                     canvas: canvas),
+                                   minimumTouchTarget: hudMinimumTouchTarget(in: view, canvas: canvas))
         guard gameUI == nil || hudCanvas != canvas else { return }
-        var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
-        ui.addChild(HudBar())
-        ui.addChild(TitleScreenComponent())
-        ui.addChild(SeedEntryComponent())
-        ui.addChild(PauseOverlayComponent())
-        ui.addChild(SettingsScreenComponent())
-        ui.addChild(DeathSummaryComponent())
-        gameUI = ui
+        gameUI = GameUI.standard(canvas: canvas)
         hudCanvas = canvas
+    }
+
+    /// 44 points (Apple's minimum touch target) in canvas pixels of `canvas`:
+    /// one canvas pixel is `pixelScale` drawable pixels.
+    @MainActor
+    private func hudMinimumTouchTarget(in view: MTKView, canvas: HUDCanvas) -> Int {
+        guard view.drawableSize.width > 0, view.bounds.width > 0 else { return 44 }
+        let pointsPerCanvasPixel = Double(canvas.pixelScale) * Double(view.bounds.width)
+            / Double(view.drawableSize.width)
+        return max(1, Int((44 / pointsPerCanvasPixel).rounded(.up)))
     }
 
     /// The view's safe area (macOS: title bar over full-size content; iOS: notch,

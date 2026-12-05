@@ -88,6 +88,11 @@ public enum HUDAccessibility {
         case .titleSeedStart: return "Start"
         case .titleModifierToggle(let m): return "Toggle modifier: \(modifierName(m))"
         case .deathToTitle: return "Return to Title"
+        case .toggleWorldMap: return "World Map"
+        case .toggleHUD: return "HUD"
+        case .cycleMaterial: return "Cycle Material"
+        case .pauseGame: return "Pause"
+        case .touchControl(let control): return controlName(control)
         }
     }
 
@@ -145,6 +150,15 @@ public enum HUDAccessibility {
         case .titleSeedStart: return "Starts the run with the entered seed"
         case .titleModifierToggle(_): return "Toggles the run modifier"
         case .deathToTitle: return "Returns to the title screen"
+        case .toggleWorldMap: return "Shows or hides the explored world map"
+        case .toggleHUD: return "Shows or hides the HUD"
+        case .cycleMaterial: return "Selects the next brush material"
+        case .pauseGame: return "Pauses the game"
+        case .touchControl(let control):
+            switch control {
+            case .left, .right: return "Moves while held"
+            case .jump: return "Jumps; hold to levitate"
+            }
         }
     }
 
@@ -190,8 +204,13 @@ public enum HUDAccessibility {
              .titleModifierToggle(_),
              .deathToTitle,
              .buySanctuarySpell(_), .buySanctuaryWand,
-             .exitSanctuary:
+             .exitSanctuary,
+             .cycleMaterial, .pauseGame, .touchControl(_):
             return nil
+        case .toggleWorldMap:
+            return state.worldMapOpen ? "Open" : "Closed"
+        case .toggleHUD:
+            return state.hudVisible ? "Shown" : "Hidden"
         }
     }
 
@@ -223,6 +242,14 @@ public enum HUDAccessibility {
     }
 
     // MARK: - Private helpers for label formatting
+
+    private static func controlName(_ control: GameplayControl) -> String {
+        switch control {
+        case .left: return "Move Left"
+        case .right: return "Move Right"
+        case .jump: return "Jump"
+        }
+    }
 
     private static func materialName(_ m: Material) -> String {
         switch m {

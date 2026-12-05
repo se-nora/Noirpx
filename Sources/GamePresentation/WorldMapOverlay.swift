@@ -19,17 +19,26 @@ public enum WorldMapOverlay {
         // Semi-transparent backdrop.
         items.append(.fillRect(rect: screenRect, color: .rgba(10, 10, 20, 245)))
 
-        // Compute scale: fit map to screen with uniform scale, centered.
-        // Use integer cell size first to avoid grid overflow.
-        let scaleX = Double(screenRect.width) / Double(map.mapWidth)
-        let scaleY = Double(screenRect.height) / Double(map.mapHeight)
-        let scale = min(scaleX, scaleY)
-        let cellW = max(Int(scale.rounded()), 1)
-        let cellH = max(Int(scale.rounded()), 1)
-        let mapPixelW = map.mapWidth * cellW
-        let mapPixelH = map.mapHeight * cellH
+        // Fit the map to the screen with a whole number of pixels per drawn
+        // cell, centered. Below one pixel per map cell (a portrait phone
+        // canvas), each drawn cell covers a `step` × `step` block of map cells,
+        // so the whole map always fits inside `screenRect`.
+        let fit = min(Double(screenRect.width) / Double(map.mapWidth),
+                      Double(screenRect.height) / Double(map.mapHeight))
+        let step = fit >= 1 ? 1 : Int((1 / fit).rounded(.up))
+        let cellW = max(Int(fit), 1)
+        let cellH = cellW
+        let columns = (map.mapWidth + step - 1) / step
+        let rows = (map.mapHeight + step - 1) / step
+        let mapPixelW = columns * cellW
+        let mapPixelH = rows * cellH
         let offsetX = screenRect.x + (screenRect.width - mapPixelW) / 2
         let offsetY = screenRect.y + (screenRect.height - mapPixelH) / 2
+
+        /// Map cells of the drawn cell at column `dx` (x) or row `dy` (y).
+        func block(_ index: Int, limit: Int) -> Range<Int> {
+            index * step ..< min((index + 1) * step, limit)
+        }
 
         // Map border.
         let borderRect = DisplayRect(
@@ -40,20 +49,30 @@ public enum WorldMapOverlay {
         items.append(.strokeRect(rect: borderRect, color: .rgba(160, 160, 160, 255), lineWidth: 2))
 
         // Draw each map cell (row 0 = world bottom; flip vertically for display).
-        for my in 0..<map.mapHeight {
+        for dy in 0..<rows {
             // Screen Y: world bottom (my=0) at bottom of map area, world top at top.
-            let drawY = offsetY + (map.mapHeight - 1 - my) * cellH
-            for mx in 0..<map.mapWidth {
-                let explored = map.isRevealed(mx: mx, my: my)
+            let drawY = offsetY + (rows - 1 - dy) * cellH
+            for dx in 0..<columns {
+                // The drawn cell shows its first revealed map cell with a point
+                // of interest, else its first revealed cell, else fog.
+                var shown: (mx: Int, my: Int)?
+                var marked: (mx: Int, my: Int, flags: UInt8)?
+                search: for my in block(dy, limit: map.mapHeight) {
+                    for mx in block(dx, limit: map.mapWidth) where map.isRevealed(mx: mx, my: my) {
+                        if shown == nil { shown = (mx, my) }
+                        let flags = map.poi(mx: mx, my: my)
+                        if flags != 0 { marked = (mx, my, flags); break search }
+                    }
+                }
                 let rect = DisplayRect(
-                    x: offsetX + mx * cellW,
+                    x: offsetX + dx * cellW,
                     y: drawY,
                     width: cellW,
                     height: cellH
                 )
 
-                if explored {
-                    let color = mapCellColor(map: map, mx: mx, my: my)
+                if let cell = marked.map({ ($0.mx, $0.my) }) ?? shown {
+                    let color = mapCellColor(map: map, mx: cell.0, my: cell.1)
                     items.append(.fillRect(rect: rect, color: color))
                 } else {
                     // Fog: very dark, slightly different from background.
@@ -61,18 +80,15 @@ public enum WorldMapOverlay {
                 }
 
                 // POI marker on explored cells.
-                if explored {
-                    let flags = map.poi(mx: mx, my: my)
-                    if flags != 0 {
-                        let dotSize = max(cellW / 3, 2)
-                        let dotX = offsetX + mx * cellW + (cellW - dotSize) / 2
-                        let dotY = drawY + (cellH - dotSize) / 2
-                        let dotColor = poiColor(flags: flags)
-                        items.append(.fillRect(
-                            rect: DisplayRect(x: dotX, y: dotY, width: dotSize, height: dotSize),
-                            color: dotColor
-                        ))
-                    }
+                if let marked {
+                    let dotSize = max(cellW / 3, 2)
+                    let dotX = offsetX + dx * cellW + (cellW - dotSize) / 2
+                    let dotY = drawY + (cellH - dotSize) / 2
+                    let dotColor = poiColor(flags: marked.flags)
+                    items.append(.fillRect(
+                        rect: DisplayRect(x: dotX, y: dotY, width: dotSize, height: dotSize),
+                        color: dotColor
+                    ))
                 }
             }
         }
@@ -80,26 +96,23 @@ public enum WorldMapOverlay {
         // Biome boundary lines (horizontal segments across explored cells in boundary rows).
         // Draw after cell grid to appear on top.
         for my in 0..<map.mapHeight where map.isBiomeBoundaryRow(my: my) {
-            let drawY = offsetY + (map.mapHeight - 1 - my) * cellH - 1 // top edge of the map row
+            let dy = my / step
+            let drawY = offsetY + (rows - 1 - dy) * cellH - 1 // top edge of the drawn row
             var runStart: Int?
-            for mx in 0..<map.mapWidth {
-                if map.isRevealed(mx: mx, my: my) {
-                    if runStart == nil { runStart = mx }
+            for dx in 0..<columns {
+                if block(dx, limit: map.mapWidth).contains(where: { map.isRevealed(mx: $0, my: my) }) {
+                    if runStart == nil { runStart = dx }
                 } else if let start = runStart {
-                    let lineX = offsetX + start * cellW
-                    let lineW = (mx - start) * cellW
                     items.append(.fillRect(
-                        rect: DisplayRect(x: lineX, y: drawY, width: lineW, height: 1),
+                        rect: DisplayRect(x: offsetX + start * cellW, y: drawY, width: (dx - start) * cellW, height: 1),
                         color: .rgba(180, 180, 180, 255)
                     ))
                     runStart = nil
                 }
             }
             if let start = runStart {
-                let lineX = offsetX + start * cellW
-                let lineW = (map.mapWidth - start) * cellW
                 items.append(.fillRect(
-                    rect: DisplayRect(x: lineX, y: drawY, width: lineW, height: 1),
+                    rect: DisplayRect(x: offsetX + start * cellW, y: drawY, width: (columns - start) * cellW, height: 1),
                     color: .rgba(180, 180, 180, 255)
                 ))
             }
@@ -110,9 +123,9 @@ public enum WorldMapOverlay {
             let charMapX = map.mapX(forWorldX: pos.x)
             let charMapY = map.mapY(forWorldY: pos.y)
             if charMapX >= 0, charMapX < map.mapWidth, charMapY >= 0, charMapY < map.mapHeight {
-                let drawY = offsetY + (map.mapHeight - 1 - charMapY) * cellH
+                let drawY = offsetY + (rows - 1 - charMapY / step) * cellH
                 let charRect = DisplayRect(
-                    x: offsetX + charMapX * cellW + cellW / 4,
+                    x: offsetX + (charMapX / step) * cellW + cellW / 4,
                     y: drawY + cellH / 4,
                     width: max(cellW / 2, 1),
                     height: max(cellH / 2, 1)
@@ -138,7 +151,7 @@ public enum WorldMapOverlay {
                                        width: BitmapFont.textWidth(label), height: 10)
             items.append(.text(rect: textRect,
                               runs: [DisplayTextRun(text: label, color: .white)],
-                              baselineFromTop: 0))
+                              baselineFromTop: BitmapFont.centeredBaseline(inHeight: textRect.height)))
             legendY += 14
         }
 

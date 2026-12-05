@@ -49,7 +49,9 @@ final class SettingsScreenTests: XCTestCase {
             masterVolume: masterVolume,
             sfxVolume: sfxVolume,
             musicVolume: musicVolume,
-            isMuted: isMuted
+            isMuted: isMuted,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
     }
 
@@ -173,10 +175,10 @@ final class SettingsScreenTests: XCTestCase {
         }
     }
 
-    // MARK: - Acceptance Criterion 5: gameUI uses settingsScreen when settingsOpen
+    // MARK: - Acceptance Criterion 5: the standard HUD tree uses settingsScreen when settingsOpen
 
     func testGameUIUsesSettingsScreenWhenOpen() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: baseState(settingsOpen: true))
+        let list = standardHUDList(width: 480, height: 270, state: baseState(settingsOpen: true))
 
         // Has scrim (settings close hit region)
         let scrimHitRegions = list.items.compactMap { item -> DisplayRect? in
@@ -200,7 +202,7 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testGameUIUsesPauseOverlayWhenSettingsClosed() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: baseState(settingsOpen: false, pauseOpen: true))
+        let list = standardHUDList(width: 480, height: 270, state: baseState(settingsOpen: false, pauseOpen: true))
 
         // Has pause settings tag (pause overlay Settings button)
         let tags = list.actionTags()

@@ -36,14 +36,14 @@ the same seed, New Run advances the seed deterministically.
 | R / N | Restart (same seed) / New Run |
 | Tab | Show or hide the HUD |
 
-**iOS:** on-screen left, right, jump, and cycle-material buttons; drag to
-paint; the eye button toggles the HUD. Wand casting and crafting are not yet
-available on iOS.
+**iOS:** on-screen left, right, jump, cycle-material, map, pause, and HUD
+buttons; drag to paint. Wand casting and crafting are not yet available on
+iOS.
 
-The brush palette shows erase plus every material discovered in the current
-session (seen in the active area or painted). Hovering a cell shows its
-material name at the bottom of the screen. The **Stats** panel shows FPS,
-tick, chunk counts, and the character position.
+The whole screen, HUD included, is drawn by the Metal renderer. Selectable
+materials are the ones discovered in the current session (seen in the active
+area or painted). Hovering a cell shows its material name at the bottom of
+the screen.
 
 Materials: rock, sand, water, fire, pitch, lamp oil, steam, lava, acid, blood,
 slime, ice, gunpowder, gold, and magic liquid. Powders fall and pile, liquids

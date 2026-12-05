@@ -207,11 +207,11 @@ public enum CastStartResult: Equatable, Sendable {
 
 ## Host Types (GamePresentation)
 
-### `CraftingHUD` (CraftingHUD.swift)
-Renders the 3×3 crafting grid, material palette, and recipe preview. Handles drag/drop and keyboard input for material placement.
+### `CraftingPanelComponent` (InGameComponents.swift, CraftingLayout.swift)
+Draws the 3×3 crafting grid and its controls in the Metal HUD (`GameUI.standard`, see [hud.md](hud.md)). A tap or click on a slot places the selected material there, or clears an occupied slot; `GameModel.handleActionTag` applies the crafting tags.
 
-### `WandSlotHUD` (WandSlotHUD.swift)
-Renders the 4 wand slots with spell icons, cooldown overlays, and mana bar. Handles slot cycling via `[`/`]` keys.
+### `WandEditPanelComponent` (InGameComponents.swift, WandEditLayout.swift)
+Draws the wand edit grid. The picked source slot is outlined; picking a second slot or dragging onto it moves the spell. `[`/`]` cycle wand slots.
 
 ### `SpellCasting` (SpellCasting.swift)
 Manages in-flight spell casts, advances them each tick via `WandCastProgress`, resolves footprints into `SimulationCommand`s. Enforces caps:

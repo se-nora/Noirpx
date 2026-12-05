@@ -2,7 +2,9 @@ import Foundation
 import GamePresentation
 import SimulationCore
 
-/// Headless HUD renderer. Builds a DisplayList from state and writes a PNG.
+/// Headless HUD renderer. Draws the app's HUD tree (`GameUI.standard`) for a
+/// cave state over black and writes a PNG; `--json` lists the drawn items in
+/// HUD canvas pixels (see the `canvas` provenance entry).
 /// Usage: HUDRender --ref <sha> --out <png> [--seed N] [--tick N] [--width W] [--height H] [--material M] [--json <path>] [--map]
 struct HUDRender {
     static let version = "0.44.0"
@@ -69,6 +71,11 @@ struct HUDRender {
         guard let ref = ref else { usageError("--ref is required") }
         guard let outPath = outPath else { usageError("--out is required") }
 
+        // The HUD canvas for the output size, as the app builds it for its drawable.
+        guard let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height) else {
+            usageError("--width and --height must be positive")
+        }
+
         // Build state from simulation
         let state: DisplayListState
         do {
@@ -76,17 +83,18 @@ struct HUDRender {
                 seed: seed,
                 tick: tick,
                 material: material,
-                includeMap: includeMap
+                includeMap: includeMap,
+                canvas: canvas
             )
         } catch {
             fatalError("Failed to build state: \(error)")
         }
 
-        // Build display list
-        let list = HUDLayout.gameUI(width: width, height: height, state: state)
-
-        // Rasterize with opaque black background
-        let pixels = DisplayListRaster.rasterize(list, background: .rgba(0, 0, 0, 255))
+        // Draw the standard HUD tree over an opaque black frame, as the app does.
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for i in stride(from: 3, to: pixels.count, by: 4) { pixels[i] = 255 }
+        let list = HeadlessHUD.composite(state: state, canvas: canvas, onto: &pixels,
+                                         width: width, height: height)
 
         // Write PNG
         do {
@@ -129,6 +137,9 @@ struct HUDRender {
                     "tick": tick,
                     "width": width,
                     "height": height,
+                    "canvas": ["width": canvas.width, "height": canvas.height,
+                               "pixelScale": canvas.pixelScale,
+                               "x": canvas.placement.x, "y": canvas.placement.y],
                     "material": material.rawValue,
                     "worldKind": "cave"
                 ],
@@ -159,7 +170,8 @@ struct HUDRender {
         seed: UInt64,
         tick: UInt64,
         material: Material,
-        includeMap: Bool
+        includeMap: Bool,
+        canvas: HUDCanvas
     ) throws -> DisplayListState {
         // Create CaveRun which sets up world + simulation + character
         var run = try CaveRun(seed: seed, width: 256, height: 128)
@@ -239,8 +251,10 @@ struct HUDRender {
             hoveredMaterialName: material.wandName,
             hudVisible: true,
             controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: includeMap),
-            worldMap: worldMap
+            worldMap: worldMap,
+            worldMapOpen: includeMap,
+            viewportWidth: canvas.width,
+            viewportHeight: canvas.height
         )
     }
 
@@ -263,8 +277,8 @@ struct HUDRender {
         Optional:
           --seed <N>        World seed (default: 42)
           --tick <N>        Simulation tick (default: 0)
-          --width <W>       Canvas width (default: 480)
-          --height <H>      Canvas height (default: 270)
+          --width <W>       Output width (default: 480)
+          --height <H>      Output height (default: 270)
           --material <M>    Selected material rawValue (default: 2 = sand)
           --json <path>     Write action-tag provenance JSON
           --map             Include world map overlay

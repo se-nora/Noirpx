@@ -1,5 +1,5 @@
 /// Device-independent input aggregation; one-shot presses survive until a simulation tick.
-public enum GameplayControl {
+public enum GameplayControl: String, Sendable, CaseIterable {
     case left, right, jump
 }
 

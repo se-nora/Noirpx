@@ -141,11 +141,13 @@ struct BeaconCapture {
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: simulation.snapshot, viewport: viewport, character: character)
         FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
-        // Upscale the game view to output resolution FIRST, then composite HUD at output resolution
-        // so HUD text/elements are sized for readable output pixels, not tiny cell pixels.
+        // Upscale the game view to output resolution, then draw the app's HUD tree over it
+        // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.
         var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)
         guard hudEnabled else { return outPixels }
         guard let run = challenge else { return outPixels }
+        // The HUD canvas for the output size, as the app builds it for its drawable.
+        guard let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height) else { return outPixels }
         let collectedBeacons = run.collected.filter { $0 }.count
         let state = DisplayListState(
             version: version,
@@ -178,10 +180,10 @@ struct BeaconCapture {
             hoveredMaterialName: nil,
             hudVisible: true,
             controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+            viewportWidth: canvas.width,
+            viewportHeight: canvas.height
         )
-        let list = HUDLayout.gameUI(width: width, height: height, state: state)
-        DisplayListRaster.composite(onto: &outPixels, list)
+        HeadlessHUD.composite(state: state, canvas: canvas, onto: &outPixels, width: width, height: height)
         return outPixels
     }
 
@@ -244,16 +246,17 @@ struct CaveCapture {
     mutating func captureFrame() -> [UInt8] {
         let frame = frameCount
         frameCount += 1
-        let showHud = hudEnabled && frame < 30  // Hide HUD after 1 second (30 frames at 30fps)
 
         let (pixels, renderedChunks) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character, frame: frame)
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character)
         FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
-        // Upscale the game view to output resolution FIRST, then composite HUD at output resolution
-        // so HUD text/elements are sized for readable output pixels, not tiny cell pixels.
+        // Upscale the game view to output resolution, then draw the app's HUD tree over it
+        // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.
         var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)
-        guard showHud else { return outPixels }
+        guard hudEnabled else { return outPixels }
+        // The HUD canvas for the output size, as the app builds it for its drawable.
+        guard let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height) else { return outPixels }
 
         // Build HUD state from CaveRun
         let activeWand = caveRun.activeWand
@@ -280,6 +283,9 @@ struct CaveCapture {
             maxHealth: caveRun.maxHealth + caveRun.perkMaxHealthBonus,
             energy: Int(caveRun.character.levitationEnergy),
             maxEnergy: FixtureCharacter.maxLevitationEnergy,
+            runGold: caveRun.runGold,
+            flaskContents: caveRun.flask.contents,
+            flaskCapacity: caveRun.flask.capacity,
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
@@ -296,10 +302,10 @@ struct CaveCapture {
             hoveredMaterialName: nil,
             hudVisible: true,
             controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+            viewportWidth: canvas.width,
+            viewportHeight: canvas.height
         )
-        let list = HUDLayout.gameUI(width: width, height: height, state: state)
-        DisplayListRaster.composite(onto: &outPixels, list)
+        HeadlessHUD.composite(state: state, canvas: canvas, onto: &outPixels, width: width, height: height)
         return outPixels
     }
 
@@ -585,7 +591,7 @@ Usage: CaptureComparison --ref <git-ref> --seed <uint64> --ticks <int> --fps <in
   --height        Video height (default: 450)
   --worktree      Path to git worktree (default: current directory)
   --world-type    World type: beacon or cave (default: beacon)
-  --hud           Composite the headless HUD overlay onto captured frames (default: off)
+  --hud           Draw the app's HUD (GameUI.standard) onto every captured frame (default: off)
   --out           Write output to <path>: .png = first frame, .mp4 = full video at --fps, else raw RGBA to stdout
   --info          Print viewport info and exit
 """

@@ -150,6 +150,10 @@ public struct DisplayListState: Equatable, Sendable {
     public let worldMapOpen: Bool
     public let hoverLabel: String?
     public let touchControls: Bool
+    /// Smallest side of a touch target in canvas pixels: 44 points converted
+    /// through the canvas magnification (`TouchControlsComponent` sizes its
+    /// buttons to at least this).
+    public let minimumTouchTarget: Int
 
     // Settings overlay
     public let settingsOpen: Bool
@@ -198,6 +202,9 @@ public struct DisplayListState: Equatable, Sendable {
     // Wand edit (sanctuary only)
     public let wandEditMode: Bool
     public let wandEditBuffer: [Spell?]
+    /// Slot picked as the move source in wand edit (tap a slot, then tap or
+    /// release on the destination); nil when none is picked.
+    public let wandEditSourceSlot: Int?
 
     public init(
         version: String,
@@ -248,10 +255,12 @@ public struct DisplayListState: Equatable, Sendable {
         worldMapOpen: Bool = false,
         hoverLabel: String? = nil,
         touchControls: Bool = false,
+        minimumTouchTarget: Int = 44,
         sanctuaryState: SanctuaryState? = nil,
         sanctuaryShopInventory: SanctuaryShopInventory? = nil,
         wandEditMode: Bool = false,
         wandEditBuffer: [Spell?] = [],
+        wandEditSourceSlot: Int? = nil,
         wandEditPending: Bool = false,
         pauseOpen: Bool = false,
         titleScreen: Bool = false,
@@ -323,10 +332,12 @@ public struct DisplayListState: Equatable, Sendable {
         self.worldMapOpen = worldMapOpen
         self.hoverLabel = hoverLabel
         self.touchControls = touchControls
+        self.minimumTouchTarget = minimumTouchTarget
         self.sanctuaryState = sanctuaryState
         self.sanctuaryShopInventory = sanctuaryShopInventory
         self.wandEditMode = wandEditMode
         self.wandEditBuffer = wandEditBuffer
+        self.wandEditSourceSlot = wandEditSourceSlot
         self.pauseOpen = pauseOpen
         self.settingsOpen = settingsOpen
         self.settingsTab = settingsTab

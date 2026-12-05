@@ -1,7 +1,7 @@
 ---
 id: save-decode-hardening
 title: A damaged save is rejected with an error instead of crashing the app
-status: todo
+status: inprogress
 priority: 6
 complexity: 5
 track: noita

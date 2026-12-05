@@ -1,7 +1,7 @@
 ---
 id: surface-light-penetration-soft-shadows
 title: Multiplicative surface lighting, depth-squared penetration, soft shadows
-status: inprogress
+status: todo
 priority: 20
 complexity: 8
 track: noita

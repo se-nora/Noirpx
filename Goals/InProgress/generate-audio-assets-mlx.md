@@ -1,7 +1,7 @@
 ---
 id: generate-audio-assets-mlx
 title: Generate original Noirpx SFX with mlx-audiocraft
-status: todo
+status: inprogress
 priority: 15
 track: noita
 depends: [audio-core]

@@ -1,7 +1,7 @@
 ---
 id: cast-tap-dropped
 title: A quick right-click casts once instead of being dropped
-status: todo
+status: inprogress
 priority: 2
 complexity: 3
 track: noita

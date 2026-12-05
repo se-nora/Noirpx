@@ -311,6 +311,8 @@ final class SpellCastingTests: XCTestCase {
         controller.cancelCast()
         XCTAssertEqual(controller.manaPool.current, 100)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
+        // Release ends the sequence like running out of slots: the wand recharges
+        if case .recharging = controller.castState {} else { XCTFail("release starts the recharge") }
     }
 
     // MARK: - Slot Cycling Wrap

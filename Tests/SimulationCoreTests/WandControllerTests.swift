@@ -119,6 +119,8 @@ final class WandControllerTests: XCTestCase {
         // Nothing fired, so nothing was spent
         XCTAssertEqual(controller.manaPool.current, 100)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
+        // Release ends the sequence like running out of slots: the wand recharges
+        if case .recharging = controller.castState {} else { XCTFail("release starts the recharge") }
     }
 
     func testWandControllerTickCooldowns() {
@@ -448,6 +450,8 @@ final class WandControllerTests: XCTestCase {
         // Nothing fired, so nothing was spent
         XCTAssertEqual(controller.manaPool.current, 100)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
+        // Release ends the sequence like running out of slots: the wand recharges
+        if case .recharging = controller.castState {} else { XCTFail("release starts the recharge") }
     }
 
     // MARK: - Spread & CastEvent tests

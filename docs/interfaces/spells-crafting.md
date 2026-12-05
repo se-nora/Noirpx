@@ -286,7 +286,7 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 
 ## Cooldown & Mana Rules
 
-- Cooldown set on successful `tryStartCast()` (not on resolution).
+- A spell's cooldown and mana cost apply when it fires in `tick()`, not when `tryStartCast()` starts the sequence.
 - `WandController.cancelCast()` keeps spent mana and cooldowns and starts the recharge; it never refunds.
 - Mana regenerates 1/tick via `WandController.tickMana()` (called from `tick()`).
 - Insufficient mana returns `.insufficientMana` without consuming cooldown.

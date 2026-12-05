@@ -41,7 +41,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   movement and jumping, material painting (hold to paint), wand casting
   toward the cursor (hold right mouse on macOS), mana and cooldown, a spell
   crafting grid available only outside active play, material discovery that
-  grows the selectable materials, a hideable HUD, and restart / new-run. The outcomes
+  grows the selectable materials, an always-on health bar with inventory,
+  material picker, debug, and map panels that each open on their own key, and restart / new-run. The outcomes
   are playing and died (contact, explosion, fire, lava, acid, fall damage, or
   falling below the limit).
 - **Simulation core (`SimulationCore`):** a deterministic, single-owner,

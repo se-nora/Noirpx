@@ -41,7 +41,6 @@ final class AccessibilitySettingsTests: XCTestCase {
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            hudVisible: true,
             pauseOpen: pauseOpen,
             settingsOpen: settingsOpen,
             settingsTab: settingsTab,

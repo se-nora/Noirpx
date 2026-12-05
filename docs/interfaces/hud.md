@@ -20,10 +20,12 @@ without a window and identical on macOS and iOS.
   `placement`. `DisplayListState.viewportWidth/Height` carry the canvas size
   and `safeAreaInsets` the window insets in canvas pixels.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
-  in draw order: `HudBar`, `HoverLabel`, `CraftingPanel`, `WandEditPanel`,
-  `WorldMap`, `TouchControls`, then the screens `TitleScreen`, `SeedEntry`,
-  `PauseOverlay`, `SettingsScreen`, `DeathSummary`. Later children draw over
-  earlier ones, so a screen covers the in-game HUD.
+  in draw order: `HudBar`, `HoverLabel`, `InventoryPanel`, `MaterialPicker`,
+  `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`, then the screens
+  `TitleScreen`, `SeedEntry`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
+  `SettingsScreen`. Later children draw over earlier ones, so a screen covers
+  the in-game HUD. The crafting panel opens only after the run, so it sits
+  above the death summary; pause and settings are modal and sit above all.
 - **Raster**: the list is rasterized at canvas resolution
   (`DisplayListRaster.overlay`, alpha 255 wherever anything draws), scaled by
   `pixelScale` with nearest-neighbour sampling, and blended over the world by
@@ -51,20 +53,55 @@ aim, cast); a press elsewhere goes to the world.
 
 ## In-game components
 
-Each in-game component is hidden while `DisplayListState.hudVisible` is false,
-except the touch controls' HUD button, which stays in place so a touch device
-can show the HUD again. `GameModel.toggleHUDVisible()` flips it (Tab on macOS,
-where modifier+Tab passes through for focus traversal; the `HUD` touch control,
-`DisplayActionTag.toggleHUD`, on iOS). The screens ignore `hudVisible`.
-The in-game HUD shows no selected-material, brush-radius, error, or FPS
-readout; the former debug panel is gone.
+Each in-game element is its own unit with its own trigger; no flag hides the
+HUD as a whole. Why: a single visibility switch couples unrelated elements
+(hiding the health bar to make room for a panel, or the map closing because
+another panel opened), so every element reads only its own state. The panels
+that open and close (inventory, material picker, debug panel, world map)
+each have an open flag in `DisplayListState` (`inventoryOpen`,
+`materialPickerOpen`, `debugPanelOpen`, `worldMapOpen`), owned by `GameModel`.
+They toggle only while a run is played (`appScreen == .playing`), so a key
+pressed on a menu never carries into the next run, and every run starts with
+all of them closed. Once the run has ended (`runEnded`) the in-game
+components are hidden under the death summary, so their hit regions never
+catch clicks through it.
 
-- **`HudBar`**: top-right inside the safe area. HP, MP and FL rows with a label
-  left of each bar, and flask material swatches under them. Display-only: no
-  hit regions, so clicks over it reach the world.
+- **`HudBar`**: top-right inside the safe area, always drawn while playing.
+  HP (health), MP (the active wand's current mana, `manaPool`), LV
+  (levitation energy) and FL (flask fill) rows with a label left of each
+  bar, and flask material swatches under them. Current mana lives here
+  because it changes with every cast; the wand's mana cap is wand
+  information and lives in the inventory. Display-only: no hit regions, so clicks over it reach
+  the world.
 - **`HoverLabel`**: the name of the material under the cursor or touch, in a
-  pill at the bottom center inside the safe area. It sits above the touch
-  controls when they are shown. Display-only.
+  pill at the bottom left inside the safe area. It sits above the touch
+  controls when they are shown. Display-only, and no other component
+  reserves room for it, so it never pushes the rest of the HUD up.
+- **`InventoryPanel`** (`Tab`, `INV`): top-left inside the safe area, below
+  the top-left touch buttons when they are shown. The active wand's stats
+  (capacity, cast delay, recharge, mana cap), its slots in order with each spell's name,
+  mana cost and cooldown (empty slots dashed), the slot that fires next
+  (`>`, the first occupied slot from `nextWandSlot`, as `WandController`
+  picks it), the selected slot (highlighted row; `[` / `]` cycle it), the
+  and the second held wand when there is one.
+  Display-only. `GameModel.toggleInventory()` closes the world map and opens
+  the inventory when the map is open, and otherwise toggles the inventory.
+  The wand data is the worker's live `WandController` wand
+  (`SnapshotBundle.activeWand`, `nextWandSlotIndex`).
+- **`MaterialPicker`** (`Q`, `PAL`): bottom center inside the safe area, above
+  the bottom touch buttons. A header with the brush
+  radius, then Erase and every discovered drawable material
+  (`DisplayListState.discoveredMaterials`, in `MaterialBrush.drawable` order)
+  as a swatch with its `1`–`9` / `0` shortcut and name, in rows of at most
+  five (so it clears the debug panel on landscape canvases);
+  the selected entry is outlined. Each cell is a `.selectErase` /
+  `.selectMaterial` hit region and the cells tile the grid without gaps, so a
+  click on a swatch selects it and never paints the world.
+- **`DebugPanel`** (`^`): bottom-right inside the safe area, above the bottom
+  touch buttons when they are shown. Version, run kind, seed, world size,
+  position, tick, level and biome, depth, gold, `FPS: x.x  Chunks: n` (frame
+  interval median from `GameModel` telemetry, world chunks the renderer drew
+  in its last frame), and the host error in orange. Display-only.
 - **`CraftingPanel`**: the 3×3 spell crafting grid (`CraftingLayout`), shown
   while crafting is open and allowed (`showCraftingGrid && craftingAllowed`;
   `C` on macOS). Its slots and buttons are hit regions.
@@ -73,14 +110,14 @@ readout; the former debug panel is gone.
   (`DisplayListState.wandEditSourceSlot`, outlined in gold); picking another
   slot or drop target moves the spell there; picking the source again clears
   the pick. The source pick lives in `GameModel`.
-- **`WorldMap`**: the explored world map (below) while `worldMapOpen` is set.
-  A canvas-wide `.toggleWorldMap` region under the map closes it on any click
-  or tap, so the map never paints the world.
+- **`WorldMap`** (`M`, `MAP`): the explored world map (below) while
+  `worldMapOpen` is set. A canvas-wide `.toggleWorldMap` region under the map
+  closes it on any click or tap, so the map never paints the world.
 - **`TouchControls`**: on-screen controls, shown only on a touch
   device (iOS) while a run is playing (`DisplayListState.touchControls`).
   Corner-anchored inside the safe area: pause (`II`) and map (`MAP`) top-left,
-  since the `HudBar` holds top-right, with the HUD toggle (`HUD`) under
-  pause; move left (`<`) and right (`>`)
+  since the `HudBar` holds top-right, with inventory (`INV`) and material
+  picker (`PAL`) under them; move left (`<`) and right (`>`)
   bottom-left; cycle material (`MAT`) and jump (`^`) bottom-right. Each button
   is at least `minimumTouchTarget` canvas pixels square, which the renderer
   sets to 44 points at the current scale.
@@ -103,11 +140,18 @@ receives touches off the HUD.
 
 ## Keyboard (macOS)
 
-`Esc` pause, `R` restart, `N` new run, `C` crafting, `M` world map, `Tab` HUD,
-`F` cycle material, `[` / `]` wand slot, `V` collect fluid, `B` pour fluid,
-`T` throw flask, `-` / `=` brush radius, `1`–`9` and `0` material shortcuts,
-`A` / `D` / arrows move, `W` / Space / Up jump. Keys pressed with Command,
-Control or Option pass through to the system.
+`Esc` pause, `R` restart, `N` new run, `C` crafting, `M` world map, `Tab`
+inventory (Shift+Tab also passes through, for focus traversal), `Q` material
+picker, `^` debug panel, `F` cycle material, `[` / `]` wand slot, `V` collect
+fluid, `B` pour fluid, `T` throw flask, `-` / `=` brush radius, `1`–`9` and
+`0` material shortcuts, `A` / `D` / arrows move, `W` / Space / Up jump. Keys
+pressed with Command, Control or Option pass through to the system.
+
+The debug key is the physical key left of `1`: key code 10 (ISO section key,
+where German layouts put the `^` dead key) and 50 (ANSI grave), plus any key
+whose character is `^` (on a US layout, Shift+6). Matching the key code
+rather than the typed character keeps a dead key working: the monitor consumes
+the key down, so no `^` is left pending to compose with the next key.
 
 ## Material discovery and selection
 
@@ -136,9 +180,10 @@ Control or Option pass through to the system.
 ## Explored world map
 
 - **Toggle**: `M` on macOS, the `MAP` touch control on iOS, or a click or tap
-  on the open map (`DisplayActionTag.toggleWorldMap`). It does not affect the
-  HUD toggle, pause, or the scheduler baseline. The map is not shown while a
-  level is loading.
+  on the open map (`DisplayActionTag.toggleWorldMap`), whatever the other
+  panels show. It does not affect pause or the scheduler baseline. `Tab`
+  with the map open closes it and opens the inventory. The map is not shown
+  while a level is loading.
 - **Drawing**: `WorldMapOverlay.makeItems` draws a semi-transparent dark
   backdrop and the map grid scaled to fit the canvas. When the map has more
   cells than the canvas has pixels, each drawn cell stands for a block of map
@@ -172,5 +217,6 @@ together with that path.
 - **`CaptureComparison --hud`**: composites the standard HUD on every captured
   frame through `HeadlessHUD`.
 - **`HUDRender`**: renders the standard HUD for a sample state over a black
-  frame (`--map` opens the world map) and records the canvas (size,
+  frame (`--map`, `--inventory`, `--picker`, `--debug` open those panels;
+  the world's materials stand in for the discovered set) and records the canvas (size,
   `pixelScale`, placement) in its JSON provenance.

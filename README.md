@@ -34,15 +34,20 @@ the same seed, New Run advances the seed deterministically.
 | C | Toggle the spell crafting grid (only outside active play) |
 | M | Toggle the explored-world map overlay |
 | R / N | Restart (same seed) / New Run |
-| Tab | Show or hide the HUD |
+| Tab | Open or close the inventory (closes the map first) |
+| Q | Open or close the material picker (click a swatch to select) |
+| ^ (key left of 1) | Open or close the debug panel |
+| - / = | Shrink / grow the brush |
 
-**iOS:** on-screen left, right, jump, cycle-material, map, pause, and HUD
-buttons; drag to paint. Wand casting and crafting are not yet available on
+The health bar always shows while playing; each panel opens on its own key.
+
+**iOS:** on-screen left, right, jump, cycle-material, map, pause, inventory
+(`INV`), and material picker (`PAL`) buttons; drag to paint. Wand casting and crafting are not yet available on
 iOS.
 
 The whole screen, HUD included, is drawn by the Metal renderer. Selectable
 materials are the ones discovered in the current session (seen in the active
-area or painted). Hovering a cell shows its material name at the bottom of
+area or painted). Hovering a cell shows its material name at the bottom left of
 the screen.
 
 Materials: rock, sand, water, fire, pitch, lamp oil, steam, lava, acid, blood,

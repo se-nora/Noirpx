@@ -1,18 +1,19 @@
 import Foundation
 import SimulationCore
 
-/// Noita-style floating HUD bar component: health, mana/energy, and flask.
+/// Noita-style floating HUD bar component: health, wand mana, levitation
+/// energy, and flask.
 ///
 /// Anchored top-right inside the canvas safe area (`DisplayListState.safeAreaInsets`):
 /// the cluster's right edge sits `outerPadding` left of the right inset and its
 /// top `outerPadding` below the top inset, so it clears the macOS title bar and
 /// the iOS status bar/notch while the world still draws edge to edge.
-/// Each row is a label ("HP", "MP", "FL") left of its bar, vertically centered on
+/// Each row is a label ("HP", "MP", "LV", "FL") left of its bar, vertically centered on
 /// it; flask material swatches sit right-aligned under the bars. The frame
 /// covers the labels. The bar is display-only and registers no hit regions, so
 /// clicks and taps over it reach the world (paint, aim, cast). Sizes scale via
 /// the ScaledFrameProvider; label text is drawn at native `BitmapFont` size.
-/// Hidden while `DisplayListState.hudVisible` is false.
+/// Drawn whenever the in-game HUD is: no panel toggle hides it.
 public struct HudBar: UIComponent, Sendable {
     public let id: String = "hudBar"
 
@@ -26,7 +27,7 @@ public struct HudBar: UIComponent, Sendable {
     private let flaskSize: Int = 16
     private let flaskSpacing: Int = 6
 
-    private static let labels = ["HP", "MP", "FL"]
+    private static let labels = ["HP", "MP", "LV", "FL"]
 
     public init() {}
 
@@ -35,11 +36,6 @@ public struct HudBar: UIComponent, Sendable {
     }
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
-        // Hidden with the rest of the in-game HUD (Tab / HUD toggle).
-        guard state.hudVisible else {
-            frame = ComponentFrame(origin: .zero, size: .zero)
-            return
-        }
         let outerPadding = provider.scaled(provider.outerPadding)
         let scaledBarWidth = provider.scaled(barWidth)
         let scaledBarHeight = provider.scaled(barHeight)
@@ -55,7 +51,7 @@ public struct HudBar: UIComponent, Sendable {
         let labelGap = scaledBarSpacing
         let rowHeight = max(scaledBarHeight, BitmapFont.glyphHeight)
         let rowWidth = labelWidth + labelGap + scaledBarWidth
-        let barsHeight = 3 * rowHeight + 2 * scaledBarSpacing
+        let barsHeight = Self.labels.count * rowHeight + (Self.labels.count - 1) * scaledBarSpacing
 
         let swatches = state.flaskContents.sorted { $0.key.rawValue < $1.key.rawValue }
         let swatchRowWidth = swatches.isEmpty
@@ -80,7 +76,9 @@ public struct HudBar: UIComponent, Sendable {
         let totalFluid = state.flaskContents.values.reduce(0, +)
         let rows: [(label: String, value: (current: Int, max: Int)?, color: DisplayColor)] = [
             ("HP", Self.meter(state.health, state.maxHealth), DisplayColor.rgba(200, 40, 40)),
-            ("MP", Self.meter(state.energy, state.maxEnergy), DisplayColor.rgba(40, 100, 220)),
+            // MP is the active wand's mana pool; LV the levitation energy.
+            ("MP", Self.meter(Int(state.manaPool.current), Int(state.manaPool.maximum)), DisplayColor.rgba(40, 100, 220)),
+            ("LV", Self.meter(state.energy, state.maxEnergy), DisplayColor.rgba(150, 110, 230)),
             ("FL", state.flaskCapacity > 0 ? (totalFluid, state.flaskCapacity) : nil, DisplayColor.rgba(100, 180, 60)),
         ]
 

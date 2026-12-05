@@ -207,8 +207,21 @@ final class GameModel: ObservableObject {
 
     /// World map overlay state (presentation-only, never affects digest).
     @Published var showWorldMap: Bool = false
-    /// Whether the in-game HUD is shown (Tab / HUD toggle). Menu screens ignore it.
-    @Published private(set) var hudVisible: Bool = true
+    /// In-game panels, each opened and closed by its own trigger while a run
+    /// is played, all closed when a run starts: the inventory (Tab, `INV`),
+    /// the material picker (Q, `PAL`), and the debug panel (`^`).
+    @Published private(set) var inventoryOpen: Bool = false
+    @Published private(set) var materialPickerOpen: Bool = false
+    @Published private(set) var debugPanelOpen: Bool = false
+    /// World chunks drawn in the last world frame (from the renderer), shown in
+    /// the debug panel. Not published: it changes every frame and only the
+    /// Metal HUD reads it.
+    private(set) var renderedChunks: Int?
+    /// Presented frames per second from the frame-interval telemetry median,
+    /// nil before the first summary.
+    var framesPerSecond: Double? {
+        telemetrySummary.frameP50 > 0 ? 1_000_000 / Double(telemetrySummary.frameP50) : nil
+    }
     /// Built from bundle snapshot + viewport each tick; nil when no active run.
     @Published private(set) var worldMap: WorldMap? = nil
 
@@ -298,7 +311,6 @@ final class GameModel: ObservableObject {
                 worldHeight: 0,
                 tick: 0,
                 selectedMaterial: selectedMaterial,
-                hudVisible: true,
                 worldMap: nil,
                 worldMapOpen: false,
                 hoverLabel: nil,
@@ -369,7 +381,11 @@ final class GameModel: ObservableObject {
                 collectedBeacons: 0,
                 warden: nil,
                 selectedMaterial: selectedMaterial,
+                brushRadius: brushRadius,
+                discoveredMaterials: materialDiscovery.selectable,
                 wand: bundle.activeWand,
+                nextWandSlot: bundle.nextWandSlotIndex,
+                secondaryWand: bundle.secondaryWand,
                 manaPool: ManaPool(
                     maximum: UInt8(bundle.maxMana),
                     regenerationPerTick: UInt8(bundle.activeWand.manaRegenPerTick),
@@ -378,9 +394,14 @@ final class GameModel: ObservableObject {
                 showCraftingGrid: showCraftingGrid,
                 craftingAllowed: isCraftingAllowed,
                 craftingGrid: craftingGrid,
-                hudVisible: hudVisible,
                 worldMap: worldMap,
+                framesPerSecond: framesPerSecond,
+                renderedChunks: renderedChunks,
+                errorMessage: errorMessage,
                 worldMapOpen: showWorldMap && loadingProgress == nil,
+                inventoryOpen: inventoryOpen,
+                materialPickerOpen: materialPickerOpen,
+                debugPanelOpen: debugPanelOpen,
                 hoverLabel: hoveredMaterialName,
                 // Touch controls only while a run is being played (not paused,
                 // in settings, or on the death summary).
@@ -685,17 +706,40 @@ final class GameModel: ObservableObject {
         hudMinimumTouchTarget = minimumTouchTarget
     }
 
-    /// Shows or hides the in-game HUD (Tab key). Only while a run is played:
-    /// menus always show the HUD, so a Tab pressed there must not carry over
-    /// into the next run as a hidden HUD.
-    func toggleHUDVisible() {
+    /// Opens or closes the inventory (Tab key, `INV` button). With the world
+    /// map open it closes the map and opens the inventory. Only while a run is
+    /// played, so a Tab pressed on a menu does not carry into the next run.
+    func toggleInventory() {
         guard appScreen == .playing else { return }
-        hudVisible.toggle()
+        if showWorldMap {
+            showWorldMap = false
+            inventoryOpen = true
+        } else {
+            inventoryOpen.toggle()
+        }
     }
 
-    /// Opens or closes the explored world map (M key, map button).
+    /// Opens or closes the material picker (Q key, `PAL` button) while a run is played.
+    func toggleMaterialPicker() {
+        guard appScreen == .playing else { return }
+        materialPickerOpen.toggle()
+    }
+
+    /// Opens or closes the debug panel (`^` key) while a run is played.
+    func toggleDebugPanel() {
+        guard appScreen == .playing else { return }
+        debugPanelOpen.toggle()
+    }
+
+    /// Opens or closes the explored world map (M key, map button). Independent
+    /// of the other panels.
     func toggleWorldMap() {
         showWorldMap.toggle()
+    }
+
+    /// Records how many world chunks the renderer drew this frame (debug panel).
+    func recordRenderedChunks(_ count: Int) {
+        renderedChunks = count
     }
 
     /// Selects the drawable material bound to shortcut key `character`
@@ -733,6 +777,11 @@ final class GameModel: ObservableObject {
     /// stays up (driven by worker progress callbacks) until `update()` sees the
     /// first valid bundle published for this request.
     private func beginRunLoading(_ command: SimulationCommand, message: String = "Generating world…") {
+        // Every run starts with its panels closed.
+        showWorldMap = false
+        inventoryOpen = false
+        materialPickerOpen = false
+        debugPanelOpen = false
         hasPublishedFirstFrame = false
         progressReducer.dismiss()
         loadingProgress = LoadingProgress(
@@ -1330,8 +1379,12 @@ final class GameModel: ObservableObject {
         // In-game HUD (GameUI.standard in-game components)
         case .toggleWorldMap:
             toggleWorldMap()
-        case .toggleHUD:
-            toggleHUDVisible()
+        case .toggleInventory:
+            toggleInventory()
+        case .toggleMaterialPicker:
+            toggleMaterialPicker()
+        case .toggleDebugPanel:
+            toggleDebugPanel()
         case .cycleMaterial:
             cycleWandMaterial(1)
         case .pauseGame:

@@ -22,7 +22,9 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onCycleMaterial: ((Bool) -> Void)?
     /// Material shortcut keys `1`–`9`, `0`: called with the character pressed.
     var onSelectMaterialShortcut: ((Character) -> Void)?
-    var onToggleHUD: (() -> Void)?
+    var onToggleInventory: (() -> Void)?
+    var onToggleMaterialPicker: (() -> Void)?
+    var onToggleDebugPanel: (() -> Void)?
     var onToggleWorldMap: (() -> Void)?
     /// Called when hitTest returns an action tag from the HUD component tree.
     var onActionTag: ((DisplayActionTag) -> Void)?
@@ -53,6 +55,11 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     private static let materialShortcutKeys: [UInt16: Character] = [
         18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0",
     ]
+    /// The debug panel key: physical key codes 10 (ISO, left of 1) and 50
+    /// (ANSI grave), or the `^` character on any layout.
+    private static func isDebugPanelKey(_ event: NSEvent) -> Bool {
+        event.keyCode == 10 || event.keyCode == 50 || event.charactersIgnoringModifiers == "^"
+    }
     private var keyMonitor: ScopedRegistration?
     private var resignObserver: ScopedRegistration?
     private var hoverTrackingArea: NSTrackingArea?
@@ -145,11 +152,33 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
                 }
                 return nil
             }
-            // Tab (48) - Toggle HUD; modifier+Tab passes through for focus traversal
+            // Tab (48) - Toggle inventory; modifier+Tab passes through for focus traversal
             if event.keyCode == 48 {
                 if event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
                     if event.type == .keyDown && !event.isARepeat {
-                        self.onToggleHUD?()
+                        self.onToggleInventory?()
+                    }
+                    return nil
+                }
+                return event
+            }
+            // Q (12) - Toggle material picker
+            if event.keyCode == 12 {
+                if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                    if event.type == .keyDown && !event.isARepeat {
+                        self.onToggleMaterialPicker?()
+                    }
+                    return nil
+                }
+                return event
+            }
+            // ^ - Toggle debug panel: the key left of 1 (ISO section 10, where
+            // German layouts put the ^ dead key; ANSI grave 50) or any key
+            // typing ^.
+            if Self.isDebugPanelKey(event) {
+                if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                    if event.type == .keyDown && !event.isARepeat {
+                        self.onToggleDebugPanel?()
                     }
                     return nil
                 }
@@ -346,7 +375,9 @@ extension MetalSurface: NSViewRepresentable {
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
         view.onSelectMaterialShortcut = onSelectMaterialShortcut
-        view.onToggleHUD = onToggleHUD
+        view.onToggleInventory = onToggleInventory
+        view.onToggleMaterialPicker = onToggleMaterialPicker
+        view.onToggleDebugPanel = onToggleDebugPanel
         view.onToggleWorldMap = onToggleWorldMap
         view.onBrushRadiusChanged = onBrushRadiusChanged
         view.onActionTag = onActionTag
@@ -382,7 +413,9 @@ extension MetalSurface: NSViewRepresentable {
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
         view.onSelectMaterialShortcut = onSelectMaterialShortcut
-        view.onToggleHUD = onToggleHUD
+        view.onToggleInventory = onToggleInventory
+        view.onToggleMaterialPicker = onToggleMaterialPicker
+        view.onToggleDebugPanel = onToggleDebugPanel
         view.onToggleWorldMap = onToggleWorldMap
         view.onBrushRadiusChanged = onBrushRadiusChanged
         view.onActionTag = onActionTag

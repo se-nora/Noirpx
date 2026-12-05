@@ -84,7 +84,9 @@ public enum HUDAccessibility {
         case .titleModifierToggle(let m): return "Toggle modifier: \(modifierName(m))"
         case .deathToTitle: return "Return to Title"
         case .toggleWorldMap: return "World Map"
-        case .toggleHUD: return "HUD"
+        case .toggleInventory: return "Inventory"
+        case .toggleMaterialPicker: return "Material Picker"
+        case .toggleDebugPanel: return "Debug Panel"
         case .cycleMaterial: return "Cycle Material"
         case .pauseGame: return "Pause"
         case .touchControl(let control): return controlName(control)
@@ -141,7 +143,9 @@ public enum HUDAccessibility {
         case .titleModifierToggle(_): return "Toggles the run modifier"
         case .deathToTitle: return "Returns to the title screen"
         case .toggleWorldMap: return "Shows or hides the explored world map"
-        case .toggleHUD: return "Shows or hides the HUD"
+        case .toggleInventory: return "Opens or closes the inventory"
+        case .toggleMaterialPicker: return "Opens or closes the material picker"
+        case .toggleDebugPanel: return "Opens or closes the debug panel"
         case .cycleMaterial: return "Selects the next brush material"
         case .pauseGame: return "Pauses the game"
         case .touchControl(let control):
@@ -197,8 +201,12 @@ public enum HUDAccessibility {
             return nil
         case .toggleWorldMap:
             return state.worldMapOpen ? "Open" : "Closed"
-        case .toggleHUD:
-            return state.hudVisible ? "Shown" : "Hidden"
+        case .toggleInventory:
+            return state.inventoryOpen ? "Open" : "Closed"
+        case .toggleMaterialPicker:
+            return state.materialPickerOpen ? "Open" : "Closed"
+        case .toggleDebugPanel:
+            return state.debugPanelOpen ? "Open" : "Closed"
         }
     }
 

@@ -19,7 +19,6 @@ final class TitleSeedEntryTests: XCTestCase {
             worldHeight: 512,
             tick: 0,
             selectedMaterial: .sand,
-            hudVisible: true,
             titleScreen: true,
             continueEnabled: false,
             versionString: "v0.69.0",

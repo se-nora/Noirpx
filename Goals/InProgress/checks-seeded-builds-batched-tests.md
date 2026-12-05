@@ -1,7 +1,7 @@
 ---
 id: checks-seeded-builds-batched-tests
 title: Seed goal worktree build caches and batch unit test processes
-status: todo
+status: inprogress
 priority: 5
 complexity: 5
 track: infra

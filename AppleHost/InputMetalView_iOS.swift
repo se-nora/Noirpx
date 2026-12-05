@@ -41,7 +41,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     weak var accessibilityModel: GameModel?
 
     init(frame frameRect: CGRect) {
-        super.init(frame: frameRect)
+        super.init(frame: frameRect, device: MTLCreateSystemDefaultDevice())
         isAccessibilityElement = false
     }
 
@@ -224,7 +224,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
 
 extension MetalSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> InputMetalView {
-        let view = InputMetalView()
+        let view = InputMetalView(frame: .zero)
         view.onPaint = onPaint
         view.onAim = onAim
         view.onHover = onHover
@@ -263,7 +263,7 @@ extension MetalSurface: UIViewRepresentable {
         view.onToggleHUD = onToggleHUD
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle
-        view.cameraCenter = gameModel.character?.cameraCenter
+        view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)
         view.worldBounds = worldBounds
     }
 }

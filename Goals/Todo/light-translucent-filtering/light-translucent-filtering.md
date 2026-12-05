@@ -1,13 +1,14 @@
 ---
 id: light-translucent-filtering
 title: Light filtering, refraction, and falloff through translucent materials
-status: planning
+status: todo
 priority: 30
 complexity: 9
 track: noita
 depends: [light-material-tint, light-water-glint]
 blocked-by: []
 areas: [rendering, renderer]
+group: light-translucent-filtering
 runner: claude
 ---
 

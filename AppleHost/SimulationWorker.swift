@@ -423,16 +423,15 @@ final class SimulationWorker {
 
     /// Advances the simulation by one tick and publishes the bundle.
     /// Consumes transient input exactly once per tick via `consumeTransient()` so
-    /// one-shot commands (jump edge, paintCommands, fluidActions, wandSlotDelta,
-    /// craftingActions) do not repeat on catch-up ticks. Drains commands due at or
+    /// edges (jump press, cast press) do not repeat on catch-up ticks. Drains commands due at or
     /// before the next worker tick (`totalSteps + 1`).
     private func advanceRun() {
         guard var run = caveRun else { return }
 
-        // Read controls BEFORE consuming transient, so we get the jump edge.
-        // consumeTransient() clears the jump edge but we need it for this tick.
-        let controls = inputSlot.read().controls
+        // One atomic read: this tick's input including its edges (jump press,
+        // cast press); the slot keeps only held state for later ticks.
         let payload = inputSlot.consumeTransient()
+        let controls = payload.controls
 
         // Compute active chunks from worker's viewport + character camera center
         let activeChunks = computeActiveChunks(run: run)
@@ -493,37 +492,6 @@ final class SimulationWorker {
             activeChunks: activeChunks
         ) {
             try? run.paint(material, at: cell)
-        }
-
-        // Process one-shot paint commands carried in payload — apply brush radius.
-        // Brush radius is stored in heldInput (synced each tick via payload).
-        let brushRadius = payload.heldInput.brushRadius
-        for (cell, material) in payload.paintCommands {
-            if brushRadius > 1 {
-                for footprintCell in BrushFootprint.cells(center: cell, radius: brushRadius, activeChunks: activeChunks) {
-                    try? run.paint(material, at: footprintCell)
-                }
-            } else {
-                try? run.paint(material, at: cell)
-            }
-        }
-
-        // Process fluid actions
-        for action in payload.fluidActions {
-            switch action {
-            case .collect(at: let cell):
-                _ = run.collectFluid(at: cell)
-            case .pour(at: let cell):
-                _ = run.pourFluid(at: cell)
-            case .throwFlask(at: let cell):
-                run.throwFlask(at: cell)
-            }
-        }
-
-        // Process wand slot delta
-        if payload.wandSlotDelta != 0, var wc = wandController {
-            wc.cycleActiveSlot(payload.wandSlotDelta)
-            self.wandController = wc
         }
 
         // Tick the simulation

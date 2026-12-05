@@ -20,10 +20,23 @@ final class InputSlot: @unchecked Sendable {
         self.payload = InputPayload()
     }
 
-    /// Writes a new input payload (main thread).
+    /// Writes a new input payload (main thread). Edges the worker has not
+    /// consumed yet (jump press, cast press) carry over into the new payload,
+    /// so a press is not lost when two frames are written before one tick.
     func write(_ newPayload: InputPayload) {
         lock.lock()
-        payload = newPayload
+        var merged = newPayload
+        if payload.controls.jump && !merged.controls.jump {
+            merged.controls = GameplayInputResult(
+                horizontal: merged.controls.horizontal,
+                jump: true,
+                heldJump: merged.controls.heldJump
+            )
+        }
+        if payload.heldInput.castPressed {
+            merged.heldInput.latchCastPress()
+        }
+        payload = merged
         lock.unlock()
     }
 
@@ -35,27 +48,24 @@ final class InputSlot: @unchecked Sendable {
         return value
     }
 
-    /// Consumes transient per-tick state from the latest payload.
-    /// Called by the worker after reading so one-shot commands are not repeated.
-    /// Also clears one-shot `controls.jump` edge while preserving `heldJump`.
+    /// Returns the latest payload as written and, in the same lock, clears its
+    /// edges (jump press, cast press) so catch-up ticks do not repeat them.
+    /// Held state is kept.
     func consumeTransient() -> InputPayload {
         lock.lock()
+        let written = payload
         var value = payload
-        // Clear one-shot edge, keep held state
+        // Clear one-shot edges, keep held state
+        value.heldInput.clearCastPress()
         value.controls = GameplayInputResult(
             horizontal: value.controls.horizontal,
             jump: false,
             heldJump: value.controls.heldJump
         )
-        value.paintCommands.removeAll(keepingCapacity: true)
-        value.fluidActions.removeAll(keepingCapacity: true)
-        value.wandSlotDelta = 0
-        value.craftingActions.removeAll(keepingCapacity: true)
-        value.runControl = nil
-        // Persist the cleared payload so catch-up ticks don't re-apply one-shots
+        // Persist the cleared payload so catch-up ticks don't repeat the edges
         payload = value
         lock.unlock()
-        return value
+        return written
     }
 
     /// Enqueues a world-mutating command with a target tick (main thread).
@@ -90,21 +100,6 @@ struct InputPayload: @unchecked Sendable {
 
     /// Current selected material for painting.
     var selectedMaterial: Material = .sand
-
-    /// One-shot paint commands collected since last tick.
-    var paintCommands: [(CellPosition, Material)] = []
-
-    /// Fluid actions collected since last tick.
-    var fluidActions: [FluidAction] = []
-
-    /// Wand slot delta (cycle active slot).
-    var wandSlotDelta: Int = 0
-
-    /// Crafting actions collected since last tick.
-    var craftingActions: [CraftingAction] = []
-
-    /// Run control request (rare; processed synchronously by worker).
-    var runControl: RunControlRequest? = nil
 }
 
 /// Fluid action types for one-shot flask operations.
@@ -112,27 +107,6 @@ enum FluidAction: Sendable, Equatable {
     case collect(at: CellPosition)
     case pour(at: CellPosition)
     case throwFlask(at: CellPosition)
-}
-
-/// Crafting action types.
-enum CraftingAction: Sendable, Equatable {
-    case tryCraft
-    case placeInGrid(index: Int, material: Material)
-    case clearGridSlot(index: Int)
-    case toggleGrid
-}
-
-/// Run control requests (restart, new run, level transition, save/load, etc.).
-enum RunControlRequest: Sendable, Equatable {
-    case restart(newSeed: Bool)
-    case newRun(seed: UInt64?, modifiers: RunModifiers)
-    case nextLevel
-    case exitSanctuary
-    case purchaseSanctuaryOffer(offerId: String)
-    /// Save the current run to slot `slot` (1...3).
-    case saveRun(slot: Int)
-    /// Load the run from slot `slot` using the provided save bytes.
-    case loadRun(slot: Int, bytes: [UInt8])
 }
 
 /// World-mutating commands sent from the main thread to the simulation worker.

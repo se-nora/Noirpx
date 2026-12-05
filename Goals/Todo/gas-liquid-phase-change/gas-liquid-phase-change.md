@@ -8,7 +8,7 @@ track: noita
 depends: [material-thermal-model, phase-change-expander, phase-change-integration, phase-change-contracts, phase-change-verify]
 blocked-by: []
 areas: [sim-rules]
-group: phase-change
+group: gas-liquid-phase-change
 ---
 
 ## Why

@@ -113,7 +113,17 @@ Checked:
     pending (the next Q acts normally).
 - `HUDRender --inventory --picker --debug` frame.
 
+Review fixes:
+- The whole picker panel is a `.hudPanel` hit region, a background that
+  swallows the click and does nothing. Header, padding and empty-slot clicks
+  never paint, and a hit-test test pins this.
+- The `^` character fallback runs after the material and brush keys, so
+  layouts that type `^` on those keys keep their binding. Key codes 10 and 50
+  are still checked first.
+
 Unverified:
+- The picker-background fix was not checked live: background input from the
+  test tool did not paint even on the open world.
 - The iOS touch `INV` and `PAL` buttons were not tapped in the Simulator;
   that path is covered by build and unit tests only.
 - On narrow portrait macOS windows (about 235 px of canvas) the inventory can

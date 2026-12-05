@@ -55,11 +55,12 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     private static let materialShortcutKeys: [UInt16: Character] = [
         18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0",
     ]
-    /// The debug panel key: physical key codes 10 (ISO, left of 1) and 50
-    /// (ANSI grave), or the `^` character on any layout.
-    private static func isDebugPanelKey(_ event: NSEvent) -> Bool {
-        event.keyCode == 10 || event.keyCode == 50 || event.charactersIgnoringModifiers == "^"
-    }
+    /// The debug panel key codes: 10 (ISO, the key left of 1, where German
+    /// layouts put the `^` dead key) and 50 (ANSI grave left of 1; on ISO
+    /// keyboards the `<` key, which has no other binding). A key typing `^`
+    /// elsewhere on the layout toggles the panel too, but only when no other
+    /// binding claims its key code (checked last).
+    private static let debugPanelKeyCodes: Set<UInt16> = [10, 50]
     private var keyMonitor: ScopedRegistration?
     private var resignObserver: ScopedRegistration?
     private var hoverTrackingArea: NSTrackingArea?
@@ -172,10 +173,8 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
                 }
                 return event
             }
-            // ^ - Toggle debug panel: the key left of 1 (ISO section 10, where
-            // German layouts put the ^ dead key; ANSI grave 50) or any key
-            // typing ^.
-            if Self.isDebugPanelKey(event) {
+            // ^ - Toggle debug panel by key code (see `debugPanelKeyCodes`).
+            if Self.debugPanelKeyCodes.contains(event.keyCode) {
                 if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
                     if event.type == .keyDown && !event.isARepeat {
                         self.onToggleDebugPanel?()
@@ -207,6 +206,15 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
                 if event.type == .keyDown && !event.isARepeat {
                     let delta = event.keyCode == 24 ? 1 : -1
                     self.onBrushRadiusChanged?(delta)
+                }
+                return nil
+            }
+            // ^ on any other key that no binding above claims (after the
+            // material and brush keys, so layouts that type ^ there keep them).
+            if event.charactersIgnoringModifiers == "^",
+               event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                if event.type == .keyDown && !event.isARepeat {
+                    self.onToggleDebugPanel?()
                 }
                 return nil
             }

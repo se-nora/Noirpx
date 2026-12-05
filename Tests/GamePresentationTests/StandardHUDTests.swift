@@ -343,8 +343,8 @@ final class StandardHUDTests: XCTestCase {
         let s = state(width: width, height: height, picker: true)
         let drawn = items(of: "materialPicker", state: s)
         let tags = drawn.compactMap(\.actionTag)
-        XCTAssertEqual(tags, [.selectErase, .selectMaterial(.sand), .selectMaterial(.water), .selectMaterial(.lava)],
-                       "Erase, then the discovered materials in drawable order")
+        XCTAssertEqual(tags, [.hudPanel, .selectErase, .selectMaterial(.sand), .selectMaterial(.water), .selectMaterial(.lava)],
+                       "the panel background, then Erase and the discovered materials in drawable order")
         let lines = texts(drawn)
         for material in [Material.sand, .water, .lava] {
             let key = MaterialBrush.shortcutCharacter(for: material).map(String.init) ?? " "
@@ -353,11 +353,32 @@ final class StandardHUDTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("brush 3") }, "brush radius shown: \(lines)")
         // A click on a swatch hits its tag in the full tree, never the world.
         let list = standardHUDList(width: width, height: height, state: s)
-        for case .hitRegion(let rect, let tag) in drawn {
+        for case .hitRegion(let rect, let tag) in drawn where tag != .hudPanel {
             XCTAssertEqual(list.hitTest(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2), tag)
         }
         // The selected material is outlined.
         XCTAssertEqual(drawn.filter { if case .strokeRect(_, HUDPanelStyle.selected, _) = $0 { return true }; return false }.count, 1)
+    }
+
+    /// Clicks on the picker outside a swatch (header, padding, empty grid
+    /// slots) land on the panel background, which does nothing, so they never
+    /// reach the world and paint under the panel.
+    func testMaterialPickerBackgroundDoesNotPassClicksToTheWorld() {
+        let width = 800, height = 450
+        let s = state(width: width, height: height, picker: true)
+        guard let panel = panelRect(items(of: "materialPicker", state: s)) else { return XCTFail("no picker") }
+        let list = standardHUDList(width: width, height: height, state: s)
+        let header = (x: panel.x + 8, y: panel.y + 8)
+        let padding = (x: panel.x + panel.width - 2, y: panel.y + panel.height - 2)
+        for point in [header, padding] {
+            XCTAssertEqual(list.hitTest(x: point.x, y: point.y), .hudPanel, "\(point) inside the picker panel")
+        }
+        let regions = list.items.compactMap { item -> HitRegion? in
+            if case .hitRegion(let rect, let tag) = item { return HitRegion(rect: rect, tag: tag) }
+            return nil
+        }
+        let specs = HUDAccessibility.elementSpecs(for: regions, state: s)
+        XCTAssertEqual(specs.count, regions.count - 1, "a panel background is not an accessibility control")
     }
 
     func testMaterialPickerReservesNoRoomForTheHoverLabel() {

@@ -509,6 +509,9 @@ public struct MaterialPickerComponent: UIComponent {
             regions.append(.hitRegion(rect: cell, actionTag: material == .empty ? .selectErase : .selectMaterial(material)))
         }
         items.append(.clip(rect: nil))
+        // The whole panel swallows clicks (header, padding, empty grid slots);
+        // the swatch cells come after it and win the hit test.
+        items.append(.hitRegion(rect: panel, actionTag: .hudPanel))
         items.append(contentsOf: regions)
         frame = append(items, to: &list)
     }

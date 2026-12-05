@@ -82,8 +82,8 @@ catch clicks through it.
   (capacity, cast delay, recharge, mana cap), its slots in order with each spell's name,
   mana cost and cooldown (empty slots dashed), the slot that fires next
   (`>`, the first occupied slot from `nextWandSlot`, as `WandController`
-  picks it), the selected slot (highlighted row; `[` / `]` cycle it), the
-  and the second held wand when there is one.
+  picks it), the selected slot (highlighted row; `[` / `]` cycle it), and
+  the second held wand when there is one.
   Display-only. `GameModel.toggleInventory()` closes the world map and opens
   the inventory when the map is open, and otherwise toggles the inventory.
   The wand data is the worker's live `WandController` wand
@@ -94,9 +94,12 @@ catch clicks through it.
   (`DisplayListState.discoveredMaterials`, in `MaterialBrush.drawable` order)
   as a swatch with its `1`–`9` / `0` shortcut and name, in rows of at most
   five (so it clears the debug panel on landscape canvases);
-  the selected entry is outlined. Each cell is a `.selectErase` /
-  `.selectMaterial` hit region and the cells tile the grid without gaps, so a
-  click on a swatch selects it and never paints the world.
+  the selected entry is outlined. The whole panel is a `.hudPanel` hit region
+  (a background that swallows the click and does nothing), and each cell on
+  top of it is a `.selectErase` / `.selectMaterial` region: a click on a
+  swatch selects it, and a click anywhere else on the panel (header, padding,
+  empty grid slots) does nothing. No click on the picker paints the world.
+  `.hudPanel` regions are not controls, so they get no accessibility element.
 - **`DebugPanel`** (`^`): bottom-right inside the safe area, above the bottom
   touch buttons when they are shown. Version, run kind, seed, world size,
   position, tick, level and biome, depth, gold, `FPS: x.x  Chunks: n` (frame
@@ -148,10 +151,13 @@ fluid, `B` pour fluid, `T` throw flask, `-` / `=` brush radius, `1`–`9` and
 pressed with Command, Control or Option pass through to the system.
 
 The debug key is the physical key left of `1`: key code 10 (ISO section key,
-where German layouts put the `^` dead key) and 50 (ANSI grave), plus any key
-whose character is `^` (on a US layout, Shift+6). Matching the key code
-rather than the typed character keeps a dead key working: the monitor consumes
-the key down, so no `^` is left pending to compose with the next key.
+where German layouts put the `^` dead key) and 50 (ANSI grave; on ISO
+keyboards that code is the `<` key, which has no other binding). A key whose
+character is `^` toggles the panel too, but that check runs after every other
+binding, so a layout that types `^` on a material or brush key (US Shift+6,
+the Swiss `^` on the `=` position) keeps that key's binding. Matching the key
+code rather than the typed character keeps a dead key working: the monitor
+consumes the key down, so no `^` is left pending to compose with the next key.
 
 ## Material discovery and selection
 

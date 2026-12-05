@@ -87,6 +87,7 @@ public enum HUDAccessibility {
         case .toggleInventory: return "Inventory"
         case .toggleMaterialPicker: return "Material Picker"
         case .toggleDebugPanel: return "Debug Panel"
+        case .hudPanel: return "Panel"
         case .cycleMaterial: return "Cycle Material"
         case .pauseGame: return "Pause"
         case .touchControl(let control): return controlName(control)
@@ -146,6 +147,7 @@ public enum HUDAccessibility {
         case .toggleInventory: return "Opens or closes the inventory"
         case .toggleMaterialPicker: return "Opens or closes the material picker"
         case .toggleDebugPanel: return "Opens or closes the debug panel"
+        case .hudPanel: return nil
         case .cycleMaterial: return "Selects the next brush material"
         case .pauseGame: return "Pauses the game"
         case .touchControl(let control):
@@ -207,15 +209,19 @@ public enum HUDAccessibility {
             return state.materialPickerOpen ? "Open" : "Closed"
         case .toggleDebugPanel:
             return state.debugPanelOpen ? "Open" : "Closed"
+        case .hudPanel:
+            return nil
         }
     }
 
     // MARK: - Element Specs from Hit Regions
 
     /// Builds accessibility element specs from hit regions.
-    /// Pure function: sorted by (minY, minX); no internal caching.
+    /// Pure function: sorted by (minY, minX); no internal caching. Panel
+    /// backgrounds (`.hudPanel`) are not controls and get no element.
     public static func elementSpecs(for regions: [HitRegion], state: DisplayListState) -> [AccessibilityElementSpec] {
         regions
+            .filter { $0.tag != .hudPanel }
             .sorted { (a, b) in
                 if a.rect.y != b.rect.y {
                     return a.rect.y < b.rect.y

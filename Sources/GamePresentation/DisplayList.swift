@@ -157,6 +157,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case toggleInventory              // opens / closes the inventory (closes the map first)
     case toggleMaterialPicker         // opens / closes the material picker
     case toggleDebugPanel             // opens / closes the debug panel
+    case hudPanel                     // a panel background: swallows the click (no action), so it never reaches the world
     case cycleMaterial                // selects the next discovered brush material
     case pauseGame                    // opens the pause overlay
     /// Held movement control: pressed while the touch that began on it is
@@ -217,6 +218,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .toggleInventory: return "toggleInventory"
         case .toggleMaterialPicker: return "toggleMaterialPicker"
         case .toggleDebugPanel: return "toggleDebugPanel"
+        case .hudPanel: return "hudPanel"
         case .cycleMaterial: return "cycleMaterial"
         case .pauseGame: return "pauseGame"
         case .touchControl(let control): return "touchControl:\(control.rawValue)"
@@ -293,6 +295,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "toggleInventory": return .toggleInventory
         case "toggleMaterialPicker": return .toggleMaterialPicker
         case "toggleDebugPanel": return .toggleDebugPanel
+        case "hudPanel": return .hudPanel
         case "cycleMaterial": return .cycleMaterial
         case "pauseGame": return .pauseGame
         default:

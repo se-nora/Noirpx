@@ -1385,6 +1385,8 @@ final class GameModel: ObservableObject {
             toggleMaterialPicker()
         case .toggleDebugPanel:
             toggleDebugPanel()
+        case .hudPanel:
+            break  // a panel background swallows the click; nothing to do
         case .cycleMaterial:
             cycleWandMaterial(1)
         case .pauseGame:

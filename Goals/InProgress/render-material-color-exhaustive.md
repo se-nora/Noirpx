@@ -1,7 +1,7 @@
 ---
 id: render-material-color-exhaustive
 title: Cover every material in one shared per-cell color function
-status: todo
+status: inprogress
 priority: 12
 track: infra
 depends: []

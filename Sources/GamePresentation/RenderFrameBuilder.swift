@@ -232,7 +232,7 @@ public struct RenderFrameBuilder {
             velocity: creature.velocity,
             animationState: animationState,
             facing: facing,
-            hitFlashTicks: UInt8(min(creature.hitFlashTicksRemaining, 255))
+            hitFlashTicks: UInt8(clamping: creature.hitFlashTicksRemaining)
         )
     }
 

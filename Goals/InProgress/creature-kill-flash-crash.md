@@ -1,7 +1,7 @@
 ---
 id: creature-kill-flash-crash
 title: Fix the crash when a creature is killed (hit-flash overflow)
-status: todo
+status: inprogress
 priority: 0
 complexity: 2
 track: noita

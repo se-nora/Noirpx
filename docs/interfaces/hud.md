@@ -1,99 +1,176 @@
 # HUD
 
-The top-left overlay is a vertically scrollable viewport, constrained to 45%
-of the host view width when the view is at least 116 points wide (its fixed
-padding is 52 points). Its height fits the view; on iOS it reserves 96 points
-at the bottom for movement, jump and pulse. Its presentation-only guide shows
-the current beacon/gate objective or terminal restart prompt, followed by
-platform-specific movement, jump, pulse and painting reminders. Scroll to reach Restart, New Run,
-Stats, Help and the brush palette (Erase + discovered drawable materials, up to 20 buttons). The same keyboard shortcuts
-work while controls are offscreen. Help contains controls and fixture
-instructions, and Stats opens the diagnostic panel reporting submitted FPS, completed tick, rendered
-and allocated chunk counts, and the character's lower-left position. Rendered
-counts are from the last submitted camera frame; allocated counts are from the
-latest completed snapshot, so they can refer to different ticks. The simulation
-continues while the panel is open; controls and the scheduler baseline reset on
-opening and closing it. Restart recreates the current seed; New Run adds
-`0x9e3779b97f4a7c15` modulo 2^64 to it (initial seed 42). Both create a
-fresh run at tick zero, clear controls and pending edits, reset the scheduler
-and refresh the renderer. The sequence is local, with no seed entry or save.
+The window holds one Metal view, edge to edge, and nothing is drawn over it.
+Every screen (title, seed entry, pause, settings, death summary) and the
+in-game HUD are drawn by the Metal renderer from one HUD tree,
+`GameUI.standard(canvas:)`. The app (`MetalRenderer`) and the headless
+renderers (`CaptureComparison`, `HUDRender`) build the same tree, so a headless
+capture shows the HUD the player sees.
 
-### CaveRun Outcome UI
+Why one tree: a second, host-native HUD drifts from the rendered one (layout,
+gating, hit-testing) and cannot be captured headlessly. Drawing everything from
+a `DisplayList` keeps the HUD a pure function of `DisplayListState`, testable
+without a window and identical on macOS and iOS.
 
-- **Outcome UI (HUD):**
-  - `.playing`: "Descend the shaft. Reach the bottom."
-  - `.died`: Red bold "You died!"
+## Canvas and rendering
 
-### Heart Bar (HUD)
+- **Canvas**: `HUDCanvas(destinationWidth:destinationHeight:)` picks an integer
+  `pixelScale = max(1, destinationHeight / 450)` and a canvas of
+  `destination / pixelScale` pixels, centered in the destination at
+  `placement`. `DisplayListState.viewportWidth/Height` carry the canvas size
+  and `safeAreaInsets` the window insets in canvas pixels.
+- **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
+  in draw order: `HudBar`, `HoverLabel`, `CraftingPanel`, `WandEditPanel`,
+  `WorldMap`, `TouchControls`, then the screens `TitleScreen`, `SeedEntry`,
+  `PauseOverlay`, `SettingsScreen`, `DeathSummary`. Later children draw over
+  earlier ones, so a screen covers the in-game HUD.
+- **Raster**: the list is rasterized at canvas resolution
+  (`DisplayListRaster.overlay`, alpha 255 wherever anything draws), scaled by
+  `pixelScale` with nearest-neighbour sampling, and blended over the world by
+  HUD alpha (`mix(base, hud.rgb, hud.a)` in the Metal fragment shader).
+  `HeadlessHUD.composite(state:canvas:onto:width:height:)` does the same on the
+  CPU for the headless renderers.
 
-A 3-segment heart bar is shown in the HUD when a `CaveRun` exists. Each segment
-represents 1 HP (maxHealth = 3). Filled segments (❤️) show current health; empty
-segments (♡) show missing health. The bar is hidden entirely when no run exists
-(`health: Int?` is `nil`).
+## Input and hit-testing
 
-### Energy Meter (HUD)
+Interactive items register `hitRegion` items with a `DisplayActionTag`.
+`MetalRenderer.hitTest` maps a view point to canvas pixels and returns the tag
+of the last region containing it (topmost wins). A press on a HUD region is
+dispatched to `GameModel.handleActionTag` and never reaches the world (paint,
+aim, cast); a press elsewhere goes to the world.
 
-A 3-segment levitation energy meter is shown below the heart bar when a
-`CaveRun` exists. Uses a ceiling fill rule: 1..60 → 1 segment, 61..120 → 2,
-121..180 → 3 (maxEnergy = 180). Filled segments (⚡️) are cyan; empty segments
-(⚪️) are gray. The meter is hidden entirely when no run exists (`energy: Int?`
-is `nil`). `HUDControls.energySegments(energy:maxEnergy:)` computes the
-segment state; returns `nil` to hide.
+- **Press / release**: a mouse button or touch that begins on a HUD region
+  dispatches its tag on press. Releasing it over a different region dispatches
+  `DisplayActionTag.releaseAction(pressed:released:)`, which is non-nil only
+  for a wand slot dragged onto a wand drop target, so a wand edit works as
+  tap-tap or drag-and-drop.
+- **`handleActionTag` is exhaustive**: every tag has an explicit case, with no
+  default. Tags with no current emitter are explicit no-ops.
+- **Accessibility**: `HUDAccessibility` gives every tag a label and hint (and a
+  value where it has state, such as the world map "Open" / "Closed").
 
-## HUD Integration
+## In-game components
 
-- `GameModel` exposes `wandController` publicly for HUD access.
-- `HUDControls` renders wand slot bar (4 slots) and mana bar when in spell-crafting modes.
-- `[`/`]` keys cycle wand slots (rebound from material cycling in spell crafting modes).
-- Crafting grid accessible via HUD overlay in Beacon Run and Cave World.
+Each in-game component is hidden while `DisplayListState.hudVisible` is false,
+except the touch controls' HUD button, which stays in place so a touch device
+can show the HUD again. `GameModel.toggleHUDVisible()` flips it (Tab on macOS,
+where modifier+Tab passes through for focus traversal; the `HUD` touch control,
+`DisplayActionTag.toggleHUD`, on iOS). The screens ignore `hudVisible`.
+The in-game HUD shows no selected-material, brush-radius, error, or FPS
+readout; the former debug panel is gone.
 
-## Material Discovery & Drawable Contract
+- **`HudBar`**: top-right inside the safe area. HP, MP and FL rows with a label
+  left of each bar, and flask material swatches under them. Display-only: no
+  hit regions, so clicks over it reach the world.
+- **`HoverLabel`**: the name of the material under the cursor or touch, in a
+  pill at the bottom center inside the safe area. It sits above the touch
+  controls when they are shown. Display-only.
+- **`CraftingPanel`**: the 3×3 spell crafting grid (`CraftingLayout`), shown
+  while crafting is open and allowed (`showCraftingGrid && craftingAllowed`;
+  `C` on macOS). Its slots and buttons are hit regions.
+- **`WandEditPanel`**: the wand edit grid (`WandEditLayout`) while
+  `wandEditMode` is on. The first slot picked is the source
+  (`DisplayListState.wandEditSourceSlot`, outlined in gold); picking another
+  slot or drop target moves the spell there; picking the source again clears
+  the pick. The source pick lives in `GameModel`.
+- **`WorldMap`**: the explored world map (below) while `worldMapOpen` is set.
+  A canvas-wide `.toggleWorldMap` region under the map closes it on any click
+  or tap, so the map never paints the world.
+- **`TouchControls`**: on-screen controls, shown only on a touch
+  device (iOS) while a run is playing (`DisplayListState.touchControls`).
+  Corner-anchored inside the safe area: pause (`II`) and map (`MAP`) top-left,
+  since the `HudBar` holds top-right, with the HUD toggle (`HUD`) under
+  pause; move left (`<`) and right (`>`)
+  bottom-left; cycle material (`MAT`) and jump (`^`) bottom-right. Each button
+  is at least `minimumTouchTarget` canvas pixels square, which the renderer
+  sets to 44 points at the current scale.
 
-- **Drawable materials**: `Material.allCases` minus `.empty` (15 materials). `.empty` maps to the Erase brush only. `.solid` (rock) is drawable and included in cycling.
-- **Discovery**: A material becomes discovered when it appears anywhere in the generated world (full scan of all chunks until every drawable material has been found) or when the player paints with it. After all drawable materials are discovered, only the visible viewport (active chunks) is scanned for newly appeared materials. Discovery is tracked in the presentation layer only (`MaterialDiscovery.observe()`), never mutates simulation state, and persists across runs within a session.
-- **Selectable palette**: `discovered ∩ drawable`, sorted by `Material.rawValue`. The HUD palette shows Erase first (no keyboard shortcut), then discovered drawable materials.
-- **Keyboard shortcuts**: The first 10 drawable materials receive shortcuts `1`–`9`, `0` (keycodes 18,19,20,21,23,22,26,28,25,29). Remaining materials have no shortcut.
-- **Wand materials**: `WandMaterials.all == MaterialBrush.drawable` (excludes `.empty`). `cycleWandMaterial` filters by the currently discovered set before cycling.
-- **Automatic derivation**: Adding a new case to `Material` automatically makes it drawable (via `MaterialBrush.drawable` and `WandMaterials.all`). Name, color, and behavior mappings remain compile-enforced manual additions in `WandCasting.swift` (`wandName`), `HUDControls.swift` (`materialColor`), `FixturePixels.swift` (color), and simulation reaction code.
+### Touch dispatch (iOS)
 
-## Explored World Map Overlay
+The Metal view takes multiple touches. Each touch is classified when it
+begins:
 
-- **Toggle**: `M` key (macOS) or on-screen button next to HUD eye button (iOS). Does not affect Tab/HUD, pause, or scheduler baseline.
-- **Overlay**: Full-screen, semi-transparent dark backdrop with 256×128 map grid (blockSize 4 for 1,024×512 world). Drawn via `HUDLayout` for headless renderer and SwiftUI `Canvas` for macOS app.
-- **Data source**: Presentation-only `WorldMap` struct (like `MaterialDiscovery`), built from immutable `SimulationSnapshot` + `FixtureViewport.visibleCellRange`. Never mutates simulation; snapshot digest unchanged.
-- **Reveal**: Monotonic per-tick. Each tick, cells inside the current camera viewport are revealed. Keyed to `snapshot.tick` for deterministic replay; repeated same tick is idempotent.
-- **POIs on explored cells only**:
-  - Gold → yellow marker
-  - Magic liquid → cyan marker
-  - Sanctuary wall → yellow marker (in sanctuary band)
-  - Biome band boundaries → horizontal gray lines at band transitions
-  - Spawn pad → orange marker
-  - Player position → green marker ("you are here")
-- **Reset**: `WorldMap` state cleared on Restart, New Run, and level advance (new seed or tick reset). Not persisted across app sessions.
-- **Legend**: Top-left inside map border shows Gold, Magic Liquid, Sanctuary, Biome, Spawn, Goal.
+- On a `touchControl(_)` region: it holds that control
+  (`GameModel.setTouch(_:pressed:)`) until it ends or is cancelled. A control
+  is released only when no other touch still holds it, so move and jump can be
+  held together with two fingers.
+- On another HUD region: its tag is dispatched on press, and the release
+  action on end (not on cancel).
+- Elsewhere: it starts painting, if no paint touch is active.
 
-### Sanctuary Shop UI
+A long press on `MAT` grows the brush radius by one. The two-finger tap only
+receives touches off the HUD.
 
-When `DisplayListState.inSanctuary == true`, `HUDLayout.gameUI()` renders the sanctuary shop instead of the normal HUD:
+## Keyboard (macOS)
 
-- **Header**: "SANCTUARY" in gold, "Gold N" counter.
-- **Spell offers** (3–5): Each line shows "[N] SpellName — Xg" with a hit region.
-  - Hit region tag: `DisplayActionTag.buySanctuarySpell(index)` where index is 0-based.
-- **Wand offer**: One line showing "[W] Wand: CAP:N CD:N RC:N MANA:N/N/tick SPREAD:Ndeg — Xg" with a hit region.
-  - Hit region tag: `DisplayActionTag.buySanctuaryWand`.
-- **Continue button**: Prominent green button at bottom.
-  - Hit region tag: `DisplayActionTag.exitSanctuary`.
-- Panel background is darker (rgba(0,0,0,200)) with gold header.
+`Esc` pause, `R` restart, `N` new run, `C` crafting, `M` world map, `Tab` HUD,
+`F` cycle material, `[` / `]` wand slot, `V` collect fluid, `B` pour fluid,
+`T` throw flask, `-` / `=` brush radius, `1`–`9` and `0` material shortcuts,
+`A` / `D` / arrows move, `W` / Space / Up jump. Keys pressed with Command,
+Control or Option pass through to the system.
 
-#### DisplayActionTag Extensions
+## Material discovery and selection
 
-```swift
-case buySanctuarySpell(Int)   // "buySanctuarySpell:0"
-case buySanctuaryWand         // "buySanctuaryWand"
-case exitSanctuary            // "exitSanctuary"
-```
+- **Drawable materials**: `Material.allCases` minus `.empty`. `.empty` maps to
+  the Erase brush only. `.solid` (rock) is drawable and included in cycling.
+- **Discovery**: a material becomes discovered when it appears anywhere in the
+  generated world (full scan of all chunks until every drawable material has
+  been found) or when the player paints with it. After all drawable materials
+  are discovered, only the visible viewport (active chunks) is scanned for
+  newly appeared materials. Discovery lives in the presentation layer only
+  (`MaterialDiscovery.observe()`), never mutates simulation state, and
+  persists across runs within a session.
+- **Selection**: the selectable set is `discovered ∩ drawable`, sorted by
+  `Material.rawValue`. `F` / `MAT` cycles through it.
+- **Keyboard shortcuts**: the first 10 drawable materials take `1`–`9`, `0`
+  (`MaterialBrush.material(forShortcut:)`). A shortcut selects its material
+  only once it is discovered. Remaining materials have no shortcut.
+- **Wand materials**: `WandMaterials.all == MaterialBrush.drawable`.
+  `cycleWandMaterial` filters by the discovered set before cycling.
+- **Derivation**: adding a case to `Material` makes it drawable (via
+  `MaterialBrush.drawable` and `WandMaterials.all`). Name, color and behavior
+  mappings are compile-enforced manual additions in `WandCasting.swift`
+  (`wandName`), `FixturePixels.swift` (`materialColor`) and simulation
+  reaction code.
 
-These tags are handled by `GameModel`:
-- `buySanctuarySpell(_:)` → validates gold, deducts, grants spell to wand, removes offer.
-- `buySanctuaryWand()` → validates gold, deducts, replaces active wand.
-- `exitSanctuary(purchase:)` → consumes purchase, generates next level, clears sanctuary state.
+## Explored world map
+
+- **Toggle**: `M` on macOS, the `MAP` touch control on iOS, or a click or tap
+  on the open map (`DisplayActionTag.toggleWorldMap`). It does not affect the
+  HUD toggle, pause, or the scheduler baseline. The map is not shown while a
+  level is loading.
+- **Drawing**: `WorldMapOverlay.makeItems` draws a semi-transparent dark
+  backdrop and the map grid scaled to fit the canvas. When the map has more
+  cells than the canvas has pixels, each drawn cell stands for a block of map
+  cells and shows its first revealed cell that has a POI, else its first
+  revealed cell, else fog. Cell size is floored, so the map always fits.
+- **Data source**: presentation-only `WorldMap` (like `MaterialDiscovery`),
+  built from immutable `SimulationSnapshot` + `FixtureViewport.visibleCellRange`.
+  It never mutates the simulation; the snapshot digest is unchanged.
+- **Reveal**: monotonic per tick. Each tick, cells inside the current camera
+  viewport are revealed. Keyed to `snapshot.tick` for deterministic replay; a
+  repeated tick is idempotent.
+- **POIs on explored cells only**: gold (yellow), magic liquid (cyan),
+  sanctuary wall (yellow, in the sanctuary band), biome band boundaries
+  (horizontal gray lines), spawn pad (orange), player position (green).
+- **Legend**: top-left inside the map border: Gold, Magic Liquid, Sanctuary,
+  Biome, Spawn, Goal.
+- **Reset**: cleared on Restart, New Run, and level advance. Not persisted
+  across app sessions.
+
+## Sanctuary tags
+
+`DisplayActionTag.buySanctuarySpell(index)` (`"buySanctuarySpell:0"`),
+`.buySanctuaryWand` and `.exitSanctuary` are handled by `GameModel`: they buy
+the indexed spell offer or the wand offer (`purchaseSanctuaryOffer`) or leave
+the sanctuary. The standard tree has no sanctuary shop component, because the
+app has no path into the sanctuary; a shop component joins `GameUI.standard`
+together with that path.
+
+## Headless renderers
+
+- **`CaptureComparison --hud`**: composites the standard HUD on every captured
+  frame through `HeadlessHUD`.
+- **`HUDRender`**: renders the standard HUD for a sample state over a black
+  frame (`--map` opens the world map) and records the canvas (size,
+  `pixelScale`, placement) in its JSON provenance.

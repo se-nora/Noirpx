@@ -6,8 +6,6 @@ struct MetalSurface {
     let device: MTLDevice
     let gameModel: GameModel
     let worldBounds: FixtureViewport.CellRange?
-    let onFPS: (Double) -> Void
-    let onRenderedChunks: (Int) -> Void
     let onError: (String) -> Void
     let onViewport: (FixtureViewport) -> Void
     let onPaint: (CellPosition) -> Void
@@ -27,11 +25,15 @@ struct MetalSurface {
     let onRestart: (() -> Void)?
     let onNewRun: (() -> Void)?
     let onCycleMaterial: ((Bool) -> Void)?
+    /// macOS material shortcut keys `1`–`9`, `0` (the character pressed).
+    let onSelectMaterialShortcut: (Character) -> Void
     let onToggleHUD: (() -> Void)?
     let onToggleWorldMap: (() -> Void)?
-    let onHitTest: ((Int, Int) -> DisplayActionTag?)
-    /// Called when hitTest returns an action tag from the Metal HUD component
-    /// tree (e.g. Resume/Restart/New Run buttons on the pause overlay).
+    /// iOS held touch control: pressed when a touch begins on its HUD button,
+    /// released when that touch ends or is cancelled.
+    let onTouchControl: (GameplayControl, Bool) -> Void
+    /// Called when a press or touch hits an action tag in the Metal HUD
+    /// component tree (`GameUI.standard`).
     let onActionTag: (DisplayActionTag) -> Void
     /// Called when the platform pause trigger fires (macOS Escape / iOS pause
     /// button). Toggles pause on the host.
@@ -47,8 +49,6 @@ struct MetalSurface {
     func makeCoordinator() -> MetalRenderer {
         let renderer = MetalRenderer(
             device: device,
-            onFPS: onFPS,
-            onRenderedChunks: onRenderedChunks,
             onError: onError,
             onViewport: onViewport,
             onRasterizeTime: onRasterizeTime,
@@ -75,10 +75,6 @@ struct MetalSurface {
             inputView.onCycleMaterial = onCycleMaterial
             inputView.onToggleHUD = onToggleHUD
             inputView.onToggleWorldMap = onToggleWorldMap
-            inputView.onHitTest = { [weak coordinator, weak view] x, y in
-                guard let coordinator = coordinator, let view = view else { return nil }
-                return coordinator.hitTest(x: x, y: y, view: view)
-            }
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.brushRadius = brushRadius
             inputView.onCollectFluid = onCollectFluid
@@ -105,10 +101,6 @@ struct MetalSurface {
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask
-            inputView.onHitTest = { [weak coordinator, weak view] x, y in
-                guard let coordinator = coordinator, let view = view else { return nil }
-                return coordinator.hitTest(x: x, y: y, view: view)
-            }
             inputView.onActionTag = onActionTag
             inputView.onPauseToggle = onPauseToggle
             if let iosInputView = view as? InputMetalView {

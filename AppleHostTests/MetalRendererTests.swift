@@ -23,8 +23,6 @@ final class MetalRendererTests: XCTestCase {
         var litFrames = 0
         let renderer = MetalRenderer(
             device: device,
-            onFPS: { _ in },
-            onRenderedChunks: { _ in },
             onError: { errors.append($0) },
             onViewport: { _ in },
             onRasterizeTime: { _ in },

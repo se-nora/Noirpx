@@ -414,7 +414,7 @@ public struct CaveRun {
                         }
                         if !creature.alive { break }
                     }
-                    creature.hitFlashTicksRemaining = 6
+                    creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
                 }
 
                 if creature.alive, let explosion {
@@ -429,7 +429,7 @@ public struct CaveRun {
                             simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
                                                              damage: result.healthDamage, velocity: velocity)
                         }
-                        creature.hitFlashTicksRemaining = 6
+                        creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
                     }
                 }
 

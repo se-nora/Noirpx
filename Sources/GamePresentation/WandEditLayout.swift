@@ -20,14 +20,17 @@ public enum WandEditLayout {
         let panelW = min(340, maxWidth)
         let slotSize = max(44, fs * 5)
         let gridH = state.wand.capacity * slotSize + (max(state.wand.capacity - 1, 0)) * 4
-        let panelH = ip + lh + 4 + gridH + 4 + lh + 8 + ip
+        // Title, stats line, slot grid, buttons.
+        let panelH = ip + lh + 4 + lh + 4 + gridH + 4 + lh + 8 + ip
         let panelX = (width - panelW) / 2
         let panelY = (height - panelH) / 2
         let panelRect = DisplayRect(x: panelX, y: panelY, width: panelW, height: panelH)
         list.append(.roundRect(rect: panelRect, color: .rgba(0, 0, 0, 220), cornerRadius: 8))
         list.append(.strokeRect(rect: panelRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+        // Content never draws outside the panel (the stats line is wider than
+        // a portrait canvas).
+        list.append(.clip(rect: panelRect))
 
-        
         // Content area
         let contentX = panelX + ip
         var y = panelY + ip
@@ -39,7 +42,7 @@ public enum WandEditLayout {
 
         // Wand stats line
         let statsText = "CAP:\(state.wand.capacity) CD:\(state.wand.castDelayTicks) RC:\(state.wand.rechargeTimeTicks) MANA:\(state.wand.manaMax)/\(state.wand.manaRegenPerTick)/tick SPREAD:\(state.wand.spreadDegrees)deg"
-        let statsRect = DisplayRect(x: contentX, y: y, width: BitmapFont.textWidth(statsText), height: lh)
+        let statsRect = DisplayRect(x: contentX, y: y, width: min(BitmapFont.textWidth(statsText), panelW - 2 * ip), height: lh)
         list.append(.text(rect: statsRect, runs: [DisplayTextRun(text: statsText, color: .rgba(160, 160, 160, 255))], baselineFromTop: 6))
         y += lh + 4
 
@@ -52,6 +55,10 @@ public enum WandEditLayout {
             // Slot background
             list.append(.roundRect(rect: slotRect, color: .rgba(40, 40, 40, 255), cornerRadius: 4))
             list.append(.strokeRect(rect: slotRect, color: .rgba(120, 120, 120, 255), lineWidth: 1))
+            if state.wandEditSourceSlot == i {
+                // Picked move source: outlined until it is dropped on another slot.
+                list.append(.strokeRect(rect: slotRect, color: .rgba(255, 215, 0, 255), lineWidth: 2))
+            }
 
             // Slot content (spell swatch or empty)
             let spell: Spell? = i < state.wandEditBuffer.count ? state.wandEditBuffer[i] : nil
@@ -96,6 +103,7 @@ public enum WandEditLayout {
             list.append(.hitRegion(rect: brect, actionTag: tag))
             bx += bw + buttonGap
         }
+        list.append(.clip(rect: nil))
 
         return list
     }

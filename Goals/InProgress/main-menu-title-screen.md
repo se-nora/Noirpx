@@ -1,7 +1,7 @@
 ---
 id: main-menu-title-screen
 title: Main menu / title screen with run start, seed entry, and settings
-status: todo
+status: inprogress
 priority: 3
 track: noita
 depends: [app-screen-state-machine, title-screen-hud, title-seed-entry, newrun-seed-command, title-continue-flow, settings-integration, quit-action, version-display, title-death-return, pause-settings-menu, save-load-game-model, save-slot-metadata, save-store-io]

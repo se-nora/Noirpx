@@ -117,8 +117,9 @@ wall time for either tier:
 
 `scripts/checks.sh <worktree> --quick|--full|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
-scratch path) and `DerivedData/mac` or `DerivedData/ios-simulator`, so a second
-run with no source change is incremental. Each step prints its start time and
+scratch path) and `DerivedData/mac`, `DerivedData/mac-release`, or
+`DerivedData/ios-simulator`, so a second run with no source change is
+incremental. Each step prints its start time and
 elapsed seconds. Concurrent runs in one worktree are not supported (they would
 share the `.build` lock); different worktrees build independently. The first
 checks in a new worktree build from scratch: SwiftPM and Xcode key their build
@@ -158,12 +159,18 @@ resolve `GamePersistence` for `GamePersistenceTests`); build them through
 `swift test` or `swift test list`, which the runner uses.
 
 The app host tests (`AppleHostTests`, which import the app target) run through
-the `Noirpx` scheme's Test action, in Debug because they need the app built for
-testing:
+the `Noirpx` scheme's Test action:
 
 ```sh
 xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 ```
+
+`scripts/checks.sh --full` runs `AppleHostTests/MetalRendererTests` from that
+target against a Release build (`ENABLE_TESTABILITY=YES`, into
+`DerivedData/mac-release`): the app's Metal shaders compile only at run time,
+so this test is what catches a broken shader or pipeline, and a Release-only
+break is the one a Debug run misses. The rest of the target is not part of the
+routine checks.
 
 An iOS Simulator build is optional for platform-specific work:
 

@@ -4,8 +4,8 @@
 # usage: scripts/checks.sh <worktree-path> [--quick|--full|--ios]
 #
 # Builds reuse this worktree's own .build directory (SwiftPM's default scratch
-# path) and DerivedData/{mac,ios-simulator}, so a second run with no source
-# change is incremental. .build/ and DerivedData/ are git-ignored and unique
+# path) and DerivedData/{mac,mac-release,ios-simulator}, so a second run with
+# no source change is incremental. .build/ and DerivedData/ are git-ignored and unique
 # per worktree, so separate worktrees can run checks concurrently; never run
 # two checks at once in one worktree (they would contend on the shared .build
 # lock). Different worktrees are independent.
@@ -59,6 +59,14 @@ case "$mode" in
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Debug -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac CODE_SIGNING_ALLOWED=NO build
+    # The app's Metal shaders compile only at run time, and a Release-only
+    # break is the one a Debug build misses, so the renderer test runs against
+    # a Release build (ENABLE_TESTABILITY for @testable import).
+    run_step "MetalRendererTests macOS Release" \
+        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
+        -configuration Release -destination 'platform=macOS,arch=arm64' \
+        -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
+        ENABLE_TESTABILITY=YES test -only-testing:AppleHostTests/MetalRendererTests
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;

@@ -42,4 +42,12 @@ nothing is left, drop it (`Goals/Dropped/<yyyy-MM-dd>.<id>.md` with a
 Found during the 2026-12-04 queue review:
 - `Simulation.swift` already emits `.materialContact` audio events and `AudioRouter` handles them; `material-reactions` merged in 0.52.0. Likely delivered.
 
+Found while refining `audio-assets-creature-vocals` (2026-12-05), to check:
+- `AudioManifest.json` maps `impact-*` keys but no `impact-*.caf` file is in
+  `AppleHost/Resources/Audio`, so a resolved impact asset loads nothing and does
+  not fall back to `material-contact`.
+- No call site of `emitMaterialContactAudio` was seen in that review (the hook
+  in `Simulation.swift` is still marked as a placeholder), which would
+  contradict the note above.
+
 ## Result

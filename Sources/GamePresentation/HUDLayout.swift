@@ -995,7 +995,7 @@ public enum HUDLayout {
                 } else {
                     // Narrow: three key columns; Random/Start become a row below.
                     // Below about 210 px wide the "Backspace" label outgrows its key;
-                    // HUDCanvas keeps phone and tablet canvases above that.
+                    // full-screen phone and tablet canvases are wider than that.
                     besideKeypad = false
                     keyWidth = min(Self.maxKeyWidth, (width - 2 * op - 2 * keyGap) / 3)
                     gridX = max(op, (width - (3 * keyWidth + 2 * keyGap)) / 2)

@@ -30,9 +30,10 @@ or falloff math.
 - The CPU light map is byte-identical with culling on and off for the fixture,
   cave and lava scenes.
 - CPU and Metal differ by at most 2/255 per channel.
-- GPU kernel p50 is at most 8.3 ms in the lava scene and no higher than before
-  in the cave scene, both measured on the same machine in the same session and
-  recorded in PLAN.md.
+- GPU kernel p50 is at most 8.3 ms in the lava scene and no higher than without
+  culling in the cave scene, both measured on the same machine in the same
+  session and recorded in PLAN.md, together with the CPU light-map time (headless
+  tests and captures pay for it).
 - `scripts/checks.sh <worktree> --quick` passes apart from known pre-existing
   failures.
 

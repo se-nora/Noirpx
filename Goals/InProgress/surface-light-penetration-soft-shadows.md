@@ -135,7 +135,16 @@ Unverified:
   45 s CPU-time limit on a loaded machine, before and after this change
   (`fire-oil-watchdog-baseline`).
 - Test-time limits (no test over 3 s, suite within 60 s) could not be measured
-  on a loaded machine. `testShimmerAtTickBoundary` may be slower (2.0 s before,
-  5.0 and 8.3 s after).
-- iPhone, iOS Simulator, and the owner's judgement of the look, in particular
-  how dark the cave now reads (`emissive-self-light-readability`).
+  on a loaded machine. `RenderGraph.executeHeadless` now builds the CPU light
+  map with 4-ray soft shadows (cave CPU light map 102 -> 376 ms), so RenderGraph
+  tests that call it are probably slower because of this change, not only
+  because of load: `testShimmerAtTickBoundary` 2.0 s before, 5.0 and 8.3 s after.
+- The full `swift test --parallel -c release` suite last ran before the rebase
+  onto `main` (c3bcdb90); on the final tree only the lighting suites, the
+  Release build and `AppleHostTests/MetalRendererTests` ran. The delivery
+  merge's full checks are the first full run on the final tree.
+- iPhone and iOS Simulator, including GPU lighting cost (the 5.06 ms cave
+  kernel time is a local Mac figure), and the owner's judgement of the look:
+  how dark the cave now reads, and whether the default 1.5-cell softness reads
+  as soft (penumbra 13 cells hard vs 14 at softness 2)
+  (`emissive-self-light-readability`).

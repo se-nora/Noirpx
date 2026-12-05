@@ -368,7 +368,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             if let interval = frameIntervalUs { onFrameTime(interval) }
             return
         }
-        prepareHUD(for: worldHUDCanvas)
+        prepareHUD(for: worldHUDCanvas, in: view,
+                   destination: CGRect(x: viewport.x, y: viewport.y,
+                                       width: viewport.width, height: viewport.height))
         presentedHUDOnly = nil
 
         guard let queue, let pipeline,
@@ -858,7 +860,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
               let canvas = HUDCanvas(destinationWidth: Int(view.drawableSize.width),
                                      destinationHeight: Int(view.drawableSize.height)) else { return }
         // Publish the canvas before reading displayState so layouts use its size.
-        prepareHUD(for: canvas)
+        prepareHUD(for: canvas, in: view,
+                   destination: CGRect(x: canvas.placement.x, y: canvas.placement.y,
+                                       width: canvas.placement.width, height: canvas.placement.height))
         guard var gameUI = gameUI, let state = gameModel.displayState else { return }
         // Nothing changed since the last presented menu frame: skip rasterizing,
         // uploading, and presenting (checked before acquiring a drawable).
@@ -888,11 +892,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// Publishes `canvas` to GameModel and (re)builds the GameUI tree for it.
-    /// GameUI runs at scale 1: the canvas itself carries the pixel magnification.
+    /// Publishes `canvas` and its safe-area insets to GameModel and (re)builds the
+    /// GameUI tree for it. `destination` is where the canvas is drawn, in drawable
+    /// pixels. GameUI runs at scale 1: the canvas itself carries the pixel magnification.
     @MainActor
-    private func prepareHUD(for canvas: HUDCanvas) {
-        gameModel?.updateHUDCanvas(width: canvas.width, height: canvas.height)
+    private func prepareHUD(for canvas: HUDCanvas, in view: MTKView, destination: CGRect) {
+        gameModel?.updateHUDCanvas(width: canvas.width, height: canvas.height,
+                                   safeAreaInsets: hudSafeAreaInsets(in: view, destination: destination,
+                                                                     canvas: canvas))
         guard gameUI == nil || hudCanvas != canvas else { return }
         var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
         ui.addChild(HudBar())
@@ -903,6 +910,26 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         ui.addChild(DeathSummaryComponent())
         gameUI = ui
         hudCanvas = canvas
+    }
+
+    /// The view's safe area (macOS: title bar over full-size content; iOS: notch,
+    /// status bar, home indicator) in canvas pixels of `canvas` drawn at `destination`.
+    @MainActor
+    private func hudSafeAreaInsets(in view: MTKView, destination: CGRect, canvas: HUDCanvas) -> HUDInsets {
+        let bounds = view.bounds.size
+        guard bounds.width > 0, bounds.height > 0 else { return .zero }
+        // View points → drawable pixels (backing / content scale).
+        let scaleX = Double(view.drawableSize.width / bounds.width)
+        let scaleY = Double(view.drawableSize.height / bounds.height)
+        let insets = view.safeAreaInsets
+        return HUDInsets.canvasInsets(
+            top: Double(insets.top) * scaleY, left: Double(insets.left) * scaleX,
+            bottom: Double(insets.bottom) * scaleY, right: Double(insets.right) * scaleX,
+            drawableWidth: Double(view.drawableSize.width), drawableHeight: Double(view.drawableSize.height),
+            destinationX: Double(destination.minX), destinationY: Double(destination.minY),
+            destinationWidth: Double(destination.width), destinationHeight: Double(destination.height),
+            canvasWidth: canvas.width, canvasHeight: canvas.height
+        )
     }
 
     /// Uploads a raster to a canvas-sized texture, resampling only if the raster

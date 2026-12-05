@@ -222,6 +222,8 @@ final class DisplayListTests: XCTestCase {
             "Sources/GamePresentation/CraftingLayout.swift",
             "Sources/GamePresentation/GuideLayout.swift",
             "Sources/GamePresentation/StatsLayout.swift",
+            "Sources/GamePresentation/HudBar.swift",
+            "Sources/GamePresentation/HUDInsets.swift",
             "Sources/HUDRender/main.swift",
         ]
         let fm = FileManager.default
@@ -482,23 +484,25 @@ final class GameUITests: XCTestCase {
         XCTAssertEqual(ui.scale, 2160.0 / 450.0, accuracy: 0.001)
     }
 
-    /// Verify HudBar frame is anchored at (outerPadding, outerPadding) with proportional size.
-    func testHudBarFrameAnchoredAtOuterPadding() {
+    /// Verify HudBar frame is anchored top-right: outerPadding from the list's right
+    /// and top edges (zero safe-area insets), with a non-zero size.
+    func testHudBarFrameAnchoredTopRightAtOuterPadding() {
         var ui = GameUI(outputHeight: 450, outerPadding: 8, fontSize: 12, lineHeight: 14)
         ui.addChild(HudBar())
         let state = makeDisplayState(health: 3, maxHealth: 3, energy: 5, maxEnergy: 10, flaskCapacity: 20)
         let list = ui.displayList(state: state)
 
-        // HudBar frame should start at (8, 8) in logical pixels
-        XCTAssertEqual(ui.children.first?.frame.origin.x, 8)
-        XCTAssertEqual(ui.children.first?.frame.origin.y, 8)
+        // HudBar frame's right edge is 8 from the list's right edge; top is 8.
+        let frame = ui.children.first?.frame
+        XCTAssertEqual(frame.map { $0.origin.x + $0.size.width }, list.width - 8)
+        XCTAssertEqual(frame?.origin.y, 8)
         // Frame size should be non-zero
         XCTAssertGreaterThan(ui.children.first?.frame.size.width ?? 0, 0)
         XCTAssertGreaterThan(ui.children.first?.frame.size.height ?? 0, 0)
     }
 
-    /// Verify hit-regions scale uniformly with output height.
-    func testHitRegionsScaleWithHeight() {
+    /// Verify the HudBar frame scales uniformly with output height.
+    func testHudBarFrameScalesWithHeight() {
         let state800 = makeDisplayState(health: 3, maxHealth: 3, energy: 5, maxEnergy: 10, flaskCapacity: 20)
         let state4K = makeDisplayState(health: 3, maxHealth: 3, energy: 5, maxEnergy: 10, flaskCapacity: 20)
 
@@ -514,36 +518,44 @@ final class GameUITests: XCTestCase {
         let scale800 = Float(800) / 450.0
         let scale4K = Float(2160) / 450.0
 
-        // Get hit region count
-        let hitRegions800 = list800.items.filter { $0.actionTag != nil }.count
-        let hitRegions4K = list4K.items.filter { $0.actionTag != nil }.count
-        XCTAssertEqual(hitRegions800, hitRegions4K, "Hit region count should be same at both resolutions")
+        // HudBar is display-only at every resolution.
+        XCTAssertEqual(list800.items.filter { $0.actionTag != nil }.count, 0)
+        XCTAssertEqual(list4K.items.filter { $0.actionTag != nil }.count, 0)
 
-        // Frames should scale proportionally
+        // Frames should scale proportionally. The frame is anchored top-right, so
+        // the right margin (not origin.x) scales; the label column is native-size
+        // BitmapFont text ("HP" = 12 px), so it is excluded from the width ratio.
         let frame800 = ui800.children.first?.frame
         let frame4K = ui4K.children.first?.frame
+        let labelWidth = Float(BitmapFont.textWidth("HP"))
         if let f800 = frame800, let f4K = frame4K {
-            XCTAssertEqual(Float(f4K.origin.x), Float(f800.origin.x) * (scale4K / scale800), accuracy: 10.0)
+            let margin800 = Float(list800.width - (f800.origin.x + f800.size.width))
+            let margin4K = Float(list4K.width - (f4K.origin.x + f4K.size.width))
+            XCTAssertEqual(margin4K, margin800 * (scale4K / scale800), accuracy: 10.0)
             XCTAssertEqual(Float(f4K.origin.y), Float(f800.origin.y) * (scale4K / scale800), accuracy: 10.0)
-            XCTAssertEqual(Float(f4K.size.width), Float(f800.size.width) * (scale4K / scale800), accuracy: 10.0)
+            XCTAssertEqual(Float(f4K.size.width) - labelWidth,
+                           (Float(f800.size.width) - labelWidth) * (scale4K / scale800), accuracy: 10.0)
             XCTAssertEqual(Float(f4K.size.height), Float(f800.size.height) * (scale4K / scale800), accuracy: 10.0)
+        } else {
+            XCTFail("HudBar frame missing")
         }
     }
 
-    /// Verify GameUI.hitTest returns non-nil for points inside HudBar bars.
-    func testHitTestInsideHudBar() {
+    /// Verify GameUI.hitTest lets points on the HudBar fall through to the world.
+    func testHitTestInsideHudBarFallsThroughToWorld() {
         var ui = GameUI(outputHeight: 450, outerPadding: 8, fontSize: 12, lineHeight: 14)
         ui.addChild(HudBar())
         let state = makeDisplayState(health: 3, maxHealth: 3, energy: 5, maxEnergy: 10, flaskCapacity: 20)
         _ = ui.displayList(state: state)
 
-        // Point inside health bar (scaled coordinates)
-        let scale = ui.scale
-        let hpX = Int(Float(8 + 40) * scale) // center of health bar
-        let hpY = Int(Float(8 + 3) * scale)  // center of health bar
+        // Point at the center of the health bar: the bar ends at the frame's
+        // right edge and sits in the first row, starting at the frame's top.
+        guard let frame = ui.children.first?.frame else { return XCTFail("HudBar frame missing") }
+        let hpX = frame.origin.x + frame.size.width - 40 // center of the 80 px health bar
+        let hpY = frame.origin.y + 4                     // center of the 8 px first row
 
         let tag = ui.hitTest(x: hpX, y: hpY)
-        XCTAssertNotNil(tag, "Hit test inside health bar should return a tag")
+        XCTAssertNil(tag, "HudBar is display-only; a click on it must reach the world")
     }
 
     /// Verify GameUI.hitTest returns nil for points outside HudBar.
@@ -553,8 +565,8 @@ final class GameUITests: XCTestCase {
         let state = makeDisplayState(health: 3, maxHealth: 3, energy: 5, maxEnergy: 10, flaskCapacity: 20)
         _ = ui.displayList(state: state)
 
-        // Point far outside HUD area
-        let tag = ui.hitTest(x: 400, y: 400)
+        // Point far outside HUD area (bottom-left; the HUD is top-right)
+        let tag = ui.hitTest(x: 20, y: 400)
         XCTAssertNil(tag, "Hit test far outside HUD should return nil")
     }
 

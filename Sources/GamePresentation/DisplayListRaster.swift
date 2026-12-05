@@ -46,13 +46,12 @@ public enum DisplayListRaster {
         let pixelCount = list.width * list.height
         var pixels = [UInt8](repeating: 0, count: pixelCount * 4)
         // Fill background
-        let bg = background.packed
         for i in 0..<pixelCount {
             let offset = i * 4
-            pixels[offset] = UInt8(bg & 0xFF)
-            pixels[offset + 1] = UInt8((bg >> 8) & 0xFF)
-            pixels[offset + 2] = UInt8((bg >> 16) & 0xFF)
-            pixels[offset + 3] = UInt8((bg >> 24) & 0xFF)
+            pixels[offset] = background.r
+            pixels[offset + 1] = background.g
+            pixels[offset + 2] = background.b
+            pixels[offset + 3] = background.a
         }
         composite(onto: &pixels, list)
         return pixels
@@ -68,11 +67,10 @@ public enum DisplayListRaster {
         color: DisplayColor,
         clipStack: [DisplayRect]
     ) {
-        let c = color.packed
-        let r = UInt8(c & 0xFF)
-        let g = UInt8((c >> 8) & 0xFF)
-        let b = UInt8((c >> 16) & 0xFF)
-        let a = UInt8((c >> 24) & 0xFF)
+        let r = color.r
+        let g = color.g
+        let b = color.b
+        let a = color.a
 
         let clipped = clipRect(rect, to: clipStack, listWidth: listWidth, listHeight: listHeight)
         for y in clipped.y..<clipped.y + clipped.height {
@@ -195,11 +193,10 @@ public enum DisplayListRaster {
                 let ch = Character(scalar)
                 let glyph = BitmapFont.glyph(ch)
                 let gw = BitmapFont.glyphWidth
-                let c = run.color.packed
-                let r = UInt8(c & 0xFF)
-                let g = UInt8((c >> 8) & 0xFF)
-                let b = UInt8((c >> 16) & 0xFF)
-                let a = UInt8((c >> 24) & 0xFF)
+                let r = run.color.r
+                let g = run.color.g
+                let b = run.color.b
+                let a = run.color.a
                 let s = run.scale
                 // The glyph's 7 rows (each `s` pixels tall) end one row above the baseline.
                 let glyphTop = baselineY - (BitmapFont.glyphHeight - 1) * s
@@ -249,11 +246,10 @@ public enum DisplayListRaster {
         }
         if x < 0 || x >= listWidth || y < 0 || y >= listHeight { return }
         let offset = (y * listWidth + x) * 4
-        let c = color.packed
-        let r = UInt8(c & 0xFF)
-        let g = UInt8((c >> 8) & 0xFF)
-        let b = UInt8((c >> 16) & 0xFF)
-        let a = UInt8((c >> 24) & 0xFF)
+        let r = color.r
+        let g = color.g
+        let b = color.b
+        let a = color.a
         if a == 255 {
             pixels[offset] = r
             pixels[offset + 1] = g

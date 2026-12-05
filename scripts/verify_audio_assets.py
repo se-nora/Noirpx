@@ -20,6 +20,7 @@ import wave
 from array import array
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # importing the generator must not leave scripts/__pycache__
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from generate_audio_assets import ASSETS_ROOT, MANIFEST_PATH, SFX_ASSETS, SFX_DIR  # noqa: E402
 

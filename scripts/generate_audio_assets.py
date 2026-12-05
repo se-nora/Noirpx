@@ -97,7 +97,9 @@ def ensure_tool_interpreter() -> None:
         return
     except ImportError:
         pass
-    if not TOOL_PYTHON.exists() or Path(sys.executable).resolve() == TOOL_PYTHON.resolve():
+    # The tool's python is a venv symlink to a system interpreter, so compare
+    # the venv prefix, not the resolved executable.
+    if not TOOL_PYTHON.exists() or Path(sys.prefix).resolve() == TOOL_PYTHON.parent.parent.resolve():
         sys.exit(f"ERROR: mlx_audiocraft is not importable and {TOOL_PYTHON} cannot provide it. "
                  "Install it with: uv tool install mlx-audiocraft")
     os.execv(str(TOOL_PYTHON), [str(TOOL_PYTHON), *sys.argv])

@@ -775,12 +775,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         buffer.present(drawable)
-        buffer.addCompletedHandler { [weak self] completed in
-            if let error = completed.error {
-                let message = "Metal frame failed: \(error.localizedDescription)"
-                DispatchQueue.main.async { self?.reportFrameFailureOnce(message) }
-            }
-        }
+        observeFrameFailure(of: buffer)
         buffer.commit()
 
         // Report rendered chunks from atlas (visible chunks that have textures)
@@ -915,12 +910,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         commandBuffer.present(drawable)
-        commandBuffer.addCompletedHandler { [weak self] (completed: MTLCommandBuffer) in
-            if let error = completed.error {
-                let message = "Metal frame failed: \(error.localizedDescription)"
-                DispatchQueue.main.async { self?.reportFrameFailureOnce(message) }
-            }
-        }
+        observeFrameFailure(of: commandBuffer)
         commandBuffer.commit()
     }
 
@@ -1052,7 +1042,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             // Per-frame telemetry callbacks
             if let interval = frameIntervalUs { onFrameTime(interval) }
 
-            // Draw: ambient=1.0 so fragment shader output = base.rgb * 1.0 + 0.0 = HUD pixels
+            // Draw: ambient=1.0 so fragment shader output lit = base * clamp(1 + 0, 0, 1) = base (HUD composited over it)
             guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor),
                   let pipeline = pipeline else {
                 report("Could not create render encoder or pipeline.")
@@ -1075,11 +1065,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
             commandBuffer.present(drawable)
-            commandBuffer.addCompletedHandler { [onError] (completed: MTLCommandBuffer) in
-                if let error = completed.error {
-                    DispatchQueue.main.async { onError("Metal frame failed: \(error.localizedDescription)") }
-                }
-            }
+            observeFrameFailure(of: commandBuffer)
             commandBuffer.commit()
         }
     }
@@ -1093,6 +1079,19 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         guard !didReportLightingFailure else { return }
         didReportLightingFailure = true
         report(message)
+    }
+
+    /// Call before `commit()`. A failed buffer is reported on the main queue.
+    private func observeFrameFailure(of commandBuffer: MTLCommandBuffer) {
+        // The completion thread only carries the weak reference to the main
+        // queue; the renderer is not used before that hop.
+        nonisolated(unsafe) weak let renderer = self
+        commandBuffer.addCompletedHandler { completed in
+            if let error = completed.error {
+                let message = "Metal frame failed: \(error.localizedDescription)"
+                DispatchQueue.main.async { renderer?.reportFrameFailureOnce(message) }
+            }
+        }
     }
 
     /// Main thread only. Logs the first failed command buffer so it reaches the

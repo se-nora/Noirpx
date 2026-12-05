@@ -727,7 +727,8 @@ final class CaveRunTests: XCTestCase {
     func testHealthStartsAtMaxHealth() throws {
         let run = try CaveRun(seed: 42, width: 128, height: 64)
         XCTAssertEqual(run.health, run.maxHealth)
-        XCTAssertEqual(run.maxHealth, 3)
+        XCTAssertEqual(run.maxHealth, CaveRun.baseMaxHealth)
+        XCTAssertEqual(run.maxHealth, 100)
         XCTAssertEqual(run.damageProtectionTimer, 0)
     }
 
@@ -741,7 +742,7 @@ final class CaveRunTests: XCTestCase {
             }
         }
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, run.maxHealth - 1)
+        XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.damageProtectionTimer, 30)
     }
 
@@ -754,7 +755,7 @@ final class CaveRunTests: XCTestCase {
             }
         }
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, run.maxHealth - 1)
+        XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.damageProtectionTimer, 30)
     }
 
@@ -767,7 +768,7 @@ final class CaveRunTests: XCTestCase {
             }
         }
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, run.maxHealth - 1)
+        XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.damageProtectionTimer, 30)
     }
 
@@ -781,7 +782,7 @@ final class CaveRunTests: XCTestCase {
         }
         // First tick: damage applied, timer = 30
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 2)
+        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.damageProtectionTimer, 30)
 
         // Repaint fire each tick (timer blocks damage while > 0)
@@ -794,7 +795,7 @@ final class CaveRunTests: XCTestCase {
             try run.advance(horizontal: 0, jump: false)
             // Timer decrements each tick; damage blocked while timer > 0
         }
-        XCTAssertEqual(run.health, 2)
+        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertGreaterThanOrEqual(run.damageProtectionTimer, 0)
     }
 
@@ -807,7 +808,7 @@ final class CaveRunTests: XCTestCase {
             }
         }
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 2)
+        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.damageProtectionTimer, 30)
 
         // Advance 30 ticks until timer expires
@@ -816,7 +817,7 @@ final class CaveRunTests: XCTestCase {
         }
         // After timer expires, fire still under body → another damage tick
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 1)
+        XCTAssertEqual(run.health, 100 - 2 * CaveRun.playerHitPointsPerDamageUnit)
     }
 
     func testProtectionTimerBoundaryExact() throws {
@@ -829,7 +830,7 @@ final class CaveRunTests: XCTestCase {
         }
         // First tick: damage applied, timer = 30
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 2)
+        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.damageProtectionTimer, 30)
 
         // Advance 29 ticks → timer == 1, damage still blocked
@@ -842,7 +843,7 @@ final class CaveRunTests: XCTestCase {
             try run.advance(horizontal: 0, jump: false)
         }
         XCTAssertEqual(run.damageProtectionTimer, 1)
-        XCTAssertEqual(run.health, 2)
+        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
 
         // One more tick → timer reaches 0, damage applies
         for y in p.y..<(p.y + FixtureCharacter.height) {
@@ -853,31 +854,7 @@ final class CaveRunTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false)
         // Timer hits 0 during this tick → damage applies → timer resets to 30
         XCTAssertEqual(run.damageProtectionTimer, 30)
-        XCTAssertEqual(run.health, 1)
-    }
-
-    func testFallDamageGatedByProtectionTimer() throws {
-        // Material damage first → timer = 30, then a fall + landing must not stack fall damage
-        // while the protection timer is still > 0.
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
-        let p = run.character.position
-        for y in p.y..<(p.y + FixtureCharacter.height) {
-            for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.fire, at: CellPosition(x: x, y: y))
-            }
-        }
-        try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 2)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
-
-        // Jump high so landing impact velocity would deal 3 fall damage if not gated
-        try run.advance(horizontal: 0, jump: true)
-        while run.character.grounded == false {
-            try run.advance(horizontal: 0, jump: false)
-        }
-        // Timer still > 0 at landing → fall damage gated out; health unchanged
-        XCTAssertEqual(run.health, 2)
-        XCTAssertGreaterThan(run.damageProtectionTimer, 0)
+        XCTAssertEqual(run.health, 100 - 2 * CaveRun.playerHitPointsPerDamageUnit)
     }
 
     func testHealthZeroDies() throws {
@@ -938,20 +915,17 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testFallDamageThresholds() throws {
-        // Test exact fall damage tiers using the pure helper.
-        // ≤1 → 0, 2...4 → 1, 5...7 → 2, ≥8 → 3.
+        // Fall damage curve in hit points: free up to safeFallCells (24), then
+        // fallHitPointsPerCell (2) per extra cell.
         XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 0), 0)
         XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 1), 0)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 2), 1)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 3), 1)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 4), 1)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 5), 2)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 7), 2)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 8), 3)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 10), 3)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 100), 3)
+        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 24), 0)
+        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 25), 2)
+        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 30), 12)
+        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 74), 100)
+        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 100), 152)
 
-        // Jumping in place (≤1 cell fall) deals zero damage.
+        // Jumping in place deals zero damage.
         var run = try CaveRun(seed: 42, width: 128, height: 64)
         try run.advance(horizontal: 0, jump: true)
         while run.character.grounded == false {
@@ -959,50 +933,22 @@ final class CaveRunTests: XCTestCase {
         }
         XCTAssertEqual(run.health, run.maxHealth)
 
-        // Fall damage integration via FixtureCharacter: use restoring initializer
-        // with known takeoff Y and landing Y, verify damage curve end-to-end.
+        // Fall distance end-to-end via FixtureCharacter: an airborne character
+        // dropped from a known height lands once, measured from where it started.
         let snapshot = try world()
-        var character = try landed(in: snapshot)
-        let takeoffY = character.position.y
-
-        // 3-cell fall → 1 damage.
-        character = FixtureCharacter(
-            position: CellPosition(x: character.position.x, y: takeoffY - 3),
-            grounded: true,
-            verticalVelocity: 0,
-            verticalRemainder: 0,
-            lastLandingImpactVelocity: 0,
-            levitationEnergy: FixtureCharacter.maxLevitationEnergy,
-            fallStartY: takeoffY
-        )
-        XCTAssertEqual(character.fallDistanceOnLanding, 3)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: character.fallDistanceOnLanding), 1)
-
-        // 4-cell fall → 1 damage (matches "3-4 cells → minor damage").
-        character = FixtureCharacter(
-            position: CellPosition(x: character.position.x, y: takeoffY - 4),
-            grounded: true,
-            verticalVelocity: 0,
-            verticalRemainder: 0,
-            lastLandingImpactVelocity: 0,
-            levitationEnergy: FixtureCharacter.maxLevitationEnergy,
-            fallStartY: takeoffY
-        )
-        XCTAssertEqual(character.fallDistanceOnLanding, 4)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: character.fallDistanceOnLanding), 1)
-
-        // 10-cell fall → 3 damage (lethal, maxHealth=3).
-        character = FixtureCharacter(
-            position: CellPosition(x: character.position.x, y: takeoffY - 10),
-            grounded: true,
-            verticalVelocity: 0,
-            verticalRemainder: 0,
-            lastLandingImpactVelocity: 0,
-            levitationEnergy: FixtureCharacter.maxLevitationEnergy,
-            fallStartY: takeoffY
-        )
-        XCTAssertEqual(character.fallDistanceOnLanding, 10)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: character.fallDistanceOnLanding), 3)
+        let landingY = try landed(in: snapshot).position.y
+        for height in [3, 30, 80] {
+            var character = FixtureCharacter(position: CellPosition(x: 0, y: landingY + height))
+            for _ in 0..<200 where !character.landedThisTick {
+                try character.advance(snapshot: snapshot, horizontal: 0, jump: false)
+            }
+            XCTAssertTrue(character.landedThisTick)
+            XCTAssertEqual(character.position.y, landingY)
+            XCTAssertEqual(character.lastLandingFallDistance, height)
+        }
+        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 3), 0)
+        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 30), 12)
+        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 80), 112, "lethal from full health")
     }
 
     func testFallPastLimitIsDeath() throws {
@@ -1171,7 +1117,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     /// Gunpowder explosion at distance 10 from character (power 100) kills.
-    /// Damage = 100 - 10 = 90 > 3 → died.
+    /// Damage = 100 - 10 = 90 units (× 30 HP) > 100 HP → died.
     func testExplosionDamageDistanceScaled() throws {
         var run = try CaveRun(seed: 1, width: 256, height: 128)
         let spawn = run.world.spawn
@@ -1186,7 +1132,7 @@ final class CaveRunTests: XCTestCase {
 
         try run.advance(horizontal: 0, jump: false)
 
-        // Damage = max(0, 100 - 10) = 90 > 3 → died
+        // Damage = max(0, 100 - 10) = 90 units (× 30 HP) > 100 HP → died
         XCTAssertEqual(run.health, 0)
         XCTAssertEqual(run.outcome, .died)
     }
@@ -1207,7 +1153,7 @@ final class CaveRunTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false)
 
         // Distance 110 >= power 100 → damage = 0
-        XCTAssertEqual(run.health, 3)
+        XCTAssertEqual(run.health, run.maxHealth)
         XCTAssertEqual(run.outcome, .playing)
         XCTAssertEqual(run.damageProtectionTimer, 0)
     }

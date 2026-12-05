@@ -54,6 +54,9 @@ public struct RunSaveState: Equatable, Sendable {
     public let characterVerticalVelocity: Int
     public let characterVerticalRemainder: Int
     public let characterLastLandingImpactVelocity: Int
+    /// Y cell of the current free-fall apex (`FixtureCharacter.fallStartY`);
+    /// nil while grounded. Saved so a run restored mid-fall charges the whole fall.
+    public let characterFallStartY: Int?
 
     // MARK: - Run Progression
     public let health: UInt8
@@ -118,6 +121,7 @@ public struct RunSaveState: Equatable, Sendable {
         characterVerticalVelocity: Int,
         characterVerticalRemainder: Int,
         characterLastLandingImpactVelocity: Int,
+        characterFallStartY: Int? = nil,
         health: UInt8,
         runGold: UInt32,
         runKills: UInt32,
@@ -161,6 +165,7 @@ public struct RunSaveState: Equatable, Sendable {
         self.characterVerticalVelocity = characterVerticalVelocity
         self.characterVerticalRemainder = characterVerticalRemainder
         self.characterLastLandingImpactVelocity = characterLastLandingImpactVelocity
+        self.characterFallStartY = characterFallStartY
         self.health = health
         self.runGold = runGold
         self.runKills = runKills

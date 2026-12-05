@@ -1,7 +1,7 @@
 ---
 id: ingame-hud-bar-missing
 title: Show the Metal HUD bar (health, energy, flask) in game
-status: todo
+status: inprogress
 priority: 3
 complexity: 3
 track: noita

@@ -252,6 +252,9 @@ final class GameModel: ObservableObject {
     /// Published to the Metal HUD as `DisplayListState.viewportWidth/Height`.
     private var hudCanvasWidth: Int?
     private var hudCanvasHeight: Int?
+    /// Safe-area insets of that canvas (canvas pixels), published as
+    /// `DisplayListState.safeAreaInsets`.
+    private var hudSafeAreaInsets: HUDInsets = .zero
     /// The cell at which flask actions target (hover cell or last known hover).
     private var flaskAimCell: CellPosition? {
         hoverCell ?? lastHoverCell
@@ -326,7 +329,8 @@ final class GameModel: ObservableObject {
                 highContrast: settingsStore.highContrast,
                 colorblindMode: settingsStore.colorblindMode,
                 viewportWidth: hudCanvasWidth ?? 0,
-                viewportHeight: hudCanvasHeight ?? 0
+                viewportHeight: hudCanvasHeight ?? 0,
+                safeAreaInsets: hudSafeAreaInsets
             )
         } else if let bundle = bundle, bundle.seed != 0 {
             // Active run: map all bundle fields into display state.
@@ -415,7 +419,8 @@ final class GameModel: ObservableObject {
                 highContrast: settingsStore.highContrast,
                 colorblindMode: settingsStore.colorblindMode,
                 viewportWidth: hudCanvasWidth ?? 0,
-                viewportHeight: hudCanvasHeight ?? 0
+                viewportHeight: hudCanvasHeight ?? 0,
+                safeAreaInsets: hudSafeAreaInsets
             )
         } else {
             // No active run and not on title/settings (e.g., during early init).
@@ -681,10 +686,11 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Updates the HUD canvas size from the renderer (called every frame).
-    func updateHUDCanvas(width: Int, height: Int) {
+    /// Updates the HUD canvas size and its safe-area insets from the renderer (called every frame).
+    func updateHUDCanvas(width: Int, height: Int, safeAreaInsets: HUDInsets) {
         hudCanvasWidth = width
         hudCanvasHeight = height
+        hudSafeAreaInsets = safeAreaInsets
     }
 
     deinit {

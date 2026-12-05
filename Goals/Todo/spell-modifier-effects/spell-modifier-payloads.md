@@ -8,7 +8,7 @@ track: noita
 depends: [spell-modifier-core-effects]
 blocked-by: []
 areas: [spell-system]
-group: spell-modifiers
+group: spell-modifier-effects
 ---
 
 ## Why

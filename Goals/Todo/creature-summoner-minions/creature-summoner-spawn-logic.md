@@ -8,6 +8,7 @@ track: noita
 depends: [creature-summoner-species]
 blocked-by: []
 areas: [entities]
+group: creature-summoner-minions
 ---
 
 ## Why

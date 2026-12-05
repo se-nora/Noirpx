@@ -8,7 +8,7 @@ track: noita
 depends: [phase-change-integration]
 blocked-by: []
 areas: [docs]
-group: phase-change
+group: gas-liquid-phase-change
 ---
 
 ## Why

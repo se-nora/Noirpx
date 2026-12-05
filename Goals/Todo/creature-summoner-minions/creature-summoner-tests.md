@@ -8,6 +8,7 @@ track: noita
 depends: [creature-minion-ttl]
 blocked-by: []
 areas: [entities, tests]
+group: creature-summoner-minions
 ---
 
 ## Why

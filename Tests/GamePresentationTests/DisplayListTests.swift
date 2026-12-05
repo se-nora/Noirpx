@@ -46,9 +46,7 @@ final class DisplayListTests: XCTestCase {
         }
         // No debug-panel buttons, material palette, or wand slot selector.
         XCTAssertFalse(tags.contains(.restart))
-        XCTAssertFalse(tags.contains(.stats))
         XCTAssertFalse(tags.contains(.selectErase))
-        XCTAssertFalse(tags.contains { if case .cycleWandSlot = $0 { return true }; return false })
     }
 
     // MARK: - 3. Non-empty pixel bands
@@ -120,19 +118,12 @@ final class DisplayListTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: grid,
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             hoverLabel: "Sand",
             viewportWidth: 480,
             viewportHeight: 270
@@ -263,7 +254,6 @@ final class DisplayListTests: XCTestCase {
             health: 2,
             maxHealth: 3,
             selectedMaterial: state.selectedMaterial,
-            isCasting: state.isCasting,
             showCraftingGrid: true,
             craftingAllowed: true,
             hudVisible: false,
@@ -278,7 +268,7 @@ final class DisplayListTests: XCTestCase {
         let withoutTouch = standardHUDList(width: 480, height: 270, state: DisplayListState(
             version: state.version, worldKind: state.worldKind, seed: state.seed,
             worldWidth: state.worldWidth, worldHeight: state.worldHeight, tick: state.tick,
-            health: 2, maxHealth: 3, selectedMaterial: state.selectedMaterial, isCasting: state.isCasting,
+            health: 2, maxHealth: 3, selectedMaterial: state.selectedMaterial,
             showCraftingGrid: true, craftingAllowed: true, hudVisible: false, hoverLabel: "Sand",
             touchControls: false, viewportWidth: 480, viewportHeight: 270))
         XCTAssertTrue(withoutTouch.items.isEmpty, "without touch controls a hidden HUD draws nothing")
@@ -304,19 +294,12 @@ final class DisplayListTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: true,
             craftingAllowed: true,
             craftingGrid: grid,
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             hoverLabel: "Sand",
             viewportWidth: 480,
             viewportHeight: 270
@@ -345,13 +328,9 @@ final class DisplayListTests: XCTestCase {
             health: run.health,
             maxHealth: run.maxHealth,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire, .steam, .lava, .gold],
             wand: Wand(),
             manaPool: ManaPool(),
-            hoveredMaterialName: Material.sand.wandName,
             hudVisible: true,
-            controls: .keyboard,
             viewportWidth: 480,
             viewportHeight: 270
         )
@@ -582,7 +561,6 @@ final class GameUITests: XCTestCase {
             flaskContents: flaskContents,
             flaskCapacity: flaskCapacity,
             selectedMaterial: .sand,
-            isCasting: false,
             wand: Wand(),
             manaPool: ManaPool()
         )

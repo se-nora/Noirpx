@@ -92,7 +92,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         let model = makeModel(savesDirectory: tempDir)
 
         // Simulate the renderer publishing its HUD canvas size
-        model.updateHUDCanvas(width: 160, height: 90)
+        model.updateHUDCanvas(width: 160, height: 90, safeAreaInsets: .zero)
 
         let state = model.displayState
         XCTAssertNotNil(state)
@@ -241,7 +241,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         try? store.save(slot: 1, runBytes: Array(repeating: 0x4E, count: 100), metadata: metadata)
 
         model.refreshSaveSlots()
-        model.updateHUDCanvas(width: 160, height: 90)
+        model.updateHUDCanvas(width: 160, height: 90, safeAreaInsets: .zero)
 
         let state = model.displayState
         XCTAssertNotNil(state)

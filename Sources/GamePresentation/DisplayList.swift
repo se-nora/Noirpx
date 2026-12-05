@@ -91,16 +91,11 @@ public struct DisplayTextRun: Equatable, Sendable {
 public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case restart
     case newRun
-    case stats
-    case help
-    case closeStats
-    case closeHelp
     case toggleCrafting
     case closeCrafting
     case craft
     case selectMaterial(Material)
     case selectErase
-    case cycleWandSlot(Int)
     case craftingSlot(Int)
     case clearCraftingSlot(Int)
 
@@ -170,16 +165,11 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         switch self {
         case .restart: return "restart"
         case .newRun: return "newRun"
-        case .stats: return "stats"
-        case .help: return "help"
-        case .closeStats: return "closeStats"
-        case .closeHelp: return "closeHelp"
         case .toggleCrafting: return "toggleCrafting"
         case .closeCrafting: return "closeCrafting"
         case .craft: return "craft"
         case .selectMaterial(let m): return "selectMaterial:\(m.rawValue)"
         case .selectErase: return "selectErase"
-        case .cycleWandSlot(let i): return "cycleWandSlot:\(i)"
         case .craftingSlot(let i): return "craftingSlot:\(i)"
         case .clearCraftingSlot(let i): return "clearCraftingSlot:\(i)"
         case .buySanctuarySpell(let i): return "buySanctuarySpell:\(i)"
@@ -234,7 +224,6 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             let suffix = String(json[json.index(after: colon)...])
             switch prefix {
             case "selectMaterial": return .selectMaterial(Material(rawValue: UInt8(exactly: Int(suffix)!)!)!)
-            case "cycleWandSlot": return .cycleWandSlot(Int(suffix)!)
             case "craftingSlot": return .craftingSlot(Int(suffix)!)
             case "clearCraftingSlot": return .clearCraftingSlot(Int(suffix)!)
             case "buySanctuarySpell": return .buySanctuarySpell(Int(suffix)!)
@@ -267,10 +256,6 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         switch json {
         case "restart": return .restart
         case "newRun": return .newRun
-        case "stats": return .stats
-        case "help": return .help
-        case "closeStats": return .closeStats
-        case "closeHelp": return .closeHelp
         case "toggleCrafting": return .toggleCrafting
         case "closeCrafting": return .closeCrafting
         case "craft": return .craft

@@ -6,8 +6,6 @@ struct MetalSurface {
     let device: MTLDevice
     let gameModel: GameModel
     let worldBounds: FixtureViewport.CellRange?
-    let onFPS: (Double) -> Void
-    let onRenderedChunks: (Int) -> Void
     let onError: (String) -> Void
     let onViewport: (FixtureViewport) -> Void
     let onPaint: (CellPosition) -> Void
@@ -51,8 +49,6 @@ struct MetalSurface {
     func makeCoordinator() -> MetalRenderer {
         let renderer = MetalRenderer(
             device: device,
-            onFPS: onFPS,
-            onRenderedChunks: onRenderedChunks,
             onError: onError,
             onViewport: onViewport,
             onRasterizeTime: onRasterizeTime,

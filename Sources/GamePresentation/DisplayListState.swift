@@ -32,12 +32,6 @@ public struct DisplayWarden: Equatable, Sendable {
     }
 }
 
-/// Control scheme for help overlay.
-public enum DisplayControlScheme: Equatable, Sendable {
-    case keyboard
-    case touch
-}
-
 /// Which settings tab is currently open.
 public enum SettingsTab: Equatable, Sendable, CaseIterable {
     case audio
@@ -65,21 +59,6 @@ public enum SettingsTab: Equatable, Sendable, CaseIterable {
     }
 }
 
-/// Overlay visibility flags.
-public struct DisplayOverlayVisibility: Equatable, Sendable {
-    public let stats: Bool
-    public let help: Bool
-    public let crafting: Bool
-    public let map: Bool
-
-    public init(stats: Bool, help: Bool, crafting: Bool, map: Bool = false) {
-        self.stats = stats
-        self.help = help
-        self.crafting = crafting
-        self.map = map
-    }
-}
-
 /// Complete input state for building a display list. Plain value type, no platform deps.
 public struct DisplayListState: Equatable, Sendable {
     // Version / identity
@@ -96,6 +75,8 @@ public struct DisplayListState: Equatable, Sendable {
     public let tick: UInt64
     public let depth: Int?
     public let outcome: DisplayOutcome?
+    /// True once the run is over and the death summary is on screen.
+    public var runEnded: Bool { outcome == .died }
     public let level: Int?
     public let biomeName: String?
 
@@ -121,9 +102,6 @@ public struct DisplayListState: Equatable, Sendable {
 
     // Brush / wand
     public let selectedMaterial: Material
-    public let brushRadius: Int
-    public let isCasting: Bool
-    public let discoveredMaterials: Set<Material>
     public let wand: Wand
     public let manaPool: ManaPool
 
@@ -132,21 +110,11 @@ public struct DisplayListState: Equatable, Sendable {
     public let craftingAllowed: Bool
     public let craftingGrid: CraftingGrid
 
-    // Diagnostics
-    public let framesPerSecond: Double?
-    public let renderedChunks: Int?
-    public let errorMessage: String?
-
     // Status
-    public let hoveredMaterialName: String?
     public let hudVisible: Bool
-    public let controls: DisplayControlScheme
-    public let overlays: DisplayOverlayVisibility
     public let worldMap: WorldMap?
 
     // Metal HUD component tree state (slice s1)
-    public let craftingOpen: Bool
-    public let wandEditOpen: Bool
     public let worldMapOpen: Bool
     public let hoverLabel: String?
     public let touchControls: Bool
@@ -234,24 +202,13 @@ public struct DisplayListState: Equatable, Sendable {
         collectedBeacons: Int = 0,
         warden: DisplayWarden? = nil,
         selectedMaterial: Material,
-        brushRadius: Int = 1,
-        isCasting: Bool,
-        discoveredMaterials: Set<Material> = [],
         wand: Wand = Wand(),
         manaPool: ManaPool = ManaPool(),
         showCraftingGrid: Bool = false,
         craftingAllowed: Bool = false,
         craftingGrid: CraftingGrid = CraftingGrid(),
-        framesPerSecond: Double? = nil,
-        renderedChunks: Int? = nil,
-        errorMessage: String? = nil,
-        hoveredMaterialName: String? = nil,
         hudVisible: Bool = true,
-        controls: DisplayControlScheme = .keyboard,
-        overlays: DisplayOverlayVisibility = DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
         worldMap: WorldMap? = nil,
-        craftingOpen: Bool = false,
-        wandEditOpen: Bool = false,
         worldMapOpen: Bool = false,
         hoverLabel: String? = nil,
         touchControls: Bool = false,
@@ -261,7 +218,6 @@ public struct DisplayListState: Equatable, Sendable {
         wandEditMode: Bool = false,
         wandEditBuffer: [Spell?] = [],
         wandEditSourceSlot: Int? = nil,
-        wandEditPending: Bool = false,
         pauseOpen: Bool = false,
         titleScreen: Bool = false,
         continueEnabled: Bool = false,
@@ -311,24 +267,13 @@ public struct DisplayListState: Equatable, Sendable {
         self.collectedBeacons = collectedBeacons
         self.warden = warden
         self.selectedMaterial = selectedMaterial
-        self.brushRadius = brushRadius
-        self.isCasting = isCasting
-        self.discoveredMaterials = discoveredMaterials
         self.wand = wand
         self.manaPool = manaPool
         self.showCraftingGrid = showCraftingGrid
         self.craftingAllowed = craftingAllowed
         self.craftingGrid = craftingGrid
-        self.framesPerSecond = framesPerSecond
-        self.renderedChunks = renderedChunks
-        self.errorMessage = errorMessage
-        self.hoveredMaterialName = hoveredMaterialName
         self.hudVisible = hudVisible
-        self.controls = controls
-        self.overlays = overlays
         self.worldMap = worldMap
-        self.craftingOpen = craftingOpen
-        self.wandEditOpen = wandEditOpen
         self.worldMapOpen = worldMapOpen
         self.hoverLabel = hoverLabel
         self.touchControls = touchControls
@@ -369,7 +314,6 @@ public struct DisplayListState: Equatable, Sendable {
         worldWidth: 0,
         worldHeight: 0,
         tick: 0,
-        selectedMaterial: .sand,
-        isCasting: false
+        selectedMaterial: .sand
     )
 }

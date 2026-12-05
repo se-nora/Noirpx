@@ -56,6 +56,8 @@ except the touch controls' HUD button, which stays in place so a touch device
 can show the HUD again. `GameModel.toggleHUDVisible()` flips it (Tab on macOS,
 where modifier+Tab passes through for focus traversal; the `HUD` touch control,
 `DisplayActionTag.toggleHUD`, on iOS). The screens ignore `hudVisible`.
+The in-game HUD shows no selected-material, brush-radius, error, or FPS
+readout; the former debug panel is gone.
 
 - **`HudBar`**: top-right inside the safe area. HP, MP and FL rows with a label
   left of each bar, and flask material swatches under them. Display-only: no
@@ -74,8 +76,8 @@ where modifier+Tab passes through for focus traversal; the `HUD` touch control,
 - **`WorldMap`**: the explored world map (below) while `worldMapOpen` is set.
   A canvas-wide `.toggleWorldMap` region under the map closes it on any click
   or tap, so the map never paints the world.
-- **`TouchControls`**: on-screen controls, shown only while the control scheme
-  is touch and a run is playing (`DisplayListState.touchControls`).
+- **`TouchControls`**: on-screen controls, shown only on a touch
+  device (iOS) while a run is playing (`DisplayListState.touchControls`).
   Corner-anchored inside the safe area: pause (`II`) and map (`MAP`) top-left,
   since the `HudBar` holds top-right, with the HUD toggle (`HUD`) under
   pause; move left (`<`) and right (`>`)

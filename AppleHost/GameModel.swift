@@ -24,8 +24,6 @@ enum AppScreen: Equatable, Sendable {
 @MainActor
 final class GameModel: ObservableObject {
     @Published private(set) var snapshot: SimulationSnapshot?
-    @Published var framesPerSecond: Double = 0
-    @Published var renderedChunks: Int?
     @Published var errorMessage: String?
     @Published private(set) var renderGeneration = 0
     /// Current app screen. Defaults to `.title` on init; `.playing` only while
@@ -65,7 +63,7 @@ final class GameModel: ObservableObject {
     /// first valid bundle and suppressed on R/N restart/new-run.
     @Published private(set) var loadingProgress: LoadingProgress?
     @Published var selectedMaterial: SimulationCore.Material = .sand
-    /// Current paint brush radius (1...10). Exposed to the HUD; resets to 1 on new run/restart.
+    /// Current paint brush radius (1...10); resets to 1 on new run/restart.
     @Published var brushRadius: Int = 1
 
     /// App version from CFBundleShortVersionString, read once at init.
@@ -75,26 +73,21 @@ final class GameModel: ObservableObject {
     /// Held paint/cast state for input aggregation across ticks.
     @Published private(set) var heldInput: HeldInput = HeldInput()
 
-    @Published var isCasting = false
     @Published private(set) var castAim: CellPosition?
     @Published private(set) var hoverCell: CellPosition?
 
     /// Wand edit mode state (sanctuary only).
     @Published var wandEditMode: Bool = false
 
-    /// Control scheme in effect (keyboard on macOS, touch on iOS).
-    var currentControlScheme: DisplayControlScheme {
+    /// Whether on-screen touch controls apply (iOS); macOS plays on the keyboard.
+    private var usesTouchControls: Bool {
 #if os(macOS)
-        .keyboard
+        false
 #else
-        .touch
+        true
 #endif
     }
 
-    /// Overlay visibility flags for the current run.
-    var overlayVisibility: DisplayOverlayVisibility {
-        DisplayOverlayVisibility(stats: false, help: false, crafting: false)
-    }
     /// Working copy of wand slots during edit.
     @Published var wandEditBuffer: [SimulationCore.Spell?] = []
     /// Wand edit slot picked as the move source (pending until a destination
@@ -305,15 +298,8 @@ final class GameModel: ObservableObject {
                 worldHeight: 0,
                 tick: 0,
                 selectedMaterial: selectedMaterial,
-                brushRadius: brushRadius,
-                isCasting: false,
-                hoveredMaterialName: nil,
                 hudVisible: true,
-                controls: currentControlScheme,
-                overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
                 worldMap: nil,
-                craftingOpen: false,
-                wandEditOpen: false,
                 worldMapOpen: false,
                 hoverLabel: nil,
                 touchControls: false,
@@ -383,9 +369,6 @@ final class GameModel: ObservableObject {
                 collectedBeacons: 0,
                 warden: nil,
                 selectedMaterial: selectedMaterial,
-                brushRadius: brushRadius,
-                isCasting: bundle.isCasting,
-                discoveredMaterials: materialDiscovery.selectable,
                 wand: bundle.activeWand,
                 manaPool: ManaPool(
                     maximum: UInt8(bundle.maxMana),
@@ -395,21 +378,13 @@ final class GameModel: ObservableObject {
                 showCraftingGrid: showCraftingGrid,
                 craftingAllowed: isCraftingAllowed,
                 craftingGrid: craftingGrid,
-                framesPerSecond: nil, // filled by renderer callback
-                renderedChunks: nil,  // filled by renderer callback
-                errorMessage: errorMessage,
-                hoveredMaterialName: hoveredMaterialName,
                 hudVisible: hudVisible,
-                controls: currentControlScheme,
-                overlays: overlayVisibility,
                 worldMap: worldMap,
-                craftingOpen: showCraftingGrid,
-                wandEditOpen: wandEditMode,
                 worldMapOpen: showWorldMap && loadingProgress == nil,
                 hoverLabel: hoveredMaterialName,
                 // Touch controls only while a run is being played (not paused,
                 // in settings, or on the death summary).
-                touchControls: currentControlScheme == .touch && appScreen == .playing,
+                touchControls: usesTouchControls && appScreen == .playing,
                 minimumTouchTarget: hudMinimumTouchTarget,
                 sanctuaryState: bundle.sanctuaryState,
                 wandEditMode: wandEditMode,
@@ -710,8 +685,11 @@ final class GameModel: ObservableObject {
         hudMinimumTouchTarget = minimumTouchTarget
     }
 
-    /// Shows or hides the in-game HUD (Tab key).
+    /// Shows or hides the in-game HUD (Tab key). Only while a run is played:
+    /// menus always show the HUD, so a Tab pressed there must not carry over
+    /// into the next run as a hidden HUD.
     func toggleHUDVisible() {
+        guard appScreen == .playing else { return }
         hudVisible.toggle()
     }
 
@@ -1155,7 +1133,6 @@ final class GameModel: ObservableObject {
         )
         flaskContents = bundle.flask.contents
         flaskCapacity = bundle.flask.capacity
-        isCasting = bundle.isCasting
 
         // Record worker telemetry
         if bundle.tickTimeUs > 0 { tickRing.append(bundle.tickTimeUs) }
@@ -1408,11 +1385,6 @@ final class GameModel: ObservableObject {
             if materialDiscovery.selectable.contains(material) { selectedMaterial = material }
         case .selectErase:
             selectedMaterial = .empty
-
-        // No component of the HUD tree emits these: the stats/help overlays and
-        // the per-slot wand selector are not part of the HUD.
-        case .stats, .help, .closeStats, .closeHelp, .cycleWandSlot:
-            break
         }
     }
 

@@ -216,7 +216,6 @@ final class HudBarLayoutTests: XCTestCase {
             flaskContents: flaskContents,
             flaskCapacity: 20,
             selectedMaterial: .sand,
-            isCasting: false,
             viewportWidth: width ?? canvasWidth,
             viewportHeight: canvasHeight,
             safeAreaInsets: insets

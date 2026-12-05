@@ -106,22 +106,23 @@ extension GameUI {
     /// the pixel magnification.
     ///
     /// Children in draw order (later draws on top and wins hit tests): the
-    /// in-game HUD (`HudBar`, hover label, crafting panel, wand edit panel,
-    /// world map, touch controls), then the screens (title, seed entry, pause,
-    /// settings, death summary).
+    /// in-game HUD (`HudBar`, hover label, wand edit panel, world map, touch
+    /// controls), then the title and seed entry screens, the death summary,
+    /// the crafting panel (open only after the run, so above the death
+    /// summary), and last the pause and settings modals, which sit above all.
     public static func standard(canvas: HUDCanvas) -> GameUI {
         var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
         ui.addChild(HudBar())
         ui.addChild(HoverLabelComponent())
-        ui.addChild(CraftingPanelComponent())
         ui.addChild(WandEditPanelComponent())
         ui.addChild(WorldMapComponent())
         ui.addChild(TouchControlsComponent())
         ui.addChild(TitleScreenComponent())
         ui.addChild(SeedEntryComponent())
+        ui.addChild(DeathSummaryComponent())
+        ui.addChild(CraftingPanelComponent())
         ui.addChild(PauseOverlayComponent())
         ui.addChild(SettingsScreenComponent())
-        ui.addChild(DeathSummaryComponent())
         return ui
     }
 }

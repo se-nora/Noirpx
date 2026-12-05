@@ -40,19 +40,12 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             pauseOpen: false,
             settingsOpen: false,
             settingsTab: .audio,
@@ -71,16 +64,11 @@ final class AccessibilityVoiceOverTests: XCTestCase {
         [
             .restart,
             .newRun,
-            .stats,
-            .help,
-            .closeStats,
-            .closeHelp,
             .toggleCrafting,
             .closeCrafting,
             .craft,
             .selectMaterial(.sand),
             .selectErase,
-            .cycleWandSlot(0),
             .craftingSlot(0),
             .clearCraftingSlot(0),
             .buySanctuarySpell(0),
@@ -163,8 +151,6 @@ final class AccessibilityVoiceOverTests: XCTestCase {
                 XCTAssertEqual(value, "\(Int(v * 100))%", "Value for setMusicVolume(\(v))")
             case .settingsToggleMute:
                 XCTAssertEqual(value, state.isMuted ? "On" : "Off", "Value for settingsToggleMute")
-            case .cycleWandSlot(let i):
-                XCTAssertEqual(value, i == state.wand.activeSlotIndex ? "Active" : nil, "Value for cycleWandSlot(\(i))")
             case .wandSlot(let i):
                 XCTAssertEqual(value, i == state.wand.activeSlotIndex ? "Active" : nil, "Value for wandSlot(\(i))")
             default:
@@ -193,8 +179,6 @@ final class AccessibilityVoiceOverTests: XCTestCase {
         let representativeTags: [DisplayActionTag] = [
             .restart,
             .newRun,
-            .stats,
-            .help,
             .toggleCrafting,
             .craft,
             .selectMaterial(.sand),
@@ -299,7 +283,7 @@ final class AccessibilityVoiceOverTests: XCTestCase {
         // Modified regions -> different specs
         let modifiedRegions: [HitRegion] = [
             HitRegion(rect: DisplayRect(x: 10, y: 10, width: 50, height: 30), tag: .restart),
-            HitRegion(rect: DisplayRect(x: 70, y: 10, width: 50, height: 30), tag: .help), // tag changed
+            HitRegion(rect: DisplayRect(x: 70, y: 10, width: 50, height: 30), tag: .craft), // tag changed
         ]
         let specs3 = HUDAccessibility.elementSpecs(for: modifiedRegions, state: state)
         XCTAssertNotEqual(specs1, specs3, "Modified regions produce different specs")
@@ -318,7 +302,7 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             (DisplayRect(x: 200, y: 50, width: 80, height: 40), .newRun),
             (DisplayRect(x: 100, y: 150, width: 100, height: 40), .selectMaterial(.sand)),
             (DisplayRect(x: 50, y: 250, width: 120, height: 40), .toggleCrafting),
-            (DisplayRect(x: 300, y: 300, width: 80, height: 40), .help),
+            (DisplayRect(x: 300, y: 300, width: 80, height: 40), .craft),
         ]
 
         // Add test component to GameUI

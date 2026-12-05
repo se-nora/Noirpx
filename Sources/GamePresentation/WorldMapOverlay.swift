@@ -134,7 +134,9 @@ public enum WorldMapOverlay {
             }
         }
 
-        // Legend (top-left inside border).
+        // Legend: below the map, left-aligned with it, when the screen has room
+        // there (portrait canvases); otherwise in the map's top-left corner on
+        // its own dark panel so it stays legible over explored cells.
         let legendItems: [(String, DisplayColor)] = [
             ("Gold", .material(.gold)),
             ("Magic Liquid", .material(.magicLiquid)),
@@ -143,16 +145,31 @@ public enum WorldMapOverlay {
             ("Spawn", .rgba(255, 165, 0, 255)),
             ("Goal", .rgba(255, 0, 255, 255)),
         ]
-        var legendY = offsetY + 6
+        let legendRowHeight = 14
+        let legendWidth = 18 + (legendItems.map { BitmapFont.textWidth($0.0) }.max() ?? 0) + 4
+        let legendHeight = legendItems.count * legendRowHeight + 2
+        let belowMapY = borderRect.y + borderRect.height + 6
+        let legendX: Int
+        var legendY: Int
+        if belowMapY + legendHeight <= screenRect.y + screenRect.height {
+            legendX = offsetX
+            legendY = belowMapY + 1
+        } else {
+            legendX = offsetX
+            legendY = offsetY + 6
+            items.append(.fillRect(rect: DisplayRect(x: legendX + 2, y: legendY - 4,
+                                                     width: legendWidth, height: legendHeight + 2),
+                                   color: .rgba(0, 0, 0, 200)))
+        }
         for (label, color) in legendItems {
-            let swatch = DisplayRect(x: offsetX + 6, y: legendY, width: 8, height: 8)
+            let swatch = DisplayRect(x: legendX + 6, y: legendY, width: 8, height: 8)
             items.append(.fillRect(rect: swatch, color: color))
-            let textRect = DisplayRect(x: offsetX + 18, y: legendY - 1,
+            let textRect = DisplayRect(x: legendX + 18, y: legendY - 1,
                                        width: BitmapFont.textWidth(label), height: 10)
             items.append(.text(rect: textRect,
                               runs: [DisplayTextRun(text: label, color: .white)],
                               baselineFromTop: BitmapFont.centeredBaseline(inHeight: textRect.height)))
-            legendY += 14
+            legendY += legendRowHeight
         }
 
         return items

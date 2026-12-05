@@ -436,6 +436,37 @@ struct WorldMapTests {
         #expect(charMarker != nil, "Character marker should be in display list")
     }
 
+    @Test("WorldMapOverlay legend sits below the map on a portrait canvas, inside the screen", arguments: [
+        (235, 511), (480, 270),
+    ])
+    func worldMapLegendPlacement(width: Int, height: Int) {
+        let extents = CaveWorldExtents(minX: -512, maxX: 511, minY: -256, maxY: 255)
+        let map = WorldMap(extents: extents, blockSize: 4)
+        let screenRect = DisplayRect(x: 0, y: 0, width: width, height: height)
+        let items = WorldMapOverlay.makeItems(map: map, screenRect: screenRect, playerWorldPos: nil)
+
+        guard let border = items.compactMap({ item -> DisplayRect? in
+            if case .strokeRect(let rect, _, _) = item { return rect } else { return nil }
+        }).first else {
+            Issue.record("no map border")
+            return
+        }
+        let legendTexts = items.compactMap { item -> DisplayRect? in
+            if case .text(let rect, _, _) = item { return rect } else { return nil }
+        }
+        #expect(legendTexts.count == 6)
+        for rect in legendTexts {
+            #expect(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height,
+                    "legend label \(rect) outside \(width)x\(height)")
+        }
+        let roomBelow = height - (border.y + border.height) >= 6 * 14 + 8
+        if roomBelow {
+            #expect(legendTexts.allSatisfy { $0.y >= border.y + border.height },
+                    "with room below the map the legend does not cover it")
+        }
+        #expect(width != 235 || roomBelow, "a portrait canvas has room below the map")
+    }
+
     @Test("The standard HUD tree draws the world map only while worldMapOpen")
     func hudLayoutIncludesMapOverlay() {
         let extents = CaveWorldExtents(minX: -512, maxX: 511, minY: -256, maxY: 255)
@@ -474,19 +505,12 @@ struct WorldMapTests {
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire, .steam, .lava, .gold],
             wand: Wand(),
             manaPool: ManaPool(),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: nil,
-            renderedChunks: nil,
-            errorMessage: nil,
-            hoveredMaterialName: "sand",
             hudVisible: true,
-            controls: .keyboard,
             worldMap: map,
             worldMapOpen: true,
             viewportWidth: 480,
@@ -529,19 +553,12 @@ struct WorldMapTests {
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire, .steam, .lava, .gold],
             wand: Wand(),
             manaPool: ManaPool(),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: nil,
-            renderedChunks: nil,
-            errorMessage: nil,
-            hoveredMaterialName: "sand",
             hudVisible: true,
-            controls: .keyboard,
             worldMap: map,
             worldMapOpen: false,
             viewportWidth: 480,

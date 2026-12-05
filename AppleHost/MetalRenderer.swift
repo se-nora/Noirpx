@@ -15,8 +15,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var samplerState: MTLSamplerState?
     private var lightSamplerState: MTLSamplerState?
     private var materialAtlasTexture: MTLTexture?
-    private let onFPS: (Double) -> Void
-    private let onRenderedChunks: (Int) -> Void
     private let onError: (String) -> Void
     private let onViewport: (FixtureViewport) -> Void
     private let onRasterizeTime: (UInt64) -> Void
@@ -24,7 +22,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private let onFrameTime: (UInt64) -> Void
     private let onUpdate: (Double) -> Void
     private var lastDrawableSize: CGSize?
-    private var lastRenderedChunks: Int?
     /// Metal HUD component tree root (GameUI). Built for `hudCanvas`; rebuilt when it changes.
     private var gameUI: GameUI?
     /// Canvas the current `gameUI` was built for.
@@ -39,8 +36,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// Called on the main thread after each successful `gameUI.displayList(state:)`
     /// build, so platform hosts can refresh accessibility elements.
     var onDisplayStateDrawn: (() -> Void)?
-    private var fpsStart = ProcessInfo.processInfo.systemUptime
-    private var frameCount = 0
     private var lastFrameStart: Double?
     var worldBounds: FixtureViewport.CellRange? = nil
 
@@ -66,8 +61,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private let materialAtlas = MaterialAtlas()
 
     init(device: MTLDevice,
-         onFPS: @escaping (Double) -> Void,
-         onRenderedChunks: @escaping (Int) -> Void,
          onError: @escaping (String) -> Void,
          onViewport: @escaping (FixtureViewport) -> Void,
          onRasterizeTime: @escaping (UInt64) -> Void,
@@ -77,8 +70,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
          worldBounds: FixtureViewport.CellRange? = nil) {
         self.device = device
         self.worldBounds = worldBounds
-        self.onFPS = onFPS
-        self.onRenderedChunks = onRenderedChunks
         self.onError = onError
         self.onViewport = onViewport
         self.onRasterizeTime = onRasterizeTime
@@ -800,27 +791,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
         buffer.commit()
-
-        // Report rendered chunks from atlas (visible chunks that have textures)
-        let renderedChunks = atlas?.positions.intersection(visibleRegion.positions).count ?? 0
-        if lastRenderedChunks != renderedChunks {
-            lastRenderedChunks = renderedChunks
-            DispatchQueue.main.async { [onRenderedChunks] in onRenderedChunks(renderedChunks) }
-        }
-        let now = ProcessInfo.processInfo.systemUptime
-        let elapsed = now - fpsStart
-        if elapsed > 2 {
-            fpsStart = now
-            frameCount = 0
-        } else {
-            frameCount += 1
-            if elapsed >= 1 {
-                let fps = Double(frameCount) / elapsed
-                fpsStart = now
-                frameCount = 0
-                DispatchQueue.main.async { [onFPS] in onFPS(fps) }
-            }
-        }
     }
 
     /// Renders the loading screen through the Metal pipeline at HUD canvas

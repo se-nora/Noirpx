@@ -137,7 +137,7 @@ struct BeaconCapture {
     }
 
     mutating func captureFrame() -> [UInt8] {
-        let (pixels, renderedChunks) = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
+        let (pixels, _) = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: simulation.snapshot, viewport: viewport, character: character)
         FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
@@ -167,19 +167,12 @@ struct BeaconCapture {
             collectedBeacons: collectedBeacons,
             warden: displayWarden(run.warden),
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [],
             wand: Wand(),
             manaPool: ManaPool(),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: nil,
-            renderedChunks: renderedChunks,
-            errorMessage: nil,
-            hoveredMaterialName: nil,
             hudVisible: true,
-            controls: .keyboard,
             viewportWidth: canvas.width,
             viewportHeight: canvas.height
         )
@@ -247,7 +240,7 @@ struct CaveCapture {
         let frame = frameCount
         frameCount += 1
 
-        let (pixels, renderedChunks) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character, frame: frame)
+        let (pixels, _) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character, frame: frame)
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character)
         FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
@@ -265,8 +258,6 @@ struct CaveCapture {
         manaPool.regenerationPerTick = activeWand.manaRegenPerTick
         // ManaPool tracks current; we'll use wand's current mana if available
         // CaveRun doesn't expose a ManaPool directly, so we construct a display one
-
-        let discoveredMaterials: Set<Material> = [.solid, .sand, .water, .fire, .pitch, .oil, .steam, .lava, .acid, .blood, .slime, .ice, .gunpowder, .gold, .magicLiquid, .sanctuaryWall]
 
         let state = DisplayListState(
             version: version,
@@ -289,19 +280,12 @@ struct CaveCapture {
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: discoveredMaterials,
             wand: activeWand,
             manaPool: manaPool,
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: nil,
-            renderedChunks: renderedChunks,
-            errorMessage: nil,
-            hoveredMaterialName: nil,
             hudVisible: true,
-            controls: .keyboard,
             viewportWidth: canvas.width,
             viewportHeight: canvas.height
         )

@@ -182,8 +182,6 @@ final class SettingsStoreTests: XCTestCase {
 
         let renderer = MetalRenderer(
             device: device,
-            onFPS: { _ in },
-            onRenderedChunks: { _ in },
             onError: { _ in },
             onViewport: { _ in },
             onRasterizeTime: { _ in },

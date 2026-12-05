@@ -19,8 +19,6 @@ struct HostView: View {
                     device: device,
                     gameModel: model,
                     worldBounds: model.worldBounds,
-                    onFPS: { model.framesPerSecond = $0 },
-                    onRenderedChunks: { model.renderedChunks = $0 },
                     onError: { model.errorMessage = $0 },
                     onViewport: { model.setViewport($0) },
                     onPaint: { model.paint($0) },

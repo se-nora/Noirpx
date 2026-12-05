@@ -31,7 +31,6 @@ final class StandardHUDTests: XCTestCase {
                        worldMapOpen: Bool = false,
                        touchControls: Bool = false,
                        minimumTouchTarget: Int = 44,
-                       discoveredMaterials: Set<Material> = [],
                        safeAreaInsets: HUDInsets = .zero) -> DisplayListState {
         let wand = Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil])
         return DisplayListState(
@@ -50,17 +49,11 @@ final class StandardHUDTests: XCTestCase {
             flaskContents: [.water: 3],
             flaskCapacity: 10,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: discoveredMaterials,
             wand: wand,
             showCraftingGrid: crafting,
             craftingAllowed: crafting,
-            hoveredMaterialName: hoverLabel,
             hudVisible: hudVisible,
-            controls: touchControls ? .touch : .keyboard,
             worldMap: WorldMap(worldMinX: -512, worldMinY: -256, worldWidth: 1024, worldHeight: 512, blockSize: 4),
-            craftingOpen: crafting,
-            wandEditOpen: wandEdit,
             worldMapOpen: worldMapOpen,
             hoverLabel: hoverLabel,
             touchControls: touchControls,
@@ -111,17 +104,16 @@ final class StandardHUDTests: XCTestCase {
     func testStandardTreeChildIDsInDrawOrder() {
         let ui = GameUI.standard(canvas: HUDCanvas(destinationWidth: 800, destinationHeight: 450)!)
         XCTAssertEqual(ui.children.map(\.id), [
-            "hudBar", "hoverLabel", "craftingPanel", "wandEditPanel", "worldMap", "touchControls",
-            "titleScreen", "seedEntry", "pauseOverlay", "settingsScreen", "deathSummary",
+            "hudBar", "hoverLabel", "wandEditPanel", "worldMap", "touchControls",
+            "titleScreen", "seedEntry", "deathSummary", "craftingPanel", "pauseOverlay", "settingsScreen",
         ])
         XCTAssertEqual(ui.scale, 1, "the canvas carries the magnification")
     }
 
     func testStandardTreeDoesNotDrawAMaterialPalette() {
-        let discovered = Set(MaterialBrush.drawable)
         for (width, height) in canvases {
             let list = standardHUDList(width: width, height: height,
-                                       state: state(width: width, height: height, discoveredMaterials: discovered))
+                                       state: state(width: width, height: height))
             let tags = list.actionTags()
             XCTAssertFalse(tags.contains(.selectErase), "no Erase swatch")
             XCTAssertFalse(tags.contains { if case .selectMaterial = $0 { return true }; return false },
@@ -202,12 +194,37 @@ final class StandardHUDTests: XCTestCase {
         }
     }
 
+    func testEndedRunHidesInGameComponentsUnderTheDeathSummary() {
+        for (width, height) in canvases {
+            let ended = state(width: width, height: height, outcome: .died, hoverLabel: "Sand",
+                              wandEdit: true, worldMapOpen: true, touchControls: true)
+            for id in ["hoverLabel", "wandEditPanel", "worldMap", "touchControls"] {
+                XCTAssertTrue(items(of: id, state: ended).isEmpty,
+                              "\(id) must not draw or catch clicks under the death summary at \(width)x\(height)")
+            }
+        }
+    }
+
+    func testCraftingPanelDrawsAboveTheDeathSummary() {
+        // Crafting is allowed only once the run is over, so its panel must sit
+        // above the death summary's dim and win hit tests there.
+        let width = 800, height = 450
+        let list = standardHUDList(width: width, height: height,
+                                   state: state(width: width, height: height, outcome: .died, crafting: true))
+        let tags = list.actionTags()
+        guard let lastDeath = tags.lastIndex(of: .deathToTitle),
+              let firstCraft = tags.firstIndex(of: .closeCrafting) else {
+            return XCTFail("death summary and crafting panel both expected: \(tags)")
+        }
+        XCTAssertLessThan(lastDeath, firstCraft, "crafting regions come after (above) the death summary")
+    }
+
     func testCraftingPanelNeedsCraftingAllowed() {
         let base = state(width: 800, height: 450, crafting: true)
         let notAllowed = DisplayListState(
             version: base.version, worldKind: base.worldKind, seed: base.seed,
             worldWidth: base.worldWidth, worldHeight: base.worldHeight, tick: base.tick,
-            selectedMaterial: base.selectedMaterial, isCasting: false,
+            selectedMaterial: base.selectedMaterial,
             showCraftingGrid: true, craftingAllowed: false,
             viewportWidth: 800, viewportHeight: 450
         )
@@ -219,7 +236,7 @@ final class StandardHUDTests: XCTestCase {
         let noMap = DisplayListState(
             version: base.version, worldKind: base.worldKind, seed: base.seed,
             worldWidth: base.worldWidth, worldHeight: base.worldHeight, tick: base.tick,
-            selectedMaterial: base.selectedMaterial, isCasting: false,
+            selectedMaterial: base.selectedMaterial,
             worldMap: nil, worldMapOpen: true,
             viewportWidth: 800, viewportHeight: 450
         )

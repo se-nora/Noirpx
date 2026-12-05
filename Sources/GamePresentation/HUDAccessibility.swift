@@ -38,16 +38,11 @@ public enum HUDAccessibility {
         switch tag {
         case .restart: return "Restart"
         case .newRun: return "New Run"
-        case .stats: return "Show diagnostics"
-        case .help: return "Help"
-        case .closeStats: return "Close Statistics"
-        case .closeHelp: return "Close Help"
         case .toggleCrafting: return "Toggle Crafting"
         case .closeCrafting: return "Close Crafting"
         case .craft: return "Craft"
         case .selectMaterial(let m): return "\(materialName(m)) material"
         case .selectErase: return "Erase"
-        case .cycleWandSlot(let i): return "Wand slot \(i + 1)"
         case .craftingSlot(let i): return "Crafting slot \(i + 1)"
         case .clearCraftingSlot(let i): return "Clear crafting slot \(i + 1)"
         case .buySanctuarySpell(let i): return "Buy sanctuary spell \(i + 1)"
@@ -100,16 +95,11 @@ public enum HUDAccessibility {
         switch tag {
         case .restart: return "Restarts the current run"
         case .newRun: return "Starts a new run"
-        case .stats: return "Shows run statistics"
-        case .help: return "Shows help overlay"
-        case .closeStats: return "Closes statistics"
-        case .closeHelp: return "Closes help"
         case .toggleCrafting: return "Opens or closes the crafting grid"
         case .closeCrafting: return "Closes the crafting grid"
         case .craft: return "Crafts the selected recipe"
         case .selectMaterial(let m): return "Selects \(materialName(m)) as the brush material"
         case .selectErase: return "Selects erase mode"
-        case .cycleWandSlot(let i): return "Cycles wand slot \(i + 1)"
         case .craftingSlot(let i): return "Selects crafting slot \(i + 1)"
         case .clearCraftingSlot(let i): return "Clears crafting slot \(i + 1)"
         case .buySanctuarySpell(let i): return "Purchases sanctuary spell \(i + 1)"
@@ -184,11 +174,9 @@ public enum HUDAccessibility {
             return "\(Int(v * 100))%"
         case .settingsToggleMute:
             return state.isMuted ? "On" : "Off"
-        case .cycleWandSlot(let i):
-            return i == state.wand.activeSlotIndex ? "Active" : nil
         case .wandSlot(let i):
             return i == state.wand.activeSlotIndex ? "Active" : nil
-        case .restart, .newRun, .stats, .help, .closeStats, .closeHelp,
+        case .restart, .newRun,
              .toggleCrafting, .closeCrafting, .craft,
              .craftingSlot(_), .clearCraftingSlot(_),
              .wandDropTarget(_), .removeWandSpell(_),

@@ -68,3 +68,22 @@ captured video and the launched game showing the same HUD and overlays.
 - [ ] `swift test` passes; macOS Release build launches
 
 ## Result
+
+The app, `CaptureComparison --hud`, and `HUDRender` draw the HUD through one
+factory, `GameUI.standard(canvas:)`, and headless renderers composite it like
+the Metal shader (`HeadlessHUD`). `HostView` hosts only the Metal view; the
+SwiftUI debug panel, world map, crafting and wand-edit panels, hover label,
+iOS buttons, and sheets are gone, as are the SwiftUI HUD files and the legacy
+`HUDLayout.gameUI` with its material picker. World map, crafting panel, wand
+edit panel, hover label, and iOS touch controls are Metal components; HUD
+presses never reach world painting. Dead display-state fields and unused
+action tags were removed. Checked: `swift test` and AppleHostTests pass;
+macOS Release and iOS Simulator builds; macOS Release in-game HUD and a
+`CaptureComparison --hud` frame show the same HP/MP/FL bar with no picker or
+debug panel; M map and Tab toggle; iOS Simulator touch controls (held move,
+map, pause, death screen hides them).
+
+Unverified: held jump and a finger sliding off a held button on a real touch
+screen (unit-tested only); wand edit and the sanctuary shop cannot be reached
+in the app (no entry point, as before); the in-game HUD no longer shows the
+selected material or brush radius.

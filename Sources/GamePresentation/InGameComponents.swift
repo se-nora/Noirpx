@@ -5,7 +5,11 @@ import SimulationCore
 // a pure value producer over `DisplayListState`, draws in display-list pixels
 // (the HUD canvas at scale 1), and is hidden while `state.hudVisible` is false
 // (the touch controls keep only their HUD button, so a touch device can show
-// the HUD again).
+// the HUD again). Once the run has ended (`state.runEnded`) the interactive
+// in-game components are hidden too: the death summary dims the screen, and
+// their hit regions must not catch clicks through it. The crafting panel is the
+// exception: crafting is allowed only after the run, so `GameUI.standard` draws
+// it above the death summary.
 // Interactive items register hit regions; the host dispatches their tags to
 // `GameModel.handleActionTag`, so a click or tap on them never reaches the world.
 
@@ -46,7 +50,7 @@ public struct WorldMapComponent: UIComponent {
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         frame = ComponentFrame()
-        guard state.hudVisible, state.worldMapOpen, let map = state.worldMap else { return }
+        guard state.hudVisible, !state.runEnded, state.worldMapOpen, let map = state.worldMap else { return }
         let screen = DisplayRect(x: 0, y: 0, width: list.width, height: list.height)
         var items = WorldMapOverlay.makeItems(map: map, screenRect: screen, playerWorldPos: state.position)
         items.insert(.hitRegion(rect: screen, actionTag: .toggleWorldMap), at: 1)
@@ -82,7 +86,7 @@ public struct WandEditPanelComponent: UIComponent {
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         frame = ComponentFrame()
-        guard state.hudVisible, state.wandEditMode else { return }
+        guard state.hudVisible, !state.runEnded, state.wandEditMode else { return }
         frame = append(WandEditLayout.wandEditPanel(width: list.width, height: list.height, state: state).items,
                        to: &list)
     }
@@ -104,7 +108,7 @@ public struct HoverLabelComponent: UIComponent {
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         frame = ComponentFrame()
-        guard state.hudVisible, let label = state.hoverLabel, !label.isEmpty else { return }
+        guard state.hudVisible, !state.runEnded, let label = state.hoverLabel, !label.isEmpty else { return }
         let padding = provider.scaled(provider.outerPadding)
         let safe = state.safeAreaInsets
         let safeLeft = provider.scaled(safe.left), safeRight = provider.scaled(safe.right)
@@ -186,7 +190,7 @@ public struct TouchControlsComponent: UIComponent {
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         frame = ComponentFrame()
-        guard state.touchControls else { return }
+        guard state.touchControls, !state.runEnded else { return }
         let side = Self.buttonSide(state: state, provider: provider)
         let gap = provider.scaled(Self.gap)
         let padding = provider.scaled(provider.outerPadding)

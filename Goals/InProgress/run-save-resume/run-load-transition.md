@@ -1,7 +1,7 @@
 ---
 id: run-load-transition
 title: Leave a screen only after a run load or save has succeeded
-status: todo
+status: inprogress
 priority: 6
 complexity: 5
 track: noita

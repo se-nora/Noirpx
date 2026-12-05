@@ -82,27 +82,12 @@ final class HudBarLayoutTests: XCTestCase {
         }
     }
 
-    func testHudBarHitRegionsCoverLabelsAndStayInsideFrame() {
-        let (list, frame) = render(insets: HUDInsets(top: 20, right: 30))
-        let hits = list.items.compactMap { item -> DisplayRect? in
-            if case .hitRegion(let rect, let tag) = item, tag == .toggleCrafting { return rect }
-            return nil
-        }
-        let labels = list.items.compactMap { item -> DisplayRect? in
-            if case .text(let rect, let runs, _) = item, ["HP", "MP", "FL"].contains(runs.first?.text) {
-                return rect
-            }
-            return nil
-        }
-        XCTAssertEqual(hits.count, 3)
-        for (hit, label) in zip(hits, labels) {
-            XCTAssertLessThanOrEqual(hit.x, label.x)
-            XCTAssertGreaterThanOrEqual(hit.x + hit.width, label.x + label.width)
-            XCTAssertGreaterThanOrEqual(hit.x, frame.origin.x)
-            XCTAssertGreaterThanOrEqual(hit.y, frame.origin.y)
-            XCTAssertLessThanOrEqual(hit.x + hit.width, frame.origin.x + frame.size.width)
-            XCTAssertLessThanOrEqual(hit.y + hit.height, frame.origin.y + frame.size.height)
-        }
+    /// The bar sits over the playable area; a hit region there would swallow
+    /// world clicks and taps (it used to open the crafting grid).
+    func testHudBarDoesNotRegisterHitRegions() {
+        let (list, _) = render(insets: HUDInsets(top: 20, right: 30), flaskContents: [.water: 5])
+        let hits = list.items.filter { if case .hitRegion = $0 { return true } else { return false } }
+        XCTAssertTrue(hits.isEmpty, "HudBar must not register hit regions: \(hits)")
     }
 
     func testHudBarSwatchesRightAlignUnderTheBars() {

@@ -8,9 +8,10 @@ import SimulationCore
 /// top `outerPadding` below the top inset, so it clears the macOS title bar and
 /// the iOS status bar/notch while the world still draws edge to edge.
 /// Each row is a label ("HP", "MP", "FL") left of its bar, vertically centered on
-/// it; flask material swatches sit right-aligned under the bars. The frame and
-/// hit regions cover the labels. Sizes scale via the ScaledFrameProvider; label
-/// text is drawn at native `BitmapFont` size.
+/// it; flask material swatches sit right-aligned under the bars. The frame
+/// covers the labels. The bar is display-only and registers no hit regions, so
+/// clicks and taps over it reach the world (paint, aim, cast). Sizes scale via
+/// the ScaledFrameProvider; label text is drawn at native `BitmapFont` size.
 public struct HudBar: UIComponent, Sendable {
     public let id: String = "hudBar"
 
@@ -78,7 +79,6 @@ public struct HudBar: UIComponent, Sendable {
         ]
 
         // Rows keep fixed slots so a missing meter does not shift the others.
-        var hitRects: [DisplayRect] = []
         for (index, row) in rows.enumerated() {
             guard let value = row.value else { continue }
             let rowY = originY + index * (rowHeight + scaledBarSpacing)
@@ -96,7 +96,6 @@ public struct HudBar: UIComponent, Sendable {
                 runs: [DisplayTextRun(text: row.label, color: DisplayColor.white, bold: true)],
                 baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)
             ))
-            hitRects.append(DisplayRect(x: labelX, y: rowY, width: rowWidth, height: rowHeight))
         }
 
         // Flask contents visual (small material swatches), right-aligned under the bars.
@@ -114,14 +113,6 @@ public struct HudBar: UIComponent, Sendable {
                 ))
             }
             swatchX += scaledFlaskSize + scaledFlaskSpacing
-        }
-
-        // Hit regions for each present row, label included (for future interaction).
-        for rect in hitRects {
-            list.append(.hitRegion(
-                rect: rect,
-                actionTag: .toggleCrafting // placeholder tag; will add dedicated tags later
-            ))
         }
     }
 

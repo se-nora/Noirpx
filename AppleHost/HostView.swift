@@ -657,10 +657,11 @@ struct HostView: View {
     }
 
     #if os(iOS)
-    /// Touch buttons shrink from 64 pt to this width so the seven-button row fits
-    /// a portrait phone (393 pt). A row wider than the screen widens the whole
-    /// stack, and with it the Metal surface, pushing the world and HUD off screen.
-    private static let touchButtonMinWidth: CGFloat = 40
+    /// Touch buttons shrink from 64 pt to this width (Apple's minimum touch
+    /// target) so the seven-button row fits a portrait phone (393 pt). A row
+    /// wider than the screen widens the whole stack, and with it the Metal
+    /// surface, pushing the world and HUD off screen.
+    private static let touchButtonMinWidth: CGFloat = 44
 
     private var cycleMaterialButton: some View {
         Image(systemName: "paintbrush.fill")

@@ -66,12 +66,23 @@ final class CapturePipelineLightingTests: XCTestCase {
         let centerX = character.cameraCenter.x - viewport.center.x + viewport.columns / 2
         let centerY = viewport.rows / 2 - 1 - character.cameraCenter.y + viewport.center.y
 
-        // Near center (within player light radius 110): base * ambient < lit <= base
+        // The sampled texel is the player light's own: falloff 1, white, intensity
+        // 0.6. Its four soft-shadow rays start up to 1.4 cells away in the
+        // surrounding sand (depth 1.5) and cross 0.030, 0.241, 0.684, and 0.773
+        // cells of it before reaching the unattenuated light cell, so
+        // transmission is the mean of 1 / (1 + (path / 1.5)^2) = 0.898 and
+        // lit = base * (0.15 + 0.6 * 0.898), within 1/255 for byte rounding of
+        // the light map and the composite.
         let nearIdx = (centerY * viewport.columns + centerX) * 4
         let baseNearR = Float(basePixels[nearIdx]) / 255.0
         let litNearR = Float(litPixels[nearIdx]) / 255.0
-        XCTAssertGreaterThan(litNearR, baseNearR * 0.15, "Player light should brighten near center")
-        XCTAssertLessThanOrEqual(litNearR, baseNearR, "Light never pushes a pixel past its base colour")
+        XCTAssertGreaterThan(baseNearR, 0.1, "The sample needs a visible base colour")
+        XCTAssertEqual(
+            litNearR,
+            baseNearR * (0.15 + 0.6 * 0.898),
+            accuracy: 1.0 / 255.0,
+            "Near the player light, lit follows ambient plus the player light"
+        )
 
         // At the outer fade boundary (220 cells), there is no player light.
         let farX = centerX + 220

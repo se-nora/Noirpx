@@ -13,6 +13,10 @@ final class LightingMetalTests: XCTestCase {
         let scene = try LightingFixtureScene()
         let lights = scene.packedLights
         let mask = scene.attenuationMask
+        // Lights 1 to 6 are valid; the bad radius, intensity, softness, and
+        // colour lights and the ambient light never reach the kernel.
+        XCTAssertEqual(scene.sources.count, 12)
+        XCTAssertEqual(lights.count, 6)
         try assertKernelMatchesCPU(
             name: "fixture",
             lights: lights,

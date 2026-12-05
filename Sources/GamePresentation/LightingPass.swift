@@ -392,8 +392,7 @@ public struct LightingPass: RenderPass {
         let centreX = light.positionRadius.x + 0.5
         let centreY = light.positionRadius.y + 0.5
         let softness = light.shadowSoftness
-        let rayCount = shadowRayCount(softness: softness)
-        guard rayCount > 1 else {
+        guard softness > 0 else {
             return rayTransmission(
                 originX: centreX, originY: centreY,
                 targetX: targetX, targetY: targetY,
@@ -411,7 +410,7 @@ public struct LightingPass: RenderPass {
                 mask: mask, width: width, height: height
             )
         }
-        return transmissionSum / Float(rayCount)
+        return transmissionSum / Float(shadowSampleCount)
     }
 
     /// Grid walk (Amanatides-Woo) mirrored by `noirpxRayTransmission` in

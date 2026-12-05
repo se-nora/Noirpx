@@ -212,19 +212,23 @@ runs. "Before" is the hard single-ray lighting with per-cell opacity (solids
 1, liquids 0.3), with a single-threaded CPU light map. "After" is depth-squared penetration with the
 4-ray soft-shadow disc, with a CPU light map computed in parallel row bands.
 The CPU columns therefore compare a serial with a parallel implementation.
+The lava "Before" figures come from a separate run of a copy of the "Before"
+math (commit 29cfb6be) on the same lava scene as "After". Its GPU times repeat
+within 0.1 ms at the median.
 
 | Scene | Measurement | Before | After |
 | --- | --- | --- | --- |
 | cave | CPU light map p50 | 102.0 ms | 376.5 ms |
 | cave | CPU attenuation mask p50 | 15.4 ms | 6.6 ms |
 | cave | GPU kernel p50 / max | 0.85 / 0.94 ms | 5.06 / 5.30 ms |
-| lava | CPU light map p50 | 405.1 ms | 630.5 ms |
-| lava | CPU attenuation mask p50 | 14.1 ms | 5.7 ms |
-| lava | GPU kernel p50 / max | 7.46 / 7.76 ms | 23.33 / 24.63 ms |
+| lava | CPU light map p50 | 385.4 ms | 630.5 ms |
+| lava | CPU attenuation mask p50 | 17.1 ms | 5.7 ms |
+| lava | GPU kernel p50 / max | 10.96 / 12.20 ms | 23.33 / 24.63 ms |
 
-The sample count was chosen on the same scenes. These measurements predate the
-parallel mask build and branch-free grid stepping, so the CPU mask times
-differ from the table above:
+The sample count is chosen from the same scenes. The ray-count table below is
+measured with a serial mask build and branching grid steps, so its CPU light-map
+times for 4 rays differ from the table above (cave 299 against 376 ms, lava 736
+against 630 ms):
 
 | Rays | Cave CPU light map | Cave GPU p50 / max | Lava CPU light map | Lava GPU p50 / max |
 | --- | --- | --- | --- | --- |
@@ -235,8 +239,8 @@ differ from the table above:
 A summed-area-table early-out for ray bundles that cross no attenuating cell
 was evaluated and not adopted. Only 2.06 % of light–texel pairs (1.23 % of grid
 steps) in the cave scene, and 0.19 % (0.79 %) in the lava scene, are fully
-clear. The GPU kernel stays above 4 ms: 5.1 ms in the cave. The lava scene was
-7.5 ms with hard shadows and is 23.3 ms with soft shadows, which is over the
+clear. The GPU kernel stays above 4 ms: 5.1 ms in the cave. The lava scene
+takes 11.0 ms with hard shadows and 23.3 ms with soft shadows, which is over the
 16.67 ms frame budget, so dense emissive scenes are the lighting cost risk.
 
 ## Architecture and invariants
@@ -290,13 +294,14 @@ clear. The GPU kernel stays above 4 ms: 5.1 ms in the cave. The lava scene was
   fully. Each light is a disc of radius `shadowSoftness` (1.5 cells for every
   built light); its transmission is the average over a fixed 4-ray Vogel disc,
   so penumbrae widen with softness and with distance from the occluder, with no
-  randomness. Ray work grows linearly with the sample count, so it is the
-  smallest count that still gives a graded penumbra (4; the measured cost of
-  8, 6, and 4 rays is in "Lighting pass baseline"). The Metal kernel and the
-  CPU light map (headless captures, tests, and the Metal fallback)
-  consume the same packed lights, constants, and Metal source
-  (`LightingShaderSource`); an automated test runs that kernel against the CPU
-  map.
+  randomness. Ray work grows linearly with the sample count, which is 4; the
+  measured cost of 8, 6, and 4 rays is in "Lighting pass baseline", and counts
+  below 4 are unmeasured. The Metal kernel and the CPU light map (headless
+  captures, tests, and the Metal fallback) share the packed lights, the
+  attenuation mask, and the constants. The Metal source
+  (`LightingShaderSource`, with the constants interpolated from
+  `LightingPass`) is compiled by the app and by the parity test, which runs
+  that kernel against the CPU map.
 - **Snapshot ownership (host-side):** The simulation worker thread owns the
   authoritative `CaveRun` and advances it at fixed ticks. Each tick produces
   an immutable `SnapshotBundle` (containing `SimulationSnapshot`,

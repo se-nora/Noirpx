@@ -298,6 +298,17 @@ final class LightingTests: XCTestCase {
 
     func testBuiltLightsUseDefaultSoftness() throws {
         let snapshot = try makeSnapshot([(CellPosition(x: -8, y: 0), .fire), (CellPosition(x: 4, y: 0), .lava)])
+        let impact = ProjectileSnapshot(
+            id: 8,
+            blueprintId: "lava_lob",
+            position: .fromCells(x: 2, y: 0),
+            velocity: .zero,
+            gravityFactor: 0,
+            maxSpeed: 384,
+            lifetimeTicks: 20,
+            age: 1,
+            hasImpacted: true
+        )
         var deathTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
         let frame = RenderFrameBuilder.make(
             snapshot: snapshot,
@@ -305,13 +316,15 @@ final class LightingTests: XCTestCase {
             character: FixtureCharacter(position: CellPosition(x: 0, y: 0)),
             creatures: [Creature(id: 5, kind: .emberwing, position: CellPosition(x: 8, y: 0))],
             blastFlash: nil,
-            projectileSnapshots: [],
+            projectileSnapshots: [impact],
             debrisSnapshots: [],
             rigidBodySnapshots: [],
             deadCreatureTracking: &deathTracking
         )
         XCTAssertEqual(RenderLightSource.defaultShadowSoftness, 1.5)
-        XCTAssertGreaterThan(frame.lightSources.filter { !$0.type.isAmbient }.count, 3)
+        for type: RenderLightSource.LightType in [.fire, .lava, .spell, .creature, .player, .ambient] {
+            XCTAssertTrue(frame.lightSources.contains { $0.type == type }, "No \(type) light was built")
+        }
         for source in frame.lightSources {
             XCTAssertEqual(
                 source.shadowSoftness,
@@ -613,7 +626,8 @@ struct LightingFixtureScene {
             light(8, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: -1, softness: 1),
             light(9, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: 1, softness: .nan),
             light(10, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: 1, softness: -1),
-            light(11, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: 1, softness: 0, type: .ambient)
+            light(11, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: 1, softness: 0, type: .ambient),
+            light(12, 40, 0, color: SIMD3(1, .infinity, 1), radius: 10, intensity: 1, softness: 0)
         ]
         let camera = LightingPass.projectionCamera(for: nil, viewport: viewport)
         packedLights = LightingPass.packedLights(

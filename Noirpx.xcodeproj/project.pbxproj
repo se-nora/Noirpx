@@ -76,7 +76,8 @@
 		A1000000000000000000003c /* LoadingProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003b /* LoadingProgressTests.swift */; };
 		A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003e /* AudioEngineMixerTests.swift */; };
 		A10000000000000000000044 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000044 /* SettingsStore.swift */; };
-		A10000000000000000000045 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* SettingsStoreTests.swift */; };/* End PBXBuildFile section */
+		A10000000000000000000045 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* SettingsStoreTests.swift */; };
+		A10000000000000000000051 /* MetalRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000051 /* MetalRendererTests.swift */; };/* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A20000000000000000000001 /* NoirpxApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoirpxApp.swift; sourceTree = "<group>"; };
@@ -140,7 +141,8 @@
 		A20000000000000000000037 /* music-crystallab-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-base.caf; sourceTree = "<group>"; };
 		A20000000000000000000038 /* music-crystallab-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-layer1.caf; sourceTree = "<group>"; };
 		A20000000000000000000044 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
-		A20000000000000000000045 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStoreTests.swift; sourceTree = "<group>"; };/* End PBXFileReference section */
+		A20000000000000000000045 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStoreTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000051 /* MetalRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRendererTests.swift; sourceTree = "<group>"; };/* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		A30000000000000000000001 /* Frameworks */ = {
@@ -258,6 +260,7 @@
 				A2000000000000000000003e /* AudioEngineMixerTests.swift */,
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
+				A20000000000000000000051 /* MetalRendererTests.swift */,
 			
 			A2000000000000000000004E /* GameModelSettingsDispatchTests.swift */,
 			A20000000000000000000052 /* GameModelTitleScreenTests.swift */,);
@@ -414,6 +417,7 @@
 				A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */,
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
 				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,
+				A10000000000000000000051 /* MetalRendererTests.swift in Sources */,
 				A2000000000000000000004F /* GameModelSettingsDispatchTests.swift in Sources */,
 				A20000000000000000000051 /* GameModelTitleScreenTests.swift in Sources */,
 			);

@@ -87,3 +87,7 @@ Unverified: held jump and a finger sliding off a held button on a real touch
 screen (unit-tested only); wand edit and the sanctuary shop cannot be reached
 in the app (no entry point, as before); the in-game HUD no longer shows the
 selected material or brush radius.
+`AppleHostTests` compile and run on this branch (166 tests); one fails,
+`MetalRendererTests.testRendererDrawsLitFrameWithoutErrors` ("The frame did
+not reach the lighting pass"), and it fails identically on `main` at
+055046e5, so it predates this change.

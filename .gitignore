@@ -5,3 +5,7 @@ DerivedData/
 xcuserdata/
 node_modules/
 build/
+
+# Per-goal scratch (specs, briefs, QA and implementation reports). Stays in the
+# goal worktree; never committed.
+.goal/

@@ -135,7 +135,8 @@ indentation), then constructed `oldString` from memory without a fresh pre-read.
 
 `/Users/nora/Noirpx-worktrees` holds worktrees only. Specs, briefs, QA reports,
 handoff notes, and every other goal artifact are written inside the goal's own
-worktree, never in the root. The repository `AGENTS.md` (this file's companion
+worktree, never in the root. Inside the worktree they go in `.goal/`, which is
+gitignored, so they never reach `main`. The repository `AGENTS.md` (this file's companion
 in each worktree) is the single authoritative source for these conventions.
 
 ## Link target

@@ -131,3 +131,7 @@ This file (`AGENTS.md` in the repository) is the single authoritative source
 for these conventions. `/Users/nora/Noirpx-worktrees` holds worktrees only: all
 work for a goal, including specs, briefs, QA reports, and handoff notes, stays
 inside that goal's worktree. Never write files in the worktrees root itself.
+Put that scratch work in `.goal/` at the worktree root: it is gitignored, so it
+never reaches `main`. Committed docs are only the canonical ones (`AGENTS.md`,
+`PLAN.md`, `README.md`, `GOALS.md`, `INTERFACES.md`, `HANDOFF.md`, `docs/`);
+`merge-goal.sh` refuses a branch that adds other top-level Markdown files.

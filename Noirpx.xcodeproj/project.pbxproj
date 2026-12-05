@@ -79,6 +79,7 @@
 		A10000000000000000000045 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* SettingsStoreTests.swift */; };
 		A20000000000000000000054 /* InstanceLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000053 /* InstanceLabel.swift */; };
 		A20000000000000000000056 /* InstanceLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000055 /* InstanceLabelTests.swift */; };
+		A1000000000000000000005A /* MetalRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005A /* MetalRendererTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -146,6 +147,7 @@
 		A20000000000000000000045 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStoreTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000053 /* InstanceLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceLabel.swift; sourceTree = "<group>"; };
 		A20000000000000000000055 /* InstanceLabelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceLabelTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000005A /* MetalRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRendererTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -265,6 +267,7 @@
 				A2000000000000000000003e /* AudioEngineMixerTests.swift */,
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
+				A2000000000000000000005A /* MetalRendererTests.swift */,
 			
 			A2000000000000000000004E /* GameModelSettingsDispatchTests.swift */,
 			A20000000000000000000052 /* GameModelTitleScreenTests.swift */,
@@ -444,6 +447,7 @@
 				A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */,
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
 				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,
+				A1000000000000000000005A /* MetalRendererTests.swift in Sources */,
 				A2000000000000000000004F /* GameModelSettingsDispatchTests.swift in Sources */,
 				A20000000000000000000051 /* GameModelTitleScreenTests.swift in Sources */,
 				A20000000000000000000056 /* InstanceLabelTests.swift in Sources */,
@@ -487,7 +491,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.200.1;
+MARKETING_VERSION = 0.202.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -511,7 +515,7 @@ MARKETING_VERSION = 0.200.1;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.200.1;
+MARKETING_VERSION = 0.202.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -531,7 +535,7 @@ MARKETING_VERSION = 0.200.1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.200.1;
+MARKETING_VERSION = 0.202.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -550,7 +554,7 @@ MARKETING_VERSION = 0.200.1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.200.1;
+MARKETING_VERSION = 0.202.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;

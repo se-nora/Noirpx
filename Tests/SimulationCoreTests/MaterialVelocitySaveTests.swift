@@ -40,7 +40,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
 
     private func targetMotionOffset(in bytes: [UInt8], position: CellPosition) throws -> Int {
         let wanted = SimulationGrid.locate(position)
-        var offset = SaveCodec.headerByteCount + 24 + 21
+        var offset = SaveCodec.headerByteCount + 24 + 26 // seed/tick/rng, character block incl. fallStartY
         let chunkCount = Int(readU32(bytes, offset))
         offset += 4
         for _ in 0..<chunkCount {

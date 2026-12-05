@@ -28,7 +28,8 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// Y cell of the apex of the current free fall: the highest point since the
     /// character was last moving up or holding level (rising, levitation thrust,
     /// hover, or a ceiling bump), or the takeoff cell when it walked off a ledge.
-    /// `nil` while grounded. Runtime-only, not saved.
+    /// `nil` while grounded. Saved (`RunSaveState.characterFallStartY`) so a run
+    /// restored mid-fall charges the whole fall.
     internal var fallStartY: Int? = nil
     /// True only on the tick the character landed: the stored `grounded` was
     /// false when `advance` started and is true when it ends, whatever caused it
@@ -93,7 +94,7 @@ public struct FixtureCharacter: Equatable, Sendable {
     }
 
     /// Internal restoring initializer for save decoding.
-    /// fallStartY is runtime-only and not persisted; default nil.
+    /// fallStartY is the saved free-fall apex; nil while grounded.
     init(position: CellPosition, grounded: Bool, verticalVelocity: Int, verticalRemainder: Int, lastLandingImpactVelocity: Int = 0,
          levitationEnergy: Int = FixtureCharacter.maxLevitationEnergy, fallStartY: Int? = nil) {
         self.position = position

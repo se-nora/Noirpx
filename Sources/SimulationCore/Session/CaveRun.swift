@@ -1484,7 +1484,8 @@ public struct CaveRun {
             grounded: state.characterGrounded,
             verticalVelocity: state.characterVerticalVelocity,
             verticalRemainder: state.characterVerticalRemainder,
-            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity
+            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+            fallStartY: state.characterFallStartY
         )
         return character
     }
@@ -1673,7 +1674,8 @@ public struct CaveRun {
             grounded: state.characterGrounded,
             verticalVelocity: state.characterVerticalVelocity,
             verticalRemainder: state.characterVerticalRemainder,
-            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity
+            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+            fallStartY: state.characterFallStartY
         )
 
         // Build run progression fields.

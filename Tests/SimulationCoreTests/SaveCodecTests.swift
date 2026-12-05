@@ -896,10 +896,10 @@ final class SaveCodecTests: XCTestCase {
         // Corrupt a cell heat byte (u16 low byte) well past validation fields.
         // Any heat value is valid; this changes decoded state so recomputed
         // digest != stored digest while decode succeeds.
-        // File offset: header(24) + seed/tick/randomState(24) + char(21) +
+        // File offset: header(24) + seed/tick/randomState(24) + char(26) +
         //   chunkCount(4) + first chunk header(12) + cell localIndex(4) +
-        //   material(1) = 90 before heat low byte
-        let corruptOffset = 90
+        //   material(1) = 95 before heat low byte
+        let corruptOffset = 95
         if bytes.count > corruptOffset + 1 {
             bytes[corruptOffset] ^= 0x01
         }

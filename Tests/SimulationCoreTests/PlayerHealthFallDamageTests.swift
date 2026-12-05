@@ -156,6 +156,25 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         XCTAssertEqual(run.outcome, .playing)
     }
 
+    func testSaveRestoreMidFallKeepsFallOrigin() throws {
+        // A run saved while descending must charge the whole fall after restore,
+        // identical to the uninterrupted run (no savescum through the fall origin).
+        var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 60)))
+        run.wands = try CaveRun(seed: 42, width: 128, height: 64).wands // restore requires a wand
+        for _ in 0..<20 { try run.advance(horizontal: 0, jump: false) }
+        XCTAssertFalse(run.character.grounded)
+        XCTAssertEqual(run.character.fallStartY, 60)
+        XCTAssertLessThan(run.character.position.y, 60)
+
+        let codec = SaveCodec()
+        var restored = try CaveRun.restore(from: try codec.decodeRun(try codec.encodeRun(run)))
+        XCTAssertEqual(restored.character.fallStartY, 60)
+
+        try advanceUntilLanding(&restored)
+        XCTAssertEqual(restored.character.lastLandingFallDistance, 61)
+        XCTAssertEqual(restored.health, 100 - CaveRun.fallDamage(fallDistanceCells: 61))
+    }
+
     func testWalkingOffHighLedgeDealsCurveDamage() throws {
         // Platform top y = 59 (standing y = 60) over x -30...-1; floor below.
         let platform = (-30...(-1)).map { CellPosition(x: $0, y: 59) }

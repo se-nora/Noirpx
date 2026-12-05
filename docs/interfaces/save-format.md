@@ -346,7 +346,11 @@ The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 15`
 and `digestVersion = 20`. Player `health` is a hit-point pool (u8): decode and
 `CaveRun.restore` reject values above `CaveRun.maxHealthCeiling` (the
 `baseMaxHealth` pool plus the max-health perk bonus) with
-`SaveError.invalidGameplayField(.health)`. Each occupied-cell entry keeps its existing material
+`SaveError.invalidGameplayField(.health)`. The character block ends with the
+free-fall origin: a u8 presence flag and an i32 cell Y (`fallStartY`; 0 when
+absent). It is present only while airborne, so a run restored mid-fall charges
+the whole fall; anything else is rejected with
+`SaveError.invalidGameplayField(.characterPosition)`. Each occupied-cell entry keeps its existing material
 and thermal fields (including `steamDragPhase`) unchanged, then appends signed
 Int32 `velocityYQ8` and `travelRemainderQ8`, each little-endian. Empty cells
 are omitted and therefore have zero motion on restore. The arrays are part of

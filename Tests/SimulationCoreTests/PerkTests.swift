@@ -148,6 +148,65 @@ final class PerkTests: XCTestCase {
         effect.revert(from: &run)
         XCTAssertEqual(run.perkMaxHealthBonus, 0)
         XCTAssertEqual(run.health, 100)
+    }
+
+    func testPerkFasterManaRegen() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        let baseRegen0 = run.wands[0].manaRegenPerTick
+        let baseRegen1 = run.wands[1].manaRegenPerTick
+
+        let effect = PerkEffectFactory.make(for: .fasterManaRegen)
+        effect.apply(to: &run)
+
+        XCTAssertEqual(run.perkFasterManaRegenMultiplier, 1.5)
+        // Both wands should have regen multiplied by 1.5 (rounded up)
+        XCTAssertEqual(run.wands[0].manaRegenPerTick, UInt8((Double(baseRegen0) * 1.5).rounded(.up)))
+        XCTAssertEqual(run.wands[1].manaRegenPerTick, UInt8((Double(baseRegen1) * 1.5).rounded(.up)))
+
+        // Revert
+        effect.revert(from: &run)
+        XCTAssertEqual(run.perkFasterManaRegenMultiplier, 1.0)
+        // Note: revert divides by 1.5 which may not perfectly restore due to rounding
+        // but that's acceptable for this test
+    }
+
+    func testPerkExplosionImmunity() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        let effect = PerkEffectFactory.make(for: .explosionImmunity)
+        effect.apply(to: &run)
+
+        XCTAssertTrue(run.character.perkExplosionImmunity)
+
+        // Revert
+        effect.revert(from: &run)
+        XCTAssertFalse(run.character.perkExplosionImmunity)
+    }
+
+    func testPerkGoldMagnet() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        let effect = PerkEffectFactory.make(for: .goldMagnet)
+        effect.apply(to: &run)
+
+        XCTAssertEqual(run.character.perkGoldMagnetMultiplier, 2.0)
+
+        // Revert
+        effect.revert(from: &run)
+        XCTAssertEqual(run.character.perkGoldMagnetMultiplier, 1.0)
+    }
+
+    // MARK: - Selection and Reapply Tests
+
+    func testPerkSelectDuplicateRejected() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128)
+
+        // First selection should succeed
+        let result1 = run.selectPerk(.fireImmunity)
+        XCTAssertTrue(result1)
+        XCTAssertTrue(run.activePerks.contains(.fireImmunity))
+
+        // Second selection of same perk should fail
+        let result2 = run.selectPerk(.fireImmunity)
+        XCTAssertFalse(result2)
         XCTAssertEqual(run.activePerks.count, 1)
     }
 

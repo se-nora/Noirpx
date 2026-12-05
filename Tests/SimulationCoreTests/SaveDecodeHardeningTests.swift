@@ -656,6 +656,8 @@ final class SaveDecodeHardeningTests: XCTestCase {
         encoder.writeI32(0) // verticalVelocity
         encoder.writeI32(0) // verticalRemainder
         encoder.writeI32(0) // lastLandingImpactVelocity
+        encoder.writeU8(0) // fallStartY absent (grounded)
+        encoder.writeI32(0) // fallStartY value
 
         let hugeChunkCount: UInt32 = 100
         encoder.writeU32(hugeChunkCount)

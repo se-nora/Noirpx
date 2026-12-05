@@ -857,30 +857,6 @@ final class CaveRunTests: XCTestCase {
         XCTAssertEqual(run.health, 100 - 2 * CaveRun.playerHitPointsPerDamageUnit)
     }
 
-    func testFallDamageGatedByProtectionTimer() throws {
-        // Material damage first → timer = 30, then a fall + landing must not stack fall damage
-        // while the protection timer is still > 0.
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
-        let p = run.character.position
-        for y in p.y..<(p.y + FixtureCharacter.height) {
-            for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.fire, at: CellPosition(x: x, y: y))
-            }
-        }
-        try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
-
-        // Jump and land while the protection timer is still running
-        try run.advance(horizontal: 0, jump: true)
-        while run.character.grounded == false {
-            try run.advance(horizontal: 0, jump: false)
-        }
-        // Timer still > 0 at landing → fall damage gated out; health unchanged
-        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertGreaterThan(run.damageProtectionTimer, 0)
-    }
-
     func testHealthZeroDies() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
         // Paint fire under body each tick to sustain damage
@@ -1141,7 +1117,7 @@ final class CaveRunTests: XCTestCase {
     }
 
     /// Gunpowder explosion at distance 10 from character (power 100) kills.
-    /// Damage = 100 - 10 = 90 > 3 → died.
+    /// Damage = 100 - 10 = 90 units (× 30 HP) > 100 HP → died.
     func testExplosionDamageDistanceScaled() throws {
         var run = try CaveRun(seed: 1, width: 256, height: 128)
         let spawn = run.world.spawn

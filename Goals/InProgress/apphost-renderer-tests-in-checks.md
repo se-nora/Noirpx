@@ -1,7 +1,7 @@
 ---
 id: apphost-renderer-tests-in-checks
 title: Run the Metal renderer test in the routine checks
-status: todo
+status: inprogress
 priority: 25
 complexity: 3
 track: infra

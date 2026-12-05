@@ -244,9 +244,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
 
-        // Loading screen path: no render frame yet, but loading progress is active.
+        // Loading screen path: a run start is in progress (GameModel clears
+        // loadingProgress on that run's first valid frame). Checked regardless of
+        // bundle.renderFrame, which may still be the previous run's frame.
         // Renders through the GPU pipeline (DisplayList → Metal) instead of SwiftUI.
-        if bundle.renderFrame == nil, let loadingProgress = gameModel.loadingProgress {
+        if gameModel.appScreen == .playing, let loadingProgress = gameModel.loadingProgress {
             drawLoadingScreen(
                 in: view,
                 loadingProgress: LoadingScreenInput(

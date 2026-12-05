@@ -1,7 +1,7 @@
 ---
 id: save-decode-hardening
 title: A damaged save is rejected with an error instead of crashing the app
-status: done
+status: inprogress
 priority: 6
 complexity: 5
 track: noita
@@ -9,7 +9,6 @@ depends: [save-v4-tests, save-load-game-model]
 blocked-by: []
 areas: [persistence-core]
 group: run-save-resume
-merged-version: 0.192.0
 ---
 
 ## Why

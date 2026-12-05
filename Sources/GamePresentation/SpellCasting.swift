@@ -2,13 +2,6 @@ import SimulationCore
 
 /// Extensions for casting spells from ProjectileBlueprint using existing WandRay/WandBudget/WandCastProgress.
 
-public extension WandRay {
-    /// Computes ray cells for a spell cast from origin toward target, limited by blueprint's maxRange.
-    static func cells(for blueprint: ProjectileBlueprint, from origin: CellPosition, toward target: CellPosition) -> [CellPosition] {
-        cells(from: origin, toward: target, maxLength: blueprint.maxRange)
-    }
-}
-
 public extension WandBudget {
     /// Splits ray cells into per-tick batches using the blueprint's budgetPerTick.
     static func batches(for blueprint: ProjectileBlueprint, cells: [CellPosition]) -> [[CellPosition]] {

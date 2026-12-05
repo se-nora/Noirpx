@@ -4,7 +4,10 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public let name: String                  // display name
     public let primaryMaterial: Material     // material placed on impact footprint
     public let secondaryMaterial: Material?  // optional trailing material (e.g. steam after fire)
-    public var maxRange: Int                 // cells along ray (1…32)
+    /// Flight distance in cells after which the projectile expires; `nil` =
+    /// no range: it flies until it impacts or leaves the world. Projectiles
+    /// have no range by default; set one only for spells designed around it.
+    public var maxRange: Int?
     public let budgetPerTick: Int            // cells placed per simulation tick (1…8)
     public let cooldownTicks: UInt16         // ticks before spell can be cast again (0 = no cooldown)
     public let manaCost: UInt8               // 0…255 mana points (0 = free)
@@ -18,11 +21,29 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public var damageBonus: Int              // flat damage added to creature hits (default 0) — mutated by heavy_shot / damage_plus modifiers
     public var recoil: Int                   // character recoil impulse (default 0) — mutated by heavy_shot modifier
 
+    /// Lifetime cap for a projectile without a range: the most ticks a
+    /// `UInt16` lifetime holds (about 18 minutes at 60 Hz). Not a range — it
+    /// only stops a projectile that never impacts (bouncing forever) from
+    /// living for the whole run.
+    public static let unrangedLifetimeTicks = Int(UInt16.max)
+
+    /// Ticks a projectile of this blueprint lives: the time to fly `maxRange`
+    /// cells at launch speed plus one tick, so the range clamp (not the
+    /// lifetime) ends the flight at exactly `maxRange`; or
+    /// `unrangedLifetimeTicks` without a range. Expiry is also the explosive
+    /// fuse. A blueprint without speed cannot fly and gets no lifetime.
+    public var lifetimeTicks: Int {
+        guard speed > 0 else { return 0 }
+        guard let maxRange else { return Self.unrangedLifetimeTicks }
+        let speedQ8 = Int(speed)
+        return min(Self.unrangedLifetimeTicks, (maxRange * 256 + speedQ8 - 1) / speedQ8 + 1)
+    }
+
     public init(id: String,
                 name: String,
                 primaryMaterial: Material,
                 secondaryMaterial: Material? = nil,
-                maxRange: Int = 12,
+                maxRange: Int? = nil,
                 budgetPerTick: Int = 3,
                 cooldownTicks: UInt16 = 0,
                 manaCost: UInt8 = 0,
@@ -35,7 +56,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 damageType: DamageType = .physical,
                 damageBonus: Int = 0,
                 recoil: Int = 0) {
-        precondition(maxRange >= 1 && maxRange <= 32, "maxRange must be 1…32")
+        precondition(maxRange.map { $0 >= 1 } ?? true, "maxRange must be at least 1 cell when set")
         precondition(budgetPerTick >= 1 && budgetPerTick <= 8, "budgetPerTick must be 1…8")
         precondition(cooldownTicks <= UInt16.max, "cooldownTicks must fit in UInt16")
         precondition(manaCost <= UInt8.max, "manaCost must fit in UInt8")

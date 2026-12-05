@@ -17,9 +17,10 @@ public struct ProjectileEntity: Sendable {
     /// Projectile flags (bounce, friendlyFire, piercing, etc.) captured at spawn.
     /// Stored on the entity so modified blueprint flags persist through advance().
     public let flags: ProjectileBlueprint.Flags
-    /// Maximum range in cells, captured at spawn from the blueprint.
-    /// Stored on the entity so modified blueprint maxRange persists through advance().
-    public let maxRange: Int
+    /// Maximum range in cells, captured at spawn from the blueprint; `nil` =
+    /// no range. Stored on the entity so a modified blueprint's maxRange
+    /// persists through advance().
+    public let maxRange: Int?
     /// Cells traveled (Chebyshev distance) since spawn, for maxRange clamping.
     public private(set) var distanceTraveled: Int = 0
     public private(set) var age: UInt16 = 0
@@ -39,7 +40,7 @@ public struct ProjectileEntity: Sendable {
                 damageBonus: Int = 0,
                 ownerId: UInt64 = 0,
                 flags: ProjectileBlueprint.Flags = [],
-                maxRange: Int = 12) {
+                maxRange: Int? = nil) {
         self.id = id
         self.blueprintId = blueprintId
         self.position = position
@@ -70,7 +71,7 @@ public struct ProjectileEntity: Sendable {
         // Treated as fuse expiry (lifetime → 0, hasImpacted stays false) so an
         // explosive projectile still detonates at the end of its range rather
         // than vanishing, matching lifetime expiry semantics.
-        if distanceTraveled >= maxRange {
+        if let maxRange, distanceTraveled >= maxRange {
             lifetimeTicks = 0
             return nil
         }

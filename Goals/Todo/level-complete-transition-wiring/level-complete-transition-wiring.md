@@ -1,0 +1,67 @@
+---
+id: level-complete-transition-wiring
+title: Descending to the bottom leads to the sanctuary and the next level
+status: todo
+priority: 25
+complexity: 7
+track: noita
+depends: [level-transition-core, one-metal-hud, render-material-color-exhaustive, app-world-frame-autoverify]
+blocked-by: []
+areas: [app-host, ui, hud]
+group: level-complete-transition-wiring
+---
+
+## Why
+
+PLAN.md pillar 4 (descent and run structure). Nothing in the app calls
+`GameModel.nextLevel()`, and the app's HUD has no sanctuary panel: the only
+sanctuary shop UI sits in the legacy `HUDLayout.gameUI` builder, which
+`one-metal-hud` removes. So the sanctuary and every later biome are
+unreachable. Found by reading code; not observed in the running app.
+
+## Scope
+
+- The host calls `nextLevel` once when `level-transition-core`'s completion
+  latches.
+- A sanctuary panel component in the shared HUD factory shows offers, prices
+  and gold, with Buy, Edit Wand and Continue, emitting the existing
+  `.buySanctuarySpell`, `.buySanctuaryWand`, `.enterWandEdit` and
+  `.exitSanctuary` action tags. It is also the way back into wand editing.
+- The HUD shows the cells remaining to the exit, from the core's value. The
+  `world.goal` marker leaves the world map.
+- Play time continues across transitions.
+- Save and Save & Quit are visibly disabled in the sanctuary (saving there
+  throws today, and Save & Quit then loses the run).
+- Extend the opt-in launch argument from `app-world-frame-autoverify` (no second
+  mechanism) so a run can be driven: start with a seed, place the character just
+  above the exit band and let the real rule fire, buy (the hook may grant gold),
+  continue, and write a PNG at each stage.
+
+Non-goals: perk picking UI, shop redesign, transition animation or audio, an
+in-world exit (`level-exit-visuals`), saving in the sanctuary
+(`sanctuary-run-save`), continuous descent (`world-continuous-descent`, which
+later replaces level transitions, so keep this wiring small).
+
+## Acceptance
+
+- An `AppleHostTests` test: completion sends exactly one `.nextLevel` and yields
+  a sanctuary bundle; the `.exitSanctuary` tag then yields a level-2 bundle with
+  gold, wands, health, perks, flask, kills and play time carried over.
+- With `.noSanctuary`, level 2 starts directly and no panel appears.
+- A component test pins the panel's hit regions to the four action tags. Buy
+  deducts gold and removes the offer; an unaffordable offer changes nothing;
+  closing Edit Wand returns to the panel.
+- In the sanctuary, neither Save nor Save & Quit saves, quits or discards the
+  run.
+- The HUD readout falls as the character descends, and the map shows no goal
+  marker.
+- Screenshots of a macOS Release run driven by the launch argument show the exit
+  readout, the sanctuary panel, the panel after a purchase, and level 2. The
+  launched game is closed afterwards.
+- A launch without the argument is unchanged (test).
+- `swift test` passes, the macOS Release build launches, and the iOS target
+  builds. iPhone touch use is reported as unverified.
+
+## Result
+
+Written at delivery.

@@ -6,7 +6,7 @@ priority: 21
 complexity: 10
 runner: claude
 track: noita
-depends: [snapshot-incremental-unblock, sim-dirty-rects, biome-descent]
+depends: [sim-dirty-rects, biome-descent]
 blocked-by: []
 areas: [sim-engine, worldgen]
 ---

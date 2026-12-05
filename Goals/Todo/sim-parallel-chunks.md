@@ -6,7 +6,7 @@ priority: 10
 complexity: 10
 runner: claude
 track: perf
-depends: [snapshot-incremental-unblock, host-sim-thread]
+depends: [host-sim-thread]
 blocked-by: []
 areas: [sim-engine]
 ---

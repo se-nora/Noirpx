@@ -126,12 +126,14 @@ Unverified:
 - No world frame seen in the running app (UI scripting denied). The in-app
   shader, lit frame and HUD blend are covered only by the offscreen
   `AppleHostTests/MetalRendererTests` (Debug and Release).
-- The Release app was launched to the title screen only, before the last two
-  commits of this goal.
+- The Release app was launched to the title screen only, early in this goal and
+  before `main` was merged in; later states were built and covered by tests, not
+  launched.
 - Soft shadow edges were seen only in a synthetic CPU-rendered scene, not in a
   cave capture. All captures use the CPU path.
 - `HeadlessWatchdogTests.testTenThousandTicksFireOverOilCompletes` exceeded its
-  45 s wall limit before and after this change (`fire-oil-watchdog-baseline`).
+  45 s CPU-time limit on a loaded machine, before and after this change
+  (`fire-oil-watchdog-baseline`).
 - Test-time limits (no test over 3 s, suite within 60 s) could not be measured
   on a loaded machine. `testShimmerAtTickBoundary` may be slower (2.0 s before,
   5.0 and 8.3 s after).

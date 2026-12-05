@@ -13,12 +13,24 @@ import Foundation
 ///
 /// An explicitly empty argument or variable suppresses the label (title is the
 /// bare app name); a trailing `--instance-label` with no value is reported on
-/// stderr and ignored.
+/// stderr and ignored. Debug builds (compiled with the `DEBUG` condition)
+/// prefix the title with `[Debug] `, so a Debug-configuration instance is
+/// never mistaken for a Release one.
 enum InstanceLabel {
     static let argumentName = "--instance-label"
     static let environmentKey = "NOIRPX_INSTANCE_LABEL"
     static let infoPlistBranchKey = "NoirpxGitBranch"
     static let goalBranchPrefix = "agent/"
+    static let debugBuildPrefix = "[Debug] "
+
+    /// Whether this binary was compiled in the Debug configuration.
+    static var isDebugBuild: Bool {
+        #if DEBUG
+        return true
+        #else
+        return false
+        #endif
+    }
 
     /// The label for this process, or nil when none applies.
     static func resolve(
@@ -42,10 +54,12 @@ enum InstanceLabel {
         return branch
     }
 
-    /// Window title: `<app name> — <label>`, or the app name alone.
-    static func windowTitle(appName: String, label: String?) -> String {
-        guard let label else { return appName }
-        return "\(appName) — \(label)"
+    /// Window title: `[Debug] <app name> — <label>`; the `[Debug] ` prefix
+    /// only for Debug builds and the ` — <label>` part only with a label.
+    static func windowTitle(appName: String, label: String?, isDebugBuild: Bool) -> String {
+        let prefix = isDebugBuild ? debugBuildPrefix : ""
+        guard let label else { return prefix + appName }
+        return "\(prefix)\(appName) — \(label)"
     }
 
     /// Title for the current process, read from its arguments, environment
@@ -60,7 +74,7 @@ enum InstanceLabel {
             environment: processInfo.environment,
             stampedBranch: bundle.object(forInfoDictionaryKey: infoPlistBranchKey) as? String
         )
-        return windowTitle(appName: appName, label: label)
+        return windowTitle(appName: appName, label: label, isDebugBuild: isDebugBuild)
     }
 
     /// The last `--instance-label` value on the command line; "" when given

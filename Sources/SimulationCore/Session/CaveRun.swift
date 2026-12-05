@@ -1518,22 +1518,29 @@ public struct CaveRun {
         guard state.level >= bounds.minLevel else {
             throw SaveError.levelOutOfRange(level: state.level, min: bounds.minLevel)
         }
-        // World height must be >= 1 (biome config needs >= 1 row) and within bounds
+        // World height must be >= minWorldHeight (biome config needs >= 3 rows) and within bounds
         guard state.worldHeight >= bounds.minWorldHeight && state.worldHeight <= bounds.maxWorldHeight else {
             throw SaveError.worldHeightOutOfRange(height: state.worldHeight, min: bounds.minWorldHeight, max: bounds.maxWorldHeight)
         }
-        // World width must be within bounds (same bounds as height)
-        guard state.worldWidth >= bounds.minWorldHeight && state.worldWidth <= bounds.maxWorldWidth else {
-            throw SaveError.worldWidthOutOfRange(width: state.worldWidth, min: bounds.minWorldHeight, max: bounds.maxWorldWidth)
+        // World width must be >= minWorldWidth and within bounds
+        guard state.worldWidth >= bounds.minWorldWidth && state.worldWidth <= bounds.maxWorldWidth else {
+            throw SaveError.worldWidthOutOfRange(width: state.worldWidth, min: bounds.minWorldWidth, max: bounds.maxWorldWidth)
+        }
+        // Combined dimension product bound: prevent allocation of excessive
+        // world grids (w*h cells) before generator runs. Limit is
+        // maximumChunkCount * SimulationGrid.cellCount (~4.2M cells).
+        let maxCells = SaveCodec.maximumChunkCount * SimulationGrid.cellCount
+        if state.worldWidth * state.worldHeight > maxCells {
+            throw SaveError.worldDimensionProductOutOfRange(product: state.worldWidth * state.worldHeight, max: maxCells)
         }
         // Wand count must be >= 1 (worker indexes wands[0])
         guard state.wands.count >= bounds.minWandCount && state.wands.count <= bounds.maxWandCount else {
             throw SaveError.wandCountOutOfRange(count: state.wands.count, min: bounds.minWandCount, max: bounds.maxWandCount)
         }
-        // Each wand's nextSlotIndex must be < capacity (wand state activeSlotIndex)
+        // Each wand's activeSlotIndex must be < capacity
         for wandState in state.wands {
             guard wandState.activeSlotIndex >= bounds.minNextSlotIndex && wandState.activeSlotIndex < wandState.capacity else {
-                throw SaveError.wandNextSlotIndexOutOfRange(index: Int(wandState.activeSlotIndex), capacity: Int(wandState.capacity))
+                throw SaveError.wandActiveSlotIndexOutOfRange(index: Int(wandState.activeSlotIndex), capacity: Int(wandState.capacity))
             }
         }
         // Each wand's runtime nextSlotIndex must be < capacity
@@ -1560,11 +1567,15 @@ public struct CaveRun {
         if totalFlaskCount > state.flaskCapacity {
             throw SaveError.flaskTotalCountOutOfRange(total: totalFlaskCount, capacity: state.flaskCapacity)
         }
-        // Biome hazard sizes
+        // Biome hazard sizes: validate both dimensions independently to prevent
+        // negative/zero bounds from trapping in BiomeHazard.bodyCells loops.
         for hazardState in state.biomeHazards {
-            let hazardSize = max(hazardState.size.x, hazardState.size.y)
-            guard hazardSize >= bounds.minHazardSize && hazardSize <= bounds.maxHazardSize else {
-                throw SaveError.biomeHazardSizeOutOfRange(size: hazardSize, min: bounds.minHazardSize, max: bounds.maxHazardSize)
+            let sizeX = hazardState.size.x
+            let sizeY = hazardState.size.y
+            guard sizeX >= bounds.minHazardSize && sizeX <= bounds.maxHazardSize &&
+                  sizeY >= bounds.minHazardSize && sizeY <= bounds.maxHazardSize else {
+                let reportedSize = max(sizeX, sizeY)
+                throw SaveError.biomeHazardSizeOutOfRange(size: reportedSize, min: bounds.minHazardSize, max: bounds.maxHazardSize)
             }
         }
         // Worm excavation duplicate creature IDs

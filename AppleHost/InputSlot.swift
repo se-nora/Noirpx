@@ -49,8 +49,8 @@ final class InputSlot: @unchecked Sendable {
     }
 
     /// Returns the latest payload as written and, in the same lock, clears its
-    /// one-shot state (jump and cast press edges, one-shot commands) so
-    /// catch-up ticks do not repeat them. Held state is kept.
+    /// edges (jump press, cast press) so catch-up ticks do not repeat them.
+    /// Held state is kept.
     func consumeTransient() -> InputPayload {
         lock.lock()
         let written = payload
@@ -62,12 +62,7 @@ final class InputSlot: @unchecked Sendable {
             jump: false,
             heldJump: value.controls.heldJump
         )
-        value.paintCommands.removeAll(keepingCapacity: true)
-        value.fluidActions.removeAll(keepingCapacity: true)
-        value.wandSlotDelta = 0
-        value.craftingActions.removeAll(keepingCapacity: true)
-        value.runControl = nil
-        // Persist the cleared payload so catch-up ticks don't re-apply one-shots
+        // Persist the cleared payload so catch-up ticks don't repeat the edges
         payload = value
         lock.unlock()
         return written
@@ -105,21 +100,6 @@ struct InputPayload: @unchecked Sendable {
 
     /// Current selected material for painting.
     var selectedMaterial: Material = .sand
-
-    /// One-shot paint commands collected since last tick.
-    var paintCommands: [(CellPosition, Material)] = []
-
-    /// Fluid actions collected since last tick.
-    var fluidActions: [FluidAction] = []
-
-    /// Wand slot delta (cycle active slot).
-    var wandSlotDelta: Int = 0
-
-    /// Crafting actions collected since last tick.
-    var craftingActions: [CraftingAction] = []
-
-    /// Run control request (rare; processed synchronously by worker).
-    var runControl: RunControlRequest? = nil
 }
 
 /// Fluid action types for one-shot flask operations.
@@ -127,27 +107,6 @@ enum FluidAction: Sendable, Equatable {
     case collect(at: CellPosition)
     case pour(at: CellPosition)
     case throwFlask(at: CellPosition)
-}
-
-/// Crafting action types.
-enum CraftingAction: Sendable, Equatable {
-    case tryCraft
-    case placeInGrid(index: Int, material: Material)
-    case clearGridSlot(index: Int)
-    case toggleGrid
-}
-
-/// Run control requests (restart, new run, level transition, save/load, etc.).
-enum RunControlRequest: Sendable, Equatable {
-    case restart(newSeed: Bool)
-    case newRun(seed: UInt64?, modifiers: RunModifiers)
-    case nextLevel
-    case exitSanctuary
-    case purchaseSanctuaryOffer(offerId: String)
-    /// Save the current run to slot `slot` (1...3).
-    case saveRun(slot: Int)
-    /// Load the run from slot `slot` using the provided save bytes.
-    case loadRun(slot: Int, bytes: [UInt8])
 }
 
 /// World-mutating commands sent from the main thread to the simulation worker.

@@ -995,7 +995,7 @@ final class GameModel: ObservableObject {
         // before this frame (a quick tap) still reaches the worker once.
         payload.heldInput = heldInput
         payload.heldInput.setBrushRadius(brushRadius)
-        heldInput.clearCastPress()
+        if heldInput.castPressed { heldInput.clearCastPress() }
         payload.castAim = castAim
         payload.selectedMaterial = selectedMaterial
 

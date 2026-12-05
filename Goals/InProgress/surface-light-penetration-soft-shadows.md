@@ -121,16 +121,15 @@ pass baseline"): GPU kernel cave 0.85 -> 5.06 ms, dense lava scene 10.96 ->
 lava scene is over the 16.67 ms frame budget. Accepted as a recorded tradeoff;
 follow-up `lighting-tile-light-culling`.
 
+In the Release app on the final tree (GPU lighting path), a cave run at
+52 FPS shows the player light brightening rock surfaces to their own colour,
+lit wall faces, dark-blue (not white) air, and soft-edged shadows cast by
+floating rock (`build/launch/world-moved.png` in the goal worktree, local
+only). `scripts/checks.sh --full` passed on the final tree, including the full
+`swift test --parallel -c release` suite and the macOS build.
+
 Unverified:
 
-- No world frame seen in the running app (UI scripting denied). The in-app
-  shader, lit frame and HUD blend are covered only by the offscreen
-  `AppleHostTests/MetalRendererTests` (Debug and Release).
-- The Release app, built from the final branch on current `main`, was launched
-  to the title screen only (clean log, no renderer or shader error); no run was
-  started in it.
-- Soft shadow edges were seen only in a synthetic CPU-rendered scene, not in a
-  cave capture. All captures use the CPU path.
 - `HeadlessWatchdogTests.testTenThousandTicksFireOverOilCompletes` exceeded its
   45 s CPU-time limit on a loaded machine, before and after this change
   (`fire-oil-watchdog-baseline`).
@@ -139,10 +138,6 @@ Unverified:
   map with 4-ray soft shadows (cave CPU light map 102 -> 376 ms), so RenderGraph
   tests that call it are probably slower because of this change, not only
   because of load: `testShimmerAtTickBoundary` 2.0 s before, 5.0 and 8.3 s after.
-- The full `swift test --parallel -c release` suite last ran before the rebase
-  onto `main` (c3bcdb90); on the final tree only the lighting suites, the
-  Release build and `AppleHostTests/MetalRendererTests` ran. The delivery
-  merge's full checks are the first full run on the final tree.
 - iPhone and iOS Simulator, including GPU lighting cost (the 5.06 ms cave
   kernel time is a local Mac figure), and the owner's judgement of the look:
   how dark the cave now reads, and whether the default 1.5-cell softness reads

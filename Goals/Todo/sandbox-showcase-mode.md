@@ -37,9 +37,13 @@ scenario's video to Nora on Telegram.
   creatures, player position and wand/spells), scripted inputs per tick
   (move, aim, cast, paint), camera framing, and a **time box**.
 - Time box: every scenario declares `durationTicks`, validated to be at least
-  1 and at most 1200 ticks (20 s at the fixed 60 Hz tick). A scenario without
+  1 and at most 18000 ticks (5 min at the fixed 60 Hz tick). A scenario without
   it, or over the cap, is rejected with an explicit error (fail-closed), not
-  clamped.
+  clamped. The duration is chosen per scenario to fit what it shows: long
+  enough for the interaction to play out and settle (a quick reaction may
+  need seconds, a spreading fire or a creature behavior longer), with no idle
+  tail. Each scenario carries a one-line rationale for its duration next to
+  `durationTicks`, and review checks that the length is justified.
 - Scenarios are registered in one catalog; adding a scenario is one new file
   plus one catalog line (or one data file). Ids are unique and validated.
 - Running a scenario is deterministic: same scenario, same build, same final
@@ -110,7 +114,7 @@ sharing scenarios between players; changing the existing seeded run modes.
 
 ## Acceptance
 
-- [ ] A `SandboxScenario` catalog exists in UI-free code; scenarios without a `durationTicks` or with more than 1200 ticks are rejected by a focused test (fail-closed, not clamped)
+- [ ] A `SandboxScenario` catalog exists in UI-free code; scenarios without a `durationTicks` or with more than 18000 ticks (5 min) are rejected by a focused test (fail-closed, not clamped); every catalog scenario states a rationale for its duration
 - [ ] A determinism test runs every catalog scenario twice and gets identical world digests
 - [ ] The title screen has a Sandbox entry; in a Release macOS build, selecting a scenario plays it in the game view, restart and return-to-title work, and `screenctl` before/after captures show it
 - [ ] Sandbox runs leave save data and run stats unchanged (test)

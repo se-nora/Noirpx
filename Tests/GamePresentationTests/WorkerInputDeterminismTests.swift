@@ -428,6 +428,46 @@ final class WorkerInputDeterminismTests: XCTestCase {
         XCTAssertEqual(proj.cell, origin, "Projectile origin cell matches character center")
     }
 
+    /// A cast through the worker's path (start, tick, spawn on the run,
+    /// advance) flies well clear of the character in an app-sized world for
+    /// every starting wand seed, instead of expiring beside the body.
+    func testWorkerCastFliesClearOfCharacter() throws {
+        for seed: UInt64 in [1, 2, 3, 4] {
+            var run = try CaveRun(seed: seed, width: 1024, height: 512, level: 1)
+            let wand = run.activeWand
+            var wandController = WandController(
+                wand: wand,
+                manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
+                                   startingMana: wand.manaMax),
+                seed: seed, wandIndex: 0)
+            // The seed's own starting spell, cast into a carved open pocket
+            // tall enough for gravity spells to drop while crossing it.
+            let origin = CellPosition(
+                x: run.character.position.x + FixtureCharacter.width / 2,
+                y: run.character.position.y + FixtureCharacter.height / 2)
+            for dx in 1...60 {
+                for dy in -12...6 { try run.paint(.empty, at: CellPosition(x: origin.x + dx, y: origin.y + dy)) }
+            }
+            try run.advance(horizontal: 0, jump: false)
+
+            XCTAssertEqual(wandController.tryStartCast(), .started, "seed \(seed)")
+            let pending = wandController.tick()
+            XCTAssertFalse(pending.isEmpty, "seed \(seed)")
+            for cast in pending {
+                XCTAssertNotEqual(run.castSpell(blueprint: cast.blueprint, origin: origin,
+                                                toward: CellPosition(x: origin.x + 200, y: origin.y)), 0)
+            }
+            var farthest = 0
+            for _ in 0..<40 {
+                try run.advance(horizontal: 0, jump: false)
+                guard let projectile = run.simulation.snapshot.projectiles.first else { break }
+                farthest = max(farthest, projectile.cell.x - origin.x)
+                if farthest >= 30 { break }
+            }
+            XCTAssertGreaterThanOrEqual(farthest, 30, "seed \(seed): cast must fly clear of the character")
+        }
+    }
+
     /// Verifies that held cast state persists across consumeTransient()-style
     /// input reads: two frames with castHeld=true and one tick between them
     /// yields exactly one projectile (no double-spawn), and recharge matches the generated wand.

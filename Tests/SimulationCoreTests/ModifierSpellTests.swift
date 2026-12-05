@@ -179,11 +179,15 @@ final class ModifierSpellTests: XCTestCase {
         let firebolt = Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!)
         let originalFireboltBp = RecipeRegistry.blueprintById["firebolt"]!
 
-        // speed_up: doubles speed, reduces maxRange by 2 (min 1)
+        // speed_up: doubles speed, reduces a set maxRange by 2 (min 1); no range stays none
         var controller = WandController()
         let speedUpBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [originalFireboltBp])[0]
         XCTAssertEqual(speedUpBp.speed, originalFireboltBp.speed * 2, "speed_up doubles speed")
-        XCTAssertEqual(speedUpBp.maxRange, max(1, originalFireboltBp.maxRange - 2), "speed_up reduces maxRange by 2 (min 1)")
+        XCTAssertNil(speedUpBp.maxRange, "speed_up does not give an unranged spell a range")
+        var rangedFirebolt = originalFireboltBp
+        rangedFirebolt.maxRange = 2
+        let rangedSpeedUpBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [rangedFirebolt])[0]
+        XCTAssertEqual(rangedSpeedUpBp.maxRange, 1, "speed_up reduces a set maxRange by 2 (min 1)")
         XCTAssertEqual(speedUpBp.damageBonus, 0, "speed_up does not change damageBonus")
         XCTAssertEqual(speedUpBp.recoil, 0, "speed_up does not change recoil")
 
@@ -215,7 +219,7 @@ final class ModifierSpellTests: XCTestCase {
         XCTAssertEqual(bp.speed, ProjectileSpeed(max(1, Int(baseBp.speed * 2) * 3 / 4)), "chained speed: double then 3/4")
         XCTAssertEqual(bp.damageBonus, 15, "chained damageBonus: 10 + 5")
         XCTAssertEqual(bp.recoil, 8, "chained recoil: 8")
-        XCTAssertEqual(bp.maxRange, max(1, baseBp.maxRange - 2), "chained maxRange: -2 from speed_up only")
+        XCTAssertNil(bp.maxRange, "chained modifiers keep an unranged spell unranged")
     }
 
     func testDoubleCastStillDuplicatesBlueprint() {
@@ -335,13 +339,13 @@ final class ModifierSpellTests: XCTestCase {
     // MARK: - Criterion 1: speed_up spawned entity velocity/lifetime
 
     func testSpeedUpSpawnedEntityVelocityAndLifetime() throws {
-        // Apply speed_up to firebolt: speed 256→512, maxRange 12→10
+        // Apply speed_up to firebolt: speed 256→512, still no range
         let baseBp = RecipeRegistry.blueprintById["firebolt"]!
         var controller = WandController()
         let modifiedBp = controller.applyModifierForTest(RecipeRegistry.blueprintById["speed_up"]!, to: [baseBp])[0]
 
         XCTAssertEqual(modifiedBp.speed, 512, "speed_up doubles speed from 256 to 512")
-        XCTAssertEqual(modifiedBp.maxRange, 10, "speed_up reduces maxRange from 12 to 10")
+        XCTAssertNil(modifiedBp.maxRange, "speed_up keeps firebolt unranged")
 
         // Spawn projectile with modified blueprint
         var sim = Simulation(seed: 1)
@@ -364,8 +368,8 @@ final class ModifierSpellTests: XCTestCase {
         // maxSpeed should be 512
         XCTAssertEqual(proj.maxSpeed, 512)
 
-        // lifetimeTicks = maxRange * 4 = 10 * 4 = 40; after 1 advance() tick it's 39
-        XCTAssertEqual(proj.lifetimeTicks, 39)
+        // Unranged lifetime cap; after 1 advance() tick it is one lower.
+        XCTAssertEqual(Int(proj.lifetimeTicks), ProjectileBlueprint.unrangedLifetimeTicks - 1)
     }
 
     // MARK: - Criteria 2 & 3: multi-hit damage formula verification

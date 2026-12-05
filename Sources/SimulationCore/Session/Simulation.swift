@@ -1294,14 +1294,16 @@ public struct Simulation {
         let dx = target.x - origin.x
         let dy = target.y - origin.y
         let distance = max(abs(dx), abs(dy))
-        guard distance > 0 else { return 0 }
+        // A blueprint without speed (a modifier) cannot fly: refuse it rather
+        // than spawn a projectile that expires before its first tick.
+        guard distance > 0, blueprint.lifetimeTicks > 0 else { return 0 }
 
         // Initial velocity direction normalized to Q8, scaled by speed
         let speedQ8 = Int32(blueprint.speed)
         let vx = Int32((Int64(dx) * Int64(speedQ8) + Int64(distance / 2)) / Int64(distance))
         let vy = Int32((Int64(dy) * Int64(speedQ8) + Int64(distance / 2)) / Int64(distance))
 
-        let lifetime = UInt16(min(65535, blueprint.maxRange * 4))
+        let lifetime = UInt16(blueprint.lifetimeTicks)
         let entity = ProjectileEntity(
             id: nextProjectileId,
             blueprintId: blueprint.id,

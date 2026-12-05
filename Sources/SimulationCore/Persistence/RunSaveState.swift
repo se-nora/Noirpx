@@ -3,6 +3,33 @@
 /// Mirrors the v5 wire format field-by-field. All types are `Equatable` + `Sendable`.
 /// Canonical traversal orders are enforced by `SaveCodec.encodeRun`/`decodeRun`.
 public struct RunSaveState: Equatable, Sendable {
+    /// Validation bounds used by `SaveCodec.decodeRun` and `CaveRun.restore`.
+    /// Derived from runtime limits so valid game saves are never rejected.
+    public struct ValidationBounds: Sendable {
+        public static let minWandCount = 1
+        public static let maxWandCount = SaveCodec.maximumWandCount
+        public static let minLevel = 1
+        
+        // Minimum world height where all 8 biome specs produce valid bands
+        // (smallest proportion is 0.25; height 3 gives 1 cell in 3 bands, remainder distributes)
+        public static let minWorldHeight = 3
+        
+        // Maximum world dimensions: maximumChunkCount (1024) * chunkSize (64) = 65536
+        public static let maxWorldWidth = SaveCodec.maximumChunkCount * SimulationGrid.chunkSize
+        public static let maxWorldHeight = SaveCodec.maximumChunkCount * SimulationGrid.chunkSize
+        
+        public static let minFlaskCount = 0
+        public static let maxFlaskCount = 16 // Flask.defaultCapacity
+        public static let minNextSlotIndex = 0
+        public static let maxNextSlotIndex = SaveCodec.maximumSpellSlots - 1
+        
+        // Hazard size capped at chunk size (64) — game only spawns 1x1 hazards
+        public static let minHazardSize = 1
+        public static let maxHazardSize = SimulationGrid.chunkSize
+        
+        public static let minChunkEncodingBytes = 8 // minimum bytes per chunk (header only)
+    }
+
     /// Seed used for world generation and global RNG.
     public let seed: UInt64
     /// Completed simulation tick count.

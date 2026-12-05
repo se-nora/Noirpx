@@ -1,7 +1,7 @@
 ---
 id: run-loading-screen
 title: Show the loading screen only while a run is being generated
-status: done
+status: inprogress
 priority: 1
 complexity: 3
 track: noita
@@ -57,8 +57,11 @@ Starting a run also showed no loading screen at all: `newRun()` and
 
 ## Result
 
-Implemented on `agent/run-loading-screen` (61fa55d2). Changed
+Implemented on `agent/run-loading-screen`: changes to
 `AppleHost/GameModel.swift`, `AppleHost/SimulationWorker.swift`,
-`AppleHost/MetalRenderer.swift` and
-`AppleHostTests/GameModelTitleScreenTests.swift`. Build, tests and local
-launch are pending manual verification on macOS.
+`AppleHost/MetalRenderer.swift` and regression tests in
+`AppleHostTests/GameModelTitleScreenTests.swift`. Verified manually by Nora
+on macOS: the app launches to the title screen and starting a run shows the
+loading screen until the world appears. `swift test` and the macOS Debug build
+run in `merge-goal.sh --checks full`. Not verified: iOS, and the R-restart
+flash of the loading screen.

@@ -994,6 +994,8 @@ public enum HUDLayout {
                     gridX = max(op, (width - (4 * keyWidth + 2 * keyGap)) / 2)
                 } else {
                     // Narrow: three key columns; Random/Start become a row below.
+                    // Below about 210 px wide the "Backspace" label outgrows its key;
+                    // HUDCanvas keeps phone and tablet canvases above that.
                     besideKeypad = false
                     keyWidth = min(Self.maxKeyWidth, (width - 2 * op - 2 * keyGap) / 3)
                     gridX = max(op, (width - (3 * keyWidth + 2 * keyGap)) / 2)
@@ -1004,7 +1006,8 @@ public enum HUDLayout {
             // Vertical: full spacing first, tightened only when it does not fit.
             let naturalControl = max(44, lh + 12)
             func stackHeight(titleGap: Int, valueGap: Int, sectionGap: Int, control: Int, rowGap: Int) -> Int {
-                // Every modifier row is followed by rowGap; key rows have rowGap between them.
+                // Every modifier row is followed by rowGap; key rows (and, in narrow
+                // mode, the Random/Start row after them) have rowGap between them.
                 2 * lh + titleGap + valueGap + sectionGap
                     + controlRows * control + (controlRows - 1) * rowGap
             }

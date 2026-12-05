@@ -104,9 +104,10 @@ extension SeedEntryFitTests {
         XCTAssertGreaterThanOrEqual(random.width, BitmapFont.textWidth("Random"))
     }
 
-    /// A landscape canvas the layout already fitted keeps its exact geometry:
-    /// keypad centered, Random/Start column flush right of it.
-    func testLandscapeThatAlreadyFitKeepsItsLayout() throws {
+    /// A landscape canvas the layout already fitted keeps the quarter-height
+    /// anchor and the keypad position; Random/Start stay in a column flush
+    /// right of the keypad, their top aligned with the keypad's top row.
+    func testLandscapeThatAlreadyFitsKeepsKeypadWithButtonColumnAlignedToItsTop() throws {
         let list = HUDLayout.seedEntryScreen(width: 1278, height: 589, state: state())
         XCTAssertEqual(hitRect(.titleSeedDigit(1), in: list), DisplayRect(x: 451, y: 380, width: 120, height: 44))
         XCTAssertEqual(hitRect(.titleSeedRandom, in: list), DisplayRect(x: 827, y: 380, width: 120, height: 44))

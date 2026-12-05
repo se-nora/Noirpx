@@ -1,7 +1,7 @@
 ---
 id: wand-cast-no-projectile
 title: Wand cast plays its sound but no projectile appears
-status: todo
+status: inprogress
 priority: 2
 complexity: 4
 track: noita

@@ -149,8 +149,8 @@ process that crashes (the batch's unstarted tests run again in a new
 process), on a test that never reports, on a test process that exits nonzero
 without a failed test, and on a Swift Testing pass that does not report every
 listed test. A test in a nested XCTestCase class cannot be selected by
-`xctest -XCTest` and fails as never reporting, so test classes stay top-level. The slowest single test still bounds the wall
-time. `scripts/test-run-unit-tests.sh` checks these failure paths against a
+`xctest -XCTest` and fails as never reporting, so test classes stay
+top-level. The slowest single test still bounds the wall time. `scripts/test-run-unit-tests.sh` checks these failure paths against a
 throwaway package.
 
 `swift build --build-tests` does not build this package's tests (it fails to

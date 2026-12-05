@@ -183,6 +183,9 @@ public struct DisplayListState: Equatable, Sendable {
     // Viewport dimensions for overlay rendering (independent of world size)
     public let viewportWidth: Int
     public let viewportHeight: Int
+    /// Safe-area insets of the HUD canvas (canvas pixels). HUD elements that
+    /// must stay visible (e.g. `HudBar`) lay out inside them.
+    public let safeAreaInsets: HUDInsets
 
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
@@ -269,7 +272,8 @@ public struct DisplayListState: Equatable, Sendable {
         highContrast: Bool = false,
         colorblindMode: String = "none",
         viewportWidth: Int = 0,
-        viewportHeight: Int = 0
+        viewportHeight: Int = 0,
+        safeAreaInsets: HUDInsets = .zero
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -343,6 +347,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.pendingRunModifiers = pendingRunModifiers
         self.viewportWidth = viewportWidth
         self.viewportHeight = viewportHeight
+        self.safeAreaInsets = safeAreaInsets
     }
 
     /// A minimal empty state for use when no simulation state is available.

@@ -26,16 +26,27 @@ cause is in the host: the world draw path in
 `displayState` passed while playing (`AppleHost/GameModel.swift`), or
 something drawn over the HUD.
 
+Cause, observed in a macOS Release build (0.198.1): the window content
+extends under the transparent title bar (`.ignoresSafeArea()`), and the bar is
+anchored at the canvas top-left, so it sits under the title bar; the SwiftUI
+debug text also covers that corner. On iOS the bar is visible, but Nora wants
+it at the top right.
+
 ## Scope
 
 - Find where the in-game HUD bar is lost between `GameUI.displayList` and
   the presented frame, and fix it at that layer.
+- Anchor the bar at the top right of the HUD canvas, inside the view's safe
+  area (title bar on macOS; notch, status bar, and home indicator on iOS).
+- Keep the bar labels inside the canvas and off the other bars.
 - Non-goals: HUD bar visual redesign.
 
 ## Acceptance
 
 - [ ] HP and energy bars and flask slots are visible in game on macOS
       (checked in the app with the debug panel hidden)
+- [ ] The bar sits at the top right, below the title bar on macOS and inside
+      the safe area on iOS (checked in the app and the iOS Simulator)
 - [ ] A regression test covers the layer where the HUD was lost
 - [ ] `swift test --parallel -c release` passes
 - [ ] Xcode macOS Debug build succeeds and the app launches

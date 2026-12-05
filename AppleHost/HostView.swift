@@ -576,7 +576,7 @@ struct HostView: View {
                     Button(action: { isHUDVisible.toggle() }) {
                         Image(systemName: isHUDVisible ? "eye" : "eye.slash")
                             .font(.title2.bold())
-                            .frame(width: 64, height: 64)
+                            .frame(minWidth: Self.touchButtonMinWidth, maxWidth: 64, minHeight: 64, maxHeight: 64)
                             .foregroundStyle(.white)
                             .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
                     }
@@ -584,7 +584,7 @@ struct HostView: View {
                     Button(action: { model.showWorldMap.toggle() }) {
                         Image(systemName: model.showWorldMap ? "map.fill" : "map")
                             .font(.title2.bold())
-                            .frame(width: 64, height: 64)
+                            .frame(minWidth: Self.touchButtonMinWidth, maxWidth: 64, minHeight: 64, maxHeight: 64)
                             .foregroundStyle(.white)
                             .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
                     }
@@ -592,7 +592,7 @@ struct HostView: View {
                     Button(action: { model.togglePause() }) {
                         Image(systemName: model.isPaused ? "play.fill" : "pause.fill")
                             .font(.title2.bold())
-                            .frame(width: 64, height: 64)
+                            .frame(minWidth: Self.touchButtonMinWidth, maxWidth: 64, minHeight: 64, maxHeight: 64)
                             .foregroundStyle(.white)
                             .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
                     }
@@ -657,10 +657,15 @@ struct HostView: View {
     }
 
     #if os(iOS)
+    /// Touch buttons shrink from 64 pt to this width so the seven-button row fits
+    /// a portrait phone (393 pt). A row wider than the screen widens the whole
+    /// stack, and with it the Metal surface, pushing the world and HUD off screen.
+    private static let touchButtonMinWidth: CGFloat = 40
+
     private var cycleMaterialButton: some View {
         Image(systemName: "paintbrush.fill")
             .font(.title2.bold())
-            .frame(width: 64, height: 64)
+            .frame(minWidth: Self.touchButtonMinWidth, maxWidth: 64, minHeight: 64, maxHeight: 64)
             .foregroundStyle(.white)
             .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())
@@ -674,7 +679,7 @@ struct HostView: View {
     private func controlButton(_ title: String, symbol: String, control: GameplayControl) -> some View {
         Image(systemName: symbol)
             .font(.title2.bold())
-            .frame(width: 64, height: 64)
+            .frame(minWidth: Self.touchButtonMinWidth, maxWidth: 64, minHeight: 64, maxHeight: 64)
             .foregroundStyle(.white)
             .background(.black.opacity(0.75), in: RoundedRectangle(cornerRadius: 12))
             .contentShape(Rectangle())

@@ -3,8 +3,14 @@ import SimulationCore
 
 /// Noita-style floating HUD bar component: health, mana/energy, and flask.
 ///
-/// Anchored to the HUD cluster top-left at (outerPadding, outerPadding).
-/// Size scales proportionally to fontSize/lineHeight via the ScaledFrameProvider.
+/// Anchored top-right inside the canvas safe area (`DisplayListState.safeAreaInsets`):
+/// the cluster's right edge sits `outerPadding` left of the right inset and its
+/// top `outerPadding` below the top inset, so it clears the macOS title bar and
+/// the iOS status bar/notch while the world still draws edge to edge.
+/// Each row is a label ("HP", "MP", "FL") left of its bar, vertically centered on
+/// it; flask material swatches sit right-aligned under the bars. The frame and
+/// hit regions cover the labels. Sizes scale via the ScaledFrameProvider; label
+/// text is drawn at native `BitmapFont` size.
 public struct HudBar: UIComponent, Sendable {
     public let id: String = "hudBar"
 
@@ -18,6 +24,8 @@ public struct HudBar: UIComponent, Sendable {
     private let flaskSize: Int = 16
     private let flaskSpacing: Int = 6
 
+    private static let labels = ["HP", "MP", "FL"]
+
     public init() {}
 
     public mutating func render(into list: inout DisplayList, state: DisplayListState) {
@@ -25,119 +33,101 @@ public struct HudBar: UIComponent, Sendable {
     }
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
-        // Scale all dimensions
-        let s = provider.scale
-        let oPad = provider.scaled(provider.outerPadding)
-        let bW = provider.scaled(barWidth)
-        let bH = provider.scaled(barHeight)
-        let bSpc = provider.scaled(barSpacing)
-        let fSize = provider.scaled(flaskSize)
-        let fSpc = provider.scaled(flaskSpacing)
-        let fnt = provider.scaled(provider.fontSize)
-        let lnH = provider.scaled(provider.lineHeight)
+        let outerPadding = provider.scaled(provider.outerPadding)
+        let scaledBarWidth = provider.scaled(barWidth)
+        let scaledBarHeight = provider.scaled(barHeight)
+        let scaledBarSpacing = provider.scaled(barSpacing)
+        let scaledFlaskSize = provider.scaled(flaskSize)
+        let scaledFlaskSpacing = provider.scaled(flaskSpacing)
+        // Insets are canvas pixels; the list is canvas pixels × scale.
+        let safeTop = provider.scaled(state.safeAreaInsets.top)
+        let safeRight = provider.scaled(state.safeAreaInsets.right)
 
-        // Compute frame: starts at outerPadding, outerPadding
-        // Total width = max(barWidth, flask cluster width)
-        // Total height = 3 bars * (barHeight + barSpacing) + flask area
-        let totalWidth = max(bW, fSize * 5 + fSpc * 4)
-        let totalHeight = 3 * bH + 2 * bSpc + fSize + fSpc
+        // Row geometry: label | gap | bar, each row tall enough for one text line.
+        let labelWidth = Self.labels.map { BitmapFont.textWidth($0) }.max() ?? 0
+        let labelGap = scaledBarSpacing
+        let rowHeight = max(scaledBarHeight, BitmapFont.glyphHeight)
+        let rowWidth = labelWidth + labelGap + scaledBarWidth
+        let barsHeight = 3 * rowHeight + 2 * scaledBarSpacing
 
+        let swatches = state.flaskContents.sorted { $0.key.rawValue < $1.key.rawValue }
+        let swatchRowWidth = swatches.isEmpty
+            ? 0 : swatches.count * scaledFlaskSize + (swatches.count - 1) * scaledFlaskSpacing
+        let swatchRowHeight = swatches.isEmpty ? 0 : scaledBarSpacing + scaledFlaskSize
+
+        let totalWidth = max(rowWidth, swatchRowWidth)
+        let totalHeight = barsHeight + swatchRowHeight
+
+        // Top-right anchor; a canvas narrower than the cluster keeps its left edge on screen.
+        let clusterRight = list.width - safeRight - outerPadding
+        let originX = max(0, clusterRight - totalWidth)
+        let originY = safeTop + outerPadding
         frame = ComponentFrame(
-            origin: ComponentPoint(x: oPad, y: oPad),
+            origin: ComponentPoint(x: originX, y: originY),
             size: ComponentSize(width: totalWidth, height: totalHeight)
         )
+        let rightEdge = originX + totalWidth
+        let barX = rightEdge - scaledBarWidth
+        let labelX = barX - labelGap - labelWidth
 
-        var y = frame.origin.y
+        let totalFluid = state.flaskContents.values.reduce(0, +)
+        let rows: [(label: String, value: (current: Int, max: Int)?, color: DisplayColor)] = [
+            ("HP", Self.meter(state.health, state.maxHealth), DisplayColor.rgba(200, 40, 40)),
+            ("MP", Self.meter(state.energy, state.maxEnergy), DisplayColor.rgba(40, 100, 220)),
+            ("FL", state.flaskCapacity > 0 ? (totalFluid, state.flaskCapacity) : nil, DisplayColor.rgba(100, 180, 60)),
+        ]
 
-        // Health bar
-        if let health = state.health, let maxHealth = state.maxHealth, maxHealth > 0 {
+        // Rows keep fixed slots so a missing meter does not shift the others.
+        var hitRects: [DisplayRect] = []
+        for (index, row) in rows.enumerated() {
+            guard let value = row.value else { continue }
+            let rowY = originY + index * (rowHeight + scaledBarSpacing)
             drawBar(
                 into: &list,
-                rect: DisplayRect(x: frame.origin.x, y: y, width: bW, height: bH),
-                current: health,
-                max: maxHealth,
+                rect: DisplayRect(x: barX, y: rowY + (rowHeight - scaledBarHeight) / 2,
+                                  width: scaledBarWidth, height: scaledBarHeight),
+                current: value.current,
+                max: value.max,
                 bgColor: DisplayColor.barBg,
-                fgColor: DisplayColor.rgba(200, 40, 40),
-                label: "HP",
-                fontSize: fnt
+                fgColor: row.color
             )
+            list.append(.text(
+                rect: DisplayRect(x: labelX, y: rowY, width: labelWidth, height: rowHeight),
+                runs: [DisplayTextRun(text: row.label, color: DisplayColor.white, bold: true)],
+                baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)
+            ))
+            hitRects.append(DisplayRect(x: labelX, y: rowY, width: rowWidth, height: rowHeight))
         }
-        y += bH + bSpc
 
-        // Energy/mana bar
-        if let energy = state.energy, let maxEnergy = state.maxEnergy, maxEnergy > 0 {
-            drawBar(
-                into: &list,
-                rect: DisplayRect(x: frame.origin.x, y: y, width: bW, height: bH),
-                current: energy,
-                max: maxEnergy,
-                bgColor: DisplayColor.barBg,
-                fgColor: DisplayColor.rgba(40, 100, 220),
-                label: "MP",
-                fontSize: fnt
-            )
-        }
-        y += bH + bSpc
-
-        // Flask bar (charge level if flask has contents)
-        if state.flaskCapacity > 0 {
-            let totalFluid = state.flaskContents.values.reduce(0, +)
-            drawBar(
-                into: &list,
-                rect: DisplayRect(x: frame.origin.x, y: y, width: bW, height: bH),
-                current: totalFluid,
-                max: state.flaskCapacity,
-                bgColor: DisplayColor.barBg,
-                fgColor: DisplayColor.rgba(100, 180, 60),
-                label: "FL",
-                fontSize: fnt
-            )
-        }
-        y += bH + bSpc
-
-        // Flask contents visual (small material swatches)
-        if !state.flaskContents.isEmpty {
-            let flaskY = y
-            var x = frame.origin.x
-            for (material, count) in state.flaskContents.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-                let swatchRect = DisplayRect(x: x, y: flaskY, width: fSize, height: fSize)
-                list.append(.fillRect(rect: swatchRect, color: DisplayColor.material(material)))
-                list.append(.strokeRect(rect: swatchRect, color: DisplayColor.rgba(60, 60, 60), lineWidth: 1))
-                // Count text if > 1
-                if count > 1 {
-                    let countRect = DisplayRect(x: x, y: flaskY, width: fSize, height: fSize)
-                    list.append(.text(
-                        rect: countRect,
-                        runs: [DisplayTextRun(text: "\(count)", color: DisplayColor.white, bold: true)],
-                        baselineFromTop: fSize - 2
-                    ))
-                }
-                x += fSize + fSpc
+        // Flask contents visual (small material swatches), right-aligned under the bars.
+        let flaskY = originY + barsHeight + scaledBarSpacing
+        var swatchX = rightEdge - swatchRowWidth
+        for (material, count) in swatches {
+            let swatchRect = DisplayRect(x: swatchX, y: flaskY, width: scaledFlaskSize, height: scaledFlaskSize)
+            list.append(.fillRect(rect: swatchRect, color: DisplayColor.material(material)))
+            list.append(.strokeRect(rect: swatchRect, color: DisplayColor.rgba(60, 60, 60), lineWidth: 1))
+            if count > 1 {
+                list.append(.text(
+                    rect: swatchRect,
+                    runs: [DisplayTextRun(text: "\(count)", color: DisplayColor.white, bold: true)],
+                    baselineFromTop: scaledFlaskSize - 2
+                ))
             }
+            swatchX += scaledFlaskSize + scaledFlaskSpacing
         }
 
-        // Register hit regions for each bar (for future interaction)
-        // Health bar hit region
-        if state.health != nil && state.maxHealth != nil && state.maxHealth! > 0 {
+        // Hit regions for each present row, label included (for future interaction).
+        for rect in hitRects {
             list.append(.hitRegion(
-                rect: DisplayRect(x: frame.origin.x, y: frame.origin.y, width: bW, height: bH),
+                rect: rect,
                 actionTag: .toggleCrafting // placeholder tag; will add dedicated tags later
             ))
         }
-        // Energy bar hit region
-        if state.energy != nil && state.maxEnergy != nil && state.maxEnergy! > 0 {
-            list.append(.hitRegion(
-                rect: DisplayRect(x: frame.origin.x, y: frame.origin.y + bH + bSpc, width: bW, height: bH),
-                actionTag: .toggleCrafting // placeholder
-            ))
-        }
-        // Flask bar hit region
-        if state.flaskCapacity > 0 {
-            list.append(.hitRegion(
-                rect: DisplayRect(x: frame.origin.x, y: frame.origin.y + 2 * (bH + bSpc), width: bW, height: bH),
-                actionTag: .toggleCrafting // placeholder
-            ))
-        }
+    }
+
+    private static func meter(_ current: Int?, _ max: Int?) -> (current: Int, max: Int)? {
+        guard let current, let max, max > 0 else { return nil }
+        return (current, max)
     }
 
     private func drawBar(
@@ -146,9 +136,7 @@ public struct HudBar: UIComponent, Sendable {
         current: Int,
         max: Int,
         bgColor: DisplayColor,
-        fgColor: DisplayColor,
-        label: String,
-        fontSize: Int
+        fgColor: DisplayColor
     ) {
         // Background
         list.append(.fillRect(rect: rect, color: bgColor))
@@ -160,13 +148,5 @@ public struct HudBar: UIComponent, Sendable {
             let fillRect = DisplayRect(x: rect.x, y: rect.y, width: fillWidth, height: rect.height)
             list.append(.fillRect(rect: fillRect, color: fgColor))
         }
-
-        // Label text
-        let labelRect = DisplayRect(x: rect.x, y: rect.y - fontSize - 2, width: rect.width, height: fontSize)
-        list.append(.text(
-            rect: labelRect,
-            runs: [DisplayTextRun(text: label, color: DisplayColor.white, bold: true)],
-            baselineFromTop: fontSize - 2
-        ))
     }
 }

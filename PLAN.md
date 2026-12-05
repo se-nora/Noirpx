@@ -127,7 +127,8 @@ table and the pillars. Keep the table current when goals land.
   starts tests within 5 s. Exhaustive matrices belong to an opt-in slow tier.
   Package unit tests run in Release configuration by default
   (`scripts/checks.sh`, `scripts/test-timings.sh`); the app host tests run
-  through the `Noirpx` scheme's Test action in Debug.
+  through the `Noirpx` scheme's Test action, and `scripts/checks.sh --full`
+  runs the Metal renderer test from them against a Release build.
 
 ### Baselines (development Mac: Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2)
 

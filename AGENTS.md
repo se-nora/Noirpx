@@ -109,7 +109,7 @@ checklist. Violations cause tool failures that stall the pass and burn pass time
 4. **Target the CORRECT worktree.**
    - Goal passes run in `/Users/nora/Noirpx-worktrees/<goal-id>/`.
    - Never read/write `/Users/nora/Noirpx-worktrees/integration-main/...` or
-     `~/.config/opencode/state/...` from a goal pass.
+     `~/.config/opencode/skills/noirpx-loop-v2/state/...` from a goal pass.
    - Use relative paths from the worktree root or the absolute goal-worktree
      path.
 

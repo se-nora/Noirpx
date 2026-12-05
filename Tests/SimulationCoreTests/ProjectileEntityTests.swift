@@ -273,14 +273,14 @@ final class ProjectileEntityTests: XCTestCase {
         // Use a fixed seed for deterministic behavior
         let seed: UInt64 = 42
 
-        // Run 1: place a wall at maxRange (12) to simulate hitting a target at max range
+        // Run 1: place a wall 12 cells out for the firebolt to hit
         var sim1 = Simulation(seed: seed)
         let blueprint1 = RecipeRegistry.blueprintById["firebolt"]!
         let origin = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 12, y: 0) // maxRange = 12
+        let target = CellPosition(x: 12, y: 0) // the wall cell
         _ = sim1.spawnProjectile(blueprint: blueprint1, origin: origin, target: target)
 
-        // Place solid wall at maxRange to cause impact
+        // Place a solid wall at x=12 to cause impact
         try sim1.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 12, y: 0), material: .solid))
 
         var positions1: [CellPosition] = []

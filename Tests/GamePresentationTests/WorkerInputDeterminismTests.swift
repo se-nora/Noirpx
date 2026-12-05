@@ -440,20 +440,19 @@ final class WorkerInputDeterminismTests: XCTestCase {
                 manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
                                    startingMana: wand.manaMax),
                 seed: seed, wandIndex: 0)
-            // Firebolt flies straight and stops at the first non-empty cell,
-            // so the carved tunnel below decides how far it can get.
-            wandController.setSpell(Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!), at: 0)
+            // The seed's own starting spell, cast into a carved open pocket
+            // tall enough for gravity spells to drop while crossing it.
             let origin = CellPosition(
                 x: run.character.position.x + FixtureCharacter.width / 2,
                 y: run.character.position.y + FixtureCharacter.height / 2)
-            for dx in 1...80 {
-                for dy in -1...1 { try run.paint(.empty, at: CellPosition(x: origin.x + dx, y: origin.y + dy)) }
+            for dx in 1...60 {
+                for dy in -12...6 { try run.paint(.empty, at: CellPosition(x: origin.x + dx, y: origin.y + dy)) }
             }
             try run.advance(horizontal: 0, jump: false)
 
             XCTAssertEqual(wandController.tryStartCast(), .started, "seed \(seed)")
             let pending = wandController.tick()
-            XCTAssertEqual(pending.count, 1, "seed \(seed)")
+            XCTAssertFalse(pending.isEmpty, "seed \(seed)")
             for cast in pending {
                 XCTAssertNotEqual(run.castSpell(blueprint: cast.blueprint, origin: origin,
                                                 toward: CellPosition(x: origin.x + 200, y: origin.y)), 0)
@@ -463,6 +462,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
                 try run.advance(horizontal: 0, jump: false)
                 guard let projectile = run.simulation.snapshot.projectiles.first else { break }
                 farthest = max(farthest, projectile.cell.x - origin.x)
+                if farthest >= 30 { break }
             }
             XCTAssertGreaterThanOrEqual(farthest, 30, "seed \(seed): cast must fly clear of the character")
         }

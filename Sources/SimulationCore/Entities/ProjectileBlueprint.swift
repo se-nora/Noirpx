@@ -34,9 +34,11 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     /// fuse. A blueprint without speed cannot fly and gets no lifetime.
     public var lifetimeTicks: Int {
         guard speed > 0 else { return 0 }
-        guard let maxRange else { return Self.unrangedLifetimeTicks }
+        guard let range = maxRange else { return Self.unrangedLifetimeTicks }
+        // Clamp before multiplying: `maxRange` is a `var` a modifier may set past the init bound.
+        let cells = min(range, Self.unrangedLifetimeTicks)
         let speedQ8 = Int(speed)
-        return min(Self.unrangedLifetimeTicks, (maxRange * 256 + speedQ8 - 1) / speedQ8 + 1)
+        return min(Self.unrangedLifetimeTicks, (cells * 256 + speedQ8 - 1) / speedQ8 + 1)
     }
 
     public init(id: String,
@@ -56,7 +58,8 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 damageType: DamageType = .physical,
                 damageBonus: Int = 0,
                 recoil: Int = 0) {
-        precondition(maxRange.map { $0 >= 1 } ?? true, "maxRange must be at least 1 cell when set")
+        precondition(maxRange.map { (1...Self.unrangedLifetimeTicks).contains($0) } ?? true,
+                     "maxRange must be 1…\(Self.unrangedLifetimeTicks) cells when set")
         precondition(budgetPerTick >= 1 && budgetPerTick <= 8, "budgetPerTick must be 1…8")
         precondition(cooldownTicks <= UInt16.max, "cooldownTicks must fit in UInt16")
         precondition(manaCost <= UInt8.max, "manaCost must fit in UInt8")

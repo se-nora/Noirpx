@@ -41,7 +41,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public let name: String                  // display name
     public let primaryMaterial: Material     // material placed along the wand ray
     public let secondaryMaterial: Material?  // optional trailing material (e.g. steam after fire)
-    public let maxRange: Int?                // flight distance in cells before expiry; nil (default) = no range
+    public var maxRange: Int?                // flight distance in cells before expiry; nil (default) = no range
     public let budgetPerTick: Int            // cells placed per simulation tick (1…8)
     public let cooldownTicks: UInt16         // ticks before spell can be cast again (0 = no cooldown)
     public let manaCost: UInt8               // 0…255 mana points (0 = free)
@@ -281,7 +281,7 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 2. Each tick `WandController.tick()` returns the `PendingCast`s that fire this tick (modifiers applied, mana spent, cast delay and recharge advanced).
 3. The worker spawns each one with `CaveRun.castSpell(blueprint:origin:toward:)` from the character's center toward the aim cell (plus the cast's `aimOffset`). `Simulation.spawnProjectile` gives it the blueprint's `lifetimeTicks` and refuses a blueprint without speed.
 4. Each simulation tick the projectile moves `speed` (Q8 cells per tick) along a Bresenham segment, with gravity applied after the move. It impacts on a solid cell, on a non-empty cell unless piercing, or at the world edge, and passes through its owner's body unless `friendlyFire`.
-5. A projectile has no range unless its blueprint sets `maxRange`: it flies until it impacts. With a range it expires after that many cells. Lifetime expiry without impact detonates an explosive projectile and removes any other.
+5. A projectile has no range unless its blueprint sets `maxRange`: it flies until it impacts. Its lifetime is then only a safety cap (`ProjectileBlueprint.unrangedLifetimeTicks`, 65,535 ticks) that ends one which never hits anything, such as a bomb thrown into open void. With a range it expires after that many cells. Lifetime expiry without impact detonates an explosive projectile and removes any other.
 6. On impact an explosive projectile enqueues an explosion; any other applies its `footprint` at the impact cell.
 7. `WandController.cancelCast()` refunds reserved mana but keeps cooldown (per spec).
 

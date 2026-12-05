@@ -62,8 +62,25 @@ final class InstanceLabelTests: XCTestCase {
     }
 
     func testWindowTitle() {
-        XCTAssertEqual(InstanceLabel.windowTitle(appName: "Noirapixel", label: "fix-rendering"),
+        XCTAssertEqual(InstanceLabel.windowTitle(appName: "Noirapixel", label: "fix-rendering",
+                                                 isDebugBuild: false),
                        "Noirapixel — fix-rendering")
-        XCTAssertEqual(InstanceLabel.windowTitle(appName: "Noirapixel", label: nil), "Noirapixel")
+        XCTAssertEqual(InstanceLabel.windowTitle(appName: "Noirapixel", label: nil, isDebugBuild: false),
+                       "Noirapixel")
+    }
+
+    func testDebugBuildTitleHasDebugPrefix() {
+        XCTAssertEqual(InstanceLabel.windowTitle(appName: "Noirapixel", label: "main", isDebugBuild: true),
+                       "[Debug] Noirapixel — main")
+        XCTAssertEqual(InstanceLabel.windowTitle(appName: "Noirapixel", label: nil, isDebugBuild: true),
+                       "[Debug] Noirapixel")
+    }
+
+    func testIsDebugBuildMatchesCompilationCondition() {
+        #if DEBUG
+        XCTAssertTrue(InstanceLabel.isDebugBuild)
+        #else
+        XCTAssertFalse(InstanceLabel.isDebugBuild)
+        #endif
     }
 }

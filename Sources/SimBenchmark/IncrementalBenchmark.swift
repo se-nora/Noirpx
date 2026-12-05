@@ -34,7 +34,7 @@ enum IncrementalBenchmarkError: Error, CustomStringConvertible {
     var description: String {
         switch self {
         case .emptyActiveRegion(let scene, let tick):
-            return "\(scene): active region has no chunks after tick \(tick); dirty/active ratio undefined"
+            return "\(scene): active region has no chunks before advancing past last published tick \(tick); dirty/active ratio undefined"
         case .emptyLiveSet(let scene, let tick):
             return "\(scene): no live chunks at tick \(tick); dirty/live ratio undefined"
         case .sampleCountMismatch(let scene, let expected, let actual):

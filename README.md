@@ -212,9 +212,10 @@ dirty/removed drain in `SimulationCore`, without `SnapshotBundle` or render
 frame construction. `rendererDrawTimeP50`/`P95` time CPU rasterization of the
 dirty chunks and the shimmer re-rasterization of the renderer's incremental
 path, without texture uploads, compositing, overlays or GPU work.
-`digestMatch` is true when, on every tick, the previous tick's chunks with the
-incremental payload applied give the full snapshot's digest; a mismatch
-exits 1 after printing both lines:
+`digestMatch` is true only when, on every tick, the full-copy digest, the
+same-tick cache-path digest and the digest reconstructed from the previous
+tick's chunks plus the incremental payload are equal and the reconstructed key
+set equals `allKeys`; a mismatch exits 1 after printing both lines:
 
 ```sh
 .build/release/SimBenchmark --incremental

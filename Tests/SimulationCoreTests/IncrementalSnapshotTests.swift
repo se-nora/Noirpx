@@ -1,3 +1,4 @@
+import GamePresentation
 import XCTest
 @testable import SimBenchmark
 @testable import SimulationCore
@@ -378,6 +379,107 @@ final class IncrementalSnapshotTests: XCTestCase {
         XCTAssertEqual(tally.comparable, 2, "The chunk absent from previous is excluded")
     }
 
+    // MARK: - Fail-closed branches of runIncrementalScene / IncrementalRun.result()
+
+    func testResultThrowsDigestsNotVerifiedWhenDigestsWereNotChecked() throws {
+        let run = try runIncrementalScene(try CaveRunScene(), ticks: 5,
+                                          verifiesDigests: false, measuresDrawProxy: true)
+        XCTAssertTrue(run.digestSamples.isEmpty)
+        XCTAssertThrowsError(try run.result()) { error in
+            guard case IncrementalBenchmarkError.digestsNotVerified(let scene) = error else {
+                return XCTFail("Expected digestsNotVerified, got \(error)")
+            }
+            XCTAssertEqual(scene, "cave_run")
+        }
+    }
+
+    func testResultThrowsDrawProxyNotMeasuredWhenDrawProxyWasSkipped() throws {
+        let run = try runIncrementalScene(try CaveRunScene(), ticks: 5,
+                                          verifiesDigests: true, measuresDrawProxy: false)
+        XCTAssertFalse(run.digestSamples.isEmpty)
+        XCTAssertTrue(run.drawProxyMicroseconds.isEmpty)
+        XCTAssertThrowsError(try run.result()) { error in
+            guard case IncrementalBenchmarkError.drawProxyNotMeasured(let scene) = error else {
+                return XCTFail("Expected drawProxyNotMeasured, got \(error)")
+            }
+            XCTAssertEqual(scene, "cave_run")
+        }
+    }
+
+    func testResultReportsDigestsNotVerifiedBeforeDrawProxyNotMeasured() throws {
+        let run = try runIncrementalScene(try CaveRunScene(), ticks: 5,
+                                          verifiesDigests: false, measuresDrawProxy: false)
+        XCTAssertThrowsError(try run.result()) { error in
+            guard case IncrementalBenchmarkError.digestsNotVerified = error else {
+                return XCTFail("Expected digestsNotVerified first, got \(error)")
+            }
+        }
+    }
+
+    func testResultThrowsSampleCountMismatchWhenPerTickSamplesAreEmpty() throws {
+        let sample = DigestInvarianceSample(tick: 1, fullCopyDigest: 1, cachePathDigest: 1,
+                                            reconstructedDigest: 1, reconstructedKeysMatchAllKeys: true,
+                                            differingPositions: [])
+        let run = IncrementalRun(
+            sceneName: "synthetic", ticks: 3,
+            dirtyRatios: [], dirtyLiveRatios: [], dirtyChunkCounts: [],
+            activeChunkCounts: [], liveChunkCounts: [],
+            spuriousDirtyCount: 0, comparableDirtyCount: 1,
+            publishMicroseconds: [], drawProxyMicroseconds: [1],
+            digestSamples: [sample], drawProxySink: 0)
+        XCTAssertThrowsError(try run.result()) { error in
+            guard case IncrementalBenchmarkError.sampleCountMismatch(let scene, let expected, let actual) = error else {
+                return XCTFail("Expected sampleCountMismatch, got \(error)")
+            }
+            XCTAssertEqual(scene, "synthetic")
+            XCTAssertEqual(expected, 3)
+            XCTAssertEqual(actual, 0)
+        }
+    }
+
+    func testRunnerThrowsEmptyLiveSetWhenIncrementalAllKeysIsEmpty() throws {
+        let scene = try TamperingIncrementalScene { incremental in
+            IncrementalSnapshot(dirty: incremental.dirty, removed: incremental.removed, allKeys: [])
+        }
+        XCTAssertThrowsError(try runIncrementalScene(scene, ticks: 5,
+                                                     verifiesDigests: false, measuresDrawProxy: false)) { error in
+            guard case IncrementalBenchmarkError.emptyLiveSet(let name, _) = error else {
+                return XCTFail("Expected emptyLiveSet, got \(error)")
+            }
+            XCTAssertEqual(name, "cave_run")
+        }
+    }
+
+    func testRunnerThrowsNoDirtyTicksWhenNeverDirty() throws {
+        let scene = try TamperingIncrementalScene { incremental in
+            IncrementalSnapshot(dirty: [], removed: incremental.removed, allKeys: incremental.allKeys)
+        }
+        XCTAssertThrowsError(try runIncrementalScene(scene, ticks: 5,
+                                                     verifiesDigests: false, measuresDrawProxy: false)) { error in
+            guard case IncrementalBenchmarkError.noDirtyTicks(let name) = error else {
+                return XCTFail("Expected noDirtyTicks, got \(error)")
+            }
+            XCTAssertEqual(name, "cave_run")
+        }
+    }
+
+    func testRunnerThrowsNoComparableDirtyChunksWhenDirtyChunksHaveNoPredecessor() throws {
+        let scene = try TamperingIncrementalScene { incremental in
+            // Relocate every dirty chunk to a position the previous snapshot never held.
+            let relocated = incremental.dirty.map {
+                ChunkSnapshot(position: ChunkPosition(x: $0.position.x + 100_000, y: $0.position.y), cells: $0.cells)
+            }
+            return IncrementalSnapshot(dirty: relocated, removed: incremental.removed, allKeys: incremental.allKeys)
+        }
+        XCTAssertThrowsError(try runIncrementalScene(scene, ticks: 5,
+                                                     verifiesDigests: false, measuresDrawProxy: false)) { error in
+            guard case IncrementalBenchmarkError.noComparableDirtyChunks(let name) = error else {
+                return XCTFail("Expected noComparableDirtyChunks, got \(error)")
+            }
+            XCTAssertEqual(name, "cave_run")
+        }
+    }
+
     // MARK: - Slow tier
 
     /// cave_run drops seed 999: its scripted 600-tick input kills the character at
@@ -620,4 +722,35 @@ private func runDigestWorkload(seed: UInt64, ticks: Int) throws -> [DigestInvari
 
 private func reconstructedDigest(_ chunks: [ChunkPosition: ChunkSnapshot], live: SimulationSnapshot) -> UInt64 {
     IncrementalReconstruction.snapshot(chunks: chunks, copyingNonChunkFieldsFrom: live).digest
+}
+
+/// Forwards every member to a real `CaveRunScene` but rewrites the published
+/// incremental payload, so the runner's fail-closed guards can be reached
+/// without touching production code.
+private final class TamperingIncrementalScene: IncrementalPublishingScene {
+    private let inner: CaveRunScene
+    private let tamper: (IncrementalSnapshot) -> IncrementalSnapshot
+
+    init(tamper: @escaping (IncrementalSnapshot) -> IncrementalSnapshot) throws {
+        inner = try CaveRunScene()
+        self.tamper = tamper
+    }
+
+    var name: String { inner.name }
+    var warmUpCount: Int { inner.warmUpCount }
+    var measuredCount: Int { inner.measuredCount }
+    var recreatesViewportEachTick: Bool { inner.recreatesViewportEachTick }
+    func prepare() throws { try inner.prepare() }
+    func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
+        try inner.advanceTick(horizontal: horizontal, jump: jump, activeChunks: activeChunks)
+    }
+    func currentViewport() throws -> FixtureViewport { try inner.currentViewport() }
+    func activeChunks(for viewport: FixtureViewport) -> ChunkRegion { inner.activeChunks(for: viewport) }
+    var snapshot: SimulationSnapshot { inner.snapshot }
+    var character: FixtureCharacter? { inner.character }
+    var finalDigest: UInt64 { inner.finalDigest }
+    func validate() throws { try inner.validate() }
+    func input(for index: Int) -> BenchmarkInput { inner.input(for: index) }
+    var incrementalSnapshot: IncrementalSnapshot { tamper(inner.incrementalSnapshot) }
+    func drainIncrementalChanges() { inner.drainIncrementalChanges() }
 }

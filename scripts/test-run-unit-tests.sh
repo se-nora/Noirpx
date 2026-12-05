@@ -1,8 +1,9 @@
 #!/bin/sh
 # Self-test for scripts/run-unit-tests.py: runs it against a throwaway package
 # and checks that it passes a clean suite, and fails closed on a failing test,
-# a crashing test (rerunning the batch's unstarted tests), and a failing Swift
-# Testing test.
+# a crashing test (rerunning the batch's unstarted tests), a test process that
+# exits nonzero with no failed test, and a failing Swift Testing test, and that
+# a passing test printing thousands of lines is not misread as a crash.
 #
 # usage: scripts/test-run-unit-tests.sh
 set -eu
@@ -48,6 +49,11 @@ final class BetaTests: XCTestCase {
     func testZAfterCrash() { XCTAssertEqual(answer(), 42) }
 }
 
+final class GammaTests: XCTestCase {
+    func testChatty() { if mode == "chatty" { for i in 0..<5000 { print("chatty line \(i)") } } }
+    func testExitsNonzero() { if mode == "exit" { atexit { _exit(3) } } }
+}
+
 @Test func swiftTestingCase() { #expect(mode != "swift-testing-fail") }
 EOF
 
@@ -68,12 +74,14 @@ expect() {  # expect <name> <exit code> <grep pattern>...
     echo "ok   $name"
 }
 
-expect pass 0 "5 passed, 1 skipped" "swift-testing: 1 tests passed"
+expect pass 0 "7 passed, 1 skipped" "swift-testing: 1 tests passed"
+expect chatty 0 "7 passed, 1 skipped"
 expect fail 1 "failed	FixtureTests.AlphaTests/testFails" "failed: FixtureTests.AlphaTests/testFails"
 # Pin a crash test and its neighbour into one batch so the rerun path runs.
 printf '0.010\tFixtureTests.BetaTests/testCrashes\n0.010\tFixtureTests.BetaTests/testZAfterCrash\n' \
     > "$work/timings-crash.tsv"
 expect crash 1 "crashed	FixtureTests.BetaTests/testCrashes" \
     "passed	FixtureTests.BetaTests/testZAfterCrash" "rerunning 1 unstarted"
+expect exit 1 "exited 3 with no failed test"
 expect swift-testing-fail 1 "swift-testing: 1 tests FAILED"
 echo "all run-unit-tests self-tests passed"

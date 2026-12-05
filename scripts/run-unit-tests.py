@@ -24,6 +24,12 @@ Swift Testing pass that does not report the expected test count all fail the
 run. When a test crashes its process, the tests of that batch that had not
 started run again in a new batch, so one crash hides no other result.
 
+XCTest prints its `Test Case` lines on unbuffered stderr; a test's own output
+goes to block-buffered stdout, which can split a merged line, so results are
+parsed from stderr alone. A test in a nested XCTestCase class
+(`Module.Outer.Inner/test`) cannot be selected with `xctest -XCTest` and is
+reported as having no result.
+
 Per-test durations are written back to the timings file (default
 `<scratch>/noirpx-test-timings.tsv`) and, with --report, to a TSV of
 `seconds<TAB>status<TAB>test` lines for scripts/test-timings.sh. They are
@@ -152,9 +158,11 @@ def make_batches(tests, estimate):
 
 def run_batch(xctest, bundles, root, module, tests):
     """Run one batch; return ({test: (status, seconds)}, output, exit code)."""
-    result = run_capture([xctest, "-XCTest", ",".join(tests), bundles[module]], root)
+    result = subprocess.run([xctest, "-XCTest", ",".join(tests), bundles[module]],
+                            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True, errors="replace")
     outcomes, started = {}, set()
-    for line in result.stdout.splitlines():
+    for line in result.stderr.splitlines():
         match = CASE_LINE.match(line)
         if not match:
             continue
@@ -167,7 +175,8 @@ def run_batch(xctest, bundles, root, module, tests):
     crashed = [t for t in tests if t in started and t not in outcomes]
     for test in crashed:
         outcomes[test] = ("crashed", 0.0)
-    return outcomes, result.stdout, result.returncode
+    output = result.stderr + ("\n--- test stdout ---\n" + result.stdout if result.stdout else "")
+    return outcomes, output, result.returncode
 
 
 def run_swift_testing(root, configuration, scratch, expected):
@@ -254,29 +263,25 @@ def main():
             log("rerunning %d unstarted tests after a crash in %s" % (len(rerun), module))
             execute(module, rerun, False)
 
-    swift_testing_result = None
     with concurrent.futures.ThreadPoolExecutor(max_workers=options.jobs) as pool:
-        futures = []
-        if swift_testing:
-            futures.append(pool.submit(run_swift_testing, root, options.configuration,
-                                       scratch, len(swift_testing)))
-            swift_testing_future = futures[-1]
+        # The Swift Testing pass always runs, so tests the listing missed
+        # still show up as a count mismatch.
+        swift_testing_future = pool.submit(run_swift_testing, root, options.configuration,
+                                           scratch, len(swift_testing))
+        futures = [swift_testing_future]
         for _, module, tests in batches:
             futures.append(pool.submit(execute, module, tests, True))
         for future in concurrent.futures.as_completed(futures):
             future.result()
-        if swift_testing:
-            swift_testing_result = swift_testing_future.result()
+        swift_testing_result = swift_testing_future.result()
     test_seconds = time.monotonic() - test_start
 
     for output in failure_outputs:
         log(output)
-    swift_testing_ok = True
-    if swift_testing_result is not None:
-        swift_testing_ok, counted, output = swift_testing_result
-        if not swift_testing_ok:
-            log("--- Swift Testing pass: expected %d tests, reported %d\n%s"
-                % (len(swift_testing), counted, output))
+    swift_testing_ok, counted, output = swift_testing_result
+    if not swift_testing_ok:
+        log("--- Swift Testing pass: expected %d tests, reported %d\n%s"
+            % (len(swift_testing), counted, output))
 
     counts = {}
     for test in xctests:
@@ -299,9 +304,8 @@ def main():
     log("xctest: %s in %d processes, %d batches planned, %d jobs, %.0fs"
         % (", ".join("%d %s" % (n, s) for s, n in sorted(counts.items())),
            processes, len(batches), options.jobs, test_seconds))
-    if swift_testing:
-        log("swift-testing: %d tests %s" % (len(swift_testing),
-                                             "passed" if swift_testing_ok else "FAILED"))
+    log("swift-testing: %d tests %s" % (len(swift_testing),
+                                         "passed" if swift_testing_ok else "FAILED"))
     if bad_tests:
         log("failed: " + ", ".join(bad_tests))
     if batch_errors:

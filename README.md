@@ -146,8 +146,10 @@ across ~1600 tests that is about a third of the suite's CPU time. Per-test
 durations are recorded in `.build/noirpx-test-timings.tsv`; a test with no
 record is scheduled as 0.5 s. The runner fails on any failed test, on a test
 process that crashes (the batch's unstarted tests run again in a new
-process), on a test that never reports, and on a Swift Testing pass that does
-not report every listed test. The slowest single test still bounds the wall
+process), on a test that never reports, on a test process that exits nonzero
+without a failed test, and on a Swift Testing pass that does not report every
+listed test. A test in a nested XCTestCase class cannot be selected by
+`xctest -XCTest` and fails as never reporting, so test classes stay top-level. The slowest single test still bounds the wall
 time. `scripts/test-run-unit-tests.sh` checks these failure paths against a
 throwaway package.
 

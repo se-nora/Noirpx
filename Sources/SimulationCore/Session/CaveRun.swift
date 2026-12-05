@@ -228,17 +228,9 @@ public struct CaveRun {
         })
         progressCallback?(SimulationProgress(stage: .creaturePlacement, current: 2, total: 2, message: "Creature placement complete"))
 
-        // Two starting wands with distinct stats and loadouts.
-        let wandA = Wand(
-            slots: [Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!), nil, nil],
-            activeSlotIndex: 0,
-            capacity: 3,
-            castDelayTicks: 8,
-            rechargeTimeTicks: 30,
-            manaMax: 100,
-            manaRegenPerTick: 1,
-            spreadDegrees: 0
-        )
+        // Active wand: seed-derived from run seed (pure, deterministic).
+        let wandA = WandFactory.startingWand(seed: seed)
+        // Secondary wand: fixed fallback with ice_shard + waterjet.
         let wandB = Wand(
             slots: [Spell(blueprint: RecipeRegistry.blueprintById["ice_shard"]!),
                     Spell(blueprint: RecipeRegistry.blueprintById["waterjet"]!),

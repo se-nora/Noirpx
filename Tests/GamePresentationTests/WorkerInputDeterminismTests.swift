@@ -221,15 +221,23 @@ final class WorkerInputDeterminismTests: XCTestCase {
         )
     }
 
-    // MARK: - Firebolt cast path (regression: cast initiation → spawn)
+    // MARK: - Starting wand cast path (regression: cast initiation → spawn)
 
-    /// Exercises the full cast initiation path with a real firebolt wand:
+    /// Exercises the full cast initiation path with the seed-derived starting wand:
     /// held cast → tryStartCast → tick → pending casts → castSpell → spawn.
-    /// Verifies projectile spawns, cooldown applies, and multiple casts work.
-    func testFireboltCastSpawnsProjectileWithCooldown() throws {
+    /// Verifies projectile spawns, recharge applies, and multiple casts work.
+    func testStartingWandCastSpawnsProjectileWithCooldown() throws {
         let seed: UInt64 = 42
         let run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
-        let wand = run.activeWand // wandA: slots=[firebolt, nil, nil], capacity=3, cooldown=30, manaMax=100
+        let wand = run.activeWand
+
+        // The generated wand's first spell determines the test's spell behavior.
+        guard let firstSpell = wand.slots.first, let spellBlueprint = firstSpell?.blueprint else {
+            XCTFail("Generated wand must have at least one spell in slot 0")
+            return
+        }
+        let spellManaCost = spellBlueprint.manaCost
+        let wandRechargeTime = wand.rechargeTimeTicks
 
         // Build a WandController with the same wand and full mana (mirrors applyNewRun).
         var wandController = WandController(
@@ -268,15 +276,18 @@ final class WorkerInputDeterminismTests: XCTestCase {
             XCTAssertNotEqual(projectileId, 0, "Projectile should spawn when aim differs from origin")
         }
 
-        // After first spell fires, wand should be recharging (30 ticks per RecipeRegistry).
+        // After first spell fires, wand should be recharging (wand's rechargeTimeTicks).
         if case .recharging(let remaining) = wandController.castState {
-            XCTAssertEqual(remaining, 30, "Recharge should be 30 ticks for firebolt")
+            let remainingInt = Int(remaining)
+            XCTAssertEqual(remainingInt, wandRechargeTime, "Recharge should be \(wandRechargeTime) ticks (wand recharge)")
         } else {
             XCTFail("Expected recharging state after cast, got \(wandController.castState)")
         }
 
-        // Mana should be deducted (firebolt costs 10).
-        XCTAssertEqual(wandController.manaPool.current, 90, "Mana should be deducted by firebolt cost (10)")
+        // Mana should be deducted (spell's mana cost). Regen happens at start of tick but mana was at max,
+        // so no regen occurs on first tick. Mana = manaMax - spellManaCost.
+        let expectedManaAfterFirstCast = wand.manaMax &- spellManaCost
+        XCTAssertEqual(wandController.manaPool.current, expectedManaAfterFirstCast, "Mana should be deducted by \(spellBlueprint.id) cost (\(spellManaCost)); no regen on first tick (was at max)")
 
         // --- Second cast attempt while on cooldown ---
         heldInput.setCastHeld(true)
@@ -290,11 +301,11 @@ final class WorkerInputDeterminismTests: XCTestCase {
             XCTFail("Expected onCooldown, got \(startResult2)")
         }
 
-        // --- Tick through cooldown and cast again ---
-        for _ in 0..<30 {
+        // --- Tick through wand recharge and cast again ---
+        for _ in 0..<wandRechargeTime {
             _ = wandController.tick()
         }
-        XCTAssertTrue(wandController.isIdle, "Should be idle after cooldown expires")
+        XCTAssertTrue(wandController.isIdle, "Should be idle after wand recharge expires")
 
         // Third cast: should work again (multiple casts work).
         heldInput.setCastHeld(true)
@@ -419,11 +430,18 @@ final class WorkerInputDeterminismTests: XCTestCase {
 
     /// Verifies that held cast state persists across consumeTransient()-style
     /// input reads: two frames with castHeld=true and one tick between them
-    /// yields exactly one projectile (no double-spawn), and cooldown is 30 ticks.
+    /// yields exactly one projectile (no double-spawn), and recharge matches the generated wand.
     func testHeldCastPersistsAcrossConsumeTransient() throws {
         let seed: UInt64 = 123
         var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
         let wand = run.activeWand
+
+        // The generated wand's first spell determines the test's spell behavior.
+        guard let firstSpell = wand.slots.first, let spellBlueprint = firstSpell?.blueprint else {
+            XCTFail("Generated wand must have at least one spell in slot 0")
+            return
+        }
+        let wandRechargeTime = wand.rechargeTimeTicks
 
         var wandController = WandController(
             wand: wand,
@@ -460,7 +478,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
         XCTAssertFalse(heldInput.shouldAttemptCast(isCasting: isCasting))
         let startResult = wandController.tryStartCast()
         if case .onCooldown(let ticks) = startResult {
-            XCTAssertEqual(ticks, 30, "Cooldown should be 30 ticks for firebolt")
+            XCTAssertEqual(ticks, wandRechargeTime, "Cooldown should be \(wandRechargeTime) ticks (wand recharge)")
         } else {
             XCTFail("Expected onCooldown, got \(startResult)")
         }
@@ -472,12 +490,13 @@ final class WorkerInputDeterminismTests: XCTestCase {
         // Total projectiles = 1
         XCTAssertEqual(run.simulation.snapshot.projectiles.count, 1, "Exactly one projectile total (no double-spawn)")
 
-        // Wand state is recharging(29) — first tick after sequence end shows 30,
-        // then tick() decrements to 29.
+        // Wand state is recharging(wandRechargeTime - 1) — first tick after sequence end shows wandRechargeTime,
+        // then tick() decrements to wandRechargeTime - 1.
         if case .recharging(let remaining) = wandController.castState {
-            XCTAssertEqual(remaining, 29)
+            let remainingInt = Int(remaining)
+            XCTAssertEqual(remainingInt, wandRechargeTime - 1, "Expected recharging(\(wandRechargeTime - 1))")
         } else {
-            XCTFail("Expected recharging(29), got \(wandController.castState)")
+            XCTFail("Expected recharging(\(wandRechargeTime - 1)), got \(wandController.castState)")
         }
     }
 }

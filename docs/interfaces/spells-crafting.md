@@ -359,3 +359,42 @@ public enum CraftingGating {
 - `DiggingSpellsTests` — Digging bolt path/removal, bomb fuse+impact detonation, gunpowder chain, digestVersion 8
 - `ProjectileEntityTests` — digestVersion assertion updated to 8
 - `SaveFormatValidationTests` — rulesVersion 7 / digestVersion 8 rejection tests
+
+## Starting Wand Generation
+
+Cave Run generates the active starting wand (`wands[0]`) from the run seed via `WandFactory.startingWand(seed:)`. This is a pure function of the seed — it creates its own `SplitMix64` RNG instance with domain-separated seed `seed ^ 0x5741_4E44` (ASCII "WAND") and never touches the simulation or world-gen RNG streams.
+
+### Spell Pool
+
+| Spell ID | Name | Mana Cost | Flags |
+|----------|------|-----------|-------|
+| `firebolt` | Firebolt | 10 | — |
+| `waterjet` | Water Jet | 8 | piercing |
+| `ice_shard` | Ice Shard | 10 | piercing |
+| `steam_cloud` | Steam Cloud | 8 | leavesTrail |
+| `acid_spray` | Acid Spray | 12 | piercing |
+
+Excluded from starting pool: explosive (`bomb`, `gunpowder_blast`), digging (`dig_bolt`), homing (`magic_missile`), and all modifier spells.
+
+### Generation Ranges
+
+| Stat | Range | Notes |
+|------|-------|-------|
+| Spell count | 1–3 | Drawn without replacement from pool |
+| Capacity | 3–6 | At least spellCount, max 8 |
+| Cast delay | 2–8 ticks | |
+| Recharge time | 10–30 ticks | |
+| Mana max | cheapest spell cost + 10 … 120 | Guarantees at least one slotted spell is affordable |
+| Mana regen | 1–2 per tick | |
+| Spread | 0–2 degrees | Stub, unused this slice |
+
+### Determinism Guarantees
+
+- Same seed → bit-identical wand (spell IDs in slot order, all stats).
+- Different seeds → different wands (across 64 seeds, not all identical).
+- Wand preconditions always satisfied: `slots.count == capacity`, `capacity` in 1…8, `activeSlotIndex` in bounds.
+- `manaMax ≥ manaCost` of at least one slotted spell.
+
+### Save/Restore Compatibility
+
+`CaveRun.restore(from:)` rebuilds wands from `RunSaveState.wands` — the factory is **only** used at `init`. Pre-change saves keep their original fixed wands. No `rulesVersion` bump.

@@ -309,7 +309,9 @@ which plain `-O` compiles out; Debug also keeps testability and debug info.
 The cost is less precise stepping and variable inspection in these modules;
 to debug one at `-Onone`, drop its `optimizedInDebug` setting locally. Debug
 still leaves whole-module and cross-module optimization off, to keep
-incremental builds fast.
+incremental builds fast. The app's Debug configuration also defines the `DEBUG`
+compilation condition, so `#if DEBUG` code (the `[Debug] ` window-title prefix,
+audio error logging) is active in Debug builds only.
 
 ## Milestones
 

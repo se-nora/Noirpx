@@ -76,10 +76,10 @@ xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
 open DerivedData/mac/Build/Products/Debug/Noirpx.app
 ```
 
-The window title names the instance: `Noirapixel — <label>`. By default the
-label is the git branch the app was built from (the "Stamp Git Branch" build
-phase writes it into the built Info.plist; `agent/` is dropped, so goal
-branches show the goal name). Override it per launch with
+The window title names the instance: `Noirapixel — <label>`, prefixed with
+`[Debug] ` in Debug builds. By default the label is the git branch the app was
+built from (the "Stamp Git Branch" build phase writes it into the built
+Info.plist; `agent/` is dropped, so goal branches show the goal name). Override it per launch with
 `--instance-label <text>` (or `NOIRPX_INSTANCE_LABEL=<text>`); an empty value
 shows the bare app name:
 

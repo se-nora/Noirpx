@@ -74,7 +74,9 @@ decision does not loosen a second limit. It exceeded 45 s in the 0.75.1
 parallel-suite run, which is a follow-up risk. `IdleCaveBenchTests` is out of
 scope.
 
-## Acceptance (option A)
+## Acceptance
+
+These criteria assume Q1 = A.
 
 - [ ] The fire-over-oil test no longer asserts `45_000`. It asserts the burnout
       tick, at most 1650 occupied cells at every checkpoint, at most 250 ms CPU

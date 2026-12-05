@@ -8,7 +8,7 @@ track: noita
 depends: [audio-host-engine]
 blocked-by: []
 areas: [audio, host, test]
-group: audio-engine
+group: audio
 ---
 
 ## Why

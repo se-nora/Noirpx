@@ -8,7 +8,7 @@ track: noita
 depends: [phase-change-contracts]
 blocked-by: []
 areas: [sim-rules, perf]
-group: phase-change
+group: gas-liquid-phase-change
 ---
 
 ## Why

@@ -8,7 +8,7 @@ track: noita
 depends: [audio-deterministic-core, audio-occlusion-interface]
 blocked-by: []
 areas: [audio, host, test]
-group: audio-engine
+group: audio
 ---
 
 ## Why

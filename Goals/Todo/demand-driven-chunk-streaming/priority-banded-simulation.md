@@ -8,6 +8,7 @@ track: perf
 depends: [chunk-priority-tracker]
 blocked-by: []
 areas: [sim-engine]
+group: demand-driven-chunk-streaming
 runner: claude, opencode
 ---
 

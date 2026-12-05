@@ -8,7 +8,7 @@ track: noita
 depends: [spell-modifier-payloads]
 blocked-by: []
 areas: [spell-system]
-group: spell-modifiers
+group: spell-modifier-chaining
 ---
 
 ## Why

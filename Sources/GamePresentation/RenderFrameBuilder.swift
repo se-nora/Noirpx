@@ -430,7 +430,8 @@ public struct RenderFrameBuilder {
                         color: SIMD3<Float>(emission.r, emission.g, emission.b),
                         radius: emission.radius,
                         castsOcclusion: true,
-                        intensity: emission.intensity
+                        intensity: emission.intensity,
+                        shadowSoftness: RenderLightSource.defaultShadowSoftness
                     ))
                     nextId += 1
                 }
@@ -455,7 +456,8 @@ public struct RenderFrameBuilder {
                 color: emitter.params.color,
                 radius: radius,
                 castsOcclusion: true,
-                intensity: lightIntensity
+                intensity: lightIntensity,
+                shadowSoftness: RenderLightSource.defaultShadowSoftness
             ))
         }
 
@@ -467,7 +469,8 @@ public struct RenderFrameBuilder {
                 color: SIMD3<Float>(1.0, 0.35, 0.08),
                 radius: 14,
                 castsOcclusion: true,
-                intensity: 0.35
+                intensity: 0.35,
+                shadowSoftness: RenderLightSource.defaultShadowSoftness
             ))
         }
 
@@ -479,7 +482,8 @@ public struct RenderFrameBuilder {
             color: SIMD3<Float>(1.0, 1.0, 1.0),
             radius: 110.0,
             castsOcclusion: true,
-            intensity: 0.6
+            intensity: 0.6,
+            shadowSoftness: RenderLightSource.defaultShadowSoftness
         ))
 
         // Ambient light
@@ -490,7 +494,8 @@ public struct RenderFrameBuilder {
             color: SIMD3<Float>(0.15, 0.15, 0.15),
             radius: 0,
             castsOcclusion: false,
-            intensity: 1.0
+            intensity: 1.0,
+            shadowSoftness: 0
         ))
 
         // Sort by id

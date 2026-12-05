@@ -217,10 +217,17 @@ public struct RenderLightSource: Equatable, Sendable {
     public let color: SIMD3<Float>
     /// Full-intensity radius in cells; light fades smoothly to zero at twice this distance.
     public let radius: Float
-    /// Whether material opacity blocks this light.
+    /// Whether materials along the ray attenuate this light (see
+    /// `LightingPass.lightPenetrationDepth`).
     public let castsOcclusion: Bool
     /// Intensity multiplier (0..1).
     public let intensity: Float
+    /// Radius in cells of the light disc that casts soft shadows; 0 casts a
+    /// single hard ray from the light centre.
+    public let shadowSoftness: Float
+
+    /// Softness given to every non-ambient light the game builds.
+    public static let defaultShadowSoftness: Float = 1.5
 
     public init(
         id: UInt64,
@@ -229,7 +236,8 @@ public struct RenderLightSource: Equatable, Sendable {
         color: SIMD3<Float>,
         radius: Float,
         castsOcclusion: Bool,
-        intensity: Float
+        intensity: Float,
+        shadowSoftness: Float
     ) {
         self.id = id
         self.type = type
@@ -238,6 +246,7 @@ public struct RenderLightSource: Equatable, Sendable {
         self.radius = radius
         self.castsOcclusion = castsOcclusion
         self.intensity = intensity
+        self.shadowSoftness = shadowSoftness
     }
 }
 

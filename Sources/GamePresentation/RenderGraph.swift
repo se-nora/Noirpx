@@ -17,6 +17,16 @@ public enum RenderLayer: CaseIterable, Sendable {
     }
 }
 
+/// Whether `RenderGraph.composite` applies the lighting layer.
+public enum CompositeLighting: Equatable, Sendable {
+    /// Layer 5 is ignored; the caller lights the image elsewhere (the Metal
+    /// fragment shader) or wants the unlit scene.
+    case unlit
+    /// Layer 5 multiplies the scene by `clamp(ambient + light, 0, maxBrightness)`
+    /// after the blast flash and before the UI layer.
+    case lit(ambient: Float)
+}
+
 /// A single render pass. Stateless and pure: reads RenderFrame + context,
 /// produces a LayerOutput, never mutates the world.
 public protocol RenderPass: Sendable {
@@ -72,8 +82,8 @@ public struct LayerOutput: Sendable {
 ///
 /// Immutable: `execute` is a pure function of (passes, frame, viewport, camera, snapshot)
 /// and returns only layer outputs. The final composite is produced by the static
-/// `composite(_:viewport:frame:camera:)` function, which the caller (MetalRenderer or
-/// `executeHeadless`) invokes explicitly. No mutable stored state, safe for concurrent use.
+/// `composite(_:viewport:frame:camera:lighting:)` function, which the caller invokes
+/// explicitly. No mutable stored state, safe for concurrent use.
 public final class RenderGraph: Sendable {
     public let passes: [RenderPass]
 
@@ -82,7 +92,7 @@ public final class RenderGraph: Sendable {
     }
 
     /// Executes all passes in order and returns individual layer outputs.
-    /// Does not composite; call `composite(_:viewport:frame:camera:)` on the result.
+    /// Does not composite; call `composite(_:viewport:frame:camera:lighting:)` on the result.
     /// Set `includeLighting` to false when the host generates the light layer on GPU.
     public func execute(
         frame: RenderFrame,
@@ -140,8 +150,9 @@ public final class RenderGraph: Sendable {
 
     // MARK: - Composite
 
-    /// Composite layer outputs into a final RGBA buffer, matching the
-    /// MetalRenderer fragment shader: `clamp(base * 0.15 + light, 0, 1)`, alpha=1.0.
+    /// Composite layer outputs into a final RGBA buffer. With `.lit(ambient:)`
+    /// the result matches the MetalRenderer image: the scene multiplied by
+    /// `clamp(ambient + light, 0, maxBrightness)` with the UI drawn unlit on top.
     ///
     /// Composite steps, in order:
     /// 1. Background layer (index 0) seeds the buffer — fully opaque clear color.
@@ -154,16 +165,17 @@ public final class RenderGraph: Sendable {
     ///    `frame.blastFlash.cells`, projected using `camera`. Matches the blast flash
     ///    block in FixturePixels.rasterizeFromRenderFrame. Skipped when camera is nil
     ///    or no flash is active.
-    /// 5. Lighting layer (index 5) is NOT applied here — MetalRenderer applies
-    ///    `clamp(base * 0.15 + light, 0, 1)` in the fragment shader using the separate
-    ///    light texture from LightingPass. The lighting layer is exposed for headless
-    ///    validation (compare against FixturePixels.lightMapFromRenderFrame).
-    /// 6. UI layer (index 6): opaque pixels overwrite (stub: all transparent, no-op).
+    /// 5. Lighting layer (index 5): with `.lit(ambient:)`, applied by
+    ///    `FixturePixels.applyLightMap`, the same formula as the Metal fragment
+    ///    shader's `noirpxLit`. With `.unlit` (the default) it is skipped.
+    /// 6. UI layer (index 6): opaque pixels overwrite, never lit (stub: all
+    ///    transparent, no-op).
     public static func composite(
         _ layers: [LayerOutput],
         viewport: FixtureViewport,
         frame: RenderFrame,
-        camera: RenderCamera?
+        camera: RenderCamera?,
+        lighting: CompositeLighting = .unlit
     ) -> [UInt8] {
         let pixelCount = viewport.columns * viewport.rows
         guard pixelCount > 0, !layers.isEmpty else { return [] }
@@ -256,8 +268,17 @@ public final class RenderGraph: Sendable {
             }
         }
 
-        // Step 4: lighting is applied by MetalRenderer's fragment shader, not here.
-        // Layers[5] (lighting) is exposed for headless validation only.
+        // Step 4: lighting (layer 5), after the blast flash and before the UI.
+        if case .lit(let ambient) = lighting {
+            precondition(layers.count > 5 && layers[5].pixels.count >= pixelCount * 4)
+            FixturePixels.applyLightMap(
+                to: &composite,
+                lightMap: layers[5].pixels,
+                width: viewport.columns,
+                height: viewport.rows,
+                ambient: ambient
+            )
+        }
 
         // Step 5: UI — opaque pixels overwrite (stub: all transparent, no-op).
         if layers.count > 6 {

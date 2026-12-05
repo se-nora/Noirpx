@@ -17,7 +17,8 @@ carrying drift that misleads readers and passes:
 
 - Grouped parents sat in three layouts (inside their group folder, beside it,
   or under a different folder name), and the loop's own docs disagreed on
-  which one is right. `group:` fields named folders that do not exist.
+  which one is right. Files inside group folders named other groups in
+  `group:`, and group members sat beside their folder instead of in it.
 - `light-translucent-filtering` waited in `Goals/Planning/` although its
   sub-goals were already in `Goals/Todo/`, so a refinement pass could split it
   a second time.
@@ -40,8 +41,9 @@ migrates the tree to that layout.
   `gas-liquid-phase-change`, and move the parent inside.
 - Move `light-translucent-filtering` from Planning into its group folder in
   Todo.
-- Set `group:` on every file inside a group folder (InProgress excluded: its
-  files belong to running passes).
+- Set `group:` on every file inside a group folder, and move root goals whose
+  `group:` names an existing folder into it (InProgress excluded: its files
+  belong to running passes).
 - Restore the two lost `Goals/Merged/` records with `status: done`.
 - Delete the two stray root files; describe the wider top-level gate in
   `AGENTS.md`.

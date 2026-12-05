@@ -89,4 +89,9 @@ main-thread samples); the Release build runs at 60 FPS. Daily Run also
 starts a run. With the debug panel hidden the Metal HUD bar is not visible
 in game, in Release builds of both this branch and `main`; follow-up goal
 `ingame-hud-bar-missing`. Seed entry left open after the N hotkey:
-follow-up goal `seed-entry-hotkey-run-start`. Not verified: iOS.
+follow-up goal `seed-entry-hotkey-run-start`. Not verified: iOS. The iOS
+Simulator build fails on `main` and on this branch with the same errors in
+untouched lines (`InputMetalView_iOS.swift`, `ChunkAtlas.swift`); follow-up
+goal `ios-simulator-build-broken`. Reviewer verdict: APPROVE after one
+CHANGES round (8 findings fixed, including Wand Edit button labels and iOS
+accessibility frames).

@@ -14,8 +14,8 @@ import Foundation
 /// An explicitly empty argument or variable suppresses the label (title is the
 /// bare app name); a trailing `--instance-label` with no value is reported on
 /// stderr and ignored. Debug builds (compiled with the `DEBUG` condition)
-/// prefix the title with `[Debug] `, so an unoptimized-config instance is never
-/// mistaken for a Release one.
+/// prefix the title with `[Debug] `, so a Debug-configuration instance is
+/// never mistaken for a Release one.
 enum InstanceLabel {
     static let argumentName = "--instance-label"
     static let environmentKey = "NOIRPX_INSTANCE_LABEL"

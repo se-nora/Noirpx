@@ -33,11 +33,10 @@ public enum StatsLayout {
         list.append(.text(rect: titleRect, runs: [DisplayTextRun(text: "Stats", color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
         y += lh + 4
 
-        // Health bar (3 segments)
-        if let health = state.health, let maxHealth = state.maxHealth {
-            let segments = maxHealth
-            let filled = min(max(health, 0), segments)
-            let hearts = String(repeating: "❤️", count: filled) + String(repeating: "♡", count: segments - filled)
+        // Health meter (fixed segment count) plus the exact hit points.
+        if let health = state.health, let maxHealth = state.maxHealth,
+           let segments = HealthMeter.segments(health: health, maxHealth: maxHealth) {
+            let hearts = segments.map { $0 ? "❤️" : "♡" }.joined()
             let healthRect = DisplayRect(x: contentX, y: y, width: panelW - 2 * ip, height: lh)
             list.append(.text(rect: healthRect, runs: [DisplayTextRun(text: "Health: \(hearts) \(health)/\(maxHealth)", color: .rgba(255, 100, 100, 255))], baselineFromTop: 6))
             y += lh

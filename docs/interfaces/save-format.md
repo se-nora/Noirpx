@@ -342,15 +342,19 @@ command-enqueueing API other than validated restoration.
 
 ## Version 5: deterministic material motion
 
-The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 14`
-and `digestVersion = 20`. Each occupied-cell entry keeps its existing material
+The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 15`
+and `digestVersion = 20`. Player `health` is a hit-point pool (u8): decode and
+`CaveRun.restore` reject values above `CaveRun.maxHealthCeiling` (the
+`baseMaxHealth` pool plus the max-health perk bonus) with
+`SaveError.invalidGameplayField(.health)`. Each occupied-cell entry keeps its existing material
 and thermal fields (including `steamDragPhase`) unchanged, then appends signed
 Int32 `velocityYQ8` and `travelRemainderQ8`, each little-endian. Empty cells
 are omitted and therefore have zero motion on restore. The arrays are part of
 the chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two fields after `fireElapsed`
-(20 bytes per nonempty cell). `rulesVersion = 14` rejects earlier v1 files. The
+(20 bytes per nonempty cell). `rulesVersion = 15` (shared with the canonical
+run format) rejects earlier v1 files. The
 legacy Cave Run v3 encoder does not carry motion.
 
 Decode rejects prior canonical run formats and rules rather than migrating

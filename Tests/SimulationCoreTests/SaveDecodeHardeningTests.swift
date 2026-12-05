@@ -45,7 +45,8 @@ final class SaveDecodeHardeningTests: XCTestCase {
         wormExcavations: [WormExcavationEntry]? = nil,
         flaskContents: [FlaskContentEntry]? = nil,
         biomeHazards: [BiomeHazardSaveState]? = nil,
-        flaskCapacity: Int? = nil
+        flaskCapacity: Int? = nil,
+        health: UInt8? = nil
     ) -> RunSaveState {
         return RunSaveState(
             seed: state.seed,
@@ -59,7 +60,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
             characterVerticalVelocity: state.characterVerticalVelocity,
             characterVerticalRemainder: state.characterVerticalRemainder,
             characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
-            health: state.health,
+            health: health ?? state.health,
             runGold: state.runGold,
             runKills: state.runKills,
             level: level ?? state.level,
@@ -171,6 +172,48 @@ final class SaveDecodeHardeningTests: XCTestCase {
             }
             XCTAssertEqual(level, -1)
             XCTAssertEqual(min, RunSaveState.ValidationBounds.minLevel)
+        }
+    }
+
+    // MARK: - Player health ceiling (base pool + max-health perk)
+
+    func testHealthAtMaxPerkCeilingRoundTrips() throws {
+        let state = try makeValidRunSaveState()
+        XCTAssertEqual(state.health, UInt8(CaveRun.baseMaxHealth))
+        let modifiedState = withModifiedState(state, health: UInt8(CaveRun.maxHealthCeiling))
+        let decoded = try codec.decodeRun(try encodeState(modifiedState))
+        XCTAssertEqual(decoded.health, 130)
+        XCTAssertEqual(try CaveRun.restore(from: decoded).health, 130)
+    }
+
+    func testHealthAboveMaxPerkCeilingThrows() throws {
+        let state = try makeValidRunSaveState()
+        let modifiedState = withModifiedState(state, health: UInt8(CaveRun.maxHealthCeiling + 1))
+        let mutatedBytes = try encodeState(modifiedState)
+        XCTAssertThrowsError(try codec.decodeRun(mutatedBytes)) { error in
+            guard case SaveError.invalidGameplayField(.health) = error else {
+                XCTFail("Expected invalidGameplayField(.health), got \(error)")
+                return
+            }
+        }
+        XCTAssertThrowsError(try CaveRun.restore(from: modifiedState)) { error in
+            guard case SaveError.invalidGameplayField(.health) = error else {
+                XCTFail("Expected invalidGameplayField(.health), got \(error)")
+                return
+            }
+        }
+    }
+
+    func testSaveWithPreviousRulesVersionIsRejected() throws {
+        // Rules 14 stored health in 3-point units; such saves must not be misread.
+        var bytes = try encodeState(try makeValidRunSaveState())
+        bytes[8] = 14
+        bytes[9] = 0
+        XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
+            guard case SaveError.unsupportedRulesVersion(14) = error else {
+                XCTFail("Expected unsupportedRulesVersion(14), got \(error)")
+                return
+            }
         }
     }
 

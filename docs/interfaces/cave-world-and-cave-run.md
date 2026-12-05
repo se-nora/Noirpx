@@ -313,14 +313,13 @@ public struct CaveRun {
 
     /// Advances one tick. Order:
     /// 1. Material tick: `simulation.advance(activeChunks:)`
-    /// 2. Capture pre-advance grounded state for fall-damage transition detection
-    /// 3. Character advance: `character.advance(snapshot: horizontal: jump:)` (records `lastLandingImpactVelocity` on landing)
-    /// 4. Protection timer decrement
-    /// 5. Creature pass: AI, hazards, projectile/explosion/contact damage (`advanceCreatures()`).
-    /// 5b. Player damage from creature projectiles crossing the character body this tick
+    /// 2. Character advance: `character.advance(snapshot: horizontal: jump:)` (owns the single landing event)
+    /// 3. Protection timer decrement
+    /// 4. Creature pass: AI, hazards, projectile/explosion/contact damage (`advanceCreatures()`).
+    /// 4b. Player damage from creature projectiles crossing the character body this tick
     ///     (gated on `damageProtectionTimer == 0`; 2 damage, sets `damageProtectionTimer = 30`).
-    /// 6. Fall damage (airborne → grounded transition; gated on `damageProtectionTimer == 0`)
-    /// 7. Fall-limit check (`character.position.y <= fallLimit` → `.died`)
+    /// 5. Fall damage (on `character.landedThisTick`; gated on `damageProtectionTimer == 0`)
+    /// 6. Fall-limit check (`character.position.y <= fallLimit` → `.died`)
     /// Terminal outcomes freeze further input and paint.
     public mutating func advance(horizontal: Int, jump: Bool, activeChunks: ChunkRegion? = nil) throws
 
@@ -347,28 +346,28 @@ public struct CaveRun {
 
 ### Tick order and outcome checks
 
-Each `advance(horizontal:jump:)` call executes in this exact 7-step order:
+Each `advance(horizontal:jump:)` call executes in this exact 6-step order:
 
 1. **Material tick**: `simulation.advance(activeChunks:)` processes one full
    deterministic physics tick on the active region (default: all chunks).
-2. **Capture pre-advance grounded**: `wasGrounded = character.grounded` for
-   fall-damage transition detection.
-3. **Character advance**: `character.advance(snapshot: horizontal: jump:)` on
-   the completed snapshot. `FixtureCharacter.advance` records
-   `lastLandingImpactVelocity` on landing (loop collision or post-loop grounded
-   transition).
-4. **Protection timer decrement**: `damageProtectionTimer = max(0, damageProtectionTimer - 1)`.
-5. **Material damage**: If `touchesHazard` and `damageProtectionTimer == 0`,
-   decrement `health` by 1 and set `damageProtectionTimer = 30`.
-   Hazard materials: `.fire`, `.lava`, `.acid` (player damage = 1).
-6. **Fall damage**: If `damageProtectionTimer == 0` and `!wasGrounded && character.grounded`,
-   apply `CaveRun.fallDamage(impactSpeed: character.lastLandingImpactVelocity)`:
-   - 0..8 → 0 damage
-   - 9..10 → 1 damage
-   - 11 → 2 damage
-   - ≥12 → 3 damage
-   Decrement `health` by the fall damage amount; if damage > 0, set `damageProtectionTimer = 30`.
-7. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
+2. **Character advance**: `character.advance(snapshot: horizontal: jump:)` on
+   the completed snapshot. `FixtureCharacter.advance` emits one landing event
+   per landing: `landedThisTick` is true on the tick whose stored `grounded`
+   was false at the start and true at the end (vertical collision, a sideways
+   move onto a surface, or material under the character), with
+   `lastLandingFallDistance` measured from the free-fall apex `fallStartY`
+   (updated every airborne tick with `verticalVelocity >= 0`, so rising,
+   levitation, and hover reset it; set at takeoff for walking off a ledge).
+3. **Protection timer decrement**: `damageProtectionTimer = max(0, damageProtectionTimer - 1)`.
+4. **Material damage**: If `touchesHazard` and `damageProtectionTimer == 0`,
+   apply one damage unit (`playerHitPointsPerDamageUnit` = 30 HP).
+   Hazard materials: `.fire`, `.lava`, `.acid`.
+5. **Fall damage**: If `damageProtectionTimer == 0` and `character.landedThisTick`,
+   apply `CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)`
+   hit points: `max(0, distance - safeFallCells) * fallHitPointsPerCell` with
+   `safeFallCells = 24` (a flat jump rises 19.5 cells) and
+   `fallHitPointsPerCell = 2` (a 74-cell free fall kills from 100 HP).
+6. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
 
 Once `outcome != .playing`, further `advance` calls are no-ops (input frozen,
 paint disabled by host). Insufficient descent (grounded mid-shaft) is detected
@@ -376,13 +375,21 @@ by the test harness as `insufficientDescent`, not as a `CaveRun.Outcome`.
 
 ### Health and damage
 
-- `health` starts at 3 (`maxHealth = 3`).
-- Material damage (fire/lava/acid contact) deals 1 damage per tick when
-  `damageProtectionTimer == 0`, then sets `damageProtectionTimer = 30`.
-- Fall damage is computed from `lastLandingImpactVelocity` at the airborne→grounded
-  transition and is also gated on `damageProtectionTimer == 0`. This prevents
-  stacking material and fall damage in the same tick (e.g., landing in fire).
-- `damageProtectionTimer` decrements by 1 each tick (step 4) before damage checks.
+- `health` is a hit-point pool: it starts at `maxHealth` (`CaveRun.baseMaxHealth`
+  = 100; 1 in hardcore). The max-health perk adds one damage unit (30 HP) to the
+  maximum and heals the same amount once on selection.
+- World damage (creature contact, explosion power, falling ice, material
+  hazards) stays in damage units shared with creature-vs-creature damage and is
+  converted at the player boundary by `damagePlayer(units:cause:)`
+  (× `playerHitPointsPerDamageUnit` = 30). Fall damage is already in hit points
+  (`damagePlayer(hitPoints:cause:)`). Every player-damage site goes through
+  `damagePlayer`, which clamps at 0, records `lastDamageCause`, sets
+  `damageProtectionTimer = 30`, and on 0 sets `causeOfDeath` and `.died`.
+- Material damage deals one unit per hit when `damageProtectionTimer == 0`.
+- Fall damage is computed from the landing event's apex-to-landing distance and
+  is also gated on `damageProtectionTimer == 0`. This prevents stacking material
+  and fall damage in the same tick (e.g., landing in fire).
+- `damageProtectionTimer` decrements by 1 each tick (step 3) before damage checks.
 - When `health <= 0`, outcome becomes `.died`.
 
 ### Determinism and replay

@@ -71,7 +71,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
 
         let bytes = try codec.encodeRun(run)
         XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, 5)
-        XCTAssertEqual(UInt16(bytes[8]) | UInt16(bytes[9]) << 8, 14)
+        XCTAssertEqual(UInt16(bytes[8]) | UInt16(bytes[9]) << 8, SaveCodec.rulesVersion)
         let motionOffset = try targetMotionOffset(in: bytes, position: position)
         XCTAssertEqual(Array(bytes[motionOffset..<(motionOffset + 8)]),
                        [0x80, 0xff, 0xff, 0xff, 0x80, 0xff, 0xff, 0xff])

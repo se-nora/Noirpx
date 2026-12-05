@@ -118,13 +118,10 @@ public struct HUDControls: View {
         1 + selectableMaterials.count
     }
 
-    /// Computes the 3-segment heart bar state. Returns `nil` when no run exists
-    /// (hiding the bar entirely). Each `Bool` is `true` for a filled segment.
+    /// Computes the health meter state (`HealthMeter`). Returns `nil` when no
+    /// run exists (hiding the bar entirely). Each `Bool` is `true` for a filled segment.
     public static func healthSegments(health: Int?, maxHealth: Int?) -> [Bool]? {
-        guard let health else { return nil }
-        let segments = maxHealth ?? 3
-        let filled = min(max(health, 0), segments)
-        return (0..<segments).map { $0 < filled }
+        HealthMeter.segments(health: health, maxHealth: maxHealth)
     }
 
     /// Energy meter segments using a ceiling fill rule so every nonzero
@@ -139,7 +136,7 @@ public struct HUDControls: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            // Health bar (3 segments; hidden when no run)
+            // Health meter (fixed segment count; hidden when no run)
             if let segments = HUDControls.healthSegments(health: health, maxHealth: maxHealth) {
                 HStack(spacing: 2) {
                     ForEach(Array(segments.enumerated()), id: \.offset) { index, filled in

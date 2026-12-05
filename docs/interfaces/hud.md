@@ -26,10 +26,15 @@ and refresh the renderer. The sequence is local, with no seed entry or save.
 
 ### Heart Bar (HUD)
 
-A 3-segment heart bar is shown in the HUD when a `CaveRun` exists. Each segment
-represents 1 HP (maxHealth = 3). Filled segments (❤️) show current health; empty
-segments (♡) show missing health. The bar is hidden entirely when no run exists
-(`health: Int?` is `nil`).
+A fixed 10-segment health meter (`HealthMeter.segmentCount`) is shown in the HUD
+when a `CaveRun` exists, independent of the hit-point pool (100 HP base, 130
+with the max-health perk). Filled segments = ceil(health × 10 / maxHealth), so
+any nonzero health shows at least one segment and 0 health shows none. Filled
+segments (❤️) show current health; empty segments (♡) show missing health. The
+stats overlay draws the same meter followed by the exact `health/maxHealth`
+text. `HealthMeter.segments(health:maxHealth:)` (also reached through
+`HUDControls.healthSegments`) returns `nil` to hide the bar when no run exists
+(`health: Int?` is `nil`) or `maxHealth` is missing.
 
 ### Energy Meter (HUD)
 

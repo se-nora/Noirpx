@@ -14,7 +14,7 @@ public struct SaveCodec: Sendable {
     /// Canonical run format; v5 adds deterministic material motion state.
     public static let v5FormatVersion: UInt16 = 5
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 14
+    public static let rulesVersion: UInt16 = 15
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -1258,7 +1258,7 @@ public struct SaveCodec: Sendable {
             characterVerticalVelocity: decoded.character.verticalVelocity,
             characterVerticalRemainder: decoded.character.verticalRemainder,
             characterLastLandingImpactVelocity: 0,
-            health: 3,
+            health: UInt8(CaveRun.baseMaxHealth),
             runGold: 0,
             runKills: 0,
             level: 1,
@@ -2168,6 +2168,10 @@ public struct SaveCodec: Sendable {
 
         // ---- Progression ----
         let health = try payloadU8()
+        // Player health is a hit-point pool; above the max-perk ceiling it is corrupt.
+        guard Int(health) <= CaveRun.maxHealthCeiling else {
+            throw SaveError.invalidGameplayField(.health)
+        }
         let runGold = Int(try payloadU32())
         let runKills = Int(try payloadU32())
         let level = Int(try payloadI32())

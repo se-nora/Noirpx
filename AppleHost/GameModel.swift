@@ -182,12 +182,12 @@ final class GameModel: ObservableObject {
 
     /// Current health.
     var health: Int {
-        currentBundle?.health ?? 3
+        currentBundle?.health ?? CaveRun.baseMaxHealth
     }
 
     /// Max health.
     var maxHealth: Int {
-        currentBundle?.maxHealth ?? 3
+        currentBundle?.maxHealth ?? CaveRun.baseMaxHealth
     }
 
     /// Current levitation energy.

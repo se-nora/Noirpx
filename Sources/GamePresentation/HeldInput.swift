@@ -6,6 +6,10 @@ public struct HeldInput: Equatable, Sendable {
     public private(set) var paintHeld = false
     public private(set) var paintCell: CellPosition?
     public private(set) var castHeld = false
+    /// Cast press edge: set when cast goes from released to held and kept
+    /// until the worker consumes it, so a press released before the next
+    /// tick (a quick tap) still starts a cast.
+    public private(set) var castPressed = false
     /// Brush radius in cells (1...N, default 1). Radius 1 paints only the center cell,
     /// identical to the previous single-cell behavior.
     public private(set) var brushRadius = 1
@@ -21,7 +25,17 @@ public struct HeldInput: Equatable, Sendable {
         if paintHeld { paintCell = cell }
     }
 
-    public mutating func setCastHeld(_ held: Bool) { castHeld = held }
+    public mutating func setCastHeld(_ held: Bool) {
+        if held && !castHeld { castPressed = true }
+        castHeld = held
+    }
+
+    /// Records a cast press without changing the held state (used to carry
+    /// an unconsumed press into a newer payload).
+    public mutating func latchCastPress() { castPressed = true }
+
+    /// Clears the cast press edge once a tick has consumed it.
+    public mutating func clearCastPress() { castPressed = false }
 
     /// Sets the brush radius, clamped to 1...10.
     public mutating func setBrushRadius(_ radius: Int) {
@@ -38,9 +52,10 @@ public struct HeldInput: Equatable, Sendable {
             .map { ($0, material) }
     }
 
-    /// Whether a cast should be attempted this tick given held state and current casting.
+    /// Whether a cast should be attempted this tick: cast is held or was
+    /// pressed since the last tick, and no cast sequence is running.
     public func shouldAttemptCast(isCasting: Bool) -> Bool {
-        castHeld && !isCasting
+        (castHeld || castPressed) && !isCasting
     }
 
     /// Whether a cast should be stopped this tick given held state and current casting.

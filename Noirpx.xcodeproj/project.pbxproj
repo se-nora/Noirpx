@@ -79,6 +79,7 @@
 		A10000000000000000000045 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* SettingsStoreTests.swift */; };
 		A20000000000000000000054 /* InstanceLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000053 /* InstanceLabel.swift */; };
 		A20000000000000000000056 /* InstanceLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000055 /* InstanceLabelTests.swift */; };
+		A20000000000000000000058 /* InputSlotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000057 /* InputSlotTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -146,6 +147,7 @@
 		A20000000000000000000045 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStoreTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000053 /* InstanceLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceLabel.swift; sourceTree = "<group>"; };
 		A20000000000000000000055 /* InstanceLabelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceLabelTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000057 /* InputSlotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSlotTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -268,7 +270,8 @@
 			
 			A2000000000000000000004E /* GameModelSettingsDispatchTests.swift */,
 			A20000000000000000000052 /* GameModelTitleScreenTests.swift */,
-				A20000000000000000000055 /* InstanceLabelTests.swift */,);
+				A20000000000000000000055 /* InstanceLabelTests.swift */,
+				A20000000000000000000057 /* InputSlotTests.swift */,);
 			path = AppleHostTests;
 			sourceTree = "<group>";
 		};
@@ -447,6 +450,7 @@
 				A2000000000000000000004F /* GameModelSettingsDispatchTests.swift in Sources */,
 				A20000000000000000000051 /* GameModelTitleScreenTests.swift in Sources */,
 				A20000000000000000000056 /* InstanceLabelTests.swift in Sources */,
+				A20000000000000000000058 /* InputSlotTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

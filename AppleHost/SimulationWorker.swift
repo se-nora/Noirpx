@@ -429,10 +429,10 @@ final class SimulationWorker {
     private func advanceRun() {
         guard var run = caveRun else { return }
 
-        // Read controls BEFORE consuming transient, so we get the jump edge.
-        // consumeTransient() clears the jump edge but we need it for this tick.
-        let controls = inputSlot.read().controls
+        // One atomic read: this tick's input including its edges (jump press,
+        // cast press); the slot keeps only held state for later ticks.
         let payload = inputSlot.consumeTransient()
+        let controls = payload.controls
 
         // Compute active chunks from worker's viewport + character camera center
         let activeChunks = computeActiveChunks(run: run)

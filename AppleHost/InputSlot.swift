@@ -20,10 +20,23 @@ final class InputSlot: @unchecked Sendable {
         self.payload = InputPayload()
     }
 
-    /// Writes a new input payload (main thread).
+    /// Writes a new input payload (main thread). Edges the worker has not
+    /// consumed yet (jump press, cast press) carry over into the new payload,
+    /// so a press is not lost when two frames are written before one tick.
     func write(_ newPayload: InputPayload) {
         lock.lock()
-        payload = newPayload
+        var merged = newPayload
+        if payload.controls.jump && !merged.controls.jump {
+            merged.controls = GameplayInputResult(
+                horizontal: merged.controls.horizontal,
+                jump: true,
+                heldJump: merged.controls.heldJump
+            )
+        }
+        if payload.heldInput.castPressed {
+            merged.heldInput.latchCastPress()
+        }
+        payload = merged
         lock.unlock()
     }
 
@@ -35,13 +48,15 @@ final class InputSlot: @unchecked Sendable {
         return value
     }
 
-    /// Consumes transient per-tick state from the latest payload.
-    /// Called by the worker after reading so one-shot commands are not repeated.
-    /// Also clears one-shot `controls.jump` edge while preserving `heldJump`.
+    /// Returns the latest payload as written and, in the same lock, clears its
+    /// one-shot state (jump and cast press edges, one-shot commands) so
+    /// catch-up ticks do not repeat them. Held state is kept.
     func consumeTransient() -> InputPayload {
         lock.lock()
+        let written = payload
         var value = payload
-        // Clear one-shot edge, keep held state
+        // Clear one-shot edges, keep held state
+        value.heldInput.clearCastPress()
         value.controls = GameplayInputResult(
             horizontal: value.controls.horizontal,
             jump: false,
@@ -55,7 +70,7 @@ final class InputSlot: @unchecked Sendable {
         // Persist the cleared payload so catch-up ticks don't re-apply one-shots
         payload = value
         lock.unlock()
-        return value
+        return written
     }
 
     /// Enqueues a world-mutating command with a target tick (main thread).

@@ -50,6 +50,95 @@ public struct SaveCodec: Sendable {
         }
     }
 
+    // MARK: - Save Decode Validation Helpers
+
+    /// Validates wand count is within allowed bounds.
+    private func validateWandCount(_ count: Int) throws {
+        let min = RunSaveState.ValidationBounds.minWandCount
+        let max = RunSaveState.ValidationBounds.maxWandCount
+        guard count >= min && count <= max else {
+            throw SaveError.wandCountOutOfRange(count: count, min: min, max: max)
+        }
+    }
+
+    /// Validates level is at least the minimum.
+    private func validateLevel(_ level: Int) throws {
+        let min = RunSaveState.ValidationBounds.minLevel
+        guard level >= min else {
+            throw SaveError.levelOutOfRange(level: level, min: min)
+        }
+    }
+
+    /// Validates world height is within allowed bounds.
+    private func validateWorldHeight(_ height: Int) throws {
+        let min = RunSaveState.ValidationBounds.minWorldHeight
+        let max = RunSaveState.ValidationBounds.maxWorldHeight
+        guard height >= min && height <= max else {
+            throw SaveError.worldHeightOutOfRange(height: height, min: min, max: max)
+        }
+    }
+
+    /// Validates world width is within allowed bounds.
+    private func validateWorldWidth(_ width: Int) throws {
+        let min = RunSaveState.ValidationBounds.minWorldHeight // reuse min (1)
+        let max = RunSaveState.ValidationBounds.maxWorldWidth
+        guard width >= min && width <= max else {
+            throw SaveError.worldWidthOutOfRange(width: width, min: min, max: max)
+        }
+    }
+
+    /// Validates flask capacity and content count.
+    private func validateFlaskCount(capacity: Int, contentCount: Int) throws {
+        let min = RunSaveState.ValidationBounds.minFlaskCount
+        let max = RunSaveState.ValidationBounds.maxFlaskCount
+        guard capacity >= min && capacity <= max else {
+            throw SaveError.flaskCountOutOfRange(count: capacity, min: min, max: max)
+        }
+        // Flask contents are validated per-entry; here we only bound the entry count
+        // to prevent billion-iteration loops. The per-entry count is validated when read.
+        // Note: contentCount is UInt32 in wire format, so it can be up to 4B.
+        // We cap it at a reasonable limit based on capacity.
+        let maxEntries = max * 4 // 4 materials max * capacity (reasonable upper bound)
+        guard contentCount <= maxEntries else {
+            throw SaveError.flaskEntryCountOutOfRange(count: contentCount, min: 0, max: maxEntries)
+        }
+    }
+
+    /// Validates a single flask entry count is within [0, capacity].
+    private func validateFlaskEntryCount(_ count: Int, capacity: Int) throws {
+        guard count >= 0 && count <= capacity else {
+            throw SaveError.flaskEntryCountOutOfRange(count: count, min: 0, max: capacity)
+        }
+    }
+
+    /// Validates wand nextSlotIndex is within [0, capacity-1].
+    private func validateNextSlotIndex(_ index: Int, capacity: Int) throws {
+        let min = RunSaveState.ValidationBounds.minNextSlotIndex
+        let max = capacity - 1
+        guard index >= min && index <= max else {
+            throw SaveError.wandNextSlotIndexOutOfRange(index: index, capacity: capacity)
+        }
+    }
+
+    /// Validates biome hazard size is within allowed bounds.
+    private func validateHazardSize(_ size: Int) throws {
+        let min = RunSaveState.ValidationBounds.minHazardSize
+        let max = RunSaveState.ValidationBounds.maxHazardSize
+        guard size >= min && size <= max else {
+            throw SaveError.biomeHazardSizeOutOfRange(size: size, min: min, max: max)
+        }
+    }
+
+    /// Validates chunk count against remaining payload bytes to prevent
+    /// excessive empty chunk declarations that would allocate tens of MB.
+    private func validateChunkCount(_ count: Int, remainingPayloadBytes: Int) throws {
+        let minChunkBytes = RunSaveState.ValidationBounds.minChunkEncodingBytes
+        let maxAllowed = remainingPayloadBytes / minChunkBytes
+        guard count <= maxAllowed else {
+            throw SaveError.excessiveEmptyChunks(declared: count, payloadBytes: remainingPayloadBytes)
+        }
+    }
+
     /// Encodes the run's authoritative state. Throws `SaveError` only for the
     /// size limits above.
     public func encode(_ run: BeaconRun) throws -> [UInt8] {
@@ -1864,6 +1953,8 @@ public struct SaveCodec: Sendable {
         guard chunkCount <= SaveCodec.maximumChunkCount else {
             throw SaveError.oversizedCount(field: .chunks, declared: chunkCount, limit: SaveCodec.maximumChunkCount)
         }
+        // Validate chunk count against remaining payload to prevent excessive empty chunks
+        try validateChunkCount(chunkCount, remainingPayloadBytes: bytes.count - offset)
         var chunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState], velocityYQ8: [Int32], travelRemainderQ8: [Int32])] = [:]
         var previousChunkPos: ChunkPosition?
         var totalCellEntries = 0
@@ -2072,6 +2163,7 @@ public struct SaveCodec: Sendable {
         let runGold = Int(try payloadU32())
         let runKills = Int(try payloadU32())
         let level = Int(try payloadI32())
+        try validateLevel(level)
         let biomeName = try payloadString()
         let outcome = try outcomeFromCodeCaveRun(try payloadU8())
         let causeOfDeath = try damageCauseFromCodeCaveRun(try payloadU8())
@@ -2084,8 +2176,13 @@ public struct SaveCodec: Sendable {
         let globalExcavatedCells = Int(try payloadI32())
         let wormExcavationCount = Int(try payloadU32())
         var wormExcavations: [WormExcavationEntry] = []
+        var seenCreatureIds: Set<UInt64> = []
         for _ in 0..<wormExcavationCount {
             let creatureId = try payloadU64()
+            if seenCreatureIds.contains(creatureId) {
+                throw SaveError.duplicateCreatureIds(ids: Array(seenCreatureIds).sorted())
+            }
+            seenCreatureIds.insert(creatureId)
             let count = Int(try payloadI32())
             wormExcavations.append(WormExcavationEntry(creatureId: creatureId, count: count))
         }
@@ -2097,7 +2194,7 @@ public struct SaveCodec: Sendable {
             let raw = try payloadU8()
             let allCases = PerkType.allCases
             guard Int(raw) < allCases.count else {
-                throw SaveError.invalidGameplayField(.health) // no perk-specific field exists; reuse
+                throw SaveError.invalidGameplayField(.perkType)
             }
             activePerks.append(allCases[Int(raw)])
         }
@@ -2105,22 +2202,30 @@ public struct SaveCodec: Sendable {
         // ---- Flask ----
         let flaskCapacity = Int(try payloadI32())
         let flaskContentCount = Int(try payloadU32())
+        try validateFlaskCount(capacity: flaskCapacity, contentCount: flaskContentCount)
         var flaskContents: [FlaskContentEntry] = []
+        var totalFlaskCount = 0
         for _ in 0..<flaskContentCount {
             let material = try payloadMaterial()
             let count = Int(try payloadI32())
+            try validateFlaskEntryCount(count, capacity: flaskCapacity)
+            totalFlaskCount += count
             flaskContents.append(FlaskContentEntry(material: material, count: count))
+        }
+        // Validate cumulative sum of flask entry counts doesn't exceed capacity
+        if totalFlaskCount > flaskCapacity {
+            throw SaveError.flaskTotalCountOutOfRange(total: totalFlaskCount, capacity: flaskCapacity)
         }
 
         // ---- Wands (loadout) ----
         let wandCount = Int(try payloadU32())
-        guard wandCount <= SaveCodec.maximumWandCount else {
-            throw SaveError.oversizedCount(field: .wands, declared: wandCount, limit: SaveCodec.maximumWandCount)
-        }
+        try validateWandCount(wandCount)
         var wands: [Wand] = []
         var wandRuntimes: [WandController.WandRuntimeState] = []
+        var wandCapacities: [Int] = []
         for _ in 0..<wandCount {
             let capacity = Int(try payloadU8())
+            wandCapacities.append(capacity)
             let activeSlotIndex = Int(try payloadU8())
             let castDelayTicks = Int(try payloadI32())
             let rechargeTimeTicks = Int(try payloadI32())
@@ -2129,13 +2234,13 @@ public struct SaveCodec: Sendable {
             let spreadDegrees = Int(try payloadI32())
             let slotCount = Int(try payloadU8())
             guard slotCount == capacity else {
-                throw SaveError.invalidGameplayField(.health)
+                throw SaveError.invalidGameplayField(.wandSlotCount)
             }
             guard capacity >= 1 && capacity <= SaveCodec.maximumSpellSlots else {
-                throw SaveError.invalidGameplayField(.health)
+                throw SaveError.invalidGameplayField(.wandCapacity)
             }
             guard activeSlotIndex < capacity else {
-                throw SaveError.invalidGameplayField(.health)
+                throw SaveError.invalidGameplayField(.wandActiveSlotIndex)
             }
 
             var slots: [Spell?] = []
@@ -2181,7 +2286,8 @@ public struct SaveCodec: Sendable {
         guard wandRuntimeCount == wandCount else {
             throw SaveError.unsupportedWandCount(wandRuntimeCount)
         }
-        for _ in 0..<wandRuntimeCount {
+        for wandIndex in 0..<wandRuntimeCount {
+            let wandCapacity = wands[wandIndex].capacity
             let manaCurrent = try payloadU8()
             let manaMaximum = try payloadU16()
             let manaRegenPerTickRuntime = try payloadU16()
@@ -2203,9 +2309,10 @@ public struct SaveCodec: Sendable {
                 let remaining = Int(try payloadU32())
                 castState = .recharging(remaining: remaining)
             default:
-                throw SaveError.invalidGameplayField(.health)
+                throw SaveError.invalidGameplayField(.wandCastState)
             }
             let nextSlotIndex = Int(try payloadU32())
+            try validateNextSlotIndex(nextSlotIndex, capacity: wandCapacity)
             let rngState = try payloadU64()
             let modifierQueueCount = Int(try payloadU32())
             var modifierQueue: [String] = []
@@ -2233,6 +2340,8 @@ public struct SaveCodec: Sendable {
         // ---- World Meta ----
         let worldWidth = Int(try payloadI32())
         let worldHeight = Int(try payloadI32())
+        try validateWorldWidth(worldWidth)
+        try validateWorldHeight(worldHeight)
         let worldSpawnX = Int(try payloadI32())
         let worldSpawnY = Int(try payloadI32())
         let worldExtentsMinX = Int(try payloadI32())
@@ -2261,7 +2370,7 @@ public struct SaveCodec: Sendable {
             let posY = Int(try payloadI32())
             let stateRaw = try payloadString()
             guard let creatureState = Creature.State(rawValue: stateRaw) else {
-                throw SaveError.invalidGameplayField(.health)
+                throw SaveError.invalidGameplayField(.creatureStatus)
             }
             let direction = Int(try payloadI32())
             let health = Int(try payloadI32())
@@ -2375,6 +2484,9 @@ public struct SaveCodec: Sendable {
             let posY = Int(try payloadI32())
             let sizeX = Int(try payloadI32())
             let sizeY = Int(try payloadI32())
+            // Validate hazard size (uses max of X and Y as effective size)
+            let hazardSize = max(sizeX, sizeY)
+            try validateHazardSize(hazardSize)
             let fallSpeed = Int(try payloadI32())
             let landed = try payloadU8() == 1
             let stepAccumulator = Int(try payloadI32())
@@ -2527,7 +2639,7 @@ public struct SaveCodec: Sendable {
 
     // MARK: - Encoder
 
-    private final class Encoder {
+    public final class Encoder {
         var bytes: [UInt8] = []
 
         func writeU8(_ value: UInt8) {

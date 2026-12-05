@@ -568,6 +568,10 @@ final class GameModel: ObservableObject {
     /// Latched true when the first valid frame has been published; suppresses
     /// any further loading-progress updates (R/N restarts, late callbacks).
     private var hasPublishedFirstFrame = false
+    /// Run-start request (from `SimulationWorker.enqueueRunStart`) whose first
+    /// bundle has not been seen yet. While set, `update()` ignores the front
+    /// buffer, which may still hold the previous run's frame.
+    private var pendingRunRequest: UInt64?
     private var gameplayInput = GameplayInput()
 
     /// Host-side audio engine: created once in `init()`, injected into the
@@ -593,12 +597,8 @@ final class GameModel: ObservableObject {
     }
 
     init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage()) {
-        // Assign loading progress IMMEDIATELY so HostView sees the overlay
-        // within <100 ms of app launch.
-        self.loadingProgress = LoadingProgress(
-            stage: .worldGen, current: 0, total: 4,
-            message: "Generating world…"
-        )
+        // No loading screen at launch: the app opens on the title screen and
+        // no world is generated until a run starts (see `beginRunLoading`).
 
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
@@ -631,6 +631,7 @@ final class GameModel: ObservableObject {
         }
         simulationWorker.onLoadFailed = { [weak self] error in
             Task { @MainActor in
+                self?.endRunLoading()
                 self?.saveError = error.localizedDescription
             }
         }
@@ -690,25 +691,40 @@ final class GameModel: ObservableObject {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
-        hasPublishedFirstFrame = true
-        progressReducer.dismiss()
-        loadingProgress = nil
         isPaused = false
         setAppScreen(.playing)
-        simulationWorker.enqueueCommand(.restart(newSeed: false), targetTick: 0)
+        beginRunLoading(.restart(newSeed: false))
     }
 
     func newRun(seed: UInt64? = nil, modifiers: RunModifiers = .none) {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
-        hasPublishedFirstFrame = true
-        progressReducer.dismiss()
-        loadingProgress = nil
         isPaused = false
         runStartTick = 0
         setAppScreen(.playing)
-        simulationWorker.enqueueCommand(.newRun(seed: seed, modifiers: modifiers), targetTick: 0)
+        beginRunLoading(.newRun(seed: seed, modifiers: modifiers))
+    }
+
+    /// Shows the loading screen and enqueues a run-start command. The screen
+    /// stays up (driven by worker progress callbacks) until `update()` sees the
+    /// first valid bundle published for this request.
+    private func beginRunLoading(_ command: SimulationCommand, message: String = "Generating world…") {
+        hasPublishedFirstFrame = false
+        progressReducer.dismiss()
+        loadingProgress = LoadingProgress(
+            stage: .worldGen, current: 0, total: 4,
+            message: message
+        )
+        pendingRunRequest = simulationWorker.enqueueRunStart(command)
+    }
+
+    /// Hides the loading screen without waiting for a frame (e.g. load failed).
+    private func endRunLoading() {
+        hasPublishedFirstFrame = true
+        pendingRunRequest = nil
+        progressReducer.dismiss()
+        loadingProgress = nil
     }
 
     /// Advances to the next cave level. Called when the character reaches the goal cell.
@@ -754,7 +770,7 @@ final class GameModel: ObservableObject {
         switch try SaveStore.effectiveShared.load(slot: slot) {
         case .success(let data, _):
             setAppScreen(.playing)
-            simulationWorker.enqueueCommand(.loadRun(slot: slot, bytes: [UInt8](data)), targetTick: 0)
+            beginRunLoading(.loadRun(slot: slot, bytes: [UInt8](data)), message: "Loading save…")
         case .empty:
             throw SaveStoreError.missingFile("slot_\(slot).nrsv")
         case .corrupted(let error):
@@ -973,6 +989,19 @@ final class GameModel: ObservableObject {
 
         // Write input to worker
         simulationWorker.writeInput(payload)
+
+        // While a run start is pending, the front buffer may still hold the
+        // previous run's frame. Check the applied counter BEFORE reading the
+        // bundle: the worker bumps it after writing the new run's baseline.
+        if let pending = pendingRunRequest {
+            guard simulationWorker.runStartsApplied() >= pending else {
+                audioEngine.listenerPosition = nil
+                let frameWorkUs = nowUs() - frameStartUs
+                frameWorkRing.append(frameWorkUs)
+                return
+            }
+            pendingRunRequest = nil
+        }
 
         // Read front buffer and publish state
         let bundle = currentBundle!
@@ -1285,6 +1314,7 @@ final class GameModel: ObservableObject {
 
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
+        if loadingProgress != nil || pendingRunRequest != nil { endRunLoading() }
         setAppScreen(.title)
         refreshSaveSlots()
     }

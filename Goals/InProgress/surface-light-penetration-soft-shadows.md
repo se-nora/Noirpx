@@ -126,9 +126,9 @@ Unverified:
 - No world frame seen in the running app (UI scripting denied). The in-app
   shader, lit frame and HUD blend are covered only by the offscreen
   `AppleHostTests/MetalRendererTests` (Debug and Release).
-- The Release app was launched to the title screen only, early in this goal and
-  before `main` was merged in; later states were built and covered by tests, not
-  launched.
+- The Release app, built from the final branch on current `main`, was launched
+  to the title screen only (clean log, no renderer or shader error); no run was
+  started in it.
 - Soft shadow edges were seen only in a synthetic CPU-rendered scene, not in a
   cave capture. All captures use the CPU path.
 - `HeadlessWatchdogTests.testTenThousandTicksFireOverOilCompletes` exceeded its

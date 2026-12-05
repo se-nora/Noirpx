@@ -1,7 +1,7 @@
 ---
 id: wand-release-keeps-cost
 title: Releasing cast keeps spent mana and the wand recharge
-status: todo
+status: inprogress
 priority: 3
 complexity: 3
 track: noita

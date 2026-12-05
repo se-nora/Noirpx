@@ -1,7 +1,7 @@
 import Foundation
 import SimulationCore
 
-/// ARGB color with 8-bit components, stored as UInt32 in little-endian order.
+/// RGBA color with 8-bit components; rasterized as bytes in [r, g, b, a] order.
 public struct DisplayColor: Equatable, Sendable {
     public let r: UInt8
     public let g: UInt8
@@ -13,11 +13,6 @@ public struct DisplayColor: Equatable, Sendable {
         self.g = g
         self.b = b
         self.a = a
-    }
-
-    /// Packed little-endian ARGB for fast blitting.
-    public var packed: UInt32 {
-        UInt32(a) << 24 | UInt32(r) << 16 | UInt32(g) << 8 | UInt32(b)
     }
 
     /// Returns RGBA bytes [r, g, b, a].

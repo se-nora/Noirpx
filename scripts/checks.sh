@@ -9,6 +9,11 @@
 # per worktree, so separate worktrees can run checks concurrently; never run
 # two checks at once in one worktree (they would contend on the shared .build
 # lock). Different worktrees are independent.
+#
+# The unit tests run through scripts/run-unit-tests.py, which runs the XCTest
+# cases in batches on one process per worker slot (scheduled from the
+# per-test durations it records in .build/noirpx-test-timings.tsv) instead of
+# `swift test --parallel`'s one process per test.
 set -eu
 
 wt="${1:?usage: $0 <worktree-path> [--quick|--full|--ios]}"
@@ -39,7 +44,7 @@ overall_start="$(now)"
 
 case "$mode" in
   --quick)
-    run_step "swift test" swift test --parallel -c release --scratch-path "$SCRATCH"
+    run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "xcodebuild iOS Simulator Debug" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Debug -destination 'generic/platform=iOS Simulator' \
@@ -49,7 +54,7 @@ case "$mode" in
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;
   --full)
-    run_step "swift test" swift test --parallel -c release --scratch-path "$SCRATCH"
+    run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "xcodebuild macOS Debug" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Debug -destination 'platform=macOS,arch=arm64' \
@@ -58,7 +63,7 @@ case "$mode" in
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;
   --ios)
-    run_step "swift test" swift test --parallel --scratch-path "$SCRATCH"
+    run_step "unit tests" python3 scripts/run-unit-tests.py -c debug --scratch-path "$SCRATCH"
     run_step "xcodebuild iOS Simulator Debug" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Debug -destination 'generic/platform=iOS Simulator' \

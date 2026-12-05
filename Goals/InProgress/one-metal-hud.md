@@ -1,7 +1,7 @@
 ---
 id: one-metal-hud
 title: One Metal HUD for the game and CaptureComparison, no SwiftUI overlays
-status: todo
+status: inprogress
 priority: 2
 complexity: 5
 track: noita

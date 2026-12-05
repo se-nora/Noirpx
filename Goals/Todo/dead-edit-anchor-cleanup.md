@@ -34,23 +34,18 @@ This keeps the repository's tooling truthful; there is no player-visible change.
   `scripts/verify-cave-side-areas-anchors.sh`,
   `scripts/verify-cave-side-areas-branchgenerator-anchors.sh`,
   `scripts/verify-checks-anchors.sh`
-- Delete the one line in `vertical-shaft-generation-spec.md` that asks for
-  `scripts/verify-cave-anchors.sh` to be updated
 
 **Out of scope:**
 - `scripts/checks.sh`, `scripts/edit-convention-check.sh`, `AGENTS.md`,
   `docs/agent-editing-conventions.md`
 - `Sources/`, `Tests/`, and loop machinery
-- History: mentions in `Goals/` and `state/journal.local.md` stay as they are
-- Any other change to the root-level spec files
+- History: mentions in `Goals/` stay as they are
 
 ## Acceptance
 
 - `git ls-files docs/goal-runbooks 'scripts/verify-*-anchors.sh'` prints nothing
-- `git grep -nE 'goal-runbooks|verify-[a-z-]+-anchors' -- . ':!Goals' ':!state'`
+- `git grep -nE 'goal-runbooks|verify-[a-z-]+-anchors' -- . ':!Goals'`
   prints nothing
-- `git diff main...HEAD --numstat -- vertical-shaft-generation-spec.md` shows
-  0 lines added and 1 line deleted
 - `git diff main...HEAD -- Sources Tests scripts/checks.sh scripts/edit-convention-check.sh`
   is empty
 - `scripts/checks.sh <worktree> --quick` passes

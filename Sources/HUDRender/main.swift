@@ -5,7 +5,7 @@ import SimulationCore
 /// Headless HUD renderer. Draws the app's HUD tree (`GameUI.standard`) for a
 /// cave state over black and writes a PNG; `--json` lists the drawn items in
 /// HUD canvas pixels (see the `canvas` provenance entry).
-/// Usage: HUDRender --ref <sha> --out <png> [--seed N] [--tick N] [--width W] [--height H] [--material M] [--json <path>] [--map]
+/// Usage: HUDRender --ref <sha> --out <png> [--seed N] [--tick N] [--width W] [--height H] [--material M] [--json <path>] [--map] [--inventory] [--picker] [--debug]
 struct HUDRender {
     static let version = "0.44.0"
 
@@ -20,6 +20,9 @@ struct HUDRender {
         var material: Material = .sand
         var jsonPath: String?
         var includeMap = false
+        var openInventory = false
+        var openPicker = false
+        var openDebug = false
 
         var i = args.startIndex
         while i < args.endIndex {
@@ -59,6 +62,12 @@ struct HUDRender {
                 jsonPath = args[i]
             case "--map":
                 includeMap = true
+            case "--inventory":
+                openInventory = true
+            case "--picker":
+                openPicker = true
+            case "--debug":
+                openDebug = true
             case "-h", "--help":
                 printUsage()
                 return
@@ -84,6 +93,9 @@ struct HUDRender {
                 tick: tick,
                 material: material,
                 includeMap: includeMap,
+                openInventory: openInventory,
+                openPicker: openPicker,
+                openDebug: openDebug,
                 canvas: canvas
             )
         } catch {
@@ -171,6 +183,9 @@ struct HUDRender {
         tick: UInt64,
         material: Material,
         includeMap: Bool,
+        openInventory: Bool,
+        openPicker: Bool,
+        openDebug: Bool,
         canvas: HUDCanvas
     ) throws -> DisplayListState {
         // Create CaveRun which sets up world + simulation + character
@@ -211,6 +226,13 @@ struct HUDRender {
 
         // Build DisplayListState from CaveRun
         let position = run.character.position
+        let wand = run.wands.first ?? Wand()
+        // Materials present in the generated world stand in for the player's
+        // discovered set (the app's `MaterialDiscovery` scans the world the same way).
+        var discovered = Set<Material>()
+        for chunk in run.simulation.snapshot.fullChunks {
+            for material in chunk.cells where material != .empty { discovered.insert(material) }
+        }
 
         return DisplayListState(
             version: version,
@@ -238,14 +260,20 @@ struct HUDRender {
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: material,
-            wand: Wand(),
-            manaPool: ManaPool(),
+            discoveredMaterials: discovered,
+            wand: wand,
+            nextWandSlot: 0,
+            secondaryWand: run.wands.count > 1 ? run.wands[1] : nil,
+            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
+                               startingMana: wand.manaMax),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            hudVisible: true,
             worldMap: worldMap,
             worldMapOpen: includeMap,
+            inventoryOpen: openInventory,
+            materialPickerOpen: openPicker,
+            debugPanelOpen: openDebug,
             hoverLabel: material.wandName,
             viewportWidth: canvas.width,
             viewportHeight: canvas.height
@@ -276,6 +304,9 @@ struct HUDRender {
           --material <M>    Selected material rawValue (default: 2 = sand)
           --json <path>     Write action-tag provenance JSON
           --map             Include world map overlay
+          --inventory       Open the inventory panel
+          --picker          Open the material picker
+          --debug           Open the debug panel
           -h, --help        Show this help
         """)
     }

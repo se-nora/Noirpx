@@ -6,7 +6,7 @@ final class PauseOverlayTests: XCTestCase {
 
     // MARK: - Helpers
 
-    private func baseState(pauseOpen: Bool = true, hudVisible: Bool = true) -> DisplayListState {
+    private func baseState(pauseOpen: Bool = true, panelsOpen: Bool = false) -> DisplayListState {
         DisplayListState(
             version: "0.44.0",
             worldKind: .cave,
@@ -26,7 +26,9 @@ final class PauseOverlayTests: XCTestCase {
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            hudVisible: hudVisible,
+            inventoryOpen: panelsOpen,
+            materialPickerOpen: panelsOpen,
+            debugPanelOpen: panelsOpen,
             pauseOpen: pauseOpen,
             viewportWidth: 480,
             viewportHeight: 270
@@ -252,15 +254,23 @@ final class PauseOverlayTests: XCTestCase {
         XCTAssertTrue(empty2.items.isEmpty, "height=0 returns empty list")
     }
 
-    // MARK: - hudVisible=false hides the in-game HUD only; menus ignore it
+    // MARK: - The pause overlay draws over open in-game panels
 
-    func testHiddenHUDDoesNotHidePauseOverlay() {
-        let list = standardHUDList(width: 480, height: 270, state: baseState(pauseOpen: true, hudVisible: false))
-        XCTAssertTrue(list.actionTags().contains(.pauseResume), "the pause overlay ignores hudVisible")
-        XCTAssertFalse(list.items.contains { item in
+    func testPauseOverlayDrawsOverOpenPanels() {
+        let list = standardHUDList(width: 480, height: 270, state: baseState(pauseOpen: true, panelsOpen: true))
+        let tags = list.actionTags()
+        guard let lastPicker = tags.lastIndex(where: { tag in
+            if case .selectErase = tag { return true }
+            if case .selectMaterial = tag { return true }
+            return false
+        }), let firstPause = tags.firstIndex(of: .pauseResume) else {
+            return XCTFail("picker and pause overlay both expected: \(tags)")
+        }
+        XCTAssertLessThan(lastPicker, firstPause, "pause regions come after (above) the panels")
+        XCTAssertTrue(list.items.contains { item in
             if case .text(_, let runs, _) = item { return runs.contains { $0.text == "HP" } }
             return false
-        }, "the in-game HUD bar is hidden while hudVisible is false")
+        }, "the in-game HUD bar still draws under the pause overlay")
     }
 
     // MARK: - Modal hit-test in the standard tree: scrim wins over underlying HUD controls
@@ -299,7 +309,6 @@ final class PauseOverlayTests: XCTestCase {
             showCraftingGrid: true,
             craftingAllowed: true,
             craftingGrid: state.craftingGrid,
-            hudVisible: state.hudVisible,
             hoverLabel: "Sand",
             touchControls: true,
             pauseOpen: state.pauseOpen,

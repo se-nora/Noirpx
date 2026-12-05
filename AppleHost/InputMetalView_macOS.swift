@@ -22,7 +22,9 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onCycleMaterial: ((Bool) -> Void)?
     /// Material shortcut keys `1`–`9`, `0`: called with the character pressed.
     var onSelectMaterialShortcut: ((Character) -> Void)?
-    var onToggleHUD: (() -> Void)?
+    var onToggleInventory: (() -> Void)?
+    var onToggleMaterialPicker: (() -> Void)?
+    var onToggleDebugPanel: (() -> Void)?
     var onToggleWorldMap: (() -> Void)?
     /// Called when hitTest returns an action tag from the HUD component tree.
     var onActionTag: ((DisplayActionTag) -> Void)?
@@ -53,6 +55,12 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     private static let materialShortcutKeys: [UInt16: Character] = [
         18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0",
     ]
+    /// The debug panel key codes: 10 (ISO, the key left of 1, where German
+    /// layouts put the `^` dead key) and 50 (ANSI grave left of 1; on ISO
+    /// keyboards the `<` key, which has no other binding). A key typing `^`
+    /// elsewhere on the layout toggles the panel too, but only when no other
+    /// binding claims its key code (checked last).
+    private static let debugPanelKeyCodes: Set<UInt16> = [10, 50]
     private var keyMonitor: ScopedRegistration?
     private var resignObserver: ScopedRegistration?
     private var hoverTrackingArea: NSTrackingArea?
@@ -145,11 +153,31 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
                 }
                 return nil
             }
-            // Tab (48) - Toggle HUD; modifier+Tab passes through for focus traversal
+            // Tab (48) - Toggle inventory; modifier+Tab passes through for focus traversal
             if event.keyCode == 48 {
                 if event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
                     if event.type == .keyDown && !event.isARepeat {
-                        self.onToggleHUD?()
+                        self.onToggleInventory?()
+                    }
+                    return nil
+                }
+                return event
+            }
+            // Q (12) - Toggle material picker
+            if event.keyCode == 12 {
+                if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                    if event.type == .keyDown && !event.isARepeat {
+                        self.onToggleMaterialPicker?()
+                    }
+                    return nil
+                }
+                return event
+            }
+            // ^ - Toggle debug panel by key code (see `debugPanelKeyCodes`).
+            if Self.debugPanelKeyCodes.contains(event.keyCode) {
+                if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                    if event.type == .keyDown && !event.isARepeat {
+                        self.onToggleDebugPanel?()
                     }
                     return nil
                 }
@@ -178,6 +206,15 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
                 if event.type == .keyDown && !event.isARepeat {
                     let delta = event.keyCode == 24 ? 1 : -1
                     self.onBrushRadiusChanged?(delta)
+                }
+                return nil
+            }
+            // ^ on any other key that no binding above claims (after the
+            // material and brush keys, so layouts that type ^ there keep them).
+            if event.charactersIgnoringModifiers == "^",
+               event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                if event.type == .keyDown && !event.isARepeat {
+                    self.onToggleDebugPanel?()
                 }
                 return nil
             }
@@ -346,7 +383,9 @@ extension MetalSurface: NSViewRepresentable {
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
         view.onSelectMaterialShortcut = onSelectMaterialShortcut
-        view.onToggleHUD = onToggleHUD
+        view.onToggleInventory = onToggleInventory
+        view.onToggleMaterialPicker = onToggleMaterialPicker
+        view.onToggleDebugPanel = onToggleDebugPanel
         view.onToggleWorldMap = onToggleWorldMap
         view.onBrushRadiusChanged = onBrushRadiusChanged
         view.onActionTag = onActionTag
@@ -382,7 +421,9 @@ extension MetalSurface: NSViewRepresentable {
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
         view.onSelectMaterialShortcut = onSelectMaterialShortcut
-        view.onToggleHUD = onToggleHUD
+        view.onToggleInventory = onToggleInventory
+        view.onToggleMaterialPicker = onToggleMaterialPicker
+        view.onToggleDebugPanel = onToggleDebugPanel
         view.onToggleWorldMap = onToggleWorldMap
         view.onBrushRadiusChanged = onBrushRadiusChanged
         view.onActionTag = onActionTag

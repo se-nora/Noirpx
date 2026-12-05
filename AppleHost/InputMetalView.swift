@@ -28,7 +28,9 @@ protocol InputMetalViewProtocol: AnyObject {
     var onRestart: (() -> Void)? { get set }
     var onNewRun: (() -> Void)? { get set }
     var onCycleMaterial: ((Bool) -> Void)? { get set }
-    var onToggleHUD: (() -> Void)? { get set }
+    var onToggleInventory: (() -> Void)? { get set }
+    var onToggleMaterialPicker: (() -> Void)? { get set }
+    var onToggleDebugPanel: (() -> Void)? { get set }
     var onToggleWorldMap: (() -> Void)? { get set }
     /// Called when hitTest returns an action tag from the HUD component tree.
     var onActionTag: ((DisplayActionTag) -> Void)? { get set }

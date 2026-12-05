@@ -18,7 +18,6 @@ final class TitleScreenHUDTests: XCTestCase {
             worldHeight: 512,
             tick: 0,
             selectedMaterial: .sand,
-            hudVisible: true,
             titleScreen: titleScreen,
             continueEnabled: continueEnabled,
             versionString: versionString

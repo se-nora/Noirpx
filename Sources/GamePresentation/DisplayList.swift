@@ -151,9 +151,13 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     // Death summary actions
     case deathToTitle
 
-    // In-game controls (world map, touch controls)
+    // In-game panels and controls (world map, inventory, material picker,
+    // debug panel, touch controls)
     case toggleWorldMap               // opens / closes the explored world map
-    case toggleHUD                    // shows / hides the in-game HUD (touch controls)
+    case toggleInventory              // opens / closes the inventory (closes the map first)
+    case toggleMaterialPicker         // opens / closes the material picker
+    case toggleDebugPanel             // opens / closes the debug panel
+    case hudPanel                     // a panel background: swallows the click (no action), so it never reaches the world
     case cycleMaterial                // selects the next discovered brush material
     case pauseGame                    // opens the pause overlay
     /// Held movement control: pressed while the touch that began on it is
@@ -211,7 +215,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleModifierToggle(let m): return "titleModifierToggle:\(m.rawValue)"
         case .deathToTitle: return "deathToTitle"
         case .toggleWorldMap: return "toggleWorldMap"
-        case .toggleHUD: return "toggleHUD"
+        case .toggleInventory: return "toggleInventory"
+        case .toggleMaterialPicker: return "toggleMaterialPicker"
+        case .toggleDebugPanel: return "toggleDebugPanel"
+        case .hudPanel: return "hudPanel"
         case .cycleMaterial: return "cycleMaterial"
         case .pauseGame: return "pauseGame"
         case .touchControl(let control): return "touchControl:\(control.rawValue)"
@@ -285,7 +292,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "titleSeedStart": return .titleSeedStart
         case "deathToTitle": return .deathToTitle
         case "toggleWorldMap": return .toggleWorldMap
-        case "toggleHUD": return .toggleHUD
+        case "toggleInventory": return .toggleInventory
+        case "toggleMaterialPicker": return .toggleMaterialPicker
+        case "toggleDebugPanel": return .toggleDebugPanel
+        case "hudPanel": return .hudPanel
         case "cycleMaterial": return .cycleMaterial
         case "pauseGame": return .pauseGame
         default:

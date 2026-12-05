@@ -22,7 +22,9 @@ final class StandardHUDTests: XCTestCase {
     private let canvases = [(800, 450), (235, 511)]
 
     private func state(width: Int, height: Int,
-                       hudVisible: Bool = true,
+                       inventory: Bool = false,
+                       picker: Bool = false,
+                       debug: Bool = false,
                        outcome: DisplayOutcome? = nil,
                        hoverLabel: String? = nil,
                        crafting: Bool = false,
@@ -32,7 +34,8 @@ final class StandardHUDTests: XCTestCase {
                        touchControls: Bool = false,
                        minimumTouchTarget: Int = 44,
                        safeAreaInsets: HUDInsets = .zero) -> DisplayListState {
-        let wand = Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil])
+        let wand = Wand(slots: [Spell(blueprint: .placeholder), nil, Spell(blueprint: .placeholder), nil],
+                        activeSlotIndex: 1)
         return DisplayListState(
             version: "0.0.0",
             worldKind: .cave,
@@ -49,12 +52,19 @@ final class StandardHUDTests: XCTestCase {
             flaskContents: [.water: 3],
             flaskCapacity: 10,
             selectedMaterial: .sand,
+            brushRadius: 3,
+            discoveredMaterials: [.sand, .water, .lava],
             wand: wand,
+            nextWandSlot: 1,
             showCraftingGrid: crafting,
             craftingAllowed: crafting,
-            hudVisible: hudVisible,
             worldMap: WorldMap(worldMinX: -512, worldMinY: -256, worldWidth: 1024, worldHeight: 512, blockSize: 4),
+            framesPerSecond: 59.84,
+            renderedChunks: 12,
             worldMapOpen: worldMapOpen,
+            inventoryOpen: inventory,
+            materialPickerOpen: picker,
+            debugPanelOpen: debug,
             hoverLabel: hoverLabel,
             touchControls: touchControls,
             minimumTouchTarget: minimumTouchTarget,
@@ -104,13 +114,14 @@ final class StandardHUDTests: XCTestCase {
     func testStandardTreeChildIDsInDrawOrder() {
         let ui = GameUI.standard(canvas: HUDCanvas(destinationWidth: 800, destinationHeight: 450)!)
         XCTAssertEqual(ui.children.map(\.id), [
-            "hudBar", "hoverLabel", "wandEditPanel", "worldMap", "touchControls",
+            "hudBar", "hoverLabel", "inventoryPanel", "materialPicker", "debugPanel",
+            "wandEditPanel", "worldMap", "touchControls",
             "titleScreen", "seedEntry", "deathSummary", "craftingPanel", "pauseOverlay", "settingsScreen",
         ])
         XCTAssertEqual(ui.scale, 1, "the canvas carries the magnification")
     }
 
-    func testStandardTreeDoesNotDrawAMaterialPalette() {
+    func testClosedPanelsDrawNoPaletteOrDebugLines() {
         for (width, height) in canvases {
             let list = standardHUDList(width: width, height: height,
                                        state: state(width: width, height: height))
@@ -146,11 +157,15 @@ final class StandardHUDTests: XCTestCase {
     func testEachInGameComponentRendersOnlyUnderItsFlag() {
         for (width, height) in canvases {
             let off = state(width: width, height: height)
-            for id in ["hoverLabel", "craftingPanel", "wandEditPanel", "worldMap", "touchControls"] {
+            for id in ["hoverLabel", "inventoryPanel", "materialPicker", "debugPanel",
+                       "craftingPanel", "wandEditPanel", "worldMap", "touchControls"] {
                 XCTAssertTrue(items(of: id, state: off).isEmpty, "\(id) draws with its flag off at \(width)x\(height)")
             }
             let cases: [(String, DisplayListState)] = [
                 ("hoverLabel", state(width: width, height: height, hoverLabel: "Sand")),
+                ("inventoryPanel", state(width: width, height: height, inventory: true)),
+                ("materialPicker", state(width: width, height: height, picker: true)),
+                ("debugPanel", state(width: width, height: height, debug: true)),
                 ("craftingPanel", state(width: width, height: height, crafting: true)),
                 ("wandEditPanel", state(width: width, height: height, wandEdit: true)),
                 ("worldMap", state(width: width, height: height, worldMapOpen: true)),
@@ -160,45 +175,47 @@ final class StandardHUDTests: XCTestCase {
                 let drawn = items(of: id, state: on)
                 XCTAssertFalse(drawn.isEmpty, "\(id) draws nothing with its flag on at \(width)x\(height)")
                 assertInside(drawn, width: width, height: height, "\(id) at \(width)x\(height)")
-                // Every in-game component hides with the HUD; the touch
-                // controls keep only their HUD button (tested below).
-                let hidden = state(width: width, height: height, hudVisible: false, hoverLabel: "Sand",
-                                   crafting: true, wandEdit: true, worldMapOpen: true, touchControls: true)
-                if id != "touchControls" {
-                    XCTAssertTrue(items(of: id, state: hidden).isEmpty, "\(id) draws while the HUD is hidden")
-                }
             }
         }
     }
 
-    func testHiddenHUDKeepsOnlyTheTouchHUDButtonInPlace() {
+    func testHudBarDrawsWhateverPanelsAreOpen() {
+        // HudBar's output does not depend on any panel flag.
         for (width, height) in canvases {
-            let shown = standardHUDList(width: width, height: height,
-                                        state: state(width: width, height: height, touchControls: true))
-            let hidden = standardHUDList(width: width, height: height,
-                                         state: state(width: width, height: height, hudVisible: false,
-                                                      hoverLabel: "Sand", crafting: true, wandEdit: true,
-                                                      worldMapOpen: true, touchControls: true))
-            XCTAssertEqual(hidden.actionTags(), [.toggleHUD], "only the HUD button at \(width)x\(height)")
-            func hudRect(_ list: DisplayList) -> DisplayRect? {
-                for item in list.items {
-                    if case .hitRegion(let rect, .toggleHUD) = item { return rect }
-                }
-                return nil
+            let closed = items(of: "hudBar", state: state(width: width, height: height))
+            XCTAssertFalse(closed.isEmpty)
+            for open in [state(width: width, height: height, inventory: true),
+                         state(width: width, height: height, picker: true),
+                         state(width: width, height: height, debug: true),
+                         state(width: width, height: height, inventory: true, picker: true, debug: true,
+                               worldMapOpen: true, touchControls: true)] {
+                XCTAssertEqual(items(of: "hudBar", state: open), closed, "HudBar changed with a panel open at \(width)x\(height)")
+                let list = standardHUDList(width: width, height: height, state: open)
+                XCTAssertEqual(Array(list.items.prefix(closed.count)), closed, "HudBar leads the tree")
             }
-            XCTAssertNotNil(hudRect(hidden))
-            XCTAssertEqual(hudRect(hidden), hudRect(shown), "the HUD button does not move when the HUD hides")
-            let off = standardHUDList(width: width, height: height,
-                                      state: state(width: width, height: height, hudVisible: false))
-            XCTAssertTrue(off.actionTags().isEmpty, "no HUD button without touch controls")
+        }
+    }
+
+    func testEachPanelDrawsIndependently() {
+        // Opening one panel draws exactly that panel's items, never another's.
+        let width = 800, height = 450
+        let ids = ["inventoryPanel", "materialPicker", "debugPanel"]
+        let flags: [(Bool, Bool, Bool)] = [(true, false, false), (false, true, false), (false, false, true)]
+        for (index, flag) in flags.enumerated() {
+            let s = state(width: width, height: height, inventory: flag.0, picker: flag.1, debug: flag.2)
+            for (other, id) in ids.enumerated() {
+                XCTAssertEqual(items(of: id, state: s).isEmpty, other != index, "\(id) with \(ids[index]) open")
+            }
         }
     }
 
     func testEndedRunHidesInGameComponentsUnderTheDeathSummary() {
         for (width, height) in canvases {
-            let ended = state(width: width, height: height, outcome: .died, hoverLabel: "Sand",
+            let ended = state(width: width, height: height, inventory: true, picker: true, debug: true,
+                              outcome: .died, hoverLabel: "Sand",
                               wandEdit: true, worldMapOpen: true, touchControls: true)
-            for id in ["hoverLabel", "wandEditPanel", "worldMap", "touchControls"] {
+            for id in ["hoverLabel", "inventoryPanel", "materialPicker", "debugPanel",
+                       "wandEditPanel", "worldMap", "touchControls"] {
                 XCTAssertTrue(items(of: id, state: ended).isEmpty,
                               "\(id) must not draw or catch clicks under the death summary at \(width)x\(height)")
             }
@@ -253,7 +270,8 @@ final class StandardHUDTests: XCTestCase {
             }
             guard let plain = pill(false), let raised = pill(true) else { return XCTFail("no hover pill") }
             XCTAssertLessThanOrEqual(plain.y + plain.height, height - insets.bottom)
-            XCTAssertEqual(plain.x + plain.width / 2, insets.left + (width - insets.left - insets.right) / 2, accuracy: 1)
+            XCTAssertEqual(plain.x, insets.left + 8, "bottom-left at \(width)x\(height)")
+            XCTAssertEqual(plain.y + plain.height, height - insets.bottom - 8, "bottom-left at \(width)x\(height)")
             let buttons = items(of: "touchControls", state: state(width: width, height: height, touchControls: true,
                                                                   safeAreaInsets: insets))
                 .compactMap { if case .hitRegion(let r, _) = $0 { return r }; return nil }
@@ -272,11 +290,165 @@ final class StandardHUDTests: XCTestCase {
         XCTAssertEqual(outlines(1), 1)
     }
 
+    // MARK: - Panels
+
+    private func texts(_ items: [DisplayItem]) -> [String] {
+        items.compactMap { item -> String? in
+            if case .text(_, let runs, _) = item { return runs.map(\.text).joined() }
+            return nil
+        }
+    }
+
+    private func panelRect(_ items: [DisplayItem]) -> DisplayRect? {
+        items.compactMap { if case .roundRect(let r, _, _) = $0 { return r }; return nil }.first
+    }
+
+    func testInventoryListsWandSlotsWithNextAndSelectedSlot() {
+        let drawn = items(of: "inventoryPanel", state: state(width: 800, height: 450, inventory: true))
+        let lines = texts(drawn)
+        XCTAssertTrue(lines.contains { $0.hasPrefix("WAND 1") }, "\(lines)")
+        XCTAssertTrue(lines.contains(" 1 Test 1mp"), "slot 1 holds the spell and its mana cost: \(lines)")
+        // Next slot index 1 is empty, so the next occupied slot (3) fires next.
+        XCTAssertTrue(lines.contains(">3 Test 1mp"), "slot 3 fires next: \(lines)")
+        XCTAssertTrue(lines.contains(" 2 -"), "empty slot 2 is dashed: \(lines)")
+        XCTAssertTrue(lines.contains(" 4 -"), "empty slot 4 is dashed: \(lines)")
+        XCTAssertTrue(lines.contains { $0.hasPrefix("WAND 1") && $0.hasSuffix("Mana 255") },
+                      "the wand line carries its mana cap: \(lines)")
+        XCTAssertFalse(lines.contains("MANA"), "current mana lives in the HudBar, not the inventory: \(lines)")
+        // The selected slot (index 1) has a highlighted row behind it.
+        XCTAssertEqual(drawn.filter { if case .fillRect(_, HUDPanelStyle.selectedRow) = $0 { return true }; return false }.count, 1)
+        XCTAssertFalse(drawn.contains { $0.actionTag != nil }, "the inventory is display-only")
+    }
+
+    func testInventorySitsTopLeftBelowTheTouchButtons() {
+        let insets = HUDInsets(top: 20, left: 10, bottom: 15, right: 10)
+        for (width, height) in canvases {
+            guard let plain = panelRect(items(of: "inventoryPanel",
+                                              state: state(width: width, height: height, inventory: true,
+                                                           safeAreaInsets: insets))) else { return XCTFail("no inventory") }
+            XCTAssertEqual(plain.x, insets.left + 8)
+            XCTAssertEqual(plain.y, insets.top + 8)
+            let touch = state(width: width, height: height, inventory: true, touchControls: true, safeAreaInsets: insets)
+            guard let raised = panelRect(items(of: "inventoryPanel", state: touch)) else { return XCTFail("no inventory") }
+            let buttons = items(of: "touchControls", state: touch)
+                .compactMap { if case .hitRegion(let r, _) = $0 { return r }; return nil }
+            for button in buttons {
+                XCTAssertFalse(overlaps(raised, button), "inventory overlaps \(button) at \(width)x\(height)")
+            }
+        }
+    }
+
+    func testMaterialPickerSwatchesSelectTheirMaterial() {
+        let width = 800, height = 450
+        let s = state(width: width, height: height, picker: true)
+        let drawn = items(of: "materialPicker", state: s)
+        let tags = drawn.compactMap(\.actionTag)
+        XCTAssertEqual(tags, [.hudPanel, .selectErase, .selectMaterial(.sand), .selectMaterial(.water), .selectMaterial(.lava)],
+                       "the panel background, then Erase and the discovered materials in drawable order")
+        let lines = texts(drawn)
+        for material in [Material.sand, .water, .lava] {
+            let key = MaterialBrush.shortcutCharacter(for: material).map(String.init) ?? " "
+            XCTAssertTrue(lines.contains("\(key) \(MaterialBrush.title(for: material))"), "\(material) label: \(lines)")
+        }
+        XCTAssertTrue(lines.contains { $0.contains("brush 3") }, "brush radius shown: \(lines)")
+        // A click on a swatch hits its tag in the full tree, never the world.
+        let list = standardHUDList(width: width, height: height, state: s)
+        for case .hitRegion(let rect, let tag) in drawn where tag != .hudPanel {
+            XCTAssertEqual(list.hitTest(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2), tag)
+        }
+        // The selected material is outlined.
+        XCTAssertEqual(drawn.filter { if case .strokeRect(_, HUDPanelStyle.selected, _) = $0 { return true }; return false }.count, 1)
+    }
+
+    /// Clicks on the picker outside a swatch (header, padding, empty grid
+    /// slots) land on the panel background, which does nothing, so they never
+    /// reach the world and paint under the panel.
+    func testMaterialPickerBackgroundDoesNotPassClicksToTheWorld() {
+        let width = 800, height = 450
+        let s = state(width: width, height: height, picker: true)
+        guard let panel = panelRect(items(of: "materialPicker", state: s)) else { return XCTFail("no picker") }
+        let list = standardHUDList(width: width, height: height, state: s)
+        let header = (x: panel.x + 8, y: panel.y + 8)
+        let padding = (x: panel.x + panel.width - 2, y: panel.y + panel.height - 2)
+        for point in [header, padding] {
+            XCTAssertEqual(list.hitTest(x: point.x, y: point.y), .hudPanel, "\(point) inside the picker panel")
+        }
+        let regions = list.items.compactMap { item -> HitRegion? in
+            if case .hitRegion(let rect, let tag) = item { return HitRegion(rect: rect, tag: tag) }
+            return nil
+        }
+        let specs = HUDAccessibility.elementSpecs(for: regions, state: s)
+        XCTAssertEqual(specs.count, regions.count - 1, "a panel background is not an accessibility control")
+    }
+
+    func testMaterialPickerReservesNoRoomForTheHoverLabel() {
+        let insets = HUDInsets(top: 20, left: 10, bottom: 15, right: 10)
+        for (width, height) in canvases {
+            for touch in [false, true] {
+                let s = state(width: width, height: height, picker: true, hoverLabel: "Sand",
+                              touchControls: touch, safeAreaInsets: insets)
+                guard let picker = panelRect(items(of: "materialPicker", state: s)),
+                      let pill = panelRect(items(of: "hoverLabel", state: s)) else { return XCTFail("picker and pill") }
+                // The hover label sits bottom-left and pushes nothing up: the
+                // picker's bottom edge is the same with and without a label.
+                let unlabeled = state(width: width, height: height, picker: true,
+                                      touchControls: touch, safeAreaInsets: insets)
+                guard let alone = panelRect(items(of: "materialPicker", state: unlabeled)) else { return XCTFail("picker") }
+                XCTAssertEqual(picker.y + picker.height, alone.y + alone.height, "the label does not push the picker up")
+                XCTAssertEqual(pill.x, insets.left + 8, "hover label bottom-left")
+                XCTAssertGreaterThanOrEqual(picker.x, insets.left)
+                XCTAssertLessThanOrEqual(picker.x + picker.width, width - insets.right)
+            }
+        }
+    }
+
+    func testDebugPanelIsBottomRightInsideTheSafeAreaAndDisplayOnly() {
+        let insets = HUDInsets(top: 20, left: 10, bottom: 15, right: 12)
+        for (width, height) in canvases {
+            let drawn = items(of: "debugPanel", state: state(width: width, height: height, debug: true, safeAreaInsets: insets))
+            guard let panel = panelRect(drawn) else { return XCTFail("no debug panel") }
+            XCTAssertEqual(panel.x + panel.width, width - insets.right - 8, "right-anchored at \(width)x\(height)")
+            XCTAssertEqual(panel.y + panel.height, height - insets.bottom - 8, "bottom-anchored at \(width)x\(height)")
+            XCTAssertFalse(drawn.contains { $0.actionTag != nil }, "the debug panel is display-only")
+            let lines = texts(drawn)
+            for prefix in ["NOIRPX v0.0.0", "CAVE RUN", "Seed 42", "Size 1024x512", "Pos (0, 0)", "Tick 10", "Gold 0",
+                           "FPS: 59.8  Chunks: 12"] {
+                XCTAssertTrue(lines.contains { $0.hasPrefix(prefix) }, "\(prefix) missing: \(lines)")
+            }
+            // Above the bottom touch buttons when they are shown.
+            let touch = state(width: width, height: height, debug: true, touchControls: true, safeAreaInsets: insets)
+            guard let raised = panelRect(items(of: "debugPanel", state: touch)) else { return XCTFail("no debug panel") }
+            for case .hitRegion(let button, _) in items(of: "touchControls", state: touch) {
+                XCTAssertFalse(overlaps(raised, button), "debug panel overlaps \(button) at \(width)x\(height)")
+            }
+        }
+    }
+
+    func testDebugPanelShowsTheErrorAndFormatsFPS() {
+        let base = state(width: 800, height: 450, debug: true)
+        let failing = DisplayListState(
+            version: base.version, worldKind: base.worldKind, seed: base.seed,
+            worldWidth: base.worldWidth, worldHeight: base.worldHeight, tick: base.tick,
+            selectedMaterial: base.selectedMaterial, errorMessage: "Initialization failed",
+            debugPanelOpen: true, viewportWidth: 800, viewportHeight: 450)
+        let drawn = items(of: "debugPanel", state: failing)
+        XCTAssertTrue(drawn.contains { item in
+            if case .text(_, let runs, _) = item {
+                return runs.contains { $0.text == "Initialization failed" && $0.color == HUDPanelStyle.error }
+            }
+            return false
+        })
+        XCTAssertTrue(texts(drawn).contains("FPS: --  Chunks: --"), "unmeasured FPS and chunks")
+        XCTAssertEqual(DebugPanelComponent.formatFPS(59.84), "59.8")
+        XCTAssertEqual(DebugPanelComponent.formatFPS(120.7), "120")
+        XCTAssertEqual(DebugPanelComponent.formatFPS(1500), "999+")
+    }
+
     // MARK: - Touch controls
 
     func testTouchControlsEmitTheirTagsOnlyWithTouchControls() {
         let expected: [DisplayActionTag] = [
-            .pauseGame, .toggleWorldMap, .toggleHUD,
+            .pauseGame, .toggleWorldMap, .toggleInventory, .toggleMaterialPicker,
             .touchControl(.left), .touchControl(.right),
             .cycleMaterial, .touchControl(.jump),
         ]
@@ -302,7 +474,7 @@ final class StandardHUDTests: XCTestCase {
         let regions = items(of: "touchControls",
                             state: state(width: 1278, height: 589, touchControls: true, minimumTouchTarget: 66))
             .compactMap { if case .hitRegion(let r, _) = $0 { return r }; return nil }
-        XCTAssertEqual(regions.count, 7)
+        XCTAssertEqual(regions.count, 8)
         XCTAssertTrue(regions.allSatisfy { $0.width == 66 && $0.height == 66 })
         let small = items(of: "touchControls",
                           state: state(width: 235, height: 511, touchControls: true, minimumTouchTarget: 27))
@@ -380,7 +552,8 @@ final class StandardHUDTests: XCTestCase {
     }
 
     func testInGameActionTagJSONRoundTrip() {
-        let tags: [DisplayActionTag] = [.toggleWorldMap, .toggleHUD, .cycleMaterial, .pauseGame]
+        let tags: [DisplayActionTag] = [.toggleWorldMap, .toggleInventory, .toggleMaterialPicker,
+                                        .toggleDebugPanel, .cycleMaterial, .pauseGame]
             + GameplayControl.allCases.map { .touchControl($0) }
         for tag in tags {
             XCTAssertEqual(DisplayActionTag.from(json: tag.jsonString), tag, tag.jsonString)

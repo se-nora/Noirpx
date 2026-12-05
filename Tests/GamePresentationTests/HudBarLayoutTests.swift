@@ -57,18 +57,18 @@ final class HudBarLayoutTests: XCTestCase {
             if case .strokeRect(let rect, _, _) = item, rect.height == 6 { return rect }
             return nil
         }
-        XCTAssertEqual(bars.count, 3, "HP, MP, FL bars")
+        XCTAssertEqual(bars.count, 4, "HP, MP, LV, FL bars")
         XCTAssertFalse(texts.isEmpty)
         for text in texts {
             XCTAssertGreaterThanOrEqual(text.y, 0, "text rect \(text) starts above the canvas")
         }
         let labels = list.items.compactMap { item -> DisplayRect? in
-            if case .text(let rect, let runs, _) = item, ["HP", "MP", "FL"].contains(runs.first?.text) {
+            if case .text(let rect, let runs, _) = item, ["HP", "MP", "LV", "FL"].contains(runs.first?.text) {
                 return rect
             }
             return nil
         }
-        XCTAssertEqual(labels.count, 3)
+        XCTAssertEqual(labels.count, 4)
         for label in labels {
             for bar in bars {
                 XCTAssertFalse(Self.intersects(label, bar), "label \(label) overlaps bar \(bar)")
@@ -193,10 +193,30 @@ final class HudBarLayoutTests: XCTestCase {
         XCTAssertEqual(nonFinite, .zero)
     }
 
+    /// MP is the active wand's mana pool (current of maximum); LV is the
+    /// levitation energy. Fill widths are proportional to each.
+    func testMPRowShowsWandManaAndLVRowShowsLevitation() {
+        let (list, _) = render(insets: .zero, manaPool: ManaPool(maximum: 200, regenerationPerTick: 1, startingMana: 50))
+        let bars = list.items.compactMap { item -> DisplayRect? in
+            if case .strokeRect(let rect, _, _) = item, rect.height == 6 { return rect }
+            return nil
+        }
+        let fills = list.items.compactMap { item -> (DisplayRect, DisplayColor)? in
+            if case .fillRect(let rect, let color) = item, rect.height == 6, color != DisplayColor.barBg { return (rect, color) }
+            return nil
+        }
+        XCTAssertEqual(bars.count, 4)
+        let mp = fills.first { $0.1 == DisplayColor.rgba(40, 100, 220) }
+        let lv = fills.first { $0.1 == DisplayColor.rgba(150, 110, 230) }
+        XCTAssertEqual(mp?.0.width, bars[1].width / 4, "MP fill is 50/200 of the bar")
+        XCTAssertEqual(lv?.0.width, bars[2].width / 2, "LV fill is 5/10 of the bar")
+    }
+
     // MARK: - Helpers
 
     private func render(insets: HUDInsets,
                         flaskContents: [Material: Int] = [.water: 20],
+                        manaPool: ManaPool = ManaPool(),
                         width: Int? = nil) -> (DisplayList, ComponentFrame) {
         var ui = GameUI(outputHeight: canvasHeight, designHeight: canvasHeight,
                         outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
@@ -216,6 +236,7 @@ final class HudBarLayoutTests: XCTestCase {
             flaskContents: flaskContents,
             flaskCapacity: 20,
             selectedMaterial: .sand,
+            manaPool: manaPool,
             viewportWidth: width ?? canvasWidth,
             viewportHeight: canvasHeight,
             safeAreaInsets: insets

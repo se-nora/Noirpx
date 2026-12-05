@@ -52,7 +52,6 @@ struct WandEditLayoutTests {
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            hudVisible: true,
             worldMap: nil,
             sanctuaryState: .inSanctuary(level: 1, shopInventory: inventory, enteredAtTick: 0),
             sanctuaryShopInventory: inventory,

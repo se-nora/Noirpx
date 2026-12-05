@@ -492,8 +492,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // Viewport y for that cell: viewport.rows / 2 - 1 - worldY + centerY
         // So chunk top-left viewport y = viewport.rows / 2 - 1 - (chunkWorldY + chunkSize - 1) + centerY
         //                          = viewport.rows / 2 - chunkWorldY - chunkSize + centerY
+        var drawnChunks = 0
         for chunkPos in visibleRegion.positions {
             guard let chunkPixels = atlas?.pixelBuffer(for: chunkPos) else { continue }
+            drawnChunks += 1
             let chunkWorldX = chunkPos.x * chunkSize
             let chunkWorldY = chunkPos.y * chunkSize
             let dstX_cells = chunkWorldX - camX + halfWidth
@@ -519,6 +521,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 )
             }
         }
+        gameModel.recordRenderedChunks(drawnChunks)
 
         // --- Overlays: execute RenderGraph for all passes ---
         let graph = RenderGraph.defaultGraph

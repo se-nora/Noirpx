@@ -24,7 +24,7 @@ the current path.
 `path` is required; `content` alone is invalid. The path must be absolute or
 relative to the current worktree root. Goal passes run in
 `/Users/nora/Noirpx-worktrees/<goal-id>/` — never write to
-`integration-main/...` or `~/.config/opencode/state/...` from a goal pass.
+`integration-main/...` or `~/.config/opencode/skills/noirpx-loop-v2/state/...` from a goal pass.
 
 Bad:
 ```
@@ -129,7 +129,7 @@ indentation), then constructed `oldString` from memory without a fresh pre-read.
 
 - **simcore-file-layout path changes**: `MaterialBrush.swift` → `Material.swift`, and other flat-path moves. Confirm current `Sources/SimulationCore/` layout before reading.
 - **Line-wrap differences in markdown tables**: oldString from a spec may wrap a table cell across lines differently than the working file. Copy from the file, not the spec.
-- **state/ vs worktree paths**: State files live under `~/.config/opencode/skills/noirpx-loop/state/`, not under the goal worktree. Never read/write them from a goal pass.
+- **state/ vs worktree paths**: State files live under `~/.config/opencode/skills/noirpx-loop-v2/state/`, not under the goal worktree. Never read/write them from a goal pass.
 
 ## Worktrees root
 

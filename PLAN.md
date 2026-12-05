@@ -295,6 +295,24 @@ and `GamePresentation`; a shared multiplatform Xcode app target hosts them. No
 external dependencies. Add a dependency, platform requirement, or generated
 asset only for a demonstrated need, and record the decision here.
 
+Debug builds compile the app and its test target, `SimulationCore`, and
+`GamePresentation` with `-O -assert-config Debug` (project-level
+`SWIFT_OPTIMIZATION_LEVEL` and `OTHER_SWIFT_FLAGS`, and a Debug-only
+`unsafeFlags` setting in `Package.swift`, which limits the package to root or
+local use). At `-Onone` the per-cell simulation loops, snapshot publishing,
+and CPU rasterization are dominated by unspecialized generics,
+protocol-witness iteration, per-cell closure thunks, and retain/release: a
+Debug cave run measured 1.3 FPS, against 35-60 FPS with `-O` and about 53 FPS
+in Release (seed 4, M3, machine shared with other builds, so runs vary with
+load). `-assert-config Debug` keeps `assert` and `assertionFailure` active,
+which plain `-O` compiles out; Debug also keeps testability and debug info.
+The cost is less precise stepping and variable inspection in these modules;
+to debug one at `-Onone`, drop its `optimizedInDebug` setting locally. Debug
+still leaves whole-module and cross-module optimization off, to keep
+incremental builds fast. The app's Debug configuration also defines the `DEBUG`
+compilation condition, so `#if DEBUG` code (the `[Debug] ` window-title prefix,
+audio error logging) is active in Debug builds only.
+
 ## Milestones
 
 Milestones group goals; the `Goals/` tree is the executable queue.

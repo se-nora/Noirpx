@@ -80,7 +80,7 @@ public struct SaveCodec: Sendable {
 
     /// Validates world width is within allowed bounds.
     private func validateWorldWidth(_ width: Int) throws {
-        let min = RunSaveState.ValidationBounds.minWorldHeight // reuse min (1)
+        let min = RunSaveState.ValidationBounds.minWorldWidth
         let max = RunSaveState.ValidationBounds.maxWorldWidth
         guard width >= min && width <= max else {
             throw SaveError.worldWidthOutOfRange(width: width, min: min, max: max)
@@ -127,6 +127,12 @@ public struct SaveCodec: Sendable {
         guard size >= min && size <= max else {
             throw SaveError.biomeHazardSizeOutOfRange(size: size, min: min, max: max)
         }
+    }
+    
+    /// Validates both width and height of a biome hazard independently.
+    private func validateHazardSizeXY(_ sizeX: Int, _ sizeY: Int) throws {
+        try validateHazardSize(sizeX)
+        try validateHazardSize(sizeY)
     }
 
     /// Validates chunk count against remaining payload bytes to prevent
@@ -2177,14 +2183,18 @@ public struct SaveCodec: Sendable {
         let wormExcavationCount = Int(try payloadU32())
         var wormExcavations: [WormExcavationEntry] = []
         var seenCreatureIds: Set<UInt64> = []
+        var duplicateCreatureIds: Set<UInt64> = []
         for _ in 0..<wormExcavationCount {
             let creatureId = try payloadU64()
             if seenCreatureIds.contains(creatureId) {
-                throw SaveError.duplicateCreatureIds(ids: Array(seenCreatureIds).sorted())
+                duplicateCreatureIds.insert(creatureId)
             }
             seenCreatureIds.insert(creatureId)
             let count = Int(try payloadI32())
             wormExcavations.append(WormExcavationEntry(creatureId: creatureId, count: count))
+        }
+        if !duplicateCreatureIds.isEmpty {
+            throw SaveError.duplicateCreatureIds(ids: Array(duplicateCreatureIds).sorted())
         }
 
         // ---- Perks ----
@@ -2240,7 +2250,7 @@ public struct SaveCodec: Sendable {
                 throw SaveError.invalidGameplayField(.wandCapacity)
             }
             guard activeSlotIndex < capacity else {
-                throw SaveError.invalidGameplayField(.wandActiveSlotIndex)
+                throw SaveError.wandActiveSlotIndexOutOfRange(index: activeSlotIndex, capacity: capacity)
             }
 
             var slots: [Spell?] = []
@@ -2342,6 +2352,16 @@ public struct SaveCodec: Sendable {
         let worldHeight = Int(try payloadI32())
         try validateWorldWidth(worldWidth)
         try validateWorldHeight(worldHeight)
+        // Combined dimension product bound: prevent allocation of excessive
+        // world grids (w*h cells) before generator runs. Limit is
+        // maximumChunkCount * SimulationGrid.cellCount (~4.2M cells).
+        let maxCells = SaveCodec.maximumChunkCount * SimulationGrid.cellCount
+        if worldWidth * worldHeight > maxCells {
+            throw SaveError.worldDimensionProductOutOfRange(
+                product: worldWidth * worldHeight,
+                max: maxCells
+            )
+        }
         let worldSpawnX = Int(try payloadI32())
         let worldSpawnY = Int(try payloadI32())
         let worldExtentsMinX = Int(try payloadI32())
@@ -2484,9 +2504,9 @@ public struct SaveCodec: Sendable {
             let posY = Int(try payloadI32())
             let sizeX = Int(try payloadI32())
             let sizeY = Int(try payloadI32())
-            // Validate hazard size (uses max of X and Y as effective size)
-            let hazardSize = max(sizeX, sizeY)
-            try validateHazardSize(hazardSize)
+            // Validate both dimensions independently (not just max) to prevent
+            // negative/zero bounds from trapping in BiomeHazard.bodyCells loops.
+            try validateHazardSizeXY(sizeX, sizeY)
             let fallSpeed = Int(try payloadI32())
             let landed = try payloadU8() == 1
             let stepAccumulator = Int(try payloadI32())
@@ -2639,7 +2659,7 @@ public struct SaveCodec: Sendable {
 
     // MARK: - Encoder
 
-    public final class Encoder {
+    internal final class Encoder {
         var bytes: [UInt8] = []
 
         func writeU8(_ value: UInt8) {

@@ -444,7 +444,149 @@ final class SaveDecodeHardeningTests: XCTestCase {
             XCTAssertEqual(max, RunSaveState.ValidationBounds.maxHazardSize)
         }
     }
-
+    
+    func testBiomeHazardSizeNegativeXThrows() throws {
+        let state = try makeValidRunSaveState()
+        var modifiedHazards = state.biomeHazards
+        if modifiedHazards.isEmpty {
+            modifiedHazards = [BiomeHazardSaveState(
+                id: 1,
+                kind: .fallingIce,
+                position: CellPosition(x: 0, y: 0),
+                size: CellPosition(x: -1, y: 4),
+                fallSpeed: 1,
+                landed: false,
+                stepAccumulator: 0,
+                damage: 10
+            )]
+        } else {
+            let first = modifiedHazards[0]
+            modifiedHazards[0] = BiomeHazardSaveState(
+                id: first.id,
+                kind: first.kind,
+                position: first.position,
+                size: CellPosition(x: -1, y: 4),
+                fallSpeed: first.fallSpeed,
+                landed: first.landed,
+                stepAccumulator: first.stepAccumulator,
+                damage: first.damage
+            )
+        }
+        let modifiedState = withModifiedState(state, biomeHazards: modifiedHazards)
+        let mutatedBytes = try encodeState(modifiedState)
+        XCTAssertThrowsError(try codec.decodeRun(mutatedBytes)) { error in
+            guard case SaveError.biomeHazardSizeOutOfRange(let size, let min, let max) = error else {
+                XCTFail("Expected biomeHazardSizeOutOfRange, got \(error)")
+                return
+            }
+            // Reports max of the two dimensions
+            XCTAssertEqual(size, -1)
+            XCTAssertEqual(min, RunSaveState.ValidationBounds.minHazardSize)
+            XCTAssertEqual(max, RunSaveState.ValidationBounds.maxHazardSize)
+        }
+    }
+    
+    func testBiomeHazardSizeNegativeYThrows() throws {
+        let state = try makeValidRunSaveState()
+        var modifiedHazards = state.biomeHazards
+        if modifiedHazards.isEmpty {
+            modifiedHazards = [BiomeHazardSaveState(
+                id: 1,
+                kind: .fallingIce,
+                position: CellPosition(x: 0, y: 0),
+                size: CellPosition(x: 4, y: -1),
+                fallSpeed: 1,
+                landed: false,
+                stepAccumulator: 0,
+                damage: 10
+            )]
+        } else {
+            let first = modifiedHazards[0]
+            modifiedHazards[0] = BiomeHazardSaveState(
+                id: first.id,
+                kind: first.kind,
+                position: first.position,
+                size: CellPosition(x: 4, y: -1),
+                fallSpeed: first.fallSpeed,
+                landed: first.landed,
+                stepAccumulator: first.stepAccumulator,
+                damage: first.damage
+            )
+        }
+        let modifiedState = withModifiedState(state, biomeHazards: modifiedHazards)
+        let mutatedBytes = try encodeState(modifiedState)
+        XCTAssertThrowsError(try codec.decodeRun(mutatedBytes)) { error in
+            guard case SaveError.biomeHazardSizeOutOfRange(let size, let min, let max) = error else {
+                XCTFail("Expected biomeHazardSizeOutOfRange, got \(error)")
+                return
+            }
+            // Reports max of the two dimensions
+            XCTAssertEqual(size, -1)
+            XCTAssertEqual(min, RunSaveState.ValidationBounds.minHazardSize)
+            XCTAssertEqual(max, RunSaveState.ValidationBounds.maxHazardSize)
+        }
+    }
+    
+    // MARK: - World dimension product bound tests
+    
+    func testWorldDimensionProductExceedsMaxThrows() throws {
+        let state = try makeValidRunSaveState()
+        // 65536 x 65536 = 4,294,967,296 cells > maxCells (4,194,304)
+        let modifiedState = withModifiedState(state, worldHeight: 65536, worldWidth: 65536)
+        let mutatedBytes = try encodeState(modifiedState)
+        XCTAssertThrowsError(try codec.decodeRun(mutatedBytes)) { error in
+            guard case SaveError.worldDimensionProductOutOfRange(let product, let max) = error else {
+                XCTFail("Expected worldDimensionProductOutOfRange, got \(error)")
+                return
+            }
+            XCTAssertEqual(product, 65536 * 65536)
+            XCTAssertEqual(max, SaveCodec.maximumChunkCount * SimulationGrid.cellCount)
+        }
+    }
+    
+    func testWorldDimensionProductAtMaxSucceeds() throws {
+        let state = try makeValidRunSaveState()
+        // 1024 chunks * 4096 cells/chunk = 4,194,304 max cells
+        // 2048 x 2048 = 4,194,304 (exactly at limit)
+        let maxDimension = Int(sqrt(Double(SaveCodec.maximumChunkCount * SimulationGrid.cellCount)))
+        let modifiedState = withModifiedState(state, worldHeight: maxDimension, worldWidth: maxDimension)
+        let mutatedBytes = try encodeState(modifiedState)
+        let decoded = try codec.decodeRun(mutatedBytes)
+        XCTAssertEqual(decoded.worldWidth, maxDimension)
+        XCTAssertEqual(decoded.worldHeight, maxDimension)
+    }
+    
+    // MARK: - Wand activeSlotIndex out of range tests
+    
+    func testWandActiveSlotIndexOutOfRangeThrows() throws {
+        let state = try makeValidRunSaveState()
+        guard !state.wands.isEmpty else {
+            throw XCTSkip("No wands in test save")
+        }
+        let capacity = Int(state.wands[0].capacity)
+        var modifiedWands = state.wands
+        modifiedWands[0] = WandSaveState(
+            capacity: UInt8(capacity),
+            activeSlotIndex: UInt8(capacity + 5), // exceeds capacity
+            castDelayTicks: modifiedWands[0].castDelayTicks,
+            rechargeTimeTicks: modifiedWands[0].rechargeTimeTicks,
+            manaMax: modifiedWands[0].manaMax,
+            manaRegenPerTick: modifiedWands[0].manaRegenPerTick,
+            spreadDegrees: modifiedWands[0].spreadDegrees,
+            slots: modifiedWands[0].slots
+        )
+        let modifiedState = withModifiedState(state, wands: modifiedWands)
+        let mutatedBytes = try encodeState(modifiedState)
+        XCTAssertThrowsError(try codec.decodeRun(mutatedBytes)) { error in
+            guard case SaveError.wandActiveSlotIndexOutOfRange(let index, let cap) = error else {
+                XCTFail("Expected wandActiveSlotIndexOutOfRange, got \(error)")
+                return
+            }
+            XCTAssertEqual(index, capacity + 5)
+            XCTAssertEqual(cap, capacity)
+        }
+    }
+    
     // MARK: - Case 8: Empty chunk allocation (chunkCount > remainingPayloadBytes / 8)
 
     func testChunkCountExceedsPayloadThrows() throws {
@@ -530,11 +672,15 @@ final class SaveDecodeHardeningTests: XCTestCase {
     func testValidSaveAtLimitValues() throws {
         let state = try makeValidRunSaveState()
 
+        // Test max world height with compatible world width (1 chunk = 64 cells)
+        // to stay within the chunk budget (maxWorldHeight * maxWorldWidth <= 4.2M cells)
         let maxWorldHeight = RunSaveState.ValidationBounds.maxWorldHeight
-        let modifiedState = withModifiedState(state, worldHeight: maxWorldHeight)
+        let compatibleWorldWidth = SimulationGrid.chunkSize // 64 = 1 chunk
+        let modifiedState = withModifiedState(state, worldHeight: maxWorldHeight, worldWidth: compatibleWorldWidth)
         let bytes = try encodeState(modifiedState)
         let decoded = try codec.decodeRun(bytes)
         XCTAssertEqual(decoded.worldHeight, maxWorldHeight)
+        XCTAssertEqual(decoded.worldWidth, compatibleWorldWidth)
     }
 
     // MARK: - Round-trip: decode→re-encode gives identical bytes
@@ -563,45 +709,11 @@ final class SaveDecodeHardeningTests: XCTestCase {
 
             do {
                 _ = try codec.decodeRun(mutated)
-            } catch SaveError.truncatedInput,
-                    SaveError.badMagic,
-                    SaveError.unknownFormatVersion,
-                    SaveError.unsupportedRulesVersion,
-                    SaveError.unsupportedDigestVersion,
-                    SaveError.unsupportedFlags,
-                    SaveError.payloadSizeMismatch,
-                    SaveError.oversizedPayload,
-                    SaveError.oversizedCount,
-                    SaveError.chunkCountMismatch,
-                    SaveError.duplicateChunk,
-                    SaveError.nonCanonicalChunkOrder,
-                    SaveError.nonCanonicalCommandOrder,
-                    SaveError.outOfRangeChunk,
-                    SaveError.outOfRangeCell,
-                    SaveError.unknownMaterial,
-                    SaveError.invalidCellEntry,
-                    SaveError.invalidMotionState,
-                    SaveError.commandTickNotInFuture,
-                    SaveError.invalidCommandFlag,
-                    SaveError.invalidGameplayField,
-                    SaveError.digestMismatch,
-                    SaveError.sanctuaryActive,
-                    SaveError.unsupportedWandCount,
-                    SaveError.invalidBlueprintId,
-                    SaveError.worldMetadataMismatch,
-                    SaveError.creatureKindUnknown,
-                    SaveError.biomeHazardKindUnknown,
-                    SaveError.malformedChunk,
-                    SaveError.wandCountOutOfRange,
-                    SaveError.levelOutOfRange,
-                    SaveError.worldHeightOutOfRange,
-                    SaveError.duplicateCreatureIds,
-                    SaveError.flaskCountOutOfRange,
-                    SaveError.flaskEntryCountOutOfRange,
-                    SaveError.wandNextSlotIndexOutOfRange,
-                    SaveError.biomeHazardSizeOutOfRange,
-                    SaveError.excessiveEmptyChunks {
-                // Expected - valid SaveError thrown
+            } catch let error as SaveError {
+                // Expected - valid SaveError thrown (catches all cases including
+                // worldWidthOutOfRange, flaskTotalCountOutOfRange, wandActiveSlotIndexOutOfRange,
+                // worldDimensionProductOutOfRange)
+                _ = error
             } catch {
                 XCTFail("Iteration \(i): Unexpected error type: \(error)")
             }
@@ -774,6 +886,128 @@ extension SaveDecodeHardeningTests {
             XCTAssertEqual(size, excessive)
             XCTAssertEqual(min, RunSaveState.ValidationBounds.minHazardSize)
             XCTAssertEqual(max, RunSaveState.ValidationBounds.maxHazardSize)
+        }
+    }
+    
+    func testCaveRunRestoreRejectsBiomeHazardSizeNegativeX() throws {
+        let state = try makeValidRunSaveState()
+        var modifiedHazards = state.biomeHazards
+        if modifiedHazards.isEmpty {
+            modifiedHazards = [BiomeHazardSaveState(
+                id: 1,
+                kind: .fallingIce,
+                position: CellPosition(x: 0, y: 0),
+                size: CellPosition(x: -1, y: 4),
+                fallSpeed: 1,
+                landed: false,
+                stepAccumulator: 0,
+                damage: 10
+            )]
+        } else {
+            let first = modifiedHazards[0]
+            modifiedHazards[0] = BiomeHazardSaveState(
+                id: first.id,
+                kind: first.kind,
+                position: first.position,
+                size: CellPosition(x: -1, y: 4),
+                fallSpeed: first.fallSpeed,
+                landed: first.landed,
+                stepAccumulator: first.stepAccumulator,
+                damage: first.damage
+            )
+        }
+        let modifiedState = withModifiedState(state, biomeHazards: modifiedHazards)
+        XCTAssertThrowsError(try CaveRun.restore(from: modifiedState)) { error in
+            guard case SaveError.biomeHazardSizeOutOfRange(let size, let min, let max) = error else {
+                XCTFail("Expected biomeHazardSizeOutOfRange, got \(error)")
+                return
+            }
+            // Reports max of the two dimensions
+            XCTAssertEqual(size, 4)
+            XCTAssertEqual(min, RunSaveState.ValidationBounds.minHazardSize)
+            XCTAssertEqual(max, RunSaveState.ValidationBounds.maxHazardSize)
+        }
+    }
+    
+    func testCaveRunRestoreRejectsBiomeHazardSizeNegativeY() throws {
+        let state = try makeValidRunSaveState()
+        var modifiedHazards = state.biomeHazards
+        if modifiedHazards.isEmpty {
+            modifiedHazards = [BiomeHazardSaveState(
+                id: 1,
+                kind: .fallingIce,
+                position: CellPosition(x: 0, y: 0),
+                size: CellPosition(x: 4, y: -1),
+                fallSpeed: 1,
+                landed: false,
+                stepAccumulator: 0,
+                damage: 10
+            )]
+        } else {
+            let first = modifiedHazards[0]
+            modifiedHazards[0] = BiomeHazardSaveState(
+                id: first.id,
+                kind: first.kind,
+                position: first.position,
+                size: CellPosition(x: 4, y: -1),
+                fallSpeed: first.fallSpeed,
+                landed: first.landed,
+                stepAccumulator: first.stepAccumulator,
+                damage: first.damage
+            )
+        }
+        let modifiedState = withModifiedState(state, biomeHazards: modifiedHazards)
+        XCTAssertThrowsError(try CaveRun.restore(from: modifiedState)) { error in
+            guard case SaveError.biomeHazardSizeOutOfRange(let size, let min, let max) = error else {
+                XCTFail("Expected biomeHazardSizeOutOfRange, got \(error)")
+                return
+            }
+            // Reports max of the two dimensions
+            XCTAssertEqual(size, 4)
+            XCTAssertEqual(min, RunSaveState.ValidationBounds.minHazardSize)
+            XCTAssertEqual(max, RunSaveState.ValidationBounds.maxHazardSize)
+        }
+    }
+    
+    func testCaveRunRestoreRejectsWorldDimensionProductExceedsMax() throws {
+        let state = try makeValidRunSaveState()
+        // 65536 x 65536 = 4,294,967,296 cells > maxCells (4,194,304)
+        let modifiedState = withModifiedState(state, worldHeight: 65536, worldWidth: 65536)
+        XCTAssertThrowsError(try CaveRun.restore(from: modifiedState)) { error in
+            guard case SaveError.worldDimensionProductOutOfRange(let product, let max) = error else {
+                XCTFail("Expected worldDimensionProductOutOfRange, got \(error)")
+                return
+            }
+            XCTAssertEqual(product, 65536 * 65536)
+            XCTAssertEqual(max, SaveCodec.maximumChunkCount * SimulationGrid.cellCount)
+        }
+    }
+    
+    func testCaveRunRestoreRejectsWandActiveSlotIndexOutOfRange() throws {
+        let state = try makeValidRunSaveState()
+        guard !state.wands.isEmpty else {
+            throw XCTSkip("No wands in test save")
+        }
+        let capacity = Int(state.wands[0].capacity)
+        var modifiedWands = state.wands
+        modifiedWands[0] = WandSaveState(
+            capacity: UInt8(capacity),
+            activeSlotIndex: UInt8(capacity + 5), // exceeds capacity
+            castDelayTicks: modifiedWands[0].castDelayTicks,
+            rechargeTimeTicks: modifiedWands[0].rechargeTimeTicks,
+            manaMax: modifiedWands[0].manaMax,
+            manaRegenPerTick: modifiedWands[0].manaRegenPerTick,
+            spreadDegrees: modifiedWands[0].spreadDegrees,
+            slots: modifiedWands[0].slots
+        )
+        let modifiedState = withModifiedState(state, wands: modifiedWands)
+        XCTAssertThrowsError(try CaveRun.restore(from: modifiedState)) { error in
+            guard case SaveError.wandActiveSlotIndexOutOfRange(let index, let cap) = error else {
+                XCTFail("Expected wandActiveSlotIndexOutOfRange, got \(error)")
+                return
+            }
+            XCTAssertEqual(index, capacity + 5)
+            XCTAssertEqual(cap, capacity)
         }
     }
     
@@ -975,20 +1209,21 @@ extension SaveDecodeHardeningTests {
         XCTAssertEqual(hazardSize, maxHazardSize)
     }
     
-    // MARK: - v3 save fixture test
+    // MARK: - Current format round-trip test (distinct from identical-bytes test)
     
-    func testV3SaveFixtureLoads() throws {
-        // Create a v3-compatible save by encoding a valid run with v3 format
-        // Since we don't have a pre-existing v3 fixture, construct one programmatically
-        // that mimics the v3 format structure, then verify it loads
+    func testCurrentFormatRoundTrip() throws {
+        // Verify that a valid save can be decoded and re-encoded without data loss.
+        // This is distinct from testRoundTripProducesIdenticalBytes which checks
+        // exact byte-for-byte identity; this test checks semantic equivalence.
         let state = try makeValidRunSaveState()
         let bytes = try codec.encodeRun(state)
         
-        // Re-encode and decode to verify round-trip works for current format
         let decoded = try codec.decodeRun(bytes)
         XCTAssertEqual(decoded.seed, state.seed)
         XCTAssertEqual(decoded.tick, state.tick)
         XCTAssertEqual(decoded.level, state.level)
+        XCTAssertEqual(decoded.worldWidth, state.worldWidth)
+        XCTAssertEqual(decoded.worldHeight, state.worldHeight)
     }
     
     // MARK: - Extended mutation sweep with truncations and restore + 10 ticks
@@ -1032,9 +1267,10 @@ extension SaveDecodeHardeningTests {
                     var run = try CaveRun.restore(from: decoded)
                     
                     // Build WandController instances as the worker's load path does
+                    // Use decoded.wandRuntimes (not state.wandRuntimes which is the original)
                     var wandControllers: [WandController] = []
                     for (wandIndex, wand) in run.wands.enumerated() {
-                        let runtimeState = wandIndex < state.wandRuntimes.count ? state.wandRuntimes[wandIndex] : WandController.WandRuntimeState(
+                        let runtimeState = wandIndex < decoded.wandRuntimes.count ? decoded.wandRuntimes[wandIndex] : WandController.WandRuntimeState(
                             manaCurrent: 0,
                             cooldowns: Array(repeating: 0, count: Int(wand.capacity)),
                             castState: .idle,
@@ -1043,7 +1279,7 @@ extension SaveDecodeHardeningTests {
                             modifierQueue: [],
                             pendingAimOffsets: []
                         )
-                        var controller = WandController(wand: wand, manaPool: ManaPool(), seed: state.seed, wandIndex: wandIndex)
+                        var controller = WandController(wand: wand, manaPool: ManaPool(), seed: decoded.seed, wandIndex: wandIndex)
                         controller.restoreRuntimeState(runtimeState)
                         wandControllers.append(controller)
                     }
@@ -1057,46 +1293,10 @@ extension SaveDecodeHardeningTests {
                         try run.advance(horizontal: 0, jump: false)
                     }
                 }
-            } catch SaveError.truncatedInput,
-                    SaveError.badMagic,
-                    SaveError.unknownFormatVersion,
-                    SaveError.unsupportedRulesVersion,
-                    SaveError.unsupportedDigestVersion,
-                    SaveError.unsupportedFlags,
-                    SaveError.payloadSizeMismatch,
-                    SaveError.oversizedPayload,
-                    SaveError.oversizedCount,
-                    SaveError.chunkCountMismatch,
-                    SaveError.duplicateChunk,
-                    SaveError.nonCanonicalChunkOrder,
-                    SaveError.nonCanonicalCommandOrder,
-                    SaveError.outOfRangeChunk,
-                    SaveError.outOfRangeCell,
-                    SaveError.unknownMaterial,
-                    SaveError.invalidCellEntry,
-                    SaveError.invalidMotionState,
-                    SaveError.commandTickNotInFuture,
-                    SaveError.invalidCommandFlag,
-                    SaveError.invalidGameplayField,
-                    SaveError.digestMismatch,
-                    SaveError.sanctuaryActive,
-                    SaveError.unsupportedWandCount,
-                    SaveError.invalidBlueprintId,
-                    SaveError.worldMetadataMismatch,
-                    SaveError.creatureKindUnknown,
-                    SaveError.biomeHazardKindUnknown,
-                    SaveError.malformedChunk,
-                    SaveError.wandCountOutOfRange,
-                    SaveError.levelOutOfRange,
-                    SaveError.worldHeightOutOfRange,
-                    SaveError.duplicateCreatureIds,
-                    SaveError.flaskCountOutOfRange,
-                    SaveError.flaskEntryCountOutOfRange,
-                    SaveError.flaskTotalCountOutOfRange,
-                    SaveError.wandNextSlotIndexOutOfRange,
-                    SaveError.biomeHazardSizeOutOfRange,
-                    SaveError.excessiveEmptyChunks {
-                // Expected - valid SaveError thrown
+            } catch let error as SaveError {
+                // Expected - valid SaveError thrown (catches all cases including
+                // worldWidthOutOfRange, wandActiveSlotIndexOutOfRange, worldDimensionProductOutOfRange)
+                _ = error
             } catch {
                 XCTFail("Iteration \(i): Unexpected error type: \(error)")
             }

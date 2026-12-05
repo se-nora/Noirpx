@@ -40,6 +40,10 @@ overall_start="$(now)"
 case "$mode" in
   --quick)
     run_step "swift test" swift test --parallel -c release --scratch-path "$SCRATCH"
+    run_step "xcodebuild iOS Simulator Debug" \
+        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
+        -configuration Debug -destination 'generic/platform=iOS Simulator' \
+        -derivedDataPath DerivedData/ios-simulator CODE_SIGNING_ALLOWED=NO build
     run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh

@@ -88,7 +88,7 @@ final class ChunkAtlas {
     func evict(position: ChunkPosition) {
         if let texture = textures.removeValue(forKey: position) {
             #if os(iOS)
-            _ = texture.makePurgeableState(.volatile)
+            _ = texture.setPurgeableState(.volatile)
             #endif
         }
         pixelBuffers.removeValue(forKey: position)

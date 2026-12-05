@@ -51,6 +51,9 @@ final class GameModel: ObservableObject {
     /// Pending run modifiers selected by the player on the seed-entry screen.
     /// Reset to `.none` after the run begins.
     @Published var pendingRunModifiers: RunModifiers = .none
+    /// Test-injectable date provider for daily runs. Defaults to current date.
+    /// Internal so tests in the same module can override.
+    var dailyDateProvider: () -> Date = { Date() }
     /// Save slot metadata for all populated slots (1...3), refreshed from
     /// `SaveStore.listSlots()` on launch and after save/delete.
     @Published private(set) var saveSlots: [SaveSlotMetadata] = []
@@ -1189,6 +1192,8 @@ final class GameModel: ObservableObject {
         case .titleNewRun:
             seedEntryOpen = true
             setAppScreen(.title)
+        case .titleDailyRun:
+            dailyRun()
         case .pauseSaveQuit:
             saveRun(slot: 1)
             returnToTitle()
@@ -1290,10 +1295,13 @@ final class GameModel: ObservableObject {
     /// The seed is deterministic per UTC day; everyone playing on the same
     /// day shares the same seed. Daily best depth/score is stored in UserDefaults.
     func dailyRun() {
-        let dailySeed = SimulationCore.DailySeed.seed(for: Date())
+        let dailySeed = SimulationCore.DailySeed.seed(for: dailyDateProvider())
         titleSeed = dailySeed
         setAppScreen(.playing)
         newRun(seed: dailySeed, modifiers: .none)
+        seedEntryOpen = false
+        pendingRunModifiers = .none
+        seedEntryValue = ""
     }
 
     /// The date hash (`year*10000 + month*100 + day`) for the current UTC day.

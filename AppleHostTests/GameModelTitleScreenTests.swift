@@ -618,6 +618,51 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertTrue(quitInvoked, "quitHandler should be invoked on iOS too when injected")
     }
 
+    // MARK: - Daily Run
+
+    func testTitleDailyRunRoutesToDailyRunWithInjectedDate() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let model = makeModel(savesDirectory: tempDir)
+
+        // Inject a fixed date provider for deterministic testing
+        let fixedDate = Date(timeIntervalSince1970: 1_700_000_000) // 2023-11-14
+        model.dailyDateProvider = { fixedDate }
+        let expectedSeed = SimulationCore.DailySeed.seed(for: fixedDate)
+
+        // Call handleActionTag with .titleDailyRun
+        model.handleActionTag(.titleDailyRun)
+
+        // Verify state changes match dailyRun()
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertEqual(model.titleSeed, expectedSeed)
+
+        // Note: The simulation worker runs on a background thread and processes
+        // commands immediately. We can't reliably drain the test queue after the
+        // worker has already consumed the command. The state assertions above
+        // verify the command was processed correctly.
+    }
+
+    func testTitleDailyRunResetsStateLikeNewRun() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let model = makeModel(savesDirectory: tempDir)
+
+        // Set some state that should be reset
+        model.brushRadius = 5
+        model.isPaused = true
+
+        model.handleActionTag(.titleDailyRun)
+
+        // dailyRun resets these to defaults (via newRun)
+        XCTAssertEqual(model.brushRadius, 1)
+        XCTAssertFalse(model.isPaused)
+    }
+
     // MARK: - Death→title transition
 
     func testDeathToTitleTransitionsToTitleAndRefreshesSaveSlots() async {

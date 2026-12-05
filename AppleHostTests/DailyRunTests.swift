@@ -1,5 +1,6 @@
 import XCTest
 import GamePresentation
+import SimulationCore
 @testable import Noirpx
 
 /// Tests for GameModel.dailyRun() daily challenge command path.
@@ -56,5 +57,32 @@ final class DailyRunTests: XCTestCase {
         // newRun resets these to defaults
         XCTAssertEqual(model.brushRadius, 1)
         XCTAssertFalse(model.isPaused)
+    }
+
+    func testHandleActionTagRoutesTitleDailyRunToDailyRun() throws {
+        let model = makeModel()
+        
+        // Inject a fixed date provider for deterministic testing
+        let fixedDate = Date(timeIntervalSince1970: 1_700_000_000) // 2023-11-14
+        model.dailyDateProvider = { fixedDate }
+        let expectedSeed = SimulationCore.DailySeed.seed(for: fixedDate)
+
+        // Call handleActionTag with .titleDailyRun
+        model.handleActionTag(.titleDailyRun)
+
+        // Verify state changes match dailyRun()
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertEqual(model.titleSeed, expectedSeed)
+
+        // Verify the enqueued command has the correct seed
+        let commands = model.simulationWorker.drainTestCommands(upToTick: 0)
+        let newRunCommands = commands.compactMap { cmd -> UInt64? in
+            if case let .newRun(seed: seed?, modifiers: .none) = cmd {
+                return seed
+            }
+            return nil
+        }
+        XCTAssertEqual(newRunCommands.count, 1, "Exactly one newRun command should be enqueued")
+        XCTAssertEqual(newRunCommands.first, expectedSeed)
     }
 }

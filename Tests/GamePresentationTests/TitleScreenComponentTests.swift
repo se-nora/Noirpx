@@ -88,13 +88,14 @@ final class TitleScreenComponentTests: XCTestCase {
             if case .hitRegion(_, let tag) = item { return tag }
             return nil
         }
-        // When continueEnabled=false, we have New Run, Settings, Quit (3 on macOS, 2 on iOS)
+        // When continueEnabled=false, we have New Run, Daily Run, Settings, Quit (4 on macOS, 3 on iOS)
         #if os(macOS)
-        XCTAssertEqual(hitRegions.count, 3, "Three hit regions: New Run, Settings, Quit")
+        XCTAssertEqual(hitRegions.count, 4, "Four hit regions: New Run, Daily Run, Settings, Quit")
         #else
-        XCTAssertEqual(hitRegions.count, 2, "Two hit regions: New Run, Settings")
+        XCTAssertEqual(hitRegions.count, 3, "Three hit regions: New Run, Daily Run, Settings")
         #endif
         XCTAssertTrue(hitRegions.contains(.titleNewRun))
+        XCTAssertTrue(hitRegions.contains(.titleDailyRun))
         XCTAssertTrue(hitRegions.contains(.titleSettings))
         #if os(macOS)
         XCTAssertTrue(hitRegions.contains(.titleQuit))
@@ -176,6 +177,7 @@ final class TitleScreenComponentTests: XCTestCase {
             return nil
         }
         XCTAssertTrue(hitRegions.contains(.titleContinue), "Continue hit region present when enabled")
+        XCTAssertTrue(hitRegions.contains(.titleDailyRun), "Daily Run hit region present when continue enabled")
     }
 
     // MARK: - DeathSummaryComponent

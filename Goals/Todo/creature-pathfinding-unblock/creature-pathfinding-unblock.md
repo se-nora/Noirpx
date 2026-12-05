@@ -8,6 +8,7 @@ track: noita
 depends: [creature-species-framework, creature-mobility-archetypes, host-sim-thread-infra, creature-pathfinding-core, creature-pathfinding-waypoints]
 blocked-by: []
 areas: [entities, ai]
+group: creature-pathfinding-unblock
 runner: claude, opencode
 ---
 

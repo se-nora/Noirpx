@@ -8,7 +8,7 @@ track: noita
 depends: [material-property-catalog]
 blocked-by: []
 areas: [sim-rules]
-group: phase-change
+group: gas-liquid-phase-change
 ---
 
 ## Why

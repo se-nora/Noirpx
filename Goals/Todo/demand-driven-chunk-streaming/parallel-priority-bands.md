@@ -9,6 +9,7 @@ track: perf
 depends: [priority-banded-simulation]
 blocked-by: []
 areas: [sim-engine]
+group: demand-driven-chunk-streaming
 ---
 
 ## Why

@@ -29,6 +29,11 @@ by Nora with a screenshot):
   screen, and is then squeezed into the viewport texture.
 - The SwiftUI debug HUD panel (version, controls, seed, FPS) is drawn over
   the title and other menu screens.
+- Box labels pass `(boxHeight - lineHeight) / 2` as `baselineFromTop`, which
+  the rasterizer treats as a baseline, so labels sit on or above the top
+  edge of their buttons.
+- Menu screens re-rasterize and re-upload an unchanged frame 60 times a
+  second, so the app uses a lot of CPU while idle on the title screen.
 
 ## Scope
 
@@ -41,17 +46,44 @@ by Nora with a screenshot):
   `GameUI` sizes its display list from it.
 - Hit-testing maps the click through the same placement used for drawing.
 - Correct, consistent 5×7 glyph table; text runs can carry an integer scale
-  (used by the title logo).
+  (used by the title logo). `BitmapFont.centeredBaseline(inHeight:)` centers a
+  label in its box; every box label uses it.
+- The loading screen draws at the HUD canvas as well.
+- Menu frames redraw only when the HUD state or canvas changes.
 - The SwiftUI debug HUD panel and iOS touch controls appear only while
   playing, not on title, settings, pause, or death screens.
 - Non-goals: redesigning menu layouts; iOS on-device validation.
 
 ## Acceptance
 
-- [ ] Title screen text is legible and all buttons fit in the window
-- [ ] Clicking New Run on the title screen starts a run (verified in the app)
-- [ ] Debug HUD panel absent on the title screen, present in game
-- [ ] In-game HUD still renders and responds
-- [ ] Glyph table test: every glyph uses only bits 7..3
-- [ ] `swift test --parallel -c release` passes
-- [ ] Xcode macOS Debug build succeeds and the app launches to the title screen
+- [x] Title screen text is legible and all buttons fit in the window
+- [x] Clicking New Run on the title screen starts a run (verified in the app)
+- [x] Debug HUD panel absent on the title screen, present in game
+- [x] Idle title screen CPU is low (about 2% in a Debug build)
+- [ ] In-game Metal HUD bar checked without the debug panel over it
+- [x] Glyph table test: every glyph uses only bits 7..3
+- [x] `swift test --parallel -c release` passes
+- [x] Xcode macOS Debug build succeeds and the app launches to the title screen
+
+## Result
+
+Implemented on `agent/fix-title-screen-resolution`: new
+`Sources/GamePresentation/HUDCanvas.swift`; changes to `BitmapFont`,
+`DisplayList` (`DisplayTextRun.scale`), `DisplayListRaster`, `GameUI`,
+`HUDLayout`, and `AppleHost/MetalRenderer.swift`, `GameModel.swift`
+(`updateHUDCanvas`), `HostView.swift`. Tests: `HUDCanvasTests`,
+`TitleScreenLayoutTests.testTitleFitsHUDCanvasAcrossWindowSizes`.
+
+Verified on macOS (Debug, window 1159 × 612 pt): the title renders crisp and
+fits; New Run → seed entry → Random → Start shows the loading screen and
+then the run; the SwiftUI debug panel shows only in game. Idle title CPU
+about 2%. `swift test --parallel -c release`: 1481 tests pass.
+`GameModelTitleScreenTests` (Xcode): 25/25 pass when run alone. In a full
+`AppleHostTests` run made while `swift test` was also running, two
+loading-screen tests hit their 20 s wait timeout (CPU contention).
+
+In-game render FPS in Debug is about 2 on this branch and on `main` alike
+(world chunk rasterization dominates; HUD raster is under 1% of the
+main-thread samples). Not verified: iOS, and the Metal HUD bar in game with
+the debug panel hidden (the app did not answer accessibility key events at
+that frame rate).

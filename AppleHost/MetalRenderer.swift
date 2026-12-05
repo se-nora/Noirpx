@@ -32,6 +32,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// Where the last HUD display list was drawn, in drawable pixels, and its size.
     /// `hitTest` maps clicks through this so input matches what is on screen.
     private var lastHUDPlacement: (rect: CGRect, listWidth: Int, listHeight: Int)?
+    /// State and canvas of the frame `drawHUDOnly` last presented. Menu screens are
+    /// static, so an unchanged pair skips the frame entirely (the layer keeps showing
+    /// it). Any other draw path clears this so returning to a menu redraws.
+    private var presentedHUDOnly: (state: DisplayListState, canvas: HUDCanvas)?
     /// Called on the main thread after each successful `gameUI.displayList(state:)`
     /// build, so platform hosts can refresh accessibility elements.
     var onDisplayStateDrawn: (() -> Void)?
@@ -344,6 +348,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
         prepareHUD(for: worldHUDCanvas)
+        presentedHUDOnly = nil
 
         guard let queue, let pipeline,
               let drawable = view.currentDrawable,
@@ -810,6 +815,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                      destinationHeight: drawable.texture.height) else { return }
         // No HUD is on screen while loading: clicks must not reach stale hit regions.
         lastHUDPlacement = nil
+        presentedHUDOnly = nil
         let list = LoadingScreen.displayList(width: canvas.width, height: canvas.height, input: loadingProgress)
         guard let baseTexture = makeCanvasTexture(DisplayListRaster.overlay(list),
                                                   width: list.width, height: list.height, canvas: canvas) else { return }
@@ -827,13 +833,18 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         frameIntervalUs: UInt64?,
         deltaTime: Double
     ) {
-        guard let drawable = view.currentDrawable,
-              let gameModel = gameModel,
-              let canvas = HUDCanvas(destinationWidth: drawable.texture.width,
-                                     destinationHeight: drawable.texture.height) else { return }
+        guard let gameModel = gameModel,
+              let canvas = HUDCanvas(destinationWidth: Int(view.drawableSize.width),
+                                     destinationHeight: Int(view.drawableSize.height)) else { return }
         // Publish the canvas before reading displayState so layouts use its size.
         prepareHUD(for: canvas)
         guard var gameUI = gameUI, let state = gameModel.displayState else { return }
+        // Nothing changed since the last presented menu frame: skip rasterizing,
+        // uploading, and presenting (checked before acquiring a drawable).
+        if let presented = presentedHUDOnly, presented.state == state, presented.canvas == canvas {
+            return
+        }
+        guard let drawable = view.currentDrawable else { return }
 
         let rasterStart = CFAbsoluteTimeGetCurrent()
         let displayList = gameUI.displayList(state: state)
@@ -849,6 +860,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                                  height: displayList.height, canvas: canvas) else { return }
         if let interval = frameIntervalUs { onFrameTime(interval) }
         drawCanvasQuad(in: view, drawable: drawable, base: blankTexture(), hud: hudTexture, placement: canvas.placement)
+        presentedHUDOnly = (state: state, canvas: canvas)
     }
 
     /// Publishes `canvas` to GameModel and (re)builds the GameUI tree for it.

@@ -7,8 +7,10 @@ import SimulationCore
 /// and the interactive hit-rect registry. It builds the display list for a
 /// given `DisplayListState` and provides hit-test dispatch.
 public struct GameUI: Sendable {
-    /// Scale factor applied to logical frames to produce display-list pixels.
-    /// Derived as `outputHeight / 450.0` where 450 is the design reference height.
+    /// Scale factor applied to logical frames to produce display-list pixels:
+    /// `outputHeight / designHeight`. The app host builds GameUI at its
+    /// `HUDCanvas` with `designHeight == outputHeight` (scale 1), because the
+    /// canvas already carries the whole-number pixel magnification.
     public let scale: Float
 
     /// Outer padding in logical pixels (before scale).
@@ -51,14 +53,15 @@ public struct GameUI: Sendable {
     /// Returns the DisplayList and populates hitRegistry for hit-test dispatch.
     /// Components render in tree order; later components are drawn on top.
     public mutating func displayList(state: DisplayListState) -> DisplayList {
-        // For title/settings/paused/died screens, worldWidth/Height may be 0.
-        // Use viewportWidth/Height as the display list size in that case.
-        let worldW = state.worldWidth
-        let worldH = state.worldHeight
-        let viewportW = state.viewportWidth
-        let viewportH = state.viewportHeight
-        let width = worldW > 0 ? Int(Float(worldW) * scale) : Int(Float(viewportW) * scale)
-        let height = worldH > 0 ? Int(Float(worldH) * scale) : Int(Float(viewportH) * scale)
+        // The HUD is screen-space: when the host has published its HUD canvas
+        // (`viewportWidth/Height`, see `HUDCanvas`), the list covers exactly
+        // that canvas. States without a canvas (headless tests, early init)
+        // size the list from the world.
+        let hasCanvas = state.viewportWidth > 0 && state.viewportHeight > 0
+        let baseW = hasCanvas ? state.viewportWidth : state.worldWidth
+        let baseH = hasCanvas ? state.viewportHeight : state.worldHeight
+        let width = Int(Float(baseW) * scale)
+        let height = Int(Float(baseH) * scale)
         var list = DisplayList(width: max(1, width), height: max(1, height))
         hitRegistry = HitRectRegistry()
 

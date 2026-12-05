@@ -73,18 +73,22 @@ public struct DisplayColor: Equatable, Sendable {
 /// Pixel rectangle (top-left origin). Defined in RenderFrame.swift for renderer-facing types.
 /// This type is available module-wide in GamePresentation.
 
-/// Text run with color and bold flag.
+/// Text run with color, bold flag, and integer pixel scale.
 public struct DisplayTextRun: Equatable, Sendable {
     public let text: String
     public let color: DisplayColor
     public let bold: Bool
+    /// Integer glyph magnification: each font pixel is drawn as a
+    /// `scale` × `scale` block and the advance is `glyphWidth * scale`.
+    public let scale: Int
 
-    public init(text: String, color: DisplayColor = .white, bold: Bool = false) {
+    public init(text: String, color: DisplayColor = .white, bold: Bool = false, scale: Int = 1) {
         // Normalize non-ASCII to the documented fallback so every string
         // renders through the original bitmap font with no system fonts.
         self.text = BitmapFont.normalize(text)
         self.color = color
         self.bold = bold
+        self.scale = max(1, scale)
     }
 }
 

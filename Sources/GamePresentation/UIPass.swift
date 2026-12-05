@@ -1,47 +1,18 @@
 import Foundation
 
-/// UI overlay pass. Renders the loading screen when `loadingProgress` is provided,
-/// otherwise renders the Metal HUD component tree (GameUI) at layer 6.
+/// UI layer (layer 6) of the CPU render graph: always fully transparent.
+///
+/// The HUD, menus, and loading screen are pixel art that needs whole-number
+/// magnification, so the host rasterizes them at `HUDCanvas` resolution and
+/// composites them on the GPU (`MetalRenderer`), independent of the cell-grid
+/// layers produced here. A cell-grid layer cannot hold them without the
+/// stretching the canvas exists to avoid, so this pass only keeps the layer
+/// slot so `RenderLayer.ui` stays the last layer of the graph.
 public struct UIPass: RenderPass {
-    public let loadingProgress: LoadingScreenInput?
-    public let displayState: DisplayListState?
-    public let worldWidth: Int
-    public let worldHeight: Int
-
-    public init(
-        loadingProgress: LoadingScreenInput? = nil,
-        displayState: DisplayListState? = nil,
-        worldWidth: Int = 0,
-        worldHeight: Int = 0
-    ) {
-        self.loadingProgress = loadingProgress
-        self.displayState = displayState
-        self.worldWidth = worldWidth
-        self.worldHeight = worldHeight
-    }
+    public init() {}
 
     public func execute(context: RenderContext, frame: RenderFrame) -> LayerOutput {
         let pixelCount = context.viewport.columns * context.viewport.rows
-
-        // Loading screen path (unchanged)
-        guard let progress = loadingProgress else {
-            // Game UI path: render GameUI component tree to layer 6
-            guard let state = displayState else {
-                return LayerOutput(pixels: [UInt8](repeating: 0, count: pixelCount * 4), renderedChunks: 0, drawCalls: 0)
-            }
-            var gameUI = GameUI(outputHeight: context.viewport.rows)
-            gameUI.addChild(HudBar())
-            let list = gameUI.displayList(state: state)
-            let pixels = DisplayListRaster.overlay(list)
-            return LayerOutput(pixels: pixels, renderedChunks: 0, drawCalls: 1)
-        }
-
-        let list = LoadingScreen.displayList(
-            width: context.viewport.columns,
-            height: context.viewport.rows,
-            input: progress
-        )
-        let pixels = DisplayListRaster.overlay(list)
-        return LayerOutput(pixels: pixels, renderedChunks: 0, drawCalls: 1)
+        return LayerOutput(pixels: [UInt8](repeating: 0, count: pixelCount * 4), renderedChunks: 0, drawCalls: 0)
     }
 }

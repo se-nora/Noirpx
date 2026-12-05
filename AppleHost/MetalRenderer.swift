@@ -15,7 +15,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var samplerState: MTLSamplerState?
     private var lightSamplerState: MTLSamplerState?
     private var materialAtlasTexture: MTLTexture?
-    private var hudTexture: MTLTexture?
     private let onFPS: (Double) -> Void
     private let onRenderedChunks: (Int) -> Void
     private let onError: (String) -> Void
@@ -26,8 +25,17 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private let onUpdate: (Double) -> Void
     private var lastDrawableSize: CGSize?
     private var lastRenderedChunks: Int?
-    /// Metal HUD component tree root (GameUI). Built lazily on first draw.
+    /// Metal HUD component tree root (GameUI). Built for `hudCanvas`; rebuilt when it changes.
     private var gameUI: GameUI?
+    /// Canvas the current `gameUI` was built for.
+    private var hudCanvas: HUDCanvas?
+    /// Where the last HUD display list was drawn, in drawable pixels, and its size.
+    /// `hitTest` maps clicks through this so input matches what is on screen.
+    private var lastHUDPlacement: (rect: CGRect, listWidth: Int, listHeight: Int)?
+    /// State and canvas of the frame `drawHUDOnly` last presented. Menu screens are
+    /// static, so an unchanged pair skips the frame entirely (the layer keeps showing
+    /// it). Any other draw path clears this so returning to a menu redraws.
+    private var presentedHUDOnly: (state: DisplayListState, canvas: HUDCanvas, drawableSize: CGSize)?
     /// Called on the main thread after each successful `gameUI.displayList(state:)`
     /// build, so platform hosts can refresh accessibility elements.
     var onDisplayStateDrawn: (() -> Void)?
@@ -190,25 +198,49 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // This is always called from AppKit/UIKit on the main thread.
         // Use assumeIsolated to access @MainActor-isolated gameModel.displayState.
         MainActor.assumeIsolated {
-            guard var gameUI = gameUI, let gameModel = gameModel else { return nil }
-            let list = gameUI.displayList(state: gameModel.displayState ?? DisplayListState.empty)
-            // Transform view coordinates (in points) to display-list pixel coordinates.
-            // view.bounds is in points; list.width/height are in logical pixels matching
-            // view.drawableSize (points * backingScale). The backing scale cancels out:
-            // listX = (x * backingScale) * (list.width / (view.bounds.width * backingScale))
-            //     = x * list.width / view.bounds.width
-            let scaleX = list.width > 0 ? Double(list.width) / view.bounds.width : 1.0
-            let scaleY = list.height > 0 ? Double(list.height) / view.bounds.height : 1.0
-            let listX = Int(Double(x) * scaleX)
-            let listY = Int(Double(y) * scaleY)
+            // Hit-test against the registry and placement of the HUD that is on
+            // screen now (populated by the last draw), so clicks land on what
+            // the player sees.
+            guard let gameUI = gameUI, let placement = lastHUDPlacement,
+                  view.bounds.width > 0, view.bounds.height > 0,
+                  placement.rect.width > 0, placement.rect.height > 0 else { return nil }
+            // View points → drawable pixels → display-list pixels.
+            let drawableX = Double(x) * Double(view.drawableSize.width) / Double(view.bounds.width)
+            let drawableY = Double(y) * Double(view.drawableSize.height) / Double(view.bounds.height)
+            let localX = drawableX - Double(placement.rect.minX)
+            let localY = drawableY - Double(placement.rect.minY)
+            guard localX >= 0, localY >= 0,
+                  localX < Double(placement.rect.width), localY < Double(placement.rect.height) else { return nil }
+            let listX = Int(localX * Double(placement.listWidth) / Double(placement.rect.width))
+            let listY = Int(localY * Double(placement.listHeight) / Double(placement.rect.height))
             return gameUI.hitTest(x: listX, y: listY)
         }
     }
 
-    /// Hit regions registered during the last HUD display-list build.
-    /// Read-only snapshot for platform accessibility overlays.
-    func lastHitRegions() -> [HitRegion] {
-        gameUI?.hitRegistry.allRegions ?? []
+    /// Hit regions registered during the last HUD display-list build, mapped
+    /// into `view`'s points (the space `hitTest` receives), for platform
+    /// accessibility overlays. This is the inverse of `hitTest`'s mapping:
+    /// display-list pixels → placement in drawable pixels → view points.
+    @MainActor
+    func lastHitRegions(in view: MTKView) -> [HitRegion] {
+        guard let gameUI = gameUI, let placement = lastHUDPlacement,
+              placement.listWidth > 0, placement.listHeight > 0,
+              view.drawableSize.width > 0, view.drawableSize.height > 0 else { return [] }
+        let toPointsX = Double(view.bounds.width) / Double(view.drawableSize.width)
+        let toPointsY = Double(view.bounds.height) / Double(view.drawableSize.height)
+        let pixelX = Double(placement.rect.width) / Double(placement.listWidth)
+        let pixelY = Double(placement.rect.height) / Double(placement.listHeight)
+        return gameUI.hitRegistry.allRegions.map { region in
+            let minX = (Double(placement.rect.minX) + Double(region.rect.x) * pixelX) * toPointsX
+            let minY = (Double(placement.rect.minY) + Double(region.rect.y) * pixelY) * toPointsY
+            let maxX = (Double(placement.rect.minX) + Double(region.rect.x + region.rect.width) * pixelX) * toPointsX
+            let maxY = (Double(placement.rect.minY) + Double(region.rect.y + region.rect.height) * pixelY) * toPointsY
+            let x = Int(minX.rounded(.down)), y = Int(minY.rounded(.down))
+            return HitRegion(rect: DisplayRect(x: x, y: y,
+                                               width: Int(maxX.rounded(.up)) - x,
+                                               height: Int(maxY.rounded(.up)) - y),
+                             tag: region.tag)
+        }
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -260,14 +292,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 frameIntervalUs: frameIntervalUs
             )
             return
-        }
-
-        // Report drawable size to GameModel every frame (unblocks viewport for HUD sizing).
-        let drawableSize = view.drawableSize
-        let viewport = FixtureViewport(drawableWidth: Double(drawableSize.width),
-                                       drawableHeight: Double(drawableSize.height))
-        if let vp = viewport {
-            gameModel.updateViewport(columns: vp.columns, rows: vp.rows)
         }
 
         // HUD-only draw path for screens without a render frame (title, settings, paused, died).
@@ -337,17 +361,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             DispatchQueue.main.async { [onViewport] in onViewport(viewport) }
         }
 
-        // Initialize Metal HUD component tree lazily on first draw.
-        if gameUI == nil {
-            var ui = GameUI(outputHeight: viewport.rows)
-            ui.addChild(HudBar())
-            ui.addChild(TitleScreenComponent())
-            ui.addChild(SeedEntryComponent())
-            ui.addChild(PauseOverlayComponent())
-            ui.addChild(SettingsScreenComponent())
-            ui.addChild(DeathSummaryComponent())
-            gameUI = ui
+        // HUD canvas covers the world viewport rect; publish it before reading displayState.
+        guard let worldHUDCanvas = HUDCanvas(destinationWidth: Int(viewport.width),
+                                             destinationHeight: Int(viewport.height)) else {
+            if let interval = frameIntervalUs { onFrameTime(interval) }
+            return
         }
+        prepareHUD(for: worldHUDCanvas)
+        presentedHUDOnly = nil
 
         guard let queue, let pipeline,
               let drawable = view.currentDrawable,
@@ -367,9 +388,13 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
         )
         textureDescriptor.usage = [MTLTextureUsage.shaderRead, MTLTextureUsage.shaderWrite]
+        let hudTextureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: worldHUDCanvas.width, height: worldHUDCanvas.height, mipmapped: false
+        )
+        hudTextureDescriptor.usage = [MTLTextureUsage.shaderRead]
         guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
               let lightTexture = device.makeTexture(descriptor: textureDescriptor),
-              let hudTexture = device.makeTexture(descriptor: textureDescriptor),
+              let hudTexture = device.makeTexture(descriptor: hudTextureDescriptor),
               let buffer = queue.makeCommandBuffer() else {
             report("Could not create Metal frame resources.")
             return
@@ -616,31 +641,26 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         // HUD layer (index 6) — rendered via GameUI component tree to GPU HUD texture.
         // Composited in fragment shader via source-over alpha on texture(2).
+        // The HUD texture is canvas-sized; the shader samples it by UV over the
+        // same viewport rect as the world, so it stays independent of the cell grid.
         if var gameUI = gameUI, let state = gameModel.displayState {
             let hudList = gameUI.displayList(state: state)
             // Persist the mutated copy so hitRegistry is visible to hitTest/lastHitRegions.
             self.gameUI = gameUI
+            lastHUDPlacement = (rect: CGRect(x: viewport.x, y: viewport.y,
+                                             width: viewport.width, height: viewport.height),
+                                listWidth: hudList.width, listHeight: hudList.height)
             onDisplayStateDrawn?()
-            let hudPixels = DisplayListRaster.overlay(hudList)
-            let drawableHUD = Self.nearestNeighborScale(
-                pixels: hudPixels,
-                sourceWidth: hudList.width,
-                sourceHeight: hudList.height,
-                destinationWidth: textureWidth,
-                destinationHeight: textureHeight
-            )
-            drawableHUD.withUnsafeBytes { bytes in
-                hudTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                                   mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                   bytesPerRow: textureWidth * 4)
-            }
+            uploadHUD(DisplayListRaster.overlay(hudList), width: hudList.width, height: hudList.height,
+                      to: hudTexture, canvas: worldHUDCanvas)
         } else {
             // No HUD state: clear HUD texture to fully transparent.
-            let empty = [UInt8](repeating: 0, count: textureWidth * textureHeight * 4)
+            lastHUDPlacement = nil
+            let empty = [UInt8](repeating: 0, count: worldHUDCanvas.width * worldHUDCanvas.height * 4)
             empty.withUnsafeBytes { bytes in
-                hudTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                hudTexture.replace(region: MTLRegionMake2D(0, 0, worldHUDCanvas.width, worldHUDCanvas.height),
                                    mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                   bytesPerRow: textureWidth * 4)
+                                   bytesPerRow: worldHUDCanvas.width * 4)
             }
         }
 
@@ -801,10 +821,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// Renders the loading screen through the Metal pipeline.
-    /// Creates a synthetic RenderFrame, runs UIPass with the loading screen input,
-    /// uploads the result to `materialTexture`, and draws with ambient=1.0
-    /// (light texture contributes zero). No atlas or light map needed.
+    /// Renders the loading screen through the Metal pipeline at HUD canvas
+    /// resolution: the `LoadingScreen` display list becomes the base texture and
+    /// is drawn with ambient=1.0 (no light, no HUD). No atlas or light map needed.
     private func drawLoadingScreen(
         in view: MTKView,
         loadingProgress: LoadingScreenInput,
@@ -812,94 +831,154 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         frameIntervalUs: UInt64?
     ) {
         guard let drawable = view.currentDrawable,
-              let queue = queue,
-              let commandBuffer = queue.makeCommandBuffer() else { return }
+              let canvas = HUDCanvas(destinationWidth: drawable.texture.width,
+                                     destinationHeight: drawable.texture.height) else { return }
+        // No HUD is on screen while loading: clicks must not reach stale hit regions.
+        lastHUDPlacement = nil
+        presentedHUDOnly = nil
+        let list = LoadingScreen.displayList(width: canvas.width, height: canvas.height, input: loadingProgress)
+        guard let baseTexture = makeCanvasTexture(DisplayListRaster.overlay(list),
+                                                  width: list.width, height: list.height, canvas: canvas) else { return }
+        if let interval = frameIntervalUs { onFrameTime(interval) }
+        _ = drawCanvasQuad(in: view, drawable: drawable, base: baseTexture, hud: blankTexture(), placement: canvas.placement)
+    }
 
-        // Synthetic viewport matching the drawable size
-        guard let viewport = FixtureViewport(drawableWidth: Double(drawable.texture.width),
-                                             drawableHeight: Double(drawable.texture.height)) else { return }
+    /// HUD-only draw path for screens without a world render frame (title, settings, paused, died).
+    /// Rasterizes the GameUI display list at HUD canvas resolution (see `HUDCanvas`) and draws it
+    /// pixel-exact into the canvas placement with ambient=1.0.
+    @MainActor
+    private func drawHUDOnly(
+        in view: MTKView,
+        frameStart: Double,
+        frameIntervalUs: UInt64?,
+        deltaTime: Double
+    ) {
+        guard let gameModel = gameModel,
+              let canvas = HUDCanvas(destinationWidth: Int(view.drawableSize.width),
+                                     destinationHeight: Int(view.drawableSize.height)) else { return }
+        // Publish the canvas before reading displayState so layouts use its size.
+        prepareHUD(for: canvas)
+        guard var gameUI = gameUI, let state = gameModel.displayState else { return }
+        // Nothing changed since the last presented menu frame: skip rasterizing,
+        // uploading, and presenting (checked before acquiring a drawable).
+        // The drawable size is part of the key: two sizes can share a canvas and
+        // placement, and the old frame would otherwise be shown resampled.
+        if let presented = presentedHUDOnly, presented.state == state, presented.canvas == canvas,
+           presented.drawableSize == view.drawableSize {
+            return
+        }
+        guard let drawable = view.currentDrawable else { return }
 
-        // Synthetic frame: no world content, just valid viewport/camera for projection math
-        let syntheticFrame = RenderFrame(
-            materialDirtyRects: [],
-            creatures: [],
-            particleEmitters: [],
-            lightSources: [],
-            camera: CameraData(targetCenter: SIMD2<Float>(0, 0), zoom: 1.0),
-            tick: 0
+        let rasterStart = CFAbsoluteTimeGetCurrent()
+        let displayList = gameUI.displayList(state: state)
+        self.gameUI = gameUI
+        lastHUDPlacement = (rect: CGRect(x: canvas.placement.x, y: canvas.placement.y,
+                                         width: canvas.placement.width, height: canvas.placement.height),
+                            listWidth: displayList.width, listHeight: displayList.height)
+        onDisplayStateDrawn?()
+        let hudRaster = DisplayListRaster.overlay(displayList)
+        onRasterizeTime(UInt64((CFAbsoluteTimeGetCurrent() - rasterStart) * 1_000_000))
+
+        guard let hudTexture = makeCanvasTexture(hudRaster, width: displayList.width,
+                                                 height: displayList.height, canvas: canvas) else { return }
+        if let interval = frameIntervalUs { onFrameTime(interval) }
+        if drawCanvasQuad(in: view, drawable: drawable, base: blankTexture(), hud: hudTexture, placement: canvas.placement) {
+            presentedHUDOnly = (state: state, canvas: canvas, drawableSize: view.drawableSize)
+        }
+    }
+
+    /// Publishes `canvas` to GameModel and (re)builds the GameUI tree for it.
+    /// GameUI runs at scale 1: the canvas itself carries the pixel magnification.
+    @MainActor
+    private func prepareHUD(for canvas: HUDCanvas) {
+        gameModel?.updateHUDCanvas(width: canvas.width, height: canvas.height)
+        guard gameUI == nil || hudCanvas != canvas else { return }
+        var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
+        ui.addChild(HudBar())
+        ui.addChild(TitleScreenComponent())
+        ui.addChild(SeedEntryComponent())
+        ui.addChild(PauseOverlayComponent())
+        ui.addChild(SettingsScreenComponent())
+        ui.addChild(DeathSummaryComponent())
+        gameUI = ui
+        hudCanvas = canvas
+    }
+
+    /// Uploads a raster to a canvas-sized texture, resampling only if the raster
+    /// size differs from the canvas (it matches whenever the canvas was published).
+    private func uploadHUD(_ pixels: [UInt8], width: Int, height: Int, to texture: MTLTexture, canvas: HUDCanvas) {
+        let upload: [UInt8]
+        if width == canvas.width && height == canvas.height {
+            upload = pixels
+        } else {
+            upload = Self.nearestNeighborScale(pixels: pixels, sourceWidth: max(1, width), sourceHeight: max(1, height),
+                                               destinationWidth: canvas.width, destinationHeight: canvas.height)
+        }
+        guard upload.count >= canvas.width * canvas.height * 4 else {
+            report("HUD raster is \(upload.count) bytes; expected \(canvas.width * canvas.height * 4) for the HUD canvas.")
+            return
+        }
+        upload.withUnsafeBytes { bytes in
+            texture.replace(region: MTLRegionMake2D(0, 0, canvas.width, canvas.height),
+                            mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                            bytesPerRow: canvas.width * 4)
+        }
+    }
+
+    private func makeCanvasTexture(_ pixels: [UInt8], width: Int, height: Int, canvas: HUDCanvas) -> MTLTexture? {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: canvas.width, height: canvas.height, mipmapped: false
         )
+        descriptor.usage = [MTLTextureUsage.shaderRead]
+        guard let texture = device.makeTexture(descriptor: descriptor) else {
+            report("Could not create HUD canvas texture.")
+            return nil
+        }
+        uploadHUD(pixels, width: width, height: height, to: texture, canvas: canvas)
+        return texture
+    }
 
-        // Render the loading screen through UIPass
-        let uiPass = UIPass(loadingProgress: loadingProgress)
-        let graph = RenderGraph(passes: [uiPass])
-        let outputs = graph.execute(frame: syntheticFrame, viewport: viewport, camera: nil, snapshot: nil)
-        let layerOutput = outputs.first ?? LayerOutput(
-            pixels: [UInt8](repeating: 0, count: viewport.columns * viewport.rows * 4),
-            renderedChunks: 0,
-            drawCalls: 0
+    /// 1×1 fully transparent black texture for unused composite inputs.
+    private var cachedBlankTexture: MTLTexture?
+    private func blankTexture() -> MTLTexture? {
+        if let cachedBlankTexture { return cachedBlankTexture }
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .rgba8Unorm, width: 1, height: 1, mipmapped: false
         )
+        descriptor.usage = [MTLTextureUsage.shaderRead]
+        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        var zero: UInt32 = 0
+        texture.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &zero, bytesPerRow: 4)
+        cachedBlankTexture = texture
+        return texture
+    }
 
-        let textureWidth = viewport.columns
-        let textureHeight = viewport.rows
-        let pixelCount = textureWidth * textureHeight
-        guard layerOutput.pixels.count >= pixelCount * 4 else { return }
-
-        // Create material and light textures at logical viewport size; Metal scales them.
-        let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
-        )
-        textureDescriptor.usage = [MTLTextureUsage.shaderRead]
-        guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
-              let lightTexture = device.makeTexture(descriptor: textureDescriptor),
-              let hudTexture = device.makeTexture(descriptor: textureDescriptor) else { return }
-
-        // Build render descriptor for a full-screen quad
-        guard let descriptor = view.currentRenderPassDescriptor else { return }
+    /// Draws base + HUD into `placement` (drawable pixels) with ambient=1.0 and no light.
+    /// Returns whether the frame was committed for presentation.
+    @discardableResult
+    private func drawCanvasQuad(in view: MTKView, drawable: CAMetalDrawable,
+                                base: MTLTexture?, hud: MTLTexture?, placement: DisplayRect) -> Bool {
+        guard let queue, let pipeline, let base, let hud, let light = blankTexture(),
+              let commandBuffer = queue.makeCommandBuffer(),
+              let descriptor = view.currentRenderPassDescriptor else {
+            report("Could not create Metal frame resources.")
+            return false
+        }
         descriptor.colorAttachments[0].texture = drawable.texture
         descriptor.colorAttachments[0].loadAction = .clear
         descriptor.colorAttachments[0].storeAction = .store
-        descriptor.colorAttachments[0].clearColor = MTLClearColor(
-            red: 0, green: 0, blue: 0, alpha: 1
-        )
-
-        // Upload loading screen pixels to materialTexture
-        layerOutput.pixels.withUnsafeBytes { bytes in
-            materialTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                                    mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                    bytesPerRow: textureWidth * 4)
+        descriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+            report("Could not create render encoder.")
+            return false
         }
-
-        // Black light texture (contributes zero in fragment shader)
-        let blackPixels = [UInt8](repeating: 0, count: pixelCount * 4)
-        blackPixels.withUnsafeBytes { bytes in
-            lightTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                                 mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                 bytesPerRow: textureWidth * 4)
-        }
-
-        // Transparent hud texture (no HUD during loading; ambient=1.0 masks it)
-        let transparentPixels = [UInt8](repeating: 0, count: pixelCount * 4)
-        transparentPixels.withUnsafeBytes { bytes in
-            hudTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                               mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                               bytesPerRow: textureWidth * 4)
-        }
-
-        // Per-frame telemetry callbacks
-        if let interval = frameIntervalUs { onFrameTime(interval) }
-
-        // Draw: ambient=1.0 so fragment shader output = base.rgb * 1.0 + 0.0 = loading pixels
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor),
-              let pipeline = pipeline else {
-            report("Could not create render encoder or pipeline.")
-            return
-        }
-        encoder.setViewport(MTLViewport(originX: viewport.x, originY: viewport.y,
-                                        width: viewport.width, height: viewport.height, znear: 0, zfar: 1))
+        encoder.setViewport(MTLViewport(originX: Double(placement.x), originY: Double(placement.y),
+                                        width: Double(placement.width), height: Double(placement.height),
+                                        znear: 0, zfar: 1))
         encoder.setRenderPipelineState(pipeline)
-        encoder.setFragmentTexture(materialTexture, index: 0)
-        encoder.setFragmentTexture(lightTexture, index: 1)
-        encoder.setFragmentTexture(hudTexture, index: 2)
+        encoder.setFragmentTexture(base, index: 0)
+        encoder.setFragmentTexture(light, index: 1)
+        encoder.setFragmentTexture(hud, index: 2)
         if let samplerState {
             encoder.setFragmentSamplerState(samplerState, index: 0)
         }
@@ -917,166 +996,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
         commandBuffer.commit()
-    }
-
-    /// HUD-only draw path for screens without a world render frame (title, settings, paused, died).
-    /// Builds a FixtureViewport from the drawable, constructs/refreshes gameUI, rasterizes the
-    /// display list, uploads hudTexture, clears material/light textures, and draws with ambient=1.0.
-    @MainActor
-    private func drawHUDOnly(
-        in view: MTKView,
-        frameStart: Double,
-        frameIntervalUs: UInt64?,
-        deltaTime: Double
-    ) {
-        guard let drawable = view.currentDrawable,
-              let queue = queue,
-              let commandBuffer = queue.makeCommandBuffer(),
-              let gameModel = gameModel,
-              let state = gameModel.displayState else { return }
-
-        // Viewport from drawable size
-        guard let viewport = FixtureViewport(drawableWidth: Double(drawable.texture.width),
-                                             drawableHeight: Double(drawable.texture.height)) else { return }
-
-        // Build or refresh GameUI component tree for HUD rendering
-        if gameUI == nil {
-            var ui = GameUI(outputHeight: viewport.rows)
-            ui.addChild(HudBar())
-            ui.addChild(TitleScreenComponent())
-            ui.addChild(SeedEntryComponent())
-            ui.addChild(PauseOverlayComponent())
-            ui.addChild(SettingsScreenComponent())
-            ui.addChild(DeathSummaryComponent())
-            gameUI = ui
-        } else if lastViewportColumns != viewport.columns || lastViewportRows != viewport.rows {
-            var ui = GameUI(outputHeight: viewport.rows)
-            ui.addChild(HudBar())
-            ui.addChild(TitleScreenComponent())
-            ui.addChild(SeedEntryComponent())
-            ui.addChild(PauseOverlayComponent())
-            ui.addChild(SettingsScreenComponent())
-            ui.addChild(DeathSummaryComponent())
-            gameUI = ui
-        }
-
-        // Rasterize HUD overlay
-        let rasterStart = CFAbsoluteTimeGetCurrent()
-        if var gameUI = gameUI {
-            let displayList = gameUI.displayList(state: state)
-            self.gameUI = gameUI
-            onDisplayStateDrawn?()
-            let hudRaster = DisplayListRaster.overlay(displayList)
-            let rasterTimeUs = UInt64((CFAbsoluteTimeGetCurrent() - rasterStart) * 1_000_000)
-            onRasterizeTime(rasterTimeUs)
-
-            // Create or reuse textures at logical viewport size
-            let textureWidth = viewport.columns
-            let textureHeight = viewport.rows
-            let pixelCount = textureWidth * textureHeight
-
-            // Recreate textures only if viewport size changed
-            if hudTexture == nil || lastViewportColumns != textureWidth || lastViewportRows != textureHeight {
-                let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-                    pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
-                )
-                textureDescriptor.usage = [MTLTextureUsage.shaderRead]
-                self.hudTexture = device.makeTexture(descriptor: textureDescriptor)
-                // Material/light textures are only needed for the composite shader; create them once
-                let materialLightDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-                    pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
-                )
-                materialLightDescriptor.usage = [MTLTextureUsage.shaderRead]
-                // We'll create these lazily if nil, but we need them every frame for the shader
-                // Just create new ones if size changed
-            }
-
-            guard let hudTexture = hudTexture else { return }
-
-            // Create material/light textures for this frame (they're cleared anyway)
-            let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
-            )
-            textureDescriptor.usage = [MTLTextureUsage.shaderRead]
-            guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
-                  let lightTexture = device.makeTexture(descriptor: textureDescriptor) else { return }
-
-            // Rescale HUD raster to match texture dimensions (like world path does)
-            let drawableHUD = Self.nearestNeighborScale(
-                pixels: hudRaster,
-                sourceWidth: displayList.width,
-                sourceHeight: displayList.height,
-                destinationWidth: textureWidth,
-                destinationHeight: textureHeight
-            )
-
-            // Clear material and light textures (black/transparent)
-            let clearPixels = [UInt8](repeating: 0, count: pixelCount * 4)
-            clearPixels.withUnsafeBytes { bytes in
-                if let base = bytes.baseAddress {
-                    materialTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                                            mipmapLevel: 0, withBytes: base,
-                                            bytesPerRow: textureWidth * 4)
-                    lightTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                                         mipmapLevel: 0, withBytes: base,
-                                         bytesPerRow: textureWidth * 4)
-                }
-            }
-
-            // Upload rescaled HUD raster to hudTexture
-            guard drawableHUD.count >= pixelCount * 4 else { return }
-            drawableHUD.withUnsafeBytes { bytes in
-                if let base = bytes.baseAddress {
-                    hudTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                                       mipmapLevel: 0, withBytes: base,
-                                       bytesPerRow: textureWidth * 4)
-                }
-            }
-
-            // Latch viewport dimensions so we don't rebuild GameUI unnecessarily
-            lastViewportColumns = textureWidth
-            lastViewportRows = textureHeight
-
-            // Build render descriptor
-            guard let descriptor = view.currentRenderPassDescriptor else { return }
-            descriptor.colorAttachments[0].texture = drawable.texture
-            descriptor.colorAttachments[0].loadAction = .clear
-            descriptor.colorAttachments[0].storeAction = .store
-            descriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
-
-            // Per-frame telemetry callbacks
-            if let interval = frameIntervalUs { onFrameTime(interval) }
-
-            // Draw: ambient=1.0 so fragment shader output = base.rgb * 1.0 + 0.0 = HUD pixels
-            guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor),
-                  let pipeline = pipeline else {
-                report("Could not create render encoder or pipeline.")
-                return
-            }
-            encoder.setViewport(MTLViewport(originX: viewport.x, originY: viewport.y,
-                                            width: viewport.width, height: viewport.height, znear: 0, zfar: 1))
-            encoder.setRenderPipelineState(pipeline)
-            encoder.setFragmentTexture(materialTexture, index: 0)
-            encoder.setFragmentTexture(lightTexture, index: 1)
-            encoder.setFragmentTexture(hudTexture, index: 2)
-            if let samplerState {
-                encoder.setFragmentSamplerState(samplerState, index: 0)
-            }
-            if let lightSamplerState {
-                encoder.setFragmentSamplerState(lightSamplerState, index: 1)
-            }
-            var ambient: Float = 1.0
-            encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
-            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-            encoder.endEncoding()
-            commandBuffer.present(drawable)
-            commandBuffer.addCompletedHandler { [onError] (completed: MTLCommandBuffer) in
-                if let error = completed.error {
-                    DispatchQueue.main.async { onError("Metal frame failed: \(error.localizedDescription)") }
-                }
-            }
-            commandBuffer.commit()
-        }
+        return true
     }
 
     private func report(_ message: String) {

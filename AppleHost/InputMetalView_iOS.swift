@@ -18,7 +18,9 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     var onInputReset: (() -> Void)?
     var onRestart: (() -> Void)?
     var onNewRun: (() -> Void)?
-    var onToggleHUD: (() -> Void)?
+    var onToggleInventory: (() -> Void)?
+    var onToggleMaterialPicker: (() -> Void)?
+    var onToggleDebugPanel: (() -> Void)?
     var onToggleWorldMap: (() -> Void)?
     /// Held touch control: `true` when a touch begins on its HUD button,
     /// `false` when that touch ends or is cancelled.
@@ -283,7 +285,9 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandMaterial = onCycleWandMaterial
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
-        view.onToggleHUD = onToggleHUD
+        view.onToggleInventory = onToggleInventory
+        view.onToggleMaterialPicker = onToggleMaterialPicker
+        view.onToggleDebugPanel = onToggleDebugPanel
         view.onTouchControl = onTouchControl
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle
@@ -311,7 +315,9 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandMaterial = onCycleWandMaterial
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
-        view.onToggleHUD = onToggleHUD
+        view.onToggleInventory = onToggleInventory
+        view.onToggleMaterialPicker = onToggleMaterialPicker
+        view.onToggleDebugPanel = onToggleDebugPanel
         view.onTouchControl = onTouchControl
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle

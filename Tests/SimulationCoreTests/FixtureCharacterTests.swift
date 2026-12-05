@@ -217,7 +217,25 @@ final class FixtureCharacterTests: XCTestCase {
         let preJumpY = character.position.y
         try character.advance(snapshot: snapshot, horizontal: 0, jump: true)
         XCTAssertFalse(character.grounded)
-        XCTAssertEqual(character.fallStartY, preJumpY)
+        // Rising: the fall origin follows the character up (apex tracking).
+        XCTAssertEqual(character.fallStartY, character.position.y)
+        XCTAssertGreaterThan(character.position.y, preJumpY)
+    }
+
+    func testFallStartYIsApexOfJump() throws {
+        let snapshot = try world()
+        var character = try landed(in: snapshot)
+        try character.advance(snapshot: snapshot, horizontal: 0, jump: true)
+        var highest = character.position.y
+        while character.verticalVelocity >= 0 || character.position.y == highest {
+            try character.advance(snapshot: snapshot, horizontal: 0, jump: false)
+            highest = max(highest, character.position.y)
+            if character.grounded { break }
+        }
+        // Descending now: the origin stays at the apex.
+        try character.advance(snapshot: snapshot, horizontal: 0, jump: false)
+        XCTAssertEqual(character.fallStartY, highest)
+        XCTAssertEqual(highest, -1 + 19, "a flat jump rises sum(12...1) / 4 = 19 cells")
     }
 
     func testFallStartYSetOnWalkOffLedge() throws {
@@ -266,22 +284,25 @@ final class FixtureCharacterTests: XCTestCase {
         XCTAssertNil(character.fallStartY)
     }
 
-    func testFallDistanceOnLanding() throws {
+    func testLandingEventIsSingleAndMeasuredFromApex() throws {
         let snapshot = try world()
         var character = try landed(in: snapshot)
-        // Grounded, no takeoff recorded → distance 0.
-        XCTAssertEqual(character.fallDistanceOnLanding, 0)
+        // Standing: no landing event.
+        try character.advance(snapshot: snapshot, horizontal: 0, jump: false)
+        XCTAssertFalse(character.landedThisTick)
 
-        // Jump in place: takeoff and landing at same cell Y → distance 0.
+        // Jump in place: one landing, measured from the jump apex.
         try character.advance(snapshot: snapshot, horizontal: 0, jump: true)
         XCTAssertFalse(character.grounded)
-        let takeoffY = character.fallStartY!
-        XCTAssertEqual(character.fallStartY, takeoffY)
-        while !character.grounded {
+        let takeoffY = -1
+        var landings = 0
+        for _ in 0..<100 {
             try character.advance(snapshot: snapshot, horizontal: 0, jump: false)
+            if character.landedThisTick { landings += 1 }
         }
+        XCTAssertEqual(landings, 1)
         XCTAssertTrue(character.grounded)
         XCTAssertEqual(character.position.y, takeoffY)
-        XCTAssertEqual(character.fallDistanceOnLanding, 0)
+        XCTAssertEqual(character.lastLandingFallDistance, 19)
     }
 }

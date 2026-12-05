@@ -84,7 +84,10 @@ public enum HUDAccessibility {
         case .titleModifierToggle(let m): return "Toggle modifier: \(modifierName(m))"
         case .deathToTitle: return "Return to Title"
         case .toggleWorldMap: return "World Map"
-        case .toggleHUD: return "HUD"
+        case .toggleInventory: return "Inventory"
+        case .toggleMaterialPicker: return "Material Picker"
+        case .toggleDebugPanel: return "Debug Panel"
+        case .hudPanel: return "Panel"
         case .cycleMaterial: return "Cycle Material"
         case .pauseGame: return "Pause"
         case .touchControl(let control): return controlName(control)
@@ -141,7 +144,10 @@ public enum HUDAccessibility {
         case .titleModifierToggle(_): return "Toggles the run modifier"
         case .deathToTitle: return "Returns to the title screen"
         case .toggleWorldMap: return "Shows or hides the explored world map"
-        case .toggleHUD: return "Shows or hides the HUD"
+        case .toggleInventory: return "Opens or closes the inventory"
+        case .toggleMaterialPicker: return "Opens or closes the material picker"
+        case .toggleDebugPanel: return "Opens or closes the debug panel"
+        case .hudPanel: return nil
         case .cycleMaterial: return "Selects the next brush material"
         case .pauseGame: return "Pauses the game"
         case .touchControl(let control):
@@ -197,17 +203,25 @@ public enum HUDAccessibility {
             return nil
         case .toggleWorldMap:
             return state.worldMapOpen ? "Open" : "Closed"
-        case .toggleHUD:
-            return state.hudVisible ? "Shown" : "Hidden"
+        case .toggleInventory:
+            return state.inventoryOpen ? "Open" : "Closed"
+        case .toggleMaterialPicker:
+            return state.materialPickerOpen ? "Open" : "Closed"
+        case .toggleDebugPanel:
+            return state.debugPanelOpen ? "Open" : "Closed"
+        case .hudPanel:
+            return nil
         }
     }
 
     // MARK: - Element Specs from Hit Regions
 
     /// Builds accessibility element specs from hit regions.
-    /// Pure function: sorted by (minY, minX); no internal caching.
+    /// Pure function: sorted by (minY, minX); no internal caching. Panel
+    /// backgrounds (`.hudPanel`) are not controls and get no element.
     public static func elementSpecs(for regions: [HitRegion], state: DisplayListState) -> [AccessibilityElementSpec] {
         regions
+            .filter { $0.tag != .hudPanel }
             .sorted { (a, b) in
                 if a.rect.y != b.rect.y {
                     return a.rect.y < b.rect.y

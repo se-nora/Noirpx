@@ -172,7 +172,6 @@ struct BeaconCapture {
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            hudVisible: true,
             viewportWidth: canvas.width,
             viewportHeight: canvas.height
         )
@@ -285,7 +284,6 @@ struct CaveCapture {
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            hudVisible: true,
             viewportWidth: canvas.width,
             viewportHeight: canvas.height
         )

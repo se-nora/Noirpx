@@ -590,7 +590,7 @@ final class CreatureDefensesTests: XCTestCase {
 
         // Advance again — thawed creature should deal contact damage
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, initialHealth - crawler.contactDamage, "Thawed creature should deal contact damage")
+        XCTAssertEqual(run.health, initialHealth - crawler.contactDamage * CaveRun.playerHitPointsPerDamageUnit, "Thawed creature should deal contact damage")
     }
 
     // MARK: - Burning/Poison expiry without self-refresh (review: periodic damage must not re-apply status)

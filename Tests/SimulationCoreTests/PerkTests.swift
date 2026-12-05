@@ -128,26 +128,26 @@ final class PerkTests: XCTestCase {
 
     func testPerkMaxHealth() throws {
         var run = try CaveRun(seed: 42, width: 256, height: 128)
-        XCTAssertEqual(run.health, 3)
+        XCTAssertEqual(run.health, 100)
         XCTAssertEqual(run.perkMaxHealthBonus, 0)
 
-        // Use selectPerk to get the one-time heal
+        // Use selectPerk to get the one-time heal (one damage unit, 30 HP)
         _ = run.selectPerk(.maxHealth)
 
-        XCTAssertEqual(run.perkMaxHealthBonus, 1)
-        XCTAssertEqual(run.health, 4) // health increased by 1 (one-time heal on selection)
-        XCTAssertEqual(run.maxHealth + run.perkMaxHealthBonus, 4)
+        XCTAssertEqual(run.perkMaxHealthBonus, 30)
+        XCTAssertEqual(run.health, 130) // health increased by 30 (one-time heal on selection)
+        XCTAssertEqual(run.maxHealth + run.perkMaxHealthBonus, 130)
 
         // Reapply (idempotent - should not heal again, only cap)
         let effect = PerkEffectFactory.make(for: .maxHealth)
         effect.apply(to: &run)
-        XCTAssertEqual(run.perkMaxHealthBonus, 1, "Apply is idempotent: bonus stays 1")
-        XCTAssertEqual(run.health, 4, "Reapply does not heal, only caps")
+        XCTAssertEqual(run.perkMaxHealthBonus, 30, "Apply is idempotent: bonus stays 30")
+        XCTAssertEqual(run.health, 130, "Reapply does not heal, only caps")
 
         // Revert
         effect.revert(from: &run)
         XCTAssertEqual(run.perkMaxHealthBonus, 0)
-        XCTAssertEqual(run.health, 3)
+        XCTAssertEqual(run.health, 100)
     }
 
     func testPerkFasterManaRegen() throws {
@@ -241,7 +241,7 @@ final class PerkTests: XCTestCase {
         XCTAssertTrue(sanctuary.activePerks.contains(.maxHealth))
         XCTAssertTrue(sanctuary.activePerks.contains(.extraLevitation))
         XCTAssertTrue(sanctuary.character.perkFireImmunity)
-        XCTAssertEqual(sanctuary.perkMaxHealthBonus, 1)
+        XCTAssertEqual(sanctuary.perkMaxHealthBonus, CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(sanctuary.character.perkExtraLevitationMultiplier, 1.5)
         XCTAssertEqual(sanctuary.character.effectiveMaxLevitationEnergy, 270)
         // Health should be full healed including perk bonus
@@ -356,7 +356,7 @@ final class PerkTests: XCTestCase {
         
         // Test maxHealth
         PerkEffectFactory.make(for: .maxHealth).apply(to: &run)
-        XCTAssertEqual(run.perkMaxHealthBonus, 1)
+        XCTAssertEqual(run.perkMaxHealthBonus, CaveRun.playerHitPointsPerDamageUnit)
         PerkEffectFactory.make(for: .maxHealth).revert(from: &run)
         XCTAssertEqual(run.perkMaxHealthBonus, 0)
         
@@ -418,7 +418,7 @@ final class PerkTests: XCTestCase {
         XCTAssertEqual(run.character.perkGoldMagnetMultiplier, goldMultAfter1, "Gold mult unchanged")
         XCTAssertEqual(run.wands[0].manaRegenPerTick, wand0RegenAfter1, "Wand 0 regen unchanged")
         XCTAssertEqual(run.wands[1].manaRegenPerTick, wand1RegenAfter1, "Wand 1 regen unchanged")
-        XCTAssertEqual(run.perkMaxHealthBonus, 1)
+        XCTAssertEqual(run.perkMaxHealthBonus, CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.perkFasterManaRegenMultiplier, 1.5)
     }
 

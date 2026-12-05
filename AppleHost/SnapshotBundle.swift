@@ -45,8 +45,15 @@ public struct SnapshotBundle: Sendable {
     /// Active perks for this run.
     public let activePerks: Set<PerkType>
 
-    /// The active wand (wands[0]).
+    /// The active wand as the worker's `WandController` fires it: its slots,
+    /// selected slot (`activeSlotIndex`, cycled by `[` / `]`), and committed
+    /// wand edits. (`run.wands[0]` is the run's starting copy, which the
+    /// controller does not write back.)
     public let activeWand: Wand
+
+    /// Slot of `activeWand` that fires next in the cast sequence
+    /// (`WandController.nextSlotIndex`).
+    public let nextWandSlotIndex: Int
 
     /// The secondary wand (wands[1]), if present.
     public let secondaryWand: Wand?
@@ -129,6 +136,7 @@ public struct SnapshotBundle: Sendable {
         sanctuaryState: SanctuaryState,
         activePerks: Set<PerkType>,
         activeWand: Wand,
+        nextWandSlotIndex: Int = 0,
         secondaryWand: Wand?,
         mana: Int,
         maxMana: Int,
@@ -165,6 +173,7 @@ public struct SnapshotBundle: Sendable {
         self.sanctuaryState = sanctuaryState
         self.activePerks = activePerks
         self.activeWand = activeWand
+        self.nextWandSlotIndex = nextWandSlotIndex
         self.secondaryWand = secondaryWand
         self.mana = mana
         self.maxMana = maxMana
@@ -204,8 +213,8 @@ public struct SnapshotBundle: Sendable {
             character: FixtureCharacter(position: CellPosition(x: 0, y: 0)),
             creatures: [],
             flask: Flask(),
-            health: 3,
-            maxHealth: 3,
+            health: CaveRun.baseMaxHealth,
+            maxHealth: CaveRun.baseMaxHealth,
             levitationEnergy: FixtureCharacter.maxLevitationEnergy,
             runGold: 0,
             runKills: 0,
@@ -254,7 +263,7 @@ public struct SnapshotBundle: Sendable {
         worldBounds: FixtureViewport.CellRange?,
         previousSnapshot: SimulationSnapshot?
     ) -> SnapshotBundle {
-        let activeWand = run.wands[safe: 0] ?? Wand()
+        let activeWand = wandController.wand
         let secondaryWand = run.wands[safe: 1]
         var deadTracking: [UInt64: UInt64] = [:]
 
@@ -293,6 +302,7 @@ public struct SnapshotBundle: Sendable {
             sanctuaryState: run.sanctuaryState,
             activePerks: run.activePerks,
             activeWand: activeWand,
+            nextWandSlotIndex: wandController.nextSlotIndex,
             secondaryWand: secondaryWand,
             mana: Int(wandController.manaPool.current),
             maxMana: Int(wandController.manaPool.maximum),
@@ -336,7 +346,7 @@ public struct SnapshotBundle: Sendable {
         previousSnapshot: SimulationSnapshot?,
         castEvents: [CastEvent] = []
     ) -> SnapshotBundle {
-        let activeWand = run.wands[safe: 0] ?? Wand()
+        let activeWand = wandController.wand
         let secondaryWand = run.wands[safe: 1]
         var deadTracking: [UInt64: UInt64] = [:]
 
@@ -367,6 +377,7 @@ public struct SnapshotBundle: Sendable {
             sanctuaryState: run.sanctuaryState,
             activePerks: run.activePerks,
             activeWand: activeWand,
+            nextWandSlotIndex: wandController.nextSlotIndex,
             secondaryWand: secondaryWand,
             mana: Int(wandController.manaPool.current),
             maxMana: Int(wandController.manaPool.maximum),

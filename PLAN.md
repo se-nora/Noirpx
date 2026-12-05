@@ -41,7 +41,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   movement and jumping, material painting (hold to paint), wand casting
   toward the cursor (hold right mouse on macOS), mana and cooldown, a spell
   crafting grid available only outside active play, material discovery that
-  grows the selectable materials, a hideable HUD, and restart / new-run. The outcomes
+  grows the selectable materials, an always-on health bar with inventory,
+  material picker, debug, and map panels that each open on their own key, and restart / new-run. The outcomes
   are playing and died (contact, explosion, fire, lava, acid, fall damage, or
   falling below the limit).
 - **Simulation core (`SimulationCore`):** a deterministic, single-owner,
@@ -121,11 +122,12 @@ table and the pillars. Keep the table current when goals land.
   gameplay. These are hypotheses until measured on the selected physical
   devices (M4 MacBook Air, iPhone 16 Pro) in Release. Local Mac numbers are
   local results, not iPhone evidence.
-- **Development loop:** default `swift test --parallel -c release` tier at most
-  60 s wall time with a warm build on the development Mac; no default-tier
-  test over 3 s in Release; a no-change rerun of `scripts/checks.sh --quick`
-  starts tests within 5 s. Exhaustive matrices belong to an opt-in slow tier.
-  Package unit tests run in Release configuration by default
+- **Development loop:** default unit test tier (`scripts/run-unit-tests.py`,
+  Release) at most 60 s wall time with a warm build on the development Mac;
+  no default-tier test over 3 s in Release; a no-change rerun of
+  `scripts/checks.sh --quick` starts tests within 5 s. Exhaustive matrices
+  belong to an opt-in slow tier. Package unit tests run in Release
+  configuration by default
   (`scripts/checks.sh`, `scripts/test-timings.sh`); the app host tests run
   through the `Noirpx` scheme's Test action, and `scripts/checks.sh --full`
   runs the Metal renderer test from them against a Release build.

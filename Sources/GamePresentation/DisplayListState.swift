@@ -102,7 +102,18 @@ public struct DisplayListState: Equatable, Sendable {
 
     // Brush / wand
     public let selectedMaterial: Material
+    /// Paint brush radius in cells (1...10).
+    public let brushRadius: Int
+    /// Materials the player has discovered (`MaterialDiscovery.selectable`);
+    /// the material picker offers Erase plus these.
+    public let discoveredMaterials: Set<Material>
+    /// The active wand as the simulation fires it; `activeSlotIndex` is the
+    /// selected slot (`[` / `]`).
     public let wand: Wand
+    /// Slot of `wand` that fires next in the cast sequence; nil when unknown.
+    public let nextWandSlot: Int?
+    /// The second held wand, if any.
+    public let secondaryWand: Wand?
     public let manaPool: ManaPool
 
     // Crafting
@@ -110,12 +121,20 @@ public struct DisplayListState: Equatable, Sendable {
     public let craftingAllowed: Bool
     public let craftingGrid: CraftingGrid
 
-    // Status
-    public let hudVisible: Bool
+    // Status / diagnostics (debug panel)
     public let worldMap: WorldMap?
+    /// Presented frames per second, nil when not measured yet.
+    public let framesPerSecond: Double?
+    /// World chunks drawn in the last frame, nil when not measured yet.
+    public let renderedChunks: Int?
+    /// Host error (e.g. simulation initialization), drawn in the debug panel.
+    public let errorMessage: String?
 
-    // Metal HUD component tree state (slice s1)
+    // In-game panels: each opens and closes on its own trigger.
     public let worldMapOpen: Bool
+    public let inventoryOpen: Bool
+    public let materialPickerOpen: Bool
+    public let debugPanelOpen: Bool
     public let hoverLabel: String?
     public let touchControls: Bool
     /// Smallest side of a touch target in canvas pixels: 44 points converted
@@ -202,14 +221,23 @@ public struct DisplayListState: Equatable, Sendable {
         collectedBeacons: Int = 0,
         warden: DisplayWarden? = nil,
         selectedMaterial: Material,
+        brushRadius: Int = 1,
+        discoveredMaterials: Set<Material> = [],
         wand: Wand = Wand(),
+        nextWandSlot: Int? = nil,
+        secondaryWand: Wand? = nil,
         manaPool: ManaPool = ManaPool(),
         showCraftingGrid: Bool = false,
         craftingAllowed: Bool = false,
         craftingGrid: CraftingGrid = CraftingGrid(),
-        hudVisible: Bool = true,
         worldMap: WorldMap? = nil,
+        framesPerSecond: Double? = nil,
+        renderedChunks: Int? = nil,
+        errorMessage: String? = nil,
         worldMapOpen: Bool = false,
+        inventoryOpen: Bool = false,
+        materialPickerOpen: Bool = false,
+        debugPanelOpen: Bool = false,
         hoverLabel: String? = nil,
         touchControls: Bool = false,
         minimumTouchTarget: Int = 44,
@@ -267,14 +295,23 @@ public struct DisplayListState: Equatable, Sendable {
         self.collectedBeacons = collectedBeacons
         self.warden = warden
         self.selectedMaterial = selectedMaterial
+        self.brushRadius = brushRadius
+        self.discoveredMaterials = discoveredMaterials
         self.wand = wand
+        self.nextWandSlot = nextWandSlot
+        self.secondaryWand = secondaryWand
         self.manaPool = manaPool
         self.showCraftingGrid = showCraftingGrid
         self.craftingAllowed = craftingAllowed
         self.craftingGrid = craftingGrid
-        self.hudVisible = hudVisible
         self.worldMap = worldMap
+        self.framesPerSecond = framesPerSecond
+        self.renderedChunks = renderedChunks
+        self.errorMessage = errorMessage
         self.worldMapOpen = worldMapOpen
+        self.inventoryOpen = inventoryOpen
+        self.materialPickerOpen = materialPickerOpen
+        self.debugPanelOpen = debugPanelOpen
         self.hoverLabel = hoverLabel
         self.touchControls = touchControls
         self.minimumTouchTarget = minimumTouchTarget

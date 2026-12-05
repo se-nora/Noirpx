@@ -14,7 +14,7 @@ public struct SaveCodec: Sendable {
     /// Canonical run format; v5 adds deterministic material motion state.
     public static let v5FormatVersion: UInt16 = 5
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 14
+    public static let rulesVersion: UInt16 = 15
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -1258,7 +1258,7 @@ public struct SaveCodec: Sendable {
             characterVerticalVelocity: decoded.character.verticalVelocity,
             characterVerticalRemainder: decoded.character.verticalRemainder,
             characterLastLandingImpactVelocity: 0,
-            health: 3,
+            health: UInt8(CaveRun.baseMaxHealth),
             runGold: 0,
             runKills: 0,
             level: 1,
@@ -1367,6 +1367,7 @@ public struct SaveCodec: Sendable {
         let characterVerticalVelocity = char.verticalVelocity
         let characterVerticalRemainder = char.verticalRemainder
         let characterLastLandingImpactVelocity = char.lastLandingImpactVelocity
+        let characterFallStartY = char.fallStartY
 
         // Progression
         let wormExcavations = run.wormExcavationsSnapshot()
@@ -1473,6 +1474,7 @@ public struct SaveCodec: Sendable {
             characterVerticalVelocity: characterVerticalVelocity,
             characterVerticalRemainder: characterVerticalRemainder,
             characterLastLandingImpactVelocity: characterLastLandingImpactVelocity,
+            characterFallStartY: characterFallStartY,
             health: UInt8(run.health),
             runGold: UInt32(run.runGold),
             runKills: UInt32(run.runKills),
@@ -1557,6 +1559,8 @@ public struct SaveCodec: Sendable {
         encoder.writeI32(Int32(state.characterVerticalVelocity))
         encoder.writeI32(Int32(state.characterVerticalRemainder))
         encoder.writeI32(Int32(state.characterLastLandingImpactVelocity))
+        encoder.writeU8(state.characterFallStartY == nil ? 0 : 1)
+        encoder.writeI32(Int32(state.characterFallStartY ?? 0))
 
         // ---- Chunks (canonical: sort by y then x, cells by localIndex) ----
         let sortedChunks = state.chunks.sorted { a, b in
@@ -1951,10 +1955,20 @@ public struct SaveCodec: Sendable {
         let verticalVelocity = Int(try payloadI32())
         let verticalRemainder = Int(try payloadI32())
         let lastLandingImpactVelocity = Int(try payloadI32())
+        let fallStartPresent = try payloadU8()
+        let fallStartRaw = Int(try payloadI32())
         guard Simulation.coordinateBounds.contains(charX),
               Simulation.coordinateBounds.contains(charY) else {
             throw SaveError.invalidGameplayField(.characterPosition)
         }
+        // Fall origin: presence flag 0/1; when present it is a valid cell Y, and
+        // absent while grounded (a grounded character has no fall in progress).
+        guard fallStartPresent == 0 || fallStartPresent == 1,
+              fallStartPresent == 0 || (!grounded && Simulation.coordinateBounds.contains(fallStartRaw)),
+              fallStartPresent == 1 || fallStartRaw == 0 else {
+            throw SaveError.invalidGameplayField(.characterPosition)
+        }
+        let fallStartY: Int? = fallStartPresent == 1 ? fallStartRaw : nil
 
         // ---- Chunks ----
         let chunkCount = Int(try payloadU32())
@@ -2168,6 +2182,10 @@ public struct SaveCodec: Sendable {
 
         // ---- Progression ----
         let health = try payloadU8()
+        // Player health is a hit-point pool; above the max-perk ceiling it is corrupt.
+        guard Int(health) <= CaveRun.maxHealthCeiling else {
+            throw SaveError.invalidGameplayField(.health)
+        }
         let runGold = Int(try payloadU32())
         let runKills = Int(try payloadU32())
         let level = Int(try payloadI32())
@@ -2559,6 +2577,7 @@ public struct SaveCodec: Sendable {
             characterVerticalVelocity: verticalVelocity,
             characterVerticalRemainder: verticalRemainder,
             characterLastLandingImpactVelocity: lastLandingImpactVelocity,
+            characterFallStartY: fallStartY,
             health: health,
             runGold: UInt32(runGold),
             runKills: UInt32(runKills),

@@ -32,7 +32,7 @@ final class SanctuaryTests: XCTestCase {
         }
 
         XCTAssertEqual(sanctuary.health, sanctuary.maxHealth, "Full heal applied on sanctuary entry")
-        XCTAssertEqual(sanctuary.health, 3, "Health should be maxHealth (3)")
+        XCTAssertEqual(sanctuary.health, 100, "Health should be maxHealth (100)")
         XCTAssertEqual(sanctuary.sanctuaryState != .notInSanctuary, true, "Should be in sanctuary")
     }
 

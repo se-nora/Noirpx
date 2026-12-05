@@ -20,7 +20,6 @@ final class TitleScreenLayoutTests: XCTestCase {
             worldHeight: 0,
             tick: 0,
             selectedMaterial: .sand,
-            hudVisible: true,
             worldMap: nil,
             worldMapOpen: false,
             hoverLabel: nil,

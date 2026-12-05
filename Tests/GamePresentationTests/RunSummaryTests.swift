@@ -26,8 +26,7 @@ final class RunSummaryTests: XCTestCase {
             causeOfDeath: "explosion",
             sessionBestLevel: 4,
             sessionBestDepth: 210,
-            selectedMaterial: .water,
-            hudVisible: true
+            selectedMaterial: .water
         )
 
         XCTAssertEqual(original.kills, 7)
@@ -95,8 +94,7 @@ final class RunSummaryTests: XCTestCase {
                 causeOfDeath: "lava",
                 sessionBestLevel: 5,
                 sessionBestDepth: 300,
-                selectedMaterial: .sand,
-                hudVisible: true
+                selectedMaterial: .sand
             )
         }
         let list1 = HUDLayout.summaryOverlay(width: 480, height: 270, state: buildState())
@@ -125,8 +123,7 @@ final class RunSummaryTests: XCTestCase {
             causeOfDeath: "lava",
             sessionBestLevel: 5,
             sessionBestDepth: 300,
-            selectedMaterial: .sand,
-            hudVisible: true
+            selectedMaterial: .sand
         )
         let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in
@@ -155,8 +152,7 @@ final class RunSummaryTests: XCTestCase {
             causeOfDeath: "lava",
             sessionBestLevel: 5,
             sessionBestDepth: 300,
-            selectedMaterial: .sand,
-            hudVisible: true
+            selectedMaterial: .sand
         )
         let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in
@@ -185,8 +181,7 @@ final class RunSummaryTests: XCTestCase {
             causeOfDeath: "lava",
             sessionBestLevel: 5,
             sessionBestDepth: 300,
-            selectedMaterial: .sand,
-            hudVisible: true
+            selectedMaterial: .sand
         )
         let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in

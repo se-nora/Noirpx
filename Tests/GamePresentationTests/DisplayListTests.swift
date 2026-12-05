@@ -68,11 +68,10 @@ final class DisplayListTests: XCTestCase {
         // Top-right HUD bar band: right 45% width, top 40% height
         XCTAssertTrue(bandHasOpaque(Int(0.55 * 480), 480, 0, Int(0.40 * 270)),
                       "top-right HUD bar band should contain drawn pixels")
-        // Hover label band: center, bottom 15%
-        let bx0 = Int(0.35 * 480), bx1 = Int(0.65 * 480)
-        XCTAssertTrue(bandHasOpaque(bx0, bx1, Int(0.85 * 270), 270),
-                      "bottom hover label band should contain drawn pixels")
-        // Nothing top-left: no debug panel.
+        // Hover label band: bottom-left, bottom 15%
+        XCTAssertTrue(bandHasOpaque(0, Int(0.35 * 480), Int(0.85 * 270), 270),
+                      "bottom-left hover label band should contain drawn pixels")
+        // Nothing top-left: every panel starts closed.
         XCTAssertFalse(bandHasOpaque(0, Int(0.45 * 480), 0, Int(0.40 * 270)),
                        "the top-left debug panel is not part of the HUD")
     }
@@ -123,7 +122,6 @@ final class DisplayListTests: XCTestCase {
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: grid,
-            hudVisible: true,
             hoverLabel: "Sand",
             viewportWidth: 480,
             viewportHeight: 270
@@ -240,38 +238,26 @@ final class DisplayListTests: XCTestCase {
         XCTAssertEqual(a, b)
     }
 
-    // MARK: - 11. hudVisible false -> no in-game HUD
+    // MARK: - 11. Panels closed by default; HudBar never depends on them
 
-    func testHUDVisibleFalseProducesEmptyList() {
-        var state = fixedState()
-        state = DisplayListState(
-            version: state.version,
-            worldKind: state.worldKind,
-            seed: state.seed,
-            worldWidth: state.worldWidth,
-            worldHeight: state.worldHeight,
-            tick: state.tick,
-            health: 2,
-            maxHealth: 3,
-            selectedMaterial: state.selectedMaterial,
-            showCraftingGrid: true,
-            craftingAllowed: true,
-            hudVisible: false,
-            hoverLabel: "Sand",
-            touchControls: true,
-            viewportWidth: 480,
-            viewportHeight: 270
-        )
+    func testDefaultStateDrawsHudBarAndNoPanel() {
+        let base = fixedState()
+        // Panel flags default to closed; crafting off so only the in-game HUD draws.
+        let state = DisplayListState(
+            version: base.version, worldKind: base.worldKind, seed: base.seed,
+            worldWidth: base.worldWidth, worldHeight: base.worldHeight, position: base.position,
+            tick: base.tick, health: 2, maxHealth: 3, selectedMaterial: base.selectedMaterial,
+            discoveredMaterials: [.sand, .water], viewportWidth: 480, viewportHeight: 270)
+        XCTAssertFalse(state.inventoryOpen || state.materialPickerOpen || state.debugPanelOpen || state.worldMapOpen)
         let list = standardHUDList(width: 480, height: 270, state: state)
-        // Everything hides except the touch HUD button, which shows the HUD again.
-        XCTAssertEqual(list.actionTags(), [.toggleHUD], "hudVisible=false must hide every in-game component")
-        let withoutTouch = standardHUDList(width: 480, height: 270, state: DisplayListState(
-            version: state.version, worldKind: state.worldKind, seed: state.seed,
-            worldWidth: state.worldWidth, worldHeight: state.worldHeight, tick: state.tick,
-            health: 2, maxHealth: 3, selectedMaterial: state.selectedMaterial,
-            showCraftingGrid: true, craftingAllowed: true, hudVisible: false, hoverLabel: "Sand",
-            touchControls: false, viewportWidth: 480, viewportHeight: 270))
-        XCTAssertTrue(withoutTouch.items.isEmpty, "without touch controls a hidden HUD draws nothing")
+        let texts = list.items.compactMap { item -> String? in
+            if case .text(_, let runs, _) = item { return runs.map(\.text).joined() }
+            return nil
+        }
+        XCTAssertTrue(texts.contains("HP"), "the HUD bar draws with every panel closed")
+        XCTAssertTrue(list.actionTags().isEmpty, "no panel registers a hit region while closed")
+        XCTAssertFalse(texts.contains { $0.hasPrefix("NOIRPX") || $0.hasPrefix("WAND") || $0.hasPrefix("MATERIALS") },
+                       "no panel draws while closed: \(texts)")
     }
 
     // MARK: - Helpers
@@ -299,7 +285,6 @@ final class DisplayListTests: XCTestCase {
             showCraftingGrid: true,
             craftingAllowed: true,
             craftingGrid: grid,
-            hudVisible: true,
             hoverLabel: "Sand",
             viewportWidth: 480,
             viewportHeight: 270
@@ -330,7 +315,6 @@ final class DisplayListTests: XCTestCase {
             selectedMaterial: .sand,
             wand: Wand(),
             manaPool: ManaPool(),
-            hudVisible: true,
             viewportWidth: 480,
             viewportHeight: 270
         )

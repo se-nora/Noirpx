@@ -896,10 +896,10 @@ final class SaveCodecTests: XCTestCase {
         // Corrupt a cell heat byte (u16 low byte) well past validation fields.
         // Any heat value is valid; this changes decoded state so recomputed
         // digest != stored digest while decode succeeds.
-        // File offset: header(24) + seed/tick/randomState(24) + char(21) +
+        // File offset: header(24) + seed/tick/randomState(24) + char(26) +
         //   chunkCount(4) + first chunk header(12) + cell localIndex(4) +
-        //   material(1) = 90 before heat low byte
-        let corruptOffset = 90
+        //   material(1) = 95 before heat low byte
+        let corruptOffset = 95
         if bytes.count > corruptOffset + 1 {
             bytes[corruptOffset] ^= 0x01
         }
@@ -964,9 +964,9 @@ final class SaveCodecTests: XCTestCase {
         // flags = 0
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         XCTAssertEqual(flags, 0)
-        // rulesVersion = 14 (motion state persistence)
+        // rulesVersion = 15 (player health is a 100 HP pool)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 14)
+        XCTAssertEqual(rulesVersion, 15)
         // digestVersion = 20
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 20)

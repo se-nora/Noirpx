@@ -45,7 +45,6 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            hudVisible: true,
             pauseOpen: false,
             settingsOpen: false,
             settingsTab: .audio,

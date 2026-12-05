@@ -27,7 +27,12 @@ struct MetalSurface {
     let onCycleMaterial: ((Bool) -> Void)?
     /// macOS material shortcut keys `1`–`9`, `0` (the character pressed).
     let onSelectMaterialShortcut: (Character) -> Void
-    let onToggleHUD: (() -> Void)?
+    /// Tab: opens or closes the inventory (closing the world map first).
+    let onToggleInventory: (() -> Void)?
+    /// Q: opens or closes the material picker.
+    let onToggleMaterialPicker: (() -> Void)?
+    /// `^`: opens or closes the debug panel.
+    let onToggleDebugPanel: (() -> Void)?
     let onToggleWorldMap: (() -> Void)?
     /// iOS held touch control: pressed when a touch begins on its HUD button,
     /// released when that touch ends or is cancelled.
@@ -73,7 +78,9 @@ struct MetalSurface {
             inputView.onRestart = onRestart
             inputView.onNewRun = onNewRun
             inputView.onCycleMaterial = onCycleMaterial
-            inputView.onToggleHUD = onToggleHUD
+            inputView.onToggleInventory = onToggleInventory
+            inputView.onToggleMaterialPicker = onToggleMaterialPicker
+            inputView.onToggleDebugPanel = onToggleDebugPanel
             inputView.onToggleWorldMap = onToggleWorldMap
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.brushRadius = brushRadius

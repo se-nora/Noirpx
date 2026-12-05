@@ -23,7 +23,7 @@ final class SpellCastingTests: XCTestCase {
         XCTAssertEqual(recipe.id, "firebolt")
         XCTAssertEqual(blueprint.id, "firebolt")
         XCTAssertEqual(blueprint.primaryMaterial, .fire)
-        XCTAssertEqual(blueprint.maxRange, 12)
+        XCTAssertNil(blueprint.maxRange, "spells have no range by default")
         XCTAssertEqual(blueprint.budgetPerTick, 3)
         XCTAssertEqual(blueprint.cooldownTicks, 30)
         XCTAssertEqual(blueprint.manaCost, 10)

@@ -88,16 +88,14 @@ final class WandControllerTests: XCTestCase {
         let result = controller.tryStartCast()
         XCTAssertEqual(result, .started)
 
-        // Mana, cooldown, manaReserved set on tick when spell fires
-        // After tick: sequence completes (capacity=1), endSequence clears manaReserved
+        // Mana and cooldown are set on the tick the spell fires
         _ = controller.tick()
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 20)
-        XCTAssertEqual(controller.wand.slots[0]?.manaReserved, 0) // cleared by endSequence
         // tickMana regens 1 (100→101), then spell spends 10 → 91
         XCTAssertEqual(controller.manaPool.current, 91)
     }
 
-    func testWandControllerCancelCastRefundsMana() {
+    func testWandControllerCancelCastBeforeFiringSpendsNothing() {
         var controller = WandController()
         let spell = Spell(blueprint: ProjectileBlueprint(
             id: "test",
@@ -118,9 +116,8 @@ final class WandControllerTests: XCTestCase {
 
         // Cancel before spell fires
         controller.cancelCast()
-        // No mana spent, nothing to refund
+        // Nothing fired, so nothing was spent
         XCTAssertEqual(controller.manaPool.current, 100)
-        XCTAssertEqual(controller.wand.slots[0]?.manaReserved, 0)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
     }
 
@@ -448,9 +445,8 @@ final class WandControllerTests: XCTestCase {
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
 
         controller.cancelCast()
-        // No mana spent, nothing to refund
+        // Nothing fired, so nothing was spent
         XCTAssertEqual(controller.manaPool.current, 100)
-        XCTAssertEqual(controller.wand.slots[0]?.manaReserved, 0)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
     }
 
@@ -695,5 +691,52 @@ final class WandControllerTests: XCTestCase {
 
         // aimOffset should be zero
         XCTAssertEqual(pending.first?.aimOffset, CellPosition(x: 0, y: 0))
+    }
+
+    // MARK: - Releasing cast
+
+    private func twoSpellWand(recharge: Int) -> WandController {
+        let blueprint = ProjectileBlueprint(
+            id: "test", name: "Test", primaryMaterial: .fire, cooldownTicks: 0, manaCost: 10,
+            footprint: SpellFootprint(id: "test", cells: []), speed: 256)
+        var wand = Wand(castDelayTicks: 5, rechargeTimeTicks: recharge)
+        wand.slots[0] = Spell(blueprint: blueprint)
+        wand.slots[1] = Spell(blueprint: blueprint)
+        return WandController(wand: wand, manaPool: ManaPool(maximum: 100, regenerationPerTick: 0, startingMana: 100))
+    }
+
+    /// Releasing after the first spell fired keeps its mana spent, skips the
+    /// remaining slots, and starts the recharge.
+    func testReleaseAfterFiringKeepsSpentManaAndRecharges() {
+        var controller = twoSpellWand(recharge: 30)
+        XCTAssertEqual(controller.tryStartCast(), .started)
+        XCTAssertEqual(controller.tick().count, 1)
+        let manaAfterFire = controller.manaPool.current
+        controller.cancelCast()
+        XCTAssertEqual(controller.manaPool.current, manaAfterFire, "release does not refund spent mana")
+        XCTAssertEqual(controller.castState, .recharging(remaining: 30))
+        var fired = 0
+        for _ in 0..<29 { fired += controller.tick().count }
+        XCTAssertEqual(fired, 0, "the second slot does not fire after release")
+        if case .onCooldown = controller.tryStartCast() {} else { XCTFail("cannot cast during recharge") }
+    }
+
+    /// Releasing during recharge does not reset the wand to idle.
+    func testReleaseDuringRechargeDoesNotSkipIt() {
+        var controller = twoSpellWand(recharge: 30)
+        XCTAssertEqual(controller.tryStartCast(), .started)
+        _ = controller.tick()
+        controller.cancelCast()
+        _ = controller.tick()
+        controller.cancelCast()
+        XCTAssertEqual(controller.castState, .recharging(remaining: 29))
+    }
+
+    /// Releasing while idle changes nothing.
+    func testReleaseWhileIdleChangesNothing() {
+        var controller = twoSpellWand(recharge: 30)
+        let before = controller
+        controller.cancelCast()
+        XCTAssertEqual(controller, before)
     }
 }

@@ -123,9 +123,9 @@ table and the pillars. Keep the table current when goals land.
   60 s wall time with a warm build on the development Mac; no default-tier
   test over 3 s in Release; a no-change rerun of `scripts/checks.sh --quick`
   starts tests within 5 s. Exhaustive matrices belong to an opt-in slow tier.
-  Unit tests run in Release configuration by default (`scripts/checks.sh`,
-  `scripts/test-timings.sh`, the `Noirpx` scheme Test action, and
-  `ParallelTestPlan.xctestplan`).
+  Package unit tests run in Release configuration by default
+  (`scripts/checks.sh`, `scripts/test-timings.sh`); the app host tests run
+  through the `Noirpx` scheme's Test action in Debug.
 
 ### Baselines (development Mac: Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2)
 

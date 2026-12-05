@@ -1105,7 +1105,6 @@ final class SaveCodecTests: XCTestCase {
                     XCTAssertNotNil(decodedSlot)
                     XCTAssertEqual(decodedSlot?.blueprintId, origSpell.blueprint.id)
                     XCTAssertEqual(decodedSlot?.cooldownRemaining, origSpell.cooldownRemaining)
-                    XCTAssertEqual(decodedSlot?.manaReserved, origSpell.manaReserved)
                     XCTAssertEqual(decodedSlot?.modifierApplied, origSpell.modifierApplied)
                 } else {
                     XCTAssertNil(decodedSlot)
@@ -1747,7 +1746,6 @@ final class SaveCodecTests: XCTestCase {
                     XCTAssertNotNil(restSlot)
                     XCTAssertEqual(restSlot?.blueprint.id, origSpell.blueprint.id)
                     XCTAssertEqual(restSlot?.cooldownRemaining, origSpell.cooldownRemaining)
-                    XCTAssertEqual(restSlot?.manaReserved, origSpell.manaReserved)
                     XCTAssertEqual(restSlot?.modifierApplied, origSpell.modifierApplied)
                 } else {
                     XCTAssertNil(restSlot)

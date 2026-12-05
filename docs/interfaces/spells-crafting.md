@@ -118,7 +118,6 @@ Runtime instance of a crafted spell, bound to a wand slot.
 public struct Spell: Equatable, Sendable {
     public let blueprint: ProjectileBlueprint
     public var cooldownRemaining: UInt16   // ticks until ready
-    public var manaReserved: UInt8         // mana committed on cast start
 
     public init(blueprint: ProjectileBlueprint)
 }
@@ -283,12 +282,12 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 4. Each simulation tick the projectile moves `speed` (Q8 cells per tick) along a Bresenham segment, with gravity applied after the move. It impacts on a solid cell, on a non-empty cell unless piercing, or at the world edge, and passes through its owner's body unless `friendlyFire`.
 5. A projectile has no range unless its blueprint sets `maxRange`: it flies until it impacts. Its lifetime is then only a safety cap (`ProjectileBlueprint.unrangedLifetimeTicks`, 65,535 ticks) that ends one which never hits anything, such as a bomb thrown into open void. With a range it expires after that many cells. Lifetime expiry without impact detonates an explosive projectile and removes any other.
 6. On impact an explosive projectile enqueues an explosion; any other applies its `footprint` at the impact cell.
-7. `WandController.cancelCast()` refunds reserved mana but keeps cooldown (per spec).
+7. Releasing cast calls `WandController.cancelCast()`: the remaining slots do not fire, spent mana stays spent, and the wand enters its recharge. A release while recharging or idle changes nothing.
 
 ## Cooldown & Mana Rules
 
 - Cooldown set on successful `tryStartCast()` (not on resolution).
-- `WandController.cancelCast()` refunds mana but **keeps cooldown** (per spec).
+- `WandController.cancelCast()` keeps spent mana and cooldowns and starts the recharge; it never refunds.
 - Mana regenerates 1/tick via `WandController.tickMana()` (called from `tick()`).
 - Insufficient mana returns `.insufficientMana` without consuming cooldown.
 - Mana capped at 255.

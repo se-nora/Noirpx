@@ -193,12 +193,11 @@ public struct WandController: Equatable, Sendable {
     }
 
     /// Sets a spell in wand slot `slot`, replacing any existing entry.
-    /// Clears cooldown/manaReserved on the replaced slot.
+    /// Clears cooldown and modifier state on the replaced slot.
     public mutating func setSpell(_ spell: Spell, at slot: Int) {
         guard slot >= 0, slot < wand.capacity else { return }
         var entry = spell
         entry.cooldownRemaining = 0
-        entry.manaReserved = 0
         entry.modifierApplied = false
         wand.slots[slot] = entry
     }
@@ -209,19 +208,14 @@ public struct WandController: Equatable, Sendable {
         wand.slots[slot] = nil
     }
 
-    /// Cancels an in-progress cast sequence. Refunds manaReserved from any fired slots in the current sequence.
+    /// Stops a cast sequence when cast is released. The remaining slots do
+    /// not fire, but the sequence ends like one that ran out of slots: mana
+    /// already spent stays spent and the wand enters its recharge. Releasing
+    /// while recharging or idle changes nothing, so a release never skips the
+    /// recharge.
     public mutating func cancelCast() {
-        // Refund manaReserved from all slots with reserved mana
-        for i in 0..<wand.capacity {
-            if var spell = wand.slots[i], spell.manaReserved > 0 {
-                manaPool.refund(spell.manaReserved)
-                spell.manaReserved = 0
-                wand.slots[i] = spell
-            }
-        }
-        castState = .idle
-        nextSlotIndex = 0
-        modifierQueue.removeAll()
+        guard case .casting = castState else { return }
+        endSequence()
     }
 
     /// Cycles the active wand slot by `delta` (±1 wraps around capacity).
@@ -236,16 +230,9 @@ public struct WandController: Equatable, Sendable {
         return castEvents
     }
 
-    /// Ends the current cast sequence normally (entering recharge).
-    /// Clears manaReserved (mana was legitimately spent) and modifierQueue.
+    /// Ends the current cast sequence (entering recharge) and drops queued
+    /// modifiers that found no spell to modify.
     private mutating func endSequence() {
-        // Clear manaReserved for all slots — sequence committed, no refund on cancel
-        for i in 0..<wand.capacity {
-            if var spell = wand.slots[i], spell.manaReserved > 0 {
-                spell.manaReserved = 0
-                wand.slots[i] = spell
-            }
-        }
         modifierQueue.removeAll()
         castState = .recharging(remaining: wand.rechargeTimeTicks)
     }
@@ -312,10 +299,9 @@ public struct WandController: Equatable, Sendable {
                 break
             }
 
-            // Deduct mana, set cooldown, reserve mana
+            // Deduct mana and set cooldown
             _ = manaPool.spend(cost)
             spell.cooldownRemaining = spell.blueprint.cooldownTicks
-            spell.manaReserved = cost
 
             // Check if this spell is a modifier
             if spell.blueprint.flags.contains(.isModifier) {

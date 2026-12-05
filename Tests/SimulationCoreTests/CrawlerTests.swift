@@ -288,7 +288,7 @@ final class CrawlerTests: XCTestCase {
 
         try run.advance(horizontal: 0, jump: false)
 
-        XCTAssertEqual(run.health, base.maxHealth - 1)
+        XCTAssertEqual(run.health, base.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
         XCTAssertEqual(run.damageProtectionTimer, 30)
         XCTAssertEqual(run.creatures[0].state, .attack)
     }

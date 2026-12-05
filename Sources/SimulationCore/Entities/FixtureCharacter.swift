@@ -25,9 +25,21 @@ public struct FixtureCharacter: Equatable, Sendable {
     internal var verticalVelocity = 0
     public private(set) var lastLandingImpactVelocity = 0
     internal var verticalRemainder = 0
-    /// Y cell position when the character left the ground. Set on jump or
-    /// walking off a ledge; cleared on landing. Runtime-only, not saved.
+    /// Y cell of the apex of the current free fall: the highest point since the
+    /// character was last moving up or holding level (rising, levitation thrust,
+    /// hover, or a ceiling bump), or the takeoff cell when it walked off a ledge.
+    /// `nil` while grounded. Saved (`RunSaveState.characterFallStartY`) so a run
+    /// restored mid-fall charges the whole fall.
     internal var fallStartY: Int? = nil
+    /// True only on the tick the character landed: the stored `grounded` was
+    /// false when `advance` started and is true when it ends, whatever caused it
+    /// (a vertical collision, a sideways move onto a surface, or material moving
+    /// under the character). This is the single landing event consumers read.
+    /// Runtime-only, not saved.
+    public private(set) var landedThisTick = false
+    /// Cells fallen from the free-fall apex (`fallStartY`) to the landing cell,
+    /// recorded on the most recent landing event. Runtime-only, not saved.
+    public private(set) var lastLandingFallDistance = 0
 
     /// Current levitation energy in ticks (0...maxLevitationEnergy). Drains
     /// while holding jump airborne; recharges while grounded.
@@ -82,7 +94,7 @@ public struct FixtureCharacter: Equatable, Sendable {
     }
 
     /// Internal restoring initializer for save decoding.
-    /// fallStartY is runtime-only and not persisted; default nil.
+    /// fallStartY is the saved free-fall apex; nil while grounded.
     init(position: CellPosition, grounded: Bool, verticalVelocity: Int, verticalRemainder: Int, lastLandingImpactVelocity: Int = 0,
          levitationEnergy: Int = FixtureCharacter.maxLevitationEnergy, fallStartY: Int? = nil) {
         self.position = position
@@ -94,15 +106,19 @@ public struct FixtureCharacter: Equatable, Sendable {
         self.fallStartY = fallStartY
     }
 
-    /// Fall distance in cells from takeoff to landing. Computed from fallStartY
-    /// (cell Y at takeoff) and position.y (cell Y at landing). Returns 0 if no
-    /// takeoff was recorded (e.g., already grounded).
-    var fallDistanceOnLanding: Int {
-        fallStartY.map { $0 - position.y } ?? 0
-    }
-
     /// Advances after the material tick. Jump is a one-tick press, not a held state.
+    ///
+    /// Owns the one landing event: `landedThisTick` and `lastLandingFallDistance`
+    /// (measured from the free-fall apex) are set here and nowhere else.
     public mutating func advance(snapshot: SimulationSnapshot, horizontal: Int, jump: Bool, heldJump: Bool = false) throws {
+        // The stored state from the previous tick is the reference for both the
+        // takeoff and the landing transition, so a sideways move or material that
+        // puts the character on a surface before the vertical step still counts
+        // as one landing.
+        let wasGroundedBefore = grounded
+        var impactVelocity = verticalVelocity
+        landedThisTick = false
+
         let direction = horizontal.signum()
         if direction != 0 {
             if try !blocked(dx: direction, dy: 0, snapshot: snapshot) {
@@ -112,10 +128,7 @@ public struct FixtureCharacter: Equatable, Sendable {
             }
         }
 
-        // Capture pre-advance grounded state for takeoff/landing transition detection.
-        let wasGroundedBefore = self.grounded
-        let wasGrounded = try blocked(dx: 0, dy: -1, snapshot: snapshot)
-        grounded = wasGrounded
+        grounded = try blocked(dx: 0, dy: -1, snapshot: snapshot)
 
         if grounded && verticalVelocity <= 0 {
             verticalVelocity = 0
@@ -134,42 +147,51 @@ public struct FixtureCharacter: Equatable, Sendable {
                 levitationEnergy = max(levitationEnergy - Self.levitationDrainPerTick, 0)
                 verticalVelocity = min(verticalVelocity + Self.levitationImpulsePerTick, Self.levitationClimbCap)
             }
+            impactVelocity = verticalVelocity
         }
         // Recharge while grounded (after landing / while standing).
         if grounded && levitationEnergy < Self.maxLevitationEnergy {
             levitationEnergy = min(levitationEnergy + Self.levitationRechargePerTick, Self.maxLevitationEnergy)
         }
 
-        // Takeoff: transitioned from grounded to airborne this tick. Record the
-        // cell Y at the moment of leaving ground (position.y hasn't changed yet).
-        if wasGroundedBefore && !grounded {
+        // Takeoff (jump or walking off a ledge): record the cell Y before the
+        // vertical move. Also covers a character that starts airborne with no
+        // recorded origin (a fresh spawn or a restored save).
+        if !grounded && fallStartY == nil {
             fallStartY = position.y
         }
         verticalRemainder += verticalVelocity
         let steps = verticalRemainder / 4
         verticalRemainder %= 4
-        var didCaptureLanding = false
         if steps != 0 {
             let direction = steps.signum()
             for _ in 0..<abs(steps) {
                 if try blocked(dx: 0, dy: direction, snapshot: snapshot) {
                     if direction < 0 {
-                        lastLandingImpactVelocity = abs(verticalVelocity)
-                        fallStartY = nil
-                        didCaptureLanding = true
+                        impactVelocity = verticalVelocity
                     }
                     verticalVelocity = 0
                     verticalRemainder = 0
-                    grounded = direction < 0
                     break
                 }
                 position = CellPosition(x: position.x, y: position.y + direction)
             }
         }
         grounded = try blocked(dx: 0, dy: -1, snapshot: snapshot)
-        if grounded && !wasGrounded && !didCaptureLanding {
-            lastLandingImpactVelocity = abs(verticalVelocity)
+
+        if grounded {
+            if !wasGroundedBefore {
+                // The single landing event.
+                lastLandingImpactVelocity = abs(impactVelocity)
+                lastLandingFallDistance = max(0, (fallStartY ?? position.y) - position.y)
+                landedThisTick = true
+            }
             fallStartY = nil
+        } else if verticalVelocity >= 0 {
+            // Apex tracking: while rising, levitating, hovering, or stopped by a
+            // ceiling, the fall has not started yet, so its origin moves here.
+            // y grows upward.
+            fallStartY = position.y
         }
     }
 

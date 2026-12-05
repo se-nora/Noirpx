@@ -1,13 +1,15 @@
-/// Max health: adds +1 to max health. Heal is applied once on selection via selectPerk; apply/revert only manage the bonus and cap.
+/// Max health: adds one damage unit (`CaveRun.playerHitPointsPerDamageUnit` hit points)
+/// to max health. Heal is applied once on selection via selectPerk; apply/revert only
+/// manage the bonus and cap.
 public struct MaxHealthEffect: PerkEffect {
     public static let perkType: PerkType = .maxHealth
 
     public init() {}
 
     public func apply(to caveRun: inout CaveRun) {
-        // Set absolute bonus to 1 (can only select once per run).
+        // Set the absolute bonus (can only select once per run).
         // Do NOT heal here - heal is done in selectPerk on first selection.
-        caveRun.perkMaxHealthBonus = 1
+        caveRun.perkMaxHealthBonus = CaveRun.playerHitPointsPerDamageUnit
         let newMax = caveRun.maxHealth + caveRun.perkMaxHealthBonus
         if caveRun.health > newMax {
             caveRun.health = newMax

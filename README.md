@@ -73,7 +73,7 @@ From the repository root with Xcode selected by `xcode-select`:
 
 ```sh
 swift build --target SimulationCore
-swift test --parallel -c release
+python3 scripts/run-unit-tests.py
 xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
   -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath DerivedData/mac CODE_SIGNING_ALLOWED=NO build
@@ -96,7 +96,7 @@ open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args --instance-label 
 The test suite has two tiers to keep the development loop fast while preserving
 exhaustive coverage:
 
-**Default tier** — runs on every loop stage (`swift test --parallel -c release`):
+**Default tier** — runs on every loop stage (`python3 scripts/run-unit-tests.py`):
 - Completes in ≤ 22 s wall time (warm build, development Mac)
 - No single test exceeds 3 s
 - Covers a small representative subset of seed/size combinations
@@ -104,7 +104,7 @@ exhaustive coverage:
 
 **Slow tier** — runs before delivering sim-rules, sim-engine, or worldgen goals:
 ```sh
-NOIRPX_SLOW_TESTS=1 swift test --parallel -c release
+NOIRPX_SLOW_TESTS=1 python3 scripts/run-unit-tests.py
 ```
 - Runs all exhaustive matrices (64 seeds × 2 sizes for cave generation, 4096
   seeds for beacon courses, 4096 warden seeds, 4096 bounded-generation
@@ -122,10 +122,14 @@ wall time for either tier:
 
 `scripts/checks.sh <worktree> --quick|--full|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
-scratch path) and `DerivedData/mac` or `DerivedData/ios-simulator`, so a second
-run with no source change is incremental. Each step prints its start time and
+scratch path) and `DerivedData/mac`, `DerivedData/mac-release`, or
+`DerivedData/ios-simulator`, so a second run with no source change is
+incremental. Each step prints its start time and
 elapsed seconds. Concurrent runs in one worktree are not supported (they would
-share the `.build` lock); different worktrees build independently. The full
+share the `.build` lock); different worktrees build independently. The first
+checks in a new worktree build from scratch: SwiftPM and Xcode key their build
+state on the worktree's real absolute path, so a `.build` or `DerivedData`
+copied or symlinked from another worktree is rebuilt in full. The full
 suite currently takes several minutes, dominated by a few exhaustive seed/size
 matrices; see PLAN.md "Performance" for the measured baseline and the
 `test-suite-speed` goal.
@@ -136,17 +140,42 @@ step (`edit-convention`). See AGENTS.md "File Editing Conventions" for the
 pre-flight checklist.
 
 The package unit tests run in **Release** configuration by default:
-`scripts/checks.sh` and `scripts/test-timings.sh` both use
-`swift test --parallel -c release`, which distributes individual tests across
-worker processes, so the slowest single test bounds its wall time.
+`scripts/checks.sh` and `scripts/test-timings.sh` both run them through
+`scripts/run-unit-tests.py` (`-c release` unless given `-c debug`). It builds
+and lists the tests with `swift test list`, packs each bundle's XCTest cases
+into batches of about 3 s of recorded run time (a test that takes longer runs
+alone), and runs the batches longest first on one `xctest` process per CPU
+core. Swift Testing tests run in one in-process `swift test --disable-xctest`
+pass. Batching matters because `swift test --parallel` starts a process for
+every test, and loading the test bundle costs about 0.1 s of CPU each time:
+across ~1600 tests that is about a third of the suite's CPU time. Per-test
+durations are recorded in `.build/noirpx-test-timings.tsv`; a test with no
+record is scheduled as 0.5 s. The runner fails on any failed test, on a test
+process that crashes (the batch's unstarted tests run again in a new
+process), on a test that never reports, on a test process that exits nonzero
+without a failed test, and on a Swift Testing pass that does not report every
+listed test. A test in a nested XCTestCase class cannot be selected by
+`xctest -XCTest` and fails as never reporting, so test classes stay
+top-level. The slowest single test still bounds the wall time. `scripts/test-run-unit-tests.sh` checks these failure paths against a
+throwaway package.
+
+`swift build --build-tests` does not build this package's tests (it fails to
+resolve `GamePersistence` for `GamePersistenceTests`); build them through
+`swift test` or `swift test list`, which the runner uses.
 
 The app host tests (`AppleHostTests`, which import the app target) run through
-the `Noirpx` scheme's Test action, in Debug because they need the app built for
-testing:
+the `Noirpx` scheme's Test action:
 
 ```sh
 xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 ```
+
+`scripts/checks.sh --full` runs `AppleHostTests/MetalRendererTests` from that
+target against a Release build (`ENABLE_TESTABILITY=YES`, into
+`DerivedData/mac-release`): the app's Metal shaders compile only at run time,
+so this test is what catches a broken shader or pipeline, and a Release-only
+break is the one a Debug run misses. The rest of the target is not part of the
+routine checks.
 
 An iOS Simulator build is optional for platform-specific work:
 

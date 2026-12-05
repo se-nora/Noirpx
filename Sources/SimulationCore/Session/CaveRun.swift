@@ -1,6 +1,7 @@
 /// A seeded, replayable cave session. All game state advances on completed material ticks.
 /// Open-ended descent; the run ends when health reaches 0 (material or fall damage)
-/// or when the character falls below the fall limit. Health starts at 3 (maxHealth).
+/// or when the character falls below the fall limit. Health starts at `maxHealth`
+/// (`CaveRun.baseMaxHealth` hit points; 1 in hardcore).
 public struct CaveRun {
     public enum Outcome: Equatable, Sendable {
         case playing
@@ -39,8 +40,20 @@ public struct CaveRun {
     public private(set) var outcome: Outcome = .playing
     public private(set) var simulation: Simulation
 
-    public let maxHealth: Int = 3
-    public internal(set) var health: Int = 3
+    /// Base player hit-point pool for a new run, before perks.
+    public static let baseMaxHealth = 100
+    /// Player hit points per world "damage unit". Creature contact damage,
+    /// explosion power, and hazard damage are expressed in damage units shared
+    /// with creature-vs-creature damage (creatures have a few HP each), so they
+    /// are converted to player hit points only at the player boundary
+    /// (`damagePlayer(units:cause:)`). One unit is also the max-health perk bonus.
+    public static let playerHitPointsPerDamageUnit = 30
+    /// Highest health a run can legally hold: the base pool plus the max-health
+    /// perk bonus. Save decoding rejects anything above it.
+    public static let maxHealthCeiling = baseMaxHealth + playerHitPointsPerDamageUnit
+
+    public let maxHealth: Int = CaveRun.baseMaxHealth
+    public internal(set) var health: Int = CaveRun.baseMaxHealth
     public private(set) var damageProtectionTimer: Int = 0
     /// Gold collected this run (picked up from gold cells and creature drops).
     public private(set) var runGold: Int = 0
@@ -119,7 +132,7 @@ public struct CaveRun {
     /// Active perks selected this run.
     public internal(set) var activePerks: Set<PerkType> = []
 
-    /// Perk: max health bonus (added to base maxHealth of 3).
+    /// Perk: max health bonus in hit points (added to `maxHealth`).
     public internal(set) var perkMaxHealthBonus: Int = 0
 
     /// Perk: faster mana regen multiplier (1.0 or 1.5).
@@ -559,13 +572,7 @@ public struct CaveRun {
 
         // Contact damage is applied once per tick regardless of how many creatures touch.
         if contactDamage > 0, damageProtectionTimer == 0 {
-            health = max(health - contactDamage, 0)
-            damageProtectionTimer = 30
-            if health == 0 {
-                lastDamageCause = .contact
-                causeOfDeath = lastDamageCause
-                outcome = .died
-            }
+            damagePlayer(units: contactDamage, cause: .contact)
         }
 
         // Explosion damage to the character, applied exactly once per event and
@@ -581,13 +588,7 @@ public struct CaveRun {
                     damage = max(damage, max(0, explosion.power - distance))
                 }
                 if damage > 0 {
-                    health = max(health - damage, 0)
-                    damageProtectionTimer = 30
-                    lastDamageCause = .explosion
-                    if health == 0 {
-                        causeOfDeath = lastDamageCause
-                        outcome = .died
-                    }
+                    damagePlayer(units: damage, cause: .explosion)
                 }
             }
             // Consume the event so it is applied at most once per tick.
@@ -721,7 +722,7 @@ public struct CaveRun {
     }
 
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
-    /// capture pre-advance grounded → character advance → protection-timer decrement →
+    /// character advance (owns the landing event) → protection-timer decrement →
     /// creature pass → material damage → fall damage → fall-limit check.
     /// Terminal outcomes freeze further input and paint.
     /// When in sanctuary (sanctuaryState == .inSanctuary), skips goal-reach, fall-limit,
@@ -753,23 +754,13 @@ public struct CaveRun {
             // Each hazard deals its damage once; use the heaviest hit this tick.
             let totalDamage = hazardResult.playerDamage.map { $0.damage }.max() ?? 0
             if totalDamage > 0 {
-                lastDamageCause = .fallingIce
-                health = max(health - totalDamage, 0)
-                damageProtectionTimer = 30
-                if health == 0 {
-                    causeOfDeath = lastDamageCause
-                    outcome = .died
-                    return
-                }
+                damagePlayer(units: totalDamage, cause: .fallingIce)
+                if outcome == .died { return }
             }
         }
 
-        // 3. Capture pre-advance grounded state for fall-damage transition detection
-        let wasGrounded = character.grounded
-
         // 3. Character physics on the completed snapshot. FixtureCharacter.advance
-        //    records lastLandingImpactVelocity on landing (loop collision or post-loop
-        //    grounded transition).
+        //    owns the single landing event (landedThisTick, lastLandingFallDistance).
         try character.advance(snapshot: simulation.snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
 
         // 3b. Enqueue character contact impulse to rigid bodies (applies next tick)
@@ -807,34 +798,21 @@ public struct CaveRun {
                 if isFireHazard && character.perkFireImmunity {
                     // Immunity: no damage, no protection timer
                 } else {
-                    lastDamageCause = CaveRun.hazardDamageCause(hazard)
-                    health = max(health - 1, 0)
-                    damageProtectionTimer = 30
-                    if health == 0 {
-                        causeOfDeath = lastDamageCause
-                        outcome = .died
-                        return
-                    }
+                    damagePlayer(units: 1, cause: CaveRun.hazardDamageCause(hazard))
+                    if outcome == .died { return }
                 }
             }
         }
 
-        // 7. Fall damage (airborne → grounded transition while falling). Gated on the
-        //    protection timer so one tick cannot stack material and fall damage.
-        if damageProtectionTimer == 0 && !wasGrounded && character.grounded {
-            let fallDamage = CaveRun.fallDamage(fallDistanceCells: character.fallDistanceOnLanding)
+        // 7. Fall damage on the character's landing event, measured from the
+        //    free-fall apex. Gated on the protection timer so one tick cannot stack
+        //    material and fall damage.
+        if damageProtectionTimer == 0 && character.landedThisTick {
+            let fallDamage = CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)
             if fallDamage > 0 {
-                health = max(health - fallDamage, 0)
-                damageProtectionTimer = 30
-                if health == 0 {
-                    lastDamageCause = .fallDamage
-                    causeOfDeath = lastDamageCause
-                    outcome = .died
-                    return
-                }
+                damagePlayer(hitPoints: fallDamage, cause: .fallDamage)
+                if outcome == .died { return }
             }
-            // Consume the takeoff marker so fall distance is only applied once.
-            character.fallStartY = nil
         }
 
         // 8. Goal reach — character at the bottom-of-shaft goal cell completes the level.
@@ -982,8 +960,8 @@ public struct CaveRun {
 
         // One-time heal on maxHealth selection.
         if type == .maxHealth {
-            let newMax = maxHealth + 1 // perkMaxHealthBonus will be 1 after apply
-            health = min(health + 1, newMax)
+            let bonus = CaveRun.playerHitPointsPerDamageUnit // perkMaxHealthBonus after apply
+            health = min(health + bonus, maxHealth + bonus)
         }
 
         let effect = PerkEffectFactory.make(for: type)
@@ -1017,6 +995,27 @@ public struct CaveRun {
         let newMax = maxHealth + perkMaxHealthBonus
         if health > newMax {
             health = newMax
+        }
+    }
+
+    /// Applies player damage expressed in world damage units (creature contact,
+    /// explosion power, hazard damage), converted at this boundary with
+    /// `playerHitPointsPerDamageUnit`.
+    mutating func damagePlayer(units: Int, cause: DamageCause) {
+        damagePlayer(hitPoints: units * CaveRun.playerHitPointsPerDamageUnit, cause: cause)
+    }
+
+    /// The single player-damage sink. Clamps health at 0, records the cause,
+    /// starts the 30-tick protection timer, and ends the run on 0 health.
+    /// Callers keep their own gating (protection timer, immunity perks).
+    mutating func damagePlayer(hitPoints: Int, cause: DamageCause) {
+        guard hitPoints > 0 else { return }
+        health = max(health - hitPoints, 0)
+        lastDamageCause = cause
+        damageProtectionTimer = 30
+        if health == 0 {
+            causeOfDeath = cause
+            outcome = .died
         }
     }
 
@@ -1078,14 +1077,20 @@ public struct CaveRun {
         return .invalidOffer
     }
 
-    /// Fall damage based on fall height in cells (takeoff Y minus landing Y).
-    /// <= 1 cell → 0, 2...4 cells → 1, 5...7 cells → 2, >= 8 cells → 3.
-    /// Pure so the tiers are unit-testable. Impact velocity is no longer used.
+    /// Longest fall, in cells, that does no damage. A flat jump (velocity 12
+    /// quarter-cells/tick, gravity 1/tick) rises sum(12...1) / 4 = 19.5 cells, so
+    /// landing from a jump on flat ground stays below this; the margin also
+    /// covers short drops off ledges.
+    static let safeFallCells = 24
+    /// Hit points per cell fallen beyond `safeFallCells`. At 2 HP/cell a free fall
+    /// of 24 + 100 / 2 = 74 cells kills from a full `baseMaxHealth` pool.
+    static let fallHitPointsPerCell = 2
+
+    /// Fall damage in hit points for a fall of `fallDistanceCells` cells
+    /// (free-fall apex Y minus landing Y): linear beyond `safeFallCells`.
+    /// Pure so the curve is unit-testable. Impact velocity is not used.
     static func fallDamage(fallDistanceCells: Int) -> Int {
-        if fallDistanceCells >= 8 { return 3 }
-        if fallDistanceCells >= 5 { return 2 }
-        if fallDistanceCells >= 2 { return 1 }
-        return 0
+        max(0, fallDistanceCells - safeFallCells) * fallHitPointsPerCell
     }
 
     /// Returns the hazardous material (fire, lava, acid) at the character body's cells, if any.
@@ -1479,7 +1484,8 @@ public struct CaveRun {
             grounded: state.characterGrounded,
             verticalVelocity: state.characterVerticalVelocity,
             verticalRemainder: state.characterVerticalRemainder,
-            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity
+            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+            fallStartY: state.characterFallStartY
         )
         return character
     }
@@ -1532,6 +1538,10 @@ public struct CaveRun {
         let maxCells = SaveCodec.maximumChunkCount * SimulationGrid.cellCount
         if state.worldWidth * state.worldHeight > maxCells {
             throw SaveError.worldDimensionProductOutOfRange(product: state.worldWidth * state.worldHeight, max: maxCells)
+        }
+        // Health must fit the hit-point pool (base + max-health perk bonus).
+        guard Int(state.health) <= CaveRun.maxHealthCeiling else {
+            throw SaveError.invalidGameplayField(.health)
         }
         // Wand count must be >= 1 (worker indexes wands[0])
         guard state.wands.count >= bounds.minWandCount && state.wands.count <= bounds.maxWandCount else {
@@ -1664,7 +1674,8 @@ public struct CaveRun {
             grounded: state.characterGrounded,
             verticalVelocity: state.characterVerticalVelocity,
             verticalRemainder: state.characterVerticalRemainder,
-            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity
+            lastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+            fallStartY: state.characterFallStartY
         )
 
         // Build run progression fields.

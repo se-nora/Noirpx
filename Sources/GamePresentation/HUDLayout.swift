@@ -846,8 +846,26 @@ public enum HUDLayout {
         ))
 
         // ---- Button panel (centered vertical stack) ----
-        let buttonHeight = lh + 8
-        let buttonGap: Int = 10
+        // Deterministic fit for small viewports (shrink-only, never stretch).
+        // Reserve space for slot-info line when Continue is enabled and saveSlots non-empty.
+        let slotInfoHeight = (state.continueEnabled && !state.saveSlots.isEmpty) ? lh + 4 : 0
+        let available = height - (versionRect.y + versionRect.height + lh) - slotInfoHeight
+        let minGap = 4
+        let maxGap = 10
+        let isMacOS = {
+            #if os(macOS)
+            return true
+            #else
+            return false
+            #endif
+        }()
+        // Buttons rendered: New Run, Daily Run, Continue (always rendered, enabled/disabled), Settings, Quit (macOS only)
+        let buttonCount = isMacOS ? 5 : 4
+        // buttonHeight: clamp between lh+4 and lh+8, shrink to fit
+        let buttonHeight = max(lh + 4, min(lh + 8, (available - (buttonCount - 1) * minGap) / buttonCount))
+        // buttonGap: clamp between minGap and maxGap, distribute remaining space
+        let buttonGap = buttonCount > 1 ? min(maxGap, max(minGap, (available - buttonCount * buttonHeight) / (buttonCount - 1))) : 0
+
         let buttonW = max(180, width / 2)
         let bx = (width - buttonW) / 2
         var by = versionRect.y + versionRect.height + lh
@@ -871,6 +889,11 @@ public enum HUDLayout {
         addButton(title: "New Run", rect: newRunRect, tag: .titleNewRun)
         by += buttonHeight + buttonGap
 
+        // Daily Run
+        let dailyRunRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
+        addButton(title: "Daily Run", rect: dailyRunRect, tag: .titleDailyRun)
+        by += buttonHeight + buttonGap
+
         // Continue (disabled when !continueEnabled: grayed, no hit region)
         let continueRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
         addButton(
@@ -888,7 +911,7 @@ public enum HUDLayout {
             }
             return lhs.saveDate < rhs.saveDate
         }) {
-            let slotInfo = "Level \(latestSlot.level) • \(latestSlot.biomeName) • Depth \(latestSlot.depthY) • Gold \(latestSlot.runGold) • \(formatPlayTime(latestSlot.playTimeTicks))"
+            let slotInfo = "Level \(latestSlot.level) \u{2022} \(latestSlot.biomeName) \u{2022} Depth \(latestSlot.depthY) \u{2022} Gold \(latestSlot.runGold) \u{2022} \(formatPlayTime(latestSlot.playTimeTicks))"
             let infoWidth = BitmapFont.textWidth(slotInfo)
             let infoRect = DisplayRect(
                 x: max(0, (width - infoWidth) / 2),

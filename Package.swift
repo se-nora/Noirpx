@@ -11,7 +11,8 @@ let package = Package(
         .executable(name: "CaptureComparison", targets: ["CaptureComparison"]),
         .executable(name: "HUDRender", targets: ["HUDRender"]),
         .executable(name: "TestAnimationRenderer", targets: ["TestAnimationRenderer"]),
-        .executable(name: "SimBenchmark", targets: ["SimBenchmark"])
+        .executable(name: "SimBenchmark", targets: ["SimBenchmark"]),
+        .executable(name: "CaptureProjectile", targets: ["CaptureProjectile"]),
     ],
     targets: [
         .target(name: "SimulationCore", dependencies: ["GamePersistence"]),

@@ -76,6 +76,7 @@ public enum HUDAccessibility {
         case .setColorblindMode(let m): return "Colorblind mode: \(colorblindModeName(m))"
         case .settingsClose: return "Close Settings"
         case .titleNewRun: return "Start Run"
+        case .titleDailyRun: return "Daily Run"
         case .titleContinue: return "Continue"
         case .titleSettings: return "Settings"
         case .titleQuit: return "Quit"
@@ -132,6 +133,7 @@ public enum HUDAccessibility {
         case .setColorblindMode(_): return "Changes colorblind mode"
         case .settingsClose: return "Closes settings"
         case .titleNewRun: return "Starts a new run"
+        case .titleDailyRun: return "Starts today's daily challenge run"
         case .titleContinue: return "Continues the last run"
         case .titleSettings: return "Opens settings"
         case .titleQuit: return "Quits the game"
@@ -181,7 +183,7 @@ public enum HUDAccessibility {
              .pauseRestart, .pauseNewRun, .pauseQuitMenu,
              .settingsTab(_),
              .settingsClose,
-             .titleNewRun, .titleContinue, .titleSettings,
+             .titleNewRun, .titleDailyRun, .titleContinue, .titleSettings,
              .titleQuit, .titleSeedEntry, .titleSeedDigit(_),
              .titleSeedBackspace, .titleSeedClear,
              .titleSeedRandom, .titleSeedStart,

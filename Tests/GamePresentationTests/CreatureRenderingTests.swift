@@ -1,6 +1,6 @@
 import XCTest
 @testable import GamePresentation
-import SimulationCore
+@testable import SimulationCore
 import Foundation
 
 /// Headless tests for creature sprite rendering: animation state machine, facing, hit flash, death animation.
@@ -400,5 +400,87 @@ final class CreatureRenderingTests: XCTestCase {
                         hitFlashTicksRemaining: 0, diedThisTick: false)
         ], currentTick: 100, deadTracking: &dt5)
         XCTAssertEqual(idleFrame.creatures[0].animationState, .idle)
+    }
+    // MARK: - Hit flash range (creature-kill-flash-crash)
+
+    private func renderThroughCreaturePass(hitFlashTicks: UInt8, animationState: CreatureAnimationState) -> LayerOutput {
+        let viewport = FixtureViewport(
+            drawableWidth: Double(FixtureViewport.longEdgeCells),
+            drawableHeight: Double(FixtureViewport.longEdgeCells),
+            center: CellPosition(x: 0, y: 0),
+            longEdgeCells: FixtureViewport.longEdgeCells,
+            worldBounds: nil
+        )!
+        let creature = RenderCreature(
+            id: 1, position: CellPosition(x: 0, y: 0), kind: .crawler, velocity: .zero,
+            animationState: animationState, facing: 1, hitFlashTicks: hitFlashTicks
+        )
+        let frame = RenderFrame(
+            materialDirtyRects: [], creatures: [creature], particleEmitters: [], lightSources: [],
+            camera: CameraData(targetCenter: SIMD2<Float>(0, 0)), tick: 0, projectiles: [], debris: [],
+            blastFlash: BlastFlash(cells: [], tick: 0)
+        )
+        return CreaturePass().execute(context: RenderContext(viewport: viewport, frameIndex: 0), frame: frame)
+    }
+
+    /// The simulation sets the full flash on every hit; rendering it must not trap.
+    func testCreaturePassRendersFullSimulationHitFlash() {
+        let output = renderThroughCreaturePass(
+            hitFlashTicks: UInt8(Creature.hitFlashDurationTicks), animationState: .hurt)
+        XCTAssertTrue(output.pixels.contains { $0 != 0 }, "flashed creature should draw pixels")
+    }
+
+    /// A killed creature keeps its last flash (it no longer advances) while its death animation plays.
+    func testCreaturePassRendersKilledCreatureWithFlash() {
+        let output = renderThroughCreaturePass(
+            hitFlashTicks: UInt8(Creature.hitFlashDurationTicks), animationState: .death)
+        XCTAssertEqual(output.drawCalls, 1)
+    }
+
+    /// Flash alpha is full at the start of a flash, 0 without one, and clamped for any published value.
+    func testHitFlashAlphaCoversEveryPublishedValue() {
+        XCTAssertEqual(CreaturePass.hitFlashAlpha(ticks: 0), 0)
+        XCTAssertEqual(CreaturePass.hitFlashAlpha(ticks: UInt8(Creature.hitFlashDurationTicks)), 255)
+        for ticks in 0...UInt8.max {
+            let alpha = CreaturePass.hitFlashAlpha(ticks: ticks)
+            XCTAssertLessThanOrEqual(alpha, 255)
+            if ticks >= UInt8(Creature.hitFlashDurationTicks) { XCTAssertEqual(alpha, 255) }
+        }
+    }
+    /// The crash path: kill a crawler through `CaveRun`, publish the frame, render it with `CreaturePass`.
+    func testKillingCreatureThroughCaveRunRendersWithoutTrapping() throws {
+        let base = try CaveRun(seed: 42, width: 256, height: 128)
+        let spawn = base.world.spawn
+        var run = CaveRun(
+            seed: base.seed, size: base.size, world: base.world,
+            character: FixtureCharacter(position: CellPosition(x: spawn.x + 200, y: spawn.y - 200)),
+            outcome: .playing, simulation: base.simulation, fallLimit: base.fallLimit,
+            creatures: [Creature(id: 1, kind: .crawler, position: spawn)], nextCreatureId: 2
+        )
+        let path = [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)]
+        while run.creatures[0].alive {
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical, damageBonus: 0)],
+                                 explosion: nil)
+            run.advanceCreatures()
+        }
+        XCTAssertEqual(run.creatures[0].hitFlashTicksRemaining, Creature.hitFlashDurationTicks)
+
+        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        let snapshot = run.simulation.snapshot
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot, previousSnapshot: nil, character: run.character, creatures: run.creatures,
+            blastFlash: snapshot.blastFlash, projectileSnapshots: snapshot.projectiles,
+            debrisSnapshots: snapshot.debris, rigidBodySnapshots: snapshot.rigidBodies,
+            deadCreatureTracking: &deadTracking
+        )
+        XCTAssertEqual(frame.creatures.map(\.animationState), [.death])
+
+        let viewport = FixtureViewport(
+            drawableWidth: Double(FixtureViewport.longEdgeCells),
+            drawableHeight: Double(FixtureViewport.longEdgeCells),
+            center: spawn, longEdgeCells: FixtureViewport.longEdgeCells, worldBounds: nil
+        )!
+        let output = CreaturePass().execute(context: RenderContext(viewport: viewport, frameIndex: 0), frame: frame)
+        XCTAssertTrue(output.pixels.contains { $0 != 0 }, "dying creature should draw pixels")
     }
 }

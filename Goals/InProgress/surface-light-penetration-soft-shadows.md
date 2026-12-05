@@ -105,3 +105,46 @@ maps, new light types, and moving the opacity/penetration mask off the CPU.
 - Frame time of the lighting pass is reported before and after on the local
   Mac (local measurement only); if softness sampling makes it noticeably
   slower, the sample-count constant is tuned and the tradeoff recorded.
+
+## Result
+
+Lighting multiplies the base colour (`base * clamp(ambient + light, 0, 1)`) on
+the Metal, CPU and headless composite paths. Light soaks into materials with
+transmission `1/(1+D²)` from a per-material penetration depth. Shadows are soft:
+4 fixed rays over a disc, default softness 1.5. CPU and Metal share packing,
+constants and mask; the parity tests compile the shipping shader source (maximum
+difference 1/255).
+
+Performance (local loaded Mac, 509x318, Release; details in PLAN.md "Lighting
+pass baseline"): GPU kernel cave 0.85 -> 5.06 ms, dense lava scene 10.96 ->
+23.33 ms. The 4 ms / 2x threshold stays exceeded after reducing 8 -> 4 rays; the
+lava scene is over the 16.67 ms frame budget. Accepted as a recorded tradeoff;
+follow-up `lighting-tile-light-culling`.
+
+Unverified:
+
+- No world frame seen in the running app (UI scripting denied). The in-app
+  shader, lit frame and HUD blend are covered only by the offscreen
+  `AppleHostTests/MetalRendererTests` (Debug and Release).
+- The Release app, built from the final branch on current `main`, was launched
+  to the title screen only (clean log, no renderer or shader error); no run was
+  started in it.
+- Soft shadow edges were seen only in a synthetic CPU-rendered scene, not in a
+  cave capture. All captures use the CPU path.
+- `HeadlessWatchdogTests.testTenThousandTicksFireOverOilCompletes` exceeded its
+  45 s CPU-time limit on a loaded machine, before and after this change
+  (`fire-oil-watchdog-baseline`).
+- Test-time limits (no test over 3 s, suite within 60 s) could not be measured
+  on a loaded machine. `RenderGraph.executeHeadless` now builds the CPU light
+  map with 4-ray soft shadows (cave CPU light map 102 -> 376 ms), so RenderGraph
+  tests that call it are probably slower because of this change, not only
+  because of load: `testShimmerAtTickBoundary` 2.0 s before, 5.0 and 8.3 s after.
+- The full `swift test --parallel -c release` suite last ran before the rebase
+  onto `main` (c3bcdb90); on the final tree only the lighting suites, the
+  Release build and `AppleHostTests/MetalRendererTests` ran. The delivery
+  merge's full checks are the first full run on the final tree.
+- iPhone and iOS Simulator, including GPU lighting cost (the 5.06 ms cave
+  kernel time is a local Mac figure), and the owner's judgement of the look:
+  how dark the cave now reads, and whether the default 1.5-cell softness reads
+  as soft (penumbra 13 cells hard vs 14 at softness 2)
+  (`emissive-self-light-readability`).

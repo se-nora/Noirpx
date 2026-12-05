@@ -196,16 +196,18 @@ final class DiggingSpellsTests: XCTestCase {
                           "Sand near explosion should be destroyed")
     }
 
-    func testBombFuseDetonatesOnExpiry() throws {
+    func testRangedBombFuseDetonatesOnExpiry() throws {
         var sim = makeSimulation()
 
-        // No blocking materials - bomb flies until lifetime expires
-        let bp = bombBlueprint()
+        // No blocking materials. Bombs have no range by default (they explode
+        // on impact); with a range set, expiry is the fuse and detonates it.
+        var bp = bombBlueprint()
+        bp.maxRange = 10
         let origin = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 100, y: 0) // Far target, won't reach
         _ = sim.spawnProjectile(blueprint: bp, origin: origin, target: target)
 
-        // Advance enough ticks for bomb to expire (lifetime = maxRange * 4 = 40 ticks)
+        // Advance past the fuse (lifetime = 10 cells at 1 cell/tick + 1 = 11 ticks; gravity may expire it sooner)
         for _ in 0..<50 {
             try sim.advance()
         }
@@ -545,7 +547,7 @@ final class DiggingSpellsTests: XCTestCase {
     func testBombFuseDetonationCreatesExplosion() throws {
         var sim = makeSimulation()
 
-        // Zero-gravity bomb flies right at speed 1.0 (256 Q8), maxRange=32, lifetime=128 ticks
+        // Zero-gravity bomb flies right at speed 1.0 (256 Q8), maxRange=32, lifetime=33 ticks
         // Range clamp at maxRange=32 cells stops projectile at x=32 after 32 ticks.
         let center = CellPosition(x: 32, y: 0)
         for dx in -3...3 {

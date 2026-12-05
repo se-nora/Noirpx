@@ -41,7 +41,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public let name: String                  // display name
     public let primaryMaterial: Material     // material placed along the wand ray
     public let secondaryMaterial: Material?  // optional trailing material (e.g. steam after fire)
-    public let maxRange: Int                 // cells along ray (1…32)
+    public var maxRange: Int?                // flight distance in cells before expiry; nil (default) = no range
     public let budgetPerTick: Int            // cells placed per simulation tick (1…8)
     public let cooldownTicks: UInt16         // ticks before spell can be cast again (0 = no cooldown)
     public let manaCost: UInt8               // 0…255 mana points (0 = free)
@@ -54,7 +54,7 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 name: String,
                 primaryMaterial: Material,
                 secondaryMaterial: Material? = nil,
-                maxRange: Int = 12,
+                maxRange: Int? = nil,
                 budgetPerTick: Int = 3,
                 cooldownTicks: UInt16 = 0,
                 manaCost: UInt8 = 0,
@@ -230,18 +230,18 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 
 | ID | Name | Pattern (row-major, nil=wildcard) | Primary | Secondary | Range | Budget | Cooldown | Mana | Flags |
 |----|------|-----------------------------------|---------|-----------|-------|--------|----------|------|-------|
-| firebolt | Firebolt | [fire, fire, fire, nil, magicLiquid, nil, nil, nil, nil] | fire | — | 12 | 3 | 30 | 10 | — |
-| waterjet | Water Jet | [water, water, water, nil, gold, nil, nil, nil, nil] | water | — | 16 | 4 | 20 | 8 | piercing |
-| lava_lob | Lava Lob | [lava, nil, nil, nil, pitch, nil, nil, nil, gunpowder] | lava | fire | 10 | 2 | 60 | 20 | leavesTrail |
-| acid_spray | Acid Spray | [acid, acid, nil, acid, slime, nil, nil, nil, nil] | acid | — | 8 | 3 | 40 | 12 | piercing |
-| blood_boil | Blood Boil | [blood, blood, blood, nil, oil, nil, nil, nil, nil] | blood | fire | 12 | 3 | 45 | 15 | leavesTrail |
-| ice_shard | Ice Shard | [ice, ice, ice, nil, water, nil, nil, nil, nil] | ice | — | 14 | 3 | 25 | 10 | piercing |
-| bomb | Bomb | [gunpowder, gunpowder, gunpowder, nil, fire, nil, nil, nil, pitch] | empty | — | 10 | 1 | 90 | 30 | explosive |
-| gunpowder_blast | Gunpowder Blast | [gunpowder, gunpowder, gunpowder, nil, fire, nil, nil, nil, nil] | empty | — | 8 | 2 | 80 | 25 | explosive |
-| golden_touch | Golden Touch | [gold, gold, gold, nil, magicLiquid, nil, nil, nil, nil] | gold | — | 10 | 2 | 50 | 18 | — |
-| steam_cloud | Steam Cloud | [steam, steam, nil, steam, water, nil, nil, nil, nil] | steam | water | 6 | 4 | 30 | 8 | leavesTrail |
-| magic_missile | Magic Missile | [magicLiquid, magicLiquid, magicLiquid, nil, gold, nil, nil, nil, nil] | magicLiquid | — | 18 | 3 | 40 | 22 | homing |
-| dig_bolt | Digging Bolt | [sand, sand, sand, nil, ice, nil, nil, nil, gunpowder] | empty | — | 16 | 2 | 60 | 20 | digging |
+| firebolt | Firebolt | [fire, fire, fire, nil, magicLiquid, nil, nil, nil, nil] | fire | — | — | 3 | 30 | 10 | — |
+| waterjet | Water Jet | [water, water, water, nil, gold, nil, nil, nil, nil] | water | — | — | 4 | 20 | 8 | piercing |
+| lava_lob | Lava Lob | [lava, nil, nil, nil, pitch, nil, nil, nil, gunpowder] | lava | fire | — | 2 | 60 | 20 | leavesTrail |
+| acid_spray | Acid Spray | [acid, acid, nil, acid, slime, nil, nil, nil, nil] | acid | — | — | 3 | 40 | 12 | piercing |
+| blood_boil | Blood Boil | [blood, blood, blood, nil, oil, nil, nil, nil, nil] | blood | fire | — | 3 | 45 | 15 | leavesTrail |
+| ice_shard | Ice Shard | [ice, ice, ice, nil, water, nil, nil, nil, nil] | ice | — | — | 3 | 25 | 10 | piercing |
+| bomb | Bomb | [gunpowder, gunpowder, gunpowder, nil, fire, nil, nil, nil, pitch] | empty | — | — | 1 | 90 | 30 | explosive |
+| gunpowder_blast | Gunpowder Blast | [gunpowder, gunpowder, gunpowder, nil, fire, nil, nil, nil, nil] | empty | — | — | 2 | 80 | 25 | explosive |
+| golden_touch | Golden Touch | [gold, gold, gold, nil, magicLiquid, nil, nil, nil, nil] | gold | — | — | 2 | 50 | 18 | — |
+| steam_cloud | Steam Cloud | [steam, steam, nil, steam, water, nil, nil, nil, nil] | steam | water | — | 4 | 30 | 8 | leavesTrail |
+| magic_missile | Magic Missile | [magicLiquid, magicLiquid, magicLiquid, nil, gold, nil, nil, nil, nil] | magicLiquid | — | — | 3 | 40 | 22 | homing |
+| dig_bolt | Digging Bolt | [sand, sand, sand, nil, ice, nil, nil, nil, gunpowder] | empty | — | — | 2 | 60 | 20 | digging |
 
 - Wildcard slots (nil) match any material and are NOT consumed.
 - Non-wildcard slots consume 1 count per craft.
@@ -275,19 +275,15 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 | Cave World | ✅ | ❌ | ❌ |
 | Cave Run | ❌ | ❌ | ❌ |
 
-## Spell Cast Resolution (Ray-Cast Model)
+## Spell Cast Resolution (Projectile Model)
 
-1. On cast start, `WandController.tryStartCast()` checks cooldown and mana. On success, sets cooldown, reserves mana, returns `.started`.
-2. Host computes ray cells from wand tip toward cursor using `SpellCasting.rayCells(from:to:maxRange:)`.
-3. Each simulation tick, `SpellCasting.advanceCast` consumes `budgetPerTick` cells from the ray via `WandCastProgress.nextBatch()`.
-4. For each cell in the batch:
-   - If cell contains solid material → cast ends, impact = that cell
-   - Otherwise place `primaryMaterial` (or `secondaryMaterial` if `flags.contains(.leavesTrail)` and not first cell)
-5. When ray exhausted or solid hit, cast completes:
-   - Resolve `footprint` at impact cell via `SpellFootprint.resolve()`
-   - Enqueue `SimulationCommand`s for next tick with `isSpellCommand = true`
-   - Primary footprint cells (`isPrimary = true`) skipped if overlapping character body
-6. `WandController.cancelCast()` refunds reserved mana but keeps cooldown (per spec).
+1. While cast is held and the wand is idle, the worker calls `WandController.tryStartCast()`, which checks the next occupied slot's cooldown and mana and starts the cast sequence.
+2. Each tick `WandController.tick()` returns the `PendingCast`s that fire this tick (modifiers applied, mana spent, cast delay and recharge advanced).
+3. The worker spawns each one with `CaveRun.castSpell(blueprint:origin:toward:)` from the character's center toward the aim cell (plus the cast's `aimOffset`). `Simulation.spawnProjectile` gives it the blueprint's `lifetimeTicks` and refuses a blueprint without speed.
+4. Each simulation tick the projectile moves `speed` (Q8 cells per tick) along a Bresenham segment, with gravity applied after the move. It impacts on a solid cell, on a non-empty cell unless piercing, or at the world edge, and passes through its owner's body unless `friendlyFire`.
+5. A projectile has no range unless its blueprint sets `maxRange`: it flies until it impacts. Its lifetime is then only a safety cap (`ProjectileBlueprint.unrangedLifetimeTicks`, 65,535 ticks) that ends one which never hits anything, such as a bomb thrown into open void. With a range it expires after that many cells. Lifetime expiry without impact detonates an explosive projectile and removes any other.
+6. On impact an explosive projectile enqueues an explosion; any other applies its `footprint` at the impact cell.
+7. `WandController.cancelCast()` refunds reserved mana but keeps cooldown (per spec).
 
 ## Cooldown & Mana Rules
 

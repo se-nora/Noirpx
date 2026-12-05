@@ -424,7 +424,7 @@ public struct WandController: Equatable, Sendable {
     /// Applies a single modifier to a list of blueprints, returning the modified list.
     /// Effects:
     ///   - double_cast: duplicates each blueprint (regression-tested).
-    ///   - speed_up: doubles speed, reduces maxRange by 2 (min 1).
+    ///   - speed_up: doubles speed, reduces a set maxRange by 2 (min 1); no range stays none.
     ///   - heavy_shot: adds +10 damageBonus, reduces speed to 3/4, adds +8 recoil.
     ///   - damage_plus: adds +5 damageBonus.
     ///   - multicast: returns N copies (N=3) with deterministic symmetric aim offsets;
@@ -464,7 +464,7 @@ public struct WandController: Equatable, Sendable {
                 var copy = bp
                 // speed is UInt16; use Int math to avoid overflow, then clamp.
                 copy.speed = ProjectileSpeed(min(Int(UInt16.max), Int(bp.speed) * 2))
-                copy.maxRange = max(1, bp.maxRange - 2)
+                copy.maxRange = bp.maxRange.map { max(1, $0 - 2) }
                 return copy
             }
 

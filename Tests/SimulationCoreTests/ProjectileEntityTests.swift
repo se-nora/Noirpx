@@ -180,13 +180,13 @@ final class ProjectileEntityTests: XCTestCase {
     func testLifetimeExpiry() throws {
         var sim = makeSimulation()
         // Use a slow projectile with short range
-        let blueprint = RecipeRegistry.blueprintById["golden_touch"]! // speed=512, maxRange=10
+        var blueprint = RecipeRegistry.blueprintById["golden_touch"]! // speed=512
+        blueprint.maxRange = 10 // opt-in range; unranged spells fly until impact
         let origin = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 100, y: 0)
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
 
-        // Lifetime = maxRange * 4 = 40 ticks
-        // Advance 40 ticks - should expire
+        // Lifetime = 10 cells at 2 cells/tick + 1 = 6 ticks; 40 ticks is well past it
         for _ in 0..<40 {
             try sim.advance()
         }
@@ -273,14 +273,14 @@ final class ProjectileEntityTests: XCTestCase {
         // Use a fixed seed for deterministic behavior
         let seed: UInt64 = 42
 
-        // Run 1: place a wall at maxRange (12) to simulate hitting a target at max range
+        // Run 1: place a wall 12 cells out for the firebolt to hit
         var sim1 = Simulation(seed: seed)
         let blueprint1 = RecipeRegistry.blueprintById["firebolt"]!
         let origin = CellPosition(x: 0, y: 0)
-        let target = CellPosition(x: 12, y: 0) // maxRange = 12
+        let target = CellPosition(x: 12, y: 0) // the wall cell
         _ = sim1.spawnProjectile(blueprint: blueprint1, origin: origin, target: target)
 
-        // Place solid wall at maxRange to cause impact
+        // Place a solid wall at x=12 to cause impact
         try sim1.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 12, y: 0), material: .solid))
 
         var positions1: [CellPosition] = []
@@ -332,15 +332,16 @@ final class ProjectileEntityTests: XCTestCase {
         XCTAssertEqual(impactMaterial, .fire, "Fire footprint should be at impact cell")
     }
 
-    /// Test firebolt lifetime expiry (no collision, expires after maxRange * 4 ticks)
+    /// Test ranged firebolt expiry (no collision, expires after flying maxRange cells)
     func testFireboltLifetimeExpiry() throws {
         var sim = Simulation(seed: 123)
-        let blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        var blueprint = RecipeRegistry.blueprintById["firebolt"]!
+        blueprint.maxRange = 12 // opt-in range; firebolt itself has none
         let origin = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 100, y: 0) // far target, no walls
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
 
-        // Firebolt: maxRange=12, speed=256 (1 cell/tick), lifetime=48 ticks
+        // Firebolt with maxRange=12, speed=256 (1 cell/tick), lifetime=13 ticks
         // Range clamp at maxRange=12 cells stops projectile at ~12 cells (tick 12)
         var positions: [CellPosition] = []
         for _ in 0..<50 {

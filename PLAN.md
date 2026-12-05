@@ -295,6 +295,20 @@ and `GamePresentation`; a shared multiplatform Xcode app target hosts them. No
 external dependencies. Add a dependency, platform requirement, or generated
 asset only for a demonstrated need, and record the decision here.
 
+Debug builds compile the app target, `SimulationCore`, and `GamePresentation`
+with `-O` (project `SWIFT_OPTIMIZATION_LEVEL`, and a Debug-only `unsafeFlags`
+setting in `Package.swift`). The per-cell simulation loops, snapshot
+publishing, and CPU rasterization are dominated at `-Onone` by unspecialized
+generics, protocol-witness iteration, per-cell closure thunks, and
+retain/release: a Debug run measured 1.3 FPS in a cave run against about 35 FPS
+with `-O` and about 53 FPS in Release (seed 4, M3, machine shared with other
+builds). Debug keeps assertions, testability, and debug info; the cost is less
+precise stepping and variable inspection in these modules. The remaining gap
+to Release is most likely Release's whole-module and cross-module
+optimization (not measured separately), which Debug leaves off to keep
+incremental builds fast. To debug a module at
+`-Onone`, drop its `optimizedInDebug` setting locally.
+
 ## Milestones
 
 Milestones group goals; the `Goals/` tree is the executable queue.

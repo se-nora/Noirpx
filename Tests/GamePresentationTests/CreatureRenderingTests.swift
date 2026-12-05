@@ -401,6 +401,7 @@ final class CreatureRenderingTests: XCTestCase {
         ], currentTick: 100, deadTracking: &dt5)
         XCTAssertEqual(idleFrame.creatures[0].animationState, .idle)
     }
+
     // MARK: - Hit flash range (creature-kill-flash-crash)
 
     private func renderThroughCreaturePass(hitFlashTicks: UInt8, animationState: CreatureAnimationState) -> LayerOutput {
@@ -447,6 +448,7 @@ final class CreatureRenderingTests: XCTestCase {
             if ticks >= UInt8(Creature.hitFlashDurationTicks) { XCTAssertEqual(alpha, 255) }
         }
     }
+
     /// The crash path: kill a crawler through `CaveRun`, publish the frame, render it with `CreaturePass`.
     func testKillingCreatureThroughCaveRunRendersWithoutTrapping() throws {
         let base = try CaveRun(seed: 42, width: 256, height: 128)
@@ -482,5 +484,13 @@ final class CreatureRenderingTests: XCTestCase {
         )!
         let output = CreaturePass().execute(context: RenderContext(viewport: viewport, frameIndex: 0), frame: frame)
         XCTAssertTrue(output.pixels.contains { $0 != 0 }, "dying creature should draw pixels")
+    }
+
+    /// Every tick of a hit flash draws the hurt sprite (no tick lands on an out-of-atlas frame).
+    func testHurtSpriteDrawsOnEveryFlashTick() {
+        for ticks in 1...UInt8(Creature.hitFlashDurationTicks) {
+            let output = renderThroughCreaturePass(hitFlashTicks: ticks, animationState: .hurt)
+            XCTAssertTrue(output.pixels.contains { $0 != 0 }, "hurt sprite missing at flash tick \(ticks)")
+        }
     }
 }

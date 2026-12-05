@@ -179,9 +179,10 @@ public struct CreaturePass: RenderPass {
             return min(Int(frameIndex % UInt64(frameCount)), frameCount - 1)
 
         case .hurt:
-            // Hurt: frame 0 for first 2 ticks, frame 1 for next 2 ticks
-            let flashPhase = 4 - Int(creature.hitFlashTicks)
-            return min(flashPhase / 2, frameCount - 1)
+            // Hurt: the frames split the flash duration evenly, first frame on the hit tick
+            let duration = Creature.hitFlashDurationTicks
+            let elapsed = duration - min(Int(creature.hitFlashTicks), duration)
+            return min(elapsed * frameCount / duration, frameCount - 1)
 
         case .death:
             // Death: advance per tick, clamp to last frame (stays on final frame until removed)

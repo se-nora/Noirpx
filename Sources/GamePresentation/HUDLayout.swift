@@ -880,6 +880,29 @@ public enum HUDLayout {
             enabled: state.continueEnabled,
             textColor: state.continueEnabled ? .rgba(255, 255, 255, 255) : .rgba(120, 120, 120, 255)
         )
+        // Render latest save slot metadata below Continue button when available
+        // Use the same most-recent selection as .titleContinue (max by saveDate, tiebreak slotIndex)
+        if state.continueEnabled, let latestSlot = state.saveSlots.max(by: { lhs, rhs in
+            if lhs.saveDate == rhs.saveDate {
+                return lhs.slotIndex < rhs.slotIndex
+            }
+            return lhs.saveDate < rhs.saveDate
+        }) {
+            let slotInfo = "Level \(latestSlot.level) • \(latestSlot.biomeName) • Depth \(latestSlot.depthY) • Gold \(latestSlot.runGold) • \(formatPlayTime(latestSlot.playTimeTicks))"
+            let infoWidth = BitmapFont.textWidth(slotInfo)
+            let infoRect = DisplayRect(
+                x: max(0, (width - infoWidth) / 2),
+                y: by + buttonHeight,
+                width: infoWidth,
+                height: lh
+            )
+            list.append(.text(
+                rect: infoRect,
+                runs: [DisplayTextRun(text: slotInfo, color: .rgba(160, 160, 160, 255))],
+                baselineFromTop: 6
+            ))
+            by += lh + 4
+        }
         by += buttonHeight + buttonGap
 
         // Settings
@@ -1083,7 +1106,7 @@ public enum HUDLayout {
     // MARK: - Death summary overlay
 
     /// Renders a dimmed full-screen summary when `outcome == .died`.
-    private static func summaryOverlay(width: Int, height: Int, state: DisplayListState) -> DisplayList {
+    public static func summaryOverlay(width: Int, height: Int, state: DisplayListState) -> DisplayList {
         var list = DisplayList(width: width, height: height)
 
         // Dim scrim behind the summary panel.

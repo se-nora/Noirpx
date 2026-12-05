@@ -203,8 +203,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
         if let renderer = delegate as? MetalRenderer {
             let point = self.convert(event.locationInWindow, from: nil)
             let y = self.isFlipped ? point.y - self.bounds.minY : self.bounds.maxY - point.y
-            // Approximate display-list coordinates (scale applied downstream)
-            if let tag = renderer.hitTest(x: Int(point.x), y: Int(y)) {
+            if let tag = renderer.hitTest(x: Int(point.x), y: Int(y), view: self) {
                 onActionTag?(tag)
                 return
             }

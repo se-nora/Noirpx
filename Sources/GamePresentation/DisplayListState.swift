@@ -1,5 +1,6 @@
 import Foundation
 import SimulationCore
+import GamePersistence
 
 /// World kind for HUD layout.
 public enum DisplayWorldKind: Equatable, Sendable {
@@ -169,6 +170,8 @@ public struct DisplayListState: Equatable, Sendable {
     public let titleScreen: Bool
     public let continueEnabled: Bool
     public let versionString: String
+    /// Save slot metadata for Continue button display (level, biome, depth, gold, playtime)
+    public let saveSlots: [SaveSlotMetadata]
 
     // Title seed entry
     public let seedEntryOpen: Bool
@@ -176,6 +179,10 @@ public struct DisplayListState: Equatable, Sendable {
     /// Pending run modifiers selected by the player on the seed-entry screen
     /// before starting a run. Reset to `.none` after the run begins.
     public let pendingRunModifiers: RunModifiers
+
+    // Viewport dimensions for overlay rendering (independent of world size)
+    public let viewportWidth: Int
+    public let viewportHeight: Int
 
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
@@ -247,6 +254,7 @@ public struct DisplayListState: Equatable, Sendable {
         titleScreen: Bool = false,
         continueEnabled: Bool = false,
         versionString: String = "",
+        saveSlots: [SaveSlotMetadata] = [],
         seedEntryOpen: Bool = false,
         seedEntryValue: String = "",
         pendingRunModifiers: RunModifiers = .none,
@@ -259,7 +267,9 @@ public struct DisplayListState: Equatable, Sendable {
         textScale: Float = 1.0,
         reducedMotion: Bool = false,
         highContrast: Bool = false,
-        colorblindMode: String = "none"
+        colorblindMode: String = "none",
+        viewportWidth: Int = 0,
+        viewportHeight: Int = 0
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -327,8 +337,23 @@ public struct DisplayListState: Equatable, Sendable {
         self.titleScreen = titleScreen
         self.continueEnabled = continueEnabled
         self.versionString = versionString
+        self.saveSlots = saveSlots
         self.seedEntryOpen = seedEntryOpen
         self.seedEntryValue = seedEntryValue
         self.pendingRunModifiers = pendingRunModifiers
+        self.viewportWidth = viewportWidth
+        self.viewportHeight = viewportHeight
     }
+
+    /// A minimal empty state for use when no simulation state is available.
+    public static let empty = DisplayListState(
+        version: "",
+        worldKind: .cave,
+        seed: 0,
+        worldWidth: 0,
+        worldHeight: 0,
+        tick: 0,
+        selectedMaterial: .sand,
+        isCasting: false
+    )
 }

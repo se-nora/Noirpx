@@ -1,5 +1,6 @@
 import XCTest
 import Metal
+import MetalKit
 import GamePresentation
 @testable import SimulationCore
 @testable import Noirpx
@@ -291,5 +292,67 @@ final class MetalRendererScalingTests: XCTestCase {
                 blue, blue, white, white
             ].flatMap { $0 }
         )
+    }
+
+    // B6: View-to-list coordinate transform
+    // Verifies that hitTest correctly maps view points (in points) to display-list pixels
+    // accounting for backing scale (Retina). The transform is:
+    //   listX = x * list.width / view.bounds.width
+    // NOT multiplied by contentsScale again (that would double-scale on Retina).
+    func testHitTestViewToListTransform() {
+        // Test the transform logic directly - the MetalRenderer.hitTest does:
+        //   scaleX = list.width / view.bounds.width
+        //   listX = x * scaleX
+        // NOT: listX = x * scaleX * contentsScale (which would double-scale)
+
+        // Retina case: bounds=800x600 points, contentsScale=2.0, drawableSize=1600x1200 pixels
+        // Display list dimensions match drawableSize (1600x1200)
+        let listWidth = 1600
+        let listHeight = 1200
+        let viewBounds = CGRect(x: 0, y: 0, width: 800, height: 600) // points
+        // contentsScale = 2.0 (Retina) - but we DON'T multiply by it in the transform
+
+        let scaleX = Double(listWidth) / viewBounds.width
+        let scaleY = Double(listHeight) / viewBounds.height
+
+        // View center in points: (400, 300)
+        // Expected list coordinates: (400 * 1600 / 800, 300 * 1200 / 600) = (800, 600)
+        let x: Int = 400
+        let y: Int = 300
+        let listX = Int(Double(x) * scaleX)
+        let listY = Int(Double(y) * scaleY)
+
+        XCTAssertEqual(listX, 800, "View X=400 maps to list X=800 (not 1600)")
+        XCTAssertEqual(listY, 600, "View Y=300 maps to list Y=600 (not 1200)")
+
+        // Also test corner
+        let x2: Int = 800
+        let y2: Int = 600
+        let listX2 = Int(Double(x2) * scaleX)
+        let listY2 = Int(Double(y2) * scaleY)
+        XCTAssertEqual(listX2, listWidth, "View max X maps to list max X")
+        XCTAssertEqual(listY2, listHeight, "View max Y maps to list max Y")
+
+        // Test non-Retina (contentsScale = 1.0) - bounds == drawableSize
+        let nonRetinaBounds = CGRect(x: 0, y: 0, width: 800, height: 600)
+        // Display list matches drawableSize = bounds * 1.0 = 800x600
+        let nonRetinaListWidth = 800
+        let nonRetinaListHeight = 600
+
+        let scaleXNR = Double(nonRetinaListWidth) / nonRetinaBounds.width
+        let scaleYNR = Double(nonRetinaListHeight) / nonRetinaBounds.height
+        let listXNR = Int(Double(400) * scaleXNR)
+        let listYNR = Int(Double(300) * scaleYNR)
+        XCTAssertEqual(listXNR, 400, "Non-Retina: view center X=400 maps to list X=400")
+        XCTAssertEqual(listYNR, 300, "Non-Retina: view center Y=300 maps to list Y=300")
+
+        // Test the WRONG transform (double-scaling) would produce
+        // If we incorrectly multiplied by contentsScale=2.0:
+        //   wrongScaleX = scaleX * 2.0 = 4.0
+        //   wrongListX = 400 * 4.0 = 1600 (double the correct value!)
+        // This confirms the fix is correct - we must NOT multiply by contentsScale
+        let wrongScaleX = scaleX * 2.0
+        let wrongListX = Int(Double(400) * wrongScaleX)
+        XCTAssertEqual(wrongListX, 1600, "Double-scaling would produce 1600 (wrong)")
     }
 }

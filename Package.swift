@@ -15,7 +15,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "SimulationCore", dependencies: ["GamePersistence"]),
-        .target(name: "GamePresentation", dependencies: ["SimulationCore"]),
+        .target(name: "GamePresentation", dependencies: ["SimulationCore", "GamePersistence"]),
         .target(name: "GamePersistence", dependencies: []),
         .executableTarget(name: "CaptureComparison", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "HUDRender", dependencies: ["SimulationCore", "GamePresentation"]),

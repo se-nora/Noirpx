@@ -62,6 +62,7 @@ struct MetalSurface {
         return renderer
     }
 
+    @MainActor
     func configure(_ view: MTKView, coordinator: MetalRenderer) {
         view.device = device
         view.clearColor = MTLClearColor(red: 0.06, green: 0.08, blue: 0.12, alpha: 1)
@@ -74,7 +75,10 @@ struct MetalSurface {
             inputView.onCycleMaterial = onCycleMaterial
             inputView.onToggleHUD = onToggleHUD
             inputView.onToggleWorldMap = onToggleWorldMap
-            inputView.onHitTest = { x, y in coordinator.hitTest(x: x, y: y) }
+            inputView.onHitTest = { [weak coordinator, weak view] x, y in
+                guard let coordinator = coordinator, let view = view else { return nil }
+                return coordinator.hitTest(x: x, y: y, view: view)
+            }
             inputView.onBrushRadiusChanged = onBrushRadiusChanged
             inputView.brushRadius = brushRadius
             inputView.onCollectFluid = onCollectFluid
@@ -101,7 +105,10 @@ struct MetalSurface {
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask
-            inputView.onHitTest = { x, y in coordinator.hitTest(x: x, y: y) }
+            inputView.onHitTest = { [weak coordinator, weak view] x, y in
+                guard let coordinator = coordinator, let view = view else { return nil }
+                return coordinator.hitTest(x: x, y: y, view: view)
+            }
             inputView.onActionTag = onActionTag
             inputView.onPauseToggle = onPauseToggle
             if let iosInputView = view as? InputMetalView {

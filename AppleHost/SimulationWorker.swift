@@ -271,7 +271,7 @@ final class SimulationWorker {
                     let metadata = SaveSlotMetadataExtraction().metadata(
                         from: run, slot: slot, date: Date(), fileSize: bytes.count
                     )
-                    try SaveStore.shared.save(slot: slot, runBytes: bytes, metadata: metadata)
+                    try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
                     onSaveCompleted?(slot, metadata)
                 } catch {
                     onSaveFailed?(slot, error)

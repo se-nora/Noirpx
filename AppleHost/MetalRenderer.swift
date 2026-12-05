@@ -186,9 +186,23 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// Returns the action tag of the topmost region containing (x, y) in
     /// display-list logical pixel coordinates, or nil if none.
     /// Called by InputMetalView before falling through to world paint/aim.
-    public func hitTest(x: Int, y: Int) -> DisplayActionTag? {
-        guard let gameUI = gameUI else { return nil }
-        return gameUI.hitTest(x: x, y: y)
+    public func hitTest(x: Int, y: Int, view: MTKView) -> DisplayActionTag? {
+        // This is always called from AppKit/UIKit on the main thread.
+        // Use assumeIsolated to access @MainActor-isolated gameModel.displayState.
+        MainActor.assumeIsolated {
+            guard var gameUI = gameUI, let gameModel = gameModel else { return nil }
+            let list = gameUI.displayList(state: gameModel.displayState ?? DisplayListState.empty)
+            // Transform view coordinates (in points) to display-list pixel coordinates.
+            // view.bounds is in points; list.width/height are in logical pixels matching
+            // view.drawableSize (points * backingScale). The backing scale cancels out:
+            // listX = (x * backingScale) * (list.width / (view.bounds.width * backingScale))
+            //     = x * list.width / view.bounds.width
+            let scaleX = list.width > 0 ? Double(list.width) / view.bounds.width : 1.0
+            let scaleY = list.height > 0 ? Double(list.height) / view.bounds.height : 1.0
+            let listX = Int(Double(x) * scaleX)
+            let listY = Int(Double(y) * scaleY)
+            return gameUI.hitTest(x: listX, y: listY)
+        }
     }
 
     /// Hit regions registered during the last HUD display-list build.
@@ -199,6 +213,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
+    @MainActor
     func draw(in view: MTKView) {
         // Apply stored graphics flags (main-thread only; MTKView delegate).
         // vsync on → cap at fpsCap; vsync off → uncap at 120 Hz ceiling.
@@ -245,6 +260,32 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
 
+        // Report drawable size to GameModel every frame (unblocks viewport for HUD sizing).
+        let drawableSize = view.drawableSize
+        let viewport = FixtureViewport(drawableWidth: Double(drawableSize.width),
+                                       drawableHeight: Double(drawableSize.height))
+        if let vp = viewport {
+            gameModel.updateViewport(columns: vp.columns, rows: vp.rows)
+        }
+
+        // HUD-only draw path for screens without a render frame (title, settings, paused, died).
+        // bundle.appScreen tells us which screen we're on; we only need the viewport and HUD.
+        if bundle.renderFrame == nil {
+            // Only draw HUD on non-playing screens. If we're on .playing with no renderFrame,
+            // it's a transient state — just return and wait for next frame.
+            let isNonPlayingScreen = bundle.seed == 0 || bundle.outcome != .playing
+            if isNonPlayingScreen {
+                drawHUDOnly(
+                    in: view,
+                    frameStart: frameStart,
+                    frameIntervalUs: frameIntervalUs,
+                    deltaTime: deltaTime
+                )
+                return
+            }
+            if let interval = frameIntervalUs { onFrameTime(interval) }
+            return
+        }
         guard let renderFrame = bundle.renderFrame else {
             if let interval = frameIntervalUs { onFrameTime(interval) }
             return
@@ -298,6 +339,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         if gameUI == nil {
             var ui = GameUI(outputHeight: viewport.rows)
             ui.addChild(HudBar())
+            ui.addChild(TitleScreenComponent())
+            ui.addChild(SeedEntryComponent())
+            ui.addChild(PauseOverlayComponent())
+            ui.addChild(SettingsScreenComponent())
+            ui.addChild(DeathSummaryComponent())
             gameUI = ui
         }
 
@@ -318,7 +364,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
         )
-        textureDescriptor.usage = [.shaderRead, .shaderWrite]
+        textureDescriptor.usage = [MTLTextureUsage.shaderRead, MTLTextureUsage.shaderWrite]
         guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
               let lightTexture = device.makeTexture(descriptor: textureDescriptor),
               let hudTexture = device.makeTexture(descriptor: textureDescriptor),
@@ -800,7 +846,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
             pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
         )
-        textureDescriptor.usage = [.shaderRead]
+        textureDescriptor.usage = [MTLTextureUsage.shaderRead]
         guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
               let lightTexture = device.makeTexture(descriptor: textureDescriptor),
               let hudTexture = device.makeTexture(descriptor: textureDescriptor) else { return }
@@ -869,6 +915,166 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
         commandBuffer.commit()
+    }
+
+    /// HUD-only draw path for screens without a world render frame (title, settings, paused, died).
+    /// Builds a FixtureViewport from the drawable, constructs/refreshes gameUI, rasterizes the
+    /// display list, uploads hudTexture, clears material/light textures, and draws with ambient=1.0.
+    @MainActor
+    private func drawHUDOnly(
+        in view: MTKView,
+        frameStart: Double,
+        frameIntervalUs: UInt64?,
+        deltaTime: Double
+    ) {
+        guard let drawable = view.currentDrawable,
+              let queue = queue,
+              let commandBuffer = queue.makeCommandBuffer(),
+              let gameModel = gameModel,
+              let state = gameModel.displayState else { return }
+
+        // Viewport from drawable size
+        guard let viewport = FixtureViewport(drawableWidth: Double(drawable.texture.width),
+                                             drawableHeight: Double(drawable.texture.height)) else { return }
+
+        // Build or refresh GameUI component tree for HUD rendering
+        if gameUI == nil {
+            var ui = GameUI(outputHeight: viewport.rows)
+            ui.addChild(HudBar())
+            ui.addChild(TitleScreenComponent())
+            ui.addChild(SeedEntryComponent())
+            ui.addChild(PauseOverlayComponent())
+            ui.addChild(SettingsScreenComponent())
+            ui.addChild(DeathSummaryComponent())
+            gameUI = ui
+        } else if lastViewportColumns != viewport.columns || lastViewportRows != viewport.rows {
+            var ui = GameUI(outputHeight: viewport.rows)
+            ui.addChild(HudBar())
+            ui.addChild(TitleScreenComponent())
+            ui.addChild(SeedEntryComponent())
+            ui.addChild(PauseOverlayComponent())
+            ui.addChild(SettingsScreenComponent())
+            ui.addChild(DeathSummaryComponent())
+            gameUI = ui
+        }
+
+        // Rasterize HUD overlay
+        let rasterStart = CFAbsoluteTimeGetCurrent()
+        if var gameUI = gameUI {
+            let displayList = gameUI.displayList(state: state)
+            self.gameUI = gameUI
+            onDisplayStateDrawn?()
+            let hudRaster = DisplayListRaster.overlay(displayList)
+            let rasterTimeUs = UInt64((CFAbsoluteTimeGetCurrent() - rasterStart) * 1_000_000)
+            onRasterizeTime(rasterTimeUs)
+
+            // Create or reuse textures at logical viewport size
+            let textureWidth = viewport.columns
+            let textureHeight = viewport.rows
+            let pixelCount = textureWidth * textureHeight
+
+            // Recreate textures only if viewport size changed
+            if hudTexture == nil || lastViewportColumns != textureWidth || lastViewportRows != textureHeight {
+                let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
+                )
+                textureDescriptor.usage = [MTLTextureUsage.shaderRead]
+                self.hudTexture = device.makeTexture(descriptor: textureDescriptor)
+                // Material/light textures are only needed for the composite shader; create them once
+                let materialLightDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+                    pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
+                )
+                materialLightDescriptor.usage = [MTLTextureUsage.shaderRead]
+                // We'll create these lazily if nil, but we need them every frame for the shader
+                // Just create new ones if size changed
+            }
+
+            guard let hudTexture = hudTexture else { return }
+
+            // Create material/light textures for this frame (they're cleared anyway)
+            let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
+                pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
+            )
+            textureDescriptor.usage = [MTLTextureUsage.shaderRead]
+            guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
+                  let lightTexture = device.makeTexture(descriptor: textureDescriptor) else { return }
+
+            // Rescale HUD raster to match texture dimensions (like world path does)
+            let drawableHUD = Self.nearestNeighborScale(
+                pixels: hudRaster,
+                sourceWidth: displayList.width,
+                sourceHeight: displayList.height,
+                destinationWidth: textureWidth,
+                destinationHeight: textureHeight
+            )
+
+            // Clear material and light textures (black/transparent)
+            let clearPixels = [UInt8](repeating: 0, count: pixelCount * 4)
+            clearPixels.withUnsafeBytes { bytes in
+                if let base = bytes.baseAddress {
+                    materialTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                                            mipmapLevel: 0, withBytes: base,
+                                            bytesPerRow: textureWidth * 4)
+                    lightTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                                         mipmapLevel: 0, withBytes: base,
+                                         bytesPerRow: textureWidth * 4)
+                }
+            }
+
+            // Upload rescaled HUD raster to hudTexture
+            guard drawableHUD.count >= pixelCount * 4 else { return }
+            drawableHUD.withUnsafeBytes { bytes in
+                if let base = bytes.baseAddress {
+                    hudTexture.replace(region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
+                                       mipmapLevel: 0, withBytes: base,
+                                       bytesPerRow: textureWidth * 4)
+                }
+            }
+
+            // Latch viewport dimensions so we don't rebuild GameUI unnecessarily
+            lastViewportColumns = textureWidth
+            lastViewportRows = textureHeight
+
+            // Build render descriptor
+            guard let descriptor = view.currentRenderPassDescriptor else { return }
+            descriptor.colorAttachments[0].texture = drawable.texture
+            descriptor.colorAttachments[0].loadAction = .clear
+            descriptor.colorAttachments[0].storeAction = .store
+            descriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+
+            // Per-frame telemetry callbacks
+            if let interval = frameIntervalUs { onFrameTime(interval) }
+
+            // Draw: ambient=1.0 so fragment shader output = base.rgb * 1.0 + 0.0 = HUD pixels
+            guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor),
+                  let pipeline = pipeline else {
+                report("Could not create render encoder or pipeline.")
+                return
+            }
+            encoder.setViewport(MTLViewport(originX: viewport.x, originY: viewport.y,
+                                            width: viewport.width, height: viewport.height, znear: 0, zfar: 1))
+            encoder.setRenderPipelineState(pipeline)
+            encoder.setFragmentTexture(materialTexture, index: 0)
+            encoder.setFragmentTexture(lightTexture, index: 1)
+            encoder.setFragmentTexture(hudTexture, index: 2)
+            if let samplerState {
+                encoder.setFragmentSamplerState(samplerState, index: 0)
+            }
+            if let lightSamplerState {
+                encoder.setFragmentSamplerState(lightSamplerState, index: 1)
+            }
+            var ambient: Float = 1.0
+            encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
+            encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encoder.endEncoding()
+            commandBuffer.present(drawable)
+            commandBuffer.addCompletedHandler { [onError] (completed: MTLCommandBuffer) in
+                if let error = completed.error {
+                    DispatchQueue.main.async { onError("Metal frame failed: \(error.localizedDescription)") }
+                }
+            }
+            commandBuffer.commit()
+        }
     }
 
     private func report(_ message: String) {

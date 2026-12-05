@@ -18,7 +18,23 @@ public enum LoadResult: Sendable {
 /// @unchecked Sendable because FileManager/JSONEncoder/JSONDecoder are thread-safe
 /// Foundation types but don't formally conform to Sendable on all SDKs.
 public struct SaveStore: @unchecked Sendable {
+    private static let _testingLock = NSLock()
+    nonisolated(unsafe) private static var _sharedForTesting: SaveStore?
     public static let shared = SaveStore()
+
+    /// Test seam: injects a test SaveStore instance. Call with `nil` to reset to default.
+    public static func setSharedForTesting(_ store: SaveStore?) {
+        _testingLock.lock()
+        defer { _testingLock.unlock() }
+        _sharedForTesting = store
+    }
+
+    /// Returns the effective shared instance (test override or default).
+    public static var effectiveShared: SaveStore {
+        _testingLock.lock()
+        defer { _testingLock.unlock() }
+        return _sharedForTesting ?? shared
+    }
 
     public let savesDirectory: URL
 

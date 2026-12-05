@@ -43,22 +43,13 @@ final class PauseIntegrationTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             worldMap: nil,
-            craftingOpen: false,
-            wandEditOpen: false,
             worldMapOpen: false,
             hoverLabel: "Sand",
             touchControls: false,
@@ -80,22 +71,13 @@ final class PauseIntegrationTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             worldMap: nil,
-            craftingOpen: false,
-            wandEditOpen: false,
             worldMapOpen: false,
             hoverLabel: "Sand",
             touchControls: false,
@@ -125,30 +107,23 @@ final class PauseIntegrationTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             worldMap: nil,
-            craftingOpen: false,
-            wandEditOpen: false,
             worldMapOpen: false,
             hoverLabel: "Sand",
             touchControls: false,
             sanctuaryState: .notInSanctuary,
-            pauseOpen: true
+            pauseOpen: true,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
 
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: statePaused)
+        let list = standardHUDList(width: 480, height: 270, state: statePaused)
 
         // Verify pause overlay buttons are present (last hitRegion should be pauseQuitMenu)
         let lastHitRegion = list.items.reversed().first { $0.actionTag != nil }
@@ -177,30 +152,23 @@ final class PauseIntegrationTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             worldMap: nil,
-            craftingOpen: false,
-            wandEditOpen: false,
             worldMapOpen: false,
             hoverLabel: "Sand",
             touchControls: false,
             sanctuaryState: .notInSanctuary,
-            pauseOpen: false
+            pauseOpen: false,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
 
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: statePlaying)
+        let list = standardHUDList(width: 480, height: 270, state: statePlaying)
 
         // No full-screen scrim
         let hasScrim = list.items.contains { if case .fillRect(let r, _) = $0 { return r.width == 480 && r.height == 270 }; return false }
@@ -233,30 +201,23 @@ final class PauseIntegrationTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             worldMap: nil,
-            craftingOpen: false,
-            wandEditOpen: false,
             worldMapOpen: false,
             hoverLabel: "Sand",
             touchControls: false,
             sanctuaryState: .notInSanctuary,
-            pauseOpen: true
+            pauseOpen: true,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
 
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: statePaused)
+        let list = standardHUDList(width: 480, height: 270, state: statePaused)
 
         let expectedTags: [DisplayActionTag] = [
             .pauseResume, .pauseSettings, .pauseSaveQuit,

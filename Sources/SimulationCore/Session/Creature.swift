@@ -338,6 +338,10 @@ extension Creature {
         }
     }
 
+    /// Ticks a hit flash lasts: the value `hitFlashTicksRemaining` is set to on
+    /// a hit. Presentation scales the flash intensity by this duration.
+    public static let hitFlashDurationTicks = 6
+
     /// Ticks the crawler idles before switching to wander.
     static let idleTicksBeforeWander = 120
     /// Ticks the crawler wanders without seeing the player before idling again.

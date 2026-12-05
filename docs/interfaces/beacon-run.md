@@ -33,13 +33,7 @@ above the start, clear of the standing route. It does not ignite by itself:
 paint fire beside it and water beside the orange cell to quench it. The host
 applies paint before physics, and ignition requires multiple heat transfers;
 display callbacks may still skip states under
-load. At a 1000×600 host size after settling, the shared HUD geometry keeps
-these cells and the cells directly above and below them outside the HUD;
-320×300 and portrait 600×1000 layouts are also covered by geometry tests.
-On macOS, a hosted SwiftUI test checks the actual scroll viewport and that all
-action and brush buttons (4 run/info + 1 erase + up to 15 discovered drawable = 20 max) can be scrolled fully into view at these sizes,
-including the iOS bottom-reserve geometry. The HUD is not a
-physical-device touch or readability validation.
+load.
 Materials update before the character. After movement, a lower-left character
 y of -20 or below loses, taking precedence over damage and marker checks. Otherwise,
 the vent and health rules below run before marker checks; lethal damage also

@@ -41,7 +41,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   movement and jumping, material painting (hold to paint), wand casting
   toward the cursor (hold right mouse on macOS), mana and cooldown, a spell
   crafting grid available only outside active play, material discovery that
-  grows the brush palette, a hideable HUD, and restart / new-run. The outcomes
+  grows the selectable materials, a hideable HUD, and restart / new-run. The outcomes
   are playing and died (contact, explosion, fire, lava, acid, fall damage, or
   falling below the limit).
 - **Simulation core (`SimulationCore`):** a deterministic, single-owner,
@@ -62,10 +62,12 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 - **Resident world:** an opt-in, sparse 64,000 × 128,000 parallel prototype
   with sleeping chunks and host deadlines. It is not connected to the app and
   does not promise determinism.
-- **Presentation (`GamePresentation` + `AppleHost`):** SwiftUI HUD, a Metal
-  renderer that rebuilds a viewport texture from a full snapshot every frame,
-  macOS keyboard/mouse and iOS touch input. The whole host lives in one
-  ~1,100-line file.
+- **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
+  that draws the world, rebuilt as a viewport texture from a full snapshot
+  every frame, and every screen and the in-game HUD from one display-list
+  tree (`GameUI.standard`, shared with the headless capture tools); macOS
+  keyboard/mouse and iOS multi-touch input, with HUD hit regions taking
+  presses before the world.
 - **Tooling:** `scripts/checks.sh`, `scripts/bump-version.sh`,
   `scripts/new-goal-worktree.sh`, the `CaptureComparison` headless frame
   capture tool, and an Xcode parallel test plan.
@@ -125,7 +127,8 @@ table and the pillars. Keep the table current when goals land.
   starts tests within 5 s. Exhaustive matrices belong to an opt-in slow tier.
   Package unit tests run in Release configuration by default
   (`scripts/checks.sh`, `scripts/test-timings.sh`); the app host tests run
-  through the `Noirpx` scheme's Test action in Debug.
+  through the `Noirpx` scheme's Test action, and `scripts/checks.sh --full`
+  runs the Metal renderer test from them against a Release build.
 
 ### Baselines (development Mac: Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2)
 

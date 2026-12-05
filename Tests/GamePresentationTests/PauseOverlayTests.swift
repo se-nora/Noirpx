@@ -21,20 +21,15 @@ final class PauseOverlayTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: hudVisible,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
-            pauseOpen: pauseOpen
+            pauseOpen: pauseOpen,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
     }
 
@@ -129,10 +124,10 @@ final class PauseOverlayTests: XCTestCase {
         XCTAssertEqual(cornerTag, .pauseResume, "scrim hitRegion catches taps outside panel")
     }
 
-    // MARK: - Acceptance Criterion 3: gameUI appends pause overlay last when pauseOpen=true
+    // MARK: - Acceptance Criterion 3: the standard HUD tree draws the pause overlay last when pauseOpen=true
 
     func testGameUIAppendsPauseOverlayLastWhenOpen() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: baseState(pauseOpen: true))
+        let list = standardHUDList(width: 480, height: 270, state: baseState(pauseOpen: true))
 
         // Find last hitRegion in list — should be pauseQuitMenu (last button)
         let lastHitRegion = list.items.reversed().first { $0.actionTag != nil }
@@ -162,10 +157,10 @@ final class PauseOverlayTests: XCTestCase {
         XCTAssertTrue(hasScrim, "full-screen scrim present when pauseOpen")
     }
 
-    // MARK: - Acceptance Criterion 4: gameUI produces no pause overlay when pauseOpen=false
+    // MARK: - Acceptance Criterion 4: the standard HUD tree draws no pause overlay when pauseOpen=false
 
     func testGameUINoPauseOverlayWhenClosed() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: baseState(pauseOpen: false))
+        let list = standardHUDList(width: 480, height: 270, state: baseState(pauseOpen: false))
 
         // No full-screen scrim
         let hasScrim = list.items.contains { if case .fillRect(let r, _) = $0 { return r.width == 480 && r.height == 270 }; return false }
@@ -257,18 +252,22 @@ final class PauseOverlayTests: XCTestCase {
         XCTAssertTrue(empty2.items.isEmpty, "height=0 returns empty list")
     }
 
-    // MARK: - hudVisible=false suppresses pause overlay
+    // MARK: - hudVisible=false hides the in-game HUD only; menus ignore it
 
-    func testGameUISuppressesPauseWhenHUDHidden() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: baseState(pauseOpen: true, hudVisible: false))
-        XCTAssertTrue(list.items.isEmpty, "hudVisible=false suppresses everything including pause overlay")
+    func testHiddenHUDDoesNotHidePauseOverlay() {
+        let list = standardHUDList(width: 480, height: 270, state: baseState(pauseOpen: true, hudVisible: false))
+        XCTAssertTrue(list.actionTags().contains(.pauseResume), "the pause overlay ignores hudVisible")
+        XCTAssertFalse(list.items.contains { item in
+            if case .text(_, let runs, _) = item { return runs.contains { $0.text == "HP" } }
+            return false
+        }, "the in-game HUD bar is hidden while hudVisible is false")
     }
 
-    // MARK: - Modal hit-test at gameUI level: scrim wins over underlying HUD controls
+    // MARK: - Modal hit-test in the standard tree: scrim wins over underlying HUD controls
 
     func testGameUIScrimWinsOverUnderlyingHUD() {
         // Build a state with visible HUD controls and pause overlay open.
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: baseState(pauseOpen: true))
+        let list = standardHUDList(width: 480, height: 270, state: baseState(pauseOpen: true))
 
         // A point on the scrim outside the panel should return .pauseResume,
         // not fall through to an underlying HUD tag.
@@ -295,24 +294,21 @@ final class PauseOverlayTests: XCTestCase {
             energy: state.energy,
             maxEnergy: state.maxEnergy,
             selectedMaterial: state.selectedMaterial,
-            isCasting: state.isCasting,
-            discoveredMaterials: state.discoveredMaterials,
             wand: state.wand,
             manaPool: state.manaPool,
-            showCraftingGrid: state.showCraftingGrid,
-            craftingAllowed: state.craftingAllowed,
+            showCraftingGrid: true,
+            craftingAllowed: true,
             craftingGrid: state.craftingGrid,
-            framesPerSecond: state.framesPerSecond,
-            renderedChunks: state.renderedChunks,
-            hoveredMaterialName: state.hoveredMaterialName,
             hudVisible: state.hudVisible,
-            controls: state.controls,
-            overlays: DisplayOverlayVisibility(stats: true, help: true, crafting: false),
-            pauseOpen: state.pauseOpen
+            hoverLabel: "Sand",
+            touchControls: true,
+            pauseOpen: state.pauseOpen,
+            viewportWidth: state.viewportWidth,
+            viewportHeight: state.viewportHeight
         )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let list = standardHUDList(width: 480, height: 270, state: state)
 
-        // Last hitRegion should be pauseQuitMenu (pause appended last, above stats/help overlays)
+        // Last hitRegion should be pauseQuitMenu (pause drawn after the crafting panel and touch controls)
         let lastHitRegion = list.items.reversed().first { $0.actionTag != nil }
         XCTAssertNotNil(lastHitRegion)
         if case .hitRegion(_, let tag) = lastHitRegion! {

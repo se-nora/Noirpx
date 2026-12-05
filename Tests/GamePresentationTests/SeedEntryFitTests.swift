@@ -23,7 +23,7 @@ final class SeedEntryFitTests: XCTestCase {
     private func state(modifiers: RunModifiers = [.hardcore, .noSanctuary, .pacifist]) -> DisplayListState {
         DisplayListState(
             version: "v0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512,
-            tick: 0, selectedMaterial: .sand, isCasting: false, discoveredMaterials: [.sand],
+            tick: 0, selectedMaterial: .sand,
             hudVisible: true, titleScreen: true, continueEnabled: false, versionString: "v0",
             seedEntryOpen: true, seedEntryValue: "18446744073709551615",
             pendingRunModifiers: modifiers

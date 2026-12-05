@@ -60,13 +60,7 @@ public struct CreaturePass: RenderPass {
         let frameW = frameRect.width
         let frameH = frameRect.height
 
-        // Hit flash alpha (additive blend), maxFlash = 4 ticks
-        let hitFlashAlpha: UInt8
-        if creature.hitFlashTicks > 0 {
-            hitFlashAlpha = UInt8(255 * Int(creature.hitFlashTicks) / 4)
-        } else {
-            hitFlashAlpha = 0
-        }
+        let hitFlashAlpha = Self.hitFlashAlpha(ticks: creature.hitFlashTicks)
 
         // Draw sprite with facing flip
         let flipX = creature.facing == -1
@@ -117,6 +111,16 @@ public struct CreaturePass: RenderPass {
         if hitFlashAlpha > 0 {
             applyHitFlash(creature, into: &pixels, viewport: viewport, camX: camX, camY: camY, width: width, height: height, alpha: hitFlashAlpha)
         }
+    }
+
+    /// Additive hit-flash alpha: full white at the start of a flash, fading to 0
+    /// as the ticks run out. Scaled by the simulation's flash duration and
+    /// clamped, so a published value above the duration (a dead creature keeps
+    /// its last flash, since it no longer advances) cannot overflow `UInt8`.
+    static func hitFlashAlpha(ticks: UInt8) -> UInt8 {
+        let duration = Creature.hitFlashDurationTicks
+        let clampedTicks = min(Int(ticks), duration)
+        return UInt8(255 * clampedTicks / duration)
     }
 
     /// Applies white additive hit flash overlay.
@@ -175,9 +179,10 @@ public struct CreaturePass: RenderPass {
             return min(Int(frameIndex % UInt64(frameCount)), frameCount - 1)
 
         case .hurt:
-            // Hurt: frame 0 for first 2 ticks, frame 1 for next 2 ticks
-            let flashPhase = 4 - Int(creature.hitFlashTicks)
-            return min(flashPhase / 2, frameCount - 1)
+            // Hurt: the frames split the flash duration evenly, first frame on the hit tick
+            let duration = Creature.hitFlashDurationTicks
+            let elapsed = duration - min(Int(creature.hitFlashTicks), duration)
+            return min(elapsed * frameCount / duration, frameCount - 1)
 
         case .death:
             // Death: advance per tick, clamp to last frame (stays on final frame until removed)

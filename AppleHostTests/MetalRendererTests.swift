@@ -12,10 +12,17 @@ final class MetalRendererTests: XCTestCase {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
         let gameModel = GameModel(settingsStorage: InMemorySettingsStorage())
         gameModel.newRun(seed: 42)
+        // Drive the model the way the app's frame loop does (HostView wires
+        // `onUpdate` to `update(at:)`): only `update` sees the run's first frame
+        // and dismisses the loading screen. Without it, `draw(in:)` correctly
+        // keeps drawing the loading screen and never reaches the lighting pass.
         let deadline = Date(timeIntervalSinceNow: 60)
-        while gameModel.currentBundle?.renderFrame == nil, Date() < deadline {
+        while gameModel.loadingProgress != nil || gameModel.currentBundle?.renderFrame == nil,
+              Date() < deadline {
+            gameModel.update(at: ProcessInfo.processInfo.systemUptime)
             try await Task.sleep(nanoseconds: 20_000_000)
         }
+        XCTAssertNil(gameModel.loadingProgress, "The run never left the loading screen")
         let frame = try XCTUnwrap(gameModel.currentBundle?.renderFrame, "No cave frame was published")
         XCTAssertFalse(frame.lightSources.filter { !$0.type.isAmbient }.isEmpty)
 
@@ -23,14 +30,12 @@ final class MetalRendererTests: XCTestCase {
         var litFrames = 0
         let renderer = MetalRenderer(
             device: device,
-            onFPS: { _ in },
-            onRenderedChunks: { _ in },
             onError: { errors.append($0) },
             onViewport: { _ in },
             onRasterizeTime: { _ in },
             onLightMapTime: { _ in litFrames += 1 },
             onFrameTime: { _ in },
-            onUpdate: { _ in }
+            onUpdate: { gameModel.update(at: $0) }
         )
         renderer.setGameModel(gameModel, seed: 42)
 

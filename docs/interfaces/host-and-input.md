@@ -53,7 +53,7 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 - **Default world size:** 256 × 128 cells. Minimum playable: 128 × 64.
 - **Input mapping (CaveRun mode):**
   - macOS: A/← left, D/→ right, W/Space/↑ jump, [ / ] cycle material, R restart, N new run, **M toggle world map**
-  - iOS: On-screen left/right/jump/cycle-material buttons; on-screen button next to HUD eye button toggles world map; no pulse, no wand, no spell crafting in CaveRun
+  - iOS: Metal-drawn touch controls (`TouchControlsComponent`, see [hud.md](hud.md)): left/right/jump held per touch, cycle material, world map, pause, HUD toggle; no pulse, no wand, no spell crafting in CaveRun
 - **Restart / New Run:** Restart reuses same seed; New Run advances seed by
   golden-ratio constant `0x9e3779b97f4a7c15` (Knuth).
 - **Error handling:** `CaveRun(seed:, width:, height:)` throws

@@ -3,15 +3,16 @@ import XCTest
 import SimulationCore
 import Foundation
 
-/// Tests for the platform-independent game-UI display list (Goal: game-ui-display-list).
-/// Covers list construction, rasterization, PNG round-trip, determinism, hit-test,
-/// and the forbidden-import scan for the new sources.
+/// Tests for the platform-independent game-UI display list built by the
+/// standard HUD tree (`GameUI.standard`). Covers list construction,
+/// rasterization, PNG round-trip, determinism, hit-test, and the
+/// forbidden-import scan for the display-list sources.
 final class DisplayListTests: XCTestCase {
 
     // MARK: - 1. List construction
 
     func testFixedStateListContainsEveryComponentKind() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: fixedState())
+        let list = standardHUDList(width: 480, height: 270, state: fixedState())
         var kinds = Set<String>()
         for item in list.items {
             switch item {
@@ -33,23 +34,8 @@ final class DisplayListTests: XCTestCase {
     // MARK: - 2. Action tags
 
     func testFixedStateListContainsEveryExpectedActionTag() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: fixedState())
+        let list = standardHUDList(width: 480, height: 270, state: fixedState())
         let tags = Set(list.actionTags())
-
-        XCTAssertTrue(tags.contains(.restart))
-        XCTAssertTrue(tags.contains(.newRun))
-        XCTAssertTrue(tags.contains(.stats))
-        XCTAssertTrue(tags.contains(.help))
-        XCTAssertTrue(tags.contains(.toggleCrafting) || tags.contains(.craft) || tags.contains(.closeCrafting))
-
-        // Palette
-        XCTAssertTrue(tags.contains(.selectErase))
-        XCTAssertTrue(tags.contains(.selectMaterial(.sand)))
-        XCTAssertTrue(tags.contains(.selectMaterial(.water)))
-        XCTAssertTrue(tags.contains(.selectMaterial(.fire)))
-
-        // Wand
-        for i in 0..<4 { XCTAssertTrue(tags.contains(.cycleWandSlot(i)), "missing cycleWandSlot(\(i))") }
 
         // Crafting (state has showCraftingGrid && craftingAllowed)
         XCTAssertTrue(tags.contains(.closeCrafting))
@@ -58,12 +44,15 @@ final class DisplayListTests: XCTestCase {
             XCTAssertTrue(tags.contains(.craftingSlot(i)), "missing craftingSlot(\(i))")
             XCTAssertTrue(tags.contains(.clearCraftingSlot(i)), "missing clearCraftingSlot(\(i))")
         }
+        // No debug-panel buttons, material palette, or wand slot selector.
+        XCTAssertFalse(tags.contains(.restart))
+        XCTAssertFalse(tags.contains(.selectErase))
     }
 
     // MARK: - 3. Non-empty pixel bands
 
     func testOverlayHasNonEmptyPixelsInExpectedBands() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: fixedState())
+        let list = standardHUDList(width: 480, height: 270, state: fixedStateNoOverlays())
         let pixels = DisplayListRaster.overlay(list) // transparent where nothing drawn
 
         func alpha(_ x: Int, _ y: Int) -> UInt8 {
@@ -76,48 +65,29 @@ final class DisplayListTests: XCTestCase {
             return false
         }
 
-        // Top-left panel band: 0..45% width, 0..40% height
-        XCTAssertTrue(bandHasOpaque(0, Int(0.45 * 480), 0, Int(0.40 * 270)),
-                      "top-left HUD panel band should contain drawn pixels")
-        // Bottom pill band: center, bottom 15%
+        // Top-right HUD bar band: right 45% width, top 40% height
+        XCTAssertTrue(bandHasOpaque(Int(0.55 * 480), 480, 0, Int(0.40 * 270)),
+                      "top-right HUD bar band should contain drawn pixels")
+        // Hover label band: center, bottom 15%
         let bx0 = Int(0.35 * 480), bx1 = Int(0.65 * 480)
         XCTAssertTrue(bandHasOpaque(bx0, bx1, Int(0.85 * 270), 270),
-                      "bottom pill band should contain drawn pixels")
+                      "bottom hover label band should contain drawn pixels")
+        // Nothing top-left: no debug panel.
+        XCTAssertFalse(bandHasOpaque(0, Int(0.45 * 480), 0, Int(0.40 * 270)),
+                       "the top-left debug panel is not part of the HUD")
     }
 
     // MARK: - 4. Hit-test
 
     func testHitTestAtKnownPoints() {
-        // Use a state WITHOUT overlays so HUD buttons are not covered.
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: fixedStateNoOverlays())
-
-        func center(of tag: DisplayActionTag) -> (Int, Int)? {
-            for item in list.items.reversed() {
-                if case .hitRegion(let rect, let t) = item, t == tag {
-                    return (rect.x + rect.width / 2, rect.y + rect.height / 2)
-                }
-            }
-            return nil
-        }
-
-        let expected: [DisplayActionTag] = [
-            .restart, .newRun, .stats, .help,
-            .selectErase, .selectMaterial(.sand),
-            .cycleWandSlot(0),
-        ]
-        for tag in expected {
-            guard let (x, y) = center(of: tag) else {
-                XCTFail("no hit region found for \(tag.jsonString)")
-                continue
-            }
-            XCTAssertEqual(list.hitTest(x: x, y: y), tag, "hitTest at center of \(tag.jsonString)")
-        }
-
-        // Point outside every band -> nil.
-        XCTAssertNil(list.hitTest(x: 999, y: 999))
+        // Without panels or touch controls the HUD is display-only: every
+        // click reaches the world.
+        let list = standardHUDList(width: 480, height: 270, state: fixedStateNoOverlays())
+        XCTAssertTrue(list.actionTags().isEmpty)
+        XCTAssertNil(list.hitTest(x: 240, y: 135))
 
         // Crafting slot hit-test on a state with the crafting panel shown.
-        let craftingList = HUDLayout.gameUI(width: 480, height: 270, state: fixedState())
+        let craftingList = standardHUDList(width: 480, height: 270, state: fixedState())
         let slot4Rect = craftingList.items.reversed().compactMap { item -> DisplayRect? in
             if case .hitRegion(let rect, let t) = item, t == .craftingSlot(4) { return rect }
             return nil
@@ -126,6 +96,8 @@ final class DisplayListTests: XCTestCase {
         if let rect = slot4Rect {
             XCTAssertEqual(craftingList.hitTest(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2), .craftingSlot(4))
         }
+        // Point outside every band -> nil.
+        XCTAssertNil(craftingList.hitTest(x: 999, y: 999))
     }
 
     private func fixedStateNoOverlays() -> DisplayListState {
@@ -146,40 +118,36 @@ final class DisplayListTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: grid,
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+            hoverLabel: "Sand",
+            viewportWidth: 480,
+            viewportHeight: 270
         )
     }
 
     // MARK: - 5. Byte-identical determinism
 
     func testTwoOverlaysByteIdentical() {
-        let a = DisplayListRaster.overlay(HUDLayout.gameUI(width: 480, height: 270, state: fixedState()))
-        let b = DisplayListRaster.overlay(HUDLayout.gameUI(width: 480, height: 270, state: fixedState()))
+        let a = DisplayListRaster.overlay(standardHUDList(width: 480, height: 270, state: fixedState()))
+        let b = DisplayListRaster.overlay(standardHUDList(width: 480, height: 270, state: fixedState()))
         XCTAssertEqual(a, b)
     }
 
     func testTwoRastersByteIdentical() {
-        let a = DisplayListRaster.rasterize(HUDLayout.gameUI(width: 480, height: 270, state: fixedState()))
-        let b = DisplayListRaster.rasterize(HUDLayout.gameUI(width: 480, height: 270, state: fixedState()))
+        let a = DisplayListRaster.rasterize(standardHUDList(width: 480, height: 270, state: fixedState()))
+        let b = DisplayListRaster.rasterize(standardHUDList(width: 480, height: 270, state: fixedState()))
         XCTAssertEqual(a, b)
     }
 
     // MARK: - 6. PNG encode deterministic
 
     func testPNGEncodeDeterministic() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: fixedState())
+        let list = standardHUDList(width: 480, height: 270, state: fixedState())
         let pixels = DisplayListRaster.rasterize(list)
         let a = PNGWriter.pngData(pixels, width: 480, height: 270)
         let b = PNGWriter.pngData(pixels, width: 480, height: 270)
@@ -194,7 +162,7 @@ final class DisplayListTests: XCTestCase {
     // MARK: - 7. PNG decode round-trip
 
     func testPNGDecodes() {
-        let list = HUDLayout.gameUI(width: 64, height: 36, state: fixedState())
+        let list = HUDLayout.summaryOverlay(width: 64, height: 36, state: fixedState())
         let pixels = DisplayListRaster.rasterize(list)
         let encoded = PNGWriter.pngData(pixels, width: 64, height: 36)
         guard let decoded = decodeMinimalPNG(Array(encoded)) else {
@@ -220,8 +188,12 @@ final class DisplayListTests: XCTestCase {
             "Sources/GamePresentation/PNGWriter.swift",
             "Sources/GamePresentation/HUDLayout.swift",
             "Sources/GamePresentation/CraftingLayout.swift",
-            "Sources/GamePresentation/GuideLayout.swift",
-            "Sources/GamePresentation/StatsLayout.swift",
+            "Sources/GamePresentation/WandEditLayout.swift",
+            "Sources/GamePresentation/WorldMapOverlay.swift",
+            "Sources/GamePresentation/GameUI.swift",
+            "Sources/GamePresentation/InGameComponents.swift",
+            "Sources/GamePresentation/HeadlessHUD.swift",
+            "Sources/GamePresentation/MaterialBrush.swift",
             "Sources/GamePresentation/HudBar.swift",
             "Sources/GamePresentation/HUDInsets.swift",
             "Sources/HUDRender/main.swift",
@@ -251,8 +223,8 @@ final class DisplayListTests: XCTestCase {
         let stateB = caveState(seed: 12345, tick: 10)
         XCTAssertEqual(stateA, stateB)
 
-        let overlayA = DisplayListRaster.overlay(HUDLayout.gameUI(width: 480, height: 270, state: stateA))
-        let overlayB = DisplayListRaster.overlay(HUDLayout.gameUI(width: 480, height: 270, state: stateB))
+        let overlayA = DisplayListRaster.overlay(standardHUDList(width: 480, height: 270, state: stateA))
+        let overlayB = DisplayListRaster.overlay(standardHUDList(width: 480, height: 270, state: stateB))
         XCTAssertEqual(overlayA, overlayB, "both paths must produce byte-identical overlay bytes")
 
         let pngA = PNGWriter.pngData(overlayA, width: 480, height: 270)
@@ -263,38 +235,12 @@ final class DisplayListTests: XCTestCase {
 
     func testLayoutDeterministicAcrossCalls() {
         let state = fixedState()
-        let a = HUDLayout.gameUI(width: 480, height: 270, state: state)
-        let b = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let a = standardHUDList(width: 480, height: 270, state: state)
+        let b = standardHUDList(width: 480, height: 270, state: state)
         XCTAssertEqual(a, b)
     }
 
-    // MARK: - 11. Beacon objective + warden
-
-    func testBeaconStateProducesObjectiveAndWarden() {
-        let state = DisplayListState(
-            version: "0.44.0",
-            worldKind: .beacon,
-            seed: 7,
-            worldWidth: 200,
-            worldHeight: 100,
-            tick: 5,
-            outcome: .playing,
-            collectedBeacons: 1,
-            warden: DisplayWarden(alive: true, shield: 2, burning: true, lastHazardName: nil),
-            selectedMaterial: .sand,
-            isCasting: false
-        )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
-        let text = list.items.compactMap { item -> String? in
-            if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
-            return nil
-        }.joined(separator: "\n")
-
-        XCTAssertTrue(text.contains("beacons"), "objective line should be present")
-        XCTAssertTrue(text.contains("Warden"), "warden line should be present")
-    }
-
-    // MARK: - 12. hudVisible false -> empty
+    // MARK: - 11. hudVisible false -> no in-game HUD
 
     func testHUDVisibleFalseProducesEmptyList() {
         var state = fixedState()
@@ -305,12 +251,27 @@ final class DisplayListTests: XCTestCase {
             worldWidth: state.worldWidth,
             worldHeight: state.worldHeight,
             tick: state.tick,
+            health: 2,
+            maxHealth: 3,
             selectedMaterial: state.selectedMaterial,
-            isCasting: state.isCasting,
-            hudVisible: false
+            showCraftingGrid: true,
+            craftingAllowed: true,
+            hudVisible: false,
+            hoverLabel: "Sand",
+            touchControls: true,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
-        XCTAssertTrue(list.items.isEmpty, "hudVisible=false must produce no items")
+        let list = standardHUDList(width: 480, height: 270, state: state)
+        // Everything hides except the touch HUD button, which shows the HUD again.
+        XCTAssertEqual(list.actionTags(), [.toggleHUD], "hudVisible=false must hide every in-game component")
+        let withoutTouch = standardHUDList(width: 480, height: 270, state: DisplayListState(
+            version: state.version, worldKind: state.worldKind, seed: state.seed,
+            worldWidth: state.worldWidth, worldHeight: state.worldHeight, tick: state.tick,
+            health: 2, maxHealth: 3, selectedMaterial: state.selectedMaterial,
+            showCraftingGrid: true, craftingAllowed: true, hudVisible: false, hoverLabel: "Sand",
+            touchControls: false, viewportWidth: 480, viewportHeight: 270))
+        XCTAssertTrue(withoutTouch.items.isEmpty, "without touch controls a hidden HUD draws nothing")
     }
 
     // MARK: - Helpers
@@ -333,19 +294,15 @@ final class DisplayListTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: true,
             craftingAllowed: true,
             craftingGrid: grid,
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+            hoverLabel: "Sand",
+            viewportWidth: 480,
+            viewportHeight: 270
         )
     }
 
@@ -371,13 +328,11 @@ final class DisplayListTests: XCTestCase {
             health: run.health,
             maxHealth: run.maxHealth,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire, .steam, .lava, .gold],
             wand: Wand(),
             manaPool: ManaPool(),
-            hoveredMaterialName: Material.sand.wandName,
             hudVisible: true,
-            controls: .keyboard
+            viewportWidth: 480,
+            viewportHeight: 270
         )
     }
 }
@@ -606,7 +561,6 @@ final class GameUITests: XCTestCase {
             flaskContents: flaskContents,
             flaskCapacity: flaskCapacity,
             selectedMaterial: .sand,
-            isCasting: false,
             wand: Wand(),
             manaPool: ManaPool()
         )

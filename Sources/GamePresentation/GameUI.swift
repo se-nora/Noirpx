@@ -99,6 +99,34 @@ public struct GameUI: Sendable {
     }
 }
 
+extension GameUI {
+    /// The HUD component tree the app (`MetalRenderer`) and every headless
+    /// renderer (`CaptureComparison`, `HUDRender`) draw, so they show the same
+    /// HUD for the same state. Built at scale 1 on `canvas`: the canvas carries
+    /// the pixel magnification.
+    ///
+    /// Children in draw order (later draws on top and wins hit tests): the
+    /// in-game HUD (`HudBar`, hover label, wand edit panel, world map, touch
+    /// controls), then the title and seed entry screens, the death summary,
+    /// the crafting panel (open only after the run, so above the death
+    /// summary), and last the pause and settings modals, which sit above all.
+    public static func standard(canvas: HUDCanvas) -> GameUI {
+        var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
+        ui.addChild(HudBar())
+        ui.addChild(HoverLabelComponent())
+        ui.addChild(WandEditPanelComponent())
+        ui.addChild(WorldMapComponent())
+        ui.addChild(TouchControlsComponent())
+        ui.addChild(TitleScreenComponent())
+        ui.addChild(SeedEntryComponent())
+        ui.addChild(DeathSummaryComponent())
+        ui.addChild(CraftingPanelComponent())
+        ui.addChild(PauseOverlayComponent())
+        ui.addChild(SettingsScreenComponent())
+        return ui
+    }
+}
+
 /// Provides scaled frames to child components during render.
 public struct ScaledFrameProvider: Sendable {
     public let scale: Float

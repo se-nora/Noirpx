@@ -60,7 +60,8 @@ by Nora with a screenshot):
 - [x] Clicking New Run on the title screen starts a run (verified in the app)
 - [x] Debug HUD panel absent on the title screen, present in game
 - [x] Idle title screen CPU is low (about 2% in a Debug build)
-- [ ] In-game Metal HUD bar checked without the debug panel over it
+- [x] In-game Metal HUD bar checked without the debug panel over it: not
+      visible, same on `main`; tracked as `ingame-hud-bar-missing`
 - [x] Glyph table test: every glyph uses only bits 7..3
 - [x] `swift test --parallel -c release` passes
 - [x] Xcode macOS Debug build succeeds and the app launches to the title screen
@@ -84,6 +85,8 @@ loading-screen tests hit their 20 s wait timeout (CPU contention).
 
 In-game render FPS in Debug is about 2 on this branch and on `main` alike
 (world chunk rasterization dominates; HUD raster is under 1% of the
-main-thread samples). Not verified: iOS, and the Metal HUD bar in game with
-the debug panel hidden (the app did not answer accessibility key events at
-that frame rate).
+main-thread samples); the Release build runs at 60 FPS. Daily Run also
+starts a run. With the debug panel hidden the Metal HUD bar is not visible
+in game, in Release builds of both this branch and `main`; follow-up goal
+`ingame-hud-bar-missing`. Seed entry left open after the N hotkey:
+follow-up goal `seed-entry-hotkey-run-start`. Not verified: iOS.

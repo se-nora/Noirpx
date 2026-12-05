@@ -5,7 +5,7 @@ status: planning
 priority: 10
 complexity: 4
 track: noita
-depends: [save-load-game-model, save-slots-ui-title]
+depends: [save-load-game-model, save-slots-ui-title, save-slots-ui-pause]
 blocked-by: []
 areas: [app-host, ui]
 group: run-save-resume
@@ -51,6 +51,8 @@ nothing is left, drop it (`Goals/Dropped/<yyyy-MM-dd>.<id>.md` with a
 Found during the 2026-12-04 queue review:
 - The file carries a `## Result` ("Merge summary pending. Corrupted-save UX delivered safely.") although it was never merged; verify what exists and clear that premature Result.
 
-## Result
+Found while refining `save-slots-ui-title` (2026-12-05):
+- The slot status model and the red "Corrupted" badge belong to `save-slots-ui-title`, and `save-slots-ui-pause` reuses them. What is left here is the delete action, its confirmation and the alert, on both pickers.
+- `SaveStore.load` does not check the payload digest; such damage is only found when the worker decodes. `run-load-transition` keeps the player on the title screen with an error then.
 
-Merge summary pending. Corrupted-save UX delivered safely.
+## Result

@@ -158,7 +158,7 @@ final class RenderGraphTests: XCTestCase {
             }
         }
 
-        // Apply lighting: base * 0.15 + light
+        // Apply lighting: base * clamp(0.15 + light, 0, 1)
         let lightMap = outputs[5].pixels
         FixturePixels.applyLightMap(
             to: &basePixels,
@@ -201,6 +201,81 @@ final class RenderGraphTests: XCTestCase {
             }
         }
         XCTAssertEqual(mismatchCount, 0, "\(mismatchCount) pixel mismatches between RenderGraph and monolithic pipeline")
+    }
+
+    // MARK: - Lit composite
+
+    /// `.lit(ambient:)` is the unlit composite with `FixturePixels.applyLightMap`
+    /// applied using the graph's own lighting layer, byte for byte.
+    func testLitCompositeMatchesApplyLightMap() throws {
+        let (snapshot, frame, viewport, character) = try makeTestFrame(seed: 0x1234_5678_9ABC_DEF0)
+        let camera = makeCamera(viewport: viewport, character: character)
+        let outputs = RenderGraph.executeHeadless(frame: frame, viewport: viewport, camera: camera, snapshot: snapshot)
+
+        var expected = RenderGraph.composite(outputs, viewport: viewport, frame: frame, camera: camera)
+        FixturePixels.applyLightMap(
+            to: &expected,
+            lightMap: outputs[5].pixels,
+            width: viewport.columns,
+            height: viewport.rows,
+            ambient: 0.15
+        )
+        let lit = RenderGraph.composite(outputs, viewport: viewport, frame: frame, camera: camera, lighting: .lit(ambient: 0.15))
+
+        XCTAssertEqual(lit, expected)
+        XCTAssertNotEqual(lit, RenderGraph.composite(outputs, viewport: viewport, frame: frame, camera: camera))
+    }
+
+    /// Lighting multiplies the blast flash (drawn before it) and leaves the UI
+    /// layer (drawn after it) unlit.
+    func testLitCompositeOrderAfterFlashBeforeUI() throws {
+        let viewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: 160, drawableHeight: 160, center: CellPosition(x: 0, y: 0), longEdgeCells: 16
+        ))
+        let camera = RenderCamera(
+            position: .zero, columns: viewport.columns, rows: viewport.rows, longEdgeCells: FixtureViewport.longEdgeCells
+        )
+        let pixelCount = viewport.columns * viewport.rows
+        func layer(_ rgba: [UInt8]) -> LayerOutput {
+            LayerOutput(pixels: Array((0..<pixelCount).map { _ in rgba }.joined()))
+        }
+        let transparent = layer([0, 0, 0, 0])
+        let light: [UInt8] = [128, 64, 0, 255]
+        let uiPixel = (x: 2, y: 3)
+        var uiPixels = [UInt8](repeating: 0, count: pixelCount * 4)
+        let uiColor: [UInt8] = [10, 200, 30, 255]
+        uiPixels.replaceSubrange((uiPixel.y * viewport.columns + uiPixel.x) * 4..<(uiPixel.y * viewport.columns + uiPixel.x) * 4 + 4,
+                                 with: uiColor)
+        let layers = [
+            layer([60, 70, 80, 255]),
+            transparent, transparent, transparent, transparent,
+            layer(light),
+            LayerOutput(pixels: uiPixels)
+        ]
+        let frame = RenderFrame(
+            materialDirtyRects: [],
+            creatures: [],
+            particleEmitters: [],
+            lightSources: [],
+            camera: CameraData(targetCenter: .zero),
+            tick: 10,
+            blastFlash: BlastFlash(cells: [CellPosition(x: 0, y: 0)], tick: 10)
+        )
+
+        let lit = RenderGraph.composite(layers, viewport: viewport, frame: frame, camera: camera, lighting: .lit(ambient: 0.15))
+
+        func litByte(_ base: UInt8, _ light: UInt8) -> UInt8 {
+            UInt8((Float(base) * min(max(0.15 + Float(light) / 255, 0), 1)).rounded(.toNearestOrEven))
+        }
+        let flashIndex = ((viewport.rows / 2 - 1) * viewport.columns + viewport.columns / 2) * 4
+        let flash = FixturePixels.materialColor(.fire)
+        let flashBytes = [UInt8(flash & 0xff), UInt8((flash >> 8) & 0xff), UInt8((flash >> 16) & 0xff)]
+        XCTAssertEqual(Array(lit[flashIndex..<flashIndex + 3]),
+                       (0..<3).map { litByte(flashBytes[$0], light[$0]) },
+                       "The blast flash is lit")
+        let uiIndex = (uiPixel.y * viewport.columns + uiPixel.x) * 4
+        XCTAssertEqual(Array(lit[uiIndex..<uiIndex + 4]), uiColor, "The UI is drawn after lighting, unlit")
+        XCTAssertEqual(Array(lit[0..<3]), [litByte(60, 128), litByte(70, 64), litByte(80, 0)], "The scene is lit")
     }
 
     // MARK: - Parity-risky fixtures

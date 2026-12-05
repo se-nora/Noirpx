@@ -42,13 +42,131 @@ final class LightingTests: XCTestCase {
         XCTAssertEqual(pixel(lightMap([ambient], snapshot: snapshot), at: CellPosition(x: 0, y: 0)).red, 0)
     }
 
-    func testSolidMaterialBlocksLightBeyondIt() throws {
-        let snapshot = try makeSnapshot([(CellPosition(x: -4, y: 0), .solid)])
-        let light = makeLight(position: CellPosition(x: -8, y: 0), radius: 16)
-        let map = lightMap([light], snapshot: snapshot)
+    // MARK: - Composite (criterion 1)
 
-        XCTAssertGreaterThan(pixel(map, at: CellPosition(x: -5, y: 0)).red, 0)
-        XCTAssertEqual(pixel(map, at: CellPosition(x: 0, y: 0)).red, 0)
+    func testMultiplicativeCompositeFormula() {
+        func lit(base: [UInt8], light: [UInt8], ambient: Float) -> [UInt8] {
+            var pixels = base + [255]
+            FixturePixels.applyLightMap(to: &pixels, lightMap: light + [255], width: 1, height: 1, ambient: ambient)
+            return Array(pixels.prefix(3))
+        }
+        let white: [UInt8] = [255, 255, 255]
+        let ochre: [UInt8] = [200, 120, 40]
+        XCTAssertEqual(lit(base: ochre, light: white, ambient: 0.15), ochre, "Full white light shows the base colour")
+        XCTAssertEqual(lit(base: ochre, light: white, ambient: 0), ochre)
+        XCTAssertEqual(lit(base: white, light: [255, 0, 0], ambient: 0), [255, 0, 0], "Red light on white is red")
+        XCTAssertEqual(lit(base: white, light: [255, 0, 0], ambient: 0.15), [255, 38, 38])
+        XCTAssertEqual(lit(base: ochre, light: [0, 0, 0], ambient: 0.15), [30, 18, 6])
+        XCTAssertEqual(lit(base: white, light: [0, 0, 0], ambient: 1), white)
+
+        // Exhaustive grid: never brighter than the base and within one step of
+        // base * clamp(ambient + light, 0, 1).
+        for ambient: Float in [0, 0.15, 1] {
+            for base in stride(from: 0, through: 255, by: 5) {
+                for light in stride(from: 0, through: 255, by: 5) {
+                    let result = lit(base: [UInt8(base), 0, 0], light: [UInt8(light), 0, 0], ambient: ambient)[0]
+                    let expected = Double(base) * min(max(Double(ambient) + Double(light) / 255, 0), 1)
+                    XCTAssertLessThanOrEqual(Int(result), base, "base \(base) light \(light) ambient \(ambient)")
+                    XCTAssertEqual(Double(result), expected, accuracy: 1, "base \(base) light \(light) ambient \(ambient)")
+                }
+            }
+        }
+    }
+
+    // MARK: - Depth-squared penetration (criteria 4, 5)
+
+    func testPenetrationFollowsInverseSquareDepth() throws {
+        let snapshot = try makeSnapshot((0...12).map { (CellPosition(x: $0, y: 0), Material.solid) })
+        let light = makeLight(position: CellPosition(x: -15, y: 0), radius: 40)
+        let map = lightMap([light], snapshot: snapshot)
+        let expected: [UInt8] = [204, 78, 35, 19, 12, 8, 6, 4, 3]
+        var previous = UInt8.max
+        for (depth, byte) in expected.enumerated() {
+            let red = pixel(map, at: CellPosition(x: depth, y: 0)).red
+            XCTAssertEqual(Int(red), Int(byte), accuracy: 1, "wall cell \(depth)")
+            XCTAssertLessThanOrEqual(red, previous, "transmission must not increase with depth")
+            previous = red
+        }
+        for depth in 0..<9 {
+            let effectiveDepth = Float(depth) + 0.5
+            XCTAssertEqual(
+                LightingPass.transmission(effectiveDepth: effectiveDepth),
+                1 / (1 + effectiveDepth * effectiveDepth)
+            )
+        }
+    }
+
+    func testDiagonalUsesEuclideanLength() throws {
+        var cells: [(CellPosition, Material)] = []
+        for x in 3...12 {
+            for y in -2...10 {
+                cells.append((CellPosition(x: x, y: y), .solid))
+            }
+        }
+        let snapshot = try makeSnapshot(cells)
+        let map = lightMap([makeLight(position: CellPosition(x: 0, y: 0), radius: 40)], snapshot: snapshot)
+        // (6, 6): 3.5 cells of x inside rock along the diagonal = 3.5 * sqrt(2) cells of path.
+        XCTAssertEqual(Int(pixel(map, at: CellPosition(x: 6, y: 6)).red), 10, accuracy: 1)
+        // (6, 0): 3.5 cells of path along the axis.
+        XCTAssertEqual(Int(pixel(map, at: CellPosition(x: 6, y: 0)).red), 19, accuracy: 1)
+    }
+
+    func testOriginCellExcludedTargetCellCounts() throws {
+        let snapshot = try makeSnapshot([(CellPosition(x: 3, y: 0), .solid)])
+        let map = lightMap([makeLight(position: CellPosition(x: 0, y: 0), radius: 40)], snapshot: snapshot)
+        XCTAssertEqual(pixel(map, at: CellPosition(x: 3, y: 0)).red, 204, "Single solid target: T = 0.8")
+        XCTAssertEqual(pixel(map, at: CellPosition(x: 4, y: 0)).red, 128, "Behind one solid cell: T = 0.5")
+
+        let buried = try makeSnapshot([(CellPosition(x: 0, y: 0), .solid)])
+        let buriedMap = lightMap([makeLight(position: CellPosition(x: 0, y: 0), radius: 40)], snapshot: buried)
+        XCTAssertEqual(pixel(buriedMap, at: CellPosition(x: 0, y: 0)).red, 255, "The light's own cell never attenuates")
+        XCTAssertEqual(pixel(buriedMap, at: CellPosition(x: 2, y: 0)).red, 255)
+    }
+
+    func testWallThicknessFarSideTransmission() throws {
+        for thickness in [1, 2, 4, 8] {
+            let snapshot = try makeSnapshot((0..<thickness).map { (CellPosition(x: $0, y: 0), Material.solid) })
+            let map = lightMap([makeLight(position: CellPosition(x: -5, y: 0), radius: 40)], snapshot: snapshot)
+            let farSide = pixel(map, at: CellPosition(x: thickness + 1, y: 0)).red
+            let expected = 1 / (1 + Float(thickness * thickness))
+            let rayValue = wallRayTransmission(thickness: thickness)
+            print("WALL_FAR_SIDE thickness=\(thickness) T=\(rayValue) byte=\(farSide)")
+            XCTAssertEqual(rayValue, expected, accuracy: 1e-6, "thickness \(thickness)")
+            XCTAssertEqual(Int(farSide), Int((expected * 255).rounded()), accuracy: 1, "thickness \(thickness)")
+        }
+        XCTAssertGreaterThan(wallRayTransmission(thickness: 31), 0, "D = 31 is still above the cutoff")
+        XCTAssertEqual(wallRayTransmission(thickness: 32), 0, "D = 32 is past the cutoff: full shadow")
+    }
+
+    // MARK: - Material table (criterion 6)
+
+    func testLiquidsAttenuateLessThanSolidsGasesAreClear() throws {
+        let solids: [Material] = [.solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal]
+        let liquids: [Material] = [.water, .oil, .lava, .acid, .blood, .slime, .magicLiquid]
+        let clear: [Material] = [.empty, .fire, .steam]
+        XCTAssertEqual(Set(solids + liquids + clear), Set(Material.allCases))
+        XCTAssertEqual(solids.count + liquids.count + clear.count, Material.allCases.count)
+
+        let solidDepths = try solids.map { try XCTUnwrap(LightingPass.lightPenetrationDepth($0), "\($0)") }
+        let liquidDepths = try liquids.map { try XCTUnwrap(LightingPass.lightPenetrationDepth($0), "\($0)") }
+        XCTAssertLessThan(try XCTUnwrap(solidDepths.max()), try XCTUnwrap(liquidDepths.min()),
+                          "Every liquid lets light deeper than every solid")
+        for material in clear {
+            XCTAssertNil(LightingPass.lightPenetrationDepth(material), "\(material)")
+        }
+
+        let light = makeLight(position: CellPosition(x: -8, y: 0), radius: 20, softness: RenderLightSource.defaultShadowSoftness)
+        let block = { (material: Material) in
+            (-4...(-2)).flatMap { x in (-3...3).map { (CellPosition(x: x, y: $0), material) } }
+        }
+        let emptyMap = lightMap([light], snapshot: try makeSnapshot([]))
+        for gas in [Material.fire, .steam] {
+            XCTAssertEqual(lightMap([light], snapshot: try makeSnapshot(block(gas))), emptyMap, "\(gas) is clear")
+        }
+        let behind = CellPosition(x: 0, y: 0)
+        let throughWater = pixel(lightMap([light], snapshot: try makeSnapshot(block(.water))), at: behind).red
+        let throughRock = pixel(lightMap([light], snapshot: try makeSnapshot(block(.solid))), at: behind).red
+        XCTAssertGreaterThan(throughWater, throughRock)
     }
 
     func testLiquidAttenuatesLightWithoutBlockingIt() throws {
@@ -59,20 +177,206 @@ final class LightingTests: XCTestCase {
         let throughLiquid = pixel(lightMap([light], snapshot: liquidSnapshot), at: CellPosition(x: 0, y: 0)).red
 
         XCTAssertGreaterThan(throughLiquid, 0)
-        XCTAssertEqual(Double(throughLiquid) / Double(clear), 0.7, accuracy: 0.02)
+        // One full water cell: D = 1/8, T = 1 / (1 + 1/64).
+        XCTAssertEqual(Double(throughLiquid) / Double(clear), 1 / (1 + 1.0 / 64), accuracy: 0.01)
     }
+
+    // MARK: - Soft shadows (criteria 7, 8, 9)
+
+    func testZeroSoftnessIsOneCentreRay() throws {
+        XCTAssertEqual(LightingPass.shadowRayCount(softness: 0), 1)
+        XCTAssertEqual(LightingPass.shadowRayCount(softness: -0.0), 1)
+        XCTAssertEqual(LightingPass.shadowRayCount(softness: 1.5), LightingPass.shadowSampleCount)
+
+        let snapshot = try makeSnapshot([
+            (CellPosition(x: -4, y: 0), .solid),
+            (CellPosition(x: -4, y: 1), .solid),
+            (CellPosition(x: 3, y: -2), .water),
+            (CellPosition(x: 4, y: -2), .ice)
+        ])
+        let mask = LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport)
+        let camera = LightingPass.projectionCamera(for: nil, viewport: viewport)
+        let width = viewport.columns
+        let height = viewport.rows
+        let hard = makeLight(position: CellPosition(x: -8, y: 1), radius: 30, softness: 0)
+        let negativeZero = makeLight(position: CellPosition(x: -8, y: 1), radius: 30, softness: -0.0)
+        let packed = try XCTUnwrap(LightingPass.packedLights(from: [hard], camera: camera, width: width, height: height).first)
+        let lightCellX = Int(packed.positionRadius.x)
+        let lightCellY = Int(packed.positionRadius.y)
+        let centre = SIMD2<Float>(packed.positionRadius.x + 0.5, packed.positionRadius.y + 0.5)
+        for y in 0..<height {
+            for x in 0..<width {
+                let shadow = LightingPass.shadowTransmission(
+                    light: packed, targetX: x, targetY: y, attenuationMask: mask, width: width, height: height
+                )
+                let ray = LightingPass.rayTransmission(
+                    origin: centre, targetX: x, targetY: y, lightCellX: lightCellX, lightCellY: lightCellY,
+                    attenuationMask: mask, width: width, height: height
+                )
+                XCTAssertEqual(shadow.bitPattern, ray.bitPattern, "texel (\(x), \(y))")
+            }
+        }
+        XCTAssertEqual(lightMap([negativeZero], snapshot: snapshot), lightMap([hard], snapshot: snapshot))
+    }
+
+    func testPenumbraWidensWithSoftnessAndDistance() throws {
+        let penumbraViewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: 1610,
+            drawableHeight: 1610,
+            center: CellPosition(x: 0, y: 0),
+            longEdgeCells: 161
+        ))
+        var cells: [(CellPosition, Material)] = []
+        for x in -45...(-10) {
+            for y in -80...0 {
+                cells.append((CellPosition(x: x, y: y), .solid))
+            }
+        }
+        let snapshot = try makeSnapshot(cells)
+        func map(softness: Float) -> [UInt8] {
+            let light = makeLight(position: CellPosition(x: -60, y: 10), radius: 300, softness: softness)
+            return LightingPass.lightMap(lightSources: [light], snapshot: snapshot, viewport: penumbraViewport)
+        }
+        // Penumbra width in a column: texels lit, but less than the clear
+        // (unoccluded) byte. The light's radius exceeds every distance here, so
+        // the clear byte is 255 everywhere.
+        let clearByte: UInt8 = 255
+        func penumbraWidth(_ bytes: [UInt8], column worldX: Int) -> Int {
+            (-81...79).filter { worldY in
+                let red = pixel(bytes, at: CellPosition(x: worldX, y: worldY), viewport: penumbraViewport).red
+                return red > 0 && red < clearByte
+            }.count
+        }
+        let softnessValues: [Float] = [0, 2, 4, 8]
+        var maps: [Float: [UInt8]] = [:]
+        for softness in softnessValues {
+            maps[softness] = map(softness: softness)
+        }
+        let widths = softnessValues.map { penumbraWidth(maps[$0]!, column: 30) }
+        print("PENUMBRA_WIDTHS column=30 softness=\(softnessValues) widths=\(widths)")
+        for index in 1..<widths.count {
+            XCTAssertGreaterThanOrEqual(widths[index], widths[index - 1], "softness \(softnessValues[index])")
+        }
+        XCTAssertGreaterThan(widths[3], widths[0])
+        let soft = maps[4]!
+        let near = penumbraWidth(soft, column: 0)
+        let far = penumbraWidth(soft, column: 60)
+        print("PENUMBRA_DISTANCE softness=4 column0=\(near) column60=\(far)")
+        XCTAssertGreaterThan(far, near, "Penumbra widens with distance from the occluder")
+        for softness in softnessValues {
+            let bytes = maps[softness]!
+            XCTAssertEqual(pixel(bytes, at: CellPosition(x: 0, y: -40), viewport: penumbraViewport).red, 0,
+                           "Full umbra stays dark at softness \(softness)")
+            XCTAssertEqual(pixel(bytes, at: CellPosition(x: 0, y: 40), viewport: penumbraViewport).red, clearByte,
+                           "A clear view of the whole disc stays fully lit at softness \(softness)")
+        }
+    }
+
+    func testInvalidSoftnessSkipsLight() throws {
+        let camera = LightingPass.projectionCamera(for: nil, viewport: viewport)
+        let width = viewport.columns
+        let height = viewport.rows
+        for softness: Float in [.nan, .infinity, -.infinity, -1, -Float.leastNonzeroMagnitude] {
+            let light = makeLight(position: CellPosition(x: 0, y: 0), radius: 5, softness: softness)
+            XCTAssertTrue(
+                LightingPass.packedLights(from: [light], camera: camera, width: width, height: height).isEmpty,
+                "softness \(softness) is rejected"
+            )
+            XCTAssertEqual(lightMap([light], snapshot: try makeSnapshot([])), [UInt8](repeating: 0, count: width * height * 4))
+        }
+        let negativeZero = try XCTUnwrap(LightingPass.packedLights(
+            from: [makeLight(position: CellPosition(x: 0, y: 0), radius: 5, softness: -0.0)],
+            camera: camera, width: width, height: height
+        ).first)
+        XCTAssertEqual(negativeZero.shadowSoftness, 0, "-0.0 is a hard shadow")
+        let huge = try XCTUnwrap(LightingPass.packedLights(
+            from: [makeLight(position: CellPosition(x: 0, y: 0), radius: 5, softness: 1e30)],
+            camera: camera, width: width, height: height
+        ).first)
+        XCTAssertEqual(huge.shadowSoftness, 5, "Softness is clamped to the light radius")
+    }
+
+    func testBuiltLightsUseDefaultSoftness() throws {
+        let snapshot = try makeSnapshot([(CellPosition(x: -8, y: 0), .fire), (CellPosition(x: 4, y: 0), .lava)])
+        var deathTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: FixtureCharacter(position: CellPosition(x: 0, y: 0)),
+            creatures: [Creature(id: 5, kind: .emberwing, position: CellPosition(x: 8, y: 0))],
+            blastFlash: nil,
+            projectileSnapshots: [],
+            debrisSnapshots: [],
+            rigidBodySnapshots: [],
+            deadCreatureTracking: &deathTracking
+        )
+        XCTAssertEqual(RenderLightSource.defaultShadowSoftness, 1.5)
+        XCTAssertGreaterThan(frame.lightSources.filter { !$0.type.isAmbient }.count, 3)
+        for source in frame.lightSources {
+            XCTAssertEqual(
+                source.shadowSoftness,
+                source.type.isAmbient ? 0 : RenderLightSource.defaultShadowSoftness,
+                "\(source.type) id \(source.id)"
+            )
+        }
+    }
+
+    func testDiscPatternMatchesVogelFormula() {
+        let count = LightingPass.shadowSampleCount
+        XCTAssertEqual(LightingPass.shadowDiscOffsets.count, count)
+        for (index, offset) in LightingPass.shadowDiscOffsets.enumerated() {
+            let radius = ((Double(index) + 0.5) / Double(count)).squareRoot()
+            let angle = Double(index) * 2.399963229728653
+            XCTAssertEqual(offset.x.bitPattern, Float(radius * cos(angle)).bitPattern, "offset \(index) x")
+            XCTAssertEqual(offset.y.bitPattern, Float(radius * sin(angle)).bitPattern, "offset \(index) y")
+            XCTAssertLessThan((offset * offset).sum(), 1)
+            XCTAssertTrue(LightingShaderSource.metal.contains("float2(\(offset.x)f, \(offset.y)f)"), "offset \(index) in MSL")
+        }
+        XCTAssertTrue(LightingShaderSource.metal.contains("NOIRPX_SHADOW_SAMPLE_COUNT = \(count);"))
+        XCTAssertTrue(LightingShaderSource.metal.contains("NOIRPX_MAX_EFFECTIVE_DEPTH = \(LightingPass.maxEffectiveDepth)f;"))
+        XCTAssertEqual(MemoryLayout<GPULight>.size, 48)
+        XCTAssertEqual(MemoryLayout<GPULight>.stride, 48)
+        XCTAssertEqual(MemoryLayout<GPULight>.offset(of: \GPULight.shadowSoftness), 32)
+    }
+
+    // MARK: - Determinism (criterion 10)
 
     func testRepeatedLightingOutputIsDeterministic() throws {
         let snapshot = try makeSnapshot([
             (CellPosition(x: -3, y: 0), .water),
-            (CellPosition(x: 2, y: 1), .solid)
+            (CellPosition(x: -3, y: 1), .oil),
+            (CellPosition(x: 2, y: 1), .solid),
+            (CellPosition(x: 2, y: 2), .solid)
         ])
         let lights = [
-            makeLight(position: CellPosition(x: -8, y: 0), radius: 16),
-            makeLight(position: CellPosition(x: 8, y: 4), radius: 12, color: SIMD3<Float>(0.3, 0.7, 1))
+            makeLight(position: CellPosition(x: -8, y: 0), radius: 16, softness: 2),
+            makeLight(position: CellPosition(x: 8, y: 4), radius: 12, color: SIMD3<Float>(0.3, 0.7, 1), softness: 3.5)
         ]
+        let reference = lightMap(lights, snapshot: snapshot)
+        for _ in 0..<4 {
+            XCTAssertEqual(lightMap(lights, snapshot: snapshot), reference)
+        }
+    }
 
-        XCTAssertEqual(lightMap(lights, snapshot: snapshot), lightMap(lights, snapshot: snapshot))
+    func testCaveLightMapIsDeterministic() throws {
+        let cave = try SharedLightingCave.plain.get()
+        for _ in 0..<2 {
+            XCTAssertEqual(cave.scene.lightMap(), cave.lightMap, "Parallel cave light map repeats byte for byte")
+        }
+    }
+
+    func testParallelBandsMatchSerialReference() throws {
+        let fixture = try LightingFixtureScene()
+        XCTAssertEqual(
+            LightingPass.lightMap(
+                packedLights: fixture.packedLights,
+                attenuationMask: fixture.attenuationMask,
+                width: fixture.width,
+                height: fixture.height
+            ),
+            fixture.serialReferenceLightMap(),
+            "Parallel bands match a serial per-texel pass"
+        )
     }
 
     func testFractionalCameraUsesTheSharedRoundedProjection() throws {
@@ -89,15 +393,19 @@ final class LightingTests: XCTestCase {
             rows: viewport.rows,
             longEdgeCells: FixtureViewport.longEdgeCells
         )
-        let light = makeLight(position: CellPosition(x: 0, y: 0), radius: 15)
+        let light = makeLight(position: CellPosition(x: 0, y: 0), radius: 15, softness: 1.5)
 
         XCTAssertEqual(
             LightingPass.projectionCamera(for: fractionalCamera, viewport: viewport),
             roundedCamera
         )
         XCTAssertEqual(
-            LightingPass.materialOpacityMask(snapshot: snapshot, viewport: viewport, camera: fractionalCamera),
-            LightingPass.materialOpacityMask(snapshot: snapshot, viewport: viewport, camera: roundedCamera)
+            LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport, camera: fractionalCamera),
+            LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport, camera: roundedCamera)
+        )
+        XCTAssertEqual(
+            LightingPass.packedLights(from: [light], camera: fractionalCamera, width: viewport.columns, height: viewport.rows),
+            LightingPass.packedLights(from: [light], camera: roundedCamera, width: viewport.columns, height: viewport.rows)
         )
         XCTAssertEqual(
             LightingPass.lightMap(
@@ -162,13 +470,10 @@ final class LightingTests: XCTestCase {
         }
     }
 
+    // MARK: - Helpers
+
     private func makeSnapshot(_ materials: [(CellPosition, Material)]) throws -> SimulationSnapshot {
-        var simulation = Simulation(seed: 817)
-        for (position, material) in materials {
-            try simulation.enqueue(.init(tick: 1, position: position, material: material))
-        }
-        try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
-        return simulation.snapshot
+        try LightingFixtureScene.snapshot(materials)
     }
 
     private func makeLight(
@@ -176,7 +481,8 @@ final class LightingTests: XCTestCase {
         radius: Float,
         intensity: Float = 1,
         color: SIMD3<Float> = SIMD3<Float>(repeating: 1),
-        type: RenderLightSource.LightType = .point
+        type: RenderLightSource.LightType = .point,
+        softness: Float = 0
     ) -> RenderLightSource {
         RenderLightSource(
             id: 1,
@@ -185,7 +491,8 @@ final class LightingTests: XCTestCase {
             color: color,
             radius: radius,
             castsOcclusion: true,
-            intensity: intensity
+            intensity: intensity,
+            shadowSoftness: softness
         )
     }
 
@@ -193,10 +500,271 @@ final class LightingTests: XCTestCase {
         LightingPass.lightMap(lightSources: sources, snapshot: snapshot, viewport: viewport)
     }
 
+    /// Float transmission through a wall of `thickness` rock cells (depth 1),
+    /// from a light two cells before it to the first clear cell behind it.
+    private func wallRayTransmission(thickness: Int) -> Float {
+        let width = thickness + 6
+        var mask = [Float](repeating: 0, count: width)
+        for x in 3..<(3 + thickness) {
+            mask[x] = 1 / LightingPass.lightPenetrationDepth(.solid)!
+        }
+        return LightingPass.rayTransmission(
+            origin: SIMD2<Float>(1.5, 0.5),
+            targetX: 3 + thickness,
+            targetY: 0,
+            lightCellX: 1,
+            lightCellY: 0,
+            attenuationMask: mask,
+            width: width,
+            height: 1
+        )
+    }
+
     private func pixel(_ bytes: [UInt8], at position: CellPosition) -> (red: UInt8, green: UInt8, blue: UInt8) {
+        pixel(bytes, at: position, viewport: viewport)
+    }
+
+    private func pixel(
+        _ bytes: [UInt8],
+        at position: CellPosition,
+        viewport: FixtureViewport
+    ) -> (red: UInt8, green: UInt8, blue: UInt8) {
         let x = position.x - viewport.center.x + viewport.columns / 2
         let y = viewport.rows / 2 - 1 - position.y + viewport.center.y
         let offset = (y * viewport.columns + x) * 4
         return (bytes[offset], bytes[offset + 1], bytes[offset + 2])
+    }
+}
+
+/// 128 x 72 lighting fixture shared by the CPU determinism test and the Metal
+/// parity test: a rock wall, a 36-cell-thick block, a water pool, an ice
+/// column, white soft (2), red hard (0), and blue soft (3.5) lights, a light
+/// inside the water, an off-screen light, a non-occluding light, and invalid
+/// lights that packing must drop. Diagonal rays cross the block corners.
+struct LightingFixtureScene {
+    let snapshot: SimulationSnapshot
+    let viewport: FixtureViewport
+    let sources: [RenderLightSource]
+    let packedLights: [GPULight]
+    let attenuationMask: [Float]
+
+    var width: Int { viewport.columns }
+    var height: Int { viewport.rows }
+
+    init() throws {
+        var cells: [(CellPosition, Material)] = []
+        for y in -20...20 {
+            for x in -22...(-20) {
+                cells.append((CellPosition(x: x, y: y), .solid))
+            }
+        }
+        for y in -30...(-10) {
+            for x in 20...55 {
+                cells.append((CellPosition(x: x, y: y), .solid))
+            }
+        }
+        for y in -32...(-20) {
+            for x in -12...12 {
+                cells.append((CellPosition(x: x, y: y), .water))
+            }
+        }
+        for y in 8...20 {
+            for x in 0...3 {
+                cells.append((CellPosition(x: x, y: y), .ice))
+            }
+        }
+        snapshot = try Self.snapshot(cells)
+        viewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: 1280,
+            drawableHeight: 720,
+            center: CellPosition(x: 0, y: 0),
+            longEdgeCells: 128
+        ))
+        func light(
+            _ id: UInt64,
+            _ x: Int,
+            _ y: Int,
+            color: SIMD3<Float>,
+            radius: Float,
+            intensity: Float,
+            softness: Float,
+            occludes: Bool = true,
+            type: RenderLightSource.LightType = .point
+        ) -> RenderLightSource {
+            RenderLightSource(
+                id: id,
+                type: type,
+                position: CellPosition(x: x, y: y),
+                color: color,
+                radius: radius,
+                castsOcclusion: occludes,
+                intensity: intensity,
+                shadowSoftness: softness
+            )
+        }
+        sources = [
+            light(1, -40, 0, color: SIMD3(1, 1, 1), radius: 40, intensity: 0.8, softness: 2),
+            light(2, 0, 0, color: SIMD3(1, 0.1, 0.1), radius: 30, intensity: 0.7, softness: 0),
+            light(3, 10, 25, color: SIMD3(0.2, 0.4, 1), radius: 25, intensity: 0.9, softness: 3.5),
+            light(4, 0, -25, color: SIMD3(0.3, 1, 0.6), radius: 15, intensity: 0.6, softness: 1.5),
+            light(5, -80, 10, color: SIMD3(1, 0.8, 0.5), radius: 30, intensity: 0.5, softness: 2),
+            light(6, 30, 20, color: SIMD3(0.9, 0.9, 0.2), radius: 12, intensity: 0.5, softness: 2, occludes: false),
+            light(7, 40, 0, color: SIMD3(1, 1, 1), radius: .nan, intensity: 1, softness: 1),
+            light(8, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: -1, softness: 1),
+            light(9, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: 1, softness: .nan),
+            light(10, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: 1, softness: -1),
+            light(11, 40, 0, color: SIMD3(1, 1, 1), radius: 10, intensity: 1, softness: 0, type: .ambient)
+        ]
+        let camera = LightingPass.projectionCamera(for: nil, viewport: viewport)
+        packedLights = LightingPass.packedLights(
+            from: sources, camera: camera, width: viewport.columns, height: viewport.rows
+        )
+        attenuationMask = LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport)
+    }
+
+    /// Serial per-texel reference built only from the public per-ray helpers.
+    func serialReferenceLightMap() -> [UInt8] {
+        var accumulated = [SIMD3<Float>](repeating: .zero, count: width * height)
+        for light in packedLights {
+            let radius = light.positionRadius.z
+            let outerRadius = radius * 2
+            for y in 0..<height {
+                for x in 0..<width {
+                    let deltaX = Float(x) - light.positionRadius.x
+                    let deltaY = Float(y) - light.positionRadius.y
+                    let distanceSquared = deltaX * deltaX + deltaY * deltaY
+                    guard distanceSquared < outerRadius * outerRadius else { continue }
+                    var transmission: Float = 1
+                    if light.positionRadius.w > 0.5 {
+                        transmission = LightingPass.shadowTransmission(
+                            light: light, targetX: x, targetY: y,
+                            attenuationMask: attenuationMask, width: width, height: height
+                        )
+                        guard transmission > 0 else { continue }
+                    }
+                    let falloff = LightingPass.pointLightFalloff(distanceSquared: distanceSquared, radius: radius)
+                    let color = SIMD3<Float>(light.colorIntensity.x, light.colorIntensity.y, light.colorIntensity.z)
+                    accumulated[y * width + x] += color * (light.colorIntensity.w * falloff * transmission)
+                }
+            }
+        }
+        func byte(_ value: Float) -> UInt8 {
+            UInt8((min(1, max(0, value)) * 255).rounded(.toNearestOrEven))
+        }
+        return accumulated.flatMap { color -> [UInt8] in
+            [byte(color.x), byte(color.y), byte(color.z), color.x > 0 || color.y > 0 || color.z > 0 ? 255 : 0]
+        }
+    }
+
+    /// Snapshot holding `materials` with physics kept away from them.
+    static func snapshot(_ materials: [(CellPosition, Material)]) throws -> SimulationSnapshot {
+        var simulation = Simulation(seed: 817)
+        var remaining = materials[...]
+        repeat {
+            let batch = remaining.prefix(Simulation.maxSpellCommandsPerTick)
+            remaining = remaining.dropFirst(batch.count)
+            let tick = simulation.snapshot.tick + 1
+            for (position, material) in batch {
+                try simulation.enqueue(.init(tick: tick, position: position, material: material))
+            }
+            try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
+        } while !remaining.isEmpty
+        return simulation.snapshot
+    }
+}
+
+/// Real 509 x 318 cave frame (seed 0x123456789ABCDEF0), optionally with a
+/// 120 x 24 lava block below the camera, used by the determinism test, the
+/// Metal parity test, and the lighting benchmark.
+struct LightingCaveScene {
+    let snapshot: SimulationSnapshot
+    let frame: RenderFrame
+    let viewport: FixtureViewport
+    let camera: RenderCamera
+
+    init(withLavaBlock: Bool) throws {
+        let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
+        var run = try CaveRun(seed: 0x1234_5678_9ABC_DEF0, width: 512, height: 256, level: 1, biomeConfig: config)
+        try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
+        var simulation = run.simulation
+        if withLavaBlock {
+            // The spawn sits near the west wall, so the block starts at the
+            // camera column and extends east. Physics stays off while the block
+            // is painted (in batches within the per-tick command budget) so the
+            // cold lava does not solidify before it is lit.
+            let center = run.character.cameraCenter
+            var cells: [CellPosition] = []
+            for y in (center.y - 60)..<(center.y - 36) {
+                for x in center.x..<(center.x + 120) {
+                    cells.append(CellPosition(x: x, y: y))
+                }
+            }
+            for batchStart in stride(from: 0, to: cells.count, by: Simulation.maxSpellCommandsPerTick) {
+                let tick = simulation.snapshot.tick + 1
+                for position in cells[batchStart..<min(cells.count, batchStart + Simulation.maxSpellCommandsPerTick)] {
+                    try simulation.enqueue(SimulationCommand(tick: tick, position: position, material: .lava))
+                }
+                try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
+            }
+        }
+        let snapshot = simulation.snapshot
+        var deadTracking: [UInt64: UInt64] = [:]
+        frame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: run.character,
+            creatures: run.creatures,
+            blastFlash: snapshot.blastFlash,
+            projectileSnapshots: snapshot.projectiles,
+            debrisSnapshots: snapshot.debris,
+            rigidBodySnapshots: snapshot.rigidBodies,
+            deadCreatureTracking: &deadTracking
+        )
+        self.snapshot = snapshot
+        let center = run.character.cameraCenter
+        viewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: 1600,
+            drawableHeight: 1000,
+            center: center,
+            longEdgeCells: FixtureViewport.longEdgeCells,
+            worldBounds: nil
+        ))
+        camera = LightingPass.projectionCamera(
+            for: RenderCamera(
+                position: SIMD2<Float>(Float(center.x), Float(center.y)),
+                columns: viewport.columns,
+                rows: viewport.rows,
+                longEdgeCells: FixtureViewport.longEdgeCells
+            ),
+            viewport: viewport
+        )
+    }
+
+    var packedLights: [GPULight] {
+        LightingPass.packedLights(
+            from: frame.lightSources, camera: camera, width: viewport.columns, height: viewport.rows
+        )
+    }
+
+    var attenuationMask: [Float] {
+        LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport, camera: camera)
+    }
+
+    func lightMap() -> [UInt8] {
+        LightingPass.lightMap(lightSources: frame.lightSources, snapshot: snapshot, viewport: viewport, camera: camera)
+    }
+}
+
+/// The plain cave scene and its CPU light map, built once per test process:
+/// cave generation and the full-frame light map dominate the cost of the cave
+/// determinism and Metal parity tests. The value is built once by the
+/// thread-safe static initializer and never mutated, so sharing it is safe.
+struct SharedLightingCave {
+    let scene: LightingCaveScene
+    let lightMap: [UInt8]
+
+    nonisolated(unsafe) static let plain = Result { () throws -> SharedLightingCave in
+        let scene = try LightingCaveScene(withLavaBlock: false)
+        return SharedLightingCave(scene: scene, lightMap: scene.lightMap())
     }
 }

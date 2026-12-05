@@ -248,10 +248,7 @@ final class ParityTest: XCTestCase {
                 creatures: run.creatures,
                 frame: snapshot.tick
             )
-            let oldLight = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
-            var oldPixels = oldRaster.pixels
-            FixturePixels.applyLightMap(to: &oldPixels, lightMap: oldLight, width: viewport.columns, height: viewport.rows, ambient: 0.15)
-            
+
             // NEW pipeline
             let renderCamera = RenderCamera(
                 position: SIMD2<Float>(Float(run.character.cameraCenter.x), Float(run.character.cameraCenter.y)),
@@ -265,6 +262,29 @@ final class ParityTest: XCTestCase {
                 camera: renderCamera,
                 snapshot: snapshot
             )
+            XCTAssertEqual(oldRaster.pixels, newRaster.pixels, "Tick \(tick): raster mismatch")
+
+            // Both pipelines light the frame from the same packed lights every tick.
+            let projection = LightingPass.projectionCamera(for: nil, viewport: viewport)
+            let fixtureSources = LightingPass.fixtureLightSources(
+                snapshot: snapshot,
+                viewport: viewport,
+                character: run.character
+            )
+            XCTAssertEqual(
+                LightingPass.packedLights(from: fixtureSources, camera: projection, width: viewport.columns, height: viewport.rows),
+                LightingPass.packedLights(from: frame.lightSources, camera: projection, width: viewport.columns, height: viewport.rows),
+                "Tick \(tick): packed lights differ"
+            )
+
+            // The lit comparison runs the full light map, so it covers the first and last tick only.
+            guard tick == 0 || tick == 19 else {
+                previousSnapshot = snapshot
+                continue
+            }
+            let oldLight = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
+            var oldPixels = oldRaster.pixels
+            FixturePixels.applyLightMap(to: &oldPixels, lightMap: oldLight, width: viewport.columns, height: viewport.rows, ambient: 0.15)
             let newLight = FixturePixels.lightMapFromRenderFrame(
                 renderFrame: frame,
                 viewport: viewport,
@@ -272,7 +292,7 @@ final class ParityTest: XCTestCase {
             )
             var newPixels = newRaster.pixels
             FixturePixels.applyLightMap(to: &newPixels, lightMap: newLight, width: viewport.columns, height: viewport.rows, ambient: 0.15)
-            
+
             // Compare final lit pixels
             XCTAssertEqual(oldPixels.count, newPixels.count, "Tick \(tick): Final pixel buffer size differs")
             if oldPixels.count == newPixels.count {

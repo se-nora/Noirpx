@@ -33,15 +33,16 @@ final class CapturePipelineLightingTests: XCTestCase {
         let litG = Float(litPixels[idx + 1]) / 255.0
         let litB = Float(litPixels[idx + 2]) / 255.0
 
-        // With no light contribution, out = clamp(base * ambient + 0, 0, 1) ≈ base * 0.15
+        // With no light contribution, out = base * clamp(ambient + 0, 0, 1) ≈ base * 0.15
         XCTAssertLessThan(litR, baseR * 0.2, "Red channel not darkened by ambient")
         XCTAssertLessThan(litG, baseG * 0.2, "Green channel not darkened by ambient")
         XCTAssertLessThan(litB, baseB * 0.2, "Blue channel not darkened by ambient")
         XCTAssertGreaterThan(litR, 0, "Should not be fully black (ambient > 0)")
     }
 
-    /// With a character, player light adds brightness around the character body center.
-    /// At twice the player light radius (220 cells), pixels equal base * ambient.
+    /// With a character, player light brightens pixels around the character body
+    /// center toward (never past) their base colour. At twice the player light
+    /// radius (220 cells), pixels equal base * ambient.
     func testCapturePipelinePlayerLightRadius() throws {
         let character = FixtureCharacter(position: .init(x: -2, y: 6)) // default spawn
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1200, drawableHeight: 720,
@@ -65,11 +66,12 @@ final class CapturePipelineLightingTests: XCTestCase {
         let centerX = character.cameraCenter.x - viewport.center.x + viewport.columns / 2
         let centerY = viewport.rows / 2 - 1 - character.cameraCenter.y + viewport.center.y
 
-        // Near center (within player light radius 110): lit should be > base * ambient
+        // Near center (within player light radius 110): base * ambient < lit <= base
         let nearIdx = (centerY * viewport.columns + centerX) * 4
         let baseNearR = Float(basePixels[nearIdx]) / 255.0
         let litNearR = Float(litPixels[nearIdx]) / 255.0
-        XCTAssertGreaterThan(litNearR, baseNearR * 0.15 + 0.1, "Player light should brighten near center")
+        XCTAssertGreaterThan(litNearR, baseNearR * 0.15, "Player light should brighten near center")
+        XCTAssertLessThanOrEqual(litNearR, baseNearR, "Light never pushes a pixel past its base colour")
 
         // At the outer fade boundary (220 cells), there is no player light.
         let farX = centerX + 220
@@ -80,7 +82,7 @@ final class CapturePipelineLightingTests: XCTestCase {
         let farIdx = (farY * viewport.columns + farX) * 4
         let baseFarR = Float(basePixels[farIdx]) / 255.0
         let litFarR = Float(litPixels[farIdx]) / 255.0
-        // With no player light contribution, out = clamp(base * 0.15 + 0) = base * 0.15
+        // With no player light contribution, out = base * clamp(0.15 + 0) = base * 0.15
         XCTAssertEqual(litFarR, baseFarR * 0.15, accuracy: 0.02, "At the outer radius, only ambient light remains")
     }
 
@@ -107,29 +109,24 @@ final class CapturePipelineLightingTests: XCTestCase {
         XCTAssertEqual(lit1, lit2, "Pipeline must be deterministic for replay/digest stability")
     }
 
-    /// applyLightMap with ambient=1.0 + no light = identity (base unchanged).
+    /// applyLightMap with ambient=1.0 + no light = identity (base unchanged) for
+    /// every byte value in every channel: the loading-screen draw.
     func testApplyLightMapAmbientIdentity() throws {
-        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 400, drawableHeight: 300,
-                                                     center: .init(x: 0, y: 0), longEdgeCells: 100))
-        let base: [UInt8] = [100, 150, 200, 255] // RGBA
-        var pixels = Array(repeating: 0 as UInt8, count: viewport.columns * viewport.rows * 4)
-        for i in 0..<viewport.columns * viewport.rows {
-            let idx = i * 4
-            pixels[idx] = base[0]
-            pixels[idx + 1] = base[1]
-            pixels[idx + 2] = base[2]
-            pixels[idx + 3] = base[3]
+        let width = 256
+        let height = 1
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for value in 0..<width {
+            let idx = value * 4
+            pixels[idx] = UInt8(value)
+            pixels[idx + 1] = UInt8(255 - value)
+            pixels[idx + 2] = UInt8((value * 7) & 0xff)
+            pixels[idx + 3] = UInt8(value)
         }
-        let light = Array(repeating: 0 as UInt8, count: viewport.columns * viewport.rows * 4)
+        let base = pixels
+        let light = [UInt8](repeating: 0, count: width * height * 4)
 
-        FixturePixels.applyLightMap(to: &pixels, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 1.0)
+        FixturePixels.applyLightMap(to: &pixels, lightMap: light, width: width, height: height, ambient: 1.0)
 
-        for i in 0..<viewport.columns * viewport.rows {
-            let idx = i * 4
-            XCTAssertEqual(pixels[idx], base[0], "R unchanged at pixel \(i)")
-            XCTAssertEqual(pixels[idx + 1], base[1], "G unchanged at pixel \(i)")
-            XCTAssertEqual(pixels[idx + 2], base[2], "B unchanged at pixel \(i)")
-            XCTAssertEqual(pixels[idx + 3], base[3], "A unchanged at pixel \(i)")
-        }
+        XCTAssertEqual(pixels, base, "Ambient 1 with a black light map leaves every byte unchanged")
     }
 }

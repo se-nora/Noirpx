@@ -199,6 +199,46 @@ It does not represent the game's deterministic mode. The
 `sim-benchmark-harness` goal adds representative Release scenes; record their
 baseline here when it lands.
 
+### Lighting pass baseline (measured 2026-12-05 on agent/surface-light-penetration-soft-shadows)
+
+Release, `NOIRPX_BENCHMARK=1 swift test -c release --filter LightingBenchmarkTests`
+(CPU: 2 warm-ups, median of 10; GPU: own command buffer, 5 warm-ups, median and
+maximum of 30). Both scenes use a 509 × 318 light map (1600 × 1000 drawable) of
+the cave at seed 0x123456789ABCDEF0. The cave scene has 17 lights. The lava
+scene adds a 120 × 24 lava block, giving 2,897 lights (2,880 of them lava).
+Other worktrees' test runs kept the machine heavily loaded (load average
+9–15), so CPU times are upper bounds. GPU kernel times were steady across
+runs. "Before" is the hard single-ray lighting with per-cell opacity (solids
+1, liquids 0.3), with a single-threaded CPU light map. "After" is depth-squared penetration with the
+4-ray soft-shadow disc, with a CPU light map computed in parallel row bands.
+The CPU columns therefore compare a serial with a parallel implementation.
+
+| Scene | Measurement | Before | After |
+| --- | --- | --- | --- |
+| cave | CPU light map p50 | 102.0 ms | 376.5 ms |
+| cave | CPU attenuation mask p50 | 15.4 ms | 6.6 ms |
+| cave | GPU kernel p50 / max | 0.85 / 0.94 ms | 5.06 / 5.30 ms |
+| lava | CPU light map p50 | 405.1 ms | 630.5 ms |
+| lava | CPU attenuation mask p50 | 14.1 ms | 5.7 ms |
+| lava | GPU kernel p50 / max | 7.46 / 7.76 ms | 23.33 / 24.63 ms |
+
+The sample count was chosen on the same scenes. These measurements predate the
+parallel mask build and branch-free grid stepping, so the CPU mask times
+differ from the table above:
+
+| Rays | Cave CPU light map | Cave GPU p50 / max | Lava CPU light map | Lava GPU p50 / max |
+| --- | --- | --- | --- | --- |
+| 8 | 726 ms | 11.23 / 13.07 ms | 1,696 ms | 43.48 / 46.73 ms |
+| 6 | 514 ms | 8.26 / 9.35 ms | 1,150 ms | 34.11 / 36.69 ms |
+| 4 | 299 ms | 5.29 / 5.63 ms | 736 ms | 23.87 / 25.06 ms |
+
+A summed-area-table early-out for ray bundles that cross no attenuating cell
+was evaluated and not adopted. Only 2.06 % of light–texel pairs (1.23 % of grid
+steps) in the cave scene, and 0.19 % (0.79 %) in the lava scene, are fully
+clear. The GPU kernel stays above 4 ms: 5.1 ms in the cave. The lava scene was
+7.5 ms with hard shadows and is 23.3 ms with soft shadows, which is over the
+16.67 ms frame budget, so dense emissive scenes are the lighting cost risk.
+
 ## Architecture and invariants
 
 ### Simulation
@@ -236,6 +276,27 @@ baseline here when it lands.
   display frequency cannot change tick results.
 - UI, lighting, effects, and audio consume game state; they are not sources
   of physics.
+- **Lighting model:** light falls on the world rather than glowing in the air.
+  The composite multiplies the scene by `clamp(ambient + light, 0, 1)`
+  (ambient 0.15), so a full white light shows a material at its own base
+  colour, coloured light tints by multiplication, and nothing is pushed past
+  its base colour; the HUD is drawn unlit on top. Light enters materials: each
+  material has a presentation-only penetration depth
+  (`LightingPass.lightPenetrationDepth`: rock and other dense solids 1 cell,
+  loose powders 1.5, ice and crystal 3, liquids 4 to 8, air, fire, and steam
+  clear), a ray accumulates `D = sum(path / depth)` including the lit cell,
+  and transmits `1 / (1 + D^2)`, cut to 0 below 0.001 (about 31.6 cells of
+  rock), so a wall's face and first cells are lit and thick walls still shadow
+  fully. Each light is a disc of radius `shadowSoftness` (1.5 cells for every
+  built light); its transmission is the average over a fixed 4-ray Vogel disc,
+  so penumbrae widen with softness and with distance from the occluder, with no
+  randomness. Ray work grows linearly with the sample count, so it is the
+  smallest count that still gives a graded penumbra (4; the measured cost of
+  8, 6, and 4 rays is in "Lighting pass baseline"). The Metal kernel and the
+  CPU light map (headless captures, tests, and the Metal fallback)
+  consume the same packed lights, constants, and Metal source
+  (`LightingShaderSource`); an automated test runs that kernel against the CPU
+  map.
 - **Snapshot ownership (host-side):** The simulation worker thread owns the
   authoritative `CaveRun` and advances it at fixed ticks. Each tick produces
   an immutable `SnapshotBundle` (containing `SimulationSnapshot`,

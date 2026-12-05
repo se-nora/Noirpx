@@ -106,10 +106,11 @@ Automated:
 ## Implementation
 
 Create a generation script `scripts/generate_audio_assets.py` that:
-1. Reads the asset list from this goal
-2. Runs `audiogen-mlx` / `musicgen-mlx` via `subprocess`
+1. Reads the SFX asset list from this goal
+2. Runs `audiogen-mlx` via `subprocess` (one at a time, sequentially)
 3. Captures seed (if tool exposes) or uses timestamp as seed proxy
-4. Writes `manifest.json`
-5. Runs verification
+4. After each successful SFX, commits the file to the feature branch immediately
+5. Writes `manifest.json` at the end (committed last)
+6. Runs verification
 
-Run once, commit assets to repo.
+Run once. Music loops are not generated — the project owner creates them separately.

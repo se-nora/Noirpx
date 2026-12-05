@@ -8,6 +8,7 @@ track: noita
 depends: [material-liquid-roster, creature-defenses-and-status]
 blocked-by: []
 areas: [sim-rules, player]
+runner: claude, opencode
 ---
 
 ## Why

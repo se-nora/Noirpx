@@ -4,9 +4,14 @@ import PackageDescription
 /// The simulation and presentation hot loops (per-cell material behavior,
 /// snapshot publishing, CPU rasterization) run at 1-2 FPS unoptimized, so the
 /// game is unplayable in a Debug build at `-Onone`. These targets compile with
-/// `-O` in Debug too; Debug keeps assertions, testability, and debug info, at
-/// the cost of less precise stepping and variable inspection in these modules.
-let optimizedInDebug: [SwiftSetting] = [.unsafeFlags(["-O"], .when(configuration: .debug))]
+/// `-O` in Debug too. `-assert-config Debug` keeps `assert` and
+/// `assertionFailure` active (plain `-O` compiles them out), and Debug keeps
+/// testability and debug info; the cost is less precise stepping and variable
+/// inspection in these modules. `unsafeFlags` is accepted because this package
+/// is only consumed as the root or a local package.
+let optimizedInDebug: [SwiftSetting] = [
+    .unsafeFlags(["-O", "-assert-config", "Debug"], .when(configuration: .debug)),
+]
 
 let package = Package(
     name: "Noirpx",

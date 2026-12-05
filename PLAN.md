@@ -295,15 +295,18 @@ and `GamePresentation`; a shared multiplatform Xcode app target hosts them. No
 external dependencies. Add a dependency, platform requirement, or generated
 asset only for a demonstrated need, and record the decision here.
 
-Debug builds compile the app target, `SimulationCore`, and `GamePresentation`
-with `-O` (project `SWIFT_OPTIMIZATION_LEVEL`, and a Debug-only `unsafeFlags`
-setting in `Package.swift`). The per-cell simulation loops, snapshot
+Debug builds compile the app and its test target, `SimulationCore`, and
+`GamePresentation` with `-O -assert-config Debug` (project-level
+`SWIFT_OPTIMIZATION_LEVEL` and `OTHER_SWIFT_FLAGS`, and a Debug-only
+`unsafeFlags` setting in `Package.swift`, which limits the package to root or
+local use). The per-cell simulation loops, snapshot
 publishing, and CPU rasterization are dominated at `-Onone` by unspecialized
 generics, protocol-witness iteration, per-cell closure thunks, and
-retain/release: a Debug run measured 1.3 FPS in a cave run against about 35 FPS
+retain/release: a Debug run measured 1.3 FPS in a cave run against 35-60 FPS
 with `-O` and about 53 FPS in Release (seed 4, M3, machine shared with other
-builds). Debug keeps assertions, testability, and debug info; the cost is less
-precise stepping and variable inspection in these modules. The remaining gap
+builds, so the numbers vary with load between runs). `-assert-config Debug` keeps `assert` and `assertionFailure` active,
+which plain `-O` compiles out; Debug also keeps testability and debug info. The
+cost is less precise stepping and variable inspection in these modules. The remaining gap
 to Release is most likely Release's whole-module and cross-module
 optimization (not measured separately), which Debug leaves off to keep
 incremental builds fast. To debug a module at

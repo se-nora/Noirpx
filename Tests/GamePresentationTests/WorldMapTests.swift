@@ -436,7 +436,38 @@ struct WorldMapTests {
         #expect(charMarker != nil, "Character marker should be in display list")
     }
 
-    @Test("HUDLayout.gameUI includes map overlay when overlays.map is true")
+    @Test("WorldMapOverlay legend sits below the map on a portrait canvas, inside the screen", arguments: [
+        (235, 511), (480, 270),
+    ])
+    func worldMapLegendPlacement(width: Int, height: Int) {
+        let extents = CaveWorldExtents(minX: -512, maxX: 511, minY: -256, maxY: 255)
+        let map = WorldMap(extents: extents, blockSize: 4)
+        let screenRect = DisplayRect(x: 0, y: 0, width: width, height: height)
+        let items = WorldMapOverlay.makeItems(map: map, screenRect: screenRect, playerWorldPos: nil)
+
+        guard let border = items.compactMap({ item -> DisplayRect? in
+            if case .strokeRect(let rect, _, _) = item { return rect } else { return nil }
+        }).first else {
+            Issue.record("no map border")
+            return
+        }
+        let legendTexts = items.compactMap { item -> DisplayRect? in
+            if case .text(let rect, _, _) = item { return rect } else { return nil }
+        }
+        #expect(legendTexts.count == 6)
+        for rect in legendTexts {
+            #expect(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height,
+                    "legend label \(rect) outside \(width)x\(height)")
+        }
+        let roomBelow = height - (border.y + border.height) >= 6 * 14 + 8
+        if roomBelow {
+            #expect(legendTexts.allSatisfy { $0.y >= border.y + border.height },
+                    "with room below the map the legend does not cover it")
+        }
+        #expect(width != 235 || roomBelow, "a portrait canvas has room below the map")
+    }
+
+    @Test("The standard HUD tree draws the world map only while worldMapOpen")
     func hudLayoutIncludesMapOverlay() {
         let extents = CaveWorldExtents(minX: -512, maxX: 511, minY: -256, maxY: 255)
         var map = WorldMap(extents: extents, blockSize: 4)
@@ -474,26 +505,27 @@ struct WorldMapTests {
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire, .steam, .lava, .gold],
             wand: Wand(),
             manaPool: ManaPool(),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: nil,
-            renderedChunks: nil,
-            errorMessage: nil,
-            hoveredMaterialName: "sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: true),
-            worldMap: map
+            worldMap: map,
+            worldMapOpen: true,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
 
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
-        // Should contain map overlay items when overlays.map == true
-        #expect(list.items.count > 0, "HUDLayout should produce items with map overlay")
+        func isFog(_ item: DisplayItem) -> Bool {
+            if case .fillRect(_, let color) = item { return color == .rgba(5, 5, 10, 255) }
+            return false
+        }
+        let list = standardHUDList(width: 480, height: 270, state: state)
+        #expect(list.items.contains(where: isFog), "the open map draws its fog cells")
+        // A click anywhere on the open map closes it instead of reaching the world.
+        #expect(list.hitTest(x: 240, y: 135) == .toggleWorldMap)
+        #expect(list.hitTest(x: 1, y: 268) == .toggleWorldMap)
 
         // When map is false, map overlay should not be included
         let stateNoMap = DisplayListState(
@@ -521,26 +553,23 @@ struct WorldMapTests {
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire, .steam, .lava, .gold],
             wand: Wand(),
             manaPool: ManaPool(),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: nil,
-            renderedChunks: nil,
-            errorMessage: nil,
-            hoveredMaterialName: "sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
-            worldMap: nil
+            worldMap: map,
+            worldMapOpen: false,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
 
-        let listNoMap = HUDLayout.gameUI(width: 480, height: 270, state: stateNoMap)
-        // Should still produce HUD items (panel, text, etc.) but no map overlay
-        #expect(listNoMap.items.count > 0, "HUDLayout should produce items without map overlay")
+        let listNoMap = standardHUDList(width: 480, height: 270, state: stateNoMap)
+        #expect(!listNoMap.items.contains(where: isFog), "a closed map draws nothing")
+        #expect(!listNoMap.actionTags().contains(.toggleWorldMap))
+        // The HUD bar still draws.
+        #expect(listNoMap.items.count > 0)
     }
 
     @Test("Incremental update matches full-rebuild baseline")

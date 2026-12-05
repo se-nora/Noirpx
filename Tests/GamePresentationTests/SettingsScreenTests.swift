@@ -30,26 +30,21 @@ final class SettingsScreenTests: XCTestCase {
             energy: 2,
             maxEnergy: 3,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
             manaPool: ManaPool(startingMana: 80),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: 59.7,
-            renderedChunks: 14,
-            hoveredMaterialName: "Sand",
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false),
             pauseOpen: pauseOpen,
             settingsOpen: settingsOpen,
             settingsTab: settingsTab,
             masterVolume: masterVolume,
             sfxVolume: sfxVolume,
             musicVolume: musicVolume,
-            isMuted: isMuted
+            isMuted: isMuted,
+            viewportWidth: 480,
+            viewportHeight: 270
         )
     }
 
@@ -173,10 +168,10 @@ final class SettingsScreenTests: XCTestCase {
         }
     }
 
-    // MARK: - Acceptance Criterion 5: gameUI uses settingsScreen when settingsOpen
+    // MARK: - Acceptance Criterion 5: the standard HUD tree uses settingsScreen when settingsOpen
 
     func testGameUIUsesSettingsScreenWhenOpen() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: baseState(settingsOpen: true))
+        let list = standardHUDList(width: 480, height: 270, state: baseState(settingsOpen: true))
 
         // Has scrim (settings close hit region)
         let scrimHitRegions = list.items.compactMap { item -> DisplayRect? in
@@ -200,7 +195,7 @@ final class SettingsScreenTests: XCTestCase {
     }
 
     func testGameUIUsesPauseOverlayWhenSettingsClosed() {
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: baseState(settingsOpen: false, pauseOpen: true))
+        let list = standardHUDList(width: 480, height: 270, state: baseState(settingsOpen: false, pauseOpen: true))
 
         // Has pause settings tag (pause overlay Settings button)
         let tags = list.actionTags()

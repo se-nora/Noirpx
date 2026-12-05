@@ -91,16 +91,11 @@ public struct DisplayTextRun: Equatable, Sendable {
 public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case restart
     case newRun
-    case stats
-    case help
-    case closeStats
-    case closeHelp
     case toggleCrafting
     case closeCrafting
     case craft
     case selectMaterial(Material)
     case selectErase
-    case cycleWandSlot(Int)
     case craftingSlot(Int)
     case clearCraftingSlot(Int)
 
@@ -156,20 +151,25 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     // Death summary actions
     case deathToTitle
 
+    // In-game controls (world map, touch controls)
+    case toggleWorldMap               // opens / closes the explored world map
+    case toggleHUD                    // shows / hides the in-game HUD (touch controls)
+    case cycleMaterial                // selects the next discovered brush material
+    case pauseGame                    // opens the pause overlay
+    /// Held movement control: pressed while the touch that began on it is
+    /// down, released when that touch ends (see `InputMetalView` on iOS).
+    /// A one-shot activation (accessibility, mouse click) steps once.
+    case touchControl(GameplayControl)
+
     public var jsonString: String {
         switch self {
         case .restart: return "restart"
         case .newRun: return "newRun"
-        case .stats: return "stats"
-        case .help: return "help"
-        case .closeStats: return "closeStats"
-        case .closeHelp: return "closeHelp"
         case .toggleCrafting: return "toggleCrafting"
         case .closeCrafting: return "closeCrafting"
         case .craft: return "craft"
         case .selectMaterial(let m): return "selectMaterial:\(m.rawValue)"
         case .selectErase: return "selectErase"
-        case .cycleWandSlot(let i): return "cycleWandSlot:\(i)"
         case .craftingSlot(let i): return "craftingSlot:\(i)"
         case .clearCraftingSlot(let i): return "clearCraftingSlot:\(i)"
         case .buySanctuarySpell(let i): return "buySanctuarySpell:\(i)"
@@ -210,6 +210,11 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleSeedStart: return "titleSeedStart"
         case .titleModifierToggle(let m): return "titleModifierToggle:\(m.rawValue)"
         case .deathToTitle: return "deathToTitle"
+        case .toggleWorldMap: return "toggleWorldMap"
+        case .toggleHUD: return "toggleHUD"
+        case .cycleMaterial: return "cycleMaterial"
+        case .pauseGame: return "pauseGame"
+        case .touchControl(let control): return "touchControl:\(control.rawValue)"
         }
     }
 
@@ -219,7 +224,6 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
             let suffix = String(json[json.index(after: colon)...])
             switch prefix {
             case "selectMaterial": return .selectMaterial(Material(rawValue: UInt8(exactly: Int(suffix)!)!)!)
-            case "cycleWandSlot": return .cycleWandSlot(Int(suffix)!)
             case "craftingSlot": return .craftingSlot(Int(suffix)!)
             case "clearCraftingSlot": return .clearCraftingSlot(Int(suffix)!)
             case "buySanctuarySpell": return .buySanctuarySpell(Int(suffix)!)
@@ -244,16 +248,14 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return .titleModifierToggle(RunModifiers(rawValue: UInt16(suffix)!))
             case "deathToTitle":
                 return .deathToTitle
+            case "touchControl":
+                return GameplayControl(rawValue: suffix).map { .touchControl($0) }
             default: break
             }
         }
         switch json {
         case "restart": return .restart
         case "newRun": return .newRun
-        case "stats": return .stats
-        case "help": return .help
-        case "closeStats": return .closeStats
-        case "closeHelp": return .closeHelp
         case "toggleCrafting": return .toggleCrafting
         case "closeCrafting": return .closeCrafting
         case "craft": return .craft
@@ -282,6 +284,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "titleSeedRandom": return .titleSeedRandom
         case "titleSeedStart": return .titleSeedStart
         case "deathToTitle": return .deathToTitle
+        case "toggleWorldMap": return .toggleWorldMap
+        case "toggleHUD": return .toggleHUD
+        case "cycleMaterial": return .cycleMaterial
+        case "pauseGame": return .pauseGame
         default:
             if json.hasPrefix("titleSeedDigit:"),
                let i = Int(json.dropFirst("titleSeedDigit:".count)) {
@@ -352,5 +358,18 @@ public struct DisplayList: Equatable, Sendable {
     /// All action tags in the list (for --json).
     public func actionTags() -> [DisplayActionTag] {
         items.compactMap { $0.actionTag }
+    }
+}
+extension DisplayActionTag {
+    /// The tag a host dispatches when a press (mouse down / touch began) that
+    /// hit `pressed` is released over `released`. HUD presses act on press;
+    /// the release only completes a drag from one wand edit slot onto another
+    /// (dropping on the slot the drag started from does nothing).
+    public static func releaseAction(pressed: DisplayActionTag, released: DisplayActionTag?) -> DisplayActionTag? {
+        guard let released, released != pressed, case .wandDropTarget = released else { return nil }
+        switch pressed {
+        case .wandSlot, .wandDropTarget: return released
+        default: return nil
+        }
     }
 }

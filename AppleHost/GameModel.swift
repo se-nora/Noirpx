@@ -24,8 +24,6 @@ enum AppScreen: Equatable, Sendable {
 @MainActor
 final class GameModel: ObservableObject {
     @Published private(set) var snapshot: SimulationSnapshot?
-    @Published var framesPerSecond: Double = 0
-    @Published var renderedChunks: Int?
     @Published var errorMessage: String?
     @Published private(set) var renderGeneration = 0
     /// Current app screen. Defaults to `.title` on init; `.playing` only while
@@ -65,7 +63,7 @@ final class GameModel: ObservableObject {
     /// first valid bundle and suppressed on R/N restart/new-run.
     @Published private(set) var loadingProgress: LoadingProgress?
     @Published var selectedMaterial: SimulationCore.Material = .sand
-    /// Current paint brush radius (1...10). Exposed to the HUD; resets to 1 on new run/restart.
+    /// Current paint brush radius (1...10); resets to 1 on new run/restart.
     @Published var brushRadius: Int = 1
 
     /// App version from CFBundleShortVersionString, read once at init.
@@ -75,28 +73,27 @@ final class GameModel: ObservableObject {
     /// Held paint/cast state for input aggregation across ticks.
     @Published private(set) var heldInput: HeldInput = HeldInput()
 
-    @Published var isCasting = false
     @Published private(set) var castAim: CellPosition?
     @Published private(set) var hoverCell: CellPosition?
 
     /// Wand edit mode state (sanctuary only).
     @Published var wandEditMode: Bool = false
 
-    /// Control scheme in effect (keyboard on macOS, touch on iOS).
-    var currentControlScheme: DisplayControlScheme {
+    /// Whether on-screen touch controls apply (iOS); macOS plays on the keyboard.
+    private var usesTouchControls: Bool {
 #if os(macOS)
-        .keyboard
+        false
 #else
-        .touch
+        true
 #endif
     }
 
-    /// Overlay visibility flags for the current run.
-    var overlayVisibility: DisplayOverlayVisibility {
-        DisplayOverlayVisibility(stats: false, help: false, crafting: false)
-    }
     /// Working copy of wand slots during edit.
     @Published var wandEditBuffer: [SimulationCore.Spell?] = []
+    /// Wand edit slot picked as the move source (pending until a destination
+    /// slot is picked or the edit ends). Lives here, not in the renderer, so the
+    /// HUD only displays it.
+    @Published private(set) var wandEditSourceSlot: Int?
 
     /// Flask contents exposed to HUD. `[:]` when no active run.
     @Published private(set) var flaskContents: [SimulationCore.Material: Int] = [:]
@@ -210,6 +207,8 @@ final class GameModel: ObservableObject {
 
     /// World map overlay state (presentation-only, never affects digest).
     @Published var showWorldMap: Bool = false
+    /// Whether the in-game HUD is shown (Tab / HUD toggle). Menu screens ignore it.
+    @Published private(set) var hudVisible: Bool = true
     /// Built from bundle snapshot + viewport each tick; nil when no active run.
     @Published private(set) var worldMap: WorldMap? = nil
 
@@ -255,6 +254,8 @@ final class GameModel: ObservableObject {
     /// Safe-area insets of that canvas (canvas pixels), published as
     /// `DisplayListState.safeAreaInsets`.
     private var hudSafeAreaInsets: HUDInsets = .zero
+    /// 44 points in canvas pixels, published as `DisplayListState.minimumTouchTarget`.
+    private var hudMinimumTouchTarget: Int = 44
     /// The cell at which flask actions target (hover cell or last known hover).
     private var flaskAimCell: CellPosition? {
         hoverCell ?? lastHoverCell
@@ -297,18 +298,12 @@ final class GameModel: ObservableObject {
                 worldHeight: 0,
                 tick: 0,
                 selectedMaterial: selectedMaterial,
-                brushRadius: brushRadius,
-                isCasting: false,
-                hoveredMaterialName: nil,
                 hudVisible: true,
-                controls: currentControlScheme,
-                overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
                 worldMap: nil,
-                craftingOpen: false,
-                wandEditOpen: false,
                 worldMapOpen: false,
                 hoverLabel: nil,
-                touchControls: currentControlScheme == .touch,
+                touchControls: false,
+                minimumTouchTarget: hudMinimumTouchTarget,
                 sanctuaryState: .notInSanctuary,
                 pauseOpen: isPaused,
                 titleScreen: appScreen == .title,
@@ -374,9 +369,6 @@ final class GameModel: ObservableObject {
                 collectedBeacons: 0,
                 warden: nil,
                 selectedMaterial: selectedMaterial,
-                brushRadius: brushRadius,
-                isCasting: bundle.isCasting,
-                discoveredMaterials: materialDiscovery.selectable,
                 wand: bundle.activeWand,
                 manaPool: ManaPool(
                     maximum: UInt8(bundle.maxMana),
@@ -386,20 +378,18 @@ final class GameModel: ObservableObject {
                 showCraftingGrid: showCraftingGrid,
                 craftingAllowed: isCraftingAllowed,
                 craftingGrid: craftingGrid,
-                framesPerSecond: nil, // filled by renderer callback
-                renderedChunks: nil,  // filled by renderer callback
-                errorMessage: errorMessage,
-                hoveredMaterialName: hoveredMaterialName,
-                hudVisible: true,
-                controls: currentControlScheme,
-                overlays: overlayVisibility,
+                hudVisible: hudVisible,
                 worldMap: worldMap,
-                craftingOpen: showCraftingGrid,
-                wandEditOpen: wandEditMode,
-                worldMapOpen: showWorldMap,
+                worldMapOpen: showWorldMap && loadingProgress == nil,
                 hoverLabel: hoveredMaterialName,
-                touchControls: currentControlScheme == .touch,
+                // Touch controls only while a run is being played (not paused,
+                // in settings, or on the death summary).
+                touchControls: usesTouchControls && appScreen == .playing,
+                minimumTouchTarget: hudMinimumTouchTarget,
                 sanctuaryState: bundle.sanctuaryState,
+                wandEditMode: wandEditMode,
+                wandEditBuffer: wandEditBuffer,
+                wandEditSourceSlot: wandEditSourceSlot,
                 pauseOpen: isPaused,
                 titleScreen: false,
                 continueEnabled: !saveSlots.isEmpty,
@@ -686,11 +676,34 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Updates the HUD canvas size and its safe-area insets from the renderer (called every frame).
-    func updateHUDCanvas(width: Int, height: Int, safeAreaInsets: HUDInsets) {
+    /// Updates the HUD canvas size, its safe-area insets, and the 44 pt touch
+    /// target in canvas pixels from the renderer (called every frame).
+    func updateHUDCanvas(width: Int, height: Int, safeAreaInsets: HUDInsets, minimumTouchTarget: Int = 44) {
         hudCanvasWidth = width
         hudCanvasHeight = height
         hudSafeAreaInsets = safeAreaInsets
+        hudMinimumTouchTarget = minimumTouchTarget
+    }
+
+    /// Shows or hides the in-game HUD (Tab key). Only while a run is played:
+    /// menus always show the HUD, so a Tab pressed there must not carry over
+    /// into the next run as a hidden HUD.
+    func toggleHUDVisible() {
+        guard appScreen == .playing else { return }
+        hudVisible.toggle()
+    }
+
+    /// Opens or closes the explored world map (M key, map button).
+    func toggleWorldMap() {
+        showWorldMap.toggle()
+    }
+
+    /// Selects the drawable material bound to shortcut key `character`
+    /// (`1`–`9`, `0`), if the player has discovered it.
+    func selectMaterialShortcut(_ character: Character) {
+        guard let material = MaterialBrush.material(forShortcut: character),
+              materialDiscovery.selectable.contains(material) else { return }
+        selectedMaterial = material
     }
 
     deinit {
@@ -906,11 +919,23 @@ final class GameModel: ObservableObject {
         }
     }
 
+    /// Tap on crafting slot `index`: an occupied slot is cleared, an empty one
+    /// takes one unit of the selected brush material. The grid is UI state on
+    /// the main thread (the worker treats grid commands as no-ops).
     func placeInCraftingGrid(index: Int) {
+        guard let slot = craftingGrid.slot(at: index) else { return }
+        if !slot.isEmpty {
+            clearCraftingGridSlot(index: index)
+            return
+        }
+        guard selectedMaterial != .empty else { return }
+        _ = craftingGrid.setSlot(index, material: selectedMaterial, count: 1)
         simulationWorker.enqueueCommand(.placeInGrid(index: index, material: selectedMaterial), targetTick: nextTargetTick)
     }
 
     func clearCraftingGridSlot(index: Int) {
+        guard craftingGrid.slot(at: index) != nil else { return }
+        craftingGrid.clearSlot(index)
         simulationWorker.enqueueCommand(.clearGridSlot(index: index), targetTick: nextTargetTick)
     }
 
@@ -921,6 +946,22 @@ final class GameModel: ObservableObject {
         guard isSanctuaryWandEditAllowed else { return }
         wandEditMode = true
         wandEditBuffer = activeWand.slots
+        wandEditSourceSlot = nil
+    }
+
+    /// Picks wand edit slot `index`: with no move source picked it becomes the
+    /// source; otherwise the source spell moves to `index` (picking the source
+    /// again clears the pick). A drag is a pick on press plus a pick on release.
+    func pickWandEditSlot(_ index: Int) {
+        guard wandEditMode, index >= 0, index < wandEditBuffer.count else { return }
+        guard let source = wandEditSourceSlot else {
+            wandEditSourceSlot = index
+            return
+        }
+        wandEditSourceSlot = nil
+        if source != index {
+            moveWandSpell(from: source, to: index)
+        }
     }
 
     /// Move spell from wand slot `from` to slot `to` in the edit buffer.
@@ -938,6 +979,7 @@ final class GameModel: ObservableObject {
         guard wandEditMode else { return }
         guard index >= 0 && index < wandEditBuffer.count else { return }
         wandEditBuffer[index] = nil
+        wandEditSourceSlot = nil
     }
 
     /// Commit wand edit buffer to the authoritative wand via simulation command.
@@ -947,6 +989,7 @@ final class GameModel: ObservableObject {
         simulationWorker.enqueueCommand(.commitWandEdit(buffer: wandEditBuffer), targetTick: nextTargetTick)
         wandEditMode = false
         wandEditBuffer = []
+        wandEditSourceSlot = nil
     }
 
     /// Discard uncommitted wand edits.
@@ -955,6 +998,7 @@ final class GameModel: ObservableObject {
         // Revert local state immediately
         wandEditMode = false
         wandEditBuffer = []
+        wandEditSourceSlot = nil
         // Worker command is a no-op since we never applied to activeWand
         simulationWorker.enqueueCommand(.discardWandEdit(preEditWand: activeWand), targetTick: nextTargetTick)
     }
@@ -1091,7 +1135,6 @@ final class GameModel: ObservableObject {
         )
         flaskContents = bundle.flask.contents
         flaskCapacity = bundle.flask.capacity
-        isCasting = bundle.isCasting
 
         // Record worker telemetry
         if bundle.tickTimeUs > 0 { tickRing.append(bundle.tickTimeUs) }
@@ -1197,7 +1240,8 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Handles an action tag from the pause overlay hit-test.
+    /// Handles an action tag hit in the HUD component tree (`GameUI.standard`).
+    /// Exhaustive: every tag is dispatched or explicitly ignored.
     func handleActionTag(_ tag: DisplayActionTag) {
         switch tag {
         case .pauseResume:
@@ -1282,9 +1326,67 @@ final class GameModel: ObservableObject {
             }
         case .titleModifierToggle(let modifier):
             pendingRunModifiers.formSymmetricDifference(modifier)
-        default:
-            // Ignore non-pause tags (e.g., HUD, crafting, wand edit)
-            break
+
+        // In-game HUD (GameUI.standard in-game components)
+        case .toggleWorldMap:
+            toggleWorldMap()
+        case .toggleHUD:
+            toggleHUDVisible()
+        case .cycleMaterial:
+            cycleWandMaterial(1)
+        case .pauseGame:
+            if appScreen == .playing { pause() }
+        case .touchControl(let control):
+            // A one-shot activation (accessibility, pointer click). Touches hold
+            // the control through `setTouch` from the iOS input view instead.
+            activateControl(control)
+        case .restart:
+            restart()
+        case .newRun:
+            newRun()
+
+        // Crafting panel
+        case .toggleCrafting:
+            toggleCraftingGrid()
+        case .closeCrafting:
+            hideCraftingGrid()
+        case .craft:
+            tryCraft()
+        case .craftingSlot(let index):
+            placeInCraftingGrid(index: index)
+        case .clearCraftingSlot(let index):
+            clearCraftingGridSlot(index: index)
+
+        // Wand edit panel
+        case .wandSlot(let index), .wandDropTarget(let index):
+            pickWandEditSlot(index)
+        case .removeWandSpell(let index):
+            removeWandSpell(at: index)
+        case .commitWandEdit:
+            commitWandEdit()
+        case .discardWandEdit:
+            discardWandEdit()
+        case .enterWandEdit:
+            enterWandEdit()
+
+        // Sanctuary
+        case .buySanctuarySpell(let index):
+            if case .inSanctuary(_, let inventory, _) = sanctuaryState,
+               inventory.spellOffers.indices.contains(index) {
+                purchaseSanctuaryOffer(inventory.spellOffers[index].id)
+            }
+        case .buySanctuaryWand:
+            if case .inSanctuary(_, let inventory, _) = sanctuaryState, let offer = inventory.wandOffer {
+                purchaseSanctuaryOffer(offer.id)
+            }
+        case .exitSanctuary:
+            exitSanctuary()
+
+        // Brush selection
+        case .selectMaterial(let material):
+            if materialDiscovery.selectable.contains(material) { selectedMaterial = material }
+        case .selectErase:
+            selectedMaterial = .empty
         }
     }
 

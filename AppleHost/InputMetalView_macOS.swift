@@ -3,7 +3,7 @@ import AppKit
 import GamePresentation
 import MetalKit
 import SimulationCore
-import SwiftUI
+import SwiftUI  // NSViewRepresentable conformance of MetalSurface (below)
 
 final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onPaint: ((CellPosition) -> Void)?
@@ -20,9 +20,10 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onRestart: (() -> Void)?
     var onNewRun: (() -> Void)?
     var onCycleMaterial: ((Bool) -> Void)?
+    /// Material shortcut keys `1`–`9`, `0`: called with the character pressed.
+    var onSelectMaterialShortcut: ((Character) -> Void)?
     var onToggleHUD: (() -> Void)?
     var onToggleWorldMap: (() -> Void)?
-    var onHitTest: ((Int, Int) -> DisplayActionTag?)? = { _, _ in nil }
     /// Called when hitTest returns an action tag from the HUD component tree.
     var onActionTag: ((DisplayActionTag) -> Void)?
     /// Called when the platform pause trigger fires (macOS Escape).
@@ -45,6 +46,13 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var renderViewport: FixtureViewport? = nil
     var lastCell: CellPosition?
     private var keys: Set<UInt16> = []
+    /// Tag hit by the current left-button press when it landed on the HUD;
+    /// while set, the drag never paints the world.
+    private var hudPressTag: DisplayActionTag?
+    /// Material shortcut key codes (US layout): 1–9, 0.
+    private static let materialShortcutKeys: [UInt16: Character] = [
+        18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 29: "0",
+    ]
     private var keyMonitor: ScopedRegistration?
     private var resignObserver: ScopedRegistration?
     private var hoverTrackingArea: NSTrackingArea?
@@ -157,6 +165,14 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
                 }
                 return event
             }
+            // 1–9, 0 - Select the discovered material bound to the key
+            if let character = Self.materialShortcutKeys[event.keyCode],
+               event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                if event.type == .keyDown && !event.isARepeat {
+                    self.onSelectMaterialShortcut?(character)
+                }
+                return nil
+            }
             // Minus (27) / Equals (24) - Decrement / Increment brush radius
             if event.keyCode == 27 || event.keyCode == 24 {
                 if event.type == .keyDown && !event.isARepeat {
@@ -198,27 +214,42 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
         aim(event)
     }
 
+    /// The HUD action tag under `event`, from the Metal HUD component tree.
+    private func hudTag(for event: NSEvent) -> DisplayActionTag? {
+        guard let renderer = delegate as? MetalRenderer else { return nil }
+        let point = convert(event.locationInWindow, from: nil)
+        let y = isFlipped ? point.y - bounds.minY : bounds.maxY - point.y
+        return renderer.hitTest(x: Int(point.x - bounds.minX), y: Int(y), view: self)
+    }
+
     override func mouseDown(with event: NSEvent) {
-        // Hit-test dispatch: check Metal HUD component tree first.
-        if let renderer = delegate as? MetalRenderer {
-            let point = self.convert(event.locationInWindow, from: nil)
-            let y = self.isFlipped ? point.y - self.bounds.minY : self.bounds.maxY - point.y
-            if let tag = renderer.hitTest(x: Int(point.x), y: Int(y), view: self) {
-                onActionTag?(tag)
-                return
-            }
+        // Hit-test dispatch: the Metal HUD component tree wins over the world.
+        if let tag = hudTag(for: event) {
+            hudPressTag = tag
+            onActionTag?(tag)
+            return
         }
+        hudPressTag = nil
         lastCell = nil
         paint(event)
         aim(event)
     }
 
     override func mouseDragged(with event: NSEvent) {
+        // A press that began on the HUD never paints, wherever it is dragged.
+        guard hudPressTag == nil else { return }
         paint(event)
         aim(event)
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let pressed = hudPressTag {
+            hudPressTag = nil
+            if let tag = DisplayActionTag.releaseAction(pressed: pressed, released: hudTag(for: event)) {
+                onActionTag?(tag)
+            }
+            return
+        }
         lastCell = nil
         onPaintHeld?(false, nil)
     }
@@ -314,7 +345,9 @@ extension MetalSurface: NSViewRepresentable {
         view.onRestart = onRestart
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
+        view.onSelectMaterialShortcut = onSelectMaterialShortcut
         view.onToggleHUD = onToggleHUD
+        view.onToggleWorldMap = onToggleWorldMap
         view.onBrushRadiusChanged = onBrushRadiusChanged
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle
@@ -348,7 +381,9 @@ extension MetalSurface: NSViewRepresentable {
         view.onRestart = onRestart
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
+        view.onSelectMaterialShortcut = onSelectMaterialShortcut
         view.onToggleHUD = onToggleHUD
+        view.onToggleWorldMap = onToggleWorldMap
         view.onBrushRadiusChanged = onBrushRadiusChanged
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle

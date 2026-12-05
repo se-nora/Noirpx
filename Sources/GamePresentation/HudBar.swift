@@ -12,6 +12,7 @@ import SimulationCore
 /// covers the labels. The bar is display-only and registers no hit regions, so
 /// clicks and taps over it reach the world (paint, aim, cast). Sizes scale via
 /// the ScaledFrameProvider; label text is drawn at native `BitmapFont` size.
+/// Hidden while `DisplayListState.hudVisible` is false.
 public struct HudBar: UIComponent, Sendable {
     public let id: String = "hudBar"
 
@@ -34,6 +35,11 @@ public struct HudBar: UIComponent, Sendable {
     }
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        // Hidden with the rest of the in-game HUD (Tab / HUD toggle).
+        guard state.hudVisible else {
+            frame = ComponentFrame(origin: .zero, size: .zero)
+            return
+        }
         let outerPadding = provider.scaled(provider.outerPadding)
         let scaledBarWidth = provider.scaled(barWidth)
         let scaledBarHeight = provider.scaled(barHeight)

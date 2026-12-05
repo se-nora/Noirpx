@@ -1,9 +1,6 @@
 import SimulationCore
-#if canImport(SwiftUI)
-import SwiftUI
-#endif
 
-/// Shared palette for touch buttons and their macOS keyboard shortcuts.
+/// Drawable brush materials and their macOS keyboard shortcuts (`1`–`9`, `0`).
 /// Derived automatically from `SimulationCore.Material.allCases`, so new cases
 /// added to the `Material` enum become drawable without any code changes here.
 public enum MaterialBrush {
@@ -29,12 +26,8 @@ public enum MaterialBrush {
         return nil
     }
 
-    #if canImport(SwiftUI)
-    /// KeyEquivalent for SwiftUI's `keyboardShortcut`, or nil when the material
-    /// has no single-key shortcut assigned.
-    public static func keyEquivalent(for material: SimulationCore.Material) -> KeyEquivalent? {
-        guard let char = shortcutCharacter(for: material) else { return nil }
-        return KeyEquivalent(char)
+    /// The drawable material whose shortcut is `character`, or nil.
+    public static func material(forShortcut character: Character) -> SimulationCore.Material? {
+        drawable.first { shortcutCharacter(for: $0) == character }
     }
-    #endif
 }

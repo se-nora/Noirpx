@@ -27,11 +27,7 @@ final class RunSummaryTests: XCTestCase {
             sessionBestLevel: 4,
             sessionBestDepth: 210,
             selectedMaterial: .water,
-            isCasting: true,
-            discoveredMaterials: [.sand, .water, .gold],
-            hudVisible: true,
-            controls: .touch,
-            overlays: DisplayOverlayVisibility(stats: true, help: false, crafting: true)
+            hudVisible: true
         )
 
         XCTAssertEqual(original.kills, 7)
@@ -69,8 +65,7 @@ final class RunSummaryTests: XCTestCase {
             worldHeight: 64,
             tick: 0,
             outcome: .playing,
-            selectedMaterial: .sand,
-            isCasting: false
+            selectedMaterial: .sand
         )
         XCTAssertEqual(state.kills, 0)
         XCTAssertEqual(state.playTimeTicks, 0)
@@ -101,13 +96,11 @@ final class RunSummaryTests: XCTestCase {
                 sessionBestLevel: 5,
                 sessionBestDepth: 300,
                 selectedMaterial: .sand,
-                isCasting: false,
-                hudVisible: true,
-                overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+                hudVisible: true
             )
         }
-        let list1 = HUDLayout.gameUI(width: 480, height: 270, state: buildState())
-        let list2 = HUDLayout.gameUI(width: 480, height: 270, state: buildState())
+        let list1 = HUDLayout.summaryOverlay(width: 480, height: 270, state: buildState())
+        let list2 = HUDLayout.summaryOverlay(width: 480, height: 270, state: buildState())
         XCTAssertEqual(list1, list2, "Same state must produce identical display list")
     }
 
@@ -133,12 +126,9 @@ final class RunSummaryTests: XCTestCase {
             sessionBestLevel: 5,
             sessionBestDepth: 300,
             selectedMaterial: .sand,
-            isCasting: false,
-            hudVisible: true,
-            controls: .touch,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+            hudVisible: true
         )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in
             if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
             return nil
@@ -166,12 +156,9 @@ final class RunSummaryTests: XCTestCase {
             sessionBestLevel: 5,
             sessionBestDepth: 300,
             selectedMaterial: .sand,
-            isCasting: false,
-            hudVisible: true,
-            controls: .touch,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+            hudVisible: true
         )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in
             if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
             return nil
@@ -199,12 +186,9 @@ final class RunSummaryTests: XCTestCase {
             sessionBestLevel: 5,
             sessionBestDepth: 300,
             selectedMaterial: .sand,
-            isCasting: false,
-            hudVisible: true,
-            controls: .touch,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false)
+            hudVisible: true
         )
-        let list = HUDLayout.gameUI(width: 480, height: 270, state: state)
+        let list = HUDLayout.summaryOverlay(width: 480, height: 270, state: state)
         let text = list.items.compactMap { item -> String? in
             if case .text(_, let runs, _) = item { return runs.map { $0.text }.joined() }
             return nil

@@ -67,32 +67,16 @@ public struct MaterialPassCPU: Sendable {
                 let isPitchOrOil = material == .pitch || material == .oil
                 let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
                 
-                // Use atlas sampling with shimmer and animation
-                let color = atlas.sampleMaterial(
+                // Use shared cellColor function for byte-for-byte parity with FixturePixels
+                let color = FixturePixels.cellColor(
                     material: material,
+                    isBurning: isBurning,
                     worldX: worldX,
                     worldY: worldY,
-                    tick: frame.tick,
-                    isBurning: isBurning
+                    tick: frame.tick
                 )
                 
-                // For pitch/oil burning, the atlas only contains cold palette.
-                // Override with burning palette colors directly (matches FixturePixels).
-                let finalColor: UInt32
-                if isBurning && isPitchOrOil {
-                    let baseIdx = Int(FixturePixels.paletteHash(worldX, worldY, material) & 3)
-                    let shimmerOffset = MaterialAtlas.shimmerOffset(
-                        for: material, tick: frame.tick, isBurning: true
-                    )
-                    let paletteIdx = (baseIdx + shimmerOffset) & 3
-                    finalColor = material == .pitch
-                        ? FixturePixels.pitchBurningPalette[paletteIdx]
-                        : FixturePixels.oilBurningPalette[paletteIdx]
-                } else {
-                    finalColor = color
-                }
-                
-                pixels[y * width + x] = finalColor.littleEndian
+                pixels[y * width + x] = color.littleEndian
                 
                 // Hazard marks (fire/lava/acid/burning pitch/oil) - character-based logic
                 let inside = (worldX >= charX && worldX < charX + charWidth &&

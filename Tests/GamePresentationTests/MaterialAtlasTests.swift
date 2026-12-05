@@ -120,9 +120,52 @@ final class MaterialAtlasTests: XCTestCase {
         let colorBurning = atlas.sampleMaterial(material: .pitch, worldX: 0, worldY: 0, tick: 0, isBurning: true)
         let colorCold = atlas.sampleMaterial(material: .pitch, worldX: 0, worldY: 0, tick: 0, isBurning: false)
         // They should differ because burning uses different palette
-        // (sampleMaterial only samples atlas cold palette, burning override happens in MaterialPassCPU)
+        // (sampleMaterial delegates to FixturePixels.cellColor which handles burning pitch/oil internally)
         // Just verify both produce valid colors
         XCTAssertNotEqual(colorBurning, 0)
         XCTAssertNotEqual(colorCold, 0)
+        XCTAssertNotEqual(colorBurning, colorCold, "Burning and cold pitch should have different colors")
+    }
+
+    // MARK: - Exhaustiveness tests (render-material-color-exhaustive)
+
+    /// Asserts materialRows.count == Material.allCases.count and every material
+    /// has a row with row == rawValue (derived from allCases).
+    func testMaterialRowsExhaustive() throws {
+        XCTAssertEqual(MaterialAtlas.materialRows.count, Material.allCases.count)
+        for material in Material.allCases {
+            let row = try XCTUnwrap(MaterialAtlas.materialRows[material],
+                "Material \(material) missing from materialRows")
+            XCTAssertEqual(row, Int(material.rawValue),
+                "Row \(row) != rawValue \(material.rawValue) for \(material)")
+        }
+    }
+
+    /// Asserts animatedMaterials and shimmerMaterials exactly match
+    /// FixturePixels.isShimmerMaterial (no pitch/oil unless burning).
+    func testAnimatedShimmerSetsExhaustive() {
+        // animatedMaterials exactly matches FixturePixels.isShimmerMaterial (no pitch/oil)
+        let expectedAnimated = Material.allCases.filter {
+            FixturePixels.isShimmerMaterial[Int($0.rawValue)]
+        }
+        XCTAssertEqual(MaterialAtlas.animatedMaterials.count, expectedAnimated.count)
+        for m in expectedAnimated {
+            XCTAssertTrue(MaterialAtlas.animatedMaterials.contains(m), "\(m) should be animated")
+        }
+        for m in Material.allCases where !expectedAnimated.contains(m) {
+            XCTAssertFalse(MaterialAtlas.animatedMaterials.contains(m), "\(m) should not be animated")
+        }
+
+        // shimmerMaterials exactly matches FixturePixels.isShimmerMaterial true entries
+        let expectedShimmer = Material.allCases.filter {
+            FixturePixels.isShimmerMaterial[Int($0.rawValue)]
+        }
+        XCTAssertEqual(MaterialAtlas.shimmerMaterials.count, expectedShimmer.count)
+        for m in expectedShimmer {
+            XCTAssertTrue(MaterialAtlas.shimmerMaterials.contains(m), "\(m) should shimmer")
+        }
+        for m in Material.allCases where !expectedShimmer.contains(m) {
+            XCTAssertFalse(MaterialAtlas.shimmerMaterials.contains(m), "\(m) should not shimmer")
+        }
     }
 }

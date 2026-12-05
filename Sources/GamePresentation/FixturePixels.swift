@@ -58,47 +58,55 @@ public enum FixturePixels {
         0xffcc3399, 0xffd444a4, 0xffc22e90, 0xffcb3a9c
     ]
 
-    /// Palette arrays indexed by Material.rawValue (0..15).
-    /// Pitch/oil use their cold palette here and switch to the burning palette in the hot loop.
-    static let palettePointers: [[UInt32]?] = [
-        nil, // 0: empty
-        solidPalette,
-        sandPalette,
-        waterPalette,
-        firePalette,
-        pitchColdPalette,   // 5: pitch cold (burning handled separately)
-        oilColdPalette,     // 6: oil cold (burning handled separately)
-        steamPalette,
-        lavaPalette,
-        acidPalette,
-        bloodPalette,
-        slimePalette,
-        icePalette,
-        gunpowderPalette,
-        goldPalette,
-        magicLiquidPalette
-    ]
+    /// Shimmer period constants — single source of truth for all rasterization paths.
+    public static let shimmerPeriod: UInt64 = 8
+    public static let shimmerHalf: UInt64 = 4
 
-    /// Materials that shimmer (liquids + fire). Indexed by Material.rawValue.
-    /// Burning pitch/oil also shimmer — checked at the call site via `isBurning`.
-    public static let isShimmerMaterial: [Bool] = [
-        false, // 0: empty
-        false, // 1: solid
-        false, // 2: sand
-        true,  // 3: water
-        true,  // 4: fire
-        false, // 5: pitch (burning shimmers via isBurning)
-        false, // 6: oil (burning shimmers via isBurning)
-        true,  // 7: steam
-        true,  // 8: lava
-        true,  // 9: acid
-        true,  // 10: blood
-        true,  // 11: slime
-        false, // 12: ice
-        false, // 13: gunpowder
-        false, // 14: gold
-        true   // 15: magicLiquid
-    ]
+    /// All material cases for table construction.
+    private static let allMaterials = Material.allCases
+
+    /// Palette arrays indexed by Material.rawValue (0..17).
+    /// Pitch/oil use their cold palette here; burning handled in cellColor.
+    /// sanctuaryWall (16) uses solid palette; crystal (17) uses gold palette.
+    /// .empty (0) stays nil.
+    static let palettePointers: [[UInt32]?] = {
+        var arr = [[UInt32]?](repeating: nil, count: allMaterials.count)
+        arr[Int(Material.solid.rawValue)] = solidPalette
+        arr[Int(Material.sand.rawValue)] = sandPalette
+        arr[Int(Material.water.rawValue)] = waterPalette
+        arr[Int(Material.fire.rawValue)] = firePalette
+        arr[Int(Material.pitch.rawValue)] = pitchColdPalette   // cold; burning handled in cellColor
+        arr[Int(Material.oil.rawValue)] = oilColdPalette       // cold; burning handled in cellColor
+        arr[Int(Material.steam.rawValue)] = steamPalette
+        arr[Int(Material.lava.rawValue)] = lavaPalette
+        arr[Int(Material.acid.rawValue)] = acidPalette
+        arr[Int(Material.blood.rawValue)] = bloodPalette
+        arr[Int(Material.slime.rawValue)] = slimePalette
+        arr[Int(Material.ice.rawValue)] = icePalette
+        arr[Int(Material.gunpowder.rawValue)] = gunpowderPalette
+        arr[Int(Material.gold.rawValue)] = goldPalette
+        arr[Int(Material.magicLiquid.rawValue)] = magicLiquidPalette
+        arr[Int(Material.sanctuaryWall.rawValue)] = solidPalette
+        arr[Int(Material.crystal.rawValue)] = goldPalette
+        // .empty stays nil
+        return arr
+    }()
+
+    /// Materials that shimmer (liquids + fire + magicLiquid). Indexed by Material.rawValue.
+    /// Burning pitch/oil also shimmer — handled in cellColor via isBurning.
+    /// sanctuaryWall, crystal, solid, sand, ice, gunpowder, gold, pitch, oil, empty = false
+    public static let isShimmerMaterial: [Bool] = {
+        var arr = [Bool](repeating: false, count: allMaterials.count)
+        arr[Int(Material.water.rawValue)] = true
+        arr[Int(Material.fire.rawValue)] = true
+        arr[Int(Material.steam.rawValue)] = true
+        arr[Int(Material.lava.rawValue)] = true
+        arr[Int(Material.acid.rawValue)] = true
+        arr[Int(Material.blood.rawValue)] = true
+        arr[Int(Material.slime.rawValue)] = true
+        arr[Int(Material.magicLiquid.rawValue)] = true
+        return arr
+    }()
 
     /// FNV-1a 32-bit hash of (worldX, worldY, material). Branchless, negative-safe, no allocations.
     @inline(__always)
@@ -160,6 +168,68 @@ public enum FixturePixels {
         }
     }
 
+    /// Single authoritative per-cell color for a material at a world position,
+    /// tick, and thermal state. Exhaustive over Material.allCases so the
+    /// compiler enforces coverage when new materials are added.
+    ///
+    /// Returns ABGR little-endian UInt32, fully opaque (alpha=255) for non-empty,
+    /// 0 for .empty.
+    @inline(__always)
+    public static func cellColor(
+        material: Material,
+        isBurning: Bool,
+        worldX: Int,
+        worldY: Int,
+        tick: UInt64
+    ) -> UInt32 {
+        let baseIdx = Int(paletteHash(worldX, worldY, material) & 3)
+        let shimmers = isShimmerMaterial[Int(material.rawValue)]
+            || (isBurning && (material == .pitch || material == .oil))
+        let shimmerOffset: Int = shimmers && tick % shimmerPeriod < shimmerHalf ? 1 : 0
+        let paletteIdx = (baseIdx + shimmerOffset) & 3
+
+        switch material {
+        case .empty:
+            return 0
+        case .solid:
+            return solidPalette[paletteIdx]
+        case .sand:
+            return sandPalette[paletteIdx]
+        case .water:
+            return waterPalette[paletteIdx]
+        case .fire:
+            return firePalette[paletteIdx]
+        case .pitch:
+            return isBurning ? pitchBurningPalette[paletteIdx] : pitchColdPalette[paletteIdx]
+        case .oil:
+            return isBurning ? oilBurningPalette[paletteIdx] : oilColdPalette[paletteIdx]
+        case .steam:
+            return steamPalette[paletteIdx]
+        case .lava:
+            return lavaPalette[paletteIdx]
+        case .acid:
+            return acidPalette[paletteIdx]
+        case .blood:
+            return bloodPalette[paletteIdx]
+        case .slime:
+            return slimePalette[paletteIdx]
+        case .ice:
+            return icePalette[paletteIdx]
+        case .gunpowder:
+            return gunpowderPalette[paletteIdx]
+        case .gold:
+            return goldPalette[paletteIdx]
+        case .magicLiquid:
+            return magicLiquidPalette[paletteIdx]
+        case .sanctuaryWall:
+            // Uses solid palette (same as screen path today)
+            return solidPalette[paletteIdx]
+        case .crystal:
+            // Uses gold palette (same as screen path today)
+            return goldPalette[paletteIdx]
+        }
+    }
+
     /// Counts chunks with at least one nonempty cell in the camera.
     public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
                                  character: FixtureCharacter? = nil,
@@ -180,8 +250,6 @@ public enum FixturePixels {
         var hazardMarks: [(index: Int, parity: Int)] = []
         var renderedChunks = 0
         let visibleChunks = viewport.visibleChunks
-        let shimmerPeriod: UInt64 = 8
-        let shimmerHalf = shimmerPeriod / 2
         for chunk in snapshot.fullChunks where visibleChunks.contains(chunk.position) {
             var chunkVisible = false
             for (index, material) in chunk.cells.enumerated() where material != .empty {
@@ -194,25 +262,15 @@ public enum FixturePixels {
                 // Only pitch/oil consult the thermal state for color; skip the read otherwise.
                 let isPitchOrOil = material == .pitch || material == .oil
                 let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
-                let baseIdx = Int(paletteHash(worldX, worldY, material) & 3)
-                let shimmers = isShimmerMaterial[Int(material.rawValue)]
-                    || (isBurning && isPitchOrOil)
-                let shimmerOffset: Int = shimmers && frame % shimmerPeriod < shimmerHalf ? 1 : 0
-                // For pitch/oil burning, use burning palette; shimmer also applies to burning pitch/oil.
-                let paletteIdx = (baseIdx + shimmerOffset) & 3
-                let color: UInt32
-                switch material {
-                case .empty:
-                    continue
-                case .pitch:
-                    color = isBurning ? pitchBurningPalette[paletteIdx] : pitchColdPalette[paletteIdx]
-                case .oil:
-                    color = isBurning ? oilBurningPalette[paletteIdx] : oilColdPalette[paletteIdx]
-                default:
-                    // All other materials use their single palette (shimmer materials included).
-                    guard let palette = palettePointers[Int(material.rawValue)] else { continue }
-                    color = palette[paletteIdx]
-                }
+
+                let color = FixturePixels.cellColor(
+                    material: material,
+                    isBurning: isBurning,
+                    worldX: worldX,
+                    worldY: worldY,
+                    tick: frame
+                )
+
                 pixels[y * width + x] = color.littleEndian
                 if let character {
                     let p = character.position
@@ -371,9 +429,6 @@ public enum FixturePixels {
         // Start with background color (dark cave), fully opaque.
         var pixels = [UInt32](repeating: UInt32(0xff1f140f).littleEndian, count: pixelCount)
 
-        let shimmerPeriod: UInt64 = 8
-        let shimmerHalf = shimmerPeriod / 2
-
         let cx = chunk.position.x
         let cy = chunk.position.y
 
@@ -390,24 +445,15 @@ public enum FixturePixels {
 
             let isPitchOrOil = material == .pitch || material == .oil
             let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
-            let baseIdx = Int(FixturePixels.paletteHash(worldX, worldY, material) & 3)
-            let shimmers = FixturePixels.isShimmerMaterial[Int(material.rawValue)]
-                || (isBurning && isPitchOrOil)
-            let shimmerOffset: Int = shimmers && frame % shimmerPeriod < shimmerHalf ? 1 : 0
-            let paletteIdx = (baseIdx + shimmerOffset) & 3
 
-            let color: UInt32
-            switch material {
-            case .empty:
-                continue
-            case .pitch:
-                color = isBurning ? FixturePixels.pitchBurningPalette[paletteIdx] : FixturePixels.pitchColdPalette[paletteIdx]
-            case .oil:
-                color = isBurning ? FixturePixels.oilBurningPalette[paletteIdx] : FixturePixels.oilColdPalette[paletteIdx]
-            default:
-                guard let palette = FixturePixels.palettePointers[Int(material.rawValue)] else { continue }
-                color = palette[paletteIdx]
-            }
+            let color = FixturePixels.cellColor(
+                material: material,
+                isBurning: isBurning,
+                worldX: worldX,
+                worldY: worldY,
+                tick: frame
+            )
+
             pixels[sy * width + sx] = color.littleEndian
         }
 
@@ -581,8 +627,6 @@ public enum FixturePixels {
         var hazardMarks: [(index: Int, parity: Int)] = []
         var renderedChunks = 0
         let visibleChunks = viewport.visibleChunks
-        let shimmerPeriod: UInt64 = 8
-        let shimmerHalf = shimmerPeriod / 2
         let camX = Int(camera.position.x.rounded())
         let camY = Int(camera.position.y.rounded())
 
@@ -600,25 +644,15 @@ public enum FixturePixels {
                     // Only pitch/oil consult the thermal state for color; skip the read otherwise.
                     let isPitchOrOil = material == .pitch || material == .oil
                     let isBurning = isPitchOrOil ? chunk.thermalStates[index].isBurning : false
-                    let baseIdx = Int(paletteHash(worldX, worldY, material) & 3)
-                    let shimmers = isShimmerMaterial[Int(material.rawValue)]
-                        || (isBurning && isPitchOrOil)
-                    let shimmerOffset: Int = shimmers && renderFrame.tick % shimmerPeriod < shimmerHalf ? 1 : 0
-                    // For pitch/oil burning, use burning palette; shimmer also applies to burning pitch/oil.
-                    let paletteIdx = (baseIdx + shimmerOffset) & 3
-                    let color: UInt32
-                    switch material {
-                    case .empty:
-                        continue
-                    case .pitch:
-                        color = isBurning ? pitchBurningPalette[paletteIdx] : pitchColdPalette[paletteIdx]
-                    case .oil:
-                        color = isBurning ? oilBurningPalette[paletteIdx] : oilColdPalette[paletteIdx]
-                    default:
-                        // All other materials use their single palette (shimmer materials included).
-                        guard let palette = palettePointers[Int(material.rawValue)] else { continue }
-                        color = palette[paletteIdx]
-                    }
+
+                    let color = FixturePixels.cellColor(
+                        material: material,
+                        isBurning: isBurning,
+                        worldX: worldX,
+                        worldY: worldY,
+                        tick: renderFrame.tick
+                    )
+
                     pixels[y * width + x] = color.littleEndian
                     // Hazard marks (fire/lava/acid/burning pitch/oil) - character-based logic
                     // Character position (lower-left) derived from camera target center

@@ -282,4 +282,167 @@ final class FixturePixelsChunkTests: XCTestCase {
         let pos = ChunkPosition(x: 0, y: 0)
         return ChunkSnapshot(position: pos, cells: cells, thermalStates: thermalStates)
     }
+
+    // MARK: - New tests for render-material-color-exhaustive
+
+    /// Test that rasterizeChunk, rasterize, and MaterialPassCPU agree byte-for-byte
+    /// for all Material.allCases values (including sanctuaryWall=16, crystal=17).
+    /// Covers both shimmer phases (ticks 0..7), chunk positions (0,0) and (-1,0),
+    /// and cold/burning for pitch and oil.
+    /// On pre-change code this test traps for materials 16 and 17.
+    func testRasterizeParityAllMaterials() throws {
+        let materials = Material.allCases
+        let positions: [ChunkPosition] = [.init(x: 0, y: 0), .init(x: -1, y: 0)]
+        let ticks: [UInt64] = [0, 1, 2, 3, 4, 5, 6, 7]  // covers both shimmer phases
+
+        // For pitch and oil, test both cold and burning; for others, cold only.
+        let burningVariants: (Material) -> [Bool] = { material in
+            switch material {
+            case .pitch, .oil: return [false, true]
+            default: return [false]
+            }
+        }
+
+        for material in materials {
+            for position in positions {
+                for tick in ticks {
+                    for isBurning in burningVariants(material) {
+                        // Build a chunk with this material at a known cell
+                        var cells = [Material](repeating: .empty, count: 64*64)
+                        var thermal = [ThermalCellState](repeating: .zero, count: 64*64)
+                        cells[0] = material
+                        if material == .pitch || material == .oil {
+                            thermal[0].isBurning = isBurning
+                        }
+                        let chunk = ChunkSnapshot(position: position, cells: cells, thermalStates: thermal)
+
+                        // Viewport center must be inside the chunk being rendered so
+                        // FixturePixels.rasterize includes it in visibleChunks.
+                        let centerX = position.x * 64 + 32
+                        let centerY = position.y * 64 + 32
+                        let viewport = try XCTUnwrap(singleChunkViewport(center: CellPosition(x: centerX, y: centerY)))
+
+                        // rasterizeChunk
+                        let chunkPixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: tick)
+
+                        // Full rasterize — construct SimulationSnapshot from chunk
+                        let snap = SimulationSnapshot(
+                            tick: tick, seed: 1, randomState: 1,
+                            chunks: [chunk],
+                            blastFlash: BlastFlash(cells: [], tick: 0),
+                            projectiles: [], debris: [], rigidBodies: []
+                        )
+                        let fullPixels = FixturePixels.rasterize(
+                            snapshot: snap, viewport: viewport, frame: tick
+                        ).pixels
+
+                        // MaterialPassCPU — construct RenderFrame with all required fields.
+                        // Use CameraData with targetCenter far off-screen so MaterialPassCPU's
+                        // unconditional character overlay (MaterialPassCPU.swift:114-123) is
+                        // clipped by the bounds guard and does not affect the comparison pixels.
+                        // CameraData only has targetCenter, zoom, events — no columns/rows/longEdgeCells.
+                        let offscreen = SIMD2<Float>(-1000, -1000)
+                        let frame = RenderFrame(
+                            materialDirtyRects: [],
+                            creatures: [],
+                            particleEmitters: [],
+                            lightSources: [],
+                            camera: CameraData(targetCenter: offscreen, zoom: 1),
+                            tick: tick,
+                            projectiles: [],
+                            debris: [],
+                            blastFlash: BlastFlash(cells: [], tick: 0)
+                        )
+                        let cpuPixels = MaterialPassCPU().execute(
+                            viewport: viewport, frame: frame, camera: nil, snapshot: snap
+                        )
+
+                        XCTAssertEqual(chunkPixels, fullPixels,
+                            "material=\(material) pos=\(position) tick=\(tick) isBurning=\(isBurning): chunk vs full")
+                        XCTAssertEqual(chunkPixels, cpuPixels,
+                            "material=\(material) pos=\(position) tick=\(tick) isBurning=\(isBurning): chunk vs CPU")
+                    }
+                }
+            }
+        }
+    }
+
+    /// Pins colors of materials 0–15 to literal expected values captured before the change,
+    /// so all paths cannot drift together.
+    /// Values captured at (worldX=0, worldY=0, tick=0, isBurning=false).
+    func testPinnedLiteralColors() {
+        let expected: [UInt32] = [
+            0x00000000, // 0: empty -> 0
+            0xFF7A6D64, // 1: solid
+            0xFF65B8E1, // 2: sand
+            0xFFE8A852, // 3: water
+            0xFF2A5AE6, // 4: fire
+            0xFFA24E78, // 5: pitch cold
+            0xFF408996, // 6: oil cold
+            0xFFF0F0FF, // 7: steam
+            0xFF2D3DE6, // 8: lava
+            0xFF3FC95A, // 9: acid
+            0xFF332288, // 10: blood
+            0xFF66E399, // 11: slime
+            0xFFF2E2B3, // 12: ice
+            0xFF4D4D4D, // 13: gunpowder
+            0xFF3FC9F7, // 14: gold
+            0xFFD444A4, // 15: magicLiquid
+        ]
+        
+        for (material, expectedColor) in zip(Material.allCases.prefix(16), expected) {
+            let color = FixturePixels.cellColor(
+                material: material,
+                isBurning: false,
+                worldX: 0,
+                worldY: 0,
+                tick: 0
+            )
+            XCTAssertEqual(color, expectedColor, "Material \(material) (rawValue \(material.rawValue)) color mismatch")
+        }
+    }
+
+    /// Asserts that cellColor handles every Material.allCases value (compile-time
+    /// exhaustive switch) and returns non-zero for all except .empty.
+    func testAllMaterialsHaveCellColorCase() {
+        for material in Material.allCases {
+            let color = FixturePixels.cellColor(
+                material: material,
+                isBurning: false,
+                worldX: 0,
+                worldY: 0,
+                tick: 0
+            )
+            if material == .empty {
+                XCTAssertEqual(color, 0, "Empty should return 0")
+            } else {
+                XCTAssertNotEqual(color, 0, "Material \(material) should return non-zero color")
+            }
+        }
+    }
+
+    /// Asserts palettePointers count matches Material.allCases count (18).
+    func testPalettePointersExhaustive() {
+        XCTAssertEqual(FixturePixels.palettePointers.count, Material.allCases.count)
+        // Also verify sanctuaryWall and crystal have valid palettes
+        XCTAssertNotNil(FixturePixels.palettePointers[Int(Material.sanctuaryWall.rawValue)])
+        XCTAssertNotNil(FixturePixels.palettePointers[Int(Material.crystal.rawValue)])
+        // Empty should be nil
+        XCTAssertNil(FixturePixels.palettePointers[Int(Material.empty.rawValue)])
+    }
+
+    /// Asserts isShimmerMaterial count matches Material.allCases count (18).
+    func testIsShimmerMaterialExhaustive() {
+        XCTAssertEqual(FixturePixels.isShimmerMaterial.count, Material.allCases.count)
+        // Verify expected shimmer materials
+        let expectedShimmer: Set<Material> = [.water, .fire, .steam, .lava, .acid, .blood, .slime, .magicLiquid]
+        for material in Material.allCases {
+            let isShimmer = FixturePixels.isShimmerMaterial[Int(material.rawValue)]
+            if expectedShimmer.contains(material) {
+                XCTAssertTrue(isShimmer, "\(material) should be shimmer")
+            } else {
+                XCTAssertFalse(isShimmer, "\(material) should not shimmer")
+            }
+        }
+    }
 }

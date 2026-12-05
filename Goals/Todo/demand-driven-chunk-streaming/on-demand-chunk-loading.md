@@ -1,7 +1,7 @@
 ---
 id: on-demand-chunk-loading
 title: On-demand chunk load/store via ChunkRegion
-status: inprogress
+status: todo
 priority: 25
 track: perf
 depends: [chunk-priority-tracker]

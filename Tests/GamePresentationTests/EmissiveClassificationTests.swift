@@ -13,7 +13,7 @@ final class EmissiveClassificationTests: XCTestCase {
     }
 
     /// Emissive cell center pixels must match their material's light color × intensity,
-    /// truncated to a byte. Cells are spaced farther apart than the largest light
+    /// rounded to the nearest byte. Cells are spaced farther apart than the largest light
     /// radius so no falloff reaches another cell's center. Cold pitch/oil and empty
     /// cells must not emit.
     func testEmissiveClassificationMatchesMaterialAndBurningState() throws {
@@ -36,9 +36,9 @@ final class EmissiveClassificationTests: XCTestCase {
         let snapshot = simulation.snapshot
         let lightMap = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport)
 
-        // Each emissive cell center: color × intensity × 255, truncated.
+        // Each emissive cell center: color × intensity × 255, rounded to nearest.
         XCTAssertEqual(pixel(lightMap, viewport: viewport, at: fire), [20, 9, 2, 255])
-        XCTAssertEqual(pixel(lightMap, viewport: viewport, at: lava), [12, 4, 0, 255])
+        XCTAssertEqual(pixel(lightMap, viewport: viewport, at: lava), [13, 4, 1, 255])
         XCTAssertEqual(pixel(lightMap, viewport: viewport, at: pitch), [20, 12, 4, 255])
         XCTAssertEqual(pixel(lightMap, viewport: viewport, at: oil), [20, 12, 4, 255])
         XCTAssertEqual(pixel(lightMap, viewport: viewport, at: magic), [14, 4, 20, 255])
@@ -72,7 +72,8 @@ final class EmissiveClassificationTests: XCTestCase {
         let centerX = viewport.columns / 2           // screen x of world (0,0)
         let centerY = viewport.rows / 2 - 1          // screen y of world (0,0)
         // White player intensity is 0.6×255 = 153 through radius 110; at 1.5×
-        // radius smoothstep is halfway through its fade.
+        // radius smoothstep is halfway through its fade: Float(0.6) × 0.5 × 255
+        // is exactly 76.5 in Float, which rounds half to even, to 76.
         let samples: [(distance: Int, expected: UInt8)] = [
             (0, 153), (1, 153), (110, 153), (165, 76), (220, 0)
         ]

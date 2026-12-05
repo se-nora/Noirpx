@@ -264,7 +264,6 @@ final class SaveResumeTests: XCTestCase {
             for (ds, cs) in zip(dw.slots, cw.slots) {
                 XCTAssertEqual(ds?.blueprint.id, cs?.blueprint.id, file: file, line: line)
                 XCTAssertEqual(ds?.cooldownRemaining, cs?.cooldownRemaining, file: file, line: line)
-                XCTAssertEqual(ds?.manaReserved, cs?.manaReserved, file: file, line: line)
                 XCTAssertEqual(ds?.modifierApplied, cs?.modifierApplied, file: file, line: line)
             }
             XCTAssertEqual(dw.activeSlotIndex, cw.activeSlotIndex, file: file, line: line)

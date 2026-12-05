@@ -42,7 +42,6 @@ public struct WandSaveState: Equatable, Sendable {
             return SpellSaveState(
                 blueprintId: spell.blueprint.id,
                 cooldownRemaining: spell.cooldownRemaining,
-                manaReserved: spell.manaReserved,
                 modifierApplied: spell.modifierApplied
             )
         }

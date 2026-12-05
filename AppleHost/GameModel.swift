@@ -1035,9 +1035,11 @@ final class GameModel: ObservableObject {
         // Build input payload with all continuous/per-tick state
         var payload = InputPayload()
         payload.controls = inputResult
-        payload.heldInput.setPaintHeld(heldInput.paintHeld, cell: heldInput.paintCell)
+        // Held paint/cast state plus the cast press edge: a press released
+        // before this frame (a quick tap) still reaches the worker once.
+        payload.heldInput = heldInput
         payload.heldInput.setBrushRadius(brushRadius)
-        payload.heldInput.setCastHeld(heldInput.castHeld)
+        if heldInput.castPressed { heldInput.clearCastPress() }
         payload.castAim = castAim
         payload.selectedMaterial = selectedMaterial
 

@@ -125,9 +125,9 @@ table and the pillars. Keep the table current when goals land.
   60 s wall time with a warm build on the development Mac; no default-tier
   test over 3 s in Release; a no-change rerun of `scripts/checks.sh --quick`
   starts tests within 5 s. Exhaustive matrices belong to an opt-in slow tier.
-  Unit tests run in Release configuration by default (`scripts/checks.sh`,
-  `scripts/test-timings.sh`, the `Noirpx` scheme Test action, and
-  `ParallelTestPlan.xctestplan`).
+  Package unit tests run in Release configuration by default
+  (`scripts/checks.sh`, `scripts/test-timings.sh`); the app host tests run
+  through the `Noirpx` scheme's Test action in Debug.
 
 ### Baselines (development Mac: Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2)
 
@@ -222,6 +222,50 @@ It does not represent the game's deterministic mode. The
 `sim-benchmark-harness` goal adds representative Release scenes; record their
 baseline here when it lands.
 
+### Lighting pass baseline (measured 2026-12-05 on agent/surface-light-penetration-soft-shadows)
+
+Release, `NOIRPX_BENCHMARK=1 swift test -c release --filter LightingBenchmarkTests`
+(CPU: 2 warm-ups, median of 10; GPU: own command buffer, 5 warm-ups, median and
+maximum of 30). Both scenes use a 509 × 318 light map (1600 × 1000 drawable) of
+the cave at seed 0x123456789ABCDEF0. The cave scene has 17 lights. The lava
+scene adds a 120 × 24 lava block, giving 2,897 lights (2,880 of them lava).
+Other worktrees' test runs kept the machine heavily loaded (load average
+9–15), so CPU times are upper bounds. GPU kernel times were steady across
+runs. "Before" is the hard single-ray lighting with per-cell opacity (solids
+1, liquids 0.3), with a single-threaded CPU light map. "After" is depth-squared penetration with the
+4-ray soft-shadow disc, with a CPU light map computed in parallel row bands.
+The CPU columns therefore compare a serial with a parallel implementation.
+The lava "Before" figures come from a separate run of a copy of the "Before"
+math (commit 29cfb6be) on the same lava scene as "After". Its GPU times repeat
+within 0.1 ms at the median.
+
+| Scene | Measurement | Before | After |
+| --- | --- | --- | --- |
+| cave | CPU light map p50 | 102.0 ms | 376.5 ms |
+| cave | CPU attenuation mask p50 | 15.4 ms | 6.6 ms |
+| cave | GPU kernel p50 / max | 0.85 / 0.94 ms | 5.06 / 5.30 ms |
+| lava | CPU light map p50 | 385.4 ms | 630.5 ms |
+| lava | CPU attenuation mask p50 | 17.1 ms | 5.7 ms |
+| lava | GPU kernel p50 / max | 10.96 / 12.20 ms | 23.33 / 24.63 ms |
+
+The sample count is chosen from the same scenes. The ray-count table below is
+measured with a serial mask build and branching grid steps, so its CPU light-map
+times for 4 rays differ from the table above (cave 299 against 376 ms, lava 736
+against 630 ms):
+
+| Rays | Cave CPU light map | Cave GPU p50 / max | Lava CPU light map | Lava GPU p50 / max |
+| --- | --- | --- | --- | --- |
+| 8 | 726 ms | 11.23 / 13.07 ms | 1,696 ms | 43.48 / 46.73 ms |
+| 6 | 514 ms | 8.26 / 9.35 ms | 1,150 ms | 34.11 / 36.69 ms |
+| 4 | 299 ms | 5.29 / 5.63 ms | 736 ms | 23.87 / 25.06 ms |
+
+A summed-area-table early-out for ray bundles that cross no attenuating cell
+was evaluated and not adopted. Only 2.06 % of light–texel pairs (1.23 % of grid
+steps) in the cave scene, and 0.19 % (0.79 %) in the lava scene, are fully
+clear. The GPU kernel stays above 4 ms: 5.1 ms in the cave. The lava scene
+takes 11.0 ms with hard shadows and 23.3 ms with soft shadows, which is over the
+16.67 ms frame budget, so dense emissive scenes are the lighting cost risk.
+
 ## Architecture and invariants
 
 ### Simulation
@@ -259,6 +303,28 @@ baseline here when it lands.
   display frequency cannot change tick results.
 - UI, lighting, effects, and audio consume game state; they are not sources
   of physics.
+- **Lighting model:** light falls on the world rather than glowing in the air.
+  The composite multiplies the scene by `clamp(ambient + light, 0, 1)`
+  (ambient 0.15), so a full white light shows a material at its own base
+  colour, coloured light tints by multiplication, and nothing is pushed past
+  its base colour; the HUD is drawn unlit on top. Light enters materials: each
+  material has a presentation-only penetration depth
+  (`LightingPass.lightPenetrationDepth`: rock and other dense solids 1 cell,
+  loose powders 1.5, ice and crystal 3, liquids 4 to 8, air, fire, and steam
+  clear), a ray accumulates `D = sum(path / depth)` including the lit cell,
+  and transmits `1 / (1 + D^2)`, cut to 0 below 0.001 (about 31.6 cells of
+  rock), so a wall's face and first cells are lit and thick walls still shadow
+  fully. Each light is a disc of radius `shadowSoftness` (1.5 cells for every
+  built light); its transmission is the average over a fixed 4-ray Vogel disc,
+  so penumbrae widen with softness and with distance from the occluder, with no
+  randomness. Ray work grows linearly with the sample count, which is 4; the
+  measured cost of 8, 6, and 4 rays is in "Lighting pass baseline", and counts
+  below 4 are unmeasured. The Metal kernel and the CPU light map (headless
+  captures, tests, and the Metal fallback) share the packed lights, the
+  attenuation mask, and the constants. The Metal source
+  (`LightingShaderSource`, with the constants interpolated from
+  `LightingPass`) is compiled by the app and by the parity test, which runs
+  that kernel against the CPU map.
 - **Snapshot ownership (host-side):** The simulation worker thread owns the
   authoritative `CaveRun` and advances it at fixed ticks. Each tick produces
   an immutable `SnapshotBundle` (containing `SimulationSnapshot`,

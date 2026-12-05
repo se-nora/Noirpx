@@ -130,19 +130,17 @@ Agent editing conventions (mandatory for all goal passes) are documented in
 step (`edit-convention`). See AGENTS.md "File Editing Conventions" for the
 pre-flight checklist.
 
-All unit tests run in **Release** configuration by default:
-`scripts/checks.sh`, `scripts/test-timings.sh`, the `Noirpx` scheme's Test
-action, and `ParallelTestPlan.xctestplan` all use Release.
+The package unit tests run in **Release** configuration by default:
+`scripts/checks.sh` and `scripts/test-timings.sh` both use
+`swift test --parallel -c release`, which distributes individual tests across
+worker processes, so the slowest single test bounds its wall time.
 
-`swift test --parallel -c release` distributes individual tests across worker
-processes, so the slowest single test bounds its wall time. The Xcode test plan
-`Noirpx.xcodeproj/xcshareddata/xctestplans/ParallelTestPlan.xctestplan` runs
-classes in parallel and serializes the classes with shared state:
+The app host tests (`AppleHostTests`, which import the app target) run through
+the `Noirpx` scheme's Test action, in Debug because they need the app built for
+testing:
 
 ```sh
-xcodebuild test -scheme Noirpx -testPlan ParallelTestPlan \
-  -destination 'platform=macOS' -parallel-testing-enabled YES \
-  -parallel-testing-worker-count 4
+xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 ```
 
 An iOS Simulator build is optional for platform-specific work:

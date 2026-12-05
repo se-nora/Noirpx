@@ -1712,7 +1712,9 @@ public struct SaveCodec: Sendable {
                     encoder.writeU8(1)
                     encoder.writeString(spell.blueprintId)
                     encoder.writeU16(spell.cooldownRemaining)
-                    encoder.writeU8(spell.manaReserved)
+                    // Reserved byte, always 0: formerly mana held for a
+                    // refund on cast release, which no longer exists.
+                    encoder.writeU8(0)
                     encoder.writeU8(spell.modifierApplied ? 1 : 0)
                 } else {
                     encoder.writeU8(0)
@@ -2259,7 +2261,10 @@ public struct SaveCodec: Sendable {
                 if hasSpell == 1 {
                     let blueprintId = try payloadString()
                     let cooldownRemaining = try payloadU16()
-                    let manaReserved = try payloadU8()
+                    // Reserved byte (formerly refundable mana). Older saves
+                    // may hold a nonzero value from mid-sequence; that mana
+                    // was spent, so it is read and dropped.
+                    _ = try payloadU8()
                     let modifierApplied = try payloadU8() == 1
                     // Blueprint ID validity is checked by catalog lookup in
                     // save-v4-full-roundtrip; here we store the ID string.
@@ -2272,7 +2277,6 @@ public struct SaveCodec: Sendable {
                     )
                     var spell = Spell(blueprint: blueprint)
                     spell.cooldownRemaining = cooldownRemaining
-                    spell.manaReserved = manaReserved
                     spell.modifierApplied = modifierApplied
                     slots.append(spell)
                 } else {

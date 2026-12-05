@@ -533,12 +533,110 @@ public enum HUDLayout {
 
     // MARK: - Title seed entry
 
+    /// Geometry of the seed entry screen for one canvas size.
+    ///
+    /// Wide canvases put Random and Start in a column right of the 3x4 keypad;
+    /// canvases too narrow for four key columns put them in a row below it.
+    /// The vertical stack (title, value, three modifier rows, keypad) keeps
+    /// its spacing and starts a quarter down the canvas when it fits there, is
+    /// centered when only the spacing fits, and tightens its gaps (and, on
+    /// very short canvases, its control height) otherwise.
+    struct SeedEntryMetrics: Equatable {
+        /// Random and Start sit in a column right of the keypad (else in a row below it).
+        let buttonsBesideKeypad: Bool
+        let keyWidth: Int
+        /// Height of keys, buttons, and modifier checkboxes.
+        let controlHeight: Int
+        /// Gap between keys, buttons, and modifier rows.
+        let rowGap: Int
+        let gridX: Int
+        let titleY: Int
+        /// Gap between the title and the seed value.
+        let titleGap: Int
+        /// Gap between the seed value and the first modifier row.
+        let valueGap: Int
+        /// Extra gap between the last modifier row and the keypad.
+        let sectionGap: Int
+
+        static let keyGap = 8
+        static let maxKeyWidth = 120
+        static let modifierRowCount = 3
+        static let keyRowCount = 4
+
+        init(width: Int, height: Int, lineHeight lh: Int, outerPadding op: Int) {
+            let keyGap = Self.keyGap
+            // Narrowest key whose longest label ("Backspace") still fits inside it.
+            let minKeyWidth = BitmapFont.textWidth("Backspace") + 8
+
+            // Horizontal: keypad centered with Random/Start flush to its right.
+            var keyWidth = min(Self.maxKeyWidth, (width - 4 * op) / 3)
+            var gridX = max(op, (width - (3 * keyWidth + 2 * keyGap)) / 2)
+            var besideKeypad = true
+            if gridX + 4 * keyWidth + 2 * keyGap > width - op {
+                // Center keypad and button column together, with narrower keys if needed.
+                let fourColumnKeyWidth = min(keyWidth, (width - 2 * op - 2 * keyGap) / 4)
+                if fourColumnKeyWidth >= minKeyWidth {
+                    keyWidth = fourColumnKeyWidth
+                    gridX = max(op, (width - (4 * keyWidth + 2 * keyGap)) / 2)
+                } else {
+                    // Narrow: three key columns; Random/Start become a row below.
+                    // Below about 210 px wide the "Backspace" label outgrows its key;
+                    // full-screen phone and tablet canvases are wider than that.
+                    besideKeypad = false
+                    keyWidth = min(Self.maxKeyWidth, (width - 2 * op - 2 * keyGap) / 3)
+                    gridX = max(op, (width - (3 * keyWidth + 2 * keyGap)) / 2)
+                }
+            }
+            let controlRows = Self.modifierRowCount + Self.keyRowCount + (besideKeypad ? 0 : 1)
+
+            // Vertical: full spacing first, tightened only when it does not fit.
+            let naturalControl = max(44, lh + 12)
+            func stackHeight(titleGap: Int, valueGap: Int, sectionGap: Int, control: Int, rowGap: Int) -> Int {
+                // Every modifier row is followed by rowGap; key rows (and, in narrow
+                // mode, the Random/Start row after them) have rowGap between them.
+                2 * lh + titleGap + valueGap + sectionGap
+                    + controlRows * control + (controlRows - 1) * rowGap
+            }
+            let available = height - 2 * op
+            let natural = stackHeight(titleGap: lh, valueGap: 2 * lh, sectionGap: lh,
+                                      control: naturalControl, rowGap: keyGap)
+            let quarterY = height / 4 - lh / 2
+            if quarterY + natural <= height {
+                self.init(besideKeypad, keyWidth, naturalControl, keyGap, gridX, quarterY, lh, 2 * lh, lh)
+            } else if natural <= available {
+                self.init(besideKeypad, keyWidth, naturalControl, keyGap, gridX, (height - natural) / 2, lh, 2 * lh, lh)
+            } else {
+                let rowGap = 6
+                let compactFixed = stackHeight(titleGap: lh / 2, valueGap: lh, sectionGap: 0, control: 0, rowGap: rowGap)
+                let control = max(lh + 4, min(naturalControl, (available - compactFixed) / controlRows))
+                let compact = compactFixed + controlRows * control
+                self.init(besideKeypad, keyWidth, control, rowGap, gridX,
+                          max(0, (height - compact) / 2), lh / 2, lh, 0)
+            }
+        }
+
+        private init(_ besideKeypad: Bool, _ keyWidth: Int, _ controlHeight: Int, _ rowGap: Int,
+                     _ gridX: Int, _ titleY: Int, _ titleGap: Int, _ valueGap: Int, _ sectionGap: Int) {
+            self.buttonsBesideKeypad = besideKeypad
+            self.keyWidth = keyWidth
+            self.controlHeight = controlHeight
+            self.rowGap = rowGap
+            self.gridX = gridX
+            self.titleY = titleY
+            self.titleGap = titleGap
+            self.valueGap = valueGap
+            self.sectionGap = sectionGap
+        }
+    }
+
     /// Builds the seed entry keypad screen: full-screen background, centered
-    /// "Seed" title, seed value display, 3x4 numeric keypad grid
-    /// (1-2-3 / 4-5-6 / 7-8-9 / Backspace-0-Clear), and Right column buttons
-    /// (Random, Start). Start has no hit region (disabled) when the current
-    /// entry does not parse as a UInt64. Returns an empty `DisplayList` when
-    /// `state.seedEntryOpen == false` or size is non-positive.
+    /// "Seed" title, seed value display, modifier checkboxes, 3x4 numeric
+    /// keypad grid (1-2-3 / 4-5-6 / 7-8-9 / Backspace-0-Clear), and the
+    /// Random and Start buttons (a column right of the keypad, or a row below
+    /// it on narrow canvases; see `SeedEntryMetrics`). Start has no hit region
+    /// (disabled) when the current entry does not parse as a UInt64. Returns an
+    /// empty `DisplayList` when `state.seedEntryOpen == false` or size is
+    /// non-positive.
     /// Pure: takes state in, returns a DisplayList out; never mutates state.
     public static func seedEntryScreen(width: Int, height: Int, state: DisplayListState) -> DisplayList {
         var list = DisplayList(width: width, height: height)
@@ -547,6 +645,7 @@ public enum HUDLayout {
         let fs = fontSize(forHeight: height)
         let lh = lineHeight(forFontSize: fs)
         let op = outerPadding(forHeight: height)
+        let metrics = SeedEntryMetrics(width: width, height: height, lineHeight: lh, outerPadding: op)
 
         // ---- Full-screen background ----
         list.append(.fillRect(
@@ -559,7 +658,7 @@ public enum HUDLayout {
         let titleWidth = BitmapFont.textWidth(titleText)
         let titleRect = DisplayRect(
             x: max(0, (width - titleWidth) / 2),
-            y: height / 4 - lh / 2,
+            y: metrics.titleY,
             width: titleWidth,
             height: lh
         )
@@ -574,7 +673,7 @@ public enum HUDLayout {
         let valueWidth = BitmapFont.textWidth(valueText)
         let valueRect = DisplayRect(
             x: max(0, (width - valueWidth) / 2),
-            y: titleRect.y + titleRect.height + lh,
+            y: titleRect.y + titleRect.height + metrics.titleGap,
             width: valueWidth,
             height: lh
         )
@@ -591,14 +690,14 @@ public enum HUDLayout {
             (.noSanctuary, "No Sanctuary"),
             (.pacifist, "Pacifist"),
         ]
-        let checkboxSize = max(44, lh + 12)
-        let checkboxGap: Int = 8
+        let checkboxSize = metrics.controlHeight
+        let checkboxGap = metrics.rowGap
         let checkboxLabelGap: Int = 10
-        let keyW = min(120, (width - 4 * op) / 3)
-        let keyGap: Int = 8
-        let gridX = max(op, (width - (3 * keyW + 2 * keyGap)) / 2)
+        let keyW = metrics.keyWidth
+        let keyGap = SeedEntryMetrics.keyGap
+        let gridX = metrics.gridX
         let checkboxX = gridX // align with keypad left edge
-        var checkboxY = valueRect.y + valueRect.height + lh * 2
+        var checkboxY = valueRect.y + valueRect.height + metrics.valueGap
 
         for (modifier, label) in modifierRows {
             let isChecked = state.pendingRunModifiers.contains(modifier)
@@ -644,8 +743,9 @@ public enum HUDLayout {
         }
 
         // ---- Keypad grid: 3x4 (1-2-3 / 4-5-6 / 7-8-9 / Backspace-0-Clear) ----
-        let keyH = max(44, lh + 12)
-        var gridY = checkboxY + lh
+        let keyH = metrics.controlHeight
+        let gridTop = checkboxY + metrics.sectionGap
+        var gridY = gridTop
 
         let keyRows: [[(String, DisplayActionTag?)]] = [
             [("1", .titleSeedDigit(1)), ("2", .titleSeedDigit(2)), ("3", .titleSeedDigit(3))],
@@ -671,38 +771,43 @@ public enum HUDLayout {
                 if let tag { list.append(.hitRegion(rect: keyRect, actionTag: tag)) }
                 gx += keyW + keyGap
             }
-            gridY += keyH + keyGap
+            gridY += keyH + metrics.rowGap
         }
 
-        // ---- Button row: Random, Start ----
-        let buttonW = keyW
+        // ---- Random, Start: column right of the keypad, or row below it ----
         let buttonH = keyH
-        let buttonGap: Int = 8
-        let buttonX = gridX + 3 * keyW + 2 * keyGap
-        var buttonY = gridY - keyH * 4 - keyGap * 3 // align with top of grid
+        let randomRect: DisplayRect
+        let startRect: DisplayRect
+        if metrics.buttonsBesideKeypad {
+            let buttonX = gridX + 3 * keyW + 2 * keyGap
+            randomRect = DisplayRect(x: buttonX, y: gridTop, width: keyW, height: buttonH)
+            startRect = DisplayRect(x: buttonX, y: gridTop + buttonH + metrics.rowGap, width: keyW, height: buttonH)
+        } else {
+            let rowWidth = 3 * keyW + 2 * keyGap
+            let buttonW = (rowWidth - keyGap) / 2
+            randomRect = DisplayRect(x: gridX, y: gridY, width: buttonW, height: buttonH)
+            startRect = DisplayRect(x: gridX + rowWidth - buttonW, y: gridY, width: buttonW, height: buttonH)
+        }
 
         // Random button
-        let randomRect = DisplayRect(x: buttonX, y: buttonY, width: buttonW, height: buttonH)
         list.append(.roundRect(rect: randomRect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
         list.append(.strokeRect(rect: randomRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
         let randomTextWidth = BitmapFont.textWidth("Random")
-        let randomTextRect = DisplayRect(x: buttonX + max(0, (buttonW - randomTextWidth) / 2), y: buttonY, width: randomTextWidth, height: lh)
+        let randomTextRect = DisplayRect(x: randomRect.x + max(0, (randomRect.width - randomTextWidth) / 2), y: randomRect.y, width: randomTextWidth, height: lh)
         list.append(.text(
             rect: randomTextRect,
             runs: [DisplayTextRun(text: "Random", color: .rgba(255, 255, 255, 255))],
             baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)
         ))
         list.append(.hitRegion(rect: randomRect, actionTag: .titleSeedRandom))
-        buttonY += buttonH + buttonGap
 
         // Start button (disabled/no hit region when seed value doesn't parse as UInt64)
         let canStart = UInt64(state.seedEntryValue) != nil
-        let startRect = DisplayRect(x: buttonX, y: buttonY, width: buttonW, height: buttonH)
         list.append(.roundRect(rect: startRect, color: .rgba(canStart ? 60 : 30, 60, 60, 255), cornerRadius: 6))
         list.append(.strokeRect(rect: startRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
         let startTextColor: DisplayColor = canStart ? .rgba(255, 255, 255, 255) : .rgba(120, 120, 120, 255)
         let startTextWidth = BitmapFont.textWidth("Start")
-        let startTextRect = DisplayRect(x: buttonX + max(0, (buttonW - startTextWidth) / 2), y: buttonY, width: startTextWidth, height: lh)
+        let startTextRect = DisplayRect(x: startRect.x + max(0, (startRect.width - startTextWidth) / 2), y: startRect.y, width: startTextWidth, height: lh)
         list.append(.text(
             rect: startTextRect,
             runs: [DisplayTextRun(text: "Start", color: startTextColor)],

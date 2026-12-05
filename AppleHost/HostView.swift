@@ -443,7 +443,7 @@ struct HostView: View {
                 .ignoresSafeArea()
             }
 
-            if isHUDVisible, model.loadingProgress == nil {
+            if isHUDVisible, isInGame {
             HUDScrollViewport(width: geometry.size.width, height: geometry.size.height,
                               bottomReserved: hudBottomReserved) {
             VStack(alignment: .leading, spacing: 5) {
@@ -564,7 +564,7 @@ struct HostView: View {
             }
             }
             #if os(iOS)
-            if model.loadingProgress == nil {
+            if isInGame {
             VStack {
                 Spacer()
                 HStack {
@@ -639,6 +639,13 @@ struct HostView: View {
             .frame(maxWidth: 480)
         }
         }
+    }
+
+    /// True while a run is on screen and being played: the SwiftUI debug HUD
+    /// and iOS touch controls appear only then, never on the title, settings,
+    /// pause, or death screens, or while a run is loading.
+    private var isInGame: Bool {
+        model.appScreen == .playing && model.loadingProgress == nil
     }
 
     private var hudBottomReserved: Double {

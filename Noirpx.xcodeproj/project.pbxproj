@@ -83,6 +83,7 @@
 		A20000000000000000000056 /* InstanceLabelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000055 /* InstanceLabelTests.swift */; };
 		A20000000000000000000058 /* InputSlotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000057 /* InputSlotTests.swift */; };
 		A1000000000000000000005A /* MetalRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005A /* MetalRendererTests.swift */; };
+		A1000000000000000000005C /* AudioAssetContentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* AudioAssetContentTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -152,6 +153,7 @@
 		A20000000000000000000055 /* InstanceLabelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceLabelTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000057 /* InputSlotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSlotTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000005A /* MetalRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRendererTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000005C /* AudioAssetContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioAssetContentTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -272,7 +274,8 @@
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
 				A2000000000000000000005A /* MetalRendererTests.swift */,
-			
+				A2000000000000000000005C /* AudioAssetContentTests.swift */,
+		
 			A2000000000000000000004E /* GameModelSettingsDispatchTests.swift */,
 			A2000000000000000000D002 /* GameModelPanelTests.swift */,
 			A20000000000000000000052 /* GameModelTitleScreenTests.swift */,
@@ -454,6 +457,7 @@
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
 				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,
 				A1000000000000000000005A /* MetalRendererTests.swift in Sources */,
+				A1000000000000000000005C /* AudioAssetContentTests.swift in Sources */,
 				A2000000000000000000004F /* GameModelSettingsDispatchTests.swift in Sources */,
 				A2000000000000000000D001 /* GameModelPanelTests.swift in Sources */,
 				A20000000000000000000051 /* GameModelTitleScreenTests.swift in Sources */,

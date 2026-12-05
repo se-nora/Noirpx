@@ -4,7 +4,7 @@ title: Measure real MetalRenderer.draw and SnapshotBundle publish against the 2 
 status: planning
 priority: 40
 track: perf
-depends: [snapshot-incremental-6-perf-tests]
+depends: [snapshot-incremental-6-perf-tests, renderer-atlas-effective-incremental]
 blocked-by: []
 areas: [renderer, app-host]
 ---
@@ -23,9 +23,8 @@ not run AppleHostTests.
 - Time `SnapshotBundle.from` on the worker thread in an AppleHost-side harness
   or test. Time `MetalRenderer.draw` per frame in the `cave_run` scene, split
   into CPU encode and GPU time.
-- Optionally, move the incremental CPU raster work (dirty raster plus shimmer
-  rescan) into one GamePresentation function. MetalRenderer and the SimBenchmark
-  proxy would then share it, so the proxy cannot drift.
+- `renderer-atlas-effective-incremental` replaces the draw path and gives the
+  renderer and the SimBenchmark proxy one shared raster path; time that path.
 - Report numbers only, with no wall-clock build gate. Measurements are local
   Mac numbers. Device runs are up to the project owner.
 

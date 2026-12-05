@@ -1,7 +1,7 @@
 ---
 id: watchdog-load-robust-guard
 title: Keep the full fire-over-oil watchdog in the slow tier and add a short default check
-status: todo
+status: inprogress
 priority: 5
 complexity: 3
 track: perf

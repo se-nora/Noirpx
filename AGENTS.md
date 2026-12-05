@@ -132,6 +132,10 @@ for these conventions. `/Users/nora/Noirpx-worktrees` holds worktrees only: all
 work for a goal, including specs, briefs, QA reports, and handoff notes, stays
 inside that goal's worktree. Never write files in the worktrees root itself.
 Put that scratch work in `.goal/` at the worktree root: it is gitignored, so it
-never reaches `main`. Committed docs are only the canonical ones (`AGENTS.md`,
-`PLAN.md`, `README.md`, `GOALS.md`, `INTERFACES.md`, `HANDOFF.md`, `docs/`);
-`merge-goal.sh` refuses a branch that adds other top-level Markdown files.
+never reaches `main`. `HANDOFF.md` at the worktree root is the note a pass
+leaves for the next agent that picks up the same goal (state, what is left,
+what is unverified); it is gitignored too, so it stays with that worktree.
+Read it first when resuming a worktree that has one. Committed docs are only
+the canonical ones (`AGENTS.md`, `PLAN.md`, `README.md`, `GOALS.md`,
+`INTERFACES.md`, `docs/`); `merge-goal.sh` refuses a branch that adds other
+top-level Markdown files.

@@ -12,7 +12,6 @@ descent rendered with Metal and advanced at a fixed 60 ticks per second.
 - [Interface contracts](INTERFACES.md): simulation, material, save, spell,
   and host contracts.
 - [Agent instructions](AGENTS.md): collaboration, worktrees, integration.
-- [Handoff](HANDOFF.md): short status note for the next contributor.
 
 ## Playing Cave Run
 

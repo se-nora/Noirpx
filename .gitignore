@@ -9,3 +9,6 @@ build/
 # Per-goal scratch (specs, briefs, QA and implementation reports). Stays in the
 # goal worktree; never committed.
 .goal/
+
+# Per-worktree note for the next agent on the same goal; never committed.
+/HANDOFF.md

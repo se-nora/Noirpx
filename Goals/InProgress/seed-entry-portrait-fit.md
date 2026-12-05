@@ -1,7 +1,7 @@
 ---
 id: seed-entry-portrait-fit
 title: Fit the seed entry screen on narrow portrait HUD canvases
-status: todo
+status: inprogress
 priority: 3
 complexity: 3
 track: noita

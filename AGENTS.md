@@ -109,7 +109,7 @@ checklist. Violations cause tool failures that stall the pass and burn pass time
 4. **Target the CORRECT worktree.**
    - Goal passes run in `/Users/nora/Noirpx-worktrees/<goal-id>/`.
    - Never read/write `/Users/nora/Noirpx-worktrees/integration-main/...` or
-     `~/.config/opencode/state/...` from a goal pass.
+     `~/.config/opencode/skills/noirpx-loop-v2/state/...` from a goal pass.
    - Use relative paths from the worktree root or the absolute goal-worktree
      path.
 
@@ -127,7 +127,15 @@ checklist. Violations cause tool failures that stall the pass and burn pass time
 | `edit` | Pre-read → exact unique oldString → verify newString absent | Use spec/brief text as oldString; retry same oldString on failure |
 | `glob` | Use specific pattern under worktree root | `**/*` from `/Users/nora` (times out) |
 
-The repo copy of this file (`AGENTS.md` in this worktree) is the single
-authoritative source for these conventions. A separate copy exists at
-`/Users/nora/Noirpx-worktrees/AGENTS.md` outside repo scope; it is not part of
-this repository and must not be edited to fix convention drift.
+This file (`AGENTS.md` in the repository) is the single authoritative source
+for these conventions. `/Users/nora/Noirpx-worktrees` holds worktrees only: all
+work for a goal, including specs, briefs, QA reports, and handoff notes, stays
+inside that goal's worktree. Never write files in the worktrees root itself.
+Put that scratch work in `.goal/` at the worktree root: it is gitignored, so it
+never reaches `main`. `HANDOFF.md` at the worktree root is the note a pass
+leaves for the next agent that picks up the same goal (state, what is left,
+what is unverified); it is gitignored too, so it stays with that worktree.
+Read it first when resuming a worktree that has one. Committed docs are only
+the canonical ones (`AGENTS.md`, `PLAN.md`, `README.md`, `GOALS.md`,
+`INTERFACES.md`, `docs/`); `merge-goal.sh` refuses a branch that adds other
+top-level Markdown files.

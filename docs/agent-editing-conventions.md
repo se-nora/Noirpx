@@ -24,7 +24,7 @@ the current path.
 `path` is required; `content` alone is invalid. The path must be absolute or
 relative to the current worktree root. Goal passes run in
 `/Users/nora/Noirpx-worktrees/<goal-id>/` — never write to
-`integration-main/...` or `~/.config/opencode/state/...` from a goal pass.
+`integration-main/...` or `~/.config/opencode/skills/noirpx-loop-v2/state/...` from a goal pass.
 
 Bad:
 ```
@@ -129,14 +129,15 @@ indentation), then constructed `oldString` from memory without a fresh pre-read.
 
 - **simcore-file-layout path changes**: `MaterialBrush.swift` → `Material.swift`, and other flat-path moves. Confirm current `Sources/SimulationCore/` layout before reading.
 - **Line-wrap differences in markdown tables**: oldString from a spec may wrap a table cell across lines differently than the working file. Copy from the file, not the spec.
-- **state/ vs worktree paths**: State files live under `~/.config/opencode/skills/noirpx-loop/state/`, not under the goal worktree. Never read/write them from a goal pass.
+- **state/ vs worktree paths**: State files live under `~/.config/opencode/skills/noirpx-loop-v2/state/`, not under the goal worktree. Never read/write them from a goal pass.
 
-## Cross-worktree note
+## Worktrees root
 
-A separate copy of `AGENTS.md` exists at `/Users/nora/Noirpx-worktrees/AGENTS.md`
-outside this repository. It is out of repo scope and cannot be committed or
-guarded. The repo copy of `AGENTS.md` (this file's companion in each worktree)
-is the single authoritative source for these conventions.
+`/Users/nora/Noirpx-worktrees` holds worktrees only. Specs, briefs, QA reports,
+handoff notes, and every other goal artifact are written inside the goal's own
+worktree, never in the root. Inside the worktree they go in `.goal/`, which is
+gitignored, so they never reach `main`. The repository `AGENTS.md` (this file's companion
+in each worktree) is the single authoritative source for these conventions.
 
 ## Link target
 

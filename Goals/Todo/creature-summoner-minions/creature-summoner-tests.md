@@ -3,6 +3,7 @@ id: creature-summoner-tests
 title: Summoner minion tests
 status: todo
 priority: 46
+complexity: 3
 track: noita
 depends: [creature-minion-ttl]
 blocked-by: []

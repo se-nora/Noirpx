@@ -76,6 +76,17 @@ xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
 open DerivedData/mac/Build/Products/Debug/Noirpx.app
 ```
 
+The window title names the instance: `Noirapixel — <label>`. By default the
+label is the git branch the app was built from (the "Stamp Git Branch" build
+phase writes it into the built Info.plist; `agent/` is dropped, so goal
+branches show the goal name). Override it per launch with
+`--instance-label <text>` (or `NOIRPX_INSTANCE_LABEL=<text>`); an empty value
+shows the bare app name:
+
+```sh
+open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args --instance-label profiler-A
+```
+
 ### Test tiers
 
 The test suite has two tiers to keep the development loop fast while preserving
@@ -182,6 +193,43 @@ swift build -c release --product SimBenchmark
 .build/release/SimBenchmark
 .build/release/SimBenchmark --digest
 .build/release/SimBenchmark --motion-10k
+```
+
+`--incremental` is an exclusive mode: combined with another flag it prints
+usage and exits 1. It runs `sand_avalanche` and `cave_run` for 1000 measured
+ticks each, publishing and draining the incremental snapshot every tick the
+way the app's simulation worker does, and prints one single-line JSON object
+per scene with sorted keys. Ratios are fractions in [0, 1] over three
+denominators:
+
+- `dirtyChunkRatioP50`/`P95`: published dirty chunks per active chunk slot
+  passed to the tick. `IncrementalSnapshotTests` asserts P95 ≤ 0.05 for
+  cave_run; sand_avalanche holds a 0.15 baseline ratchet, because every live
+  chunk is dirty while its column collapses; reduced scenes report only.
+  `activeChunksMin` and `liveChunksMax` show whether the live chunks could
+  reach the limit.
+- `dirtyLiveRatioP50`/`P95`: published dirty chunks per live chunk
+  (`allKeys`). Reported, not asserted.
+- `spuriousDirtyFraction`: Σ`spuriousDirtyCount` / Σ`comparableDirtyCount`.
+  A published dirty chunk is spurious when the previous tick's published
+  chunk at its position exists and is equal; without a previous chunk it is
+  non-comparable and excluded from both counts. Gated per scene in
+  `IncrementalSnapshotTests` at ≤ 0.10; the full sand_avalanche holds a 0.20
+  baseline ratchet.
+
+Times are integer microseconds and are proxies, not app measurements.
+`publishTimeP50`/`P95` time `snapshot`, `incrementalSnapshot` and the
+dirty/removed drain in `SimulationCore`, without `SnapshotBundle` or render
+frame construction. `rendererDrawTimeP50`/`P95` time CPU rasterization of the
+dirty chunks and the shimmer re-rasterization of the renderer's incremental
+path, without texture uploads, compositing, overlays or GPU work.
+`digestMatch` is true only when, on every tick, the full-copy digest, the
+same-tick cache-path digest and the digest reconstructed from the previous
+tick's chunks plus the incremental payload are equal and the reconstructed key
+set equals `allKeys`; a mismatch exits 1 after printing both lines:
+
+```sh
+.build/release/SimBenchmark --incremental
 ```
 
 ## Toolchain and targets

@@ -4,8 +4,10 @@
 /// machine-readable line per scene with p50/p95/max tick time, snapshot
 /// publish time, and FixturePixels rasterization time. Pass --digest to also
 /// print each scene's final snapshot digest as 16 hex characters.
+/// Pass --incremental alone to run sand_avalanche and cave_run for 1000 ticks
+/// each and print one JSON line per scene with incremental-snapshot metrics.
 ///
-/// Usage: SimBenchmark [--digest] [--motion-10k]
+/// Usage: SimBenchmark [--digest] [--motion-10k] | --incremental
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -94,32 +96,54 @@ func runScene(_ scene: any BenchmarkScene, measuredTicks: Int) throws -> (
             allocatedChunkCount, activeMaterialCells, activeMotionCells, motionBytes)
 }
 
+/// Runs sand_avalanche then cave_run for `incrementalMeasuredTicks` each and
+/// prints one JSON line per scene. Exits 1 after printing every line when any
+/// scene's incremental reconstruction does not match its full snapshot.
+func runIncrementalMode() throws {
+    let scenes: [any IncrementalPublishingScene] = [
+        try SandAvalancheScene(),
+        try CaveRunScene(),
+    ]
+    var firstMismatch: (scene: String, sample: DigestInvarianceSample)?
+    for scene in scenes {
+        let run = try runIncrementalScene(scene, ticks: incrementalMeasuredTicks,
+                                          verifiesDigests: true, measuresDrawProxy: true)
+        print(try run.result().jsonLine())
+        if firstMismatch == nil, let sample = run.digestSamples.first(where: { !$0.matches }) {
+            firstMismatch = (run.sceneName, sample)
+        }
+    }
+    if let mismatch = firstMismatch {
+        let message = "Error: digest mismatch in \(mismatch.scene): \(mismatch.sample.diagnostic)\n"
+        FileHandle.standardError.write(message.data(using: .utf8)!)
+        exit(1)
+    }
+}
+
 func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
-Usage: SimBenchmark [--digest] [--motion-10k]
+Usage: SimBenchmark [--digest] [--motion-10k] | --incremental
   --digest   Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
+  --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
 """
     stderr.write(msg.data(using: .utf8)!)
 }
 
 func main() throws {
-    var digestEnabled = false
-    var motionOnly = false
-    let args = CommandLine.arguments.dropFirst()
-    var i = args.startIndex
-    while i < args.endIndex {
-        switch args[i] {
-        case "--digest":
-            digestEnabled = true
-        case "--motion-10k":
-            motionOnly = true
-        default:
-            printUsage()
-            exit(1)
-        }
-        i += 1
+    let digestEnabled: Bool
+    let motionOnly: Bool
+    switch CommandLineMode.parse(arguments: Array(CommandLine.arguments.dropFirst())) {
+    case .failure:
+        printUsage()
+        exit(1)
+    case .success(.incremental):
+        try runIncrementalMode()
+        return
+    case .success(.scenes(let motionOnlyFlag, let printsDigests)):
+        digestEnabled = printsDigests
+        motionOnly = motionOnlyFlag
     }
 
     let regularScenes: [any BenchmarkScene] = [

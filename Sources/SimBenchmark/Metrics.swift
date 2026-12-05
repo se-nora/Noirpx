@@ -28,6 +28,25 @@ public struct Metrics {
         let p95Index = min(max(Int(Double(count) * 0.95), 0), count - 1)
         return (sorted[p50Index], sorted[p95Index], sorted[count - 1])
     }
+
+    /// Returns the p50, p95, and max of `values` after sorting ascending.
+    ///
+    /// - p50 is the element at 0-based index `count / 2`.
+    /// - p95 is the element at 0-based index `Int(Double(count) * 0.95)`.
+    /// - max is the last element.
+    ///
+    /// Both percentile indices are clamped to a valid range `[0, count - 1]`,
+    /// so small samples (including a single sample) always resolve to index 0.
+    public static func percentilesDouble(_ values: [Double]) -> (p50: Double, p95: Double, max: Double) {
+        guard !values.isEmpty else {
+            return (0, 0, 0)
+        }
+        let sorted = values.sorted()
+        let count = sorted.count
+        let p50Index = min(max(count / 2, 0), count - 1)
+        let p95Index = min(max(Int(Double(count) * 0.95), 0), count - 1)
+        return (sorted[p50Index], sorted[p95Index], sorted[count - 1])
+    }
 }
 
 /// Snapshot size estimation for benchmark reporting.

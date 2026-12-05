@@ -24,6 +24,7 @@ track: noita
 depends: [other-goal]
 blocked-by: []
 areas: [sim-rules]
+complexity: 5
 ---
 
 ## Why
@@ -35,6 +36,9 @@ areas: [sim-rules]
 - `depends` are goal ids that must be done first.
 - `areas` are coarse ownership tags; two goals sharing one never run together.
 - `blocked-by` is free text: the external fact or decision that blocks it.
+- `complexity` is the refinement pass's effort estimate, an integer from 1
+  (trivial) to 10 (hardest): 1-3 low, 4-7 mid, 8-10 high. Every Todo goal
+  carries one; it does not change dispatch order.
 
 Grouped goals keep a folder named after the id with a matching file, for
 example `Goals/Todo/Audio/Audio.md` (`id: audio`) next to its sub-goals.

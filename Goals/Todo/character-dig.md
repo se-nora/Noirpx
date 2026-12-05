@@ -3,6 +3,7 @@ id: character-dig
 title: Character dig action
 status: todo
 priority: 50
+complexity: 4
 track: noita
 depends: []
 blocked-by: []

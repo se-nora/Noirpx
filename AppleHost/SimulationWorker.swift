@@ -47,6 +47,13 @@ final class SimulationWorker {
     private var viewport: FixtureViewport?
     private let viewportLock = OSAllocatedUnfairLock()
 
+    // Run-start bookkeeping (restart/newRun/loadRun). `runStartsEnqueued` is
+    // bumped on the main thread, `runStartsAppliedCount` on the worker after the
+    // command has been processed and its baseline bundle (if any) written.
+    private let runStartLock = OSAllocatedUnfairLock()
+    private var runStartsEnqueued: UInt64 = 0
+    private var runStartsAppliedCount: UInt64 = 0
+
     // Lifecycle
     private var isRunning = false
     private var shouldStop = false
@@ -155,6 +162,32 @@ final class SimulationWorker {
         inputSlot.enqueueCommand(command, targetTick: targetTick)
     }
 
+    /// Enqueues a run-start command (restart/newRun/loadRun) at targetTick 0
+    /// and returns its request number. Once `runStartsApplied()` reaches that
+    /// number, the front buffer holds that run's bundle (or `.empty` on error).
+    @discardableResult
+    func enqueueRunStart(_ command: SimulationCommand) -> UInt64 {
+        runStartLock.lock()
+        runStartsEnqueued += 1
+        let request = runStartsEnqueued
+        inputSlot.enqueueCommand(command, targetTick: 0)
+        runStartLock.unlock()
+        return request
+    }
+
+    /// Number of run-start commands the worker has finished processing.
+    func runStartsApplied() -> UInt64 {
+        runStartLock.lock()
+        defer { runStartLock.unlock() }
+        return runStartsAppliedCount
+    }
+
+    private func markRunStartApplied() {
+        runStartLock.lock()
+        runStartsAppliedCount += 1
+        runStartLock.unlock()
+    }
+
     // MARK: - Internal test accessors
 
     /// Drains commands from the input slot up to `upToTick` (for testing).
@@ -221,8 +254,10 @@ final class SimulationWorker {
             switch command {
             case .restart(let newSeed):
                 applyRunControl { try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }
+                markRunStartApplied()
             case let .newRun(seed, modifiers):
                 applyRunControl { try caveRunSession.newRun(seed: seed, modifiers: modifiers) }
+                markRunStartApplied()
             case .nextLevel:
                 if var run = caveRun, run.isLevelComplete,
                    case .notInSanctuary = run.sanctuaryState {
@@ -271,7 +306,7 @@ final class SimulationWorker {
                     let metadata = SaveSlotMetadataExtraction().metadata(
                         from: run, slot: slot, date: Date(), fileSize: bytes.count
                     )
-                    try SaveStore.shared.save(slot: slot, runBytes: bytes, metadata: metadata)
+                    try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
                     onSaveCompleted?(slot, metadata)
                 } catch {
                     onSaveFailed?(slot, error)
@@ -304,6 +339,7 @@ final class SimulationWorker {
                 } catch {
                     onLoadFailed?(error)
                 }
+                markRunStartApplied()
             default:
                 // Regular commands require existing caveRun
                 if var run = caveRun {

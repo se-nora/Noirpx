@@ -3,6 +3,7 @@ id: phase-change-verify
 title: Benchmark, manual verification, and performance guard for phase change
 status: todo
 priority: 48
+complexity: 4
 track: noita
 depends: [phase-change-contracts]
 blocked-by: []

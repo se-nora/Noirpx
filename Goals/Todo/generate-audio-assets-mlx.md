@@ -1,6 +1,6 @@
 ---
 id: generate-audio-assets-mlx
-title: Generate original Noirpx audio assets with mlx-audiocraft
+title: Generate original Noirpx SFX with mlx-audiocraft
 status: todo
 priority: 15
 track: noita
@@ -12,11 +12,11 @@ group: audio
 
 ## Why
 
-Noirpx currently has no original audio assets — sound effects and music are placeholders or missing. The `mlx-audiocraft` tool (local MLX on Apple Silicon) can generate original SFX and music from text prompts, matching the "original assets only" constraint (no copied Noita audio). This goal generates a complete set of SFX and music loops.
+Noirpx currently has no original audio assets — sound effects are placeholders or missing. The `mlx-audiocraft` tool (local MLX on Apple Silicon) can generate original SFX from text prompts, matching the "original assets only" constraint (no copied Noita audio). This goal generates a complete set of SFX. Music loops are out of scope (generated separately by the project owner).
 
 ## Scope
 
-**Tool:** `audiogen-mlx` (SFX) and `musicgen-mlx` (music) via `mlx-audiocraft` skill.
+**Tool:** `audiogen-mlx` via `mlx-audiocraft` skill. `musicgen-mlx` is not used — music loops are generated separately by the project owner.
 
 **Output structure:**
 ```
@@ -44,13 +44,11 @@ Assets/
       lava_bubble.wav
       gas_hiss.wav
       steam_hiss.wav
-    music/
-      cave_ambient_loop.wav
-      sanctuary_theme.wav
-      exploration_loop.wav
-      boss_fight_loop.wav
+      electric_zap.wav
     manifest.json    # records prompt, model, seed, duration per file
 ```
+
+**Commit-per-file:** After each SFX file is successfully generated and verified, commit it to the feature branch immediately (`git add Assets/audio/sfx/<file>.wav && git commit -m "audio: add <file>"`). Do not wait until all 22 are done — commit each as it lands so progress is durable and a crash does not lose generated assets. The manifest.json is committed last, after all SFX entries are recorded.
 
 **Asset list (SFX — 22 files):**
 | File | Prompt |
@@ -65,8 +63,8 @@ Assets/
 | `sand_shift.wav` | "sand shifting, granular, soft" |
 | `magic_cast.wav` | "magic sparkle, spell cast, ethereal" |
 | `spell_hit.wav` | "magic impact, arcane pop" |
-| `player_hurt.wav` | "player grunt, short impact" |
-| `player_death.wav` | "player death, heavy thud" |
+| `player_hurt.wav` | "female player grunt, short impact" |
+| `player_death.wav` | "female player death, heavy thud" |
 | `item_pickup.wav` | "item pickup, bright chime" |
 | `flask_collect.wav` | "liquid pour into flask, glass clink" |
 | `flask_pour.wav` | "liquid pour out, splash" |
@@ -89,18 +87,18 @@ Assets/
 ## Acceptance
 
 - All 22 SFX files exist under `Assets/audio/sfx/`, WAV format, duration matches prompt
-- All 4 music loops exist under `Assets/audio/music/`, WAV format, loopable
-- `manifest.json` records: `{ "file": "...", "prompt": "...", "tool": "audiogen-mlx|musicgen-mlx", "model": "...", "seed": N, "duration": X, "date": "..." }`
+- `manifest.json` records: `{ "file": "...", "prompt": "...", "tool": "audiogen-mlx", "model": "...", "seed": N, "duration": X, "date": "..." }`
 - Assets play correctly (verified with `afplay` or Quick Look)
-- No copied/placeholder audio remains in repo
+- No music loops generated — `Assets/audio/music/` must not exist
+- Each SFX file committed to the feature branch individually as it is generated
 
 ## Verification
 
 Manual:
 1. Run generation script (see below)
 2. `afplay Assets/audio/sfx/explosion_small.wav` — verify sound
-3. `afplay Assets/audio/music/cave_ambient_loop.wav` — verify loop
-4. Check `manifest.json` completeness
+3. Check `manifest.json` completeness
+4. `git log --oneline` — verify each SFX file has its own commit
 
 Automated:
 - `python3 scripts/verify_audio_assets.py` — validates file count, manifest, WAV headers
@@ -108,10 +106,11 @@ Automated:
 ## Implementation
 
 Create a generation script `scripts/generate_audio_assets.py` that:
-1. Reads the asset list from this goal
-2. Runs `audiogen-mlx` / `musicgen-mlx` via `subprocess`
+1. Reads the SFX asset list from this goal
+2. Runs `audiogen-mlx` via `subprocess` (one at a time, sequentially)
 3. Captures seed (if tool exposes) or uses timestamp as seed proxy
-4. Writes `manifest.json`
-5. Runs verification
+4. After each successful SFX, commits the file to the feature branch immediately
+5. Writes `manifest.json` at the end (committed last)
+6. Runs verification
 
-Run once, commit assets to repo.
+Run once. Music loops are not generated — the project owner creates them separately.

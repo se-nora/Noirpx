@@ -3,6 +3,7 @@ id: biome-conductive-metals
 title: Gold and steel conduct electricity in Crystal Lab band
 status: todo
 priority: 47
+complexity: 7
 track: noita
 depends: [biome-material-behavior-registry, material-electricity]
 blocked-by: []

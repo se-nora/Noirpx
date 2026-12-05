@@ -3,6 +3,7 @@ id: audio-deterministic-doppler
 title: Deterministic audio — Doppler shift during deterministic mixing
 status: todo
 priority: 30
+complexity: 6
 track: noita
 depends: [audio-deterministic-core, audio-spatial-3d-doppler]
 blocked-by: []

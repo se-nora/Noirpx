@@ -3,6 +3,7 @@ id: audio-mixer-5bus-stealing
 title: Audio mixer — 5-bus hierarchy, priority voice stealing, ducking
 status: todo
 priority: 26
+complexity: 2
 track: noita
 depends: [audio-bus-model, audio-voice-pool-stealing, audio-bus-ducking]
 blocked-by: []

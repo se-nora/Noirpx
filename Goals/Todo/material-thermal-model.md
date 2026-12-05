@@ -3,6 +3,8 @@ id: material-thermal-model
 title: Conduction, ambient temperature, and generic phase changes
 status: todo
 priority: 48
+complexity: 9
+runner: claude
 track: noita
 depends: [material-property-catalog]
 blocked-by: []

@@ -408,6 +408,11 @@ public struct Simulation {
         return result
     }
 
+    /// Size of the raw dirty set of the current tick, for tests via `@testable import`.
+    /// Counts every position marked dirty, including chunks deallocated this tick,
+    /// whereas `incrementalSnapshot.dirty` keeps only live positions.
+    internal var dirtyChunkCount: Int { dirtyChunks.count }
+
     /// Builds an `IncrementalSnapshot` from the current `dirtyChunks` and `removedChunksThisTick`
     /// sets without draining them (that's the job of `takeDirtyChunks()` / `takeRemovedChunks()`).
     ///

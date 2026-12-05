@@ -3,6 +3,7 @@ id: spell-system
 title: Spell system
 status: todo
 priority: 46
+complexity: 3
 track: noita
 depends: [character-controller, health-damage-system, material-property-catalog, spell-modifier-effects, spell-modifier-chaining, wand-casting-core, projectile-physics, recoil-application, projectile-material-interaction, projectile-creature-interaction]
 blocked-by: []

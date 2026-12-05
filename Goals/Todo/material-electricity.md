@@ -3,6 +3,8 @@ id: material-electricity
 title: Conduction through liquids and metals
 status: todo
 priority: 56
+complexity: 8
+runner: claude
 track: noita
 depends: [material-property-catalog, material-liquid-roster, creature-defenses-and-status]
 blocked-by: []

@@ -3,6 +3,7 @@ id: audio-spatial-3d-doppler
 title: Spatial audio — 3D mix with Doppler shift
 status: todo
 priority: 28
+complexity: 5
 track: noita
 depends: [audio-spatial, audio-event-velocity]
 blocked-by: []
@@ -48,6 +49,16 @@ Out of scope: SimulationCore changes (none — audio is presentation-only sideca
 - All existing `SpatialAudioTests` + `SpatialAudioEngineTests` + `AudioEngineTests` pass unmodified.
 - `swift test --parallel -c release` green; `xcodebuild` macOS Debug build green.
 - No `Sources/SimulationCore` changes; digest/rules versions unchanged; old replays/saves unaffected.
+
+## Open technical risk
+
+The `player.rate` / `player.enableRate` mechanism in Scope is not expected to
+work: `enableRate` belongs to `AVAudioPlayer`, not `AVAudioPlayerNode`, and the
+node's `rate` is an `AVAudio3DMixing` property that takes effect only when it
+feeds an `AVAudioEnvironmentNode`. The delivery architect must confirm a
+mechanism that changes the rendered output (for example one
+`AVAudioUnitVarispeed` per voice). `audio-creature-vocal-pitch-variation`
+reuses it.
 
 ## Non-Goals
 

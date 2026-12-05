@@ -3,6 +3,7 @@ id: manual-verification
 title: macOS + iOS simulator run; record/playback replay
 status: todo
 priority: 44
+complexity: 5
 track: test
 depends: [gamemodel-adapter, replay-player]
 blocked-by: []

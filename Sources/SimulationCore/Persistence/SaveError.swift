@@ -15,6 +15,12 @@ public enum SaveField: Equatable, Sendable {
     case wardenPosition, wardenDirection, wardenPhase, outcome, collected
     case health, facing, pulseCooldown, damageCooldown, damageSource
     case ventCooling, pulseFlash
+    // Wand loadout validation fields (added for save-decode-hardening)
+    case wandCapacity, wandActiveSlotIndex, wandSlotCount, wandCastState, wandNextSlotIndex
+    // Perk validation field
+    case perkType
+    // Creature status validation fields
+    case creatureStatus, creatureStatusSource
 }
 
 /// Save decode and encode failures. Payloads are values, not localized strings;
@@ -52,4 +58,17 @@ public enum SaveError: Error, Equatable, Sendable {
     case creatureKindUnknown(String)
     case biomeHazardKindUnknown(String)
     case malformedChunk
+
+    // v5 save-decode-hardening additions
+    case wandCountOutOfRange(count: Int, min: Int, max: Int)
+    case levelOutOfRange(level: Int, min: Int)
+    case worldHeightOutOfRange(height: Int, min: Int, max: Int)
+    case worldWidthOutOfRange(width: Int, min: Int, max: Int)
+    case duplicateCreatureIds(ids: [UInt64])
+    case flaskCountOutOfRange(count: Int, min: Int, max: Int)
+    case flaskEntryCountOutOfRange(count: Int, min: Int, max: Int)
+    case flaskTotalCountOutOfRange(total: Int, capacity: Int)
+    case wandNextSlotIndexOutOfRange(index: Int, capacity: Int)
+    case biomeHazardSizeOutOfRange(size: Int, min: Int, max: Int)
+    case excessiveEmptyChunks(declared: Int, payloadBytes: Int)
 }

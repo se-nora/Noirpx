@@ -3,6 +3,7 @@ id: touch-cast-button
 title: Touch cast button + paint toggle + layout mirror (iOS)
 status: todo
 priority: 44
+complexity: 6
 track: platform
 depends: [touch-aim-drag, touch-virtual-stick, binding-store]
 blocked-by: []

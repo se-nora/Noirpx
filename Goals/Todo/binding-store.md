@@ -3,6 +3,7 @@ id: binding-store
 title: Unified JSON bindings in ApplicationSupport/Noirpx/bindings.json
 status: todo
 priority: 30
+complexity: 4
 track: feature
 depends: [input-snapshot-contract]
 blocked-by: []

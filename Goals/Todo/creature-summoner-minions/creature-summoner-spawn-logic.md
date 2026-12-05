@@ -3,6 +3,7 @@ id: creature-summoner-spawn-logic
 title: Summoner periodic spawn logic
 status: todo
 priority: 44
+complexity: 4
 track: noita
 depends: [creature-summoner-species]
 blocked-by: []

@@ -3,6 +3,7 @@ id: creature-minion-ttl
 title: Minion TTL expiration
 status: todo
 priority: 45
+complexity: 2
 track: noita
 depends: [creature-summoner-spawn-logic]
 blocked-by: []

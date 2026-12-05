@@ -3,6 +3,8 @@ id: liquid-u-tube-leveling
 title: Connected water columns level out
 status: todo
 priority: 29
+complexity: 8
+runner: claude
 track: sim-engine
 depends: [material-velocity-pressure]
 blocked-by: []

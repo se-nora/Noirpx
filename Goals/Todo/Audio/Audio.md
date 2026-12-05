@@ -3,8 +3,9 @@ id: audio
 title: Audio engine and sound events
 status: todo
 priority: 25
+complexity: 2
 track: noita
-depends: [audio-core, audio-host-engine, audio-assets, audio-material-contact, audio-creature, audio-ambient, audio-spatial, audio-settings]
+depends: [audio-core, audio-host-engine, audio-assets, audio-material-contact-host, audio-material-contact, audio-liquid-impact-splash, audio-creature, audio-ambient, audio-spatial, audio-settings]
 blocked-by: []
 areas: [audio, host]
 group: audio
@@ -24,7 +25,9 @@ Parent umbrella goal for audio. Sub-goals deliver:
 - `audio-core`: AudioEvent enum + AudioPlayback protocol in SimulationCore (platform independent)
 - `audio-host-engine`: AVAudioEngine playback implementation in AppleHost
 - `audio-assets`: Sound asset bundle + loading (explosion, spell, hurt, ambient)
-- `audio-material-contact`: Hook material reactions → audio events (waits for material-reactions)
+- `audio-material-contact-host`: Contact sounds resolve to loadable assets and survive event floods
+- `audio-material-contact`: Simulation emits material reactions and burning fire as audio events
+- `audio-liquid-impact-splash`: Splashes when material falls into liquid
 - `audio-creature`: Hook creature hurt/death → audio events (waits for creature framework)
 - `audio-ambient`: Biome ambient bed loop per level (waits for biome roster + host engine)
 - `audio-spatial`: Listener-relative panning/distance attenuation (optional polish)

@@ -3,6 +3,7 @@ id: sim-thermal-transfers-inline
 title: Inline thermal transfer buffers (eliminate dictionary)
 status: todo
 priority: 35
+complexity: 4
 track: perf
 depends: [sim-scratch-buffers, sim-destinations-in-scratch]
 blocked-by: []

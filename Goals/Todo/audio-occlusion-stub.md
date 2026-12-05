@@ -3,6 +3,7 @@ id: audio-occlusion-stub
 title: Audio occlusion — material-grid raycast interface
 status: todo
 priority: 28
+complexity: 2
 track: noita
 depends: [audio-occlusion-interface, audio-occlusion-live-wiring]
 blocked-by: []

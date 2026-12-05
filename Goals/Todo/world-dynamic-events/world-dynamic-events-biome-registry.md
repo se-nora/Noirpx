@@ -3,6 +3,7 @@ id: world-dynamic-events-biome-registry
 title: Biome event registry + plan consumption
 status: todo
 priority: 52
+complexity: 4
 track: noita
 depends: [world-dynamic-events-scheduler]
 blocked-by: []

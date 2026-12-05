@@ -3,10 +3,11 @@ id: territorial-patrol
 title: Patrol behavior between territory waypoints
 status: todo
 priority: 25
+complexity: 5
 track: noita
 depends: [territory-component]
 blocked-by: []
-areas: [creature-ai]
+areas: [creature-ai, entities]
 group: creature-territorial-behavior
 ---
 

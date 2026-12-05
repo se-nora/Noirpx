@@ -3,8 +3,9 @@ id: run-save-resume
 title: Full run save and resume (session meta + save slots UI)
 status: todo
 priority: 1
+complexity: 3
 track: noita
-depends: [save-v4-run-state, save-v4-backward-compat, save-v4-full-roundtrip, save-v4-tests, save-store-io, save-slot-metadata, save-load-game-model, save-slots-ui-pause, save-slots-ui-title, save-corrupted-handling]
+depends: [save-v4-run-state, save-v4-backward-compat, save-v4-full-roundtrip, save-v4-tests, save-store-io, save-slot-metadata, save-load-game-model, run-load-transition, save-slots-ui-title, save-slots-ui-pause, save-decode-hardening, save-corrupted-handling, save-slot-card-preview]
 blocked-by: []
 areas: [persistence-core, persistence-io, app-host, ui]
 group: run-save-resume
@@ -16,7 +17,7 @@ Current `SaveCodec.v2` (format version 3) only saves the simulation grid state a
 
 ## Scope
 
-This is a parent goal tracking 10 sub-goals (listed in `depends`). They deliver in this logical order:
+This is a parent goal tracking the sub-goals listed in `depends`. They deliver in this logical order:
 
 1. **Core codec v4** (`save-v4-run-state`): Bump `v2FormatVersion = 4`; extend `SaveCodec.encodeRun/decodeRun` to serialize all CaveRun fields (simulation, character, creatures, wands loadout + runtime, flask, progression, perks, world meta, biome hazards). New `RunSaveState` struct. Canonical traversal orders for determinism.
 
@@ -32,15 +33,19 @@ This is a parent goal tracking 10 sub-goals (listed in `depends`). They deliver 
 
 7. **GameModel bridge** (`save-load-game-model`): `GameModel.saveRun(slot:)`, `loadRun(slot:)`, `deleteSlot(slot:)`; `@Published var saveSlots: [SaveSlotMetadata]` refreshed from `SaveStore`. Worker command plumbing: `RunControlRequest.loadRun/saveRun`.
 
-8. **Pause UI** (`save-slots-ui-pause`): Pause overlay "Save & Quit" button → slot picker (3 cards with metadata). Occupied slots show overwrite confirmation; empty slots save immediately. On save, write via `GameModel` + `SaveStore`, then return to title screen.
+8. **Load/save transitions** (`run-load-transition`): A screen is left only after the worker reports that the load or save succeeded; failures are visible.
 
-9. **Title UI** (`save-slots-ui-title`): Main menu "Continue" → sheet listing 3 slots with metadata. Tap slot → load via `GameModel` → transition to `.playing`. Corrupted slots show red "Corrupted" badge, blank metadata, allow delete via long-press/right-click.
+9. **Title UI** (`save-slots-ui-title`): Main menu "Continue" → 3-slot picker with metadata, built on a shared slot picker and an empty/occupied/corrupted slot status. Corrupted slots show a red "Corrupted" badge and blank metadata.
 
-10. **Corrupted handling** (`save-corrupted-handling`): `SaveStore.load` returns `.corrupted(SaveError)` on bad magic/truncation/digest mismatch. UI shows red badge, never crashes. Delete action available on corrupted slots.
+10. **Pause UI** (`save-slots-ui-pause`): Pause overlay "Save & Quit" button → the shared picker in save mode. Occupied slots show overwrite confirmation; empty slots save immediately; return to title after a successful save.
+
+11. **Corrupted handling** (`save-decode-hardening`, `save-corrupted-handling`): Damaged run data is rejected with an error instead of crashing; corrupted slots get a Delete button with confirmation.
+
+12. **Card preview** (`save-slot-card-preview`): Health and wand preview in the slot metadata and on the cards.
 
 ## Acceptance
 
-- [ ] All 10 sub-goals merged (listed in `depends`)
+- [ ] All sub-goals listed in `depends` merged
 - [ ] `v2FormatVersion == 4` with `rulesVersion = 12` (session state in digest/order)
 - [ ] Full CaveRun round-trip: creatures, wands (loadout + runtime), flask, health, gold, perks, level, outcome, sanctuary, world meta, biome hazards
 - [ ] v3 saves decode with defaults; v1 Beacon Run rejected
@@ -53,5 +58,3 @@ This is a parent goal tracking 10 sub-goals (listed in `depends`). They deliver 
 - [ ] Xcode macOS Debug build succeeds, manual save/load flows work
 
 ## Result
-
-Merge summary pending. Sub-goals deliver core persistence (S1–S4), file layer (S5–S6), and UI (S7–S10).

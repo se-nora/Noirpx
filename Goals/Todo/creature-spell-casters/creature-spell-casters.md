@@ -3,6 +3,7 @@ id: creature-spell-casters
 title: Hostile creatures cast spells via wand pipeline
 status: todo
 priority: 33
+complexity: 3
 track: noita
 depends: [creature-pathfinding-unblock, projectile-creature-interaction, health-damage-system]
 blocked-by: []

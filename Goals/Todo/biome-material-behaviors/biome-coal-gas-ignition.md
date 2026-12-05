@@ -3,6 +3,7 @@ id: biome-coal-gas-ignition
 title: Flammable gas pockets ignite in Coal Works bands
 status: todo
 priority: 45
+complexity: 7
 track: noita
 depends: [biome-material-behavior-registry, material-gas-roster]
 blocked-by: []

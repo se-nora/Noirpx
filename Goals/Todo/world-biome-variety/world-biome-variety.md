@@ -3,6 +3,7 @@ id: world-biome-variety
 title: World biome variety and structure
 status: todo
 priority: 40
+complexity: 2
 track: noita
 depends: [world-continuous-descent, world-biome-registry, world-biome-structure-templates, world-biome-hazards, world-biome-transitions]
 blocked-by: []

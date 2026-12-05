@@ -3,6 +3,7 @@ id: creature-roster-breadth
 title: Reach a varied bestiary across every biome
 status: todo
 priority: 46
+complexity: 7
 track: noita
 depends: [creature-species-framework, creature-mobility-archetypes, creature-attack-archetypes, creature-defenses-and-status, creature-factions-and-packs, creature-spawn-ecology, creature-visual-identity, creature-corpse-loot-carry, creature-segmented-worms, creature-boss-encounters]
 blocked-by: []

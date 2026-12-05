@@ -3,6 +3,8 @@ id: parallel-priority-bands
 title: Parallel processing of priority bands
 status: todo
 priority: 20
+complexity: 9
+runner: claude
 track: perf
 depends: [priority-banded-simulation]
 blocked-by: []
@@ -29,7 +31,6 @@ Out of scope: chunk loading (see `on-demand-chunk-loading`), inconsistent-state 
 - [ ] Parallel tick digest matches serial baseline for all benchmark scenes and seeds.
 - [ ] No TSan warnings in functional tests.
 - [ ] `goalq.py validate` passes.
-- [ ] MARKETING_VERSION minor bump (app sources touched: Simulation.swift).
 
 ## Result
 

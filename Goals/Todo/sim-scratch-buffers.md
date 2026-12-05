@@ -3,6 +3,8 @@ id: sim-scratch-buffers
 title: Pre-allocated ChunkScratch buffers per worker
 status: todo
 priority: 40
+complexity: 8
+runner: claude
 track: perf
 depends: []
 blocked-by: []

@@ -128,7 +128,7 @@ public enum LoadingScreen {
             list.append(.text(
                 rect: textRect,
                 runs: [DisplayTextRun(text: text, color: color)],
-                baselineFromTop: 0
+                baselineFromTop: BitmapFont.centeredBaseline(inHeight: glyphH)
             ))
         }
 

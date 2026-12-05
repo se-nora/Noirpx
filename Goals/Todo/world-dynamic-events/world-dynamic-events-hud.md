@@ -3,6 +3,7 @@ id: world-dynamic-events-hud
 title: HUD event banner for world events
 status: todo
 priority: 47
+complexity: 4
 track: noita
 depends: [world-dynamic-events-scheduler]
 blocked-by: []

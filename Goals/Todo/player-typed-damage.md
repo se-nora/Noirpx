@@ -3,6 +3,7 @@ id: player-typed-damage
 title: Player typed damage routing for status triggers
 status: todo
 priority: 48
+complexity: 4
 track: noita
 depends: []
 blocked-by: []

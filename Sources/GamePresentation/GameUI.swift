@@ -7,8 +7,10 @@ import SimulationCore
 /// and the interactive hit-rect registry. It builds the display list for a
 /// given `DisplayListState` and provides hit-test dispatch.
 public struct GameUI: Sendable {
-    /// Scale factor applied to logical frames to produce display-list pixels.
-    /// Derived as `outputHeight / 450.0` where 450 is the design reference height.
+    /// Scale factor applied to logical frames to produce display-list pixels:
+    /// `outputHeight / designHeight`. The app host builds GameUI at its
+    /// `HUDCanvas` with `designHeight == outputHeight` (scale 1), because the
+    /// canvas already carries the whole-number pixel magnification.
     public let scale: Float
 
     /// Outer padding in logical pixels (before scale).
@@ -51,9 +53,16 @@ public struct GameUI: Sendable {
     /// Returns the DisplayList and populates hitRegistry for hit-test dispatch.
     /// Components render in tree order; later components are drawn on top.
     public mutating func displayList(state: DisplayListState) -> DisplayList {
-        let width = Int(Float(state.worldWidth) * scale)
-        let height = Int(Float(state.worldHeight) * scale)
-        var list = DisplayList(width: width, height: height)
+        // The HUD is screen-space: when the host has published its HUD canvas
+        // (`viewportWidth/Height`, see `HUDCanvas`), the list covers exactly
+        // that canvas. States without a canvas (headless tests, early init)
+        // size the list from the world.
+        let hasCanvas = state.viewportWidth > 0 && state.viewportHeight > 0
+        let baseW = hasCanvas ? state.viewportWidth : state.worldWidth
+        let baseH = hasCanvas ? state.viewportHeight : state.worldHeight
+        let width = Int(Float(baseW) * scale)
+        let height = Int(Float(baseH) * scale)
+        var list = DisplayList(width: max(1, width), height: max(1, height))
         hitRegistry = HitRectRegistry()
 
         // Create a scaled frame provider for children
@@ -115,15 +124,112 @@ public struct ScaledFrameProvider: Sendable {
 
 /// Protocol extension to allow components to render with a frame provider.
 extension UIComponent {
-    /// Default implementation: render without scaling awareness.
-    /// Components that need scaled frames should override this.
+    /// Default implementation: calls `render` for backward compatibility.
+    /// Components that need scaled frames should override `renderScaled`.
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         render(into: &list, state: state)
     }
 
-    /// Default implementation: render at scale 1.
-    /// Components that need scaled frames should override `renderScaled`.
+    /// Default implementation: does nothing.
+    /// Components that don't need scaled frames should override this.
     public mutating func render(into list: inout DisplayList, state: DisplayListState) {
-        renderScaled(into: &list, state: state, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        // Default does nothing; components must implement either render or renderScaled
+    }
+}
+
+// MARK: - Screen overlay components
+
+/// Renders the title screen (logo, version, buttons) using viewport dimensions.
+public struct TitleScreenComponent: UIComponent {
+    public let id: String = "titleScreen"
+    public var frame: ComponentFrame = ComponentFrame(origin: .zero, size: .zero)
+
+    public init() {}
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        guard state.titleScreen else { return }
+        let width = provider.scaled(state.viewportWidth)
+        let height = provider.scaled(state.viewportHeight)
+        frame = ComponentFrame(
+            origin: ComponentPoint(x: 0, y: 0),
+            size: ComponentSize(width: width, height: height)
+        )
+        list.append(contentsOf: HUDLayout.titleScreen(width: width, height: height, state: state).items)
+    }
+}
+
+/// Renders the seed entry keypad screen using viewport dimensions.
+public struct SeedEntryComponent: UIComponent {
+    public let id: String = "seedEntry"
+    public var frame: ComponentFrame = ComponentFrame(origin: .zero, size: .zero)
+
+    public init() {}
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        guard state.seedEntryOpen else { return }
+        let width = provider.scaled(state.viewportWidth)
+        let height = provider.scaled(state.viewportHeight)
+        frame = ComponentFrame(
+            origin: ComponentPoint(x: 0, y: 0),
+            size: ComponentSize(width: width, height: height)
+        )
+        list.append(contentsOf: HUDLayout.seedEntryScreen(width: width, height: height, state: state).items)
+    }
+}
+
+/// Renders the pause overlay (scrim + panel + buttons) using viewport dimensions.
+public struct PauseOverlayComponent: UIComponent {
+    public let id: String = "pauseOverlay"
+    public var frame: ComponentFrame = ComponentFrame(origin: .zero, size: .zero)
+
+    public init() {}
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        guard state.pauseOpen && !state.settingsOpen else { return }
+        let width = provider.scaled(state.viewportWidth)
+        let height = provider.scaled(state.viewportHeight)
+        frame = ComponentFrame(
+            origin: ComponentPoint(x: 0, y: 0),
+            size: ComponentSize(width: width, height: height)
+        )
+        list.append(contentsOf: HUDLayout.pauseOverlay(width: width, height: height, state: state).items)
+    }
+}
+
+/// Renders the settings screen using viewport dimensions.
+public struct SettingsScreenComponent: UIComponent {
+    public let id: String = "settingsScreen"
+    public var frame: ComponentFrame = ComponentFrame(origin: .zero, size: .zero)
+
+    public init() {}
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        guard state.settingsOpen else { return }
+        let width = provider.scaled(state.viewportWidth)
+        let height = provider.scaled(state.viewportHeight)
+        frame = ComponentFrame(
+            origin: ComponentPoint(x: 0, y: 0),
+            size: ComponentSize(width: width, height: height)
+        )
+        list.append(contentsOf: HUDLayout.settingsScreen(width: width, height: height, state: state).items)
+    }
+}
+
+/// Renders the death summary overlay using viewport dimensions.
+public struct DeathSummaryComponent: UIComponent {
+    public let id: String = "deathSummary"
+    public var frame: ComponentFrame = ComponentFrame(origin: .zero, size: .zero)
+
+    public init() {}
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        guard state.outcome == .died else { return }
+        let width = provider.scaled(state.viewportWidth)
+        let height = provider.scaled(state.viewportHeight)
+        frame = ComponentFrame(
+            origin: ComponentPoint(x: 0, y: 0),
+            size: ComponentSize(width: width, height: height)
+        )
+        list.append(contentsOf: HUDLayout.summaryOverlay(width: width, height: height, state: state).items)
     }
 }

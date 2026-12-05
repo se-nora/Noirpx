@@ -87,8 +87,13 @@ final class TitleScreenHUDTests: XCTestCase {
         }
 
         let tags = hitRegions.map { $0.1 }
-        XCTAssertEqual(tags, [.titleNewRun, .titleContinue, .titleSettings, .titleQuit],
-                         "button hit regions: New Run, Continue, Settings, Quit")
+#if os(macOS)
+        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleContinue, .titleSettings, .titleQuit],
+                         "button hit regions: New Run, Daily Run, Continue, Settings, Quit")
+#else
+        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleContinue, .titleSettings],
+                         "button hit regions: New Run, Daily Run, Continue, Settings")
+#endif
 
         // Each hit region is centered horizontally and at button band height
         for (rect, tag) in hitRegions {
@@ -181,7 +186,7 @@ final class TitleScreenHUDTests: XCTestCase {
     // MARK: - Acceptance: JSON round-trip of new action tags
 
     func testActionTagJSONRoundTrip() {
-        let tags: [DisplayActionTag] = [.titleNewRun, .titleContinue, .titleSettings, .titleQuit, .titleSeedEntry]
+        let tags: [DisplayActionTag] = [.titleNewRun, .titleDailyRun, .titleContinue, .titleSettings, .titleQuit, .titleSeedEntry]
         for tag in tags {
             let json = tag.jsonString
             let back = DisplayActionTag.from(json: json)

@@ -3,6 +3,7 @@ id: replay-player
 title: JSON Lines replay player → InputSnapshot sequence
 status: todo
 priority: 41
+complexity: 5
 track: feature
 depends: [replay-recorder]
 blocked-by: []

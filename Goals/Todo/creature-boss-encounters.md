@@ -3,8 +3,10 @@ id: creature-boss-encounters
 title: A multi-phase boss with an arena and health bar
 status: todo
 priority: 45
+complexity: 9
+runner: claude
 track: noita
-depends: [creature-species-framework, creature-attack-archetypes, creature-ai-pathfinding, biome-descent]
+depends: [creature-species-framework, creature-attack-archetypes, creature-pathfinding-unblock, biome-descent]
 blocked-by: []
 areas: [entities, worldgen, hud]
 ---

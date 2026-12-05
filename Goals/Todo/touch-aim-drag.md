@@ -3,6 +3,7 @@ id: touch-aim-drag
 title: Touch right-half drag for cast aim (iOS)
 status: todo
 priority: 42
+complexity: 4
 track: platform
 depends: [input-adapters-module, input-snapshot-contract]
 blocked-by: []

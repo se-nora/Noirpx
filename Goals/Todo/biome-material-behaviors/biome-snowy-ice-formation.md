@@ -3,6 +3,7 @@ id: biome-snowy-ice-formation
 title: Water freezes to ice in snowy depths, melts near lava
 status: todo
 priority: 44
+complexity: 7
 track: noita
 depends: [biome-material-behavior-registry, material-thermal-model]
 blocked-by: []

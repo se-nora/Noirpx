@@ -3,6 +3,7 @@ id: audio-deterministic-ci
 title: Deterministic audio CI — buffer hash regression gate
 status: todo
 priority: 25
+complexity: 4
 track: infra
 depends: [audio-deterministic-scheduler]
 blocked-by: []

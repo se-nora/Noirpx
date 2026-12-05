@@ -3,6 +3,7 @@ id: character-wall-climb
 title: Character wall-cling, climb, and slide
 status: todo
 priority: 40
+complexity: 7
 track: noita
 depends: [character-input-buffer]
 blocked-by: []

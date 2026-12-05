@@ -92,7 +92,7 @@ public enum WandEditLayout {
             list.append(.roundRect(rect: brect, color: .rgba(60, 120, 60, 255), cornerRadius: 4))
             list.append(.strokeRect(rect: brect, color: .rgba(160, 200, 160, 255), lineWidth: 1))
             let tRect = DisplayRect(x: bx + 8, y: y, width: bw - 16, height: lh)
-            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonHeight - lh) / 2))
+            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonHeight)))
             list.append(.hitRegion(rect: brect, actionTag: tag))
             bx += bw + buttonGap
         }

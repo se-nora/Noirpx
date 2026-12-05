@@ -3,6 +3,7 @@ id: player-status-hazard-mapping
 title: Player material contact applies status effects
 status: todo
 priority: 34
+complexity: 4
 track: noita
 depends: [player-status-effect-slots]
 blocked-by: []

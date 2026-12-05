@@ -3,8 +3,9 @@ id: audio-engine-foundation
 title: Audio engine foundation
 status: todo
 priority: 38
+complexity: 3
 track: noita
-depends: [audio-event-velocity, audio-spatial-3d-doppler, audio-occlusion-stub, audio-deterministic-scheduler, audio-mixer-5bus-stealing, audio-assets-creature-vocals, audio-assets-music-layers, audio-listener-camera-smooth, audio-deterministic-ci, audio-material-contact, audio-creature, audio-ambient]
+depends: [audio-event-velocity, audio-spatial-3d-doppler, audio-occlusion-stub, audio-deterministic-scheduler, audio-mixer-5bus-stealing, audio-sfx-pcm-encoding-fix, audio-assets-creature-vocals, audio-assets-music-layers, audio-listener-camera-smooth, audio-deterministic-ci, audio-material-contact-host, audio-material-contact, audio-liquid-impact-splash, audio-creature, audio-ambient]
 blocked-by: []
 areas: [audio, platform]
 group: audio-engine
@@ -23,11 +24,14 @@ Parent umbrella goal for the audio engine foundation. Sub-goals deliver:
 - `audio-deterministic-scheduler`: `AudioEngine(mode: .deterministic)` renders to fixed `AVAudioPCMBuffer`; bit-identical output for identical event sequence
 - `audio-mixer-5bus-stealing`: 5 buses (master, SFX, ambient, music, voice); priority voice stealing (max 64 voices); SFX ducking music
 - `audio-assets-material-pairs`: Material-pair impact .caf assets + manifest entries; fallback to generic
-- `audio-assets-creature-vocals`: Per-creature vocal assets + manifest (waits for `creatures` goal)
+- `audio-sfx-pcm-encoding-fix`: Correctly encoded procedural SFX with a content test
+- `audio-assets-creature-vocals`: Per-species creature vocal assets + manifest; creature audio events carry the species kind
 - `audio-assets-music-layers`: Music stem .caf assets (min 2 layers); manifest; `AudioEngine` music player supports crossfade
 - `audio-listener-camera-smooth`: `GameModel.cameraFollow(character)` → smoothed `listenerPosition` + `listenerVelocity` for `AudioEngine`
 - `audio-deterministic-ci`: CI job running deterministic mode, hashing output buffer, failing on regression
-- `audio-material-contact`: Hook `material-reactions` → audio events (existing goal)
+- `audio-material-contact-host`: Contact sounds resolve to loadable assets and survive event floods
+- `audio-material-contact`: Simulation emits material reactions and burning fire as audio events
+- `audio-liquid-impact-splash`: Splashes when material falls into liquid
 - `audio-creature`: Hook `creatures` hurt/death → audio events (existing goal)
 - `audio-ambient`: Biome ambient bed loop per level (existing goal)
 

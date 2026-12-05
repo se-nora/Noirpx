@@ -3,6 +3,7 @@ id: material-ingestion-effects
 title: Drinking and eating apply timed effects
 status: todo
 priority: 54
+complexity: 7
 track: noita
 depends: [flasks, material-stains-and-coatings, material-liquid-roster]
 blocked-by: []

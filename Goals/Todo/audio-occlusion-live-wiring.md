@@ -3,6 +3,7 @@ id: audio-occlusion-live-wiring
 title: Audio occlusion — live Simulation grid wiring
 status: todo
 priority: 29
+complexity: 5
 track: noita
 depends: [audio-occlusion-interface]
 blocked-by: []

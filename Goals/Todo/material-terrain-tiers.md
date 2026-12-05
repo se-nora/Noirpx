@@ -3,10 +3,12 @@ id: material-terrain-tiers
 title: Distinct rock, soil, wood, metal, and ice tiers
 status: todo
 priority: 51
+complexity: 7
 track: noita
 depends: [material-property-catalog]
 blocked-by: []
 areas: [sim-rules, worldgen]
+runner: claude, opencode
 ---
 
 ## Why

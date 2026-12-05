@@ -1,0 +1,164 @@
+import SimulationCore
+
+/// A time-boxed, deterministic showcase: an authored world, a scripted player,
+/// and a camera framing, run for exactly `durationTicks` fixed ticks.
+///
+/// Scenarios are data. `SandboxRunner` plays one tick at a time; the headless
+/// renderer and tests consume the runner's state. Validation is fail-closed
+/// (`validate()`), and every field is checked before a run starts.
+public struct SandboxScenario: Sendable {
+    /// Stable kebab-case id (`[a-z0-9]` segments joined by `-`, 1-48 characters).
+    public let id: String
+    /// Caption burned into rendered videos (single line, at most 48 characters).
+    public let title: String
+    /// One-line description of the interaction the scenario shows.
+    public let summary: String
+    /// Time box in fixed ticks (60 per second), 1...18000. Required by type:
+    /// there is no default, and an out-of-range value is rejected, not clamped.
+    public let durationTicks: Int
+    /// One line naming the measured events that justify `durationTicks`.
+    public let durationRationale: String
+    /// World size in cells; the world spans x 0..<worldWidth, y 0..<worldHeight.
+    public let worldWidth: Int
+    public let worldHeight: Int
+    /// Seed of the simulation RNG (the only randomness in a run).
+    public let seed: UInt64
+    public let layout: SandboxLayout
+    /// Scripted inputs; ticks are 0-based and must lie inside the time box.
+    public let inputs: [SandboxInput]
+    public let camera: SandboxCamera
+    /// `#fileID` of the declaring file (`SandboxScenarios/<Name>.swift`), used
+    /// to find the scenarios a change added or modified.
+    public let sourceFile: String
+
+    public init(id: String, title: String, summary: String,
+                durationTicks: Int, durationRationale: String,
+                worldWidth: Int, worldHeight: Int, seed: UInt64,
+                layout: SandboxLayout, inputs: [SandboxInput], camera: SandboxCamera,
+                sourceFile: String = #fileID) {
+        self.id = id
+        self.title = title
+        self.summary = summary
+        self.durationTicks = durationTicks
+        self.durationRationale = durationRationale
+        self.worldWidth = worldWidth
+        self.worldHeight = worldHeight
+        self.seed = seed
+        self.layout = layout
+        self.inputs = inputs
+        self.camera = camera
+        self.sourceFile = sourceFile
+    }
+}
+
+/// The world at tick 0: material shapes, the player, creatures, and the wand.
+/// The runner always adds a one-cell `sanctuaryWall` ring on the world edge.
+public struct SandboxLayout: Sendable {
+    /// Stamped in order; a later shape overwrites an earlier one, `.empty` clears.
+    public let shapes: [SandboxShape]
+    /// Bottom-left cell of the 5x9 player body.
+    public let player: CellPosition
+    /// Added in order after the world is stamped.
+    public let creatures: [SandboxCreature]
+    /// Blueprint ids loaded into the single wand, in slot order (at most 8).
+    public let spells: [String]
+
+    public init(shapes: [SandboxShape], player: CellPosition,
+                creatures: [SandboxCreature] = [], spells: [String] = []) {
+        self.shapes = shapes
+        self.player = player
+        self.creatures = creatures
+        self.spells = spells
+    }
+}
+
+/// Axis-aligned cell rectangle from bottom-left (`x`, `y`). Cells iterate y then x.
+public struct SandboxRect: Equatable, Sendable {
+    public let x: Int
+    public let y: Int
+    public let width: Int
+    public let height: Int
+
+    public init(x: Int, y: Int, width: Int, height: Int) {
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+
+    /// Cells in y-then-x order. Only meaningful for a validated rect.
+    public var cells: [CellPosition] {
+        var result: [CellPosition] = []
+        result.reserveCapacity(width * height)
+        for cellY in y..<y + height {
+            for cellX in x..<x + width {
+                result.append(CellPosition(x: cellX, y: cellY))
+            }
+        }
+        return result
+    }
+}
+
+public struct SandboxShape: Sendable {
+    public let material: Material
+    public let rect: SandboxRect
+
+    public init(_ material: Material, _ rect: SandboxRect) {
+        self.material = material
+        self.rect = rect
+    }
+}
+
+public struct SandboxCreature: Sendable {
+    public let kind: Creature.Kind
+    /// Bottom-left cell of the creature body.
+    public let position: CellPosition
+    /// Initial facing: -1 left, +1 right.
+    public let direction: Int
+
+    public init(kind: Creature.Kind, position: CellPosition, direction: Int) {
+        self.kind = kind
+        self.position = position
+        self.direction = direction
+    }
+}
+
+/// Fixed camera framing: the center cell and the number of cells on the long
+/// edge of the frame. The simulated region does not depend on the camera.
+public struct SandboxCamera: Equatable, Sendable {
+    public let center: CellPosition
+    public let longEdgeCells: Int
+
+    public init(center: CellPosition, longEdgeCells: Int) {
+        self.center = center
+        self.longEdgeCells = longEdgeCells
+    }
+}
+
+/// One scripted action applied before the material tick at `tick` (0-based).
+public struct SandboxInput: Equatable, Sendable {
+    public let tick: Int
+    public let action: SandboxAction
+
+    public init(tick: Int, action: SandboxAction) {
+        self.tick = tick
+        self.action = action
+    }
+
+    /// `action` at `from`, `from + every`, ... up to and including `through`.
+    public static func repeating(_ action: SandboxAction, from: Int, through: Int, every: Int) -> [SandboxInput] {
+        precondition(every >= 1, "every must be at least 1")
+        return stride(from: from, through: through, by: every).map { SandboxInput(tick: $0, action: action) }
+    }
+}
+
+public enum SandboxAction: Equatable, Sendable {
+    /// Held horizontal direction (-1, 0, 1) from this tick until the next move.
+    case move(Int)
+    /// Jump on this tick only.
+    case jump
+    /// Cast a loaded spell from the player's body center toward `aim`.
+    case cast(spell: String, aim: CellPosition)
+    /// Paint `material` into every cell of the rect for the next material tick.
+    case paint(Material, SandboxRect)
+}

@@ -2,6 +2,7 @@
 /// Outputs raw RGBA frames to stdout for ffmpeg consumption.
 ///
 /// Usage: CaptureComparison --ref <git-ref> --seed <uint64> --ticks <int> --fps <int> --width <int> --height <int> [--worktree <path>] [--world-type beacon|cave] [--hud] [--out <path>] [--info]
+///        CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>]
 
 import Foundation
 import SimulationCore
@@ -470,8 +471,8 @@ func emitFrames(_ frames: [[UInt8]], width: Int, height: Int, fps: Int, outPath:
 /// Nearest-neighbor upscale of RGBA pixels from (fromW × fromH) to (toW × toH).
 /// Crisp (no interpolation), matching MetalRenderer's nearest sampling so the
 /// cell grid and HUD scale cleanly to production resolution.
-private func upscaleNearest(_ pixels: [UInt8], fromWidth: Int, fromHeight: Int,
-                            toWidth: Int, toHeight: Int) -> [UInt8] {
+func upscaleNearest(_ pixels: [UInt8], fromWidth: Int, fromHeight: Int,
+                    toWidth: Int, toHeight: Int) -> [UInt8] {
     precondition(pixels.count == fromWidth * fromHeight * 4)
     var out = [UInt8](repeating: 0, count: toWidth * toHeight * 4)
     let xScale = Double(fromWidth) / Double(toWidth)
@@ -521,7 +522,7 @@ private func encodeMP4(frames: [[UInt8]], width: Int, height: Int, fps: Int, out
 }
 
 /// Locate an executable on PATH (mirrors TestAnimationRenderer.VideoEncoder).
-private func findExecutable(_ name: String) -> String? {
+func findExecutable(_ name: String) -> String? {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/which")
     process.arguments = [name]
@@ -565,6 +566,7 @@ func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
 Usage: CaptureComparison --ref <git-ref> --seed <uint64> --ticks <int> --fps <int> --width <int> --height <int> [--worktree <path>] [--world-type beacon|cave] [--hud] [--out <path>] [--info]
+       CaptureComparison --list-scenarios | --scenario <id> --out <path.mp4> [--width <even>] [--height <even>]
   --ref           Git ref to checkout (branch, tag, commit)
   --seed          Simulation seed (default: 42)
   --ticks         Ticks to simulate (default: 300)
@@ -597,6 +599,10 @@ func loadVersion(at worktreePath: String) -> String {
 }
 
 func main() throws {
+    if let command = try ScenarioCommand.parse(Array(CommandLine.arguments.dropFirst())) {
+        try command.execute()
+        return
+    }
     guard let parsed = parseArgs() else {
         printUsage()
         exit(1)

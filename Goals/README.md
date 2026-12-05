@@ -40,6 +40,14 @@ complexity: 5
   (trivial) to 10 (hardest): 1-3 low, 4-7 mid, 8-10 high. Every Todo goal
   carries one; it does not change dispatch order.
 
+A goal whose change is visible or behavioral (simulation rules, materials,
+spells, creatures, gameplay, rendering, UI) gets a showcase scenario under the
+"Showcase scenarios" rule in [AGENTS.md](../AGENTS.md). Refinement writes the
+showcase expectation into such a goal's acceptance: which interaction the
+scenario shows and that its rendered MP4 path is part of the QA evidence.
+Planning, refinement, docs-only, tests-only, tooling, and pure refactor or
+performance goals are exempt.
+
 Grouped goals keep a folder named after the id with a matching file, for
 example `Goals/Todo/Audio/Audio.md` (`id: audio`) next to its sub-goals.
 

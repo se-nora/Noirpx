@@ -203,6 +203,28 @@ swift build -c release --product CaptureComparison
   --world-type cave --ticks 1800 --width 640 --height 360 > frames.rgba
 ```
 
+Showcase scenarios (`SandboxCatalog` in `Sources/SandboxScenarios`, see
+PLAN.md "Sandbox scenarios") render from the current build without `--ref`
+and never check out. `--list-scenarios` prints one `id<TAB>title<TAB>source
+file` line per scenario. `--scenario` plays the scenario for exactly its time
+box and encodes an MP4 through `ffmpeg` (on `PATH`, with libx264): one frame
+per two ticks at 30 fps, the title burned in as a caption, 800×450 unless
+`--width`/`--height` (positive, even) say otherwise. An unknown id, a missing
+id, or `--scenario` with `--ref` exits non-zero without writing a file.
+
+```sh
+swift build -c release --product CaptureComparison
+.build/release/CaptureComparison --list-scenarios
+.build/release/CaptureComparison --scenario lava-meets-water --out .goal/showcase/lava-meets-water.mp4
+```
+
+`scripts/showcase-videos.sh <worktree> <base-ref> <out-dir>` renders the
+scenarios whose files were added or modified between the merge base of
+`<base-ref>` and `HEAD`, in catalog order, and prints `id<TAB>title<TAB>path`
+per video once all renders succeed. It renders at most three
+(`SHOWCASE_VIDEO_CAP` overrides) and names skipped ids on standard error. A
+range without scenario changes exits 0 with empty output and builds nothing.
+
 ### Benchmarks
 
 The optional resident-scheduling microbenchmark is synthetic and is not a

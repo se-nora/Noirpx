@@ -81,6 +81,25 @@
   architecture solely on speculation; record consequential decisions and
   tradeoffs in the plan.
 
+## Showcase scenarios
+
+A goal pass whose change is visible or behavioral (simulation rules,
+materials, spells, creatures, gameplay, rendering, UI) adds or updates one
+time-boxed showcase scenario that shows the change:
+
+- One file in `Sources/SandboxScenarios/Scenarios/` declaring
+  `extension SandboxScenario { static let ... }`, plus one line in
+  `SandboxCatalog.all`. Write the duration rationale next to `durationTicks`,
+  naming the measured events that need that length, with no idle tail; add a
+  test that the advertised interaction happens within the time box.
+- Render it with
+  `.build/release/CaptureComparison --scenario <id> --out .goal/showcase/<id>.mp4`
+  and put the absolute MP4 path in the QA evidence.
+- When no scenario fits the change, say why in the goal's `## Result`.
+
+Planning, refinement, docs-only, tests-only, tooling, and pure refactor or
+performance passes are exempt.
+
 ## File Editing Conventions (mandatory for all passes)
 
 Every read/write/edit/glob/grep call in a goal pass MUST follow this pre-flight

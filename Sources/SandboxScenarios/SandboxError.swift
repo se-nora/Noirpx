@@ -1,0 +1,81 @@
+import SimulationCore
+
+/// Why a sandbox scenario was rejected or could not continue. Validation
+/// stops at the first failure, in the field order of `SandboxScenario`.
+public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
+    public enum Field: String, Equatable, Sendable {
+        case title, summary, durationRationale
+    }
+
+    case invalidId(String)
+    case duplicateId(String)
+    case emptyText(Field)
+    case textNotSingleLine(Field)
+    case titleTooLong(Int)
+    case durationOutOfRange(Int)
+    case worldSizeOutOfRange(width: Int, height: Int)
+    case shapeOutsideWorld(index: Int)
+    case playerOutsideWorld(CellPosition)
+    case creatureOutsideWorld(index: Int, position: CellPosition)
+    case invalidDirection(Int)
+    case tooManySpells(Int)
+    case spellNotCastable(String)
+    case inputOutsideTimeBox(tick: Int, durationTicks: Int)
+    case invalidMove(tick: Int, value: Int)
+    case paintOutsideWorld(tick: Int)
+    case aimOutsideWorld(tick: Int)
+    case castSpellNotInLoadout(tick: Int, spell: String)
+    case paintBudgetExceeded(tick: Int, cells: Int)
+    case invalidCamera
+    case castFailed(tick: Int, spell: String)
+    case alreadyFinished
+
+    public var description: String {
+        switch self {
+        case .invalidId(let id):
+            return "invalid id \"\(id)\": use 1-48 characters of [a-z0-9] segments joined by -"
+        case .duplicateId(let id):
+            return "duplicate id \"\(id)\""
+        case .emptyText(let field):
+            return "\(field.rawValue) is empty"
+        case .textNotSingleLine(let field):
+            return "\(field.rawValue) contains a tab or line break"
+        case .titleTooLong(let count):
+            return "title has \(count) characters; at most \(SandboxValidation.maxTitleLength) fit the caption"
+        case .durationOutOfRange(let ticks):
+            return "durationTicks \(ticks) is outside \(SandboxValidation.durationRange)"
+        case .worldSizeOutOfRange(let width, let height):
+            return "world size \(width)x\(height) is outside \(SandboxValidation.worldSizeRange) per side"
+        case .shapeOutsideWorld(let index):
+            return "shape \(index) is empty or extends outside the world"
+        case .playerOutsideWorld(let position):
+            return "player body at (\(position.x), \(position.y)) extends outside the world"
+        case .creatureOutsideWorld(let index, let position):
+            return "creature \(index) at (\(position.x), \(position.y)) extends outside the world"
+        case .invalidDirection(let direction):
+            return "creature direction \(direction) is not -1 or 1"
+        case .tooManySpells(let count):
+            return "\(count) spells exceed the wand capacity of \(SandboxValidation.maxSpells)"
+        case .spellNotCastable(let spell):
+            return "spell \"\(spell)\" is not a castable blueprint"
+        case .inputOutsideTimeBox(let tick, let durationTicks):
+            return "input at tick \(tick) is outside the time box 0..<\(durationTicks)"
+        case .invalidMove(let tick, let value):
+            return "move \(value) at tick \(tick) is not -1, 0, or 1"
+        case .paintOutsideWorld(let tick):
+            return "paint at tick \(tick) is empty or extends outside the world"
+        case .aimOutsideWorld(let tick):
+            return "cast aim at tick \(tick) is outside the world"
+        case .castSpellNotInLoadout(let tick, let spell):
+            return "cast at tick \(tick) uses \"\(spell)\", which is not in the layout's spells"
+        case .paintBudgetExceeded(let tick, let cells):
+            return "tick \(tick) paints \(cells) cells; at most \(Simulation.maxSpellCommandsPerTick) apply per tick"
+        case .invalidCamera:
+            return "camera center is outside the world or longEdgeCells is outside \(SandboxValidation.longEdgeRange)"
+        case .castFailed(let tick, let spell):
+            return "cast of \"\(spell)\" at tick \(tick) spawned no projectile"
+        case .alreadyFinished:
+            return "scenario already ran for its whole time box"
+        }
+    }
+}

@@ -1,7 +1,7 @@
 ---
 id: audio-material-contact-host
 title: Play material contact sounds reliably in the host
-status: todo
+status: inprogress
 priority: 22
 complexity: 4
 track: noita

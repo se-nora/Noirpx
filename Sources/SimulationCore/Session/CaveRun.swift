@@ -1511,6 +1511,72 @@ public struct CaveRun {
     /// - Throws: `SaveError.worldMetadataMismatch` if world metadata doesn't match
     ///   the generated world. Other `SaveError` cases for decoding failures.
     public static func restore(from state: RunSaveState) throws -> CaveRun {
+        // Validate RunSaveState fields before reconstruction (defense in depth for
+        // direct RunSaveState callers; SaveCodec.decodeRun validates on decode path).
+        let bounds = RunSaveState.ValidationBounds.self
+        // Level must be >= 1 (level 0 traps in UInt64(level))
+        guard state.level >= bounds.minLevel else {
+            throw SaveError.levelOutOfRange(level: state.level, min: bounds.minLevel)
+        }
+        // World height must be >= 1 (biome config needs >= 1 row) and within bounds
+        guard state.worldHeight >= bounds.minWorldHeight && state.worldHeight <= bounds.maxWorldHeight else {
+            throw SaveError.worldHeightOutOfRange(height: state.worldHeight, min: bounds.minWorldHeight, max: bounds.maxWorldHeight)
+        }
+        // World width must be within bounds (same bounds as height)
+        guard state.worldWidth >= bounds.minWorldHeight && state.worldWidth <= bounds.maxWorldWidth else {
+            throw SaveError.worldWidthOutOfRange(width: state.worldWidth, min: bounds.minWorldHeight, max: bounds.maxWorldWidth)
+        }
+        // Wand count must be >= 1 (worker indexes wands[0])
+        guard state.wands.count >= bounds.minWandCount && state.wands.count <= bounds.maxWandCount else {
+            throw SaveError.wandCountOutOfRange(count: state.wands.count, min: bounds.minWandCount, max: bounds.maxWandCount)
+        }
+        // Each wand's nextSlotIndex must be < capacity (wand state activeSlotIndex)
+        for wandState in state.wands {
+            guard wandState.activeSlotIndex >= bounds.minNextSlotIndex && wandState.activeSlotIndex < wandState.capacity else {
+                throw SaveError.wandNextSlotIndexOutOfRange(index: Int(wandState.activeSlotIndex), capacity: Int(wandState.capacity))
+            }
+        }
+        // Each wand's runtime nextSlotIndex must be < capacity
+        guard state.wandRuntimes.count == state.wands.count else {
+            throw SaveError.wandCountOutOfRange(count: state.wandRuntimes.count, min: bounds.minWandCount, max: bounds.maxWandCount)
+        }
+        for (wandIndex, wandRuntime) in state.wandRuntimes.enumerated() {
+            let capacity = Int(state.wands[wandIndex].capacity)
+            guard wandRuntime.nextSlotIndex >= bounds.minNextSlotIndex && wandRuntime.nextSlotIndex < capacity else {
+                throw SaveError.wandNextSlotIndexOutOfRange(index: wandRuntime.nextSlotIndex, capacity: capacity)
+            }
+        }
+        // Flask capacity and contents
+        guard state.flaskCapacity >= bounds.minFlaskCount && state.flaskCapacity <= bounds.maxFlaskCount else {
+            throw SaveError.flaskCountOutOfRange(count: state.flaskCapacity, min: bounds.minFlaskCount, max: bounds.maxFlaskCount)
+        }
+        var totalFlaskCount = 0
+        for entry in state.flaskContents {
+            guard entry.count >= 0 && entry.count <= state.flaskCapacity else {
+                throw SaveError.flaskEntryCountOutOfRange(count: entry.count, min: 0, max: state.flaskCapacity)
+            }
+            totalFlaskCount += entry.count
+        }
+        if totalFlaskCount > state.flaskCapacity {
+            throw SaveError.flaskTotalCountOutOfRange(total: totalFlaskCount, capacity: state.flaskCapacity)
+        }
+        // Biome hazard sizes
+        for hazardState in state.biomeHazards {
+            let hazardSize = max(hazardState.size.x, hazardState.size.y)
+            guard hazardSize >= bounds.minHazardSize && hazardSize <= bounds.maxHazardSize else {
+                throw SaveError.biomeHazardSizeOutOfRange(size: hazardSize, min: bounds.minHazardSize, max: bounds.maxHazardSize)
+            }
+        }
+        // Worm excavation duplicate creature IDs
+        let creatureIds = state.wormExcavations.map { $0.creatureId }
+        let uniqueIds = Set(creatureIds)
+        if uniqueIds.count != creatureIds.count {
+            let duplicates = creatureIds.filter { id in
+                creatureIds.filter { $0 == id }.count > 1
+            }
+            throw SaveError.duplicateCreatureIds(ids: Array(Set(duplicates)).sorted())
+        }
+
         // Validate world metadata against generator output.
         // Match `CaveRun.init`'s per-level seed mixing: level 1 uses the raw seed,
         // level >= 2 mixes the seed with the level index. Restoring with the raw

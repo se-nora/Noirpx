@@ -114,3 +114,11 @@ Create a generation script `scripts/generate_audio_assets.py` that:
 6. Runs verification
 
 Run once. Music loops are not generated — the project owner creates them separately.
+
+## Result
+
+**Merge summary:** All 22 SFX assets generated via `mlx-audiocraft` (AudioGen, `facebook/audiogen-medium` at float16) and committed individually to the feature branch. `manifest.json` records prompt, model, seed (crc32 of batch filenames), dtype, generation params, duration, sample rate, and channels for each file. Verification script `scripts/verify_audio_assets.py` passes all 22 files (16 kHz mono PCM16, durations within 0.1 s of target, non-silent). No `Assets/audio/music/` directory created per scope.
+
+**Unverified dimensions:**
+- Subjective audio quality / creative fit — verified by automated checks only; project owner listen-check pending
+- Loop seamlessness for loopable tracks (`water_flow`, `fire_crackle`, `lava_bubble`) — `loop_verified: false` in manifest; requires manual audition

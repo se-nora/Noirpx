@@ -8,6 +8,7 @@ track: noita
 depends: [world-continuous-descent]
 blocked-by: []
 areas: [world]
+runner: claude, opencode
 group: world-biome-variety
 ---
 

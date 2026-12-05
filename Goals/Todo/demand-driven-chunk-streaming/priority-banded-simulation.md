@@ -8,6 +8,7 @@ track: perf
 depends: [chunk-priority-tracker]
 blocked-by: []
 areas: [sim-engine]
+runner: claude, opencode
 ---
 
 ## Why

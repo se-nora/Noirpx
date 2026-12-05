@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [docs]
+runner: claude, opencode
 ---
 
 ## Why

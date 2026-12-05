@@ -1,7 +1,7 @@
 ---
 id: sandbox-showcase-mode
 title: Add a sandbox mode with time-boxed showcase scenarios, delivered as a Telegram video on merge
-status: todo
+status: inprogress
 priority: 4
 complexity: 8
 track: feature

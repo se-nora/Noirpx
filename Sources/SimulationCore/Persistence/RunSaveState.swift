@@ -10,9 +10,10 @@ public struct RunSaveState: Equatable, Sendable {
         public static let maxWandCount = SaveCodec.maximumWandCount
         public static let minLevel = 1
         
-        // Minimum world height where all 8 biome specs produce valid bands
+        // Minimum world dimensions where all 8 biome specs produce valid bands
         // (smallest proportion is 0.25; height 3 gives 1 cell in 3 bands, remainder distributes)
         public static let minWorldHeight = 3
+        public static let minWorldWidth = 3
         
         // Maximum world dimensions: maximumChunkCount (1024) * chunkSize (64) = 65536
         public static let maxWorldWidth = SaveCodec.maximumChunkCount * SimulationGrid.chunkSize

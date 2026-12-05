@@ -64,11 +64,13 @@ public enum SaveError: Error, Equatable, Sendable {
     case levelOutOfRange(level: Int, min: Int)
     case worldHeightOutOfRange(height: Int, min: Int, max: Int)
     case worldWidthOutOfRange(width: Int, min: Int, max: Int)
+    case worldDimensionProductOutOfRange(product: Int, max: Int)
     case duplicateCreatureIds(ids: [UInt64])
     case flaskCountOutOfRange(count: Int, min: Int, max: Int)
     case flaskEntryCountOutOfRange(count: Int, min: Int, max: Int)
     case flaskTotalCountOutOfRange(total: Int, capacity: Int)
     case wandNextSlotIndexOutOfRange(index: Int, capacity: Int)
+    case wandActiveSlotIndexOutOfRange(index: Int, capacity: Int)
     case biomeHazardSizeOutOfRange(size: Int, min: Int, max: Int)
     case excessiveEmptyChunks(declared: Int, payloadBytes: Int)
 }

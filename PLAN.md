@@ -146,6 +146,7 @@ bounds; the ranking is the useful part.
 | `CaveWorldGenTests.testSpawnContractMatrix` | 32 s |
 | Other matrices and replays (8 tests) | 10–16 s each |
 | `SimBenchmark` five Release scenes (600 ticks each) | sand_avalanche: P50=26.8µs P95=28.2µs MAX=40.3µs PUBLISH=26.9µs RASTER=17µs; water_oil_pool: P50=9.8µs P95=10.2µs MAX=11.7µs PUBLISH=9.8µs RASTER=7µs; fire_oil_burn: P50=12.2µs P95=12.7µs MAX=15.0µs PUBLISH=12.2µs RASTER=7µs; idle_cave: P50=2.3µs P95=2.7µs MAX=3.1µs PUBLISH=2.3µs RASTER=47µs; cave_run: P50=2.0µs P95=2.7µs MAX=3.0µs PUBLISH=2.1µs RASTER=50µs |
+| `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche (seed 1001): spurious/comparable dirty 2475/16079 = 0.1539; dirty/active P50=0.0600 P95=0.1080, activeChunksMin=250, gateBinding=true; dirty/live P50=1.0000 P95=1.0000, liveChunksMax=27; publish proxy P50=44µs P95=70µs; draw proxy not recorded; digestMatch true for seeds 1001, 42, 123, 999 (1000/1000 each). cave_run (seed 42): spurious/comparable dirty 0/7148 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=17µs P95=19µs; draw proxy P50=391µs P95=448µs; digestMatch true for seeds 42, 123 (1000/1000 each) |
 
 `SimBenchmark` numbers are Release; idle_cave and cave_run include character
 physics in the measured tick (Scene 4 keeps a stationary character per PO
@@ -155,6 +156,26 @@ closures per cell, dictionary-hashed chunks, `CaveRun` setup that enqueues one
 command per cell, and exhaustive seed × size matrices in the default suite.
 `scripts/checks.sh` additionally builds into a fresh temporary directory every
 run, so each check starts cold.
+
+The incremental-snapshot row was measured 2026-12-05 on fd8a9d2a plus the
+harness, in Release, through the `IncrementalSnapshotTests` slow tier, which
+runs the same `runIncrementalScene` as `SimBenchmark --incremental`. The
+publish proxy times `snapshot`, `incrementalSnapshot` and the dirty/removed
+drain in `SimulationCore`; it excludes `SnapshotBundle` and render-frame
+construction, creature and character copies, and the double-buffer handoff.
+The draw proxy times CPU rasterization of dirty chunks plus the renderer's
+shimmer re-rasterization; it excludes texture uploads, atlas bookkeeping, the
+viewport composite, overlays and all GPU work. Renderer draw ≤ 2 ms and
+`SnapshotBundle` publish ≤ 2 ms are therefore not verified. The active-region
+ratio is non-binding in cave_run (gateBinding false as measured) and binding
+in sand_avalanche (gateBinding true), where its P95 of 10.8% misses the 5%
+target; the slow tier asserts a 15% baseline ratchet there, beside the 20%
+spurious-dirty ratchet. The default tier runs cave_run (seed 42) and a reduced
+sand_avalanche (128-row column, 100 ticks, seed 1001); over seeds 1001, 42,
+123 and 999 that reduced scene measures 0 spurious of 1183–1191 comparable
+dirty chunks, so it gates at 10% and only prints its active-region ratio. The
+full 1000-tick sand_avalanche (seeds 1001, 42, 123, 999) and cave_run (seeds
+42, 123) run in the slow tier.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 
@@ -287,7 +308,22 @@ Milestones group goals; the `Goals/` tree is the executable queue.
   benchmark harness, allocation-free tick, dirty rectangles, incremental
   snapshots and uploads. Exit: budgets above met locally in Release for the
   benchmark scenes, with numbers recorded here; device runs remain a release
-  gate.
+  gate. Incremental snapshots and atlas uploads are live. Dirty-tracking
+  precision (spurious dirty chunks ≤ 10% of comparable dirty chunks per scene;
+  full sand_avalanche: baseline ratchet 20%, see Open decisions) and digest
+  invariance are gated in `IncrementalSnapshotTests`. The default tier covers
+  cave_run, a reduced sand_avalanche (128-row column, 100 ticks, precision
+  only) and the digest workload; the slow tier runs the full 1000-tick
+  sand_avalanche and cave_run with digest checks. The dirty/active-chunk ratio
+  (P95 ≤ 5%) is reported and asserted only as a tripwire. It is non-binding in
+  cave_run, because the padded active region holds at least 200 chunk slots
+  against at most 8 live chunks. In sand_avalanche it is binding (27 live
+  chunks against 250 slots, gateBinding true, every live chunk dirty each tick
+  while the column collapses) and measures P95 10.8%, so the 5% target is not
+  met there; the slow tier holds a baseline ratchet of 15% until dirty marking
+  is tightened (snapshot-dirty-precision). Publish and renderer-draw timings
+  are reported only, as proxies (`SimBenchmark --incremental`); the 2 ms
+  publish and draw budgets are not verified by them.
 - **M4 Noita-like core loop.** Explosions, reactions, projectiles, health and
   status, levitation, creatures, pixel look. Exit: a Cave Run where the player
   fights creatures with projectile spells, can die to fire, acid, explosions,
@@ -316,6 +352,16 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 - Chunk size, cell layout, snapshot buffering, and streaming policy still
   need measurement; full snapshots and per-frame texture rebuilds will not
   scale to a Noita-sized world.
+- Dirty tracking over-reports in the full sand_avalanche scene: 15.8% of
+  comparable dirty chunks are spurious (at most 2552 of 16174 over 1000 ticks,
+  seeds 1001, 42, 123 and 999), and every live chunk is dirty each tick while
+  the column collapses, so the dirty/active-chunk ratio measures P95 10.8%
+  against the 5% target. The slow tier holds baseline ratchets of 20% spurious
+  and 15% dirty/active until dirty marking is tightened
+  (snapshot-dirty-precision).
+- cave_run seed 999: the scripted 600-tick input kills the character at tick
+  152, unrelated to incremental snapshots, so the slow tier gates cave_run on
+  seeds 42 and 123.
 - Fixed-tick scheduling alone does not ensure determinism; rule ordering, RNG
   consumption, numeric behavior, and inputs all matter, especially once
   simulation runs on several threads.

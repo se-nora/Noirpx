@@ -17,6 +17,7 @@ struct BenchmarkInput {
 enum BenchmarkError: Error, CustomStringConvertible {
     case viewportCreationFailed
     case sceneNotPlaying(scene: String, tick: UInt64)
+    case invalidColumnHeight(Int)
 
     var description: String {
         switch self {
@@ -24,6 +25,8 @@ enum BenchmarkError: Error, CustomStringConvertible {
             return "Failed to create FixtureViewport"
         case .sceneNotPlaying(let scene, let tick):
             return "\(scene): outcome is not .playing at tick \(tick)"
+        case .invalidColumnHeight(let height):
+            return "sand_avalanche: column height must be positive, got \(height)"
         }
     }
 }
@@ -83,22 +86,30 @@ func cellWidthRange(of region: ChunkRegion) -> ClosedRange<Int> {
 // MARK: - Scene 1: sand avalanche
 
 /// A 64-wide column of sand (x = 0..63, y = -256..255) released at tick 1 and
-/// allowed to settle. Camera fixed at (32, 0).
+/// allowed to settle. Camera fixed at (32, 0). Seed 1001 by default. A
+/// `columnHeight` other than 512 keeps the width and camera and spans rows
+/// `-(h / 2)..<(h - h / 2)`, for shorter default-tier test runs.
 final class SandAvalancheScene: BenchmarkScene {
     let name = "sand_avalanche"
     let warmUpCount = 1
     let measuredCount = 600
     let recreatesViewportEachTick = false
 
+    /// The sand column's cell rows; `-256..<256` for the default height.
+    let columnRows: Range<Int>
     private var simulation: Simulation
     private var viewport: FixtureViewport?
 
-    init() throws {
-        simulation = Simulation(seed: 1001)
+    init(seed: UInt64 = 1001, columnHeight: Int = 512) throws {
+        guard columnHeight > 0 else {
+            throw BenchmarkError.invalidColumnHeight(columnHeight)
+        }
+        columnRows = -(columnHeight / 2)..<(columnHeight - columnHeight / 2)
+        simulation = Simulation(seed: seed)
     }
 
     func prepare() throws {
-        for y in -256..<256 {
+        for y in columnRows {
             for x in 0..<64 {
                 try simulation.enqueue(
                     SimulationCommand(tick: 1, position: CellPosition(x: x, y: y), material: .sand))
@@ -125,6 +136,15 @@ final class SandAvalancheScene: BenchmarkScene {
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
+}
+
+extension SandAvalancheScene: IncrementalPublishingScene {
+    var incrementalSnapshot: IncrementalSnapshot { simulation.incrementalSnapshot }
+
+    func drainIncrementalChanges() {
+        _ = simulation.takeDirtyChunks()
+        _ = simulation.takeRemovedChunks()
+    }
 }
 
 // MARK: - Scene 2: water/oil pool
@@ -273,8 +293,9 @@ final class IdleCaveScene: BenchmarkScene {
 
 // MARK: - Scene 5: cave run
 
-/// CaveRun(seed: 42, 256 x 128) with a scripted 600-tick input array.
-/// Verifies outcome == .playing on every measured tick.
+/// CaveRun(seed: 42 by default, 256 x 128) with a scripted 600-tick input
+/// array that repeats for longer runs. Verifies outcome == .playing on every
+/// measured tick.
 final class CaveRunScene: BenchmarkScene {
     let name = "cave_run"
     let warmUpCount = 0
@@ -284,8 +305,8 @@ final class CaveRunScene: BenchmarkScene {
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 
-    init() throws {
-        self.run = try CaveRun(seed: 42, width: 256, height: 128)
+    init(seed: UInt64 = 42) throws {
+        self.run = try CaveRun(seed: seed, width: 256, height: 128)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
         // 0-119: walk right (1, false)
@@ -322,14 +343,24 @@ final class CaveRunScene: BenchmarkScene {
         return vp
     }
 
+    /// Indices 0..<600 follow the script; later indices repeat it.
     func input(for index: Int) -> BenchmarkInput {
-        inputs[index]
+        inputs[index % inputs.count]
     }
 
     var snapshot: SimulationSnapshot { run.simulation.snapshot }
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
+}
+
+extension CaveRunScene: IncrementalPublishingScene {
+    var incrementalSnapshot: IncrementalSnapshot { run.incrementalSnapshot }
+
+    func drainIncrementalChanges() {
+        _ = run.takeDirtyChunks()
+        _ = run.takeRemovedChunks()
+    }
 }
 
 // MARK: - Scene 6: idle cave 512x256

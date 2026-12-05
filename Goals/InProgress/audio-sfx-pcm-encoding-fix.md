@@ -1,7 +1,7 @@
 ---
 id: audio-sfx-pcm-encoding-fix
 title: Fix mis-encoded procedural sound effects
-status: todo
+status: inprogress
 priority: 16
 complexity: 3
 track: noita

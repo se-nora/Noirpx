@@ -2,10 +2,10 @@
 import MetalKit
 import GamePresentation
 import SimulationCore
-import SwiftUI
+import SwiftUI  // UIViewRepresentable conformance of MetalSurface (below)
 import UIKit
 
-final class InputMetalView: MTKView, InputMetalViewProtocol {
+final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizerDelegate {
     var onPaint: ((CellPosition) -> Void)?
     var onAim: ((CellPosition?) -> Void)?
     var onHover: ((CellPosition?) -> Void)?
@@ -20,7 +20,9 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onNewRun: (() -> Void)?
     var onToggleHUD: (() -> Void)?
     var onToggleWorldMap: (() -> Void)?
-    var onHitTest: ((Int, Int) -> DisplayActionTag?)? = { _, _ in nil }
+    /// Held touch control: `true` when a touch begins on its HUD button,
+    /// `false` when that touch ends or is cancelled.
+    var onTouchControl: ((GameplayControl, Bool) -> Void)?
     /// Called when hitTest returns an action tag from the HUD component tree.
     var onActionTag: ((DisplayActionTag) -> Void)?
     /// Called when the platform pause trigger fires (iOS pause button).
@@ -43,6 +45,8 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     init(frame frameRect: CGRect) {
         super.init(frame: frameRect, device: MTLCreateSystemDefaultDevice())
         isAccessibilityElement = false
+        // Touch controls are held together (move while jumping, paint while moving).
+        isMultipleTouchEnabled = true
     }
 
     required init(coder: NSCoder) {
@@ -52,8 +56,14 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var worldBounds: FixtureViewport.CellRange? = nil
     var renderViewport: FixtureViewport? = nil
     var lastCell: CellPosition?
+    /// The touch painting the world (at most one).
     private var activeTouch: UITouch?
-    private var cycleMaterialButtonFrame: CGRect = .zero
+    /// Touches that began on a held touch control, and the control each holds.
+    /// A control is released when its touch ends, wherever the touch moved.
+    private var controlTouches: [ObjectIdentifier: GameplayControl] = [:]
+    /// Touches that began on another HUD region, and the tag each hit (for
+    /// drag-and-drop release dispatch).
+    private var hudTouches: [ObjectIdentifier: DisplayActionTag] = [:]
     private var longPressRecognizer: UILongPressGestureRecognizer?
     private var twoFingerTapRecognizer: UITapGestureRecognizer?
 
@@ -64,13 +74,6 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        // Update cycle material button frame for gesture targeting
-        cycleMaterialButtonFrame = CGRect(
-            x: bounds.maxX - 80,
-            y: bounds.maxY - 80,
-            width: 64,
-            height: 64
-        )
         // Geometry changed: force a full accessibility overlay rebuild.
         refreshAccessibility(force: true)
     }
@@ -102,6 +105,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
             recognizer.numberOfTouchesRequired = 2
             recognizer.numberOfTapsRequired = 1
             recognizer.cancelsTouchesInView = true
+            recognizer.delegate = self
             twoFingerTapRecognizer = recognizer
             addGestureRecognizer(recognizer)
         }
@@ -111,6 +115,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
             let recognizer = UILongPressGestureRecognizer(target: self, action: #selector(handleLongPress(_:)))
             recognizer.minimumPressDuration = 0.5
             recognizer.cancelsTouchesInView = true
+            recognizer.delegate = self
             longPressRecognizer = recognizer
             addGestureRecognizer(recognizer)
         }
@@ -122,29 +127,46 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
 
     @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began else { return }
-        let location = recognizer.location(in: self)
-        // Check if long press is on the cycle material button area
-        if cycleMaterialButtonFrame.contains(location) {
+        // Long press on the cycle material button grows the brush.
+        if hudTag(at: recognizer.location(in: self)) == .cycleMaterial {
             onBrushRadiusChanged?(1)
         }
     }
 
+    /// The long press only watches the cycle material button, and the
+    /// two-finger tap only touches off the HUD, so neither cancels a held
+    /// touch control or a HUD press.
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        let tag = hudTag(at: touch.location(in: self))
+        if gestureRecognizer === longPressRecognizer { return tag == .cycleMaterial }
+        return tag == nil
+    }
+
+    /// The HUD action tag at `point` (view points), from the Metal HUD component tree.
+    private func hudTag(at point: CGPoint) -> DisplayActionTag? {
+        guard let renderer = delegate as? MetalRenderer else { return nil }
+        return renderer.hitTest(x: Int(point.x - bounds.minX), y: Int(point.y - bounds.minY), view: self)
+    }
+
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard activeTouch == nil, let touch = touches.first else { return }
-        
-        // Hit-test dispatch: check Metal HUD component tree first.
-        if let renderer = delegate as? MetalRenderer {
-            let point = touch.location(in: self)
-            if let tag = renderer.hitTest(x: Int(point.x), y: Int(point.y), view: self) {
-                onActionTag?(tag)
-                return
+        for touch in touches {
+            // Hit-test dispatch: the Metal HUD component tree wins over the world.
+            if let tag = hudTag(at: touch.location(in: self)) {
+                if case .touchControl(let control) = tag {
+                    controlTouches[ObjectIdentifier(touch)] = control
+                    onTouchControl?(control, true)
+                } else {
+                    hudTouches[ObjectIdentifier(touch)] = tag
+                    onActionTag?(tag)
+                }
+                continue
             }
+            guard activeTouch == nil else { continue }
+            activeTouch = touch
+            lastCell = nil
+            paint(touch)
+            onPaintHeld?(true, cell(for: touch))
         }
-        
-        activeTouch = touch
-        lastCell = nil
-        paint(touch)
-        onPaintHeld?(true, cell(for: touch))
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -156,16 +178,44 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = activeTouch, touches.contains(touch) else { return }
-        paint(touch)
-        activeTouch = nil
-        lastCell = nil
-        onHover?(nil)
-        onPaintHeld?(false, nil)
+        for touch in touches {
+            if endHUDTouch(touch, dispatchRelease: true) { continue }
+            guard touch === activeTouch else { continue }
+            paint(touch)
+            endPaint()
+        }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let touch = activeTouch, touches.contains(touch) else { return }
+        for touch in touches {
+            if endHUDTouch(touch, dispatchRelease: false) { continue }
+            guard touch === activeTouch else { continue }
+            endPaint()
+        }
+    }
+
+    /// Ends `touch` if it began on the HUD: releases the control it holds
+    /// (unless another touch still holds it) or, for an ended press,
+    /// dispatches the drag-and-drop release. Returns false for other touches.
+    private func endHUDTouch(_ touch: UITouch, dispatchRelease: Bool) -> Bool {
+        let key = ObjectIdentifier(touch)
+        if let control = controlTouches.removeValue(forKey: key) {
+            if !controlTouches.values.contains(control) {
+                onTouchControl?(control, false)
+            }
+            return true
+        }
+        if let pressed = hudTouches.removeValue(forKey: key) {
+            if dispatchRelease,
+               let tag = DisplayActionTag.releaseAction(pressed: pressed, released: hudTag(at: touch.location(in: self))) {
+                onActionTag?(tag)
+            }
+            return true
+        }
+        return false
+    }
+
+    private func endPaint() {
         activeTouch = nil
         lastCell = nil
         onHover?(nil)
@@ -234,6 +284,7 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onToggleHUD = onToggleHUD
+        view.onTouchControl = onTouchControl
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle
         // Seed input camera center from the character before the renderer's
@@ -261,6 +312,7 @@ extension MetalSurface: UIViewRepresentable {
         view.onCycleWandSlot = onCycleWandSlot
         view.onToggleCraftingGrid = onToggleCraftingGrid
         view.onToggleHUD = onToggleHUD
+        view.onTouchControl = onTouchControl
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle
         view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)

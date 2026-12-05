@@ -19,8 +19,7 @@ struct WandEditLayoutTests {
         return Wand(slots: spellSlots, capacity: capacity)
     }
 
-    private func makeState(wand: Wand, wandEditMode: Bool = true, wandEditBuffer: [Spell?] = [],
-                           wandEditPending: Bool = false) -> DisplayListState {
+    private func makeState(wand: Wand, wandEditMode: Bool = true, wandEditBuffer: [Spell?] = []) -> DisplayListState {
         let buffer = wandEditBuffer.isEmpty ? wand.slots : wandEditBuffer
         let inventory = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
         return DisplayListState(
@@ -48,26 +47,17 @@ struct WandEditLayoutTests {
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: .sand,
-            isCasting: false,
-            discoveredMaterials: [.sand, .water, .fire],
             wand: wand,
             manaPool: ManaPool(),
             showCraftingGrid: false,
             craftingAllowed: false,
             craftingGrid: CraftingGrid(),
-            framesPerSecond: nil,
-            renderedChunks: nil,
-            errorMessage: nil,
-            hoveredMaterialName: nil,
             hudVisible: true,
-            controls: .keyboard,
-            overlays: DisplayOverlayVisibility(stats: false, help: false, crafting: false, map: false),
             worldMap: nil,
             sanctuaryState: .inSanctuary(level: 1, shopInventory: inventory, enteredAtTick: 0),
             sanctuaryShopInventory: inventory,
             wandEditMode: wandEditMode,
-            wandEditBuffer: buffer,
-            wandEditPending: wandEditPending
+            wandEditBuffer: buffer
         )
     }
 

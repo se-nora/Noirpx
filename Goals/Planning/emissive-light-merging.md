@@ -22,4 +22,9 @@ culling does not bring the dense lava scene to 8.3 ms of GPU lighting.
 Merge connected emitter cells into area lights. This changes the image, so the
 project owner must accept a visual tolerance before the goal is specified.
 
+## Acceptance
+
+- To be specified at refinement, including the visual tolerance the project
+  owner accepts and the lava-scene GPU time target.
+
 ## Result

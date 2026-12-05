@@ -24,4 +24,9 @@ they read as glowing regardless of ambient, and should ambient (0.15) change?
 Coordinate with `world-background-rendering`, which lights the empty-air
 background. Needs the project owner's judgement of the look first.
 
+## Acceptance
+
+- To be specified at refinement, after the project owner answers the questions
+  above.
+
 ## Result

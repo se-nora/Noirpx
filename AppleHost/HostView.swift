@@ -657,8 +657,8 @@ struct HostView: View {
     }
 
     #if os(iOS)
-    /// Touch buttons shrink from 64 pt to this width (Apple's minimum touch
-    /// target) so the seven-button row fits a portrait phone (393 pt). A row
+    /// Touch buttons flex between this width (Apple's minimum touch target) and
+    /// 64 pt so the seven-button row fits a portrait phone (393 pt). A row
     /// wider than the screen widens the whole stack, and with it the Metal
     /// surface, pushing the world and HUD off screen.
     private static let touchButtonMinWidth: CGFloat = 44

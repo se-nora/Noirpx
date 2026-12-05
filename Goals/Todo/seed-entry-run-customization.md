@@ -1,7 +1,7 @@
 ---
 id: seed-entry-run-customization
 title: Manual seed entry, daily seeds, and run modifiers
-status: inprogress
+status: todo
 priority: 4
 complexity: 2
 track: noita

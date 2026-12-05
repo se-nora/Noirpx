@@ -88,7 +88,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
         if force {
             accessibilityOverlay.invalidate()
         }
-        let specs = HUDAccessibility.elementSpecs(for: renderer.lastHitRegions(), state: state)
+        let specs = HUDAccessibility.elementSpecs(for: renderer.lastHitRegions(in: self), state: state)
         if let elements = accessibilityOverlay.update(specs: specs, in: self) {
             accessibilityElements = elements
         }

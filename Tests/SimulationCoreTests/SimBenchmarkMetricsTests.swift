@@ -48,4 +48,20 @@ final class SimBenchmarkMetricsTests: XCTestCase {
         XCTAssertEqual(result.p95, 0)
         XCTAssertEqual(result.max, 0)
     }
+
+    func testPercentilesDoubleThousandSamples() {
+        let values = (1...1000).reversed().map { Double($0) }
+        let result = Metrics.percentilesDouble(values)
+        // count 1000: p50 index 500 -> 501, p95 index Int(1000*0.95)=950 -> 951, max 1000.
+        XCTAssertEqual(result.p50, 501)
+        XCTAssertEqual(result.p95, 951)
+        XCTAssertEqual(result.max, 1000)
+    }
+
+    func testPercentilesDoubleEmptyReturnsZeros() {
+        let result = Metrics.percentilesDouble([])
+        XCTAssertEqual(result.p50, 0)
+        XCTAssertEqual(result.p95, 0)
+        XCTAssertEqual(result.max, 0)
+    }
 }

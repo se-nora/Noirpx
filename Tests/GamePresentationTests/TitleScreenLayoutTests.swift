@@ -56,6 +56,32 @@ final class TitleScreenLayoutTests: XCTestCase {
         )
     }
 
+    /// The title screen, rasterized at the HUD canvas for a range of window
+    /// sizes, fills exactly that canvas and keeps every button on screen.
+    func testTitleFitsHUDCanvasAcrossWindowSizes() throws {
+        for drawableHeight in [450, 612, 900, 1224, 2000, 2880] {
+            for aspect in [(16, 9), (4, 3), (21, 9)] {
+                let drawableWidth = drawableHeight * aspect.0 / aspect.1
+                let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: drawableWidth, destinationHeight: drawableHeight))
+                var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
+                ui.addChild(TitleScreenComponent())
+                let list = ui.displayList(state: baseState(viewportWidth: canvas.width, viewportHeight: canvas.height))
+                XCTAssertEqual(list.width, canvas.width)
+                XCTAssertEqual(list.height, canvas.height)
+                let regions = list.items.compactMap { item -> DisplayRect? in
+                    item.actionTag == nil ? nil : item.frame
+                }
+                XCTAssertGreaterThanOrEqual(regions.count, 4, "\(drawableWidth)x\(drawableHeight)")
+                for rect in regions {
+                    XCTAssertGreaterThanOrEqual(rect.y, 0)
+                    XCTAssertLessThanOrEqual(rect.y + rect.height, canvas.height,
+                                             "button off screen at \(drawableWidth)x\(drawableHeight)")
+                    XCTAssertLessThanOrEqual(rect.x + rect.width, canvas.width)
+                }
+            }
+        }
+    }
+
     private func makeSlot(
         slotIndex: Int = 1,
         level: Int = 3,

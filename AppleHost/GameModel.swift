@@ -245,9 +245,13 @@ final class GameModel: ObservableObject {
 
     /// Last non-nil hover cell for fluid interaction when hover clears (iOS touch end).
     private var lastHoverCell: CellPosition?
-    /// Viewport dimensions (columns/rows) from last renderer callback; updated on resize.
+    /// Simulation viewport in cells (from `setViewport`); drives world-map reveal.
     private var viewportColumns: Int?
     private var viewportRows: Int?
+    /// HUD canvas size (HUD pixels, see `HUDCanvas`) from the renderer; updated every frame.
+    /// Published to the Metal HUD as `DisplayListState.viewportWidth/Height`.
+    private var hudCanvasWidth: Int?
+    private var hudCanvasHeight: Int?
     /// The cell at which flask actions target (hover cell or last known hover).
     private var flaskAimCell: CellPosition? {
         hoverCell ?? lastHoverCell
@@ -321,8 +325,8 @@ final class GameModel: ObservableObject {
                 reducedMotion: effectiveReduceMotion,
                 highContrast: settingsStore.highContrast,
                 colorblindMode: settingsStore.colorblindMode,
-                viewportWidth: viewportColumns ?? 0,
-                viewportHeight: viewportRows ?? 0
+                viewportWidth: hudCanvasWidth ?? 0,
+                viewportHeight: hudCanvasHeight ?? 0
             )
         } else if let bundle = bundle, bundle.seed != 0 {
             // Active run: map all bundle fields into display state.
@@ -410,8 +414,8 @@ final class GameModel: ObservableObject {
                 reducedMotion: effectiveReduceMotion,
                 highContrast: settingsStore.highContrast,
                 colorblindMode: settingsStore.colorblindMode,
-                viewportWidth: viewportColumns ?? 0,
-                viewportHeight: viewportRows ?? 0
+                viewportWidth: hudCanvasWidth ?? 0,
+                viewportHeight: hudCanvasHeight ?? 0
             )
         } else {
             // No active run and not on title/settings (e.g., during early init).
@@ -677,10 +681,10 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Updates viewport dimensions from the renderer (called every frame).
-    func updateViewport(columns: Int, rows: Int) {
-        viewportColumns = columns
-        viewportRows = rows
+    /// Updates the HUD canvas size from the renderer (called every frame).
+    func updateHUDCanvas(width: Int, height: Int) {
+        hudCanvasWidth = width
+        hudCanvasHeight = height
     }
 
     deinit {

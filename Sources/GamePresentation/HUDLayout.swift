@@ -214,7 +214,7 @@ public enum HUDLayout {
         list.append(.roundRect(rect: pillRect, color: .rgba(0, 0, 0, 180), cornerRadius: max(3, fs / 2)))
         let pillTextRect = DisplayRect(x: pillX + hPad, y: pillY, width: pillTextWidth, height: pillHeight)
         let pillColor: DisplayColor = state.selectedMaterial == .empty ? .rgba(200, 200, 200, 255) : .material(state.selectedMaterial)
-        list.append(.text(rect: pillTextRect, runs: [DisplayTextRun(text: displayText, color: pillColor)], baselineFromTop: (pillHeight - lh) / 2))
+        list.append(.text(rect: pillTextRect, runs: [DisplayTextRun(text: displayText, color: pillColor)], baselineFromTop: BitmapFont.centeredBaseline(inHeight: pillHeight)))
         list.append(.hitRegion(rect: pillRect, actionTag: .selectErase)) // pill selects material / erase
 
         // ---- Palette bar: Erase first, then discovered sorted by rawValue ----
@@ -257,7 +257,7 @@ public enum HUDLayout {
             list.append(.roundRect(rect: brect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
             list.append(.strokeRect(rect: brect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
             let tRect = DisplayRect(x: bx + 8, y: buttonY, width: bw - 16, height: lh)
-            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonHeight - lh) / 2))
+            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonHeight)))
             list.append(.hitRegion(rect: brect, actionTag: tag))
             bx += bw + buttonGap
         }
@@ -268,7 +268,7 @@ public enum HUDLayout {
             list.append(.roundRect(rect: brect, color: .rgba(100, 100, 100, 255), cornerRadius: 4))
             list.append(.strokeRect(rect: brect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
             let tRect = DisplayRect(x: bx + 8, y: buttonY, width: bw - 16, height: lh)
-            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: "Craft", color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonHeight - lh) / 2))
+            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: "Craft", color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonHeight)))
             list.append(.hitRegion(rect: brect, actionTag: .craft))
             bx += bw + buttonGap
         }
@@ -280,7 +280,7 @@ public enum HUDLayout {
             list.append(.roundRect(rect: brect, color: .rgba(100, 100, 100, 255), cornerRadius: 4))
             list.append(.strokeRect(rect: brect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
             let tRect = DisplayRect(x: bx + 8, y: buttonY, width: bw - 16, height: lh)
-            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: toggleTitle, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonHeight - lh) / 2))
+            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: toggleTitle, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonHeight)))
             list.append(.hitRegion(rect: brect, actionTag: .toggleCrafting))
             bx += bw + buttonGap
         }
@@ -428,7 +428,7 @@ public enum HUDLayout {
             // Label
             let lw = BitmapFont.textWidth(label)
             let labelRect = DisplayRect(x: x, y: rowY, width: lw, height: lh)
-            list.append(.text(rect: labelRect, runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+            list.append(.text(rect: labelRect, runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
 
             // Slider track
             let trackX = x + lw + 20
@@ -456,7 +456,7 @@ public enum HUDLayout {
             let valueText = "\(Int(volume * 100))%"
             let vw = BitmapFont.textWidth(valueText)
             let valueRect = DisplayRect(x: trackX + trackW + 8, y: rowY, width: vw, height: lh)
-            list.append(.text(rect: valueRect, runs: [DisplayTextRun(text: valueText, color: .rgba(180, 180, 180, 255))], baselineFromTop: (rowHeight - lh) / 2))
+            list.append(.text(rect: valueRect, runs: [DisplayTextRun(text: valueText, color: .rgba(180, 180, 180, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
 
             // Hit region over entire row
             let hitRect = DisplayRect(x: x, y: rowY, width: width, height: rowHeight)
@@ -471,7 +471,7 @@ public enum HUDLayout {
         list.append(.roundRect(rect: muteRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
         list.append(.strokeRect(rect: muteRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
         let muteTextRect = DisplayRect(x: muteRect.x + 16, y: muteRect.y, width: muteRect.width - 32, height: lh)
-        list.append(.text(rect: muteTextRect, runs: [DisplayTextRun(text: muteLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (muteRect.height - lh) / 2))
+        list.append(.text(rect: muteTextRect, runs: [DisplayTextRun(text: muteLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: muteRect.height)))
         list.append(.hitRegion(rect: muteRect, actionTag: .settingsToggleMute))
 
         return list
@@ -488,7 +488,7 @@ public enum HUDLayout {
         let colorblindLabel = "Colorblind"
         let colorblindLabelWidth = BitmapFont.textWidth(colorblindLabel)
         let colorblindLabelRect = DisplayRect(x: x, y: y, width: colorblindLabelWidth, height: lh)
-        list.append(.text(rect: colorblindLabelRect, runs: [DisplayTextRun(text: colorblindLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+        list.append(.text(rect: colorblindLabelRect, runs: [DisplayTextRun(text: colorblindLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
 
         let colorblindModes: [(String, String)] = [
             ("Off", "none"),
@@ -510,7 +510,7 @@ public enum HUDLayout {
             list.append(.roundRect(rect: bRect, color: bgColor, cornerRadius: 4))
             list.append(.strokeRect(rect: bRect, color: strokeColor, lineWidth: isActive ? 2 : 1))
             let textRect = DisplayRect(x: bRect.x + 8, y: bRect.y, width: bRect.width - 16, height: lh)
-            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonH - lh) / 2))
+            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
             list.append(.hitRegion(rect: bRect, actionTag: .setColorblindMode(mode)))
             buttonX += bw + buttonGap
         }
@@ -521,7 +521,7 @@ public enum HUDLayout {
         let textScaleLabel = "Text Scale"
         let textScaleLabelWidth = BitmapFont.textWidth(textScaleLabel)
         let textScaleLabelRect = DisplayRect(x: x, y: rowY, width: textScaleLabelWidth, height: lh)
-        list.append(.text(rect: textScaleLabelRect, runs: [DisplayTextRun(text: textScaleLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+        list.append(.text(rect: textScaleLabelRect, runs: [DisplayTextRun(text: textScaleLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
 
         // Slider track
         let trackX = x + textScaleLabelWidth + 20
@@ -565,7 +565,7 @@ public enum HUDLayout {
         let valueText = String(format: "%.2fx", steps[currentStep])
         let vw = BitmapFont.textWidth(valueText)
         let valueRect = DisplayRect(x: trackX + trackW + 8, y: rowY, width: vw, height: lh)
-        list.append(.text(rect: valueRect, runs: [DisplayTextRun(text: valueText, color: .rgba(180, 180, 180, 255))], baselineFromTop: (rowHeight - lh) / 2))
+        list.append(.text(rect: valueRect, runs: [DisplayTextRun(text: valueText, color: .rgba(180, 180, 180, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
 
         // Segmented hit regions — one per step, each covering 1/5 of track width
         let segmentW = max(1, trackW / steps.count)
@@ -581,14 +581,14 @@ public enum HUDLayout {
         let reducedMotionLabel = "Reduced Motion"
         let reducedMotionLabelWidth = BitmapFont.textWidth(reducedMotionLabel)
         let reducedMotionLabelRect = DisplayRect(x: x, y: rowY, width: reducedMotionLabelWidth, height: lh)
-        list.append(.text(rect: reducedMotionLabelRect, runs: [DisplayTextRun(text: reducedMotionLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+        list.append(.text(rect: reducedMotionLabelRect, runs: [DisplayTextRun(text: reducedMotionLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
 
         let reducedMotionText = state.reducedMotion ? "On" : "Off"
         let rmRect = DisplayRect(x: x + reducedMotionLabelWidth + 20, y: rowY + (rowHeight - buttonH) / 2, width: max(80, BitmapFont.textWidth(reducedMotionText) + 32), height: buttonH)
         list.append(.roundRect(rect: rmRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
         list.append(.strokeRect(rect: rmRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
         let rmTextRect = DisplayRect(x: rmRect.x + 16, y: rmRect.y, width: rmRect.width - 32, height: lh)
-        list.append(.text(rect: rmTextRect, runs: [DisplayTextRun(text: reducedMotionText, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonH - lh) / 2))
+        list.append(.text(rect: rmTextRect, runs: [DisplayTextRun(text: reducedMotionText, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
         list.append(.hitRegion(rect: rmRect, actionTag: .setReducedMotion(!state.reducedMotion)))
 
         rowY += rowHeight + 12
@@ -597,14 +597,14 @@ public enum HUDLayout {
         let highContrastLabel = "High Contrast"
         let highContrastLabelWidth = BitmapFont.textWidth(highContrastLabel)
         let highContrastLabelRect = DisplayRect(x: x, y: rowY, width: highContrastLabelWidth, height: lh)
-        list.append(.text(rect: highContrastLabelRect, runs: [DisplayTextRun(text: highContrastLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: (rowHeight - lh) / 2))
+        list.append(.text(rect: highContrastLabelRect, runs: [DisplayTextRun(text: highContrastLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
 
         let highContrastText = state.highContrast ? "On" : "Off"
         let hcRect = DisplayRect(x: x + highContrastLabelWidth + 20, y: rowY + (rowHeight - buttonH) / 2, width: max(80, BitmapFont.textWidth(highContrastText) + 32), height: buttonH)
         list.append(.roundRect(rect: hcRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
         list.append(.strokeRect(rect: hcRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
         let hcTextRect = DisplayRect(x: hcRect.x + 16, y: hcRect.y, width: hcRect.width - 32, height: lh)
-        list.append(.text(rect: hcTextRect, runs: [DisplayTextRun(text: highContrastText, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonH - lh) / 2))
+        list.append(.text(rect: hcTextRect, runs: [DisplayTextRun(text: highContrastText, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
         list.append(.hitRegion(rect: hcRect, actionTag: .setHighContrast(!state.highContrast)))
 
         return list
@@ -702,7 +702,7 @@ public enum HUDLayout {
         list.append(.roundRect(rect: brect, color: .rgba(60, 120, 60, 255), cornerRadius: 6))
         list.append(.strokeRect(rect: brect, color: .rgba(160, 200, 160, 255), lineWidth: 2))
         let tRect = DisplayRect(x: bx + 16, y: buttonY, width: bw - 32, height: lh)
-        list.append(.text(rect: tRect, runs: [DisplayTextRun(text: continueTitle, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonHeight - lh) / 2))
+        list.append(.text(rect: tRect, runs: [DisplayTextRun(text: continueTitle, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonHeight)))
         list.append(.hitRegion(rect: brect, actionTag: .exitSanctuary))
 
         // Wand edit panel overlay (when wand edit mode is active)
@@ -784,7 +784,7 @@ public enum HUDLayout {
             list.append(.roundRect(rect: brect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
             list.append(.strokeRect(rect: brect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
             let textRect = DisplayRect(x: buttonX + 16, y: buttonY, width: max(0, buttonW - 32), height: lh)
-            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: max(0, (buttonH - lh) / 2)))
+            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
             list.append(.hitRegion(rect: brect, actionTag: tag))
             buttonY += buttonH + buttonGap
         }
@@ -826,8 +826,8 @@ public enum HUDLayout {
         )
         list.append(.text(
             rect: logoRect,
-            runs: [DisplayTextRun(text: logoText, color: .rgba(255, 255, 255, 255))],
-            baselineFromTop: (logoHeight - lh * logoScale) / 2
+            runs: [DisplayTextRun(text: logoText, color: .rgba(255, 255, 255, 255), scale: logoScale)],
+            baselineFromTop: BitmapFont.centeredBaseline(inHeight: logoHeight, scale: logoScale)
         ))
 
         // ---- Version string below logo ----
@@ -873,11 +873,14 @@ public enum HUDLayout {
         func addButton(title: String, rect: DisplayRect, tag: DisplayActionTag, enabled: Bool = true, textColor: DisplayColor = .rgba(255, 255, 255, 255)) {
             list.append(.roundRect(rect: rect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
             list.append(.strokeRect(rect: rect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-            let textRect = DisplayRect(x: bx + 16, y: by, width: max(0, buttonW - 32), height: lh)
+            // Center the label in its button.
+            let titleWidth = BitmapFont.textWidth(title)
+            let textRect = DisplayRect(x: rect.x + max(0, (rect.width - titleWidth) / 2), y: rect.y,
+                                       width: min(titleWidth, rect.width), height: rect.height)
             list.append(.text(
                 rect: textRect,
                 runs: [DisplayTextRun(text: title, color: textColor)],
-                baselineFromTop: max(0, (buttonHeight - lh) / 2)
+                baselineFromTop: BitmapFont.centeredBaseline(inHeight: rect.height)
             ))
             if enabled {
                 list.append(.hitRegion(rect: rect, actionTag: tag))
@@ -1029,7 +1032,7 @@ public enum HUDLayout {
                 list.append(.text(
                     rect: checkRect,
                     runs: [DisplayTextRun(text: checkText, color: .rgba(255, 255, 255, 255))],
-                    baselineFromTop: max(0, (checkboxSize - lh) / 2)
+                    baselineFromTop: BitmapFont.centeredBaseline(inHeight: checkboxSize)
                 ))
             }
             let labelWidth = BitmapFont.textWidth(label)
@@ -1042,7 +1045,7 @@ public enum HUDLayout {
             list.append(.text(
                 rect: labelRect,
                 runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))],
-                baselineFromTop: max(0, (checkboxSize - lh) / 2)
+                baselineFromTop: BitmapFont.centeredBaseline(inHeight: checkboxSize)
             ))
             let hitRect = DisplayRect(
                 x: checkboxX,
@@ -1077,7 +1080,7 @@ public enum HUDLayout {
                 list.append(.text(
                     rect: textRect,
                     runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))],
-                    baselineFromTop: max(0, (keyH - lh) / 2)
+                    baselineFromTop: BitmapFont.centeredBaseline(inHeight: keyH)
                 ))
                 if let tag { list.append(.hitRegion(rect: keyRect, actionTag: tag)) }
                 gx += keyW + keyGap
@@ -1101,7 +1104,7 @@ public enum HUDLayout {
         list.append(.text(
             rect: randomTextRect,
             runs: [DisplayTextRun(text: "Random", color: .rgba(255, 255, 255, 255))],
-            baselineFromTop: max(0, (buttonH - lh) / 2)
+            baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)
         ))
         list.append(.hitRegion(rect: randomRect, actionTag: .titleSeedRandom))
         buttonY += buttonH + buttonGap
@@ -1117,7 +1120,7 @@ public enum HUDLayout {
         list.append(.text(
             rect: startTextRect,
             runs: [DisplayTextRun(text: "Start", color: startTextColor)],
-            baselineFromTop: max(0, (buttonH - lh) / 2)
+            baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)
         ))
         if canStart {
             list.append(.hitRegion(rect: startRect, actionTag: .titleSeedStart))
@@ -1172,7 +1175,7 @@ public enum HUDLayout {
             list.append(.roundRect(rect: brect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
             list.append(.strokeRect(rect: brect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
             let tRect = DisplayRect(x: bx + 8, y: buttonY, width: bw - 16, height: lh)
-            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: (buttonHeight - lh) / 2))
+            list.append(.text(rect: tRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonHeight)))
             list.append(.hitRegion(rect: brect, actionTag: tag))
             bx += bw + buttonGap
         }

@@ -200,18 +200,24 @@ public enum DisplayListRaster {
                 let g = UInt8((c >> 8) & 0xFF)
                 let b = UInt8((c >> 16) & 0xFF)
                 let a = UInt8((c >> 24) & 0xFF)
+                let s = run.scale
+                // The glyph's 7 rows (each `s` pixels tall) end one row above the baseline.
+                let glyphTop = baselineY - (BitmapFont.glyphHeight - 1) * s
+                let color = DisplayColor(r: r, g: g, b: b, a: a)
                 for gy in 0..<glyph.count {
                     let row = glyph[gy]
-                    for gx in 0..<5 { // 5 pixel columns
-                        if row & (0x80 >> gx) != 0 {
-                            let px = cursorX + gx
-                            let py = baselineY - BitmapFont.glyphHeight + 1 + gy // baseline is at row 6 (0-indexed 5)
-                            drawPixel(onto: &pixels, listWidth: listWidth, listHeight: listHeight,
-                                      x: px, y: py, color: DisplayColor(r: r, g: g, b: b, a: a), clipStack: clipStack)
+                    for gx in 0..<5 { // 5 pixel columns, bits 7..3
+                        guard row & (0x80 >> gx) != 0 else { continue }
+                        for sy in 0..<s {
+                            for sx in 0..<s {
+                                drawPixel(onto: &pixels, listWidth: listWidth, listHeight: listHeight,
+                                          x: cursorX + gx * s + sx, y: glyphTop + gy * s + sy,
+                                          color: color, clipStack: clipStack)
+                            }
                         }
                     }
                 }
-                cursorX += gw
+                cursorX += gw * s
             }
         }
     }

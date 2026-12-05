@@ -12,6 +12,7 @@ enum LiveViewport {
 }
 
 /// Common interface for platform-specific MTKView subclasses handling input.
+@MainActor
 protocol InputMetalViewProtocol: AnyObject {
     var onPaint: ((CellPosition) -> Void)? { get set }
     var onAim: ((CellPosition?) -> Void)? { get set }

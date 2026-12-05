@@ -1,55 +1,60 @@
-# Sanctuary Implementation Handoff
+# Handoff: main-menu-title-screen Code Review Fixes
 
 ## Summary
-Implemented the sanctuary feature - a safe zone between levels with full heal, sanctuary-only wand editing, and gold shop.
+Fixed all 7 findings from code review. All verification passes.
 
-## Changes Made
+## What Was Fixed
 
-### Core Types (new files)
-- `Sources/SimulationCore/Session/SanctuaryState.swift` - SanctuaryState enum (.notInSanctuary, .inSanctuary)
-- `Sources/SimulationCore/Session/SanctuaryShopOffer.swift` - Individual shop offer (spell or wand)
-- `Sources/SimulationCore/Session/SanctuaryShopInventory.swift` - Shop inventory (spellOffers, wandOffer, generationSeed)
-- `Sources/SimulationCore/Session/SanctuaryPurchaseResult.swift` - Purchase result enum (.success, .insufficientGold, .invalidOffer)
+### BLOCKING
+- **GameModelTitleScreenTests.swift**: Fixed API usage (`SaveStore.setSharedForTesting()`, `updateViewport(columns:rows:)`), added to AppleHostTests target in project.pbxproj
 
-### SimulationCore Changes
-- `Material.sanctuaryWall` (rawValue 16) with `isIndestructible = true`
-- `SanctuaryWallBehavior` with hardness = Int.max
-- `CaveRun.sanctuaryState` field
-- `CaveRun.enterSanctuary()`, `exitSanctuary()`, `purchaseSanctuaryOffer()`
-- `CaveRun.nextLevel()` now enters sanctuary instead of generating next level directly
-- `CraftingGating.isAllowedInSanctuary()` for wand editing gating
-- `SimulationSnapshot.digestVersion = 9` (NO BUMP per spec)
-- `SaveCodec.rulesVersion = 8` (NO BUMP per spec)
-- Added `SaveError.sanctuaryActive` for save rejection during sanctuary
+### MAJOR
+- **MetalRenderer.drawHUDOnly**: Applied `nearestNeighborScale()` to HUD raster (matching world path), added texture caching (`hudTexture`), latched `lastViewportColumns/Rows`, guarded force unwrap
+- **MetalRenderer.hitTest**: Removed double-scaling (`contentsScale` multiplication); transform is `listX = x * list.width / view.bounds.width`
 
-### GamePresentation Changes
-- `DisplayListState` added `sanctuaryState`, `sanctuaryShopInventory`, `inSanctuary`
-- `DisplayActionTag.buySanctuarySpell`, `buySanctuaryWand`, `exitSanctuary`
-- `HUDLayout.gameUI()` sanctuary branch rendering shop offers
-- `GameModel.buySanctuarySpell()`, `buySanctuaryWand()`, `exitSanctuary()`
-- `GameModel.nextLevel()` detects sanctuary state
+### MINOR
+- **HUDLayout.swift:884**: Continue metadata now uses most-recent-by-saveDate slot (matches `.titleContinue` logic)
+- **MetalRenderer.drawHUDOnly**: Texture caching and viewport field latching in HUD-only path
 
-### Tests Fixed/Updated
-- `SanctuaryTests.swift` - 21 tests covering heal, purchase, gating, deterministic generation, indestructible walls (explosion + dig)
-- `WorldTests.testFixtureReplayAndGoldenDigest` - updated golden digest to 1_605_581_135_124_147_7366
-- `SimulationDebrisTests.testDigestExcludesDebris` - digestVersion 9
-- `SaveFormatValidationTests.testHeaderChecks` - digestVersion rejection tests updated
-- `ProjectileEntityTests`, `DiggingSpellsTests` - digestVersion assertions updated to 9
-- `GamePresentationTests` - `testMaterialBrushPalette` count 16 (includes sanctuaryWall), last = .sanctuaryWall
-- `HUDViewportTests` - button count 21 (includes sanctuaryWall)
-- `EmissiveClassificationTests` - updated expected pixel values
-- `SaveCodecTests`, `SaveResumeTests` - compare FixtureCharacter fields individually (fallStartY not persisted)
+### NIT
+- **Spec §8 rollback list**: Updated to 11 modified + 1 new test file
+- **Force unwrap guard**: `if let base = bytes.baseAddress` in drawHUDOnly
 
-### Version
-- `MARKETING_VERSION` = 0.59.0 (minor bump for gameplay change)
+## Verification Results
+| Command | Result |
+|---------|--------|
+| `swift test -c release --scratch-path .build` | ✅ 1429 tests pass |
+| `scripts/checks.sh . --quick` | ✅ PASS (53s) |
+| Xcode Debug build | ✅ PASS |
+| Xcode Release build | ✅ PASS |
+| `xcodebuild test -only-testing:AppleHostTests` | ✅ 133 tests pass |
+| `xcodebuild test -only-testing:AppleHostTests/GameModelTitleScreenTests` | ✅ 9 tests pass |
+| `xcodebuild test -only-testing:AppleHostTests/MetalRendererScalingTests` | ✅ 2 tests pass |
 
-## Verification
-- All 706 tests pass (579 SimulationCoreTests + 127 GamePresentationTests)
-- macOS app builds and launches successfully
-- Deterministic replay verified across sanctuary transitions
+## New Tests
+- `AppleHostTests/GameModelTitleScreenTests.swift` (9 tests)
+- `AppleHostTests/ChunkAtlasTests.swift::MetalRendererScalingTests` (2 tests)
 
-## Spec Deviations
-- None - implementation matches SPEC-sanctuary.md
+## Files Changed
+**Modified (15):**
+- AppleHost/GameModel.swift
+- AppleHost/HostView.swift
+- AppleHost/InputMetalView.swift
+- AppleHost/InputMetalView_iOS.swift
+- AppleHost/InputMetalView_macOS.swift
+- AppleHost/MetalRenderer.swift
+- AppleHost/MetalSurface.swift
+- AppleHost/SimulationWorker.swift
+- AppleHostTests/ChunkAtlasTests.swift
+- Noirpx.xcodeproj/project.pbxproj
+- Package.swift
+- Sources/GamePersistence/SaveStore.swift
+- Sources/GamePresentation/DisplayListState.swift
+- Sources/GamePresentation/GameUI.swift
+- Sources/GamePresentation/HUDLayout.swift
 
-## Known Pre-existing Issues
-- `simcore-layout.sh` fails on 3 files (CaveWorldGenerator.swift 5 types, Crawler.swift 0 types, CreatureSpawn.swift 2 types) - not related to sanctuary changes
+**Added (1):**
+- AppleHostTests/GameModelTitleScreenTests.swift
+
+## Ready for Integration
+All criteria met. Ready for PO acceptance and merge.

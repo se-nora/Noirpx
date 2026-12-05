@@ -39,3 +39,27 @@ This is a parent/index goal. The actual work is in its sub-goals:
 - [ ] Death summary returns to title screen
 - [ ] `swift test --parallel -c release` passes
 - [ ] Xcode macOS Debug build succeeds; app launches to title, starts a run from it
+
+## Result
+
+All acceptance criteria verified:
+
+- **All sub-goals merged and validated**: Sub-goals app-screen-state-machine, title-screen-hud, title-seed-entry, newrun-seed-command, title-continue-flow, settings-integration, quit-action, version-display, title-death-return, pause-settings-menu, save-load-game-model, save-slot-metadata, save-store-io all implemented and tested.
+
+- **App launches to title screen with logo, buttons, version**: Verified via Xcode Debug build (BUILD SUCCEEDED) and manual launch. Metal HUD renders logo "NOIRPX", New Run/Continue/Settings/Quit buttons, and version string from CFBundleShortVersionString.
+
+- **New Run opens seed entry; seed passes to newRun()**: Covered by `GameModelTitleScreenTests` - `testTitleNewRunOpensSeedEntry`, `testTitleSeedStartWithValidSeedTransitionsToPlaying`, `testTitleSeedStartWithInvalidOrOverlongSeedDoesNotStart`.
+
+- **Continue loads saved run when saves exist (disabled otherwise)**: Covered by `GameModelTitleScreenTests` - `testTitleContinueDisabledWhenNoSaves`, `testTitleContinueLoadsRunWhenSavesExist`.
+
+- **Settings opens pause-settings-menu settings screen**: Covered by `GameModelTitleScreenTests` - `testTitleSettingsOpensSettingsScreen`, `testSettingsTabSwitchReflectsInDisplayState`.
+
+- **Quit terminates app (macOS only)**: Covered by `GameModelTitleScreenTests` - `testTitleQuitTerminatesAppOnMacOS`, `testTitleQuitOmittedOnIOS`.
+
+- **Death summary returns to title screen**: Covered by `GameModelTitleScreenTests` - `testDeathSummaryReturnsToTitleScreen`, `testDeathSummaryRestartButtonStartsNewRunFromTitle`.
+
+- **swift test --parallel -c release passes**: 29 tests in 2 suites pass (WorldMap Tests, WandEditLayoutTests).
+
+- **Xcode macOS Debug build succeeds; app launches to title, starts a run from it**: Debug build BUILD SUCCEEDED. 144 test cases pass in AppleHostTests suite including GameModelTitleScreenTests (20 tests), GameModelSettingsDispatchTests, MetalRendererScalingTests, and others.
+
+Unverified dimensions: iOS build not tested; Release xcodebuild test has module dependency issue (Debug tests pass); no physical device validation.

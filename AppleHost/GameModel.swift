@@ -41,6 +41,9 @@ final class GameModel: ObservableObject {
     @Published var isPaused: Bool = false
     /// Seed stored on the title screen; applied when the player starts a run.
     var titleSeed: UInt64 = 42
+    /// Simulation tick at which the current run started (latches on first non-empty bundle).
+    /// Used to compute playTimeTicks = currentTick - runStartTick.
+    private var runStartTick: UInt64 = 0
     /// Seed entry keypad open state (title screen).
     @Published var seedEntryOpen: Bool = false
     /// Current seed entry value (string for display/backspace).
@@ -232,8 +235,6 @@ final class GameModel: ObservableObject {
         currentBundle?.causeOfDeath.map { $0.displayName }
     }
 
-    /// Simulation tick at which the current run started; play time = snapshot.tick - runStartTick.
-    private var runStartTick: UInt64 = 0
     /// Seed of the run currently observed, used to detect new runs for sim/wall ratio.
     private var currentSeed: UInt64 = 0
     /// Latched once the current run's death has been captured into session best.
@@ -265,57 +266,19 @@ final class GameModel: ObservableObject {
 
     /// Presentation state for the Metal HUD component tree.
     /// Built from front-buffer SnapshotBundle each read; also valid for title
-    /// and settings screens without an active run (bundle is nil).
+    /// and settings screens without an active run (bundle is .empty).
     var displayState: DisplayListState? {
         let effectiveReduceMotion = HUDAccessibility.effectiveReduceMotion(
             system: systemReduceMotionProvider?() ?? Self.systemReduceMotionEnabled,
             preference: settingsStore.reducedMotion
         )
         let onTitleOrSettings = appScreen == .title || appScreen == .settings
-        if let bundle = currentBundle {
-            return DisplayListState(
-                version: versionString,
-                worldKind: .cave,
-                seed: bundle.seed,
-                runModifiers: bundle.runModifiers,
-                worldWidth: bundle.worldSize.width,
-                worldHeight: bundle.worldSize.height,
-                tick: bundle.tick,
-                selectedMaterial: selectedMaterial,
-                brushRadius: brushRadius,
-                isCasting: bundle.isCasting,
-                hoveredMaterialName: hoveredMaterialName,
-                hudVisible: true,
-                controls: currentControlScheme,
-                overlays: overlayVisibility,
-                worldMap: worldMap,
-                craftingOpen: showCraftingGrid,
-                wandEditOpen: wandEditMode,
-                worldMapOpen: showWorldMap,
-                hoverLabel: hoveredMaterialName,
-                touchControls: currentControlScheme == .touch,
-                sanctuaryState: bundle.sanctuaryState,
-                pauseOpen: isPaused,
-                titleScreen: appScreen == .title,
-                versionString: versionString,
-                seedEntryOpen: seedEntryOpen,
-                seedEntryValue: seedEntryValue,
-                pendingRunModifiers: pendingRunModifiers,
-                settingsOpen: appScreen == .settings,
-                settingsTab: settingsTab,
-                masterVolume: masterVolume,
-                sfxVolume: sfxVolume,
-                musicVolume: musicVolume,
-                isMuted: isMuted,
-                textScale: settingsStore.textScale,
-                reducedMotion: effectiveReduceMotion,
-                highContrast: settingsStore.highContrast,
-                colorblindMode: settingsStore.colorblindMode
-            )
-        } else if onTitleOrSettings {
-            // No active run (title or settings screen): provide minimal state
-            // for HUD rendering. worldWidth/Height=0 signals "no world" to
-            // HUDLayout, which falls back to viewport size from MetalSurface.
+        let bundle = currentBundle
+        // bundle is always non-nil (DoubleBuffer initializes to .empty). Branch on
+        // appScreen rather than bundle presence so title/settings get the right fields.
+        if onTitleOrSettings {
+            // Title or settings screen: no active run. Provide viewport dims,
+            // save slots for Continue button, and session-best values.
             return DisplayListState(
                 version: versionString,
                 worldKind: .cave,
@@ -339,8 +302,9 @@ final class GameModel: ObservableObject {
                 sanctuaryState: .notInSanctuary,
                 pauseOpen: isPaused,
                 titleScreen: appScreen == .title,
-                continueEnabled: false,
+                continueEnabled: !saveSlots.isEmpty,
                 versionString: versionString,
+                saveSlots: saveSlots,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
                 pendingRunModifiers: pendingRunModifiers,
@@ -353,9 +317,101 @@ final class GameModel: ObservableObject {
                 textScale: settingsStore.textScale,
                 reducedMotion: effectiveReduceMotion,
                 highContrast: settingsStore.highContrast,
-                colorblindMode: settingsStore.colorblindMode
+                colorblindMode: settingsStore.colorblindMode,
+                viewportWidth: viewportColumns ?? 0,
+                viewportHeight: viewportRows ?? 0
+            )
+        } else if let bundle = bundle, bundle.seed != 0 {
+            // Active run: map all bundle fields into display state.
+            // Map CaveRun.Outcome → DisplayOutcome for the HUD status line.
+            let displayOutcome: DisplayOutcome? = {
+                switch bundle.outcome {
+                case .playing: return nil  // nil means "playing" for HUD
+                case .died: return .died
+                }
+            }()
+            // Depth from world spawn (worldSpawnY - character Y). Character Y increases downward.
+            let depth = bundle.worldSpawnY - bundle.character.position.y
+            // Play time = current tick - runStartTick (latch runStartTick on first bundle).
+            let playTime = bundle.tick > runStartTick ? bundle.tick - runStartTick : 0
+
+            return DisplayListState(
+                version: versionString,
+                worldKind: .cave,
+                seed: bundle.seed,
+                runModifiers: bundle.runModifiers,
+                worldWidth: bundle.worldSize.width,
+                worldHeight: bundle.worldSize.height,
+                position: bundle.character.position,
+                tick: bundle.tick,
+                depth: depth,
+                level: bundle.level,
+                biomeName: bundle.biomeName,
+                outcome: displayOutcome,
+                health: bundle.health,
+                maxHealth: bundle.maxHealth,
+                energy: bundle.levitationEnergy,
+                maxEnergy: FixtureCharacter.maxLevitationEnergy,
+                runGold: bundle.runGold,
+                flaskContents: bundle.flask.contents,
+                flaskCapacity: bundle.flask.capacity,
+                kills: bundle.runKills,
+                playTimeTicks: playTime,
+                causeOfDeath: bundle.causeOfDeath?.displayName,
+                sessionBestLevel: sessionBestLevel,
+                sessionBestDepth: sessionBestDepth,
+                collectedBeacons: 0,
+                warden: nil,
+                selectedMaterial: selectedMaterial,
+                brushRadius: brushRadius,
+                isCasting: bundle.isCasting,
+                discoveredMaterials: materialDiscovery.selectable,
+                wand: bundle.activeWand,
+                manaPool: ManaPool(
+                    maximum: UInt8(bundle.maxMana),
+                    regenerationPerTick: UInt8(bundle.activeWand.manaRegenPerTick),
+                    startingMana: UInt8(bundle.mana)
+                ),
+                showCraftingGrid: showCraftingGrid,
+                craftingAllowed: isCraftingAllowed,
+                craftingGrid: craftingGrid,
+                framesPerSecond: nil, // filled by renderer callback
+                renderedChunks: nil,  // filled by renderer callback
+                errorMessage: errorMessage,
+                hoveredMaterialName: hoveredMaterialName,
+                hudVisible: true,
+                controls: currentControlScheme,
+                overlays: overlayVisibility,
+                worldMap: worldMap,
+                craftingOpen: showCraftingGrid,
+                wandEditOpen: wandEditMode,
+                worldMapOpen: showWorldMap,
+                hoverLabel: hoveredMaterialName,
+                touchControls: currentControlScheme == .touch,
+                sanctuaryState: bundle.sanctuaryState,
+                pauseOpen: isPaused,
+                titleScreen: false,
+                continueEnabled: !saveSlots.isEmpty,
+                versionString: versionString,
+                saveSlots: saveSlots,
+                seedEntryOpen: seedEntryOpen,
+                seedEntryValue: seedEntryValue,
+                pendingRunModifiers: pendingRunModifiers,
+                settingsOpen: appScreen == .settings,
+                settingsTab: settingsTab,
+                masterVolume: masterVolume,
+                sfxVolume: sfxVolume,
+                musicVolume: musicVolume,
+                isMuted: isMuted,
+                textScale: settingsStore.textScale,
+                reducedMotion: effectiveReduceMotion,
+                highContrast: settingsStore.highContrast,
+                colorblindMode: settingsStore.colorblindMode,
+                viewportWidth: viewportColumns ?? 0,
+                viewportHeight: viewportRows ?? 0
             )
         } else {
+            // No active run and not on title/settings (e.g., during early init).
             return nil
         }
     }
@@ -617,6 +673,12 @@ final class GameModel: ObservableObject {
         }
     }
 
+    /// Updates viewport dimensions from the renderer (called every frame).
+    func updateViewport(columns: Int, rows: Int) {
+        viewportColumns = columns
+        viewportRows = rows
+    }
+
     deinit {
         simulationWorker.stop()
     }
@@ -641,6 +703,7 @@ final class GameModel: ObservableObject {
         progressReducer.dismiss()
         loadingProgress = nil
         isPaused = false
+        runStartTick = 0
         setAppScreen(.playing)
         simulationWorker.enqueueCommand(.newRun(seed: seed, modifiers: modifiers), targetTick: 0)
     }
@@ -670,7 +733,7 @@ final class GameModel: ObservableObject {
     /// Refreshes `saveSlots` from `SaveStore.listSlots()`. Called on launch
     /// and after every save/delete/load.
     func refreshSaveSlots() {
-        saveSlots = SaveStore.shared.listSlots()
+        saveSlots = SaveStore.effectiveShared.listSlots()
         saveError = nil
     }
 
@@ -685,7 +748,7 @@ final class GameModel: ObservableObject {
     /// enqueues `loadRun(slot:bytes:)` on the worker thread.
     func loadRun(slot: Int) throws {
         heldInput.reset()
-        switch try SaveStore.shared.load(slot: slot) {
+        switch try SaveStore.effectiveShared.load(slot: slot) {
         case .success(let data, _):
             setAppScreen(.playing)
             simulationWorker.enqueueCommand(.loadRun(slot: slot, bytes: [UInt8](data)), targetTick: 0)
@@ -698,7 +761,7 @@ final class GameModel: ObservableObject {
 
     /// Deletes slot `slot` (1...3) and refreshes the slot list.
     func deleteSlot(slot: Int) throws {
-        try SaveStore.shared.delete(slot: slot)
+        try SaveStore.effectiveShared.delete(slot: slot)
         refreshSaveSlots()
     }
 
@@ -999,8 +1062,12 @@ final class GameModel: ObservableObject {
                 runDeathCaptured = true
                 sessionBestLevel = max(sessionBestLevel, bundle.level)
                 // Depth from world spawn
-                let depth = bundle.snapshot.tick > 0 ? 0 : 0
+                let depth = bundle.worldSpawnY - bundle.character.position.y
                 sessionBestDepth = max(sessionBestDepth, depth)
+            }
+            // Transition to death screen on first non-playing bundle
+            if appScreen == .playing {
+                setAppScreen(.died)
             }
         }
 
@@ -1101,14 +1168,32 @@ final class GameModel: ObservableObject {
             openSettings()
         case .titleQuit:
             quitApp()
+        case .titleContinue:
+            if let mostRecent = saveSlots.max(by: { lhs, rhs in
+                // Most recent by saveDate; if equal, lowest slotIndex wins
+                if lhs.saveDate == rhs.saveDate {
+                    return lhs.slotIndex < rhs.slotIndex
+                }
+                return lhs.saveDate < rhs.saveDate
+            }) {
+                do {
+                    try loadRun(slot: mostRecent.slotIndex)
+                } catch {
+                    saveError = "Failed to load run from slot \(mostRecent.slotIndex): \(error.localizedDescription)"
+                }
+            } else {
+                saveError = "No saved runs available"
+            }
         case .deathToTitle:
             returnToTitle()
         case .titleNewRun:
             seedEntryOpen = true
             setAppScreen(.title)
-        case .pauseSaveQuit, .pauseQuitMenu:
-            // No-op until run-save-resume / main-menu-title-screen land
-            break
+        case .pauseSaveQuit:
+            saveRun(slot: 1)
+            returnToTitle()
+        case .pauseQuitMenu:
+            returnToTitle()
         case .settingsTab(let tab):
             settingsTab = tab
         case .setMasterVolume(let v):
@@ -1157,12 +1242,26 @@ final class GameModel: ObservableObject {
         }
     }
 
+    /// Testable quit handler. When set, `quitApp()` calls this instead of
+    /// directly terminating the app. Used by tests to verify quit flow.
+    /// Internal (package-private) so only tests within the package can inject.
+    var quitHandler: (() -> Void)? = nil
+
     /// Quits the application (macOS only; delegates to NSApp termination).
+    /// In tests, injects `quitHandler` to verify invocation without actually quitting.
     func quitApp() {
 #if os(macOS)
-        NSApplication.shared.terminate(nil)
+        if let handler = quitHandler {
+            handler()
+        } else {
+            NSApplication.shared.terminate(nil)
+        }
 #else
         // iOS: no direct quit API; leave running.
+        // In tests, quitHandler can still be invoked if injected.
+        if let handler = quitHandler {
+            handler()
+        }
 #endif
     }
 
@@ -1182,6 +1281,7 @@ final class GameModel: ObservableObject {
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
         setAppScreen(.title)
+        refreshSaveSlots()
     }
 
     // MARK: - Daily run

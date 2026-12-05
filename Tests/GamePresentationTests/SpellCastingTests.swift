@@ -282,7 +282,7 @@ final class SpellCastingTests: XCTestCase {
         XCTAssertEqual(pool.current, 255) // Capped at maximum
     }
 
-    func testCancelCastRefundsManaKeepsCooldown() throws {
+    func testCancelCastBeforeFiringSpendsNothing() throws {
         var controller = WandController()
         controller.manaPool = ManaPool(startingMana: 100)
 
@@ -305,14 +305,14 @@ final class SpellCastingTests: XCTestCase {
         XCTAssertEqual(controller.tryStartCast(), .started)
         // Mana and cooldown not set until spell fires on tick()
         XCTAssertEqual(controller.manaPool.current, 100)
-        XCTAssertEqual(controller.wand.slots[0]?.manaReserved, 0)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
 
-        // Cancel cast - nothing spent, nothing to refund
+        // Cancel cast before the spell fires: nothing was spent
         controller.cancelCast()
         XCTAssertEqual(controller.manaPool.current, 100)
-        XCTAssertEqual(controller.wand.slots[0]?.manaReserved, 0)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
+        // Release ends the sequence like running out of slots: the wand recharges
+        if case .recharging = controller.castState {} else { XCTFail("release starts the recharge") }
     }
 
     // MARK: - Slot Cycling Wrap

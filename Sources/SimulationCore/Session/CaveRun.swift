@@ -1722,7 +1722,6 @@ public struct CaveRun {
                    let blueprint = RecipeRegistry.blueprintById[spellState.blueprintId] {
                     var spell = Spell(blueprint: blueprint)
                     spell.cooldownRemaining = spellState.cooldownRemaining
-                    spell.manaReserved = spellState.manaReserved
                     spell.modifierApplied = spellState.modifierApplied
                     slots.append(spell)
                 } else {

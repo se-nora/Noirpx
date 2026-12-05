@@ -90,6 +90,38 @@ struct WandEditLayoutTests {
         }
     }
 
+    @Test("WandEditLayout Commit and Discard labels draw inside their buttons")
+    func testWandEditButtonLabelsInsideButtons() {
+        let state = makeState(wand: makeWand(capacity: 3))
+        let list = WandEditLayout.wandEditPanel(width: 480, height: 270, state: state)
+        var buttons: [DisplayActionTag: DisplayRect] = [:]
+        for item in list.items {
+            if case .hitRegion(let rect, let tag) = item, tag == .commitWandEdit || tag == .discardWandEdit {
+                buttons[tag] = rect
+            }
+        }
+        #expect(buttons.count == 2)
+        for item in list.items {
+            guard case .text(let rect, let runs, let baseline) = item,
+                  let label = runs.first?.text, label == "Commit" || label == "Discard",
+                  let button = buttons[label == "Commit" ? .commitWandEdit : .discardWandEdit] else { continue }
+            // Raster the label alone and find its inked rows.
+            var single = DisplayList(width: list.width, height: list.height)
+            single.append(.text(rect: rect, runs: runs, baselineFromTop: baseline))
+            let pixels = DisplayListRaster.overlay(single)
+            var rows: [Int] = []
+            for y in 0..<list.height {
+                for x in 0..<list.width where pixels[(y * list.width + x) * 4 + 3] != 0 {
+                    rows.append(y)
+                    break
+                }
+            }
+            #expect(!rows.isEmpty, "\(label) draws nothing")
+            #expect((rows.first ?? -1) >= button.y, "\(label) ink starts above its button")
+            #expect((rows.last ?? Int.max) < button.y + button.height, "\(label) ink ends below its button")
+        }
+    }
+
     @Test("WandEditLayout hit regions match slot capacity")
     func testWandEditHitRegionsMatchCapacity() {
         let capacity = 3

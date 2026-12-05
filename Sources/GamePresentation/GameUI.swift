@@ -7,8 +7,10 @@ import SimulationCore
 /// and the interactive hit-rect registry. It builds the display list for a
 /// given `DisplayListState` and provides hit-test dispatch.
 public struct GameUI: Sendable {
-    /// Scale factor applied to logical frames to produce display-list pixels.
-    /// Derived as `outputHeight / 450.0` where 450 is the design reference height.
+    /// Scale factor applied to logical frames to produce display-list pixels:
+    /// `outputHeight / designHeight`. The app host builds GameUI at its
+    /// `HUDCanvas` with `designHeight == outputHeight` (scale 1), because the
+    /// canvas already carries the whole-number pixel magnification.
     public let scale: Float
 
     /// Outer padding in logical pixels (before scale).

@@ -201,7 +201,7 @@ public enum DisplayListRaster {
                 let b = UInt8((c >> 16) & 0xFF)
                 let a = UInt8((c >> 24) & 0xFF)
                 let s = run.scale
-                // The glyph's last row sits on the baseline; rows grow upward by `s` pixels each.
+                // The glyph's 7 rows (each `s` pixels tall) end one row above the baseline.
                 let glyphTop = baselineY - (BitmapFont.glyphHeight - 1) * s
                 let color = DisplayColor(r: r, g: g, b: b, a: a)
                 for gy in 0..<glyph.count {

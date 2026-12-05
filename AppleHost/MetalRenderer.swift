@@ -35,7 +35,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// State and canvas of the frame `drawHUDOnly` last presented. Menu screens are
     /// static, so an unchanged pair skips the frame entirely (the layer keeps showing
     /// it). Any other draw path clears this so returning to a menu redraws.
-    private var presentedHUDOnly: (state: DisplayListState, canvas: HUDCanvas)?
+    private var presentedHUDOnly: (state: DisplayListState, canvas: HUDCanvas, drawableSize: CGSize)?
     /// Called on the main thread after each successful `gameUI.displayList(state:)`
     /// build, so platform hosts can refresh accessibility elements.
     var onDisplayStateDrawn: (() -> Void)?
@@ -217,10 +217,30 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
     }
 
-    /// Hit regions registered during the last HUD display-list build.
-    /// Read-only snapshot for platform accessibility overlays.
-    func lastHitRegions() -> [HitRegion] {
-        gameUI?.hitRegistry.allRegions ?? []
+    /// Hit regions registered during the last HUD display-list build, mapped
+    /// into `view`'s points (the space `hitTest` receives), for platform
+    /// accessibility overlays. This is the inverse of `hitTest`'s mapping:
+    /// display-list pixels → placement in drawable pixels → view points.
+    @MainActor
+    func lastHitRegions(in view: MTKView) -> [HitRegion] {
+        guard let gameUI = gameUI, let placement = lastHUDPlacement,
+              placement.listWidth > 0, placement.listHeight > 0,
+              view.drawableSize.width > 0, view.drawableSize.height > 0 else { return [] }
+        let toPointsX = Double(view.bounds.width) / Double(view.drawableSize.width)
+        let toPointsY = Double(view.bounds.height) / Double(view.drawableSize.height)
+        let pixelX = Double(placement.rect.width) / Double(placement.listWidth)
+        let pixelY = Double(placement.rect.height) / Double(placement.listHeight)
+        return gameUI.hitRegistry.allRegions.map { region in
+            let minX = (Double(placement.rect.minX) + Double(region.rect.x) * pixelX) * toPointsX
+            let minY = (Double(placement.rect.minY) + Double(region.rect.y) * pixelY) * toPointsY
+            let maxX = (Double(placement.rect.minX) + Double(region.rect.x + region.rect.width) * pixelX) * toPointsX
+            let maxY = (Double(placement.rect.minY) + Double(region.rect.y + region.rect.height) * pixelY) * toPointsY
+            let x = Int(minX.rounded(.down)), y = Int(minY.rounded(.down))
+            return HitRegion(rect: DisplayRect(x: x, y: y,
+                                               width: Int(maxX.rounded(.up)) - x,
+                                               height: Int(maxY.rounded(.up)) - y),
+                             tag: region.tag)
+        }
     }
 
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -820,7 +840,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         guard let baseTexture = makeCanvasTexture(DisplayListRaster.overlay(list),
                                                   width: list.width, height: list.height, canvas: canvas) else { return }
         if let interval = frameIntervalUs { onFrameTime(interval) }
-        drawCanvasQuad(in: view, drawable: drawable, base: baseTexture, hud: blankTexture(), placement: canvas.placement)
+        _ = drawCanvasQuad(in: view, drawable: drawable, base: baseTexture, hud: blankTexture(), placement: canvas.placement)
     }
 
     /// HUD-only draw path for screens without a world render frame (title, settings, paused, died).
@@ -841,7 +861,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         guard var gameUI = gameUI, let state = gameModel.displayState else { return }
         // Nothing changed since the last presented menu frame: skip rasterizing,
         // uploading, and presenting (checked before acquiring a drawable).
-        if let presented = presentedHUDOnly, presented.state == state, presented.canvas == canvas {
+        // The drawable size is part of the key: two sizes can share a canvas and
+        // placement, and the old frame would otherwise be shown resampled.
+        if let presented = presentedHUDOnly, presented.state == state, presented.canvas == canvas,
+           presented.drawableSize == view.drawableSize {
             return
         }
         guard let drawable = view.currentDrawable else { return }
@@ -859,8 +882,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         guard let hudTexture = makeCanvasTexture(hudRaster, width: displayList.width,
                                                  height: displayList.height, canvas: canvas) else { return }
         if let interval = frameIntervalUs { onFrameTime(interval) }
-        drawCanvasQuad(in: view, drawable: drawable, base: blankTexture(), hud: hudTexture, placement: canvas.placement)
-        presentedHUDOnly = (state: state, canvas: canvas)
+        if drawCanvasQuad(in: view, drawable: drawable, base: blankTexture(), hud: hudTexture, placement: canvas.placement) {
+            presentedHUDOnly = (state: state, canvas: canvas, drawableSize: view.drawableSize)
+        }
     }
 
     /// Publishes `canvas` to GameModel and (re)builds the GameUI tree for it.
@@ -890,7 +914,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             upload = Self.nearestNeighborScale(pixels: pixels, sourceWidth: max(1, width), sourceHeight: max(1, height),
                                                destinationWidth: canvas.width, destinationHeight: canvas.height)
         }
-        guard upload.count >= canvas.width * canvas.height * 4 else { return }
+        guard upload.count >= canvas.width * canvas.height * 4 else {
+            report("HUD raster is \(upload.count) bytes; expected \(canvas.width * canvas.height * 4) for the HUD canvas.")
+            return
+        }
         upload.withUnsafeBytes { bytes in
             texture.replace(region: MTLRegionMake2D(0, 0, canvas.width, canvas.height),
                             mipmapLevel: 0, withBytes: bytes.baseAddress!,
@@ -927,13 +954,15 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     }
 
     /// Draws base + HUD into `placement` (drawable pixels) with ambient=1.0 and no light.
+    /// Returns whether the frame was committed for presentation.
+    @discardableResult
     private func drawCanvasQuad(in view: MTKView, drawable: CAMetalDrawable,
-                                base: MTLTexture?, hud: MTLTexture?, placement: DisplayRect) {
+                                base: MTLTexture?, hud: MTLTexture?, placement: DisplayRect) -> Bool {
         guard let queue, let pipeline, let base, let hud, let light = blankTexture(),
               let commandBuffer = queue.makeCommandBuffer(),
               let descriptor = view.currentRenderPassDescriptor else {
             report("Could not create Metal frame resources.")
-            return
+            return false
         }
         descriptor.colorAttachments[0].texture = drawable.texture
         descriptor.colorAttachments[0].loadAction = .clear
@@ -941,7 +970,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         descriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
             report("Could not create render encoder.")
-            return
+            return false
         }
         encoder.setViewport(MTLViewport(originX: Double(placement.x), originY: Double(placement.y),
                                         width: Double(placement.width), height: Double(placement.height),
@@ -967,6 +996,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
         commandBuffer.commit()
+        return true
     }
 
     private func report(_ message: String) {

@@ -51,6 +51,7 @@ struct HostView: View {
                     onTouchControl: { control, pressed in model.setTouch(control, pressed: pressed) },
                     onActionTag: { tag in model.handleActionTag(tag) },
                     onPauseToggle: { model.togglePause() },
+                    onEscape: { model.handleEscape() },
                     onBrushRadiusChanged: { delta in
                         model.setBrushRadius(model.brushRadius + delta)
                     },

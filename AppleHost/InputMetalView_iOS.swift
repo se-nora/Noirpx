@@ -29,6 +29,8 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     var onActionTag: ((DisplayActionTag) -> Void)?
     /// Called when the platform pause trigger fires (iOS pause button).
     var onPauseToggle: (() -> Void)?
+    /// Called when the Escape gesture fires (iOS). Currently unused on iOS.
+    var onEscape: (() -> Void)?
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?

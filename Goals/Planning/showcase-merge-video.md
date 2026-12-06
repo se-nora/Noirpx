@@ -7,7 +7,6 @@ track: feature
 runner: claude
 complexity: 4
 depends: [sandbox-showcase-mode]
-blocked-by: [config-repo-write-access]
 areas: [tooling]
 ---
 

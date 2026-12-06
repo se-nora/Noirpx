@@ -20,12 +20,13 @@ without a window and identical on macOS and iOS.
   `placement`. `DisplayListState.viewportWidth/Height` carry the canvas size
   and `safeAreaInsets` the window insets in canvas pixels.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
-  in draw order: `HudBar`, `HoverLabel`, `InventoryPanel`, `MaterialPicker`,
-  `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`, then the screens
-  `TitleScreen`, `SeedEntry`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
-  `SettingsScreen`. Later children draw over earlier ones, so a screen covers
-  the in-game HUD. The crafting panel opens only after the run, so it sits
-  above the death summary; pause and settings are modal and sit above all.
+  in draw order: `HudBar`, `WandSlotStrip`, `HoverLabel`, `InventoryPanel`,
+  `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
+  then the screens `TitleScreen`, `SeedEntry`, `DeathSummary`, `CraftingPanel`,
+  `PauseOverlay`, `SettingsScreen`. Later children draw over earlier ones, so a
+  screen covers the in-game HUD. The crafting panel opens only after the run, so
+  it sits above the death summary; pause and settings are modal and sit above
+  all.
 - **Raster**: the list is rasterized at canvas resolution
   (`DisplayListRaster.overlay`, alpha 255 wherever anything draws), scaled by
   `pixelScale` with nearest-neighbour sampling, and blended over the world by
@@ -73,6 +74,20 @@ catch clicks through it.
   because it changes with every cast; the wand's mana cap is wand
   information and lives in the inventory. Display-only: no hit regions, so clicks over it reach
   the world.
+- **`WandSlotStrip`**: a horizontal strip anchored at the safe-area
+  left edge (`safeLeft`), 8 pt below the `HudBar` bottom, showing the active
+  wand's spell slots. Each slot is a square cell: spell color (mapped by name
+  keyword: spark/bolt=yellow, fire=orange, ice=cyan, acid/poison=green,
+  heal=pink, shield=light blue, default=purple) as a filled square with a
+  thin border; active slot highlighted with `HUDPanelStyle.selectedRow`; next-
+  to-fire slot marked with a `>` glyph (`BitmapFont` ">") in
+  `HUDPanelStyle.next` at the cell's leading edge; spell name in a capped-
+  width column with mana cost (`Nmp`) and cooldown (`cdN`); empty slots show
+  `-` in the name column and a dim border; cooldown bar (orange,
+  `HUDPanelStyle.cooldown`) fills the cell bottom proportional to remaining
+  cooldown. Draws only while a run is playing
+  (`DisplayListState.outcome == .playing`). Display-only: no hit regions,
+  clicks pass through to the world.
 - **`HoverLabel`**: the name of the material under the cursor or touch, in a
   pill at the bottom left inside the safe area. It sits above the touch
   controls when they are shown. Display-only, and no other component

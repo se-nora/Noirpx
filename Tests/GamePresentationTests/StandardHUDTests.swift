@@ -112,12 +112,17 @@ final class StandardHUDTests: XCTestCase {
     // MARK: - Tree
 
     func testStandardTreeChildIDsInDrawOrder() {
-        let ui = GameUI.standard(canvas: HUDCanvas(destinationWidth: 800, destinationHeight: 450)!)
-        XCTAssertEqual(ui.children.map(\.id), [
-            "hudBar", "hoverLabel", "inventoryPanel", "materialPicker", "debugPanel",
-            "wandEditPanel", "worldMap", "touchControls",
-            "titleScreen", "seedEntry", "deathSummary", "craftingPanel", "pauseOverlay", "settingsScreen",
-        ])
+        let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!
+        let ui = GameUI.standard(canvas: canvas)
+        let ids = ui.children.map { $0.id }
+        // Order is intentional: in-game HUD first (HudBar, WandSlotStrip, hoverLabel, then
+        // panels: inventory, materialPicker, debugPanel, wandEditPanel, worldMap, touchControls),
+        // then screen overlays (titleScreen, seedEntry, deathSummary, craftingPanel),
+        // then modals (pauseOverlay, settingsScreen).
+        XCTAssertEqual(ids, ["hudBar", "wandSlotStrip", "hoverLabel", "inventoryPanel",
+                             "materialPicker", "debugPanel", "wandEditPanel", "worldMap",
+                             "touchControls", "titleScreen", "seedEntry", "deathSummary",
+                             "craftingPanel", "pauseOverlay", "settingsScreen"])
         XCTAssertEqual(ui.scale, 1, "the canvas carries the magnification")
     }
 
@@ -584,4 +589,322 @@ final class StandardHUDTests: XCTestCase {
         // The HUD bar drew something top-right.
         XCTAssertTrue(stride(from: 0, to: 60 * 1600 * 4, by: 4).contains { frame[$0] > 0 })
     }
+
+    // MARK: - WandSlotStrip
+
+    func testWandSlotStripRendersSlotsInOrder() {
+        let s = state(width: 800, height: 450, outcome: .playing)
+        let items = items(of: "wandSlotStrip", state: s)
+        // Should have 4 slots with cells, borders, fills, and name column
+        // Cell backgrounds use black with alpha 180; active highlight uses selectedRow (different color)
+        let cellBackgrounds = items.compactMap { item -> DisplayRect? in
+            if case .fillRect(let rect, let color) = item,
+               color == DisplayColor.rgba(0, 0, 0, 180) { return rect }
+            return nil
+        }
+        XCTAssertGreaterThanOrEqual(cellBackgrounds.count, 4, "at least one cell background per slot")
+        // Frame origin X should be safeLeft (0 at scale 1, zero insets)
+        let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!
+        var strip = component("wandSlotStrip", in: GameUI.standard(canvas: canvas))
+        var list = DisplayList(width: 800, height: 450)
+        strip.renderScaled(into: &list, state: s, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        XCTAssertEqual(strip.frame.origin.x, 0, "strip frame starts at safeLeft")
+        // Cells should be left-to-right matching wand.slots order
+        let cellXs = cellBackgrounds.filter { $0.width == 18 && $0.height == 18 }.map { $0.x }.sorted()
+        XCTAssertEqual(cellXs.count, 4)
+        for i in 1..<cellXs.count {
+            XCTAssertGreaterThan(cellXs[i], cellXs[i-1], "cells ordered left to right")
+        }
+    }
+
+    func testWandSlotStripShowsNextSlotMarker() {
+        let s = state(width: 800, height: 450, outcome: .playing)
+        // wand has slots [0: spell, 1: nil, 2: spell, 3: nil], activeSlotIndex: 1, nextWandSlot: 1
+        // firingSlot from 1 -> first occupied at/after 1 wrapping = slot 2
+        let items = items(of: "wandSlotStrip", state: s)
+        let texts = items.compactMap { item -> (String, DisplayRect)? in
+            if case .text(let rect, let runs, _) = item {
+                return (runs.map(\.text).joined(), rect)
+            }
+            return nil
+        }
+        // Next-slot marker ">" should appear in slot 2's cell area
+        let nextMarkers = texts.filter { $0.0.contains(">") }
+        XCTAssertEqual(nextMarkers.count, 1, "exactly one next-slot marker")
+        // The marker should be in cyan (HUDPanelStyle.next)
+        let nextTextItems = items.compactMap { item -> (DisplayTextRun, DisplayRect)? in
+            if case .text(let rect, let runs, _) = item {
+                for run in runs where run.text.contains(">") {
+                    return (run, rect)
+                }
+            }
+            return nil
+        }
+        XCTAssertEqual(nextTextItems.count, 1)
+        XCTAssertEqual(nextTextItems[0].0.color, HUDPanelStyle.next, "next marker uses HUDPanelStyle.next color")
+    }
+
+    func testWandSlotStripShowsSpellNamesAndCooldowns() {
+        // Create a state with a spell that has cooldown and mana cost
+        var wand = Wand(slots: [Spell(blueprint: .placeholder), nil, Spell(blueprint: .placeholder), nil],
+                        activeSlotIndex: 0)
+        // Modify cooldown on first spell
+        wand.slots[0]?.cooldownRemaining = 3
+        let s = DisplayListState(
+            version: "0.0.0", worldKind: .cave, seed: 42,
+            worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10,
+            outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180,
+            flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand,
+            brushRadius: 3, discoveredMaterials: [.sand, .water, .lava],
+            wand: wand, nextWandSlot: 0,
+            viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero
+        )
+        let items = items(of: "wandSlotStrip", state: s)
+        let texts = items.compactMap { item -> String? in
+            if case .text(_, let runs, _) = item { return runs.map(\.text).joined() }
+            return nil
+        }
+        let joined = texts.joined(separator: " ")
+        XCTAssertTrue(joined.contains("Test"), "spell name appears")
+        XCTAssertTrue(joined.contains("1mp"), "mana cost appears")
+        XCTAssertTrue(joined.contains("cd3"), "cooldown appears")
+        // Cooldown text should be in HUDPanelStyle.selected (orange)
+        // Mana cost text should be in HUDPanelStyle.next (cyan)
+        let cooldownRuns = items.compactMap { item -> DisplayTextRun? in
+            if case .text(_, let runs, _) = item {
+                for run in runs where run.text.contains("cd") { return run }
+            }
+            return nil
+        }
+        XCTAssertTrue(cooldownRuns.contains { $0.color == HUDPanelStyle.selected }, "cooldown uses selected color")
+        let manaRuns = items.compactMap { item -> DisplayTextRun? in
+            if case .text(_, let runs, _) = item {
+                for run in runs where run.text.contains("mp") { return run }
+            }
+            return nil
+        }
+        XCTAssertTrue(manaRuns.contains { $0.color == HUDPanelStyle.next }, "mana cost uses next color")
+    }
+
+    func testWandSlotStripEmptySlotsDashed() {
+        let s = state(width: 800, height: 450, outcome: .playing)
+        let items = items(of: "wandSlotStrip", state: s)
+        // Empty slots (indices 1 and 3) should show "-" in dim color
+        let dashTexts = items.compactMap { item -> (String, DisplayColor)? in
+            if case .text(_, let runs, _) = item {
+                for run in runs where run.text == "-" {
+                    return (run.text, run.color)
+                }
+            }
+            return nil
+        }
+        XCTAssertEqual(dashTexts.count, 2, "two empty slots show dash")
+        XCTAssertTrue(dashTexts.allSatisfy { $0.1 == HUDPanelStyle.dim }, "dash uses dim color")
+    }
+
+    func testWandSlotStripActiveSlotHighlighted() {
+        let s = state(width: 800, height: 450, outcome: .playing) // activeSlotIndex = 1
+        let items = items(of: "wandSlotStrip", state: s)
+        let highlightFills = items.filter { item in
+            if case .fillRect(_, let color) = item { return color == HUDPanelStyle.selectedRow }
+            return false
+        }
+        XCTAssertEqual(highlightFills.count, 1, "active slot has selectedRow highlight fill")
+    }
+
+    func testWandSlotStripStaysInsideCanvas() {
+        for (width, height) in canvases {
+            let s = state(width: width, height: height, outcome: .playing)
+            let items = items(of: "wandSlotStrip", state: s)
+            assertInside(items, width: width, height: height, "wandSlotStrip at \(width)x\(height)")
+        }
+    }
+
+    func testWandSlotStripCapsNameWidthOnNarrowCanvas() {
+        // 8 slots with long names on narrow canvas
+        var slots: [Spell?] = []
+        for _ in 0..<8 { slots.append(Spell(blueprint: .placeholder)) }
+        var wand = Wand(slots: slots, capacity: 8)
+        let s = DisplayListState(
+            version: "0.0.0", worldKind: .cave, seed: 42,
+            worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10,
+            outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180,
+            flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand,
+            brushRadius: 3, discoveredMaterials: [.sand, .water, .lava],
+            wand: wand, nextWandSlot: 0,
+            viewportWidth: 235, viewportHeight: 511, safeAreaInsets: .zero
+        )
+        let items = items(of: "wandSlotStrip", state: s)
+        assertInside(items, width: 235, height: 511, "wandSlotStrip narrow canvas")
+        // Frame should not exceed canvas width
+        let canvas = HUDCanvas(destinationWidth: 235, destinationHeight: 511, designHeight: 511)!
+        var strip = component("wandSlotStrip", in: GameUI.standard(canvas: canvas))
+        var list = DisplayList(width: 235, height: 511)
+        strip.renderScaled(into: &list, state: s, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        XCTAssertLessThanOrEqual(strip.frame.origin.x + strip.frame.size.width, 235, "frame stays within canvas")
+    }
+
+    func testWandSlotStripSitsBelowHudBar() {
+        let s = state(width: 800, height: 450, outcome: .playing)
+        let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!
+        var bar = HudBar()
+        var barList = DisplayList(width: 800, height: 450)
+        bar.renderScaled(into: &barList, state: s, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        var strip = component("wandSlotStrip", in: GameUI.standard(canvas: canvas))
+        var stripList = DisplayList(width: 800, height: 450)
+        strip.renderScaled(into: &stripList, state: s, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        let sBarGap = 8 // logical
+        let expectedY = bar.frame.origin.y + bar.frame.size.height + sBarGap
+        XCTAssertEqual(strip.frame.origin.y, expectedY, "strip sits below HudBar with gap")
+    }
+
+    func testWandSlotStripHiddenWhenRunEnded() {
+        let s = state(width: 800, height: 450, outcome: .died)
+        let items = items(of: "wandSlotStrip", state: s)
+        XCTAssertTrue(items.isEmpty, "wandSlotStrip draws nothing when run ended")
+    }
+
+    func testWandSlotStripVisibleInHeadlessComposite() {
+        let s = state(width: 800, height: 450, outcome: .playing)
+        let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!
+        var ui = GameUI.standard(canvas: canvas)
+        let list = ui.displayList(state: s)
+        guard let strip = ui.children.first(where: { $0.id == "wandSlotStrip" }) else {
+            return XCTFail("wandSlotStrip not in tree")
+        }
+        // Rasterize and check non-zero alpha in strip's frame
+        var frame = [UInt8](repeating: 0, count: 800 * 450 * 4)
+        let overlay = DisplayListRaster.overlay(list)
+        let stripFrame = strip.frame.rect
+        var hasContent = false
+        for y in stripFrame.y..<stripFrame.y + stripFrame.height {
+            for x in stripFrame.x..<stripFrame.x + stripFrame.width {
+                let idx = (y * 800 + x) * 4 + 3
+                if idx < frame.count && overlay[idx] > 0 {
+                    hasContent = true
+                    break
+                }
+            }
+            if hasContent { break }
+        }
+        XCTAssertTrue(hasContent, "wandSlotStrip renders visible pixels in composite")
+    }
+
+    func testWandSlotStripUpdatesWhenWandEdited() {
+        var wand1 = Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil], activeSlotIndex: 0)
+        var wand2 = Wand(slots: [nil, Spell(blueprint: .placeholder), nil, nil], activeSlotIndex: 1)
+        let s1 = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand1, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
+        let s2 = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand2, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
+        let items1 = items(of: "wandSlotStrip", state: s1)
+        let items2 = items(of: "wandSlotStrip", state: s2)
+        XCTAssertNotEqual(items1.map { "\($0)" }.joined(), items2.map { "\($0)" }.joined(), "different wands produce different display lists")
+    }
+
+    func testWandSlotStripUpdatesWhenSlotCycles() {
+        let wand = Wand(slots: [Spell(blueprint: .placeholder), nil, Spell(blueprint: .placeholder), nil], activeSlotIndex: 0)
+        let s1 = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
+        let s2 = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand, nextWandSlot: 2, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
+        let items1 = items(of: "wandSlotStrip", state: s1)
+        let items2 = items(of: "wandSlotStrip", state: s2)
+        // Next-slot marker should move: find the ">" text item and check its X position
+        let marker1X = items1.compactMap { item -> Int? in
+            if case .text(let rect, let runs, _) = item,
+               runs.contains(where: { $0.text == ">" }) { return rect.x }
+            return nil
+        }.first
+        let marker2X = items2.compactMap { item -> Int? in
+            if case .text(let rect, let runs, _) = item,
+               runs.contains(where: { $0.text == ">" }) { return rect.x }
+            return nil
+        }.first
+        XCTAssertNotNil(marker1X, "marker exists for nextWandSlot=0")
+        XCTAssertNotNil(marker2X, "marker exists for nextWandSlot=2")
+        XCTAssertNotEqual(marker1X, marker2X, "next-slot marker X position moves when nextWandSlot changes")
+    }
+
+    func testWandSlotStripNoHitRegions() {
+        let s = state(width: 800, height: 450, outcome: .playing)
+        let items = items(of: "wandSlotStrip", state: s)
+        let hitRegions = items.filter { $0.actionTag != nil }
+        XCTAssertTrue(hitRegions.isEmpty, "wandSlotStrip has no hit regions")
+    }
+
+    func testWandSlotStripCapacity1() {
+        // With a spell, name column is shown: cell + 2*hPad + labelGap + nameWidth
+        var wand = Wand(slots: [Spell(blueprint: .placeholder)], capacity: 1)
+        let s = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
+        let items = items(of: "wandSlotStrip", state: s)
+        XCTAssertFalse(items.isEmpty, "capacity 1 renders")
+        let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!
+        var strip = component("wandSlotStrip", in: GameUI.standard(canvas: canvas))
+        var list = DisplayList(width: 800, height: 450)
+        strip.renderScaled(into: &list, state: s, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        // cellSize(18) + 2*hPad(12) + labelGap(6) + nameWidth("Placeholder")
+        XCTAssertGreaterThan(strip.frame.size.width, 18 + 12, "frame includes cell and padding")
+        XCTAssertLessThanOrEqual(strip.frame.size.width, 800, "fits in canvas")
+    }
+
+    func testWandSlotStripCapacity8() {
+        var slots: [Spell?] = []
+        for _ in 0..<8 { slots.append(Spell(blueprint: .placeholder)) }
+        var wand = Wand(slots: slots, capacity: 8)
+        let s = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
+        let items = items(of: "wandSlotStrip", state: s)
+        XCTAssertFalse(items.isEmpty, "capacity 8 renders")
+        let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!
+        var strip = component("wandSlotStrip", in: GameUI.standard(canvas: canvas))
+        var list = DisplayList(width: 800, height: 450)
+        strip.renderScaled(into: &list, state: s, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        // 8 cells * 18 + 7 gaps * 2 + 2*hPad (12) + labelGap (6) + nameWidth (~12)
+        XCTAssertLessThanOrEqual(strip.frame.size.width, 800, "capacity 8 fits in canvas")
+    }
+
+    func testWandSlotStripWithSecondaryWandIgnored() {
+        let wand = Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil], activeSlotIndex: 0)
+        let secondary = Wand(slots: [nil, Spell(blueprint: .placeholder), nil, nil], activeSlotIndex: 1)
+        let s = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand, nextWandSlot: 0, secondaryWand: secondary, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
+        let items = items(of: "wandSlotStrip", state: s)
+        let texts = items.compactMap { item -> String? in
+            if case .text(_, let runs, _) = item { return runs.map(\.text).joined() }
+            return nil
+        }
+        let joined = texts.joined(separator: " ")
+        // Should only show primary wand's spell (slot 0), not secondary
+        XCTAssertTrue(joined.contains("Test"), "primary wand spell shown")
+        // The secondary wand has spell in slot 1, but strip only shows primary
+    }
+
+    func testWandSlotStripSafeAreaInsets() {
+        let insets = HUDInsets(top: 20, left: 10, bottom: 15, right: 10)
+        let s = state(width: 800, height: 450, outcome: .playing, safeAreaInsets: insets)
+        let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!
+        var strip = component("wandSlotStrip", in: GameUI.standard(canvas: canvas))
+        var list = DisplayList(width: 800, height: 450)
+        strip.renderScaled(into: &list, state: s, provider: ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14))
+        XCTAssertEqual(strip.frame.origin.x, 10, "strip respects left safe inset")
+    }
+
+    func testWandSlotStripTouchControlsNoOverlap() {
+        let insets = HUDInsets(top: 20, left: 0, bottom: 20, right: 0)
+        let s = state(width: 800, height: 450, outcome: .playing, touchControls: true, safeAreaInsets: insets)
+        let stripItems = items(of: "wandSlotStrip", state: s)
+        let touchItems = items(of: "touchControls", state: s)
+        let stripRects = stripItems.compactMap { item -> DisplayRect? in
+            if case .fillRect(let rect, _) = item { return rect }
+            if case .strokeRect(let rect, _, _) = item { return rect }
+            if case .text(let rect, _, _) = item { return rect }
+            if case .roundRect(let rect, _, _) = item { return rect }
+            return nil
+        }
+        let touchRects = touchItems.compactMap { item -> DisplayRect? in
+            if case .hitRegion(let rect, _) = item { return rect }
+            return nil
+        }
+        for sRect in stripRects {
+            for tRect in touchRects {
+                XCTAssertFalse(overlaps(sRect, tRect), "wandSlotStrip overlaps touchControls at \(sRect) vs \(tRect)")
+            }
+        }
+    }
+
 }

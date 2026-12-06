@@ -6,7 +6,7 @@
 # Default mode: runs the fixed set of 8 default-tier seeded replay tests in
 # Release (-c release --parallel --filter) and exits non-zero on any failure.
 # Cross-check-only mode (--cross-check-only): parses
-# Tests/SimulationCoreTests/GoldenDigests.swift and cross-checks its three
+# Tests/SimulationCoreTests/GoldenDigests.swift and cross-checks its four
 # absolute digest entries against the hardcoded literals in the corresponding
 # test source files; exits 1 on mismatch or parse failure (fail-closed).
 #
@@ -91,8 +91,7 @@ cross_check_only() {
       echo "error: extraction pattern matched $count occurrences in $test_file (expected exactly 1)" >&2
       return 1
     fi
-    val=$(grep -oE "$pattern" "$test_file" | sed -E 's/.*([0-9_]+|0x[0-9a-fA-F]+)$/\1/')
-    printf '%s' "$val"
+    grep -oE "$pattern" "$test_file"
   }
 
   # WorldTests: inline literal in XCTAssertEqual(first.snapshot.digest, NNN)
@@ -104,42 +103,39 @@ cross_check_only() {
   # StreamedWorldReplayTests: named constant let expectedStreamedGolden: UInt64 = 0x...
   streamed_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldReplayTests.swift" \
     'let expectedStreamedGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' | grep -oE '0x[0-9a-fA-F_]+') || true
+  # StreamedWorldPriorityReplayTests: named constant let expectedPriorityGolden: UInt64 = 0x...
+  priority_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldPriorityReplayTests.swift" \
+    'let expectedPriorityGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' | grep -oE '0x[0-9a-fA-F_]+') || true
 
   table_world=$(parse_table_entry "WorldTests/testFixtureReplayAndGoldenDigest") || true
   table_creature=$(parse_table_entry "CreatureDefensesTests/testDeterministicReplayGoldenDigest") || true
   table_streamed=$(parse_table_entry "StreamedWorldReplayTests/testTwoRunsMatchEveryTick") || true
+  table_priority=$(parse_table_entry "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick") || true
 
   local rc=0
 
-  if [ -z "$table_world" ]; then
-    echo "MISMATCH: WorldTests/testFixtureReplayAndGoldenDigest missing from golden table" >&2
-    rc=1
-  elif [ "$table_world" != "$world_val" ]; then
-    echo "MISMATCH: WorldTests/testFixtureReplayAndGoldenDigest expected ${world_val} got ${table_world}" >&2
-    rc=1
-  else
-    echo "OK: WorldTests/testFixtureReplayAndGoldenDigest digest ${world_val} matches golden table"
-  fi
+  # compare_entry <key> <source_val> <table_val>
+  compare_entry() {
+    local key="$1" source_val="$2" table_val="$3"
+    if [ -z "$source_val" ]; then
+      echo "MISMATCH: ${key} could not extract literal from test source" >&2
+      rc=1
+    elif [ -z "$table_val" ]; then
+      echo "MISMATCH: ${key} missing from golden table" >&2
+      rc=1
+    elif [ "$table_val" != "$source_val" ]; then
+      echo "MISMATCH: ${key} expected ${source_val} got ${table_val}" >&2
+      rc=1
+    else
+      echo "OK: ${key} digest ${source_val} matches golden table"
+    fi
+  }
 
-  if [ -z "$table_creature" ]; then
-    echo "MISMATCH: CreatureDefensesTests/testDeterministicReplayGoldenDigest missing from golden table" >&2
-    rc=1
-  elif [ "$table_creature" != "$creature_val" ]; then
-    echo "MISMATCH: CreatureDefensesTests/testDeterministicReplayGoldenDigest expected ${creature_val} got ${table_creature}" >&2
-    rc=1
-  else
-    echo "OK: CreatureDefensesTests/testDeterministicReplayGoldenDigest digest ${creature_val} matches golden table"
-  fi
-
-  if [ -z "$table_streamed" ]; then
-    echo "MISMATCH: StreamedWorldReplayTests/testTwoRunsMatchEveryTick missing from golden table" >&2
-    rc=1
-  elif [ "$table_streamed" != "$streamed_val" ]; then
-    echo "MISMATCH: StreamedWorldReplayTests/testTwoRunsMatchEveryTick expected ${streamed_val} got ${table_streamed}" >&2
-    rc=1
-  else
-    echo "OK: StreamedWorldReplayTests/testTwoRunsMatchEveryTick digest ${streamed_val} matches golden table"
-  fi
+  compare_entry "WorldTests/testFixtureReplayAndGoldenDigest" "${world_val:-}" "${table_world:-}"
+  compare_entry "CreatureDefensesTests/testDeterministicReplayGoldenDigest" "${creature_val:-}" "${table_creature:-}"
+  compare_entry "StreamedWorldReplayTests/testTwoRunsMatchEveryTick" "${streamed_val:-}" "${table_streamed:-}"
+  compare_entry "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick" "${priority_val:-}" \
+    "${table_priority:-}"
 
   return "$rc"
 }

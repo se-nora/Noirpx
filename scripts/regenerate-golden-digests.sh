@@ -2,7 +2,7 @@
 # scripts/regenerate-golden-digests.sh <worktree-path>
 #
 # Regenerates Tests/SimulationCoreTests/GoldenDigests.swift from the absolute
-# digest literals embedded in the three replay test source files:
+# digest literals embedded in the four replay test source files:
 #
 #   WorldTests/testFixtureReplayAndGoldenDigest   -> inline literal in
 #                                                     XCTAssertEqual(first.snapshot.digest, NNN)
@@ -10,6 +10,8 @@
 #                                                    let expectedGolden: UInt64 = 0x...
 #   StreamedWorldReplayTests/testTwoRunsMatchEveryTick -> named constant
 #                                                    let expectedStreamedGolden: UInt64 = 0x...
+#   StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick -> named constant
+#                                                    let expectedPriorityGolden: UInt64 = 0x...
 #
 # Re-running with no source change produces a byte-identical file
 # (sorted keys, no timestamps, deterministic formatting).
@@ -36,7 +38,11 @@ extract_literal() {
     echo "error: extraction pattern matched $count occurrences in $test_file (expected exactly 1)" >&2
     return 1
   fi
-  val=$(grep -oE "$pattern" "$test_file" | grep -oE "$capture")
+  val=$(grep -oE "$pattern" "$test_file" | grep -oE "$capture" || true)
+  if [ -z "$val" ]; then
+    echo "error: empty literal in $test_file" >&2
+    return 1
+  fi
   printf '%s' "$val"
 }
 
@@ -46,6 +52,8 @@ creature_val=$(extract_literal "Tests/SimulationCoreTests/CreatureDefensesTests.
   'let expectedGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F]+' '0x[0-9a-fA-F]+') || exit 1
 streamed_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldReplayTests.swift" \
   'let expectedStreamedGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' '0x[0-9a-fA-F_]+') || exit 1
+priority_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldPriorityReplayTests.swift" \
+  'let expectedPriorityGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' '0x[0-9a-fA-F_]+') || exit 1
 
 cat > "$TMP" <<EOF
 // Golden replay digests for the deterministic-replay CI gate.
@@ -64,6 +72,8 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": $creature_val,
+        // Priority-driven streamed world: generator v1, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), scan schedule, digest v20.
+        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": $priority_val,
         // Streamed world: generator v1, wanted/keep/simulated radii 6/8/4,
         // install cap 4, scan schedule, digest v20.
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": $streamed_val,
@@ -76,5 +86,6 @@ EOF
 mv "$TMP" "$OUT"
 echo "Regenerated $OUT"
 echo "  CreatureDefensesTests/testDeterministicReplayGoldenDigest = $creature_val"
+echo "  StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick = $priority_val"
 echo "  StreamedWorldReplayTests/testTwoRunsMatchEveryTick = $streamed_val"
 echo "  WorldTests/testFixtureReplayAndGoldenDigest = $world_val"

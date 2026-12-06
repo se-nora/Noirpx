@@ -1,18 +1,28 @@
 import XCTest
 import Foundation
 
+/// The package always builds TestAnimationRenderer with its test bundles, so a
+/// missing executable is a build failure, not a reason to skip.
+private struct MissingRendererExecutable: LocalizedError {
+    let path: String
+    var errorDescription: String? {
+        "TestAnimationRenderer executable not found at \(path); the package build "
+        + "should have produced it next to SimulationCoreTests.xctest"
+    }
+}
+
 /// Integration tests for the TestAnimationRenderer CLI tool.
-/// These tests run the built executable as a subprocess and verify output.
+/// These tests run the executable built with this test bundle as a subprocess and verify output.
 final class TestAnimationRendererTests: XCTestCase {
 
-    /// Find the TestAnimationRenderer executable in the build products
+    /// The package build produces every product into the Products directory that also holds
+    /// this test bundle, for the same configuration, so the tool is resolved next to the bundle
+    /// and never relative to the working directory.
     private func findExecutable() throws -> URL {
-        // Look in .build/debug for the executable
-        let buildDir = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent(".build/debug")
-        let url = buildDir.appendingPathComponent("TestAnimationRenderer")
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            throw XCTSkip("TestAnimationRenderer executable not found at \(url.path). Run 'swift build' first.")
+        let productsDirectory = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
+        let url = productsDirectory.appendingPathComponent("TestAnimationRenderer")
+        guard FileManager.default.isExecutableFile(atPath: url.path) else {
+            throw MissingRendererExecutable(path: url.path)
         }
         return url
     }

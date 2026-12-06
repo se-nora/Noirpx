@@ -10,7 +10,8 @@ This file is an index. Each contract lives in one subsystem document under
 `docs/interfaces/`:
 
 - [Core grid and commands](docs/interfaces/core-grid-commands.md) - world
-  coordinates, chunk storage, materials, command ordering, and tick rules.
+  coordinates, chunk storage, materials, command ordering, tick rules, and the
+  scan and phased material pass schedules.
 - [Materials and reactions](docs/interfaces/materials-reactions.md) - material
   identifiers 8-15, enemy material reactions, and burning terrain spread.
 - [Resident mode](docs/interfaces/resident-mode.md) - opt-in resident-world

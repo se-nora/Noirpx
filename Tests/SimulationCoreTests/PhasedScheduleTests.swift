@@ -9,14 +9,14 @@ private let reducedDenseSceneTicks = 60
 /// the region's lower edge.
 private let reducedDenseRegion = ChunkRegion(x: -1...0, y: -2...0)
 
-/// One rectangle of material placed at tick 1.
-private struct Fill {
-    let material: Material
-    let x: Range<Int>
-    let y: Range<Int>
-}
-
 final class PhasedScheduleTests: XCTestCase {
+    /// One rectangle of material placed at tick 1.
+    private struct Fill {
+        let material: Material
+        let x: Range<Int>
+        let y: Range<Int>
+    }
+
     // MARK: - Schedule values
 
     func testPhasedWorkerCountOutsideOneToSixtyFourIsRejected() throws {
@@ -114,9 +114,11 @@ final class PhasedScheduleTests: XCTestCase {
     }
 
     /// Builds the same world under each worker count and requires equal
-    /// snapshot digests after setup and after every measured tick, a digest
-    /// that changes while measured, and material accesses within the reach.
-    /// `inspect` sees the first worker count's simulation after every tick.
+    /// snapshot digests after setup and after every measured tick, a raw dirty
+    /// set equal to the published dirty plus removed chunks after every tick,
+    /// a digest that changes while measured, and material accesses within the
+    /// reach. `inspect` sees the first worker count's simulation after every
+    /// tick.
     private func assertWorkerCountsAgreeEveryTick(seed: UInt64, workerCounts: [Int] = [1, 4], fills: [Fill],
                                                   file: StaticString = #filePath, line: UInt = #line,
                                                   inspect: (Simulation) -> Void = { _ in }) throws {
@@ -138,6 +140,14 @@ final class PhasedScheduleTests: XCTestCase {
                 maxObservedReach = max(maxObservedReach, simulations[index].phasedDiagnostics.maxObservedReach)
             }
             inspect(simulations[0])
+            for index in simulations.indices {
+                let incremental = simulations[index].incrementalSnapshot
+                guard simulations[index].dirtyChunkCount == incremental.dirty.count + incremental.removed.count else {
+                    XCTFail("\(workerCounts[index]) workers: raw dirty set differs from published dirty plus removed "
+                            + "at measured tick \(tick)", file: file, line: line)
+                    return
+                }
+            }
             for index in simulations.indices.dropFirst()
             where simulations[index].snapshot.digest != simulations[0].snapshot.digest {
                 XCTFail("\(workerCounts[index]) workers differ from \(workerCounts[0]) at measured tick \(tick)",

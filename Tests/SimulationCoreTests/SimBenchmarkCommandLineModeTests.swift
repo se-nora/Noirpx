@@ -30,6 +30,20 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
         }
     }
 
+    func testPhasedAloneSelectsPhasedMode() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--phased"]), .success(.phased))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--phased", "--phased"]), .success(.phased))
+    }
+
+    func testPhasedCombinedWithAnyOtherFlagIsRejected() {
+        for other in ["--digest", "--motion-10k", "--incremental"] {
+            for arguments in [["--phased", other], [other, "--phased"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.phasedNotExclusive),
+                               "arguments \(arguments)")
+            }
+        }
+    }
+
     func testUnknownArgumentIsRejected() {
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--bogus"]), .failure(.unknownArgument("--bogus")))
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--digest", "--bogus"]),

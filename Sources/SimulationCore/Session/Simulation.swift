@@ -11,10 +11,10 @@ public struct Simulation {
     /// (`PhasedChunkTable`) can address its arrays; only `Simulation` and the
     /// table's serial build, merge and commit touch it.
     final class SimulationChunk {
-        var cells = COWArray<Material>([Material](repeating: .empty, count: SimulationGrid.cellCount))
-        var thermalStates = COWArray<ThermalCellState>([ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount))
-        var velocityYQ8 = COWArray<Int32>([Int32](repeating: 0, count: SimulationGrid.cellCount))
-        var travelRemainderQ8 = COWArray<Int32>([Int32](repeating: 0, count: SimulationGrid.cellCount))
+        var cells: COWArray<Material>
+        var thermalStates: COWArray<ThermalCellState>
+        var velocityYQ8: COWArray<Int32>
+        var travelRemainderQ8: COWArray<Int32>
         var occupiedCount = 0
         var actingRows = [UInt64](repeating: 0, count: SimulationGrid.chunkSize)
         /// Number of occupied cells whose material `acts` (consumes RNG draws even when resting).
@@ -37,6 +37,24 @@ public struct Simulation {
         var movedStamp: [UInt64]? = nil
         /// Equals `Simulation.dirtyGeneration` while this chunk is already in `dirtyChunks`.
         var dirtyGeneration: UInt64 = 0
+
+        /// An empty chunk.
+        convenience init() {
+            self.init(cells: COWArray([Material](repeating: .empty, count: SimulationGrid.cellCount)),
+                      thermalStates: COWArray([ThermalCellState](repeating: .zero, count: SimulationGrid.cellCount)),
+                      velocityYQ8: COWArray([Int32](repeating: 0, count: SimulationGrid.cellCount)),
+                      travelRemainderQ8: COWArray([Int32](repeating: 0, count: SimulationGrid.cellCount)))
+        }
+
+        /// A chunk over existing buffers (shared until written); the caller
+        /// sets the counts, acting rows and dirty rect.
+        init(cells: COWArray<Material>, thermalStates: COWArray<ThermalCellState>,
+             velocityYQ8: COWArray<Int32>, travelRemainderQ8: COWArray<Int32>) {
+            self.cells = cells
+            self.thermalStates = thermalStates
+            self.velocityYQ8 = velocityYQ8
+            self.travelRemainderQ8 = travelRemainderQ8
+        }
     }
 
     private struct LocalXIndices: Sequence {
@@ -119,6 +137,14 @@ public struct Simulation {
     private var chunks: [SimulationChunk?]
     /// Overflow dictionary for chunks outside worldRect. Cold path; preserves ±1,000,000 coordinate contract.
     private var overflowChunks: [ChunkPosition: SimulationChunk] = [:]
+    /// Slots of `chunks` that hold a chunk. Every per-tick and per-snapshot
+    /// loop iterates this index instead of the whole table, so their cost
+    /// follows the allocated chunks, not the area of `worldRect`.
+    private var allocatedSlots: Set<Int> = []
+    /// Residency of a residency-gated (streamed-world) simulation; nil when ungated.
+    private var streamedResidency: StreamedResidency? = nil
+    /// True while the material pass runs; writes outside it are external.
+    private var isRunningMaterialPass = false
     private var commands: [UInt64: [SimulationCommand]] = [:]
     /// True only during `advance()`. When true, `set()` stamps `lastTouchedTick = tick &+ 1`
     /// so the end-of-tick sleep check can test `lastTouchedTick == tick`.
@@ -243,13 +269,14 @@ public struct Simulation {
     private mutating func chunkMutating(at position: ChunkPosition, create: Bool) -> SimulationChunk? {
         if let slot = slot(for: position) {
             if let existing = chunks[slot] { return existing }
-            guard create else { return nil }
+            guard create, admitsAllocation(at: position) else { return nil }
             let newChunk = SimulationChunk()
             chunks[slot] = newChunk
+            allocatedSlots.insert(slot)
             return newChunk
         } else {
             if let existing = overflowChunks[position] { return existing }
-            guard create else { return nil }
+            guard create, admitsAllocation(at: position) else { return nil }
             let newChunk = SimulationChunk()
             overflowChunks[position] = newChunk
             return newChunk
@@ -260,8 +287,12 @@ public struct Simulation {
     /// when its occupiedCount reaches 0. Marks the chunk dirty so the publisher
     /// sees it as removed this tick.
     private mutating func deallocateChunk(at position: ChunkPosition) {
-        if let slot = slot(for: position) { chunks[slot] = nil }
-        else { overflowChunks.removeValue(forKey: position) }
+        if let slot = slot(for: position) {
+            chunks[slot] = nil
+            allocatedSlots.remove(slot)
+        } else {
+            overflowChunks.removeValue(forKey: position)
+        }
         dirtyChunks.insert(position)
         removedChunksThisTick.insert(position)
     }
@@ -330,6 +361,7 @@ public struct Simulation {
                                             minY: 0, maxY: Self.chunkWidth - 1)
                 if let slot = slot(for: position) {
                     self.chunks[slot] = chunk
+                    allocatedSlots.insert(slot)
                 } else {
                     overflowChunks[position] = chunk
                 }
@@ -363,8 +395,8 @@ public struct Simulation {
 
         // Collect current live chunk positions (in-rect + overflow)
         var currentPositions: [ChunkPosition] = []
-        currentPositions.reserveCapacity(chunks.lazy.filter { $0 != nil }.count + overflowChunks.count)
-        for (slot, chunk) in chunks.enumerated() where chunk != nil {
+        currentPositions.reserveCapacity(allocatedSlots.count + overflowChunks.count)
+        for slot in allocatedSlots {
             let x = worldRect.x.lowerBound + slot % worldRect.width
             let y = worldRect.y.lowerBound + slot / worldRect.width
             currentPositions.append(ChunkPosition(x: x, y: y))
@@ -488,8 +520,8 @@ public struct Simulation {
 
         // allKeys = all live chunk positions (in-rect + overflow).
         var allKeys: Set<ChunkPosition> = []
-        allKeys.reserveCapacity(chunks.count + overflowChunks.count)
-        for (slot, chunk) in chunks.enumerated() where chunk != nil {
+        allKeys.reserveCapacity(allocatedSlots.count + overflowChunks.count)
+        for slot in allocatedSlots {
             let x = worldRect.x.lowerBound + slot % worldRect.width
             let y = worldRect.y.lowerBound + slot / worldRect.width
             allKeys.insert(ChunkPosition(x: x, y: y))
@@ -519,7 +551,8 @@ public struct Simulation {
         characterVerticalVelocity: Int,
         characterVerticalRemainder: Int
     ) throws -> [UInt8] {
-        try SaveCodec().encodeCaveRun(
+        guard streamedResidency == nil else { throw StreamedWorldError.unsupportedForStreamedWorld }
+        return try SaveCodec().encodeCaveRun(
             seed: seed,
             tick: tick,
             randomState: randomState,
@@ -543,6 +576,7 @@ public struct Simulation {
     /// - Throws: `SaveError` for any format, version, size, or content
     ///   violation.
     public mutating func loadCaveRun(from bytes: [UInt8], expectedDigest: UInt64? = nil) throws {
+        guard streamedResidency == nil else { throw StreamedWorldError.unsupportedForStreamedWorld }
         let decoded = try SaveCodec().decodeCaveRun(bytes)
         if let expectedDigest {
             guard decoded.storedDigest == expectedDigest else {
@@ -569,6 +603,7 @@ public struct Simulation {
     }
 
     mutating func loadRunSaveState(_ state: RunSaveState) throws {
+        guard streamedResidency == nil else { throw StreamedWorldError.unsupportedForStreamedWorld }
         var restoredChunks: [ChunkPosition: (cells: [Material], thermalStates: [ThermalCellState],
                                               velocityYQ8: [Int32], travelRemainderQ8: [Int32])] = [:]
         restoredChunks.reserveCapacity(state.chunks.count)
@@ -616,6 +651,7 @@ public struct Simulation {
 
     /// Advances one tick, restricting physics to the optional chunk region.
     public mutating func advance(activeChunks: ChunkRegion? = nil) throws {
+        try validateResidentActiveRegion(activeChunks)
         let (nextTick, overflow) = tick.addingReportingOverflow(1)
         guard !overflow else {
             throw SimulationError.tickOverflow
@@ -743,6 +779,7 @@ public struct Simulation {
         // The material pass. The scan visits active cells in one global
         // y-then-x order on this thread; the phased schedule runs four
         // checkerboard phases of tiles on its workers.
+        isRunningMaterialPass = true
         if let workerCount = schedule.phasedWorkerCount {
             advancePhasedMaterialPass(workerCount: workerCount, activeChunks: activeChunks, nextTick: nextTick)
         } else {
@@ -752,9 +789,9 @@ public struct Simulation {
             typealias ActiveChunk = (pos: ChunkPosition, contents: SimulationChunk, isActing: Bool, dirtyRect: ChunkRect?)
             var activeChunksList: [ActiveChunk] = []
 
-            // In-rect chunks from flat array
-            for (slot, contents) in chunks.enumerated() {
-                guard let contents else { continue }
+            // In-rect chunks from the allocated-slot index
+            for slot in allocatedSlots {
+                guard let contents = chunks[slot] else { continue }
                 let chunkX = worldRect.x.lowerBound + slot % worldRect.width
                 let chunkY = worldRect.y.lowerBound + slot / worldRect.width
                 let chunkPos = ChunkPosition(x: chunkX, y: chunkY)
@@ -1029,6 +1066,7 @@ public struct Simulation {
                 }
             }
         }
+        isRunningMaterialPass = false
 
         // Process pending explosions FIFO after material pass, before tick publish.
         // Bounded by maxChainDepth: requests beyond the depth cap are dropped,
@@ -1077,9 +1115,9 @@ public struct Simulation {
         // effects propagate next tick.
         // Also wake any acting chunks that are currently asleep (dirtyRect == nil)
         // — they must run to consume their RNG draws and not diverge the digest.
-        // In-rect chunks from flat array
-        for (slot, contents) in chunks.enumerated() {
-            guard var contents else { continue }
+        // In-rect chunks from the allocated-slot index
+        for slot in allocatedSlots {
+            guard var contents = chunks[slot] else { continue }
             if contents.lastTouchedTick != tick {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
@@ -1207,11 +1245,7 @@ public struct Simulation {
     mutating func set(_ material: Material, at position: CellPosition,
                       thermal: ThermalCellState = .zero) {
         let (chunkPos, index) = SimulationGrid.locate(position)
-        if chunk(at: chunkPos) == nil {
-            guard material != .empty else { return }
-            _ = chunkMutating(at: chunkPos, create: true)
-        }
-        var c = chunkMutating(at: chunkPos, create: false)!
+        guard let c = chunkMutating(at: chunkPos, create: material != .empty) else { return }
         let previous = c.cells.storage[index]
 
         // Indestructible guard: no-op if trying to overwrite an indestructible material.
@@ -1268,6 +1302,9 @@ public struct Simulation {
         let localX = index % Self.chunkWidth
         let localY = index / Self.chunkWidth
         guard var c = chunkMutating(at: chunkPos, create: false) else { return }
+        if !isRunningMaterialPass, streamedResidency != nil {
+            streamedResidency!.flagExternalWrite(chunkPos)
+        }
         var rect = c.dirtyRect ?? ChunkRect(
             minX: localX, maxX: localX, minY: localY, maxY: localY)
         rect.minX = min(rect.minX, localX - 1)
@@ -2211,8 +2248,10 @@ extension Simulation {
         }
 
         var sources: [PhasedSource] = []
-        for (slot, contents) in chunks.enumerated() {
-            guard let contents, contents.actingCellCount > 0 || contents.dirtyRect != nil else { continue }
+        for slot in allocatedSlots {
+            guard let contents = chunks[slot], contents.actingCellCount > 0 || contents.dirtyRect != nil else {
+                continue
+            }
             let position = ChunkPosition(x: worldRect.x.lowerBound + slot % worldRect.width,
                                          y: worldRect.y.lowerBound + slot / worldRect.width)
             guard activeChunks?.contains(position) ?? true else { continue }
@@ -2553,6 +2592,7 @@ extension Simulation {
                 precondition(self.chunk(at: entry.position) == nil, "provisional chunk position already allocated")
                 if let slot = slot(for: entry.position) {
                     chunks[slot] = chunk
+                    allocatedSlots.insert(slot)
                 } else {
                     overflowChunks[entry.position] = chunk
                 }
@@ -2570,5 +2610,136 @@ extension Simulation {
             table.recycle(chunk)
         }
         return provisionalEntryCount
+    }
+}
+
+// MARK: - Streamed world residency
+
+/// The residency gate used by `StreamedWorld`. A residency-gated simulation
+/// allocates chunks only at resident positions (writes elsewhere are dropped),
+/// installs and removes whole chunks between ticks, flags chunks written from
+/// outside the material pass, requires a fully resident active region on every
+/// advance, and rejects saving and loading. An ungated simulation behaves
+/// exactly as without this extension.
+extension Simulation {
+    /// A residency-gated simulation over `worldRect` on the scan schedule,
+    /// with nothing resident.
+    init(seed: UInt64, streamingWorldRect worldRect: ChunkRegion) {
+        self.init(seed: seed, worldRect: worldRect, schedule: .scan)
+        streamedResidency = StreamedResidency(worldRect: worldRect)
+    }
+
+    var isResidencyGated: Bool { streamedResidency != nil }
+
+    var residentChunks: Set<ChunkPosition> { streamedResidency?.resident ?? [] }
+
+    /// Chunks holding at least one non-empty cell.
+    var allocatedChunkCount: Int { allocatedSlots.count + overflowChunks.count }
+
+    func isResident(_ position: ChunkPosition) -> Bool {
+        streamedResidency?.resident.contains(position) ?? false
+    }
+
+    /// True when an external write touched the resident chunk since it was
+    /// installed, or it was installed as externally modified.
+    func isExternallyModified(_ position: ChunkPosition) -> Bool {
+        streamedResidency?.externallyWritten.contains(position) ?? false
+    }
+
+    /// What `removeResidentChunk` took out: the chunk's content (sharing its
+    /// buffers; nil when it held no cells) and its external-write flag.
+    struct RemovedChunk: Equatable {
+        let position: ChunkPosition
+        let content: ChunkSnapshot?
+        let externallyModified: Bool
+    }
+
+    /// Makes `content.position` resident between ticks and stores its cells
+    /// (nothing is allocated for all-empty content). The chunk is published
+    /// as dirty this tick. Draws no random numbers and is not a write.
+    mutating func installResidentChunk(_ content: ChunkSnapshot, externallyModified: Bool) throws {
+        let position = content.position
+        guard streamedResidency != nil else { throw StreamedWorldError.notResidencyGated }
+        guard streamedResidency!.worldRect.contains(position) else {
+            throw StreamedWorldError.chunkOutsideWorld(position)
+        }
+        guard !streamedResidency!.resident.contains(position) else {
+            throw StreamedWorldError.chunkAlreadyResident(position)
+        }
+        let chunk = try StreamedResidency.validatedChunk(from: content)
+        streamedResidency!.markResident(position, externallyModified: externallyModified)
+        guard let chunk, let slot = slot(for: position) else { return }
+        chunks[slot] = chunk
+        allocatedSlots.insert(slot)
+        insertDirty(chunk, at: position)
+    }
+
+    /// Takes the chunk at `position` out of residency between ticks. An
+    /// allocated chunk is deallocated through the removed-chunk path, so the
+    /// tick publishes it as removed.
+    mutating func removeResidentChunk(at position: ChunkPosition) throws -> RemovedChunk {
+        guard streamedResidency != nil else { throw StreamedWorldError.notResidencyGated }
+        guard streamedResidency!.worldRect.contains(position) else {
+            throw StreamedWorldError.chunkOutsideWorld(position)
+        }
+        guard streamedResidency!.resident.contains(position) else {
+            throw StreamedWorldError.chunkNotResident(position)
+        }
+        var content: ChunkSnapshot?
+        if let live = chunk(at: position) {
+            content = ChunkSnapshot(position: position, cells: live.cells, thermalStates: live.thermalStates,
+                                    velocityYQ8: live.velocityYQ8, travelRemainderQ8: live.travelRemainderQ8)
+            deallocateChunk(at: position)
+        }
+        let externallyModified = streamedResidency!.markEvicted(position)
+        return RemovedChunk(position: position, content: content, externallyModified: externallyModified)
+    }
+
+    /// Acting cells of the allocated chunks in `region`, or of all chunks
+    /// when nil. O(allocated chunks).
+    func actingCellCount(in region: ChunkRegion?) -> Int {
+        var count = 0
+        for slot in allocatedSlots {
+            let position = ChunkPosition(x: worldRect.x.lowerBound + slot % worldRect.width,
+                                         y: worldRect.y.lowerBound + slot / worldRect.width)
+            guard region?.contains(position) ?? true, let chunk = chunks[slot] else { continue }
+            count += chunk.actingCellCount
+        }
+        for (position, chunk) in overflowChunks where region?.contains(position) ?? true {
+            count += chunk.actingCellCount
+        }
+        return count
+    }
+
+    // Test-facing, read-only, non-draining views.
+
+    var currentRandomState: UInt64 { randomState }
+
+    var currentDirtyChunks: Set<ChunkPosition> { dirtyChunks }
+
+    var currentRemovedChunks: Set<ChunkPosition> { removedChunksThisTick }
+
+    /// Rebuilds the allocated-slot index from the chunk table and compares;
+    /// true when equal.
+    func verifyAllocatedIndex() -> Bool {
+        Set(chunks.indices.filter { chunks[$0] != nil }) == allocatedSlots
+    }
+
+    /// Whether `position` may receive a new chunk: always when ungated,
+    /// only at resident positions when gated.
+    private func admitsAllocation(at position: ChunkPosition) -> Bool {
+        streamedResidency?.resident.contains(position) ?? true
+    }
+
+    /// A gated advance needs an active region whose every chunk is resident;
+    /// checked before the tick changes anything.
+    private func validateResidentActiveRegion(_ activeChunks: ChunkRegion?) throws {
+        guard let residency = streamedResidency else { return }
+        guard let activeChunks else { throw StreamedWorldError.activeRegionRequired }
+        for y in activeChunks.y {
+            for x in activeChunks.x where !residency.resident.contains(ChunkPosition(x: x, y: y)) {
+                throw StreamedWorldError.activeRegionNotResident(ChunkPosition(x: x, y: y))
+            }
+        }
     }
 }

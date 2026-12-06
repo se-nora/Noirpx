@@ -44,6 +44,48 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
         }
     }
 
+    func testStreamingAloneSelectsStreamingMode() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--streaming"]),
+                       .success(.streaming(screenshotsDirectory: nil)))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--streaming", "--streaming"]),
+                       .success(.streaming(screenshotsDirectory: nil)))
+    }
+
+    func testStreamingWithScreenshotsDirectoryInEitherOrder() {
+        for arguments in [["--streaming", "--screenshots", ".goal/shots"], ["--screenshots", ".goal/shots", "--streaming"]] {
+            XCTAssertEqual(CommandLineMode.parse(arguments: arguments),
+                           .success(.streaming(screenshotsDirectory: ".goal/shots")), "arguments \(arguments)")
+        }
+    }
+
+    func testScreenshotsWithoutStreamingIsRejected() {
+        for arguments in [["--screenshots", "dir"], ["--digest", "--screenshots", "dir"]] {
+            XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.screenshotsRequireStreaming),
+                           "arguments \(arguments)")
+        }
+    }
+
+    func testScreenshotsWithoutValueIsRejected() {
+        for arguments in [["--streaming", "--screenshots"], ["--screenshots", "--streaming"]] {
+            XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.missingScreenshotsDirectory),
+                           "arguments \(arguments)")
+        }
+    }
+
+    func testDuplicateScreenshotsIsRejected() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--streaming", "--screenshots", "a", "--screenshots", "b"]),
+                       .failure(.duplicateScreenshotsDirectory))
+    }
+
+    func testStreamingCombinedWithAnyOtherModeIsRejected() {
+        for other in ["--digest", "--motion-10k", "--incremental", "--phased"] {
+            for arguments in [["--streaming", other], [other, "--streaming"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.streamingNotExclusive),
+                               "arguments \(arguments)")
+            }
+        }
+    }
+
     func testUnknownArgumentIsRejected() {
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--bogus"]), .failure(.unknownArgument("--bogus")))
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--digest", "--bogus"]),

@@ -12,15 +12,24 @@ enum CommandLineMode: Equatable {
     /// `--phased`: the dense scenes under the scan schedule and the phased
     /// schedule on one and four workers. Exclusive.
     case phased
+    /// `--streaming [--screenshots <dir>]`: the streamed-world descent and
+    /// traverse, with PNG screenshots written into the directory when given.
+    /// Exclusive of every other mode flag.
+    case streaming(screenshotsDirectory: String?)
 
-    /// Parses the arguments after the program name. Flags may repeat; the
-    /// first unknown argument is rejected.
+    /// Parses the arguments after the program name. Mode flags may repeat;
+    /// `--screenshots` takes the next argument as its directory and may appear
+    /// once. The first unknown argument is rejected.
     static func parse(arguments: [String]) -> Result<CommandLineMode, CommandLineUsageError> {
         var printsDigests = false
         var motionOnly = false
         var incremental = false
         var phased = false
-        for argument in arguments {
+        var streaming = false
+        var screenshotsDirectory: String?
+        var index = 0
+        while index < arguments.count {
+            let argument = arguments[index]
             switch argument {
             case "--digest":
                 printsDigests = true
@@ -30,9 +39,30 @@ enum CommandLineMode: Equatable {
                 incremental = true
             case "--phased":
                 phased = true
+            case "--streaming":
+                streaming = true
+            case "--screenshots":
+                guard screenshotsDirectory == nil else {
+                    return .failure(.duplicateScreenshotsDirectory)
+                }
+                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("--") else {
+                    return .failure(.missingScreenshotsDirectory)
+                }
+                index += 1
+                screenshotsDirectory = arguments[index]
             default:
                 return .failure(.unknownArgument(argument))
             }
+            index += 1
+        }
+        if streaming {
+            guard !printsDigests, !motionOnly, !incremental, !phased else {
+                return .failure(.streamingNotExclusive)
+            }
+            return .success(.streaming(screenshotsDirectory: screenshotsDirectory))
+        }
+        guard screenshotsDirectory == nil else {
+            return .failure(.screenshotsRequireStreaming)
         }
         if phased {
             guard !printsDigests, !motionOnly, !incremental else {
@@ -57,4 +87,12 @@ enum CommandLineUsageError: Error, Equatable {
     case incrementalNotExclusive
     /// `--phased` combined with any other flag.
     case phasedNotExclusive
+    /// `--streaming` combined with any other mode flag.
+    case streamingNotExclusive
+    /// `--screenshots` without `--streaming`.
+    case screenshotsRequireStreaming
+    /// `--screenshots` as the last argument or followed by another flag.
+    case missingScreenshotsDirectory
+    /// `--screenshots` given more than once.
+    case duplicateScreenshotsDirectory
 }

@@ -1,0 +1,134 @@
+import XCTest
+@testable import SimBenchmark
+import SimulationCore
+
+/// The `--streaming` driver's path, output keys and pass/fail rules. The run
+/// itself (wall time) is exercised only in the slow tier.
+final class StreamingBenchmarkTests: XCTestCase {
+    private let path = StreamingBenchmark.path(generator: StreamedWorldGenerator(seed: StreamingBenchmark.seed))
+
+    func testPathRespectsMaxStepAndWorldBounds() {
+        let cells = StreamedWorld.worldCells
+        var previous = path.start
+        for (index, focus) in path.steps.enumerated() {
+            XCTAssertLessThanOrEqual(abs(focus.x - previous.x), StreamedWorld.maxFocusStepPerTick, "step \(index)")
+            XCTAssertLessThanOrEqual(abs(focus.y - previous.y), StreamedWorld.maxFocusStepPerTick, "step \(index)")
+            XCTAssertTrue((cells.minX...cells.maxX).contains(focus.x), "step \(index)")
+            XCTAssertTrue((cells.minY...cells.maxY).contains(focus.y), "step \(index)")
+            previous = focus
+        }
+    }
+
+    func testPathCoversFullHeightThenFullWidth() {
+        let cells = StreamedWorld.worldCells
+        XCTAssertEqual(path.start.y, cells.maxY)
+        XCTAssertEqual(path.descentTicks, 4_096)
+        XCTAssertEqual(path.steps[path.descentTicks - 1].y, cells.minY, "the descent reaches the bottom row")
+        XCTAssertTrue(path.steps[0..<path.descentTicks].allSatisfy { $0.y < cells.maxY })
+        XCTAssertEqual(path.steps[path.traverseStartIndex - 1], CellPosition(x: cells.minX, y: StreamingBenchmark.traverseY))
+        XCTAssertEqual(path.traverseTicks, 2_048)
+        XCTAssertEqual(path.steps.last, CellPosition(x: cells.maxX, y: StreamingBenchmark.traverseY))
+        XCTAssertTrue(path.steps[path.traverseStartIndex...].allSatisfy { $0.y == StreamingBenchmark.traverseY })
+        // The descent follows the corridor whenever the step allows it.
+        let generator = StreamedWorldGenerator(seed: StreamingBenchmark.seed)
+        let onCorridor = path.steps[0..<path.descentTicks].filter { generator.corridorCenterX(atY: $0.y) == $0.x }
+        XCTAssertGreaterThan(onCorridor.count, path.descentTicks * 9 / 10)
+    }
+
+    /// A result that passes every rule.
+    private func passingResult() -> StreamingBenchmark.Result {
+        var result = StreamingBenchmark.Result()
+        result.fillChunks = 91
+        result.totalTicks = path.steps.count
+        result.descentTicks = path.descentTicks
+        result.traverseTicks = path.traverseTicks
+        result.tick.p95 = 4_000
+        result.generation.p95 = 200
+        result.peakGenerationChunks = 9
+        result.peakSimulationChunks = 289
+        result.peakAllocatedChunks = 250
+        result.peakResidentCells = 289 * 4_096
+        result.peakActingCells = StreamedWorld.maxActingCellsInSimulatedRegion
+        result.rssAfterFillMiB = 50
+        result.rssEndMiB = 70
+        result.screenshotsRequested = true
+        result.captures = StreamingBenchmark.captureLabels.map {
+            StreamingBenchmark.Capture(label: $0, center: CellPosition(x: 8_192, y: -32_256), materials: 3,
+                                       crosses512: "xy", path: "/tmp/\($0).png")
+        }
+        return result
+    }
+
+    func testResultLinesCarryEveryRequiredKey() {
+        let text = passingResult().lines.joined(separator: "\n")
+        let keys = [
+            "STREAMING_WORLD WIDTH=16384 HEIGHT=32768 SIM_CHUNK_SLOTS=131072 SEED=", "CAMERA_SPEED=8",
+            "INSTALL_CAP=4", "WANTED_RADIUS=6", "KEEP_RADIUS=8", "SIMULATED_RADIUS=4",
+            "STREAMING_FILL CHUNKS=", " MS=",
+            "STREAMING_TICKS TOTAL=", "DESCENT=4096", "TRAVERSE=2048", "P50_TICK_US=", "P95_TICK_US=",
+            "P99_TICK_US=", "MAX_TICK_US=",
+            "STREAMING_DESCENT FIRST10PCT_P95_TICK_US=", "LAST10PCT_P95_TICK_US=",
+            "STREAMING_PUBLISH_PROXY P50_US=", "P95_US=",
+            "STREAMING_GENERATION CHUNKS=", "MAX_US=",
+            "STREAMING_PEAKS GEN_CHUNKS=9/16", "SIM_CHUNKS=289/1024", "ALLOCATED_CHUNKS=250/1024",
+            "RESIDENT_CELLS=1183744/4194304", "ACTING_CELLS=", "ACTING_CELLS_P95=",
+            "STREAMING_MEMORY RSS_AFTER_FILL_MIB=50 RSS_END_MIB=70 GROWTH_MIB=20 LIMIT_MIB=128",
+            "STREAMING_LOAD LOADAVG_1M=", "LOADAVG_5M=", "LOADAVG_15M=",
+            "STREAMING_SCREENSHOT LABEL=a CENTER=8192,-32256 DEPTH=32255 MATERIALS=3 CROSSES_512=xy PATH=/tmp/a.png",
+            "STREAMING_RESULT PASS",
+        ]
+        for key in keys {
+            XCTAssertTrue(text.contains(key), "missing \(key)")
+        }
+        XCTAssertEqual(text.components(separatedBy: "STREAMING_SCREENSHOT").count - 1, 6)
+    }
+
+    func testResultFailsOnCeilingP95ActingOrMemory() {
+        XCTAssertEqual(passingResult().failures, [])
+        let cases: [(String, (inout StreamingBenchmark.Result) -> Void)] = [
+            ("P95", { $0.tick.p95 = 8_001 }),
+            ("GENERATION_P95", { $0.generation.p95 = 501 }),
+            ("CEILING", { $0.peakGenerationChunks = 17 }),
+            ("CEILING", { $0.peakSimulationChunks = 1_025 }),
+            ("CEILING", { $0.peakAllocatedChunks = 1_025 }),
+            ("CEILING", { $0.peakResidentCells = 4_194_305 }),
+            ("ACTING_CEILING", { $0.peakActingCells = StreamedWorld.maxActingCellsInSimulatedRegion + 1 }),
+            ("MEMORY", { $0.rssEndMiB = $0.rssAfterFillMiB + 129 }),
+            ("SCREENSHOT_MISSING", { $0.captures.removeLast() }),
+            ("SCREENSHOT_MISSING", { result in
+                result.captures = result.captures.map {
+                    StreamingBenchmark.Capture(label: $0.label, center: $0.center, materials: $0.materials,
+                                               crosses512: $0.crosses512, path: nil)
+                }
+            }),
+            ("MATERIAL_VARIETY", { result in
+                result.captures = result.captures.map {
+                    StreamingBenchmark.Capture(label: $0.label, center: $0.center, materials: 2,
+                                               crosses512: $0.crosses512, path: $0.path)
+                }
+            }),
+        ]
+        for (reason, mutate) in cases {
+            var result = passingResult()
+            mutate(&result)
+            XCTAssertEqual(result.failures, [reason])
+            XCTAssertEqual(result.lines.last, "STREAMING_RESULT FAIL REASONS=\(reason)")
+        }
+        var unwritten = passingResult()
+        unwritten.screenshotsRequested = false
+        unwritten.captures = unwritten.captures.map {
+            StreamingBenchmark.Capture(label: $0.label, center: $0.center, materials: $0.materials,
+                                       crosses512: $0.crosses512, path: nil)
+        }
+        XCTAssertEqual(unwritten.failures, [], "without a directory no PNG is expected")
+    }
+
+    func testCrossingsAndVisibleMaterials() throws {
+        let corner = try StreamingBenchmark.viewport(at: CellPosition(x: 8_192, y: -32_256))
+        XCTAssertEqual(StreamingBenchmark.crossings(corner.visibleCellRange), "xy")
+        let inside = try StreamingBenchmark.viewport(at: CellPosition(x: 8_192 + 256, y: -32_256 + 256))
+        XCTAssertEqual(StreamingBenchmark.crossings(inside.visibleCellRange), "none")
+        XCTAssertEqual(corner.columns, 509)
+        XCTAssertEqual(corner.rows, 318)
+    }
+}

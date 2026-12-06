@@ -1,0 +1,63 @@
+import XCTest
+@testable import SimulationCore
+
+/// The generator's acting cells (pocket cells) per simulated region, times
+/// the band's reaction growth, stay within 3/4 of
+/// `StreamedWorld.maxActingCellsInSimulatedRegion`, the margin covering
+/// unsampled regions. One method per band; each counts 6 seeded chunk-aligned
+/// 576 × 576 regions (9 × 9 chunks) wholly inside the band's nominal depth,
+/// and requires the band to hold acting cells at all.
+final class StreamedWorldContentBudgetTests: XCTestCase {
+    private let seed: UInt64 = 0x5717_EA3D_0000_0001
+    private let regionChunks = 2 * StreamedWorld.simulatedRadius + 1
+    /// Acting cells a band's pocket material reaches per generated acting
+    /// cell once simulated. Sand, water and ice add none; lava sets fire to
+    /// every empty neighbor until it cools, and measured 1.82 times its
+    /// generated count on the `--streaming` path (286 of 157), rounded up to 2.
+    private let reactionGrowth = [1, 1, 1, 2]
+
+    private func assertBandWithinBudget(_ band: Int, file: StaticString = #filePath, line: UInt = #line) {
+        let generator = StreamedWorldGenerator(seed: seed)
+        // Nominal depth of the band, clear of the wobbling boundaries and the border.
+        let shallowest = band == 0 ? 8 : 8_192 * band + 448
+        let deepest = band == 3 ? 32_759 : 8_192 * (band + 1) + 63
+        let regionCells = regionChunks * 64
+        // Top chunk rows T whose region (rows T - 8...T, depths -64T - 64 ...
+        // -64T + 64 * 9 - 65) lies wholly inside [shallowest, deepest].
+        let highestTop = (-shallowest - 64) >> 6
+        let lowestTop = -((deepest - 64 * regionChunks + 65) >> 6)
+        var shuffler = DeterministicShuffler(seed: 0xB0D6E7 + UInt64(band))
+        var maximum = 0
+        var total = 0
+        for _ in 0..<6 {
+            let topRow = highestTop - Int(shuffler.next() % UInt64(highestTop - lowestTop + 1))
+            let leftColumn = Int(shuffler.next() % UInt64(256 - regionChunks + 1))
+            let rect = CellRect(minX: leftColumn * 64, minY: (topRow - regionChunks + 1) * 64,
+                                maxX: leftColumn * 64 + regionCells - 1, maxY: topRow * 64 + 63)
+            XCTAssertGreaterThanOrEqual(-1 - rect.maxY, shallowest, file: file, line: line)
+            XCTAssertLessThanOrEqual(-1 - rect.minY, deepest, file: file, line: line)
+            let acting = generator.materials(in: rect).reduce(0) { $0 + (MaterialBehavior.acts(for: $1) ? 1 : 0) }
+            maximum = max(maximum, acting)
+            total += acting
+        }
+        XCTAssertLessThanOrEqual(maximum * reactionGrowth[band], 3 * StreamedWorld.maxActingCellsInSimulatedRegion / 4,
+                                 "band \(band) exceeds the acting-cell budget", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(total, 1, "band \(band) has no acting cells", file: file, line: line)
+    }
+
+    func testBand0ActingCellsWithinBudget() {
+        assertBandWithinBudget(0)
+    }
+
+    func testBand1ActingCellsWithinBudget() {
+        assertBandWithinBudget(1)
+    }
+
+    func testBand2ActingCellsWithinBudget() {
+        assertBandWithinBudget(2)
+    }
+
+    func testBand3ActingCellsWithinBudget() {
+        assertBandWithinBudget(3)
+    }
+}

@@ -2,12 +2,14 @@
 # scripts/regenerate-golden-digests.sh <worktree-path>
 #
 # Regenerates Tests/SimulationCoreTests/GoldenDigests.swift from the absolute
-# digest literals embedded in the two gated test source files:
+# digest literals embedded in the three replay test source files:
 #
 #   WorldTests/testFixtureReplayAndGoldenDigest   -> inline literal in
 #                                                     XCTAssertEqual(first.snapshot.digest, NNN)
 #   CreatureDefensesTests/testDeterministicReplayGoldenDigest -> named constant
 #                                                    let expectedGolden: UInt64 = 0x...
+#   StreamedWorldReplayTests/testTwoRunsMatchEveryTick -> named constant
+#                                                    let expectedStreamedGolden: UInt64 = 0x...
 #
 # Re-running with no source change produces a byte-identical file
 # (sorted keys, no timestamps, deterministic formatting).
@@ -42,10 +44,12 @@ world_val=$(extract_literal "Tests/SimulationCoreTests/WorldTests.swift" \
   'XCTAssertEqual\([^)]*\.snapshot\.digest,\s*[0-9_]+\)' '[0-9_]+') || exit 1
 creature_val=$(extract_literal "Tests/SimulationCoreTests/CreatureDefensesTests.swift" \
   'let expectedGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F]+' '0x[0-9a-fA-F]+') || exit 1
+streamed_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldReplayTests.swift" \
+  'let expectedStreamedGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' '0x[0-9a-fA-F_]+') || exit 1
 
 cat > "$TMP" <<EOF
 // Golden replay digests for the deterministic-replay CI gate.
-// One entry per gated test that pins an absolute digest.
+// One entry per replay test that pins an absolute digest.
 //
 // Tests that only assert same-seed determinism (no absolute golden) are not
 // listed here; they are covered by the gate's pass/fail check.
@@ -60,6 +64,9 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": $creature_val,
+        // Streamed world: generator v1, wanted/keep/simulated radii 6/8/4,
+        // install cap 4, scan schedule, digest v20.
+        "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": $streamed_val,
         "WorldTests/testFixtureReplayAndGoldenDigest": $world_val,
     ]
 }
@@ -69,4 +76,5 @@ EOF
 mv "$TMP" "$OUT"
 echo "Regenerated $OUT"
 echo "  CreatureDefensesTests/testDeterministicReplayGoldenDigest = $creature_val"
+echo "  StreamedWorldReplayTests/testTwoRunsMatchEveryTick = $streamed_val"
 echo "  WorldTests/testFixtureReplayAndGoldenDigest = $world_val"

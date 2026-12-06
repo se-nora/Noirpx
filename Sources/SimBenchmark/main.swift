@@ -8,8 +8,11 @@
 /// each and print one JSON line per scene with incremental-snapshot metrics.
 /// Pass --phased alone to run the three dense scenes under the scan schedule
 /// and the phased schedule on one and four workers (PhasedBenchmark.swift).
+/// Pass --streaming alone, optionally with --screenshots <dir>, to drive the
+/// streamed world's descent and traverse (StreamingBenchmark.swift).
 ///
 /// Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
+///        | --streaming [--screenshots <dir>]
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -28,7 +31,7 @@ func runScene(_ scene: any BenchmarkScene, measuredTicks: Int) throws -> (
     genTimeMs: UInt64, snapshotBytes: UInt64, peakMemoryMiB: UInt64,
     activeChunkCount: Int, allocatedChunkCount: Int,
     activeMaterialCells: Int, activeMotionCells: Int,
-    motionBytes: UInt64
+    motionBytes: UInt64, actingCells: Int
 ) {
     // Generation time: wall-clock around scene init is outside this function;
     // measure init-to-first-tick here as world-gen + stamping cost.
@@ -91,11 +94,12 @@ func runScene(_ scene: any BenchmarkScene, measuredTicks: Int) throws -> (
     let activeMaterialCells = SnapshotMetrics.activeMaterialCellCount(finalSnapshot, in: activeChunks)
     let allocatedChunkCount = finalSnapshot.fullChunks.count
     let motionBytes = SnapshotMetrics.motionBytes(finalSnapshot)
+    let actingCells = StreamedWorld.actingCellCount(in: finalSnapshot, region: activeChunks)
 
     try scene.validate()
     return (tickSamples, publishSamples, rasterSamples,
             genTimeMs, snapshotBytes, peakMemoryMiB, activeChunks.chunkCount,
-            allocatedChunkCount, activeMaterialCells, activeMotionCells, motionBytes)
+            allocatedChunkCount, activeMaterialCells, activeMotionCells, motionBytes, actingCells)
 }
 
 /// Runs sand_avalanche then cave_run for `incrementalMeasuredTicks` each and
@@ -126,10 +130,13 @@ func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
 Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
+                    | --streaming [--screenshots <dir>]
   --digest   Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
   --phased   Time the dense scenes under scan, phased on 1 worker and phased on 4 workers (exclusive)
+  --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
+  --screenshots <dir>   With --streaming, also write PNG views of the live snapshot into <dir>
 """
     stderr.write(msg.data(using: .utf8)!)
 }
@@ -146,6 +153,9 @@ func main() throws {
         return
     case .success(.phased):
         try runPhasedMode()
+        return
+    case .success(.streaming(let screenshotsDirectory)):
+        try runStreamingMode(screenshotsDirectory: screenshotsDirectory)
         return
     case .success(.scenes(let motionOnlyFlag, let printsDigests)):
         digestEnabled = printsDigests
@@ -168,7 +178,8 @@ func main() throws {
     for scene in scenes {
         let (tickSamples, publishSamples, rasterSamples,
              genTimeMs, snapshotBytes, peakMemoryMiB,
-             activeChunkCount, allocatedChunkCount, activeMaterialCells, activeMotionCells, motionBytes) =
+             activeChunkCount, allocatedChunkCount, activeMaterialCells, activeMotionCells, motionBytes,
+             actingCells) =
             try runScene(scene, measuredTicks: scene.measuredCount)
         let tick = Metrics.percentiles(tickSamples)
         let publish = Metrics.percentiles(publishSamples)
@@ -180,7 +191,7 @@ func main() throws {
             "GEN_TIME_MS=\(genTimeMs) SNAPSHOT_BYTES=\(snapshotBytes) PEAK_MEM_MIB=\(peakMemoryMiB) " +
             "ACTIVE_CHUNKS=\(activeChunkCount) ALLOCATED_CHUNKS=\(allocatedChunkCount) " +
             "ACTIVE_MATERIAL_CELLS=\(activeMaterialCells) ACTIVE_MOTION_CELLS=\(activeMotionCells) " +
-            "MOTION_BYTES=\(motionBytes)"
+            "MOTION_BYTES=\(motionBytes) ACTING_CELLS=\(actingCells)"
         )
         if digestEnabled {
             print("SCENE=\(scene.name) DIGEST=\(String(format: "%016llx", scene.finalDigest))")

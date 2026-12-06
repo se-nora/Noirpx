@@ -30,9 +30,22 @@ Explicit material replacement resets thermal state even when replacing a
 material with itself. Moving material carries its thermal state, including
 both participants in liquid displacement; removing material clears it.
 Deleting a chunk deletes its sidecar.
-There is no chunk or command-queue budget, streaming, or recoverable
-out-of-memory API; Swift allocation failure is not caught. Callers must bound
-their workloads, especially on iOS.
+An ungated `Simulation` has no chunk or command-queue budget and no
+recoverable out-of-memory API; Swift allocation failure is not caught. Callers
+must bound their workloads, especially on iOS. Bounded residency exists only
+for a residency-gated simulation, the one `StreamedWorld` owns
+([world streaming](world-streaming.md)): it allocates chunks only at resident
+positions, drops writes elsewhere, installs and removes whole chunks between
+ticks, and rejects saving and loading.
+
+Chunks inside `worldRect` live in a flat table of chunk references, and
+chunks outside it in an overflow dictionary. A sparse index of the table's
+allocated slots drives every loop that visits chunks each tick or snapshot
+(snapshot and incremental-snapshot key collection, the scan pass's chunk
+collection, the end-of-tick sleep pass, the phased pass's sources). Each of
+those loops either sorts its chunks by (y, x) afterwards or does not depend
+on order, so results are identical to visiting the table in slot order, and
+their cost follows the allocated chunks instead of the area of `worldRect`.
 
 ## Materials, commands, and tick rules
 

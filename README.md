@@ -307,6 +307,25 @@ measurement, not an iPhone result:
 .build/release/SimBenchmark --phased
 ```
 
+Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the
+scene's active region whose material acts every tick, the input of the
+streamed world's acting-cell budget.
+
+`--streaming` is exclusive too. It drives the 16,384 × 32,768-cell streamed
+world (`StreamedWorld`) along a full descent of the guide corridor and a
+full-width traverse at the declared camera speed, and prints its tick, publish
+proxy, generation, residency-peak, acting-cell, memory and load lines and a
+`STREAMING_RESULT PASS|FAIL` line; it exits 1 when the run misses its budget
+or a ceiling. `--screenshots <dir>` (only with `--streaming`) also writes six
+PNG views of the live resident snapshot into the directory. The line format
+and the failure reasons are in
+[docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md):
+
+```sh
+.build/release/SimBenchmark --streaming
+.build/release/SimBenchmark --streaming --screenshots .goal/screenshots/world-streaming
+```
+
 ## Toolchain and targets
 
 Xcode 27.2 (27B52), Swift 6.4.2, macOS 15+ and iOS 18+. The package uses Swift

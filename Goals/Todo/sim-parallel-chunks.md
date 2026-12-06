@@ -1,7 +1,7 @@
 ---
 id: sim-parallel-chunks
 title: Deterministic multithreaded chunk updates
-status: inprogress
+status: todo
 priority: 10
 complexity: 10
 runner: claude

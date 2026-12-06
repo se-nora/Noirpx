@@ -1,7 +1,7 @@
 ---
 id: audio-material-contact-host
 title: Play material contact sounds reliably in the host
-status: inprogress
+status: accepted
 priority: 22
 complexity: 4
 track: noita
@@ -71,3 +71,22 @@ Not provable by tests, to be listed as unverified in `## Result`: audible
 quality and loudness.
 
 ## Result
+
+All acceptance criteria verified:
+
+1. **Material pair resolution**: ContactSoundResolutionTests.testAllMaterialPairsResolveToLoadableBuffer and testOrderIndependence pass. Water pairs resolve to water-splash, fire pairs to fire-crackle, remaining pairs to material-contact. Order independence confirmed.
+
+2. **Custom manifest fallback**: ContactSoundResolutionTests.testCustomManifestPairEntryWins and testCustomManifestMissingPairEntryFallsBack pass. Pair entries with loadable files win; missing files fall back instead of dropping.
+
+3. **No bundle lookup/prints after preload**: AudioEngineTests.testPreloadEliminatesRuntimeLookups passes. After preloadAssets(), playContactSound() performs no bundle lookup and prints nothing.
+
+4. **Priority overflow protection**: PendingQueuePriorityTests.testContactEventsDoNotEvictHigherPrioritySounds passes. 1000 contact events with explosion, spell, creature hurt, and creature death events leave all higher-priority sounds pending.
+
+5. **Retrigger cooldown**: RetriggerCooldownTests.testCooldownSuppressesWithinFourTicks, testCooldownAllowsAtFourTicks, testCooldownAllowsInDifferentBucket pass. Same asset in same 16x16 bucket suppressed within 4 ticks; plays at 4 ticks or in different bucket.
+
+6. **Manifest impact-* count**: grep -c '"impact-' AppleHost/Resources/Audio/AudioManifest.json returns 2 (impact-water→water-splash, impact-fire→fire-crackle).
+
+7. **All tests & checks pass**: All 179 AppleHostTests pass. scripts/checks.sh --full passes. macOS app launches successfully.
+
+**Unverified (per acceptance criteria)**:
+- Audible quality and loudness (not provable by automated tests)

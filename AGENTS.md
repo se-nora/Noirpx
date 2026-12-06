@@ -95,5 +95,5 @@ scratch in `.goal/` (gitignored). `HANDOFF.md` at the worktree root
 (gitignored) is the note for the next agent on the same goal (state, what is
 left, what is unverified); read it first when resuming. Committed docs are only
 `AGENTS.md`, `PLAN.md`, `README.md`, `GOALS.md`, `INTERFACES.md`, `docs/`;
-`merge-goal.sh` rejects any other new top-level file, scratch scripts and
-sources included (new top-level directories are allowed).
+`merge-goal.sh` rejects any other new top-level file except `package-lock.json`,
+scratch scripts and sources included (new top-level directories are allowed).

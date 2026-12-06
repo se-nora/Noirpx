@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import GamePersistence
 import GamePresentation
+import SandboxScenarios
 import SimulationCore
 
 #if os(macOS)
@@ -11,14 +12,24 @@ import UIKit
 #endif
 
 /// App-wide screen state. HostView switches on this to show the title screen,
-/// the running cave, pause/settings overlays, or the death summary. The
-/// simulation only ticks when the screen is `.playing`.
+/// the running cave, pause/settings overlays, the death summary, or the
+/// sandbox scenario list and playback. The simulation only ticks when the
+/// screen is `.playing` or `.sandbox` (`advancesSimulation`).
 enum AppScreen: String, CaseIterable, Sendable {
     case title
     case playing
     case paused
     case settings
     case died
+    /// Sandbox scenario list (opened from the title screen).
+    case sandboxList
+    /// Sandbox scenario playback: the worker steps the scenario's scripted runner.
+    case sandbox
+
+    /// Whether the worker advances ticks on this screen.
+    var advancesSimulation: Bool { self == .playing || self == .sandbox }
+    /// Whether this is one of the sandbox screens (list or playback).
+    var isSandbox: Bool { self == .sandboxList || self == .sandbox }
 }
 
 @MainActor
@@ -27,7 +38,8 @@ final class GameModel: ObservableObject {
     @Published var errorMessage: String?
     @Published private(set) var renderGeneration = 0
     /// Current app screen. Defaults to `.title` on init; `.playing` only while
-    /// a cave run is active. The simulation ticks only when this is `.playing`.
+    /// a cave run is active. The simulation ticks only when this is `.playing`
+    /// or `.sandbox` (scenario playback).
     @Published var appScreen: AppScreen = .title
     /// Where settings was opened from, so `closeSettings()` can return to the
     /// right screen (`.title` when opened from the title screen, `.paused` when
@@ -127,6 +139,16 @@ final class GameModel: ObservableObject {
     @Published private(set) var sessionBestLevel: Int = 1
     /// Session best depth (in-memory only, reset on app launch).
     @Published private(set) var sessionBestDepth: Int = 0
+
+    /// Showcase scenarios listed on the sandbox screen (`SandboxCatalog.all` by default).
+    let sandboxCatalog: [SandboxScenario]
+    /// Page of the sandbox list; the layout clamps it to the page count.
+    @Published private(set) var sandboxListPage = 0
+    /// Scenario being played on `.sandbox`; nil outside playback.
+    @Published private(set) var sandboxScenario: SandboxScenario?
+    /// Sandbox error text (invalid catalog on the list, runner failure during
+    /// playback). Sandbox errors never use `errorMessage`.
+    @Published private(set) var sandboxError: String?
 
     /// Current active wand (from front buffer).
     @Published private(set) var activeWand: Wand = Wand()
@@ -319,13 +341,33 @@ final class GameModel: ObservableObject {
             system: systemReduceMotionProvider?() ?? Self.systemReduceMotionEnabled,
             preference: settingsStore.reducedMotion
         )
-        let onTitleOrSettings = appScreen == .title || appScreen == .settings
+        let onMenu = appScreen == .title || appScreen == .settings || appScreen == .sandboxList
         let bundle = currentBundle
         // bundle is always non-nil (DoubleBuffer initializes to .empty). Branch on
         // appScreen rather than bundle presence so title/settings get the right fields.
-        if onTitleOrSettings {
-            // Title or settings screen: no active run. Provide viewport dims,
-            // save slots for Continue button, and session-best values.
+        if appScreen == .sandbox {
+            // Scenario playback: only the playback panel; no in-run HUD fields.
+            let scenario = sandboxScenario
+            let playback = bundle?.sandbox
+            let finished = pendingRunRequest == nil
+                && scenario != nil
+                && playback?.scenarioId == scenario?.id
+                && playback?.isFinished == true
+            return DisplayListState.sandboxPlayback(
+                SandboxPlaybackDisplay(title: scenario?.title ?? "", finished: finished, error: sandboxError),
+                version: versionString,
+                viewportWidth: hudCanvasWidth ?? 0,
+                viewportHeight: hudCanvasHeight ?? 0,
+                safeAreaInsets: hudSafeAreaInsets,
+                minimumTouchTarget: hudMinimumTouchTarget,
+                textScale: settingsStore.textScale,
+                reducedMotion: effectiveReduceMotion,
+                highContrast: settingsStore.highContrast,
+                colorblindMode: settingsStore.colorblindMode
+            )
+        } else if onMenu {
+            // Title, settings or sandbox list: no active run. Provide viewport dims,
+            // save slots for Continue button, session-best values and the list.
             return DisplayListState(
                 version: versionString,
                 worldKind: .cave,
@@ -341,7 +383,7 @@ final class GameModel: ObservableObject {
                 touchControls: false,
                 minimumTouchTarget: hudMinimumTouchTarget,
                 sanctuaryState: .notInSanctuary,
-                pauseOpen: isPaused,
+                pauseOpen: appScreen == .sandboxList ? false : isPaused,
                 titleScreen: appScreen == .title,
                 versionString: versionString,
                 saveSlotStatuses: saveSlotStatuses,
@@ -362,7 +404,12 @@ final class GameModel: ObservableObject {
                 colorblindMode: settingsStore.colorblindMode,
                 viewportWidth: hudCanvasWidth ?? 0,
                 viewportHeight: hudCanvasHeight ?? 0,
-                safeAreaInsets: hudSafeAreaInsets
+                safeAreaInsets: hudSafeAreaInsets,
+                sandboxList: appScreen == .sandboxList
+                    ? SandboxListDisplay(titles: sandboxError == nil ? sandboxCatalog.map(\.title) : [],
+                                         page: sandboxListPage,
+                                         error: sandboxError)
+                    : nil
             )
         } else if let bundle = bundle, bundle.seed != 0 {
             // Active run: map all bundle fields into display state.
@@ -647,13 +694,20 @@ final class GameModel: ObservableObject {
 
     /// `audioEngine` carries its own settings storage (its router's); the
     /// headless host passes one with an in-memory router and no audio output.
+    /// - Parameters:
+    ///   - sandboxCatalog: Scenarios listed on the sandbox screen.
+    ///   - startsSimulationThread: When false the worker thread is never
+    ///     started; tests drive the worker with `simulationWorker.pump(steps:)`.
     init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage(),
-         audioEngine: AudioEngine = AudioEngine()) {
+         audioEngine: AudioEngine = AudioEngine(),
+         sandboxCatalog: [SandboxScenario] = SandboxCatalog.all,
+         startsSimulationThread: Bool = true) {
         // No loading screen at launch: the app opens on the title screen and
         // no world is generated until a run starts (see `beginRunLoading`).
 
         self.settingsStorage = settingsStorage
         self.audioEngine = audioEngine
+        self.sandboxCatalog = sandboxCatalog
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
         self.simulationWorker = SimulationWorker()
@@ -690,7 +744,16 @@ final class GameModel: ObservableObject {
                 self?.handleLoadFailed(request: request, slot: slot, message: message)
             }
         }
-        simulationWorker.start()
+        simulationWorker.onSandboxFailed = { [weak self] id, message in
+            Task { @MainActor in
+                guard let self, self.appScreen == .sandbox, self.sandboxScenario?.id == id else { return }
+                self.endRunLoading()
+                self.sandboxError = message
+            }
+        }
+        if startsSimulationThread {
+            simulationWorker.start()
+        }
         refreshSaveSlots()
 
         // Mirror persisted audio state into HUD-published properties.
@@ -769,6 +832,7 @@ final class GameModel: ObservableObject {
     /// Opens or closes the explored world map (M key, map button). Independent
     /// of the other panels.
     func toggleWorldMap() {
+        guard !appScreen.isSandbox else { return }
         showWorldMap.toggle()
     }
 
@@ -793,7 +857,18 @@ final class GameModel: ObservableObject {
     /// until the title screen or a load replaces it.
     private var activeStreamedStart: StreamedRun.Start?
 
+    /// Restarts the cave run (R key). On scenario playback it replays the
+    /// scenario from tick 0 instead; on the sandbox list it does nothing.
     func restart() {
+        switch appScreen {
+        case .sandbox:
+            restartSandbox()
+            return
+        case .sandboxList:
+            return
+        case .title, .playing, .paused, .settings, .died:
+            break
+        }
         guard requestGate.beginRunStart() else { return }
         beginRunReset()
         setAppScreen(.playing)
@@ -801,6 +876,7 @@ final class GameModel: ObservableObject {
     }
 
     func newRun(seed: UInt64? = nil, modifiers: RunModifiers = .none) {
+        guard !appScreen.isSandbox else { return }
         guard requestGate.beginRunStart() else { return }
         beginRunReset()
         setAppScreen(.playing)
@@ -812,8 +888,9 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Per-run UI and input state reset shared by new run, restart and a
-    /// completed load: every run starts unpaused with its panels closed.
+    /// Per-run UI and input state reset shared by new run, restart, a
+    /// completed load and a scenario start: every run starts unpaused with its
+    /// panels closed.
     private func beginRunReset() {
         brushRadius = 1
         heldInput.reset()
@@ -852,6 +929,70 @@ final class GameModel: ObservableObject {
         loadingProgress = nil
     }
 
+    // MARK: - Sandbox
+
+    /// Opens the sandbox scenario list from the title screen. An invalid
+    /// catalog shows its validation error instead of the entries. Ignored
+    /// while a load is pending, like every other way to start a run.
+    func openSandboxList() {
+        guard appScreen == .title, !requestGate.isLoadPending else { return }
+        closeSeedEntry()
+        slotPicker = nil
+        slotConfirmation = nil
+        isPaused = false
+        sandboxListPage = 0
+        do {
+            try SandboxCatalog.validate(sandboxCatalog)
+            sandboxError = nil
+        } catch {
+            sandboxError = String(describing: error)
+        }
+        setAppScreen(.sandboxList)
+    }
+
+    /// Plays catalog entry `index` from tick 0. The start is enqueued before
+    /// the screen unpauses the worker, so no cave-run tick runs in between.
+    func startSandbox(index: Int) {
+        guard appScreen == .sandboxList, sandboxError == nil,
+              sandboxCatalog.indices.contains(index) else { return }
+        let scenario = sandboxCatalog[index]
+        sandboxScenario = scenario
+        beginRunReset()
+        beginRunLoading(.startSandbox(scenario), message: "Loading scenario…")
+        setAppScreen(.sandbox)
+    }
+
+    /// Replays the current scenario from tick 0 (R key, Restart button).
+    func restartSandbox() {
+        guard appScreen == .sandbox, let scenario = sandboxScenario else { return }
+        sandboxError = nil
+        beginRunLoading(.startSandbox(scenario), message: "Loading scenario…")
+    }
+
+    /// Leaves the sandbox list or playback for the title screen. `.endSandbox`
+    /// is queued after any pending start, and the worker drains commands before
+    /// stepping, so the scenario runner never ticks again.
+    private func leaveSandbox() {
+        guard appScreen.isSandbox else { return }
+        simulationWorker.enqueueCommand(.endSandbox, targetTick: 0)
+        sandboxScenario = nil
+        sandboxError = nil
+        heldInput.reset()
+        gameplayInput = GameplayInput()
+        returnToTitle()
+    }
+
+    /// Sandbox action tags handled on the sandbox screens; every other tag is
+    /// ignored there.
+    private static func isSandboxControl(_ tag: DisplayActionTag) -> Bool {
+        switch tag {
+        case .sandboxScenario, .sandboxPage, .sandboxBack, .sandboxRestart, .sandboxToTitle:
+            return true
+        default:
+            return false
+        }
+    }
+
     /// Advances to the next cave level. Called when the character reaches the goal cell.
     func nextLevel() {
         heldInput.reset()
@@ -883,8 +1024,10 @@ final class GameModel: ObservableObject {
     /// Requests a save of the current run to `slot` (1...3). Writes bytes
     /// via `SaveStore` on the worker; the worker's save callback settles the
     /// request. With `quitOnSuccess`, only that request's own success returns
-    /// to the title (a second pending Save & Quit is ignored).
+    /// to the title (a second pending Save & Quit is ignored). Does nothing on
+    /// the sandbox screens.
     func saveRun(slot: Int, quitOnSuccess: Bool = false) {
+        guard !appScreen.isSandbox else { return }
         heldInput.reset()
         guard let id = requestGate.beginSave(quitOnSuccess: quitOnSuccess) else { return }
         simulationWorker.enqueueCommand(.saveRun(slot: slot, request: id), targetTick: 0)
@@ -894,9 +1037,9 @@ final class GameModel: ObservableObject {
     /// enqueues `loadRun(slot:bytes:request:)` on the worker thread. The screen
     /// does not change here: `handleLoadCompleted` switches to `.playing` once
     /// the worker reports the load, and `handleLoadFailed` leaves it alone.
-    /// Ignored while another load is pending.
+    /// Ignored while another load is pending and on the sandbox screens.
     func loadRun(slot: Int) throws {
-        guard !requestGate.isLoadPending else { return }
+        guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
         heldInput.reset()
         let bytes: [UInt8]
         switch try SaveStore.effectiveShared.load(slot: slot) {
@@ -989,10 +1132,12 @@ final class GameModel: ObservableObject {
     }
 
     func setPaintHeld(_ held: Bool, cell: CellPosition?) {
+        guard !appScreen.isSandbox else { return }
         heldInput.setPaintHeld(held, cell: cell)
     }
 
     func setBrushRadius(_ radius: Int) {
+        guard !appScreen.isSandbox else { return }
         let clamped = max(1, min(10, radius))
         brushRadius = clamped
         // Worker reads brushRadius from InputPayload
@@ -1001,25 +1146,27 @@ final class GameModel: ObservableObject {
     // MARK: - Flask / fluid
 
     func collectFluid() {
-        guard let cell = flaskAimCell, errorMessage == nil else { return }
+        guard !appScreen.isSandbox, let cell = flaskAimCell, errorMessage == nil else { return }
         simulationWorker.enqueueCommand(.fluidAction(.collect(at: cell)), targetTick: nextTargetTick)
     }
 
     func pourFluid() {
-        guard let cell = flaskAimCell, errorMessage == nil else { return }
+        guard !appScreen.isSandbox, let cell = flaskAimCell, errorMessage == nil else { return }
         simulationWorker.enqueueCommand(.fluidAction(.pour(at: cell)), targetTick: nextTargetTick)
     }
 
     func throwFlask() {
-        guard let cell = flaskAimCell, errorMessage == nil else { return }
+        guard !appScreen.isSandbox, let cell = flaskAimCell, errorMessage == nil else { return }
         simulationWorker.enqueueCommand(.fluidAction(.throwFlask(at: cell)), targetTick: nextTargetTick)
     }
 
     func updatePaintHeldCell(_ cell: CellPosition?) {
+        guard !appScreen.isSandbox else { return }
         heldInput.updatePaintCell(cell)
     }
 
     func setCastHeld(_ held: Bool) {
+        guard !appScreen.isSandbox else { return }
         heldInput.setCastHeld(held)
     }
 
@@ -1030,16 +1177,18 @@ final class GameModel: ObservableObject {
     }
 
     func paint(_ position: CellPosition) {
-        guard errorMessage == nil else { return }
+        guard !appScreen.isSandbox, errorMessage == nil else { return }
         simulationWorker.enqueueCommand(.paint(at: position, material: selectedMaterial), targetTick: nextTargetTick)
     }
 
     func setCastAim(_ position: CellPosition?) {
+        guard !appScreen.isSandbox else { return }
         castAim = position
         simulationWorker.enqueueCommand(.castAim(position), targetTick: nextTargetTick)
     }
 
     func startCasting() {
+        guard !appScreen.isSandbox else { return }
         heldInput.setCastHeld(true)
     }
 
@@ -1057,12 +1206,13 @@ final class GameModel: ObservableObject {
     }
 
     func cycleWandSlot(_ direction: Int) {
+        guard !appScreen.isSandbox else { return }
         simulationWorker.enqueueCommand(.cycleWandSlot(direction), targetTick: nextTargetTick)
     }
 
     @discardableResult
     func toggleCraftingGrid() -> Bool {
-        guard isCraftingAllowed else { return false }
+        guard !appScreen.isSandbox, isCraftingAllowed else { return false }
         showCraftingGrid.toggle()
         simulationWorker.enqueueCommand(.toggleGrid, targetTick: nextTargetTick)
         return true
@@ -1165,6 +1315,23 @@ final class GameModel: ObservableObject {
         simulationWorker.enqueueCommand(.discardWandEdit(preEditWand: activeWand), targetTick: nextTargetTick)
     }
 
+    /// Per-frame work on `.sandbox`: waits for the scenario's first bundle and
+    /// then dismisses the loading screen. Writes no input and publishes no
+    /// snapshot, discovery, session best, world map or death screen.
+    private func updateSandboxFrame() {
+        audioEngine.listenerPosition = nil
+        if let pending = pendingRunRequest {
+            guard simulationWorker.runStartsApplied() >= pending else { return }
+            pendingRunRequest = nil
+        }
+        guard let bundle = currentBundle, bundle.sandbox != nil, bundle.renderFrame != nil else { return }
+        if !hasPublishedFirstFrame {
+            hasPublishedFirstFrame = true
+            progressReducer.dismiss()
+            loadingProgress = nil
+        }
+    }
+
     func update(at time: Double) {
         let frameStartUs = nowUs()
         let now = ProcessInfo.processInfo.systemUptime
@@ -1175,8 +1342,17 @@ final class GameModel: ObservableObject {
         wallStart = now
 
         // Only advance the simulation when a run is active. Menu screens keep
-        // the worker paused and do not consume tick input.
-        guard appScreen == .playing else {
+        // the worker paused and do not consume tick input. Scenario playback
+        // consumes no input and publishes no run state.
+        switch appScreen {
+        case .playing:
+            break
+        case .sandbox:
+            updateSandboxFrame()
+            let frameWorkUs = nowUs() - frameStartUs
+            frameWorkRing.append(frameWorkUs)
+            return
+        case .title, .paused, .settings, .died, .sandboxList:
             let frameWorkUs = nowUs() - frameStartUs
             frameWorkRing.append(frameWorkUs)
             return
@@ -1227,7 +1403,9 @@ final class GameModel: ObservableObject {
         // Ignore the initial .empty bundle (seed == 0, renderFrame == nil) so
         // model.snapshot / model.renderFrame stay nil until a valid run bundle
         // is published. This prevents MetalSurface from drawing a black frame.
-        if bundle.seed == 0 || bundle.renderFrame == nil {
+        // A scenario bundle left over from the sandbox is treated the same way:
+        // no publish, discovery, session best, world map or death screen.
+        if bundle.seed == 0 || bundle.renderFrame == nil || bundle.sandbox != nil {
             audioEngine.listenerPosition = nil
             let frameWorkUs = nowUs() - frameStartUs
             frameWorkRing.append(frameWorkUs)
@@ -1363,13 +1541,13 @@ final class GameModel: ObservableObject {
     // MARK: - AppScreen state machine
 
     /// Sets the app screen and tells the simulation worker to pause/resume
-    /// accordingly. The worker only ticks when the screen is `.playing`.
+    /// accordingly. The worker only ticks when the screen is `.playing` or
+    /// `.sandbox`.
     private func setAppScreen(_ screen: AppScreen) {
         // A screen change makes a pending Save & Quit success stale.
         requestGate.cancelSaveQuit()
         appScreen = screen
-        let paused = screen != .playing
-        simulationWorker.setSimulationPaused(paused)
+        simulationWorker.setSimulationPaused(!screen.advancesSimulation)
     }
 
     /// Opens the settings screen. Simulation stays paused.
@@ -1393,20 +1571,23 @@ final class GameModel: ObservableObject {
     /// Pauses the simulation. Input stops flowing to the worker; the worker
     /// stops advancing ticks but still drains run-control commands.
     func pause() {
+        guard !appScreen.isSandbox else { return }
         isPaused = true
         setAppScreen(.paused)
     }
 
     /// Resumes the simulation from a paused state.
     func resume() {
+        guard !appScreen.isSandbox else { return }
         isPaused = false
         slotPicker = nil
         slotConfirmation = nil
         setAppScreen(.playing)
     }
 
-    /// Toggles the pause state.
+    /// Toggles the pause state. The sandbox screens have no pause.
     func togglePause() {
+        guard !appScreen.isSandbox else { return }
         if isPaused {
             resume()
         } else {
@@ -1415,8 +1596,10 @@ final class GameModel: ObservableObject {
     }
 
     /// Handles an action tag hit in the HUD component tree (`GameUI.standard`).
-    /// Exhaustive: every tag is dispatched or explicitly ignored.
+    /// Exhaustive: every tag is dispatched or explicitly ignored. On the
+    /// sandbox screens only the sandbox controls have any effect.
     func handleActionTag(_ tag: DisplayActionTag) {
+        if appScreen.isSandbox && !Self.isSandboxControl(tag) { return }
         switch tag {
         case .pauseResume:
             togglePause()
@@ -1507,6 +1690,18 @@ final class GameModel: ObservableObject {
             }
         case .titleModifierToggle(let modifier):
             pendingRunModifiers.formSymmetricDifference(modifier)
+
+        // Sandbox
+        case .titleSandbox:
+            openSandboxList()
+        case .sandboxScenario(let index):
+            startSandbox(index: index)
+        case .sandboxPage(let page):
+            if appScreen == .sandboxList { sandboxListPage = max(0, page) }
+        case .sandboxBack, .sandboxToTitle:
+            leaveSandbox()
+        case .sandboxRestart:
+            restartSandbox()
 
         // In-game HUD (GameUI.standard in-game components)
         case .toggleWorldMap:
@@ -1607,7 +1802,7 @@ final class GameModel: ObservableObject {
 
     /// Starts a cave run with the given seed, switching to `.playing`.
     func startTitleRun(seed: UInt64) {
-        guard !requestGate.isLoadPending else { return }
+        guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
         titleSeed = seed
         setAppScreen(.playing)
         newRun(seed: seed, modifiers: pendingRunModifiers)
@@ -1706,11 +1901,12 @@ final class GameModel: ObservableObject {
         returnToTitle()
     }
 
-    /// Handles Escape key press: steps back out of the slot picker (dialog,
-    /// then picker; ignored while a Save & Quit is pending), else dismisses
-    /// seed entry if open, otherwise toggles pause when in gameplay (playing or
-    /// paused).
+    /// Handles Escape key press: leaves the sandbox list or playback for the
+    /// title screen; steps back out of the slot picker (dialog, then picker;
+    /// ignored while a Save & Quit is pending), else dismisses seed entry if
+    /// open, otherwise toggles pause when in gameplay (playing or paused).
     func handleEscape() {
+        if appScreen.isSandbox { leaveSandbox(); return }
         if slotPicker != nil || slotConfirmation != nil {
             applySlotPicker(slotPickerAction(for: .slotPickerClose))
         } else if seedEntryOpen {
@@ -1726,7 +1922,7 @@ final class GameModel: ObservableObject {
     /// The seed is deterministic per UTC day; everyone playing on the same
     /// day shares the same seed. Daily best depth/score is stored in the settings storage.
     func dailyRun() {
-        guard !requestGate.isLoadPending else { return }
+        guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
         let dailySeed = SimulationCore.DailySeed.seed(for: dailyDateProvider())
         titleSeed = dailySeed
         activeStreamedStart = nil

@@ -1,5 +1,6 @@
 import Foundation
 import GamePresentation
+import SandboxScenarios
 import SimulationCore
 import os
 
@@ -157,6 +158,12 @@ enum SimulationCommand: Sendable, Equatable {
     /// Load the run from slot `slot` using the provided save bytes. `request`
     /// is echoed to the worker's load callbacks.
     case loadRun(slot: Int, bytes: [UInt8], request: UInt64)
+    /// Start (or restart) scripted playback of `scenario` from tick 0. A run
+    /// start: enqueue with `enqueueRunStart`. Discards the current cave run.
+    case startSandbox(SandboxScenario)
+    /// End scenario playback: drops the runner and any failure and publishes
+    /// `.empty`; a no-op when no scenario is installed. Not a run start.
+    case endSandbox
 }
 
 /// Helper for consuming tick-based input on the main thread.

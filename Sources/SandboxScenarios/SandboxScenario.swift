@@ -6,7 +6,7 @@ import SimulationCore
 /// Scenarios are data. `SandboxRunner` plays one tick at a time; the headless
 /// renderer and tests consume the runner's state. Validation is fail-closed
 /// (`validate()`), and every field is checked before a run starts.
-public struct SandboxScenario: Sendable {
+public struct SandboxScenario: Equatable, Sendable {
     /// Stable kebab-case id (`[a-z0-9]` segments joined by `-`, 1-48 characters).
     public let id: String
     /// Caption burned into rendered videos (single line, at most 48 characters).
@@ -54,7 +54,7 @@ public struct SandboxScenario: Sendable {
 /// The world at tick 0: material shapes, the player, creatures, and the wand.
 /// The runner always adds a one-cell `SandboxRunner.borderMaterial` ring on the
 /// world edge.
-public struct SandboxLayout: Sendable {
+public struct SandboxLayout: Equatable, Sendable {
     /// Stamped in order; a later shape overwrites an earlier one, `.empty` clears.
     public let shapes: [SandboxShape]
     /// Bottom-left cell of the 5x9 player body.
@@ -100,7 +100,7 @@ public struct SandboxRect: Equatable, Sendable {
     }
 }
 
-public struct SandboxShape: Sendable {
+public struct SandboxShape: Equatable, Sendable {
     public let material: Material
     public let rect: SandboxRect
 
@@ -110,7 +110,7 @@ public struct SandboxShape: Sendable {
     }
 }
 
-public struct SandboxCreature: Sendable {
+public struct SandboxCreature: Equatable, Sendable {
     public let kind: Creature.Kind
     /// Bottom-left cell of the creature body.
     public let position: CellPosition

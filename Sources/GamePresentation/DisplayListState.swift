@@ -209,6 +209,13 @@ public struct DisplayListState: Equatable, Sendable {
     /// release on the destination); nil when none is picked.
     public let wandEditSourceSlot: Int?
 
+    // Sandbox (see `SandboxScreens.swift`)
+    /// The scenario list screen, drawn by `SandboxListComponent`; nil when it is not shown.
+    public let sandboxList: SandboxListDisplay?
+    /// Scenario playback controls, drawn by `SandboxPlaybackComponent`; nil
+    /// outside playback. Build playback states with `DisplayListState.sandboxPlayback`.
+    public let sandboxPlayback: SandboxPlaybackDisplay?
+
     public init(
         version: String,
         worldKind: DisplayWorldKind,
@@ -284,7 +291,9 @@ public struct DisplayListState: Equatable, Sendable {
         colorblindMode: String = "none",
         viewportWidth: Int = 0,
         viewportHeight: Int = 0,
-        safeAreaInsets: HUDInsets = .zero
+        safeAreaInsets: HUDInsets = .zero,
+        sandboxList: SandboxListDisplay? = nil,
+        sandboxPlayback: SandboxPlaybackDisplay? = nil
     ) {
         self.version = version
         self.worldKind = worldKind
@@ -361,6 +370,8 @@ public struct DisplayListState: Equatable, Sendable {
         self.viewportWidth = viewportWidth
         self.viewportHeight = viewportHeight
         self.safeAreaInsets = safeAreaInsets
+        self.sandboxList = sandboxList
+        self.sandboxPlayback = sandboxPlayback
     }
 
     /// A minimal empty state for use when no simulation state is available.

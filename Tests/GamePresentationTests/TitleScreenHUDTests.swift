@@ -92,11 +92,11 @@ final class TitleScreenHUDTests: XCTestCase {
 
         let tags = hitRegions.map { $0.1 }
 #if os(macOS)
-        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleStreamedRun, .titleContinue, .titleSettings, .titleQuit],
-                         "button hit regions: New Run, Daily Run, Streamed Run, Continue, Settings, Quit")
+        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleStreamedRun, .titleContinue, .titleSandbox, .titleSettings, .titleQuit],
+                         "button hit regions: New Run, Daily Run, Streamed Run, Continue, Sandbox, Settings, Quit")
 #else
-        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleStreamedRun, .titleContinue, .titleSettings],
-                         "button hit regions: New Run, Daily Run, Streamed Run, Continue, Settings")
+        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleStreamedRun, .titleContinue, .titleSandbox, .titleSettings],
+                         "button hit regions: New Run, Daily Run, Streamed Run, Continue, Sandbox, Settings")
 #endif
 
         // Each hit region is centered horizontally and at button band height
@@ -143,9 +143,14 @@ final class TitleScreenHUDTests: XCTestCase {
         }
         XCTAssertTrue(continueHitRegions.isEmpty, "no hitRegion for Continue when continueEnabled == false")
 
-        // Hit test at the Continue band returns nil
-        let centerX = (width - 120) / 2 + 60
-        let centerY = height / 2
+        // Hit test at the Continue button (placed as in the enabled layout) returns nil
+        let enabled = HUDLayout.titleScreen(width: width, height: height, state: baseState(continueEnabled: true))
+        guard let continueRect = enabled.items.compactMap({ item -> DisplayRect? in
+            if case .hitRegion(let rect, .titleContinue) = item { return rect }
+            return nil
+        }).first else { return XCTFail("no Continue in the enabled layout") }
+        let centerX = continueRect.x + continueRect.width / 2
+        let centerY = continueRect.y + continueRect.height / 2
         XCTAssertNil(list.hitTest(x: centerX, y: centerY),
                      "hitTest at Continue center returns nil when disabled")
     }
@@ -193,12 +198,25 @@ final class TitleScreenHUDTests: XCTestCase {
     // MARK: - Acceptance: JSON round-trip of new action tags
 
     func testActionTagJSONRoundTrip() {
-        let tags: [DisplayActionTag] = [.titleNewRun, .titleDailyRun, .titleContinue, .titleSettings, .titleQuit, .titleSeedEntry]
+        let tags: [DisplayActionTag] = [.titleNewRun, .titleDailyRun, .titleContinue, .titleSettings, .titleQuit, .titleSeedEntry,
+                                        .titleSandbox, .sandboxScenario(0), .sandboxScenario(17), .sandboxPage(0),
+                                        .sandboxPage(3), .sandboxBack, .sandboxRestart, .sandboxToTitle]
         for tag in tags {
             let json = tag.jsonString
             let back = DisplayActionTag.from(json: json)
             XCTAssertEqual(back, tag, "\(tag) round-trips through JSON: \(json)")
         }
+    }
+
+    func testSandboxActionTagJSONStrings() {
+        XCTAssertEqual(DisplayActionTag.titleSandbox.jsonString, "titleSandbox")
+        XCTAssertEqual(DisplayActionTag.sandboxScenario(2).jsonString, "sandboxScenario:2")
+        XCTAssertEqual(DisplayActionTag.sandboxPage(1).jsonString, "sandboxPage:1")
+        XCTAssertEqual(DisplayActionTag.sandboxBack.jsonString, "sandboxBack")
+        XCTAssertEqual(DisplayActionTag.sandboxRestart.jsonString, "sandboxRestart")
+        XCTAssertEqual(DisplayActionTag.sandboxToTitle.jsonString, "sandboxToTitle")
+        XCTAssertNil(DisplayActionTag.from(json: "sandboxScenario:x"), "a malformed index is rejected, not defaulted")
+        XCTAssertNil(DisplayActionTag.from(json: "sandboxPage:"), "a missing page is rejected, not defaulted")
     }
 
     // MARK: - BitmapFont scale path

@@ -90,6 +90,12 @@ public enum HUDAccessibility {
         case .titleSeedRandom: return "Random seed"
         case .titleSeedStart: return "Start"
         case .titleModifierToggle(let m): return "Toggle modifier: \(modifierName(m))"
+        case .titleSandbox: return "Sandbox"
+        case .sandboxScenario(let i): return "Scenario \(i + 1)"
+        case .sandboxPage(let p): return "Scenario page \(p + 1)"
+        case .sandboxBack: return "Back"
+        case .sandboxRestart: return "Restart scenario"
+        case .sandboxToTitle: return "Return to Title"
         case .deathToTitle: return "Return to Title"
         case .toggleWorldMap: return "World Map"
         case .toggleInventory: return "Inventory"
@@ -100,6 +106,17 @@ public enum HUDAccessibility {
         case .pauseGame: return "Pause"
         case .touchControl(let control): return controlName(control)
         }
+    }
+
+    /// The label in the context of `state`: a scenario list entry is named by
+    /// its scenario title ("Play <title>") when the list carries that index;
+    /// every other tag uses `label(for:)`.
+    public static func label(for tag: DisplayActionTag, state: DisplayListState) -> String {
+        if case .sandboxScenario(let index) = tag,
+           let titles = state.sandboxList?.titles, titles.indices.contains(index) {
+            return "Play \(titles[index])"
+        }
+        return label(for: tag)
     }
 
     public static func hint(for tag: DisplayActionTag) -> String? {
@@ -158,6 +175,12 @@ public enum HUDAccessibility {
         case .titleSeedRandom: return "Generates a random seed"
         case .titleSeedStart: return "Starts the run with the entered seed"
         case .titleModifierToggle(_): return "Toggles the run modifier"
+        case .titleSandbox: return "Lists the showcase scenarios"
+        case .sandboxScenario(_): return "Plays this scenario from the start"
+        case .sandboxPage(let p): return "Shows page \(p + 1) of the scenario list"
+        case .sandboxBack: return "Returns to the title screen"
+        case .sandboxRestart: return "Plays the scenario again from the start"
+        case .sandboxToTitle: return "Leaves the scenario for the title screen"
         case .deathToTitle: return "Returns to the title screen"
         case .toggleWorldMap: return "Shows or hides the explored world map"
         case .toggleInventory: return "Opens or closes the inventory"
@@ -231,6 +254,8 @@ public enum HUDAccessibility {
              .titleSeedBackspace, .titleSeedClear,
              .titleSeedRandom, .titleSeedStart,
              .titleModifierToggle(_),
+             .titleSandbox, .sandboxScenario(_), .sandboxPage(_),
+             .sandboxBack, .sandboxRestart, .sandboxToTitle,
              .deathToTitle,
              .buySanctuarySpell(_), .buySanctuaryWand,
              .exitSanctuary,
@@ -267,7 +292,7 @@ public enum HUDAccessibility {
             }
             .map { region in
                 let tag = region.tag
-                let label = self.label(for: tag)
+                let label = self.label(for: tag, state: state)
                 let hint = self.hint(for: tag, state: state)
                 let value = self.value(for: tag, state: state)
                 return AccessibilityElementSpec(

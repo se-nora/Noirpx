@@ -108,12 +108,12 @@ extension GameUI {
     /// Children in draw order (later draws on top and wins hit tests): the
     /// in-game HUD (`HudBar`, wand slot strip, hover label, then the panels
     /// that open on their own triggers: inventory, material picker, debug
-    /// panel; the wand edit panel, the world map, and the touch controls), then
-    /// the title and seed entry screens, the death summary, the crafting panel
-    /// (open only after the run, so above the death summary), the pause
-    /// overlay, the slot picker (over the title, or over the pause overlay in
-    /// save mode) with its confirmation dialog, and last the settings modal,
-    /// which sits above all.
+    /// panel; the wand edit panel, the world map, and the touch controls), the
+    /// sandbox playback panel, then the title, seed entry, and sandbox scenario
+    /// list screens, the death summary, the crafting panel (open only after
+    /// the run, so above the death summary), the pause overlay, the slot picker
+    /// (over the title, or over the pause overlay in save mode) with its
+    /// confirmation dialog, and last the settings modal, which sits above all.
     public static func standard(canvas: HUDCanvas) -> GameUI {
         var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
         ui.addChild(HudBar())
@@ -125,8 +125,10 @@ extension GameUI {
         ui.addChild(WandEditPanelComponent())
         ui.addChild(WorldMapComponent())
         ui.addChild(TouchControlsComponent())
+        ui.addChild(SandboxPlaybackComponent())
         ui.addChild(TitleScreenComponent())
         ui.addChild(SeedEntryComponent())
+        ui.addChild(SandboxListComponent())
         ui.addChild(DeathSummaryComponent())
         ui.addChild(CraftingPanelComponent())
         ui.addChild(PauseOverlayComponent())

@@ -1,6 +1,7 @@
 import Foundation
 import GamePersistence
 import GamePresentation
+import SandboxScenarios
 import SimulationCore
 import os
 
@@ -43,6 +44,20 @@ final class SimulationWorker {
     
     // Previous snapshot for dirty rect computation
     private var previousSnapshot: SimulationSnapshot?
+
+    // Sandbox mode (scripted scenario playback), exclusive with the cave-run and
+    // streamed-run modes: while a scenario is installed `caveRun`, `streamedRun`,
+    // and `wandController` are nil.
+    private var sandboxRunner: SandboxRunner?
+    /// Error text once `step()` threw; playback holds at that tick.
+    private var sandboxFailure: String?
+    private var sandboxScenarioId: String?
+    /// Set by every scenario start, even one whose runner failed to build, so
+    /// `endSandbox()` knows a sandbox (or failure) bundle may be published.
+    private var sandboxActive = false
+    /// Bumped on every run start and published in each bundle, so the renderer
+    /// can tell apart runs with equal seed and level.
+    private var runGeneration: UInt64 = 0
 
     /// Audio playback injected from the host. Set once before `start()` from
     /// the main thread; thereafter read only on the worker thread when creating
@@ -116,6 +131,11 @@ final class SimulationWorker {
     /// Provides the request id, the slot index and the error.
     var onLoadFailed: ((UInt64, Int, Error) -> Void)?
 
+    /// Called on the worker thread when a scenario fails: its runner could not
+    /// be built (the front buffer then holds `.empty`) or a step threw
+    /// (playback holds at that tick). Provides the scenario id and error text.
+    var onSandboxFailed: ((_ scenarioId: String, _ message: String) -> Void)?
+
     /// Starts the worker thread and initializes the first run.
     func start() {
         isRunning = true
@@ -129,8 +149,10 @@ final class SimulationWorker {
         thread?.start()
     }
 
-    /// Stops the worker thread. Blocks until the thread exits.
+    /// Stops the worker thread. Blocks until the thread exits; returns at once
+    /// for a worker whose thread was never started.
     func stop() {
+        guard thread != nil else { return }
         condition.lock()
         shouldStop = true
         condition.unlock()
@@ -140,8 +162,10 @@ final class SimulationWorker {
     }
 
     /// Pauses or resumes simulation advancement. Called from MainActor when
-    /// `GameModel.appScreen` changes away from or to `.playing`. When paused,
-    /// the worker skips `advanceRun()` but still drains commands.
+    /// `GameModel.appScreen` changes between screens that advance the
+    /// simulation (`.playing` and `.sandbox`, see `AppScreen.advancesSimulation`)
+    /// and those that do not. When paused, `pump(steps:)` still drains and
+    /// processes commands but skips stepping the installed scenario or cave run.
     func setSimulationPaused(_ paused: Bool) {
         condition.lock()
         isPaused = paused
@@ -212,6 +236,19 @@ final class SimulationWorker {
         inputSlot.drainCommands(upToTick: upToTick)
     }
 
+    /// Completed ticks and session digest of the installed scenario runner;
+    /// `nil` outside sandbox mode. Valid only while the thread is not running.
+    internal var sandboxStateForTesting: (completedTicks: Int, sessionDigest: UInt64)? {
+        guard let runner = sandboxRunner else { return nil }
+        return (runner.tick, runner.run.sessionDigest)
+    }
+
+    /// Seed the next restart or level of a cave run derives from. Valid only
+    /// while the thread is not running.
+    internal var sessionSeedForTesting: UInt64 {
+        caveRunSession.seed
+    }
+
     // MARK: - Worker Thread Loop
 
     /// Runs the simulation at a fixed 60 Hz rate, mirroring the host's display-link
@@ -244,20 +281,34 @@ final class SimulationWorker {
             // scheduler so totalWallTime tracks actual elapsed time (matches main).
             let fireTime = ProcessInfo.processInfo.systemUptime
             let steps = scheduler.steps(at: fireTime)
-            let paused = isPaused
             condition.unlock()
 
-            // Always drain commands so run-control (.restart, .newRun) are processed
-            // even when paused (e.g. starting a run from the title screen).
-            drainAndProcessCommands(upToTick: totalSteps + 1)
-
-            if !paused, steps > 0, caveRun != nil || streamedRun != nil {
-                for _ in 0..<steps {
-                    advanceRun()
-                }
-            }
+            pump(steps: steps)
 
             nextFireTime = fireTime + scheduler.interval
+        }
+    }
+
+    /// One loop iteration without the clock. Always drains due commands, so
+    /// run control (.restart, .newRun, .startSandbox) is processed even when
+    /// paused (e.g. starting a run from the title screen); then, unless paused,
+    /// advances `steps` ticks of the installed scenario, else of the cave run.
+    /// `runLoop` calls it on the worker thread; tests call it on a worker whose
+    /// thread was never started.
+    func pump(steps: Int) {
+        condition.lock()
+        let paused = isPaused
+        condition.unlock()
+
+        drainAndProcessCommands(upToTick: totalSteps + 1)
+
+        guard !paused, steps > 0 else { return }
+        if sandboxRunner != nil {
+            advanceSandbox(steps: steps)
+        } else if caveRun != nil || streamedRun != nil {
+            for _ in 0..<steps {
+                advanceRun()
+            }
         }
     }
 
@@ -270,6 +321,8 @@ final class SimulationWorker {
         for command in commands {
             switch command {
             case .restart(let newSeed):
+                endSandbox()
+                runGeneration &+= 1
                 if let start = activeStreamedStart {
                     applyStreamedRunControl(seed: newSeed ? nextSessionSeed(nil) : caveRunSession.seed, start: start)
                 } else {
@@ -277,21 +330,33 @@ final class SimulationWorker {
                 }
                 markRunStartApplied()
             case let .newRun(seed, modifiers):
+                endSandbox()
+                runGeneration &+= 1
                 activeStreamedStart = nil
                 applyRunControl { try caveRunSession.newRun(seed: seed, modifiers: modifiers) }
                 markRunStartApplied()
             case let .newStreamedRun(seed, start):
+                endSandbox()
+                runGeneration &+= 1
                 activeStreamedStart = start
                 applyStreamedRunControl(seed: nextSessionSeed(seed), start: start)
                 markRunStartApplied()
+            case .startSandbox(let scenario):
+                runGeneration &+= 1
+                applySandboxStart(scenario)
+                markRunStartApplied()
+            case .endSandbox:
+                endSandbox()
             case .nextLevel:
                 if var run = caveRun, run.isLevelComplete,
                    case .notInSanctuary = run.sanctuaryState {
                     let unlockedSpellIds = RecipeRegistry.standard.recipes.map { $0.id }
+                    runGeneration &+= 1
                     applyRunControl { run.nextLevel(unlockedSpellIds: unlockedSpellIds) }
                 }
             case .exitSanctuary:
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState {
+                    runGeneration &+= 1
                     applyRunControl { run.exitSanctuary() }
                 }
             case .purchaseSanctuaryOffer(let offerId):
@@ -316,6 +381,8 @@ final class SimulationWorker {
                     onSaveFailed?(request, slot, error)
                 }
             case let .loadRun(slot, bytes, request):
+                endSandbox()
+                runGeneration &+= 1
                 do {
                     let state = try SaveCodec().decodeRun([UInt8](bytes))
                     var newRun = try CaveRun.restore(from: state)
@@ -393,7 +460,8 @@ final class SimulationWorker {
                 tickTimeUs: 0,
                 publishTimeUs: 0,
                 totalSteps: 0,
-                simulatedToWallRatio: scheduler.simulatedToWallRatio
+                simulatedToWallRatio: scheduler.simulatedToWallRatio,
+                runGeneration: runGeneration
             ))
             previousSnapshot = nil
         } catch {
@@ -427,6 +495,10 @@ final class SimulationWorker {
     ///   load, where runtime state must be restored from the save). When nil,
     ///   a fresh controller is created (used for newRun / restart).
     private func applyNewRun(_ newRun: inout CaveRun, wandController: WandController? = nil) {
+        sandboxRunner = nil
+        sandboxFailure = nil
+        sandboxScenarioId = nil
+        sandboxActive = false
         caveRun = newRun
         streamedRun = nil
         activeStreamedStart = nil
@@ -467,7 +539,8 @@ final class SimulationWorker {
             totalSteps: 0,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: computeWorldBounds(run: newRun),
-            previousSnapshot: nil
+            previousSnapshot: nil,
+            runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
         // Clear previous snapshot on new run
@@ -579,7 +652,8 @@ final class SimulationWorker {
                 totalSteps: totalSteps + 1,
                 simulatedToWallRatio: scheduler.simulatedToWallRatio,
                 worldBounds: worldBounds,
-                previousSnapshot: previousSnapshot
+                previousSnapshot: previousSnapshot,
+                runGeneration: runGeneration
             )
             doubleBuffer.write(errorBundle)
             return
@@ -619,7 +693,8 @@ final class SimulationWorker {
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: worldBounds,
-            previousSnapshot: prevSnapshot
+            previousSnapshot: prevSnapshot,
+            runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
 
@@ -706,9 +781,105 @@ final class SimulationWorker {
             tickTimeUs: tickTimeUs,
             publishTimeUs: nowUs() - publishStartUs,
             totalSteps: totalSteps,
-            simulatedToWallRatio: scheduler.simulatedToWallRatio
+            simulatedToWallRatio: scheduler.simulatedToWallRatio,
+            runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
+    }
+
+    // MARK: - Sandbox Mode
+
+    /// Installs a fresh runner for `scenario` and publishes its tick-0 bundle.
+    /// Discards the cave run (the player left it for the title screen) but
+    /// keeps `caveRunSession`, so a later restart or level is unaffected.
+    /// On failure publishes `.empty` and reports through `onSandboxFailed`.
+    private func applySandboxStart(_ scenario: SandboxScenario) {
+        caveRun = nil
+        streamedRun = nil
+        activeStreamedStart = nil
+        wandController = nil
+        previousSnapshot = nil
+        sandboxFailure = nil
+        sandboxActive = true
+        sandboxScenarioId = scenario.id
+        scheduler.reset()
+        totalSteps = 0
+        do {
+            sandboxRunner = try SandboxRunner(scenario: scenario)
+            publishSandbox(tickTimeUs: 0)
+        } catch {
+            sandboxRunner = nil
+            doubleBuffer.write(.empty)
+            onSandboxFailed?(scenario.id, String(describing: error))
+        }
+    }
+
+    /// Advances the scenario up to `steps` ticks, publishing after each. Stops
+    /// at the time box and after a failed step, so catch-up never passes
+    /// `durationTicks` and a finished or failed run holds its last bundle.
+    /// Only `SandboxRunner.step()` advances the run: no input, viewport,
+    /// active chunks, or audio are read here.
+    private func advanceSandbox(steps: Int) {
+        for _ in 0..<steps {
+            guard sandboxFailure == nil, let finished = sandboxRunner?.isFinished, !finished else { return }
+            let tickStartUs = nowUs()
+            do {
+                try sandboxRunner?.step()
+            } catch {
+                let message = String(describing: error)
+                sandboxFailure = message
+                onSandboxFailed?(sandboxScenarioId ?? "", message)
+                return
+            }
+            totalSteps += 1
+            publishSandbox(tickTimeUs: nowUs() - tickStartUs)
+        }
+    }
+
+    /// Publishes the runner's current state with the scenario's fixed camera.
+    /// Builds the bundle from a copy of the run: draining the copy's dirty sets
+    /// leaves the runner's state (and digest) untouched.
+    private func publishSandbox(tickTimeUs: UInt64) {
+        guard let runner = sandboxRunner else { return }
+        let scenario = runner.scenario
+        let publishStartUs = nowUs()
+        var run = runner.run
+        let bundle = SnapshotBundle.from(
+            &run,
+            wandController: WandController(),
+            tickTimeUs: tickTimeUs,
+            publishTimeUs: nowUs() - publishStartUs,
+            totalSteps: totalSteps,
+            simulatedToWallRatio: scheduler.simulatedToWallRatio,
+            worldBounds: FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1,
+                                                   y: 0...scenario.worldHeight - 1),
+            previousSnapshot: nil,
+            runGeneration: runGeneration,
+            sandbox: SandboxPlaybackState(
+                scenarioId: scenario.id,
+                cameraCenter: scenario.camera.center,
+                cameraLongEdgeCells: scenario.camera.longEdgeCells,
+                completedTicks: runner.tick,
+                durationTicks: scenario.durationTicks
+            )
+        )
+        doubleBuffer.write(bundle)
+    }
+
+    /// Leaves sandbox mode: drops the runner and any failure and, if a
+    /// scenario was installed (even one that failed to start), publishes
+    /// `.empty`. Returns whether anything was installed.
+    @discardableResult
+    private func endSandbox() -> Bool {
+        let wasActive = sandboxActive
+        sandboxRunner = nil
+        sandboxFailure = nil
+        sandboxScenarioId = nil
+        sandboxActive = false
+        if wasActive {
+            doubleBuffer.write(.empty)
+        }
+        return wasActive
     }
 
     // MARK: - Command Application
@@ -787,7 +958,8 @@ final class SimulationWorker {
             scheduler.reset()
             totalSteps = 0
 
-        case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun:
+        case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun,
+             .startSandbox, .endSandbox:
             // Handled in drainAndProcessCommands; should not reach here.
             break
         }

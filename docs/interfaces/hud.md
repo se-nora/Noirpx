@@ -1,8 +1,8 @@
 # HUD
 
 The window holds one Metal view, edge to edge, and nothing is drawn over it.
-Every screen (title, seed entry, pause, settings, death summary) and the
-in-game HUD are drawn by the Metal renderer from one HUD tree,
+Every screen (title, seed entry, sandbox scenario list, pause, settings, death
+summary) and the in-game HUD are drawn by the Metal renderer from one HUD tree,
 `GameUI.standard(canvas:)`. The app (`MetalRenderer`) and the headless
 renderers (`CaptureComparison`, `HUDRender`) build the same tree, so a headless
 capture shows the HUD the player sees.
@@ -22,13 +22,14 @@ without a window and identical on macOS and iOS.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
   in draw order: `HudBar`, `WandSlotStrip`, `HoverLabel`, `InventoryPanel`,
   `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
-  then the screens `TitleScreen`, `SeedEntry`, `DeathSummary`, `CraftingPanel`,
-  `PauseOverlay`, `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. Later
-  children draw over earlier ones, so a screen covers the in-game HUD. The
-  crafting panel opens only after the run, so it sits above the death summary;
-  the slot picker and its confirmation dialog sit above the pause overlay they
-  open from (on the title nothing draws between seed entry and the picker);
-  settings is modal and sits above all.
+  `SandboxPlayback`, then the screens `TitleScreen`, `SeedEntry`,
+  `SandboxList`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
+  `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. Later children draw over
+  earlier ones, so a screen covers the in-game HUD. The crafting panel opens
+  only after the run, so it sits above the death summary; the slot picker and
+  its confirmation dialog sit above the pause overlay they open from (on the
+  title nothing draws between seed entry and the picker); settings is modal
+  and sits above all.
 - **Raster**: the list is rasterized at canvas resolution
   (`DisplayListRaster.overlay`, alpha 255 wherever anything draws), scaled by
   `pixelScale` with nearest-neighbour sampling, and blended over the world by
@@ -160,7 +161,8 @@ receives touches off the HUD.
 
 ## Keyboard (macOS)
 
-`Esc` pause, `R` restart, `N` new run, `C` crafting, `M` world map, `Tab`
+`Esc` pause (scenario list and playback: back to title), `R` restart
+(playback: restart scenario), `N` new run, `C` crafting, `M` world map, `Tab`
 inventory (Shift+Tab also passes through, for focus traversal), `Q` material
 picker, `^` debug panel, `F` cycle material, `[` / `]` wand slot, `V` collect
 fluid, `B` pour fluid, `T` throw flask, `-` / `=` brush radius, `1`–`9` and
@@ -326,6 +328,47 @@ opens the same picker in save mode, so the player chooses the slot to write.
 - The slot list refreshes on events only (launch, picker open, save-mode
   select, delete request, delete, load completion, load that fails to start,
   save completion, return to title), never per frame.
+
+## Sandbox screens
+
+The title screen's button panel is New Run, Daily Run, Streamed Run, Continue,
+Sandbox, Settings, and Quit (macOS only). The Sandbox button registers
+`.titleSandbox` and opens the scenario list; see
+[host-and-input.md](host-and-input.md) "Sandbox playback" for the model and
+worker side.
+
+- **`SandboxList`** (`SandboxListComponent`, `HUDLayout.sandboxList`): drawn
+  while `DisplayListState.sandboxList` is set (an opaque full-canvas screen
+  with a "Sandbox" heading). One button per scenario title on the current
+  page (`.sandboxScenario(index)` plays catalog index `index`), Back at the
+  bottom left (`.sandboxBack`), and, when the catalog needs several pages,
+  Prev, "page/count", and Next at the bottom right (`.sandboxPage(page)`;
+  grayed with no hit region at the ends). The entries per page follow the
+  canvas size and the requested page is clamped into range. An empty catalog
+  shows "No scenarios"; a catalog error shows the error text and no entries.
+- **`SandboxPlayback`** (`SandboxPlaybackComponent`,
+  `HUDLayout.sandboxPlayback`): drawn while `DisplayListState.sandboxPlayback`
+  is set. An opaque black panel in the top-left corner of the safe area, only
+  as large as its rows plus the inner padding, holds the scenario title
+  (fitted), Restart (`.sandboxRestart`), and Title (`.sandboxToTitle`) on one
+  row, then "Finished" once the time box has run out (after the buttons, or on
+  the next row when it does not fit), and the runner error on the last row if
+  there is one. The title moves to its own row above the buttons when the
+  button row leaves it less than 12 glyphs. On landscape canvases the panel
+  is at most 45% of the canvas width (unless Restart and Title alone need
+  more); on portrait canvases it may use the safe width. The panel is the
+  first display-list item and the component's frame. It is drawn opaque
+  because `DisplayListRaster.overlay` turns fills below alpha 255 opaque on
+  the transparent HUD canvas, so the world under them does not show. It is the
+  only HUD drawn over the world in playback: the state is built with
+  `DisplayListState.sandboxPlayback(...)`, which leaves every in-run field at
+  its default, and the wand slot strip draws nothing on it.
+- **Tags.** `.titleSandbox` (`"titleSandbox"`), `.sandboxScenario(Int)`
+  (`"sandboxScenario:3"`), `.sandboxPage(Int)` (`"sandboxPage:1"`),
+  `.sandboxBack` (`"sandboxBack"`), `.sandboxRestart` (`"sandboxRestart"`), and
+  `.sandboxToTitle` (`"sandboxToTitle"`). On the sandbox screens
+  `GameModel.handleActionTag` acts only on the last five (the title button is
+  reached from the title screen); every other tag is ignored there.
 
 ## Sanctuary tags
 

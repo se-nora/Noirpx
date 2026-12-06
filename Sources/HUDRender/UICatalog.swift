@@ -79,6 +79,17 @@ enum UICatalog {
                 $0.slotPicker = .load
                 $0.slotConfirmation = SlotConfirmation(kind: .delete, slot: 3)
             },
+            menu("sandbox-list") {
+                $0.titleScreen = false
+                $0.sandboxList = SandboxListDisplay(titles: sandboxTitles)
+            },
+            // Playback draws only its panel; the world under it is not part of the HUD.
+            Entry(name: "sandbox-playback", content: .hud(DisplayListState.sandboxPlayback(
+                SandboxPlaybackDisplay(title: sandboxTitles[0], finished: true),
+                version: versionString,
+                viewportWidth: canvas.width,
+                viewportHeight: canvas.height,
+                minimumTouchTarget: minimumTouchTarget))),
         ] + SettingsTab.allCases.map { tab in
             menu("settings-\(tab.label.lowercased())") {
                 $0.titleScreen = false
@@ -141,7 +152,12 @@ enum UICatalog {
         var slotConfirmation: SlotConfirmation?
         var settingsOpen = false
         var settingsTab = SettingsTab.audio
+        var sandboxList: SandboxListDisplay?
     }
+
+    /// Fixed scenario titles, not the live catalog, so adding a scenario
+    /// changes no picture.
+    private static let sandboxTitles = ["Lava meets water", "Firebolt into an oil pool", "Sand pours on a ledge"]
 
     /// The state the app publishes on the title and settings screens.
     private static func menuState(_ scene: MenuScene, canvas: HUDCanvas) -> DisplayListState {
@@ -164,7 +180,8 @@ enum UICatalog {
             settingsOpen: scene.settingsOpen,
             settingsTab: scene.settingsTab,
             viewportWidth: canvas.width,
-            viewportHeight: canvas.height
+            viewportHeight: canvas.height,
+            sandboxList: scene.sandboxList
         )
     }
 

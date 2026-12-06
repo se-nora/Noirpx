@@ -58,6 +58,16 @@ quenches hot or burning fuel. See [INTERFACES.md](INTERFACES.md) for exact
 rules and ordering. Many of the newer materials do not yet react with each
 other; see the [goal queue](Goals/).
 
+**Sandbox.** The title screen's Sandbox button opens a list of showcase
+scenarios (paged when the screen is small). Choosing one plays it from tick 0
+with its own fixed camera; your input does not affect it. When its time box
+runs out the scene holds on the last frame and the control panel in the
+top-left corner shows "Finished" instead of looping. On macOS press R to
+restart the scenario and Esc to go
+back to the title screen (Esc on the list does the same); the Restart and
+Title buttons do the same on any platform. Scenario play touches no saves,
+bests, or discovered materials. See PLAN.md "Sandbox scenarios".
+
 ### Other core content
 
 `SimulationCore` also contains **Beacon Run**, the earlier fixed-course

@@ -1,7 +1,7 @@
 ---
 id: hud-active-wand-spell
 title: Show the active wand and its spells in the in-game HUD
-status: todo
+status: inprogress
 priority: 4
 complexity: 4
 track: noita

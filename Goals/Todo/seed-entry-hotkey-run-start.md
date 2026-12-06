@@ -1,7 +1,7 @@
 ---
 id: seed-entry-hotkey-run-start
 title: Close seed entry when a run starts from a hotkey
-status: inprogress
+status: todo
 priority: 2
 complexity: 2
 track: noita

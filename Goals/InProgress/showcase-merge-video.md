@@ -1,7 +1,7 @@
 ---
 id: showcase-merge-video
 title: Send showcase scenario videos to Telegram on merge and add the loop's showcase rule
-status: todo
+status: inprogress
 priority: 5
 track: feature
 runner: claude

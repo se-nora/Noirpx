@@ -1,7 +1,7 @@
 ---
 id: perf-phased-device-measure
 title: Measure phased-schedule tick cost on a physical iPhone
-status: planning
+status: inprogress
 priority: 50
 complexity: 3
 track: perf

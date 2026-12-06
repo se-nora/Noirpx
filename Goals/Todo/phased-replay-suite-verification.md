@@ -1,7 +1,7 @@
 ---
 id: phased-replay-suite-verification
 title: Verify the phased schedule on the replay suite and under ThreadSanitizer
-status: inprogress
+status: todo
 priority: 12
 complexity: 4
 track: perf

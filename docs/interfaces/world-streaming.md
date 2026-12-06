@@ -214,9 +214,10 @@ the material-pass share of the 8 ms tick (2,000 µs for streaming steps and
 14.1 µs (`cave_run_512x256`: p95 16,296 µs over 1,159 acting cells), so
 ⌊5,000 / 14.1⌋ = 355 and the budget is **256** acting cells. The generator
 keeps every sampled 9 × 9-chunk region within 3/4 of it, 192 cells, counting
-lava twice: lava sets fire to every empty neighbor until it cools, which
-roughly doubles its acting cells once simulated
-(`StreamedWorldContentBudgetTests`). Along the `--streaming` path the shipped
+lava twice: lava sets fire to every empty neighbor and does not cool on a
+realistic timescale (it stays molten, rules 16), which at most doubles its
+acting cells once simulated (`StreamedWorldContentBudgetTests`; the
+`--streaming` path peaks at 225 of the 256). Along the `--streaming` path the shipped
 thresholds give at most 138, 138, 38 and 75 generated acting cells per
 simulated region in bands 0 to 3, and `SimBenchmark --streaming` fails a run
 whose acting-cell peak exceeds the budget.

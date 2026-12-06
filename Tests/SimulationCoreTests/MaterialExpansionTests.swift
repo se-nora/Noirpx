@@ -23,7 +23,9 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.enqueue(.init(tick: 1, position: p(0, 5), material: .lava))
         try sim.advance()
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 4)), .lava)
-        XCTAssertEqual(try sim.snapshot.thermalState(at: p(0, 4)).heat, 299)
+        let thermal = try sim.snapshot.thermalState(at: p(0, 4))
+        XCTAssertEqual(thermal.heat, 30000)
+        XCTAssertEqual(thermal.burnElapsed, 1)
     }
 
     func testLavaWaterReaction() throws {
@@ -43,6 +45,8 @@ final class MaterialExpansionTests: XCTestCase {
         }
         try sim.advance()
         try sim.setThermalState(ThermalCellState(heat: 1), at: p(0, 0))
+        for _ in 0..<(LavaBehavior.coolingInterval - 1) { try sim.advance() }
+        XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .lava)
         try sim.advance()
         XCTAssertEqual(try sim.snapshot.material(at: p(0, 0)), .solid)
     }
@@ -225,7 +229,8 @@ final class MaterialExpansionTests: XCTestCase {
         var cells = [Material](repeating: .empty, count: 4096)
         cells[0] = .lava
         var thermals = [ThermalCellState](repeating: .zero, count: 4096)
-        thermals[0] = ThermalCellState(heat: 300)
+        let lavaThermal = ThermalCellState(heat: 30000, burnElapsed: 3)
+        thermals[0] = lavaThermal
         let sim = Simulation(seed: 42, tick: 0, randomState: 42,
                              worldRect: ChunkRegion(x: -8...7, y: -8...7),
                              chunks: [ChunkPosition(x: 0, y: 0): (cells: cells, thermalStates: thermals)],
@@ -243,5 +248,6 @@ final class MaterialExpansionTests: XCTestCase {
         let decoded = try codec.decode(bytes)
         XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
         XCTAssertEqual(try decoded.simulation.snapshot.material(at: p(0, 0)), .lava)
+        XCTAssertEqual(try decoded.simulation.snapshot.thermalState(at: p(0, 0)), lavaThermal)
     }
 }

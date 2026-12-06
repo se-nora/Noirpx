@@ -1,5 +1,4 @@
 final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
-    private static let movement = LiquidMovementBehavior()
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
     override var hardness: Int { 20 }
@@ -10,27 +9,53 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
     /// Heat transferred to a neighbor per processing tick.
     static let heatingAmount: UInt16 = 40
 
-    /// Heat lost per processed tick while hot.
-    static let coolingRate: UInt16 = 1
+    /// Heat a freshly seeded lava cell starts with.
+    static let initialHeat: UInt16 = 30000
+
+    /// Processed turns per point of heat lost while hot. The cooling phase is
+    /// stored in `burnElapsed` and travels with the cell.
+    static let coolingInterval: UInt16 = 4
 
     override func initialThermalState(mode: MaterialBehavior.ThermalSeedMode) -> ThermalCellState {
         // Lava seeds identically in both simulation modes.
-        ThermalCellState(heat: 300)
+        ThermalCellState(heat: Self.initialHeat)
     }
 
-    func canDisplace(_ material: Material, dy: Int) -> Bool { false }
+    /// Lava flows into empty cells and consumes fire.
+    private static func passable(_ m: Material) -> Bool { m == .empty || m == .fire }
 
     override func destinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
                                material: (CellPosition) -> Material,
                                rng: () -> Bool = { false }) -> [CellPosition] {
         let down = CellPosition(x: source.x, y: source.y - 1)
-        if canVisit(down) {
-            let m = material(down)
-            if m == .empty { return [down] }
+        if canVisit(down) && Self.passable(material(down)) { return [down] }
+        let diagLeft = CellPosition(x: source.x - 1, y: source.y - 1)
+        let diagRight = CellPosition(x: source.x + 1, y: source.y - 1)
+        let left = CellPosition(x: source.x - 1, y: source.y)
+        let right = CellPosition(x: source.x + 1, y: source.y)
+
+        var ordered: [CellPosition] = [down]
+        if rng() {
+            ordered.append(contentsOf: [diagLeft, diagRight])
+        } else {
+            ordered.append(contentsOf: [diagRight, diagLeft])
         }
-        return Self.movement.destinations(source: source, direction: direction,
-                                          canVisit: canVisit, material: material, rng: rng)
+        if rng() {
+            ordered.append(contentsOf: [left, right])
+        } else {
+            ordered.append(contentsOf: [right, left])
+        }
+
+        return ordered.compactMap { target in
+            guard canVisit(target), Self.passable(material(target)) else { return nil }
+            let dx = target.x - source.x, dy = target.y - source.y
+            if dx != 0 && dy != 0 {
+                let side = CellPosition(x: source.x + dx, y: source.y)
+                guard canVisit(side), Self.passable(material(side)) else { return nil }
+            }
+            return target
+        }
     }
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
@@ -72,7 +97,12 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
                 action.moved.append(contentsOf: reaction.moved)
             }
         }
-        if state.heat > 0 { state.heat -= Self.coolingRate }
+        if state.burnElapsed >= Self.coolingInterval - 1 {
+            state.burnElapsed = 0
+            if state.heat > 0 { state.heat -= 1 }
+        } else {
+            state.burnElapsed += 1
+        }
         if state.heat == 0 {
             action.writes.append((source, .solid))
             action.moved.append(source)
@@ -81,18 +111,15 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
         }
         let dests = self.destinations(source: source, direction: direction,
                                       canVisit: canVisit, material: material, rng: rng)
-        let movement = Self.movement.resolve(
-            source: source, current: .lava, destinations: dests, direction: direction,
-            maximumY: maximumY, canVisit: canVisit, material: material,
-            moved: moved, secondary: [], thermal: thermal, rng: rng)
-        if movement.moved.isEmpty {
-            action.thermalWrites.append((source, state))
+        if let dest = dests.first {
+            action.writes.append((source, .empty))
+            action.writes.append((dest, .lava))
+            action.moved.append(dest)
+            action.thermalTransfers.append((source, dest))
+            action.thermalWrites.append((dest, state))
         } else {
-            for d in movement.moved { action.thermalWrites.append((d, state)) }
+            action.thermalWrites.append((source, state))
         }
-        action.writes.append(contentsOf: movement.writes)
-        action.moved.append(contentsOf: movement.moved)
-        action.thermalTransfers.append(contentsOf: movement.thermalTransfers)
         return action
     }
 }

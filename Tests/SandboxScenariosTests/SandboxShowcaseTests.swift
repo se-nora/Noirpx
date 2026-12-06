@@ -47,7 +47,62 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertTrue(sawSteam, "water boiled into steam")
         XCTAssertTrue(sawWaterLoss, "water was consumed")
         let final = runner.run.simulation.snapshot
-        XCTAssertTrue(try basin.contains { try final.material(at: $0) == .solid }, "lava hardened to stone inside the basin")
+        // Lava no longer cools into stone on its own: it hardens only against
+        // the water, as a crust on the basin surface (row 23), measured whole.
+        let crust = cells(x: 44...83, y: 23...23)
+        XCTAssertTrue(try crust.allSatisfy { try final.material(at: $0) == .solid }, "lava hardened to a stone crust over the basin")
+        XCTAssertTrue(try cells(x: 44...83, y: 24...25).contains { try final.material(at: $0) == .lava }, "unquenched lava stays molten above the crust")
+    }
+
+    // MARK: - lava-through-fire
+
+    func testLavaPoursThroughTheBurningFireColumn() throws {
+        var runner = try SandboxRunner(scenario: .lavaThroughFire)
+        let scenario = SandboxScenario.lavaThroughFire
+        let world = cells(x: 0...127, y: 0...71)
+        let initialSolid = materialCounts(runner.run.simulation.snapshot)[.solid, default: 0]
+        let start = runner.run.simulation.snapshot
+        var previousFire = Set(try world.filter { try start.material(at: $0) == .fire })
+        var firstDisplacedFire: Int?
+        let lastPaintTick = scenario.inputs.map(\.tick).max() ?? 0
+        var allLavaInBasin: Int?
+
+        while !runner.isFinished {
+            try runner.step()
+            let snapshot = runner.run.simulation.snapshot
+            var fire: Set<CellPosition> = []
+            var lavaAboveBasin = false
+            for cell in world {
+                switch try snapshot.material(at: cell) {
+                case .fire:
+                    fire.insert(cell)
+                case .lava:
+                    if firstDisplacedFire == nil, previousFire.contains(cell) { firstDisplacedFire = runner.tick }
+                    if cell.y >= 23 { lavaAboveBasin = true }
+                default:
+                    break
+                }
+            }
+            if allLavaInBasin == nil, runner.tick > lastPaintTick, !lavaAboveBasin { allLavaInBasin = runner.tick }
+            previousFire = fire
+            assertPlayerUnharmed(runner)
+        }
+
+        // Measured: lava displaces a fire cell at tick 3 and has all reached
+        // the basin (no lava at y >= 23) at tick 108; the time box adds 30.
+        XCTAssertLessThanOrEqual(try XCTUnwrap(firstDisplacedFire), 3, "lava moved into a cell that was burning")
+        XCTAssertLessThanOrEqual(try XCTUnwrap(allLavaInBasin), scenario.durationTicks - 30, "all lava reached the basin with 30 ticks to spare")
+
+        let final = runner.run.simulation.snapshot
+        let basin = Set(cells(x: 44...83, y: 11...22))
+        let lava = try world.filter { try final.material(at: $0) == .lava }
+        XCTAssertGreaterThan(lava.count, 0, "lava still molten at the end")
+        let heatFloor = UInt16(30000 - scenario.durationTicks / 4 - 1)
+        for cell in lava {
+            XCTAssertTrue(basin.contains(cell), "lava at \(cell) outside the basin")
+            XCTAssertGreaterThanOrEqual(try final.thermalState(at: cell).heat, heatFloor, "lava at \(cell) cooled")
+        }
+        XCTAssertEqual(materialCounts(final)[.solid, default: 0], initialSolid, "no lava hardened")
     }
 
     // MARK: - firebolt-oil-pool

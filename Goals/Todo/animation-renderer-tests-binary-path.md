@@ -1,7 +1,7 @@
 ---
 id: animation-renderer-tests-binary-path
 title: Run TestAnimationRendererTests against the binary built with them
-status: inprogress
+status: todo
 priority: 20
 complexity: 2
 track: infra

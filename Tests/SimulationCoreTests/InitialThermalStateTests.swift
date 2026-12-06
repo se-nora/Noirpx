@@ -28,7 +28,7 @@ final class InitialThermalStateTests: XCTestCase {
         MaterialExpectation(material: .pitch,         simInitialHeat: 0,   residentInitialHeat: 0,   hardness: 10),
         MaterialExpectation(material: .oil,           simInitialHeat: 0,   residentInitialHeat: 0,   hardness: 5),
         MaterialExpectation(material: .steam,         simInitialHeat: 1000, residentInitialHeat: 200, hardness: 0),
-        MaterialExpectation(material: .lava,          simInitialHeat: 300,  residentInitialHeat: 300,  hardness: 20),
+        MaterialExpectation(material: .lava,          simInitialHeat: 30000, residentInitialHeat: 30000, hardness: 20),
         MaterialExpectation(material: .acid,          simInitialHeat: 0,   residentInitialHeat: 0,   hardness: 15),
         MaterialExpectation(material: .blood,         simInitialHeat: 0,   residentInitialHeat: 0,   hardness: 5),
         MaterialExpectation(material: .slime,         simInitialHeat: 0,   residentInitialHeat: 0,   hardness: 15),
@@ -51,7 +51,7 @@ final class InitialThermalStateTests: XCTestCase {
 
             // Non-steam/lava materials should be cold (.zero) in both modes.
             // Steam diverges per-mode (1000 sim vs 200 resident) by design.
-            // Lava is 300 in both modes.
+            // Lava is 30000 in both modes.
             XCTAssertEqual(simState.heat, exp.simInitialHeat,
                 "\(exp.material) sim initial heat should be \(exp.simInitialHeat)")
             XCTAssertEqual(residentState.heat, exp.residentInitialHeat,

@@ -114,7 +114,7 @@ final class StoneFireproofTests: XCTestCase {
         ]
         for (x, y) in lavaNeighbors { try place(.solid, x, y, in: &simulation) }
 
-        // Run enough ticks for lava to cool (300 heat, -1 per tick) and create fire in neighbors
+        // Lava is boxed in and stays molten for far longer than this run.
         for _ in 0..<400 {
             try simulation.advance()
         }
@@ -122,13 +122,19 @@ final class StoneFireproofTests: XCTestCase {
         let snapshot = simulation.snapshot
         // Original solid should remain solid (not charred to pitch)
         XCTAssertEqual(try cell(snapshot, 0, 0), .solid)
-        // Lava should have cooled to solid
-        XCTAssertEqual(try cell(snapshot, 1, 0), .solid)
+        XCTAssertEqual(try cell(snapshot, 1, 0), .lava)
         // Thermal state of original solid should be zero
         let t = try thermal(snapshot, 0, 0)
         XCTAssertEqual(t.heat, 0)
         XCTAssertEqual(t.fireElapsed, 0)
         XCTAssertEqual(t.burnElapsed, 0)
         XCTAssertFalse(t.isBurning)
+
+        // Cooled lava then hardens without charring the neighboring solid.
+        try simulation.setThermalState(ThermalCellState(heat: 1), at: CellPosition(x: 1, y: 0))
+        for _ in 0..<LavaBehavior.coolingInterval { try simulation.advance() }
+        XCTAssertEqual(try cell(simulation.snapshot, 1, 0), .solid)
+        XCTAssertEqual(try cell(simulation.snapshot, 0, 0), .solid)
+        XCTAssertEqual(try thermal(simulation.snapshot, 0, 0), .zero)
     }
 }

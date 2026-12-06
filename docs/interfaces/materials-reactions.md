@@ -9,10 +9,16 @@ added.
 
 - `lava` (8): hot viscous liquid. Moves like a liquid but only one destination
   per tick, with no diagonal movement unless straight down is blocked. Heat
-  starts at 300 and cools by 1 per processed turn; at heat 0 it becomes solid.
-  Ignites flammable neighbors (pitch/oil/blood) and creates fire in adjacent
-  empty cells. Water adjacency converts lava to solid and that water to steam.
+  starts at 30000 in both seed modes and cools by 1 per 4 processed turns (the
+  cooling phase is stored in `burnElapsed` and travels with the cell); at heat 0
+  it becomes solid, so heat-1 lava hardens within 4 turns. Ignites flammable
+  neighbors (pitch/oil/blood) and creates fire in adjacent empty cells. Lava
+  moves into fire cells (down, diagonal, sideways) as it does into empty cells:
+  the fire is consumed and the destination takes the lava's thermal state.
+  Water adjacency converts lava to solid and that water to steam.
   Treated as a thermal hazard on body overlap in the host.
+  Rule change (rulesVersion 15→16): lava seeds at heat 30000, cools one heat per
+  4 processed turns instead of 1 per turn, and flows into fire.
 - `acid` (9): liquid like water. Each tick, with small deterministic probability
   (direction draw plus coordinate hash), dissolves one adjacent solid/sand cell:
   both the acid cell and the dissolved cell become empty. Does not dissolve pitch

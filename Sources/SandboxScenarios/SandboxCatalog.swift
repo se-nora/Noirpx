@@ -6,6 +6,7 @@ public enum SandboxCatalog {
         .lavaMeetsWater,
         .fireboltOilPool,
         .creaturesLavaTrench,
+        .lavaThroughFire,
     ]
 
     /// The catalog scenario with `id`, or nil.

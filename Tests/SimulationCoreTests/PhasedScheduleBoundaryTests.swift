@@ -127,6 +127,15 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
         XCTAssertLessThanOrEqual(reach, PhasedChunkTable.maximumReach)
     }
 
+    func testLavaFlowingThroughFireStaysWithinTheReachAndWorkerCountsAgree() throws {
+        let reach = try runScene(seed: 3300, ticks: 40, fills: [
+            Fill(material: .lava, x: -8..<8, y: -36 ..< -30),
+            Fill(material: .fire, x: -16..<16, y: -48 ..< -37),
+        ])
+        XCTAssertGreaterThan(reach, 0)
+        XCTAssertLessThanOrEqual(reach, PhasedChunkTable.maximumReach)
+    }
+
     // MARK: - Chunks outside worldRect
 
     /// Sand falls from a chunk inside a small `worldRect` through chunks that

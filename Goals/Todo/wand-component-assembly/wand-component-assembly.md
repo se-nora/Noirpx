@@ -9,6 +9,7 @@ depends: [wand-part-types-and-stats, wand-part-loot-drops, wand-sanctuary-assemb
 blocked-by: []
 areas: [spell-system, entities, ui, persistence-core]
 group: wand-component-assembly
+runner: claude
 ---
 
 ## Why

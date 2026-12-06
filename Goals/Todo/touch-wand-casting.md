@@ -9,6 +9,7 @@ depends: [input-snapshot-contract, replay-recorder]
 blocked-by: []
 areas: [input-adapters-ios, app-host, ui]
 group: touch-wand-casting
+runner: claude
 ---
 
 ## Why

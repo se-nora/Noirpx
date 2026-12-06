@@ -9,6 +9,7 @@ depends: [save-v4-run-state, save-v4-backward-compat, save-v4-full-roundtrip, sa
 blocked-by: []
 areas: [persistence-core, persistence-io, app-host, ui]
 group: run-save-resume
+runner: claude
 ---
 
 ## Why

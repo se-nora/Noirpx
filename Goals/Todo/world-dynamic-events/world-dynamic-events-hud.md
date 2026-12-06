@@ -9,6 +9,7 @@ depends: [world-dynamic-events-scheduler]
 blocked-by: []
 areas: [hud]
 group: world-dynamic-events
+runner: claude
 ---
 
 ## Why

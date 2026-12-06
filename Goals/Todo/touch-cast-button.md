@@ -9,6 +9,7 @@ depends: [touch-aim-drag, touch-virtual-stick, binding-store]
 blocked-by: []
 areas: [input-adapters-ios, ui]
 group: touch-wand-casting
+runner: claude
 ---
 
 ## Why

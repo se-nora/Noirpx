@@ -9,6 +9,7 @@ depends: [level-transition-core, one-metal-hud, render-material-color-exhaustive
 blocked-by: []
 areas: [app-host, ui, hud]
 group: level-complete-transition-wiring
+runner: claude
 ---
 
 ## Why

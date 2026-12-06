@@ -71,9 +71,9 @@ final class DisplayListTests: XCTestCase {
         // Hover label band: bottom-left, bottom 15%
         XCTAssertTrue(bandHasOpaque(0, Int(0.35 * 480), Int(0.85 * 270), 270),
                       "bottom-left hover label band should contain drawn pixels")
-        // Nothing top-left: every panel starts closed.
-        XCTAssertFalse(bandHasOpaque(0, Int(0.45 * 480), 0, Int(0.40 * 270)),
-                       "the top-left debug panel is not part of the HUD")
+        // Top-left now has the WandSlotStrip (below HudBar) when playing.
+        XCTAssertTrue(bandHasOpaque(0, Int(0.45 * 480), 0, Int(0.40 * 270)),
+                       "top-left should contain WandSlotStrip when playing")
     }
 
     // MARK: - 4. Hit-test

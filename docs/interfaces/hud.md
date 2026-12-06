@@ -73,6 +73,14 @@ catch clicks through it.
   because it changes with every cast; the wand's mana cap is wand
   information and lives in the inventory. Display-only: no hit regions, so clicks over it reach
   the world.
+- **`WandSlotStrip`**: a horizontal strip anchored below the `HudBar` inside
+  the safe area (4 pt gap, left-aligned with the `HudBar`'s left edge),
+  showing the active wand's spell slots. Each slot is a square cell: the
+  spell's material color as a filled square with a thin border, the active
+  slot outlined in gold, the next-to-fire slot marked with a "►" prefix
+  inside the cell, and empty slots shown as a dashed border. Draws only
+  while a run is playing (`runEnded == false`). Display-only: no hit
+  regions, clicks pass through to the world.
 - **`HoverLabel`**: the name of the material under the cursor or touch, in a
   pill at the bottom left inside the safe area. It sits above the touch
   controls when they are shown. Display-only, and no other component

@@ -54,7 +54,7 @@ public enum BitmapFont {
             case "×": out.append("x")
             case "↓": out.append("v")
             case "←": out.append("<")
-            case "→": out.append(">")
+            case "→", "►": out.append(">")
             case "•": out.append(".")
             case "↑": out.append("^")
             case "…": out.append("...")

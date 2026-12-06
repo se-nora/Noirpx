@@ -777,6 +777,7 @@ final class GameModel: ObservableObject {
     /// stays up (driven by worker progress callbacks) until `update()` sees the
     /// first valid bundle published for this request.
     private func beginRunLoading(_ command: SimulationCommand, message: String = "Generating world…") {
+        closeSeedEntry()
         // Every run starts with its panels closed.
         showWorldMap = false
         inventoryOpen = false
@@ -1488,6 +1489,28 @@ final class GameModel: ObservableObject {
         refreshSaveSlots()
     }
 
+    /// Closes the seed entry overlay without changing screens.
+    func closeSeedEntry() {
+        seedEntryOpen = false
+        seedEntryValue = ""
+    }
+
+    /// Dismisses the seed entry overlay and returns to the title screen.
+    func dismissSeedEntry() {
+        closeSeedEntry()
+        returnToTitle()
+    }
+
+    /// Handles Escape key press: dismisses seed entry if open, otherwise
+    /// toggles pause when in gameplay (playing or paused).
+    func handleEscape() {
+        if seedEntryOpen {
+            dismissSeedEntry()
+        } else if appScreen == .playing || appScreen == .paused {
+            togglePause()
+        }
+    }
+
     // MARK: - Daily run
 
     /// Starts a daily challenge run with today's UTC date seed.
@@ -1498,9 +1521,7 @@ final class GameModel: ObservableObject {
         titleSeed = dailySeed
         setAppScreen(.playing)
         newRun(seed: dailySeed, modifiers: .none)
-        seedEntryOpen = false
         pendingRunModifiers = .none
-        seedEntryValue = ""
     }
 
     /// The date hash (`year*10000 + month*100 + day`) for the current UTC day.

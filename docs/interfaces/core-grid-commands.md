@@ -59,6 +59,52 @@ reactions cannot cross into frozen chunks. When a chunk becomes active again it
 updates normally without replaying missed ticks. Reproducibility requires the
 same active region on each tick as well as the same seed and commands.
 
+## Material pass schedule
+
+`Simulation(seed:worldRect:schedule:)` takes a `SimulationSchedule` that
+decides how `advance` runs the material pass; the default is `.scan`, and
+`schedule` reports it. Only the material pass depends on it: commands, entity
+commands, explosions, projectiles, debris, rigid bodies, flash and chunk sleep
+run serially and identically under both schedules.
+
+- **`.scan`** visits the active cells in one global y-then-x order on the
+  calling thread and draws from the sequential seeded stream. It is the
+  reference rule set: the golden digests, the replay gate, saved replays and
+  the app host all run on it.
+- **`.phased(workers:)`** accepts 1...64 workers
+  (`SimulationSchedule.maximumWorkerCount`) and throws
+  `SimulationError.invalidWorkerCount(n)` for any other count;
+  `phasedWorkerCount` returns the count, and nil for `.scan`. Chunks
+  with work at the start of the tick (acting cells or a dirty rectangle) are
+  split into 32 × 32 tiles, coloured `(tileX & 1) | ((tileY & 1) << 1)`, and
+  run in four phases, one colour each. Inside a phase the workers claim tiles
+  with work through `DispatchQueue.concurrentPerform`; one worker runs them
+  inline on the calling thread. Tiles of one colour are at least 32 cells
+  apart, and a cell reads or writes at most four cells away (steam and
+  displaced liquids stop climbing at four rows), so no two units of a phase
+  touch the same cell. After each phase a serial merge updates the chunk
+  metadata (occupied and acting counts, dirty rectangles, edge wake) and
+  queues the units' explosions in unit order. A missing neighbour chunk inside
+  the active region is created only when a cell lands in it, and frozen chunks
+  are read-only, as under `.scan`.
+- **Randomness and digests.** A phased draw is keyed by the random state at
+  the start of the tick, the tick, the cell and the draw's index within the
+  cell, and the random state advances one step per phased tick. The worker
+  count and the thread that ran a unit therefore cannot change a result: the
+  same seed, commands and active regions publish the same digest after every
+  tick for every worker count. Phased and scan are different rule sets on
+  purpose, so they publish different digests for the same seed.
+- **Session only.** The schedule is not part of snapshots, digests or saves,
+  and `digestVersion`, the rules version and the save format do not depend on
+  it. `loadCaveRun(from:)` and `loadRunSaveState(_:)` keep the schedule of the
+  simulation they load into; `CaveRun.restore(from:schedule:)` takes one
+  (default `.scan`).
+
+Why: the scan order is what every recorded digest and save depends on, so it
+stays the default and the only schedule the host uses. The phased schedule is
+opt-in, so a dense material pass can use several cores while staying
+reproducible for every worker count, measured by `SimBenchmark --phased`.
+
 ## Rigid Body Commands
 
 `SimulationCommand` is extended with a `kind` field to carry rigid-body lifecycle

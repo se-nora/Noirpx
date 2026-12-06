@@ -88,7 +88,8 @@ func cellWidthRange(of region: ChunkRegion) -> ClosedRange<Int> {
 /// A 64-wide column of sand (x = 0..63, y = -256..255) released at tick 1 and
 /// allowed to settle. Camera fixed at (32, 0). Seed 1001 by default. A
 /// `columnHeight` other than 512 keeps the width and camera and spans rows
-/// `-(h / 2)..<(h - h / 2)`, for shorter default-tier test runs.
+/// `-(h / 2)..<(h - h / 2)`, for shorter default-tier test runs. `schedule`
+/// selects the material pass (`--phased` compares them).
 final class SandAvalancheScene: BenchmarkScene {
     let name = "sand_avalanche"
     let warmUpCount = 1
@@ -100,12 +101,12 @@ final class SandAvalancheScene: BenchmarkScene {
     private var simulation: Simulation
     private var viewport: FixtureViewport?
 
-    init(seed: UInt64 = 1001, columnHeight: Int = 512) throws {
+    init(seed: UInt64 = 1001, columnHeight: Int = 512, schedule: SimulationSchedule = .scan) throws {
         guard columnHeight > 0 else {
             throw BenchmarkError.invalidColumnHeight(columnHeight)
         }
         columnRows = -(columnHeight / 2)..<(columnHeight - columnHeight / 2)
-        simulation = Simulation(seed: seed)
+        simulation = Simulation(seed: seed, schedule: schedule)
     }
 
     func prepare() throws {
@@ -150,7 +151,8 @@ extension SandAvalancheScene: IncrementalPublishingScene {
 // MARK: - Scene 2: water/oil pool
 
 /// Oil (y = -128..-65) below water (y = -64..-1) spanning the full active
-/// region width, released at tick 1. Camera fixed at (0, -64).
+/// region width, released at tick 1. Camera fixed at (0, -64). `schedule`
+/// selects the material pass.
 final class WaterOilPoolScene: BenchmarkScene {
     let name = "water_oil_pool"
     let warmUpCount = 1
@@ -160,8 +162,8 @@ final class WaterOilPoolScene: BenchmarkScene {
     private var simulation: Simulation
     private var viewport: FixtureViewport?
 
-    init() throws {
-        simulation = Simulation(seed: 1002)
+    init(schedule: SimulationSchedule = .scan) throws {
+        simulation = Simulation(seed: 1002, schedule: schedule)
     }
 
     func prepare() throws {
@@ -205,6 +207,7 @@ final class WaterOilPoolScene: BenchmarkScene {
 
 /// Oil (y = -128..-1) spanning the full active region width with a fire line
 /// (y = 0) across its top, released at tick 1. Camera fixed at (0, -64).
+/// `schedule` selects the material pass.
 final class FireOilBurnScene: BenchmarkScene {
     let name = "fire_oil_burn"
     let warmUpCount = 1
@@ -214,8 +217,8 @@ final class FireOilBurnScene: BenchmarkScene {
     private var simulation: Simulation
     private var viewport: FixtureViewport?
 
-    init() throws {
-        simulation = Simulation(seed: 1003)
+    init(schedule: SimulationSchedule = .scan) throws {
+        simulation = Simulation(seed: 1003, schedule: schedule)
     }
 
     func prepare() throws {

@@ -2,12 +2,13 @@
 import Foundation
 import Metal
 import XCTest
-import GamePresentation
+@testable import GamePresentation
 import SimulationCore
 
 /// Runs the shipping `LightingShaderSource.metal` (the same string the app
-/// compiles, with the same options and binding indices) against the CPU
-/// lighting path. A missing Metal device or a compile failure fails the test.
+/// compiles, with the same options, binding indices, tile lists, and
+/// threadgroup rule) against the CPU lighting path. A missing Metal device or a
+/// compile failure fails the test.
 final class LightingMetalTests: XCTestCase {
     func testKernelMatchesCPUFixtureScene() throws {
         let scene = try LightingFixtureScene()
@@ -36,6 +37,107 @@ final class LightingMetalTests: XCTestCase {
             width: cave.scene.viewport.columns,
             height: cave.scene.viewport.rows,
             cpu: cave.lightMap
+        )
+    }
+
+    func testKernelMatchesCPULavaFrame() throws {
+        let lava = try SharedLightingCave.lava.get()
+        XCTAssertEqual(lava.scene.packedLights.count, 2_897)
+        try assertKernelMatchesCPU(
+            name: "lava",
+            lights: lava.scene.packedLights,
+            mask: lava.scene.attenuationMask,
+            width: lava.scene.viewport.columns,
+            height: lava.scene.viewport.rows,
+            cpu: lava.lightMap
+        )
+    }
+
+    /// The kernel over tile lists writes the same bytes as the same kernel
+    /// with every light listed in every tile: culling changes no texel.
+    func testCulledKernelMatchesUnculledKernel() throws {
+        let fixture = try LightingFixtureScene()
+        try assertCulledKernelMatchesUnculled(
+            name: "fixture",
+            lights: fixture.packedLights,
+            mask: fixture.attenuationMask,
+            width: fixture.width,
+            height: fixture.height
+        )
+        for (name, shared) in [("cave", SharedLightingCave.plain), ("lava", SharedLightingCave.lava)] {
+            let cave = try shared.get()
+            try assertCulledKernelMatchesUnculled(
+                name: name,
+                lights: cave.scene.packedLights,
+                mask: cave.scene.attenuationMask,
+                width: cave.scene.viewport.columns,
+                height: cave.scene.viewport.rows
+            )
+        }
+    }
+
+    /// 200 seeded lights around the 128 x 72 fixture, many partly or entirely
+    /// off the grid (negative texel coordinates included), with fractional radii.
+    func testSeededLightsCulledKernelMatchesUnculledAndCPU() throws {
+        let fixture = try LightingFixtureScene()
+        var random = SplitMix64(seed: 0x5EED_7117)
+        func unit() -> Float {
+            Float(random.next() % 1001) / 1000
+        }
+        var sources: [RenderLightSource] = []
+        for index in 0..<200 {
+            let x = Int(random.next() % 221) - 110
+            let y = Int(random.next() % 141) - 70
+            let radius = Float(random.next() % 39_700) / 1000 + 0.3
+            sources.append(RenderLightSource(
+                id: UInt64(index),
+                type: .point,
+                position: CellPosition(x: x, y: y),
+                color: SIMD3<Float>(unit(), unit(), unit()),
+                radius: radius,
+                castsOcclusion: index % 2 == 0,
+                // About 50 lights reach an average texel; intensities this low
+                // keep most sums below 1, so the bytes compare unclamped light.
+                intensity: 0.005 + 0.045 * unit(),
+                shadowSoftness: radius * unit()
+            ))
+        }
+        let lights = LightingPass.packedLights(
+            from: sources,
+            camera: LightingPass.projectionCamera(for: nil, viewport: fixture.viewport),
+            width: fixture.width,
+            height: fixture.height
+        )
+        XCTAssertEqual(lights.count, 200)
+        XCTAssertTrue(lights.contains { $0.positionRadius.x < 0 }, "some lights sit left of the grid")
+        let offGrid = lights.filter {
+            LightTileLists.texelBounds(of: $0, width: fixture.width, height: fixture.height) == nil
+        }
+        XCTAssertFalse(offGrid.isEmpty, "some lights are entirely off the grid")
+        try assertCulledKernelMatchesUnculled(
+            name: "seeded",
+            lights: lights,
+            mask: fixture.attenuationMask,
+            width: fixture.width,
+            height: fixture.height
+        )
+        let cpu = LightingPass.lightMap(
+            packedLights: lights,
+            attenuationMask: fixture.attenuationMask,
+            width: fixture.width,
+            height: fixture.height
+        )
+        let litTexels = stride(from: 0, to: cpu.count, by: 4).filter { cpu[$0 + 3] > 0 }
+        let saturatedTexels = litTexels.filter { cpu[$0] == 255 || cpu[$0 + 1] == 255 || cpu[$0 + 2] == 255 }
+        print("LIGHTING_SEEDED lit_texels=\(litTexels.count) saturated_texels=\(saturatedTexels.count)")
+        XCTAssertLessThan(saturatedTexels.count * 10, litTexels.count, "fewer than 10 % of lit texels clamp")
+        try assertKernelMatchesCPU(
+            name: "seeded",
+            lights: lights,
+            mask: fixture.attenuationMask,
+            width: fixture.width,
+            height: fixture.height,
+            cpu: cpu
         )
     }
 
@@ -127,7 +229,13 @@ final class LightingMetalTests: XCTestCase {
     ) throws {
         let device = try LightingMetalHarness.device()
         let kernel = try LightingMetalHarness.Kernel(device: device)
-        let gpu = try kernel.run(lights: lights, mask: mask, width: width, height: height).bytes
+        let gpu = try kernel.run(
+            lights: lights,
+            tileLists: LightTileLists(lights: lights, width: width, height: height),
+            mask: mask,
+            width: width,
+            height: height
+        ).bytes
         XCTAssertEqual(gpu.count, cpu.count)
         var maxDiff = 0
         var worst = 0
@@ -152,11 +260,51 @@ final class LightingMetalTests: XCTestCase {
         XCTAssertLessThanOrEqual(maxDiff, 2, "CPU and Metal light maps differ by more than 2/255")
         XCTAssertGreaterThan(litTexels, 1000)
     }
+
+    private func assertCulledKernelMatchesUnculled(
+        name: String,
+        lights: [GPULight],
+        mask: [Float],
+        width: Int,
+        height: Int
+    ) throws {
+        let device = try LightingMetalHarness.device()
+        let kernel = try LightingMetalHarness.Kernel(device: device)
+        let culledLists = LightTileLists(lights: lights, width: width, height: height)
+        let culled = try kernel.run(lights: lights, tileLists: culledLists, mask: mask, width: width, height: height).bytes
+        let unculled = try kernel.run(
+            lights: lights,
+            tileLists: .everyLightInEveryTile(lightCount: lights.count, width: width, height: height),
+            mask: mask,
+            width: width,
+            height: height
+        ).bytes
+        XCTAssertEqual(culled.count, unculled.count)
+        let differing = zip(culled, unculled).enumerated().filter { $0.element.0 != $0.element.1 }
+        print(
+            "LIGHTING_TILE_IDENTITY scene=\(name) size=\(width)x\(height) lights=\(lights.count)"
+                + " list_entries=\(culledLists.lightIndices.count) differing_bytes=\(differing.count)"
+        )
+        if let first = differing.first {
+            let texel = first.offset / 4
+            XCTFail(
+                "\(name): GPU tile lists and GPU every-light lists differ in \(differing.count) bytes, first at"
+                    + " texel (\(texel % width),\(texel / width)) channel \(first.offset % 4):"
+                    + " \(first.element.0) against \(first.element.1)"
+            )
+        }
+    }
 }
 
-/// Opt-in lighting benchmark (NOIRPX_BENCHMARK=1): CPU light map, CPU
-/// attenuation mask, and the shipping Metal kernel on the 509 x 318 cave frame
-/// and on the same cave with a 120 x 24 lava block.
+/// Opt-in lighting benchmark (NOIRPX_BENCHMARK=1) on the 509 x 318 cave frame
+/// and on the same cave with a 120 x 24 lava block: tile-list build, CPU
+/// attenuation mask, CPU light map end to end and from packed lights, and the
+/// shipping Metal kernel. "culled" uses the tile lists; "unculled" is the same
+/// code with every light listed in every tile. The shipping configuration runs
+/// once alone ("consecutive"); then GPU variants run interleaved: tile lists,
+/// every light, both again with shadow rays disabled ("noray": every light's
+/// occlusion flag cleared, lists unchanged), and tile lists with
+/// threadExecutionWidth x 4 threadgroups ("tew4"). The test asserts no timings.
 final class LightingBenchmarkTests: XCTestCase {
     func testLightingPassTimings() throws {
         guard ProcessInfo.processInfo.environment["NOIRPX_BENCHMARK"] == "1" else {
@@ -164,11 +312,23 @@ final class LightingBenchmarkTests: XCTestCase {
         }
         let device = try LightingMetalHarness.device()
         let kernel = try LightingMetalHarness.Kernel(device: device)
+        let tew4 = MTLSize(width: kernel.pipeline.threadExecutionWidth, height: 4, depth: 1)
         for scene in ["cave", "lava"] {
+            let loadStart = Self.loadAverage()
             let frame = try LightingCaveScene(withLavaBlock: scene == "lava")
             let width = frame.viewport.columns
             let height = frame.viewport.rows
             let packed = frame.packedLights
+            let culledLists = LightTileLists(lights: packed, width: width, height: height)
+            let unculledLists = LightTileLists.everyLightInEveryTile(lightCount: packed.count, width: width, height: height)
+            let noRay = packed.map { light -> GPULight in
+                var copy = light
+                copy.positionRadius.w = 0
+                return copy
+            }
+            let listBuildMilliseconds = Self.median(warmups: 2, runs: 30) {
+                _ = LightTileLists(lights: packed, width: width, height: height)
+            }
             let maskMilliseconds = Self.median(warmups: 2, runs: 10) {
                 _ = frame.attenuationMask
             }
@@ -176,24 +336,149 @@ final class LightingBenchmarkTests: XCTestCase {
                 _ = frame.lightMap()
             }
             let mask = frame.attenuationMask
-            var gpuSamples: [Double] = []
+            let culledCPUMilliseconds = Self.median(warmups: 2, runs: 10) {
+                _ = LightingPass.lightMap(
+                    packedLights: packed, tileLists: culledLists, attenuationMask: mask, width: width, height: height
+                )
+            }
+            let unculledCPUMilliseconds = Self.median(warmups: 2, runs: 10) {
+                _ = LightingPass.lightMap(
+                    packedLights: packed, tileLists: unculledLists, attenuationMask: mask, width: width, height: height
+                )
+            }
+
+            let variants: [(lights: [GPULight], lists: LightTileLists, threadgroup: MTLSize?)] = [
+                (packed, culledLists, nil),
+                (packed, unculledLists, nil),
+                (noRay, culledLists, nil),
+                (noRay, unculledLists, nil),
+                (packed, culledLists, tew4)
+            ]
+            func dispatch(_ variant: Int) throws -> Double {
+                let (lights, lists, threadgroup) = variants[variant]
+                return try kernel.run(
+                    lights: lights, tileLists: lists, mask: mask, width: width, height: height, threadgroup: threadgroup
+                ).milliseconds
+            }
+            // Shipping configuration alone, 5 warm-ups then 30 consecutive
+            // dispatches right after the CPU timings: the procedure of a
+            // single-kernel measurement. Interleaving the near-idle no-ray
+            // variants may change the GPU clock state for the short cave
+            // dispatches (not measured); this run repeats the single-kernel
+            // procedure for a like-for-like comparison.
+            var consecutiveSamples: [Double] = []
             for run in 0..<35 {
-                let milliseconds = try kernel.run(lights: packed, mask: mask, width: width, height: height).milliseconds
+                let milliseconds = try dispatch(0)
                 if run >= 5 {
-                    gpuSamples.append(milliseconds)
+                    consecutiveSamples.append(milliseconds)
                 }
             }
-            gpuSamples.sort()
+            consecutiveSamples.sort()
+            for variant in variants.indices {
+                for _ in 0..<5 {
+                    _ = try dispatch(variant)
+                }
+            }
+            var gpuSamples = [[Double]](repeating: [], count: variants.count)
+            for _ in 0..<30 {
+                for variant in variants.indices {
+                    gpuSamples[variant].append(try dispatch(variant))
+                }
+            }
+            let gpu = gpuSamples.map { $0.sorted() }
+            func p50(_ variant: Int) -> Double { gpu[variant][gpu[variant].count / 2] }
+            func maximum(_ variant: Int) -> Double { gpu[variant][gpu[variant].count - 1] }
+
+            let tileCount = culledLists.tileCount
+            let entries = culledLists.lightIndices.count
+            var culledIterations = 0
+            for row in 0..<culledLists.tileRows {
+                for column in 0..<culledLists.tileColumns {
+                    let texels = (min(width, (column + 1) * LightTileLists.tileSize) - column * LightTileLists.tileSize)
+                        * (min(height, (row + 1) * LightTileLists.tileSize) - row * LightTileLists.tileSize)
+                    culledIterations += texels * culledLists.lightIndices(inTileAtColumn: column, row: row).count
+                }
+            }
+            let loadEnd = Self.loadAverage()
             print(
                 "LIGHTING_BENCH scene=\(scene) size=\(width)x\(height) lights=\(packed.count)"
                     + " lava_lights=\(frame.frame.lightSources.filter { $0.type == .lava }.count)"
                     + " shadow_samples=\(LightingPass.shadowSampleCount)"
+                    + " load_start=\(loadStart) load_end=\(loadEnd)"
+                    + " tile=\(LightTileLists.tileSize)"
+                    + " tiles=\(culledLists.tileColumns)x\(culledLists.tileRows)"
+                    + " threadgroup=\(kernel.threadgroup.width)x\(kernel.threadgroup.height)"
+                    + " list_entries=\(entries) unculled_entries=\(packed.count * tileCount)"
+                    + " list_bytes=\(4 * (entries + tileCount + 1))"
+                    + " texel_light_iterations_culled=\(culledIterations)"
+                    + " texel_light_iterations_unculled=\(width * height * packed.count)"
+                    + " in_range_pairs=\(Self.inRangePairs(packed, width: width, height: height))"
+                    + " list_build_ms_p50=\(Self.format(listBuildMilliseconds))"
                     + " cpu_lightmap_ms_p50=\(Self.format(lightMapMilliseconds))"
+                    + " cpu_lightmap_culled_ms_p50=\(Self.format(culledCPUMilliseconds))"
+                    + " cpu_lightmap_unculled_ms_p50=\(Self.format(unculledCPUMilliseconds))"
                     + " cpu_mask_ms_p50=\(Self.format(maskMilliseconds))"
-                    + " gpu_kernel_ms_p50=\(Self.format(gpuSamples[gpuSamples.count / 2]))"
-                    + " gpu_kernel_ms_max=\(Self.format(gpuSamples[gpuSamples.count - 1]))"
+                    + " gpu_culled_consecutive_ms_p50=\(Self.format(consecutiveSamples[consecutiveSamples.count / 2]))"
+                    + " gpu_culled_consecutive_ms_max=\(Self.format(consecutiveSamples[consecutiveSamples.count - 1]))"
+                    + " gpu_culled_ms_p50=\(Self.format(p50(0))) gpu_culled_ms_max=\(Self.format(maximum(0)))"
+                    + " gpu_unculled_ms_p50=\(Self.format(p50(1))) gpu_unculled_ms_max=\(Self.format(maximum(1)))"
+                    + " gpu_culled_noray_ms_p50=\(Self.format(p50(2)))"
+                    + " gpu_unculled_noray_ms_p50=\(Self.format(p50(3)))"
+                    + " gpu_culled_tew4_ms_p50=\(Self.format(p50(4))) gpu_culled_tew4_ms_max=\(Self.format(maximum(4)))"
+                    + " gpu_culled_over_unculled=\(String(format: "%.3f", p50(0) / p50(1)))"
             )
         }
+
+        // Builder only: the GPU is never dispatched with lists this long.
+        let width = 509
+        let height = 318
+        let diagonal = hypot(Float(width), Float(height))
+        var random = SplitMix64(seed: 0xB16_7117)
+        let stressLights = (0..<2_048).map { _ in
+            GPULight(
+                positionRadius: SIMD4<Float>(
+                    Float(Int(random.next() % UInt64(width))), Float(Int(random.next() % UInt64(height))), diagonal, 1
+                ),
+                colorIntensity: SIMD4<Float>(1, 1, 1, 0.5),
+                shadowSoftness: 0
+            )
+        }
+        let stressLists = LightTileLists(lights: stressLights, width: width, height: height)
+        let stressMilliseconds = Self.median(warmups: 2, runs: 30) {
+            _ = LightTileLists(lights: stressLights, width: width, height: height)
+        }
+        print(
+            "LIGHTING_TILE_STRESS size=\(width)x\(height) lights=\(stressLights.count) radius=diagonal"
+                + " entries=\(stressLists.lightIndices.count)"
+                + " bytes=\(4 * (stressLists.lightIndices.count + stressLists.tileCount + 1))"
+                + " build_ms_p50=\(Self.format(stressMilliseconds))"
+        )
+    }
+
+    /// Light-texel pairs that pass the per-texel distance test.
+    private static func inRangePairs(_ lights: [GPULight], width: Int, height: Int) -> Int {
+        var pairs = 0
+        for light in lights {
+            guard let bounds = LightTileLists.texelBounds(of: light, width: width, height: height) else { continue }
+            let outerRadius = light.positionRadius.z * 2
+            for y in bounds.minY...bounds.maxY {
+                for x in bounds.minX...bounds.maxX {
+                    let deltaX = Float(x) - light.positionRadius.x
+                    let deltaY = Float(y) - light.positionRadius.y
+                    if deltaX * deltaX + deltaY * deltaY < outerRadius * outerRadius {
+                        pairs += 1
+                    }
+                }
+            }
+        }
+        return pairs
+    }
+
+    /// 1, 5, and 15 minute load averages, as `uptime` prints them.
+    private static func loadAverage() -> String {
+        var loads = [Double](repeating: 0, count: 3)
+        guard getloadavg(&loads, 3) == 3 else { return "unavailable" }
+        return loads.map { String(format: "%.2f", $0) }.joined(separator: "/")
     }
 
     private static func median(warmups: Int, runs: Int, _ body: () -> Void) -> Double {
@@ -229,6 +514,8 @@ enum LightingMetalHarness {
         let device: MTLDevice
         let pipeline: MTLComputePipelineState
         let queue: MTLCommandQueue
+        /// The shipping threadgroup, from `LightingShaderSource.threadgroupSize`.
+        let threadgroup: MTLSize
 
         init(device: MTLDevice) throws {
             self.device = device
@@ -236,11 +523,26 @@ enum LightingMetalHarness {
             let function = try XCTUnwrap(library.makeFunction(name: LightingShaderSource.kernelFunctionName))
             pipeline = try device.makeComputePipelineState(function: function)
             queue = try XCTUnwrap(device.makeCommandQueue())
+            let size = try XCTUnwrap(LightingShaderSource.threadgroupSize(
+                maxTotalThreadsPerThreadgroup: pipeline.maxTotalThreadsPerThreadgroup
+            ))
+            threadgroup = MTLSize(width: size.width, height: size.height, depth: 1)
         }
 
         /// Dispatches one frame in its own command buffer and returns the RGBA
-        /// bytes and the GPU execution time.
-        func run(lights: [GPULight], mask: [Float], width: Int, height: Int) throws -> (bytes: [UInt8], milliseconds: Double) {
+        /// bytes and the GPU execution time. `threadgroup` overrides the
+        /// shipping threadgroup; only the benchmark passes one.
+        func run(
+            lights: [GPULight],
+            tileLists: LightTileLists,
+            mask: [Float],
+            width: Int,
+            height: Int,
+            threadgroup: MTLSize? = nil
+        ) throws -> (bytes: [UInt8], milliseconds: Double) {
+            precondition(tileLists.width == width && tileLists.height == height, "tile lists cover another grid")
+            precondition(tileLists.lightCount == lights.count, "tile lists index another light array")
+            precondition(mask.count >= width * height)
             let outputDescriptor = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false
             )
@@ -260,17 +562,22 @@ enum LightingMetalHarness {
                 )
             }
             let lightBuffer = try LightingMetalHarness.buffer(device, lights.isEmpty ? [GPULight.zero] : lights)
+            let offsetsBuffer = try LightingMetalHarness.buffer(device, tileLists.offsets)
+            let indicesBuffer = try LightingMetalHarness.buffer(
+                device,
+                tileLists.lightIndices.isEmpty ? [UInt32(0)] : tileLists.lightIndices
+            )
             let commandBuffer = try XCTUnwrap(queue.makeCommandBuffer())
             let encoder = try XCTUnwrap(commandBuffer.makeComputeCommandEncoder())
             encoder.setComputePipelineState(pipeline)
             encoder.setTexture(output, index: LightingShaderSource.outputTextureIndex)
             encoder.setTexture(maskTexture, index: LightingShaderSource.attenuationTextureIndex)
             encoder.setBuffer(lightBuffer, offset: 0, index: LightingShaderSource.lightBufferIndex)
-            var lightCount = UInt32(lights.count)
-            encoder.setBytes(&lightCount, length: MemoryLayout<UInt32>.size, index: LightingShaderSource.lightCountBufferIndex)
+            encoder.setBuffer(offsetsBuffer, offset: 0, index: LightingShaderSource.tileLightOffsetsBufferIndex)
+            encoder.setBuffer(indicesBuffer, offset: 0, index: LightingShaderSource.tileLightIndicesBufferIndex)
             encoder.dispatchThreads(
                 MTLSize(width: width, height: height, depth: 1),
-                threadsPerThreadgroup: MTLSize(width: pipeline.threadExecutionWidth, height: 4, depth: 1)
+                threadsPerThreadgroup: threadgroup ?? self.threadgroup
             )
             encoder.endEncoding()
             commandBuffer.commit()

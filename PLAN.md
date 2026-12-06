@@ -227,36 +227,103 @@ It does not represent the game's deterministic mode. The
 `sim-benchmark-harness` goal adds representative Release scenes; record their
 baseline here when it lands.
 
-### Lighting pass baseline (measured 2026-12-05 on agent/surface-light-penetration-soft-shadows)
+### Lighting pass baseline (measured 2026-12-06 on agent/lighting-tile-light-culling)
 
 Release, `NOIRPX_BENCHMARK=1 swift test -c release --filter LightingBenchmarkTests`
-(CPU: 2 warm-ups, median of 10; GPU: own command buffer, 5 warm-ups, median and
-maximum of 30). Both scenes use a 509 × 318 light map (1600 × 1000 drawable) of
+(CPU: 2 warm-ups, median of 10; tile-list build: 2 warm-ups, median of 30;
+GPU: own command buffer per dispatch, 5 warm-ups, median and maximum of 30).
+Both scenes use a 509 × 318 light map (1600 × 1000 drawable, 32 × 20 tiles) of
 the cave at seed 0x123456789ABCDEF0. The cave scene has 17 lights. The lava
 scene adds a 120 × 24 lava block, giving 2,897 lights (2,880 of them lava).
-Other worktrees' test runs kept the machine heavily loaded (load average
-9–15), so CPU times are upper bounds. GPU kernel times were steady across
-runs. "Before" is the hard single-ray lighting with per-cell opacity (solids
-1, liquids 0.3), with a single-threaded CPU light map. "After" is depth-squared penetration with the
-4-ray soft-shadow disc, with a CPU light map computed in parallel row bands.
-The CPU columns therefore compare a serial with a parallel implementation.
-The lava "Before" figures come from a separate run of a copy of the "Before"
-math (commit 29cfb6be) on the same lava scene as "After". Its GPU times repeat
-within 0.1 ms at the median.
 
-| Scene | Measurement | Before | After |
-| --- | --- | --- | --- |
-| cave | CPU light map p50 | 102.0 ms | 376.5 ms |
-| cave | CPU attenuation mask p50 | 15.4 ms | 6.6 ms |
-| cave | GPU kernel p50 / max | 0.85 / 0.94 ms | 5.06 / 5.30 ms |
-| lava | CPU light map p50 | 385.4 ms | 630.5 ms |
-| lava | CPU attenuation mask p50 | 17.1 ms | 5.7 ms |
-| lava | GPU kernel p50 / max | 10.96 / 12.20 ms | 23.33 / 24.63 ms |
+The three columns are three configurations measured in one session on the
+same machine. "Tile lists" is the shipping lighting: 16 × 16 tile lists and
+16 × 16 threadgroups. "All lights in every tile" is the same CPU code and the
+same kernel with every light listed in every tile (a test seam, not
+reachable from the app), so it isolates what the lists save. "No tile lists"
+is the kernel that loops over every light, dispatched in 32 × 4 threadgroups,
+measured with the same scenes and procedure at commit 578ad32d (1-minute load
+6.95 before and 7.26 after that run). The tile-list figures come from the
+third of three runs (1-minute load 5.61 to 6.59 during the run). The GPU runs
+the shipping configuration twice: alone, as 30 consecutive dispatches right
+after the CPU timings (the "No tile lists" procedure), and interleaved, round
+by round, with the "All lights" kernel, both kernels with shadow rays
+disabled ("no-ray": every light's occlusion flag cleared, lists unchanged),
+and tile lists with 32 × 4 threadgroups. The consecutive measurement follows
+the "No tile lists" procedure: 4.61 ms p50 against that column's 5.06 ms. The
+interleaved cave measurement does not meet the check "tile lists <= no tile
+lists + 0.1 ms": the shipping p50 is 6.00, 10.95, and 5.97 ms in the three
+runs against 5.06 ms. Cave GPU samples appear bimodal in every ray variant,
+including "All lights" and the 32 × 4 groups (p50 about 6 ms, maximum about
+11 ms; the second run about 11 ms throughout); the consecutive run's maximum
+is 11.09 ms, so its 4.61 ms p50 is the median of a mixture of states. The
+cause is not established: a GPU clock or duty-cycle
+effect is a hypothesis, and no clock was measured. The 32 × 4 groups are
+slower than the 16 × h groups in every run, so the 16 × h dispatch is not the
+cause. Consecutive and interleaved figures are not compared with each other.
+Other worktrees' builds and tests kept the machine loaded (1-minute load 5–9),
+so CPU times are upper bounds.
 
-The sample count is chosen from the same scenes. The ray-count table below is
-measured with a serial mask build and branching grid steps, so its CPU light-map
-times for 4 rays differ from the table above (cave 299 against 376 ms, lava 736
-against 630 ms):
+| Scene | Measurement | Tile lists (16 × 16, 16 × h groups) | All lights in every tile (same kernel) | No tile lists (all-lights loop, 32 × 4 groups) |
+| --- | --- | --- | --- | --- |
+| cave | GPU kernel p50 / max, consecutive | 4.61 / 11.09 ms | – | 5.06 / 5.22 ms |
+| cave | GPU kernel p50 / max, interleaved | 5.97 / 11.20 ms | 6.07 / 11.31 ms | – |
+| cave | GPU kernel p50, 32 × 4 groups, interleaved | 6.59 ms | – | – |
+| cave | GPU no-ray p50, interleaved | 0.02 ms | 0.12 ms | – |
+| cave | CPU light map p50, end to end | 337.6 ms | – | 326.0 ms |
+| cave | CPU light map from packed lights p50 | 317.8 ms | 316.4 ms | – |
+| cave | CPU attenuation mask p50 | 5.7 ms | – | 5.7 ms |
+| cave | Tile-list build p50 | 0.01 ms | – | – |
+| cave | List entries / bytes | 564 / 4,820 | 10,880 / 46,084 | – |
+| lava | GPU kernel p50 / max, consecutive | 15.13 / 21.49 ms | – | 23.42 / 24.01 ms |
+| lava | GPU kernel p50 / max, interleaved | 14.23 / 20.78 ms | 20.63 / 22.28 ms | – |
+| lava | GPU kernel p50, 32 × 4 groups, interleaved | 15.43 ms | – | – |
+| lava | GPU no-ray p50, interleaved | 0.24 ms | 8.32 ms | – |
+| lava | CPU light map p50, end to end | 626.6 ms | – | 730.3 ms |
+| lava | CPU light map from packed lights p50 | 688.2 ms | 746.9 ms | – |
+| lava | CPU attenuation mask p50 | 5.7 ms | – | 7.1 ms |
+| lava | Tile-list build p50 | 0.22 ms | – | – |
+| lava | List entries / bytes | 19,338 / 79,916 | 1,854,080 / 7,418,884 | – |
+| lava | GPU gain of tile lists | – | 31.0 % (interleaved, same run) | 35.4 % (consecutive) |
+
+Across the three runs, the lava kernel over tile lists takes 0.675 to 0.690
+of the "All lights" kernel's time in the same run (13.82 to 14.23 ms against
+20.47 to 20.63 ms). In the lava scene the lists cut the light iterations the
+kernel walks from 468.9 M (every light at every texel) to 4.9 M; 1.39 M of
+those light–texel pairs pass the distance test. The 8.3 ms lighting target is
+not met: the lava kernel still takes 13.8 to 15.1 ms, inside the 16.67 ms
+frame budget but not half of it. The no-ray variants split the lava time
+(estimates from differences of medians): shadow rays take about 14.0 ms
+(14.23 − 0.24), the light loop and falloff about 0.24 ms, and the loop over
+lights the distance test rejects, which the tile lists remove, costs about
+8.1 ms when every light is listed (8.32 − 0.24). The rays of the roughly
+1.4 M in-range lava light–texel pairs are the remaining cost and the subject
+of the `lighting-lava-ray-cost` follow-up. In the cave the lists change
+little, because the player light covers nearly every tile; the 32 × 4
+threadgroups are slower than 16 × 16 in both scenes. In one of the three runs
+the cave CPU times rose by 15–25 % in every column, the mask included; in
+the other two the end-to-end light map is within 4 % of "No tile lists" and
+the light map from tile lists within 0.5 % of "All lights".
+
+Memory: with `c_i` and `r_i` the tile columns and rows light `i`'s clamped
+outer-radius box spans, the lists hold `E = sum(c_i * r_i)` entries, and
+`E <= N * T` for `N` lights and `T = ceil(W / 16) * ceil(H / 16)` tiles (640
+here, at most 1,024 for a 509-cell long edge). Lists take `4E + 4(T + 1)`
+bytes on the CPU and the same again in two GPU buffers each frame, plus about
+`16T` bytes of build scratch. A light of radius `r` spans at most
+`(ceil((4r + 1) / 16) + 1)^2` tiles: 9 for the lava's radius 6. Entries are
+`UInt32`, and the builder stops with a precondition failure above
+`UInt32.max` entries (about 4.19 M lights at 1,024 tiles); the CPU fallback
+could not light such a frame either, and dropping lights would break
+exactness. The builder-only stress case of 2,048 lights with the diagonal
+radius gives 1,310,720 entries (5,245,444 bytes) built in 16.3 to 19.3 ms.
+GPU dispatches over such long lists are not tested, because a long kernel can
+trip the GPU watchdog; lists of `N * T` entries cost the kernel the same
+light loop as no tile lists, so they add no new GPU exposure. The GPU tests
+cover lists of up to 19,338 entries (lava) and 200 seeded lights.
+
+The sample count is chosen from the same scenes, measured without tile
+lists, with a serial mask build and branching grid steps:
 
 | Rays | Cave CPU light map | Cave GPU p50 / max | Lava CPU light map | Lava GPU p50 / max |
 | --- | --- | --- | --- | --- |
@@ -265,11 +332,11 @@ against 630 ms):
 | 4 | 299 ms | 5.29 / 5.63 ms | 736 ms | 23.87 / 25.06 ms |
 
 A summed-area-table early-out for ray bundles that cross no attenuating cell
-was evaluated and not adopted. Only 2.06 % of light–texel pairs (1.23 % of grid
-steps) in the cave scene, and 0.19 % (0.79 %) in the lava scene, are fully
-clear. The GPU kernel stays above 4 ms: 5.1 ms in the cave. The lava scene
-takes 11.0 ms with hard shadows and 23.3 ms with soft shadows, which is over the
-16.67 ms frame budget, so dense emissive scenes are the lighting cost risk.
+was evaluated without tile lists and not adopted. Only 2.06 % of light–texel
+pairs (1.23 % of grid steps) in the cave scene, and 0.19 % (0.79 %) in the
+lava scene, are fully clear. Without tile lists the GPU kernel takes 5.1 ms in
+the cave, and the lava scene 11.0 ms with hard shadows and 23.3 ms with soft
+shadows.
 
 ## Architecture and invariants
 
@@ -337,10 +404,20 @@ takes 11.0 ms with hard shadows and 23.3 ms with soft shadows, which is over the
   measured cost of 8, 6, and 4 rays is in "Lighting pass baseline", and counts
   below 4 are unmeasured. The Metal kernel and the CPU light map (headless
   captures, tests, and the Metal fallback) share the packed lights, the
-  attenuation mask, and the constants. The Metal source
+  attenuation mask, the constants, and the light tile lists. Lights are culled
+  per 16 × 16 texel tile: `LightTileLists`, built serially on the CPU each
+  frame, lists in buffer order every light whose clamped outer-radius box
+  (`floor(p - 2r)` to `ceil(p + 2r)`) overlaps the tile. The CPU light map and
+  the kernel walk only their tile's list and keep the per-texel distance test,
+  so culling changes no texel: tests compare the light map over tile lists
+  with every light in every tile byte for byte, on the CPU and on the GPU. The
+  kernel runs in threadgroups 16 texels wide whose height divides 16, so each
+  threadgroup lies inside one tile and walks one list. Lists take
+  `4E + 4(T + 1)` bytes for `E` entries and `T` tiles, with `E` at most lights
+  × tiles; measured sizes are in "Lighting pass baseline". The Metal source
   (`LightingShaderSource`, with the constants interpolated from
-  `LightingPass`) is compiled by the app and by the parity test, which runs
-  that kernel against the CPU map.
+  `LightingPass` and the tile size from `LightTileLists`) is compiled by the
+  app and by the parity test, which runs that kernel against the CPU map.
 - **Snapshot ownership (host-side):** The simulation worker thread owns the
   authoritative `CaveRun` and advances it at fixed ticks. Each tick produces
   an immutable `SnapshotBundle` (containing `SimulationSnapshot`,

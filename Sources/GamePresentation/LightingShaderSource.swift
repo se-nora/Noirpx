@@ -38,20 +38,39 @@ public struct GPULight: Equatable, Sendable {
 /// The app renderer prepends `metal` to its own shader body and the GPU parity
 /// tests compile the same string, so the tested kernel is the shipping kernel.
 /// Every numeric constant (sample count, disc offsets, depth cutoff, maximum
-/// brightness) is interpolated from `LightingPass` as a Float literal, so the
-/// CPU and GPU paths share one definition. The source is Swift text because
-/// SwiftPM builds no metallib for a `.metal` resource.
+/// brightness) is interpolated from `LightingPass` as a Float literal, and the
+/// tile size from `LightTileLists`, so the CPU and GPU paths share one
+/// definition. The source is Swift text because SwiftPM builds no metallib for
+/// a `.metal` resource.
 public enum LightingShaderSource {
     public static let kernelFunctionName = "lightingCompute"
     public static let outputTextureIndex = 0
     public static let attenuationTextureIndex = 1
     public static let lightBufferIndex = 0
-    public static let lightCountBufferIndex = 1
+    /// `LightTileLists.offsets`: `tileCount + 1` prefix sums.
+    public static let tileLightOffsetsBufferIndex = 1
+    /// `LightTileLists.lightIndices`: per-tile indices into the light buffer.
+    public static let tileLightIndicesBufferIndex = 2
+
+    /// Threadgroup for `lightingCompute`: `tileSize` wide and the largest power
+    /// of two `h <= tileSize` with `tileSize * h` threads allowed. Threadgroups
+    /// start at multiples of their size and `h` divides `tileSize`, so every
+    /// threadgroup, partial edge groups included, lies inside one tile and walks
+    /// one uniform light list. Nil when fewer than `tileSize` threads fit.
+    public static func threadgroupSize(maxTotalThreadsPerThreadgroup: Int) -> (width: Int, height: Int)? {
+        let width = LightTileLists.tileSize
+        var height = LightTileLists.tileSize
+        while height > 0, width * height > maxTotalThreadsPerThreadgroup {
+            height /= 2
+        }
+        return height > 0 ? (width, height) : nil
+    }
 
     public static let metal: String = """
     #include <metal_stdlib>
     using namespace metal;
 
+    constant uint NOIRPX_LIGHT_TILE_SIZE = \(LightTileLists.tileSize);
     constant float NOIRPX_MAX_BRIGHTNESS = \(literal(LightingPass.maxBrightness));
     constant float NOIRPX_MAX_EFFECTIVE_DEPTH = \(literal(LightingPass.maxEffectiveDepth));
     constant float NOIRPX_RAY_INFINITY = \(literal(LightingPass.rayInfinity));
@@ -167,21 +186,28 @@ public enum LightingShaderSource {
         return transmissionSum / float(NOIRPX_SHADOW_SAMPLE_COUNT);
     }
 
+    // Walks only the light list of the texel's tile (LightTileLists); the
+    // per-texel distance test below still decides which lights contribute.
     kernel void lightingCompute(
         texture2d<float, access::write> output [[texture(\(outputTextureIndex))]],
         texture2d<float, access::read> attenuation [[texture(\(attenuationTextureIndex))]],
         constant GPULight *lights [[buffer(\(lightBufferIndex))]],
-        constant uint &lightCount [[buffer(\(lightCountBufferIndex))]],
+        constant uint *tileLightOffsets [[buffer(\(tileLightOffsetsBufferIndex))]],
+        constant uint *tileLightIndices [[buffer(\(tileLightIndicesBufferIndex))]],
         uint2 position [[thread_position_in_grid]]
     ) {
         if (position.x >= output.get_width() || position.y >= output.get_height()) {
             return;
         }
+        uint tileColumns = (output.get_width() + NOIRPX_LIGHT_TILE_SIZE - 1) / NOIRPX_LIGHT_TILE_SIZE;
+        uint2 tile = position / NOIRPX_LIGHT_TILE_SIZE;
+        uint tileIndex = tile.y * tileColumns + tile.x;
+        uint listEnd = tileLightOffsets[tileIndex + 1];
         float3 accumulated = float3(0.0f);
         int2 targetCell = int2(position);
         float2 targetPoint = float2(position);
-        for (uint lightIndex = 0; lightIndex < lightCount; ++lightIndex) {
-            GPULight light = lights[lightIndex];
+        for (uint entry = tileLightOffsets[tileIndex]; entry < listEnd; ++entry) {
+            GPULight light = lights[tileLightIndices[entry]];
             float2 delta = targetPoint - light.positionRadius.xy;
             float distanceSquared = dot(delta, delta);
             float radius = light.positionRadius.z;

@@ -39,5 +39,6 @@ Non-goals: a level editor or in-game scenario authoring; scenario sharing.
 - A test shows the app path reaches the same final digest as the headless
   runner.
 - The new controls have accessibility labels.
+- The iOS Simulator app build links `SandboxScenarios`.
 - The macOS Debug build, the iOS Simulator build and
   `scripts/checks.sh --quick` pass.

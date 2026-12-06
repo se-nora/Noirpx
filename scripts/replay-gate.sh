@@ -6,7 +6,7 @@
 # Default mode: runs the fixed set of 8 default-tier seeded replay tests in
 # Release (-c release --parallel --filter) and exits non-zero on any failure.
 # Cross-check-only mode (--cross-check-only): parses
-# Tests/SimulationCoreTests/GoldenDigests.swift and cross-checks its two
+# Tests/SimulationCoreTests/GoldenDigests.swift and cross-checks its three
 # absolute digest entries against the hardcoded literals in the corresponding
 # test source files; exits 1 on mismatch or parse failure (fail-closed).
 #
@@ -101,9 +101,13 @@ cross_check_only() {
   # CreatureDefenses: named constant let expectedGolden: UInt64 = 0x...
   creature_val=$(extract_literal "Tests/SimulationCoreTests/CreatureDefensesTests.swift" \
     'let expectedGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F]+' | grep -oE '0x[0-9a-fA-F]+') || true
+  # StreamedWorldReplayTests: named constant let expectedStreamedGolden: UInt64 = 0x...
+  streamed_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldReplayTests.swift" \
+    'let expectedStreamedGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' | grep -oE '0x[0-9a-fA-F_]+') || true
 
   table_world=$(parse_table_entry "WorldTests/testFixtureReplayAndGoldenDigest") || true
   table_creature=$(parse_table_entry "CreatureDefensesTests/testDeterministicReplayGoldenDigest") || true
+  table_streamed=$(parse_table_entry "StreamedWorldReplayTests/testTwoRunsMatchEveryTick") || true
 
   local rc=0
 
@@ -125,6 +129,16 @@ cross_check_only() {
     rc=1
   else
     echo "OK: CreatureDefensesTests/testDeterministicReplayGoldenDigest digest ${creature_val} matches golden table"
+  fi
+
+  if [ -z "$table_streamed" ]; then
+    echo "MISMATCH: StreamedWorldReplayTests/testTwoRunsMatchEveryTick missing from golden table" >&2
+    rc=1
+  elif [ "$table_streamed" != "$streamed_val" ]; then
+    echo "MISMATCH: StreamedWorldReplayTests/testTwoRunsMatchEveryTick expected ${streamed_val} got ${table_streamed}" >&2
+    rc=1
+  else
+    echo "OK: StreamedWorldReplayTests/testTwoRunsMatchEveryTick digest ${streamed_val} matches golden table"
   fi
 
   return "$rc"

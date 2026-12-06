@@ -1,5 +1,5 @@
 // Golden replay digests for the deterministic-replay CI gate.
-// One entry per gated test that pins an absolute digest.
+// One entry per replay test that pins an absolute digest.
 //
 // Tests that only assert same-seed determinism (no absolute golden) are not
 // listed here; they are covered by the gate's pass/fail check.
@@ -14,6 +14,9 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0x2e197167ec5bd37c,
+        // Streamed world: generator v1, wanted/keep/simulated radii 6/8/4,
+        // install cap 4, scan schedule, digest v20.
+        "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0xe689b61f6acdc41e,
         "WorldTests/testFixtureReplayAndGoldenDigest": 5_410_155_877_379_333_926,
     ]
 }

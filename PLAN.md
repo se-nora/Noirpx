@@ -63,6 +63,14 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 - **Resident world:** an opt-in, sparse 64,000 × 128,000 parallel prototype
   with sleeping chunks and host deadlines. It is not connected to the app and
   does not promise determinism.
+- **Streamed world (`StreamedWorld`):** a finite 16,384 × 32,768-cell world
+  from a stateless integer generator, held in memory only inside a bounded
+  window around a focus cell: nearest chunks install first under a per-tick
+  cap, the 9 × 9 chunks around the focus are simulated on the deterministic
+  scan schedule, and only externally written chunks persist (in memory) when
+  evicted. Unlike the resident world it is fixed-tick and reproducible for a
+  seed, install budget and call sequence. It runs headless in
+  `SimBenchmark --streaming` and is not connected to the app yet.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world, rebuilt as a viewport texture from a full snapshot
   every frame, and every screen and the in-game HUD from one display-list
@@ -85,7 +93,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); assets/spatial/ambient/settings pending |
-| Scale and performance | 1024 × 512 fully resident world, full scans and snapshots | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), Noita-scale streamed world (`world-streaming`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; headless 16,384 × 32,768 streamed world (`StreamedWorld`) | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), the streamed world in the app (`world-streaming-host-integration`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), per-band content (`world-streaming-biome-content`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -100,12 +108,16 @@ Cave Run is 1024 × 512 cells (524,288) with a 509-cell viewport long edge
 (`FixtureViewport.longEdgeCells`): roughly two screens wide, so the level is no
 longer fully visible at once. Generation is clamped at 1,024 × 1,024
 (1,048,576 cells), still 840x smaller than Noita's base map. The area ratio is
-1,680x against the base map and 5,040x against the main world. Closing that gap
-is not a parameter
-tweak: it requires streaming (`world-streaming`), a continuous run
-(`world-continuous-descent`), navigation aids (`world-map-discovery`), and
-content per biome (`biome-roster-expansion`, `cave-side-areas`,
-`biome-creature-rosters`).
+1,680x against the base map and 5,040x against the main world.
+
+The streamed world (`StreamedWorld`) is 16,384 × 32,768 cells (536,870,912,
+about 61% of the base map) and keeps at most 17 × 17 simulation chunks
+(1,183,744 cells) in memory, so its size is bounded by the generator, not by
+memory or tick cost. It closes the size gap headless only. Closing it in play
+requires the streamed world in the app (`world-streaming-host-integration`), a
+continuous run (`world-continuous-descent`), navigation aids
+(`world-map-discovery`), and content per biome (`world-streaming-biome-content`,
+`biome-roster-expansion`, `cave-side-areas`, `biome-creature-rosters`).
 
 Infrastructure goals that unblock parallel work come first: a warm-build check
 script (`checks-warm-builds`), a fast default test tier (`test-suite-speed`),
@@ -154,6 +166,7 @@ bounds; the ranking is the useful part.
 | Other matrices and replays (8 tests) | 10–16 s each |
 | `SimBenchmark` five Release scenes (600 ticks each) | sand_avalanche: P50=26.8µs P95=28.2µs MAX=40.3µs PUBLISH=26.9µs RASTER=17µs; water_oil_pool: P50=9.8µs P95=10.2µs MAX=11.7µs PUBLISH=9.8µs RASTER=7µs; fire_oil_burn: P50=12.2µs P95=12.7µs MAX=15.0µs PUBLISH=12.2µs RASTER=7µs; idle_cave: P50=2.3µs P95=2.7µs MAX=3.1µs PUBLISH=2.3µs RASTER=47µs; cave_run: P50=2.0µs P95=2.7µs MAX=3.0µs PUBLISH=2.1µs RASTER=50µs |
 | `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche (seed 1001): spurious/comparable dirty 2475/16079 = 0.1539; dirty/active P50=0.0600 P95=0.1080, activeChunksMin=250, gateBinding=true; dirty/live P50=1.0000 P95=1.0000, liveChunksMax=27; publish proxy P50=44µs P95=70µs; draw proxy not recorded; digestMatch true for seeds 1001, 42, 123, 999 (1000/1000 each). cave_run (seed 42): spurious/comparable dirty 0/7148 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=17µs P95=19µs; draw proxy P50=391µs P95=448µs; digestMatch true for seeds 42, 123 (1000/1000 each) |
+| `SimBenchmark --streaming` (Release; local M3 proxy under other agents' load, load average 24/57/69, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world: tick P50=209µs P95=533µs P99=629µs MAX=3,283µs; descent first/last 10% P95=458µs/682µs; publish proxy P50=60µs P95=79µs; generation per 64 × 64 chunk P50=74µs P95=87µs MAX=209µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 9 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 180/256 acting cells (P95 98); RSS 16 MiB after the fill, 44 MiB at the end (+28 MiB) |
 
 `SimBenchmark` numbers are Release; idle_cave and cave_run include character
 physics in the measured tick (Scene 4 keeps a stationary character per PO
@@ -183,6 +196,17 @@ sand_avalanche (128-row column, 100 ticks, seed 1001); over seeds 1001, 42,
 dirty chunks, so it gates at 10% and only prints its active-region ratio. The
 full 1000-tick sand_avalanche (seeds 1001, 42, 123, 999) and cave_run (seeds
 42, 123) run in the slow tier.
+
+The streamed-world row is a timed tick of streaming step plus
+`Simulation.advance` on the scan schedule; the run fails above an 8 ms p95, a
+residency ceiling, 128 MiB growth or the acting-cell budget. That budget,
+`StreamedWorld.maxActingCellsInSimulatedRegion` = 256, is the 5,000 µs
+material-pass share of the 8 ms tick divided by the largest p95 tick time per
+acting cell of the cave scenes (14.1 µs, `cave_run_512x256`), rounded down to
+a multiple of 256; the generator's pocket thresholds keep each simulated
+region within 3/4 of it, with lava counted twice for the fire it sets. The
+measured p95 of 533 µs shows the budget is conservative on this Mac; it is
+the bound content must respect until the streamed world runs on device.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 
@@ -572,9 +596,13 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
 - Physical device access, signing, and display settings for the selected
   M4 MacBook Air and iPhone 16 Pro remain to be confirmed.
-- Chunk size, cell layout, snapshot buffering, and streaming policy still
-  need measurement; full snapshots and per-frame texture rebuilds will not
-  scale to a Noita-sized world.
+- Chunk size, cell layout and snapshot buffering still need measurement in
+  the app; full snapshots and per-frame texture rebuilds will not scale to a
+  Noita-sized world. The streaming policy is measured only headless
+  (`SimBenchmark --streaming`, local Mac), and the streamed world's tick cost
+  is held only by its acting-cell budget: content that adds acting cells
+  (biome materials, creatures) must stay within it, and generation runs on
+  the tick until `world-streaming-parallel-generation`.
 - Dirty tracking over-reports in the full sand_avalanche scene: 15.8% of
   comparable dirty chunks are spurious (at most 2552 of 16174 over 1000 ticks,
   seeds 1001, 42, 123 and 999), and every live chunk is dirty each tick while

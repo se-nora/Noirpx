@@ -136,3 +136,16 @@ and all thermal bytes exactly. After each chunk's existing material and thermal
 arrays, it hashes both signed Int32 fields for each cell in row-major order:
 velocity first, remainder second, as two's-complement little-endian bytes.
 Older digests are not comparable with v20.
+
+## Streamed-world snapshots
+
+A `StreamedWorld` publishes its simulation's ordinary `SimulationSnapshot`
+with the same digest (v20): it holds the resident allocated chunks only. An
+eviction is a removed chunk of the step's tick and an install is a dirty chunk
+of the same tick, so both reach a publish taken after the step; the following
+tick clears them. A resident chunk without cells is absent from the snapshot like
+any empty chunk; renderers that must tell "not loaded" from "empty" need the
+residency set (`StreamedWorld.residentChunks`). Because the residency schedule
+decides what is simulated, a streamed digest is comparable only between runs
+with the same seed, install budget and call sequence
+([world streaming](world-streaming.md)).

@@ -344,6 +344,34 @@ public struct CaveRun {
 - `fallLimit = world.spawn.y - termination.descent - 4` (four-cell safety
   margin below the goal depth).
 
+### Authored runs
+
+```swift
+public static func authored(seed: UInt64, width: Int, height: Int,
+                            cells: [CellPosition: Material],
+                            playerPosition: CellPosition) throws -> CaveRun
+```
+
+Builds a run on a hand-authored world instead of a generated one; sandbox
+showcase scenarios (`SandboxRunner`) use it.
+
+- The world spans x `0..<width`, y `0..<height`; `world.extents` is exactly
+  that rectangle. Non-`.empty` entries of `cells` are enqueued at tick 1 in
+  y-then-x order and `simulation.advance()` runs once, as on the generated path,
+  so `currentTick == runStartTick == 1` (tick 1 also runs material physics).
+- No creatures, biome hazards, vaults, or spawn template; one empty `Wand()`;
+  `world.spawn == playerPosition`; `world.goal` is `(-1, -1)`, outside the
+  world, so the level never completes; `fallLimit` is `-4`.
+- Fail-closed: width or height outside 8...1024 throws
+  `SimulationError.worldGenerationFailed` (never clamped); a non-empty cell
+  outside the world, or a player body (5 × 9 from `playerPosition`) that does
+  not fit inside it, throws `SimulationError.positionOutOfBounds`.
+- Not resumable: `makeSaveState` encodes an authored run, but
+  `restore(from:)` regenerates the world from the seed and size and rejects
+  it with `SaveError.worldMetadataMismatch`.
+- Existing digests are unaffected: the function adds no simulation rule and
+  `SimulationSnapshot.digestVersion` is unchanged.
+
 ### Tick order and outcome checks
 
 Each `advance(horizontal:jump:)` call executes in this exact 6-step order:

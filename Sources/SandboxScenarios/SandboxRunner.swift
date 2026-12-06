@@ -1,0 +1,100 @@
+import SimulationCore
+
+/// Plays a validated scenario one fixed tick at a time.
+///
+/// Per tick, in declaration order, the tick's actions apply: `move` sets the
+/// held direction, `jump` jumps this tick, `paint` enqueues cells (y then x),
+/// `cast` spawns a projectile while the run is playing. Then the cave run
+/// advances once over the whole world (no active-chunk restriction). The
+/// runner has no randomness of its own; the simulation RNG is the only source.
+public struct SandboxRunner {
+    /// Material of the one-cell ring on the world edge. `.solid` rather than
+    /// the indestructible `.sanctuaryWall`: the headless rasterizer
+    /// (`FixturePixels`) has colors for materials 0-15 only and traps on 16
+    /// and 17.
+    public static let borderMaterial: Material = .solid
+
+    public let scenario: SandboxScenario
+    public private(set) var run: CaveRun
+    /// Completed ticks, 0...scenario.durationTicks.
+    public private(set) var tick: Int = 0
+    private var heldMove: Int = 0
+    private let actionsByTick: [Int: [SandboxAction]]
+
+    public var isFinished: Bool { tick >= scenario.durationTicks }
+
+    public init(scenario: SandboxScenario) throws {
+        try scenario.validate()
+        self.scenario = scenario
+        let width = scenario.worldWidth
+        let height = scenario.worldHeight
+
+        var cells: [CellPosition: Material] = [:]
+        for shape in scenario.layout.shapes {
+            for cell in shape.rect.cells {
+                cells[cell] = shape.material == .empty ? nil : shape.material
+            }
+        }
+        // Border ring; it wins over any authored shape.
+        for x in 0..<width {
+            cells[CellPosition(x: x, y: 0)] = Self.borderMaterial
+            cells[CellPosition(x: x, y: height - 1)] = Self.borderMaterial
+        }
+        for y in 0..<height {
+            cells[CellPosition(x: 0, y: y)] = Self.borderMaterial
+            cells[CellPosition(x: width - 1, y: y)] = Self.borderMaterial
+        }
+
+        var run = try CaveRun.authored(seed: scenario.seed, width: width, height: height,
+                                       cells: cells, playerPosition: scenario.layout.player)
+        // One slot per spell; a spell-less layout still needs one (empty) slot.
+        var slots: [Spell?] = []
+        for id in scenario.layout.spells {
+            guard let blueprint = RecipeRegistry.blueprintById[id] else { throw SandboxError.spellNotCastable(id) }
+            slots.append(Spell(blueprint: blueprint))
+        }
+        if slots.isEmpty { slots.append(nil) }
+        run.wands = [Wand(slots: slots, capacity: slots.count)]
+        for (index, creature) in scenario.layout.creatures.enumerated() {
+            guard run.addCreature(kind: creature.kind, at: creature.position, direction: creature.direction) != nil else {
+                throw SandboxError.creatureOutsideWorld(index: index, position: creature.position)
+            }
+        }
+        self.run = run
+
+        var actionsByTick: [Int: [SandboxAction]] = [:]
+        for input in scenario.inputs {
+            actionsByTick[input.tick, default: []].append(input.action)
+        }
+        self.actionsByTick = actionsByTick
+    }
+
+    /// Applies this tick's scripted actions and advances one tick.
+    /// - Throws: `SandboxError.alreadyFinished` past the time box;
+    ///   `SandboxError.castFailed` when a cast spawns no projectile.
+    public mutating func step() throws {
+        guard !isFinished else { throw SandboxError.alreadyFinished }
+        var jump = false
+        for action in actionsByTick[tick] ?? [] {
+            switch action {
+            case .move(let direction):
+                heldMove = direction
+            case .jump:
+                jump = true
+            case .paint(let material, let rect):
+                for cell in rect.cells {
+                    try run.paint(material, at: cell)
+                }
+            case .cast(let spell, let aim):
+                guard run.outcome == .playing else { continue }
+                guard let blueprint = RecipeRegistry.blueprintById[spell] else {
+                    throw SandboxError.spellNotCastable(spell)
+                }
+                let id = run.castSpell(blueprint: blueprint, origin: run.character.cameraCenter, toward: aim)
+                guard id != 0 else { throw SandboxError.castFailed(tick: tick, spell: spell) }
+            }
+        }
+        try run.advance(horizontal: heldMove, jump: jump, heldJump: false, activeChunks: nil)
+        tick += 1
+    }
+}

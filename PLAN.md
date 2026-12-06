@@ -71,7 +71,9 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   presses before the world.
 - **Tooling:** `scripts/checks.sh`, `scripts/bump-version.sh`,
   `scripts/new-goal-worktree.sh`, the `CaptureComparison` headless frame
-  capture tool, and an Xcode parallel test plan.
+  capture tool with its showcase-scenario renderer (`--scenario`,
+  `--list-scenarios`, `scripts/showcase-videos.sh`; see Sandbox scenarios),
+  and an Xcode parallel test plan.
 
 ## Gap analysis toward Noita-like play
 
@@ -357,6 +359,50 @@ takes 11.0 ms with hard shadows and 23.3 ms with soft shadows, which is over the
   progression, written atomically with explicit failure handling.
 - Keep renderer resources, world memory, and background behavior bounded for
   iOS, and measure on physical devices before claiming device performance.
+
+### Sandbox scenarios
+
+A seeded cave run rarely reaches the one interaction a change is about, so
+visible changes are demonstrated with purpose-built, time-boxed showcase
+scenarios instead.
+
+- **Model.** The `SandboxScenarios` library depends only on `SimulationCore`
+  (no Foundation, UI, Metal, audio, or clock). A `SandboxScenario` is data: id,
+  caption title, one-line summary, `durationTicks` (1...18000, required by
+  type, never clamped) with a one-line rationale beside it, world size, seed,
+  an authored layout (material rectangles, player, creatures, wand spells),
+  tick-indexed scripted inputs (move, jump, cast toward an aim cell, paint a
+  rectangle), and a fixed camera. `SandboxCatalog.all` lists every scenario;
+  each lives in its own file in `Sources/SandboxScenarios/Scenarios/`, so a
+  new scenario is one file and one catalog line.
+- **Validation is fail-closed.** `validate()` reports the first violation in
+  field order as a `SandboxError` (bad or duplicate id, empty or multi-line
+  text, duration out of range, anything outside the world, unknown spell,
+  input outside the time box, a tick painting more cells than the
+  simulation's per-tick command budget, bad camera). The runner, the renderer,
+  and `--list-scenarios` validate before doing anything.
+- **Runner.** `SandboxRunner` builds the world with `CaveRun.authored` (world
+  x 0..<width, y 0..<height, stamped at tick 1, no generated content, and a
+  one-cell `.solid` ring on the edge; `.sanctuaryWall` would be indestructible,
+  but the headless rasterizer colors only materials 0-15) and steps one tick
+  at a time: the tick's actions in declaration order, then one
+  `CaveRun.advance` over the whole
+  world. It has no randomness of its own, so a scenario replays to the same
+  digest on the same build; a test runs every catalog scenario twice and
+  another asserts each scenario's advertised interaction inside its time box.
+- **Headless render.** `CaptureComparison --scenario <id> --out <path.mp4>`
+  renders the current build only (no `--ref`, no checkout): one frame per two
+  ticks at 30 fps, the title as a caption band, creatures, projectiles, and
+  debris drawn, frames streamed to ffmpeg one at a time and the output
+  replaced only after a clean encode. `scripts/showcase-videos.sh` renders the
+  scenarios whose files a commit range added or modified, at most three.
+- **Rule for goal passes.** AGENTS.md requires a showcase scenario for visible
+  or behavioral changes, with the rendered MP4 in the QA evidence.
+- **Predecessor.** `TestAnimationRenderer`'s `Scenario` (seed, initial
+  commands, auto policy, viewport) was not extended: it lives in an executable
+  target, is tied to Beacon Run, drives input through closures, and has no time
+  box. `SandboxScenario` is its successor; the legacy scenarios move onto it or
+  are removed in showcase-legacy-scenario-merge.
 
 ### Toolchain
 

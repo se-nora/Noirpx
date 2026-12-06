@@ -1,0 +1,105 @@
+#!/bin/sh
+# Render the showcase scenarios a change added or modified.
+#
+# usage: scripts/showcase-videos.sh <worktree> <base-ref> <out-dir>
+#
+# Finds files under Sources/SandboxScenarios/Scenarios/ added or modified
+# between merge-base(<base-ref>, HEAD) and HEAD, maps each to its catalog
+# scenario through `CaptureComparison --list-scenarios` (third field: the
+# scenario's source file), and renders those scenarios with the current
+# checkout's build to <out-dir>/<id>.mp4, in catalog order.
+#
+# stdout: one line per video, `id<TAB>title<TAB>absolute-path`, printed only
+# after every render succeeded. No scenario change: exit 0, empty stdout, no
+# build. At most SHOWCASE_VIDEO_CAP videos (default 3, integer >= 1); the ids
+# over the cap are named on stderr. Build and render output goes to stderr.
+#
+# Exit status: 0 success; 1 build, listing, mapping, or render failure; 2 bad
+# arguments. Never checks out, stashes, or resets: an uncommitted change is
+# rendered as it is, with a warning.
+set -eu
+
+[ "$#" -eq 3 ] || { echo "usage: $0 <worktree> <base-ref> <out-dir>" >&2; exit 2; }
+wt="$1"
+base="$2"
+out="$3"
+cap="${SHOWCASE_VIDEO_CAP:-3}"
+case "$cap" in
+  ''|*[!0-9]*) echo "error: SHOWCASE_VIDEO_CAP must be an integer >= 1, got '$cap'" >&2; exit 2 ;;
+esac
+[ "$cap" -ge 1 ] || { echo "error: SHOWCASE_VIDEO_CAP must be an integer >= 1, got '$cap'" >&2; exit 2; }
+[ -d "$wt" ] || { echo "error: worktree not found: $wt" >&2; exit 2; }
+
+mkdir -p "$out"
+out_abs="$(cd "$out" && pwd)"
+cd "$wt"
+
+git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "error: unknown base ref: $base" >&2; exit 2; }
+merge_base="$(git merge-base "$base" HEAD)" || { echo "error: $base shares no history with HEAD" >&2; exit 2; }
+
+changed="$(git diff --name-only --no-renames --diff-filter=AM "$merge_base" HEAD -- Sources/SandboxScenarios/Scenarios/)"
+[ -n "$changed" ] || exit 0
+
+if [ -n "$(git status --porcelain)" ]; then
+  echo "showcase-videos: warning: the worktree has uncommitted changes; rendering the working tree, not HEAD" >&2
+fi
+
+if ! swift build -c release --product CaptureComparison --scratch-path .build 1>&2; then
+  echo "error: swift build of CaptureComparison failed" >&2
+  exit 1
+fi
+bin_dir="$(swift build -c release --product CaptureComparison --scratch-path .build --show-bin-path)" || {
+  echo "error: cannot locate the CaptureComparison build" >&2
+  exit 1
+}
+capture="$bin_dir/CaptureComparison"
+list="$("$capture" --list-scenarios)" || { echo "error: CaptureComparison --list-scenarios failed" >&2; exit 1; }
+
+tab="$(printf '\t')"
+source_names="$(printf '%s\n' "$list" | cut -f3 | sed 's#.*/##')"
+changed_names=""
+for file in $changed; do
+  name="${file##*/}"
+  if ! printf '%s\n' "$source_names" | grep -Fqx "$name"; then
+    echo "error: $file declares no catalog scenario (add it to SandboxCatalog.all)" >&2
+    exit 1
+  fi
+  changed_names="$changed_names$name
+"
+done
+
+selected=""
+skipped=""
+count=0
+while IFS="$tab" read -r id title source; do
+  [ -n "$id" ] || continue
+  printf '%s' "$changed_names" | grep -Fqx "${source##*/}" || continue
+  if [ "$count" -lt "$cap" ]; then
+    selected="$selected$id$tab$title
+"
+    count=$((count + 1))
+  else
+    skipped="$skipped $id"
+  fi
+done <<EOF
+$list
+EOF
+
+[ -z "$skipped" ] || echo "showcase-videos: skipped (cap $cap):$skipped" >&2
+
+results=""
+while IFS="$tab" read -r id title; do
+  [ -n "$id" ] || continue
+  path="$out_abs/$id.mp4"
+  if ! reason="$("$capture" --scenario "$id" --out "$path" 2>&1)"; then
+    echo "error: render failed for $id: $reason" >&2
+    exit 1
+  fi
+  [ -z "$reason" ] || printf '%s\n' "$reason" >&2
+  results="$results$id$tab$title$tab$path
+"
+done <<EOF
+$selected
+EOF
+
+printf '%s' "$results"

@@ -1441,6 +1441,67 @@ public struct CaveRun {
         self.maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
     }
 
+    /// Authored world x 0..<width, y 0..<height. Non-empty cells are stamped as
+    /// tick-1 commands in y-then-x order (as on the generated path). No creatures
+    /// or biome hazards, one empty wand, goal outside the world. Not saveable:
+    /// `makeSaveState` encodes it, but `restore(from:)` rejects the result with
+    /// `SaveError.worldMetadataMismatch` because no generator produces this world.
+    /// - Throws: `SimulationError.worldGenerationFailed` when width or height is
+    ///   outside 8...1024 (never clamped); `SimulationError.positionOutOfBounds`
+    ///   for a non-empty cell outside the world or a player body (5×9 from
+    ///   `playerPosition`) that does not fit inside it.
+    public static func authored(seed: UInt64, width: Int, height: Int,
+                                cells: [CellPosition: Material],
+                                playerPosition: CellPosition) throws -> CaveRun {
+        guard (8...1024).contains(width), (8...1024).contains(height) else {
+            throw SimulationError.worldGenerationFailed
+        }
+        func inside(_ position: CellPosition) -> Bool {
+            position.x >= 0 && position.x < width && position.y >= 0 && position.y < height
+        }
+        let sortedCells = cells.keys
+            .filter { cells[$0] != .empty }
+            .sorted { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
+        for position in sortedCells where !inside(position) {
+            throw SimulationError.positionOutOfBounds(position)
+        }
+        guard playerPosition.x >= 0, playerPosition.x <= width - FixtureCharacter.width,
+              playerPosition.y >= 0, playerPosition.y <= height - FixtureCharacter.height else {
+            throw SimulationError.positionOutOfBounds(playerPosition)
+        }
+        var nonEmpty: [CellPosition: Material] = [:]
+        for position in sortedCells {
+            nonEmpty[position] = cells[position]
+        }
+        let world = CaveWorld(
+            seed: seed,
+            size: CaveWorldSize(width: width, height: height),
+            extents: CaveWorldExtents(minX: 0, maxX: width - 1, minY: 0, maxY: height - 1),
+            spawn: playerPosition,
+            goal: CellPosition(x: -1, y: -1),
+            cells: nonEmpty,
+            vaults: []
+        )
+        var simulation = Simulation(seed: seed)
+        for position in sortedCells {
+            try simulation.enqueue(SimulationCommand(tick: 1, position: position, material: nonEmpty[position]!))
+        }
+        try simulation.advance()
+        var run = CaveRun(
+            seed: seed,
+            size: world.size,
+            world: world,
+            character: FixtureCharacter(position: playerPosition, grounded: false,
+                                        verticalVelocity: 0, verticalRemainder: 0),
+            outcome: .playing,
+            simulation: simulation,
+            fallLimit: world.extents.minY - 4,
+            wands: [Wand()]
+        )
+        run.runStartTick = simulation.snapshot.tick
+        return run
+    }
+
     // MARK: - Save / load
 
     /// Encodes this cave run using the canonical v5 save format, including

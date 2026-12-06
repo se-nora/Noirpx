@@ -20,6 +20,7 @@ let package = Package(
         .library(name: "SimulationCore", targets: ["SimulationCore"]),
         .library(name: "GamePresentation", targets: ["GamePresentation"]),
         .library(name: "GamePersistence", targets: ["GamePersistence"]),
+        .library(name: "SandboxScenarios", targets: ["SandboxScenarios"]),
         .executable(name: "CaptureComparison", targets: ["CaptureComparison"]),
         .executable(name: "HUDRender", targets: ["HUDRender"]),
         .executable(name: "TestAnimationRenderer", targets: ["TestAnimationRenderer"]),
@@ -31,13 +32,16 @@ let package = Package(
         .target(name: "GamePresentation", dependencies: ["SimulationCore", "GamePersistence"],
                 swiftSettings: optimizedInDebug),
         .target(name: "GamePersistence", dependencies: []),
-        .executableTarget(name: "CaptureComparison", dependencies: ["SimulationCore", "GamePresentation"]),
+        .target(name: "SandboxScenarios", dependencies: ["SimulationCore"]),
+        .executableTarget(name: "CaptureComparison", dependencies: ["SimulationCore", "GamePresentation", "SandboxScenarios"]),
         .executableTarget(name: "HUDRender", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "TestAnimationRenderer", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "SimBenchmark", dependencies: ["SimulationCore", "GamePresentation"]),
         .executableTarget(name: "CaptureProjectile", dependencies: ["SimulationCore", "GamePresentation"]),
         .testTarget(name: "SimulationCoreTests", dependencies: ["SimulationCore", "SimBenchmark", "GamePersistence"]),
         .testTarget(name: "GamePresentationTests", dependencies: ["GamePresentation", "SimulationCore"]),
-        .testTarget(name: "GamePersistenceTests", dependencies: ["GamePersistence"])
+        .testTarget(name: "GamePersistenceTests", dependencies: ["GamePersistence"]),
+        .testTarget(name: "SandboxScenariosTests",
+                    dependencies: ["SandboxScenarios", "SimulationCore", "GamePresentation", "CaptureComparison"]),
     ]
 )

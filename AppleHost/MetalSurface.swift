@@ -43,6 +43,9 @@ struct MetalSurface {
     /// Called when the platform pause trigger fires (macOS Escape / iOS pause
     /// button). Toggles pause on the host.
     let onPauseToggle: (() -> Void)?
+    /// Called when Escape is pressed (macOS) or equivalent gesture. GameModel
+    /// decides whether to dismiss seed entry or toggle pause.
+    let onEscape: (() -> Void)?
     let onBrushRadiusChanged: ((Int) -> Void)?
     let brushRadius: Int
     let onRasterizeTime: (UInt64) -> Void
@@ -100,6 +103,7 @@ struct MetalSurface {
             inputView.onInputReset = onInputReset
             inputView.onActionTag = onActionTag
             inputView.onPauseToggle = onPauseToggle
+            inputView.onEscape = { [weak gameModel] in gameModel?.handleEscape() }
         }
         #else
         if let inputView = view as? InputMetalViewProtocol {
@@ -110,6 +114,7 @@ struct MetalSurface {
             inputView.onThrowFlask = onThrowFlask
             inputView.onActionTag = onActionTag
             inputView.onPauseToggle = onPauseToggle
+            inputView.onEscape = { [weak gameModel] in gameModel?.handleEscape() }
             if let iosInputView = view as? InputMetalView {
                 iosInputView.accessibilityRenderer = coordinator
                 iosInputView.accessibilityModel = gameModel

@@ -30,6 +30,8 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onActionTag: ((DisplayActionTag) -> Void)?
     /// Called when the platform pause trigger fires (macOS Escape).
     var onPauseToggle: (() -> Void)?
+    /// Called when Escape is pressed (keyCode 53).
+    var onEscape: (() -> Void)?
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
@@ -84,10 +86,10 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
         resignObserver = ScopedRegistration { NotificationCenter.default.removeObserver(observer) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp], handler: { [weak self] event in
             guard let self, event.window === self.window else { return event }
-            // Escape (53) - Toggle pause
+            // Escape (53) - Notify GameModel to decide: dismiss seed entry or toggle pause
             if event.keyCode == 53 {
                 if event.type == .keyDown && !event.isARepeat {
-                    self.onPauseToggle?()
+                    self.onEscape?()
                 }
                 return nil
             }

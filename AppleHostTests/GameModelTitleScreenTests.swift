@@ -755,4 +755,256 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertNotNil(model.loadingProgress)
         pumpUntilLoaded(model, expectedSeed: 5678)
     }
+
+    // MARK: - Seed entry dismiss on hotkey run start / Escape
+
+    func testNewRunHotkeyFromSeedEntryClosesOverlay() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let model = makeModel(savesDirectory: tempDir)
+        model.handleActionTag(.titleNewRun)
+
+        // Open seed entry and type some digits
+        XCTAssertTrue(model.seedEntryOpen)
+        model.handleActionTag(.titleSeedDigit(1))
+        model.handleActionTag(.titleSeedDigit(2))
+        model.handleActionTag(.titleSeedDigit(3))
+        XCTAssertEqual(model.seedEntryValue, "123")
+
+        // Press N (newRun hotkey) from seed entry - triggers newRun()
+        model.newRun()
+
+        // Should close seed entry and start loading a new run
+        XCTAssertFalse(model.seedEntryOpen)
+        XCTAssertEqual(model.seedEntryValue, "")
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertNotNil(model.loadingProgress)
+
+        // Wait for the run to load and verify seed entry stays closed in displayState
+        // newRun() without a seed generates a random seed, so we just wait for loading to complete
+        let deadline = Date().addingTimeInterval(20)
+        while model.loadingProgress != nil, Date() < deadline {
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
+        XCTAssertFalse(model.displayState!.seedEntryOpen)
+        XCTAssertTrue(HUDLayout.seedEntryScreen(width: model.displayState!.viewportWidth, height: model.displayState!.viewportHeight, state: model.displayState!).items.isEmpty)
+    }
+
+    func testRestartHotkeyFromSeedEntryClosesOverlay() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let model = makeModel(savesDirectory: tempDir)
+        model.handleActionTag(.titleNewRun)
+
+        // Open seed entry and type some digits
+        XCTAssertTrue(model.seedEntryOpen)
+        model.handleActionTag(.titleSeedDigit(4))
+        model.handleActionTag(.titleSeedDigit(2))
+        XCTAssertEqual(model.seedEntryValue, "42")
+
+        // Press R (restart hotkey) from seed entry - triggers restart()
+        model.restart()
+
+        // Should close seed entry and start loading restart
+        XCTAssertFalse(model.seedEntryOpen)
+        XCTAssertEqual(model.seedEntryValue, "")
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertNotNil(model.loadingProgress)
+
+        // Wait for the run to load and verify seed entry stays closed in displayState
+        pumpUntilLoaded(model, expectedSeed: model.titleSeed)
+        XCTAssertFalse(model.displayState!.seedEntryOpen)
+        XCTAssertTrue(HUDLayout.seedEntryScreen(width: model.displayState!.viewportWidth, height: model.displayState!.viewportHeight, state: model.displayState!).items.isEmpty)
+    }
+
+    func testEscapeFromSeedEntryReturnsToTitle() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let model = makeModel(savesDirectory: tempDir)
+        model.handleActionTag(.titleNewRun)
+
+        // Open seed entry and type some digits
+        XCTAssertTrue(model.seedEntryOpen)
+        model.handleActionTag(.titleSeedDigit(1))
+        model.handleActionTag(.titleSeedDigit(2))
+        model.handleActionTag(.titleSeedDigit(3))
+        XCTAssertEqual(model.seedEntryValue, "123")
+
+        // Press Escape from seed entry
+        model.handleEscape()
+
+        // Should close seed entry and return to title
+        XCTAssertFalse(model.seedEntryOpen)
+        XCTAssertEqual(model.seedEntryValue, "")
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.loadingProgress != nil)
+
+        // Verify seed entry is closed in displayState
+        XCTAssertFalse(model.displayState!.seedEntryOpen)
+        XCTAssertTrue(HUDLayout.seedEntryScreen(width: model.displayState!.viewportWidth, height: model.displayState!.viewportHeight, state: model.displayState!).items.isEmpty)
+    }
+
+    func testEscapeInGameplayTogglesPause() async {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let model = makeModel(savesDirectory: tempDir)
+        model.handleActionTag(.titleNewRun)
+        model.handleActionTag(.titleSeedDigit(4))
+        model.handleActionTag(.titleSeedDigit(2))
+        model.handleActionTag(.titleSeedStart)
+
+        // Wait for run to start
+        var runStarted = false
+        for _ in 0..<50 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            if model.appScreen == .playing {
+                runStarted = true
+                break
+            }
+        }
+        XCTAssertTrue(runStarted)
+
+        // Press Escape during gameplay - should toggle pause
+        model.handleEscape()
+        XCTAssertEqual(model.appScreen, .paused)
+
+        // Press Escape again - should unpause
+        model.handleEscape()
+        XCTAssertEqual(model.appScreen, .playing)
+    }
+
+    func testContinueFromSeedEntryClosesOverlay() async throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let model = makeModel(savesDirectory: tempDir)
+        let store = SaveStore(directory: tempDir)
+
+        // Create a minimal valid CaveRun and encode it (same pattern as testTitleContinueWithRealSaveLoadsSuccessfully)
+        let seed: UInt64 = 12345
+        var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1)
+
+        // Advance a few ticks to have a valid state
+        for _ in 0..<10 {
+            try run.advance(horizontal: 0, jump: false)
+        }
+
+        // Create wand controller for encoding
+        let wand = run.wands[0]
+        let wc = WandController(
+            wand: wand,
+            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick, startingMana: wand.manaMax),
+            seed: run.seed,
+            wandIndex: 0
+        )
+
+        // Encode the run using SaveCodec (same as SimulationWorker does)
+        let runtimeState = WandController.WandRuntimeState(
+            manaCurrent: wc.manaPool.current,
+            cooldowns: wc.saveRuntimeState().cooldowns,
+            castState: .idle,
+            nextSlotIndex: 0,
+            rngState: run.seed,
+            modifierQueue: [],
+            pendingAimOffsets: []
+        )
+        let runtimeStates = run.wands.indices.map { idx in
+            idx == 0 ? runtimeState : WandController.WandRuntimeState(
+                manaCurrent: 100,
+                cooldowns: Array(repeating: 0, count: run.wands[idx].slots.count),
+                castState: .idle,
+                nextSlotIndex: 0,
+                rngState: run.seed,
+                modifierQueue: [],
+                pendingAimOffsets: []
+            )
+        }
+
+        guard let saveState = try run.makeSaveState(wandRuntime: runtimeStates) else {
+            XCTFail("makeSaveState returned nil (hardcore run)")
+            return
+        }
+        let bytes = try SaveCodec().encodeRun(saveState)
+
+        let metadata = SaveSlotMetadataExtraction().metadata(
+            from: run, slot: 1, date: Date(), fileSize: bytes.count
+        )
+
+        // Save directly via SaveStore (bypassing SimulationWorker)
+        try store.save(slot: 1, runBytes: bytes, metadata: metadata)
+
+        // Refresh save slots
+        model.refreshSaveSlots()
+
+        // Open seed entry (simulate user opening new run but then deciding to continue)
+        model.handleActionTag(.titleNewRun)
+        XCTAssertTrue(model.seedEntryOpen)
+        model.handleActionTag(.titleSeedDigit(9))
+        model.handleActionTag(.titleSeedDigit(9))
+        XCTAssertEqual(model.seedEntryValue, "99")
+
+        // Press Continue (titleContinue) from seed entry
+        model.handleActionTag(.titleContinue)
+
+        // Should close seed entry and start loading the continue run
+        XCTAssertFalse(model.seedEntryOpen)
+        XCTAssertEqual(model.seedEntryValue, "")
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertNotNil(model.loadingProgress)
+
+        // Wait for the run to load and verify seed entry stays closed in displayState
+        pumpUntilLoaded(model, expectedSeed: seed)
+        XCTAssertFalse(model.displayState!.seedEntryOpen)
+        XCTAssertTrue(HUDLayout.seedEntryScreen(width: model.displayState!.viewportWidth, height: model.displayState!.viewportHeight, state: model.displayState!).items.isEmpty)
+    }
+
+    /// Regression: Escape from paused state should resume (togglePause behavior).
+    func testEscapeFromPausedResumesGame() {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let model = makeModel(savesDirectory: tempDir)
+
+        // Start a run and wait for it to load
+        model.handleActionTag(.titleNewRun)
+
+        // Type a seed in the seed entry
+        XCTAssertTrue(model.seedEntryOpen)
+        model.handleActionTag(.titleSeedDigit(1))
+        model.handleActionTag(.titleSeedDigit(2))
+        model.handleActionTag(.titleSeedDigit(3))
+        XCTAssertEqual(model.seedEntryValue, "123")
+
+        // Confirm seed entry to start the run
+        model.handleActionTag(.titleSeedStart)
+        pumpUntilLoaded(model, expectedSeed: 123)
+
+        // Verify we're playing
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertFalse(model.isPaused)
+
+        // Pause the game
+        model.togglePause()
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.isPaused)
+
+        // Press Escape from paused state - should resume
+        model.handleEscape()
+
+        // Should be playing again, not paused
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertFalse(model.isPaused)
+    }
 }

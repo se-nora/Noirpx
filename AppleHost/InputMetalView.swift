@@ -37,6 +37,9 @@ protocol InputMetalViewProtocol: AnyObject {
     /// Called when the platform pause trigger fires (macOS Escape / iOS pause
     /// button).
     var onPauseToggle: (() -> Void)? { get set }
+    /// Called when the Escape key is pressed (macOS) or equivalent platform
+    /// escape gesture (iOS). GameModel decides whether to dismiss seed entry or toggle pause.
+    var onEscape: (() -> Void)? { get set }
     var onCollectFluid: (() -> Void)? { get set }
     var onPourFluid: (() -> Void)? { get set }
     var onThrowFlask: (() -> Void)? { get set }

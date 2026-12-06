@@ -1,7 +1,7 @@
 ---
 id: accept-first-mouse
 title: Let the macOS game view accept the first click on an inactive window
-status: inprogress
+status: todo
 priority: 5
 complexity: 2
 track: platform

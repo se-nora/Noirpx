@@ -43,7 +43,7 @@ final class CaveRunAuthoredTests: XCTestCase {
         XCTAssertTrue(run.biomeHazards.isEmpty)
         XCTAssertEqual(run.wands, [Wand()])
         XCTAssertEqual(run.outcome, .playing)
-        XCTAssertEqual(run.health, 3)
+        XCTAssertEqual(run.health, run.maxHealth)
         XCTAssertEqual(run.character.position, player)
         XCTAssertEqual(run.world.spawn, player)
         XCTAssertEqual(run.world.extents, CaveWorldExtents(minX: 0, maxX: 63, minY: 0, maxY: 31))

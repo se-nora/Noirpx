@@ -22,7 +22,7 @@ final class SandboxShowcaseTests: XCTestCase {
 
     private func assertPlayerUnharmed(_ runner: SandboxRunner, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertEqual(runner.run.outcome, .playing, "tick \(runner.tick)", file: file, line: line)
-        XCTAssertEqual(runner.run.health, 3, "tick \(runner.tick)", file: file, line: line)
+        XCTAssertEqual(runner.run.health, runner.run.maxHealth, "tick \(runner.tick)", file: file, line: line)
     }
 
     // MARK: - lava-meets-water
@@ -81,9 +81,11 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(far.cell.x, 98, "far bolt reaches the far end of the pool")
         XCTAssertGreaterThanOrEqual(near.cell.x, 78, "near bolt reaches the near end of the pool")
         // The near end is not burning before the near bolt lands (the far
-        // fire front has not reached it), and it is burning soon after.
+        // fire front has not reached it), and it is burning within 4 ticks of
+        // the bolt's last observed tick (measured: last seen at 113, impact
+        // at 114, oil burning from 117).
         XCTAssertEqual(nearBurningByTick[near.tick - 1], false, "near end already burning before the near bolt landed")
-        XCTAssertTrue((near.tick...near.tick + 6).contains { nearBurningByTick[$0] == true },
+        XCTAssertTrue((near.tick...near.tick + 4).contains { nearBurningByTick[$0] == true },
                       "near bolt ignites the near end")
 
         let final = runner.run.simulation.snapshot

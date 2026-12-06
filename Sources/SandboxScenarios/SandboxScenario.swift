@@ -52,7 +52,8 @@ public struct SandboxScenario: Sendable {
 }
 
 /// The world at tick 0: material shapes, the player, creatures, and the wand.
-/// The runner always adds a one-cell `sanctuaryWall` ring on the world edge.
+/// The runner always adds a one-cell `SandboxRunner.borderMaterial` ring on the
+/// world edge.
 public struct SandboxLayout: Sendable {
     /// Stamped in order; a later shape overwrites an earlier one, `.empty` clears.
     public let shapes: [SandboxShape]

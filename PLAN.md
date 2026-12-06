@@ -382,9 +382,11 @@ scenarios instead.
   simulation's per-tick command budget, bad camera). The runner, the renderer,
   and `--list-scenarios` validate before doing anything.
 - **Runner.** `SandboxRunner` builds the world with `CaveRun.authored` (world
-  x 0..<width, y 0..<height, stamped at tick 1, an indestructible wall ring on
-  the edge, no generated content) and steps one tick at a time: the tick's
-  actions in declaration order, then one `CaveRun.advance` over the whole
+  x 0..<width, y 0..<height, stamped at tick 1, no generated content, and a
+  one-cell `.solid` ring on the edge; `.sanctuaryWall` would be indestructible,
+  but the headless rasterizer colors only materials 0-15) and steps one tick
+  at a time: the tick's actions in declaration order, then one
+  `CaveRun.advance` over the whole
   world. It has no randomness of its own, so a scenario replays to the same
   digest on the same build; a test runs every catalog scenario twice and
   another asserts each scenario's advertised interaction inside its time box.

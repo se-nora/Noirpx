@@ -8,6 +8,12 @@ import SimulationCore
 /// advances once over the whole world (no active-chunk restriction). The
 /// runner has no randomness of its own; the simulation RNG is the only source.
 public struct SandboxRunner {
+    /// Material of the one-cell ring on the world edge. `.solid` rather than
+    /// the indestructible `.sanctuaryWall`: the headless rasterizer
+    /// (`FixturePixels`) has colors for materials 0-15 only and traps on 16
+    /// and 17.
+    public static let borderMaterial: Material = .solid
+
     public let scenario: SandboxScenario
     public private(set) var run: CaveRun
     /// Completed ticks, 0...scenario.durationTicks.
@@ -29,14 +35,14 @@ public struct SandboxRunner {
                 cells[cell] = shape.material == .empty ? nil : shape.material
             }
         }
-        // Indestructible border ring; it wins over any authored shape.
+        // Border ring; it wins over any authored shape.
         for x in 0..<width {
-            cells[CellPosition(x: x, y: 0)] = .sanctuaryWall
-            cells[CellPosition(x: x, y: height - 1)] = .sanctuaryWall
+            cells[CellPosition(x: x, y: 0)] = Self.borderMaterial
+            cells[CellPosition(x: x, y: height - 1)] = Self.borderMaterial
         }
         for y in 0..<height {
-            cells[CellPosition(x: 0, y: y)] = .sanctuaryWall
-            cells[CellPosition(x: width - 1, y: y)] = .sanctuaryWall
+            cells[CellPosition(x: 0, y: y)] = Self.borderMaterial
+            cells[CellPosition(x: width - 1, y: y)] = Self.borderMaterial
         }
 
         var run = try CaveRun.authored(seed: scenario.seed, width: width, height: height,

@@ -20,10 +20,10 @@ final class SandboxRunnerTests: XCTestCase {
         XCTAssertFalse(runner.isFinished)
         XCTAssertEqual(runner.run.currentTick, 1)
         for i in 0..<32 {
-            XCTAssertEqual(try material(runner, i, 0), .sanctuaryWall)
-            XCTAssertEqual(try material(runner, i, 31), .sanctuaryWall)
-            XCTAssertEqual(try material(runner, 0, i), .sanctuaryWall)
-            XCTAssertEqual(try material(runner, 31, i), .sanctuaryWall)
+            XCTAssertEqual(try material(runner, i, 0), SandboxRunner.borderMaterial)
+            XCTAssertEqual(try material(runner, i, 31), SandboxRunner.borderMaterial)
+            XCTAssertEqual(try material(runner, 0, i), SandboxRunner.borderMaterial)
+            XCTAssertEqual(try material(runner, 31, i), SandboxRunner.borderMaterial)
         }
         XCTAssertEqual(try material(runner, 5, 2), .solid)
         XCTAssertEqual(try material(runner, 10, 3), .empty)

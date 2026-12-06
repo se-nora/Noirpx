@@ -1,7 +1,7 @@
 ---
 id: lighting-tile-light-culling
 title: Cull lights per tile in the CPU light map and Metal kernel
-status: inprogress
+status: todo
 priority: 22
 complexity: 6
 track: perf

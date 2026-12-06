@@ -1,7 +1,7 @@
 ---
 id: lava-flow-through-fire-high-heat
 title: Lava flows through fire, starts at heat 30000, and cools much slower
-status: todo
+status: inprogress
 priority: 2
 track: noita
 complexity: 5

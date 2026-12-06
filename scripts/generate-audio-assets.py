@@ -3,7 +3,7 @@
 
 All sounds are synthesized procedurally (no copied game audio).
 Usage: python3 generate-audio-assets.py [output_dir]
-Output: 44.1 kHz mono float32 .caf files in <output_dir>/Audio/
+Output: 44.1 kHz mono float32 .caf files written directly to <output_dir>
 """
 
 import math
@@ -12,6 +12,8 @@ import wave
 import os
 import subprocess
 import sys
+import tempfile
+import shutil
 
 SAMPLE_RATE = 44100
 CHANNELS = 1
@@ -50,13 +52,28 @@ def click(freq, duration, amplitude=0.3):
     return sine(freq, duration, amplitude, decay=0.02)
 
 
+def mix(layers):
+    """Element-wise sum of equal-length sample lists."""
+    if not layers:
+        return []
+    n = len(layers[0])
+    for layer in layers:
+        if len(layer) != n:
+            raise ValueError("All layers must have same length for mixing")
+    return [sum(layer[i] for layer in layers) for i in range(n)]
+
+
 def write_wav(path, samples):
-    """Write mono float32 WAV."""
+    """Write mono int16 PCM WAV for afconvert."""
     with wave.open(path, "wb") as w:
         w.setnchannels(CHANNELS)
-        w.setsampwidth(4)
+        w.setsampwidth(2)  # int16 = 2 bytes
         w.setframerate(SAMPLE_RATE)
-        frames = b"".join(struct.pack("<f", max(-1.0, min(1.0, s))) for s in samples)
+        # Scale float [-1,1] to int16 [-32768,32767], clamp, pack little-endian
+        frames = b"".join(
+            struct.pack("<h", int(max(-32768, min(32767, round(s * 32767.0)))))
+            for s in samples
+        )
         w.writeframes(frames)
 
 
@@ -79,24 +96,27 @@ def main():
     assets = {}
 
     # --- Explosion one-shots (low / medium / high power) ---
-    assets["explosion-low"] = (
-        sine(60, 0.6, 0.35, decay=0.15) + noise(0.6, 0.15, decay=0.08, seed=1)
-    )
-    assets["explosion-medium"] = (
-        sine(40, 0.8, 0.45, decay=0.2) + noise(0.8, 0.25, decay=0.12, seed=2)
-    )
-    assets["explosion-high"] = (
-        sine(30, 1.0, 0.55, decay=0.25) + noise(1.0, 0.35, decay=0.15, seed=3)
-    )
+    assets["explosion-low"] = mix([
+        sine(60, 0.6, 0.35, decay=0.15),
+        noise(0.6, 0.15, decay=0.08, seed=1)
+    ])
+    assets["explosion-medium"] = mix([
+        sine(40, 0.8, 0.45, decay=0.2),
+        noise(0.8, 0.25, decay=0.12, seed=2)
+    ])
+    assets["explosion-high"] = mix([
+        sine(30, 1.0, 0.55, decay=0.25),
+        noise(1.0, 0.35, decay=0.15, seed=3)
+    ])
 
     # --- Spell cast sounds ---
-    # Generic spell: ascending arpeggio
+    # Generic spell: ascending arpeggio (sequential, unchanged)
     spell = []
     for freq in [520, 660, 880, 1100]:
         spell.extend(sine(freq, 0.08, 0.2, decay=0.05))
     assets["spell"] = spell
 
-    # Fireball spell: crackle + whoosh
+    # Fireball spell: crackle + whoosh (already mixed, unchanged)
     fireball = noise(0.5, 0.3, decay=0.15, seed=7)
     fireball = [s * 0.6 for s in fireball]
     whoosh = sine(150, 0.5, 0.25, decay=0.2)
@@ -104,10 +124,13 @@ def main():
     assets["spell-fireball"] = fireball
 
     # --- Creature sounds ---
+    # Hurt: two clicks sequential (unchanged)
     assets["creature-hurt"] = click(220, 0.15, 0.3) + click(180, 0.1, 0.2)
-    assets["creature-death"] = (
-        sine(150, 0.5, 0.35, decay=0.2) + noise(0.5, 0.2, decay=0.1, seed=5)
-    )
+    # Death: tone + noise simultaneous (mixed)
+    assets["creature-death"] = mix([
+        sine(150, 0.5, 0.35, decay=0.2),
+        noise(0.5, 0.2, decay=0.1, seed=5)
+    ])
 
     # --- Material contact ---
     assets["material-contact"] = click(1000, 0.03, 0.2) + click(800, 0.02, 0.15)
@@ -151,44 +174,67 @@ def main():
     assets["impact-crystal"] = [0.0] * int(SAMPLE_RATE * 0.1)
 
     # --- Ambient beds (loopable) ---
-    # Surface: gentle low drone + subtle noise
-    ambient_surface = []
-    for freq in [55, 110]:
-        ambient_surface.extend(sine(freq, 2.0, 0.08, decay=0.0))
+    # Surface: gentle low drone + subtle noise (mixed)
+    ambient_surface = mix([
+        mix([sine(f, 2.0, 0.08, decay=0.0) for f in [55, 110]]),  # sum of sines via mix
+        noise(2.0, 0.03, seed=9)
+    ])
     ambient_surface = [s * 0.5 for s in ambient_surface]
-    ambient_surface += noise(2.0, 0.03, seed=9)
     assets["ambient-surface"] = ambient_surface
 
-    # Mine: darker, metallic tones
-    ambient_mine = []
-    for freq in [40, 80, 160]:
-        ambient_mine.extend(sine(freq, 2.0, 0.1, decay=0.0))
+    # Mine: darker, metallic tones (mixed)
+    ambient_mine = mix([
+        mix([sine(f, 2.0, 0.1, decay=0.0) for f in [40, 80, 160]]),  # sum of sines via mix
+        noise(2.0, 0.04, seed=10)
+    ])
     ambient_mine = [s * 0.6 for s in ambient_mine]
-    ambient_mine += noise(2.0, 0.04, seed=10)
     assets["ambient-mine"] = ambient_mine
 
-    # Generate all assets
-    wav_paths = []
-    for name, samples in assets.items():
-        wav_path = os.path.join(out_dir, f"{name}.wav")
-        caf_path = os.path.join(out_dir, f"{name}.caf")
-        write_wav(wav_path, samples)
-        wav_paths.append(wav_path)
-        if convert_to_caf(wav_path, caf_path):
-            size = os.path.getsize(caf_path)
-            print(f"OK  {name}.caf  {size} bytes ({size/1024:.1f} KB)")
-        else:
-            print(f"FAIL {name}.caf")
-        # Remove intermediate WAV
-        os.remove(wav_path)
+    # The 12 target assets that go into the bundle
+    target_assets = [
+        "explosion-low", "explosion-medium", "explosion-high",
+        "spell", "spell-fireball",
+        "creature-hurt", "creature-death",
+        "material-contact", "water-splash", "fire-crackle",
+        "ambient-surface", "ambient-mine"
+    ]
 
-    # Total size
-    total = sum(
-        os.path.getsize(os.path.join(out_dir, f))
-        for f in os.listdir(out_dir)
-        if f.endswith(".caf")
-    )
-    print(f"\nTotal .caf size: {total} bytes ({total/1024:.1f} KB, {total/(1024*1024):.2f} MB)")
+    # Generate into a temp directory, then copy only the 12 target .caf files
+    temp_dir = tempfile.mkdtemp(prefix="noirpx-audio-")
+    any_failed = False
+
+    try:
+        for name, samples in assets.items():
+            wav_path = os.path.join(temp_dir, f"{name}.wav")
+            caf_path = os.path.join(temp_dir, f"{name}.caf")
+            write_wav(wav_path, samples)
+            if convert_to_caf(wav_path, caf_path):
+                size = os.path.getsize(caf_path)
+                print(f"OK  {name}.caf  {size} bytes ({size/1024:.1f} KB)")
+                # Copy target assets to output directory
+                if name in target_assets:
+                    dest = os.path.join(out_dir, f"{name}.caf")
+                    shutil.copy2(caf_path, dest)
+            else:
+                print(f"FAIL {name}.caf")
+                any_failed = True
+            # Remove intermediate WAV
+            os.remove(wav_path)
+
+        # Total size of target assets in output directory
+        total = sum(
+            os.path.getsize(os.path.join(out_dir, f))
+            for f in os.listdir(out_dir)
+            if f.endswith(".caf") and f[:-4] in target_assets
+        )
+        print(f"\nTotal .caf size (12 target assets): {total} bytes ({total/1024:.1f} KB, {total/(1024*1024):.2f} MB)")
+
+    finally:
+        # Clean up temp directory
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+    if any_failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

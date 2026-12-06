@@ -106,14 +106,17 @@ final class AudioEngineTests: XCTestCase {
         engine.router.setSfxVolume(1.0)
 
         // First play at volume 1.0
-        engine.play(.spellCast(origin: center, spellId: "x", velocity: nil, tick: 1))
+        let pos1 = CellPosition(x: 0, y: 0)
+        engine.play(.spellCast(origin: pos1, spellId: "x", velocity: nil, tick: 1))
         try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
         XCTAssertEqual(captured.all.last!.1, 1.0, accuracy: 0.001)
 
         captured.removeAll()
         // Volume change takes effect on NEXT play (computed at play time).
+        // Use a different position to avoid retrigger cooldown (same asset, same bucket).
+        let pos2 = CellPosition(x: 20, y: 0)
         engine.router.setSfxVolume(0.2)
-        engine.play(.spellCast(origin: center, spellId: "x", velocity: nil, tick: 2))
+        engine.play(.spellCast(origin: pos2, spellId: "x", velocity: nil, tick: 2))
         try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
         XCTAssertEqual(captured.all.last!.1, 0.2, accuracy: 0.001)
     }
@@ -128,8 +131,17 @@ final class AudioEngineTests: XCTestCase {
         engine.router.setSfxVolume(1.0)
         engine.router.setMusicVolume(1.0)
 
-        for i in 0..<5 {
-            engine.play(.explosion(center: center, power: 10, velocity: nil, tick: UInt64(i)))
+        // Use different positions so each event falls in a different 16x16 bucket,
+        // avoiding retrigger cooldown suppression.
+        let positions = [
+            CellPosition(x: 0, y: 0),
+            CellPosition(x: 20, y: 0),
+            CellPosition(x: 40, y: 0),
+            CellPosition(x: 60, y: 0),
+            CellPosition(x: 80, y: 0),
+        ]
+        for (i, pos) in positions.enumerated() {
+            engine.play(.explosion(center: pos, power: 10, velocity: nil, tick: UInt64(i)))
         }
         try await drainExpectation(on: engine, sink: captured, expectedCount: 5)
 

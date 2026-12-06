@@ -11,44 +11,40 @@ public struct MaterialAtlas: Sendable {
     public let bytesPerRow: Int = 288 * 4
     
     /// Atlas holds 18 material rows (rows 0..17); covers all Material enum values.
-    public static let rowCount: Int = 18
+    public static let rowCount: Int = Material.allCases.count
     
-    /// Material row mapping (Material.rawValue -> atlas row)
-    public static let materialRows: [Material: Int] = [
-        .empty: 0,
-        .solid: 1,
-        .sand: 2,
-        .water: 3,
-        .fire: 4,
-        .pitch: 5,
-        .oil: 6,
-        .steam: 7,
-        .lava: 8,
-        .acid: 9,
-        .blood: 10,
-        .slime: 11,
-        .ice: 12,
-        .gunpowder: 13,
-        .gold: 14,
-        .magicLiquid: 15,
-        .sanctuaryWall: 16,
-        .crystal: 17
-    ]
+    /// Material row mapping (Material.rawValue -> atlas row). Derived from Material.allCases.
+    public static let materialRows: [Material: Int] = {
+        var dict: [Material: Int] = [:]
+        for (idx, mat) in Material.allCases.enumerated() {
+            dict[mat] = idx
+        }
+        return dict
+    }()
     
     /// Materials that animate: 8 frames at 8 ticks/frame.
-    public static let animatedMaterials: Set<Material> = [
-        .water, .lava, .fire, .steam, .acid, .blood, .slime, .magicLiquid
-    ]
+    /// Derived from FixturePixels.isShimmerMaterial to match the shared color function.
+    public static let animatedMaterials: Set<Material> = {
+        var set: Set<Material> = []
+        for m in Material.allCases {
+            if FixturePixels.isShimmerMaterial[Int(m.rawValue)] {
+                set.insert(m)
+            }
+        }
+        return set
+    }()
     
     /// Shimmer materials (4-color palette cycling every 4 ticks).
     /// Note: Shimmer is NOT baked into atlas; applied at sample time via palette index offset.
-    public static let shimmerMaterials: Set<Material> = [
-        .water, .fire, .steam, .lava, .acid, .blood, .slime, .magicLiquid
-    ]
+    /// Derived from FixturePixels.isShimmerMaterial so it never drifts from the shared table.
+    public static let shimmerMaterials: Set<Material> = Set(
+        FixturePixels.isShimmerMaterial.enumerated().compactMap { idx, flag in
+            flag ? Material.allCases[idx] : nil
+        }
+    )
     
-    /// Shimmer period in ticks (4 ticks per palette index, 8 ticks full cycle).
-    public static let shimmerPeriod: UInt64 = 8
-    public static let shimmerHalf: UInt64 = 4
+    // Shimmer period constants are now owned by FixturePixels as the single source of truth.
+    // MaterialAtlas.shimmerOffset uses FixturePixels.shimmerPeriod / shimmerHalf.
     
     /// Creates the atlas procedurally from FixturePixels palettes.
     public init() {
@@ -87,19 +83,10 @@ public struct MaterialAtlas: Sendable {
     }
     
     /// Returns the base palette for a material (cold palette for pitch/oil).
+    /// Now safe for all Material.allCases values since palettePointers has 18 entries.
     private static func paletteForMaterial(_ material: Material) -> [UInt32] {
         let idx = Int(material.rawValue)
-        guard idx >= 0, idx < FixturePixels.palettePointers.count else {
-            // sanctuaryWall (16) and crystal (17): fallback palettes
-            switch material {
-            case .sanctuaryWall:
-                return FixturePixels.palettePointers[1]! // solid
-            case .crystal:
-                return FixturePixels.palettePointers[14]! // gold
-            default:
-                return []
-            }
-        }
+        guard idx >= 0, idx < FixturePixels.palettePointers.count else { return [] }
         guard let palette = FixturePixels.palettePointers[idx] else { return [] }
         return palette
     }
@@ -198,16 +185,16 @@ public struct MaterialAtlas: Sendable {
     /// Returns the shimmer palette index offset for a material at a given tick.
     /// Shimmer cycles every 8 ticks (4 ticks per palette index).
     /// Only applies to shimmer materials (and burning pitch/oil handled separately).
+    /// Uses FixturePixels.shimmerPeriod and shimmerHalf as the single source of truth.
     public static func shimmerOffset(for material: Material, tick: UInt64, isBurning: Bool = false) -> Int {
         // Burning pitch/oil also shimmer
         let shimmers = Self.shimmerMaterials.contains(material) || (isBurning && (material == .pitch || material == .oil))
         guard shimmers else { return 0 }
-        return (tick % shimmerPeriod < shimmerHalf) ? 1 : 0
+        return (tick % FixturePixels.shimmerPeriod < FixturePixels.shimmerHalf) ? 1 : 0
     }
     
     /// Samples a material pixel with animation frame and shimmer applied.
-    /// Computes the palette index from world-coordinate hash (matching FixturePixels),
-    /// then looks up directly in the palette for byte-for-byte headless parity.
+    /// Delegates to FixturePixels.cellColor for the single authoritative color function.
     /// The atlas texture is only used by the GPU path; this CPU path samples palettes directly.
     public func sampleMaterial(
         material: Material,
@@ -216,19 +203,12 @@ public struct MaterialAtlas: Sendable {
         tick: UInt64,
         isBurning: Bool = false
     ) -> UInt32 {
-        guard let row = Self.materialRows[material] else { return 0 }
-        
-        // Base palette index from hash (matches FixturePixels exactly)
-        var hash = FixturePixels.paletteHash(worldX, worldY, material)
-        let baseIdx = Int(hash & 3)
-        
-        // Shimmer offset (matches FixturePixels logic)
-        let shimmerOffset = Self.shimmerOffset(for: material, tick: tick, isBurning: isBurning)
-        let paletteIdx = (baseIdx + shimmerOffset) & 3
-        
-        // Look up directly in palette (not atlas tile) for byte-for-byte parity
-        let palette = Self.paletteForMaterial(material)
-        guard paletteIdx < palette.count else { return 0 }
-        return palette[paletteIdx]
+        FixturePixels.cellColor(
+            material: material,
+            isBurning: isBurning,
+            worldX: worldX,
+            worldY: worldY,
+            tick: tick
+        )
     }
 }

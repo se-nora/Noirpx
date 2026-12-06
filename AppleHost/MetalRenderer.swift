@@ -10,6 +10,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var pipeline: MTLRenderPipelineState?
     private var materialPipeline: MTLRenderPipelineState?
     private var lightingPipeline: MTLComputePipelineState?
+    /// Set with `lightingPipeline`: a threadgroup that nests in one light tile.
+    private var lightingThreadgroup: MTLSize?
     private var lightingPipelineFailure: String?
     private var didReportLightingFailure = false
     private var didLogFrameFailure = false
@@ -122,7 +124,18 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
             if let lightingFunction = library.makeFunction(name: LightingShaderSource.kernelFunctionName) {
                 do {
-                    self.lightingPipeline = try device.makeComputePipelineState(function: lightingFunction)
+                    let lightingPipeline = try device.makeComputePipelineState(function: lightingFunction)
+                    if let threadgroup = LightingShaderSource.threadgroupSize(
+                        maxTotalThreadsPerThreadgroup: lightingPipeline.maxTotalThreadsPerThreadgroup
+                    ) {
+                        self.lightingPipeline = lightingPipeline
+                        self.lightingThreadgroup = MTLSize(width: threadgroup.width, height: threadgroup.height, depth: 1)
+                    } else {
+                        let message = "Metal lighting pipeline allows fewer than \(LightTileLists.tileSize) threads"
+                            + " per threadgroup; using CPU lighting fallback."
+                        self.lightingPipelineFailure = message
+                        reportLightingFailureOnce(message)
+                    }
                 } catch {
                     let message = "Could not create Metal lighting pipeline; using CPU lighting fallback: \(error.localizedDescription)"
                     self.lightingPipelineFailure = message
@@ -668,8 +681,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                     bytesPerRow: textureWidth * 4)
         }
 
-        // Build only the presentation attenuation mask on the CPU; light accumulation
-        // runs on Metal and writes the texture sampled by the composite shader.
+        // Build only the presentation attenuation mask and the light tile lists on
+        // the CPU; light accumulation runs on Metal and writes the texture sampled
+        // by the composite shader.
         let lightingCamera = LightingPass.projectionCamera(for: camera, viewport: viewport)
         let attenuation = LightingPass.lightAttenuationMask(
             snapshot: bundle.snapshot,
@@ -684,7 +698,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         )
         attenuationDescriptor.usage = [.shaderRead]
         var gpuLightingEncoded = false
-        if let lightingPipeline {
+        if let lightingPipeline, let lightingThreadgroup {
             if let attenuationTexture = device.makeTexture(descriptor: attenuationDescriptor) {
                 attenuation.withUnsafeBytes { bytes in
                     attenuationTexture.replace(
@@ -700,35 +714,33 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                     width: textureWidth,
                     height: textureHeight
                 )
-                let bufferLights = packedLights.isEmpty ? [GPULight.zero] : packedLights
-                let lightBuffer = bufferLights.withUnsafeBufferPointer { pointer -> MTLBuffer? in
-                    guard let baseAddress = pointer.baseAddress else { return nil }
-                    return device.makeBuffer(
-                        bytes: baseAddress,
-                        length: MemoryLayout<GPULight>.stride * pointer.count,
-                        options: .storageModeShared
-                    )
-                }
-                if let lightBuffer {
+                let tileLists = LightTileLists(lights: packedLights, width: textureWidth, height: textureHeight)
+                // Metal buffers cannot be empty: an unused placeholder element
+                // stands in for no lights or no list entries.
+                let lightBuffer = makeSharedBuffer(packedLights.isEmpty ? [GPULight.zero] : packedLights)
+                let tileOffsetsBuffer = makeSharedBuffer(tileLists.offsets)
+                let tileIndicesBuffer = makeSharedBuffer(
+                    tileLists.lightIndices.isEmpty ? [UInt32(0)] : tileLists.lightIndices
+                )
+                if let lightBuffer, let tileOffsetsBuffer, let tileIndicesBuffer {
                     if let encoder = buffer.makeComputeCommandEncoder() {
                         encoder.setComputePipelineState(lightingPipeline)
                         encoder.setTexture(lightTexture, index: LightingShaderSource.outputTextureIndex)
                         encoder.setTexture(attenuationTexture, index: LightingShaderSource.attenuationTextureIndex)
                         encoder.setBuffer(lightBuffer, offset: 0, index: LightingShaderSource.lightBufferIndex)
-                        var lightCount = UInt32(packedLights.count)
-                        encoder.setBytes(
-                            &lightCount,
-                            length: MemoryLayout<UInt32>.size,
-                            index: LightingShaderSource.lightCountBufferIndex
+                        encoder.setBuffer(
+                            tileOffsetsBuffer,
+                            offset: 0,
+                            index: LightingShaderSource.tileLightOffsetsBufferIndex
                         )
-                        let threadgroup = MTLSize(
-                            width: lightingPipeline.threadExecutionWidth,
-                            height: 4,
-                            depth: 1
+                        encoder.setBuffer(
+                            tileIndicesBuffer,
+                            offset: 0,
+                            index: LightingShaderSource.tileLightIndicesBufferIndex
                         )
                         encoder.dispatchThreads(
                             MTLSize(width: textureWidth, height: textureHeight, depth: 1),
-                            threadsPerThreadgroup: threadgroup
+                            threadsPerThreadgroup: lightingThreadgroup
                         )
                         encoder.endEncoding()
                         gpuLightingEncoded = true
@@ -736,7 +748,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                         reportLightingFailureOnce("Could not create Metal lighting encoder; using CPU lighting fallback.")
                     }
                 } else {
-                    reportLightingFailureOnce("Could not create Metal light buffer; using CPU lighting fallback.")
+                    reportLightingFailureOnce("Could not create Metal light or tile-list buffers; using CPU lighting fallback.")
                 }
             } else {
                 reportLightingFailureOnce("Could not create Metal attenuation texture; using CPU lighting fallback.")
@@ -1003,6 +1015,15 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private func report(_ message: String) {
         NSLog("%@", message)
         DispatchQueue.main.async { [onError] in onError(message) }
+    }
+
+    /// Shared-storage buffer holding `values`; nil when `values` is empty or
+    /// Metal cannot allocate it.
+    private func makeSharedBuffer<Element>(_ values: [Element]) -> MTLBuffer? {
+        values.withUnsafeBytes { bytes in
+            guard let baseAddress = bytes.baseAddress, bytes.count > 0 else { return nil }
+            return device.makeBuffer(bytes: baseAddress, length: bytes.count, options: .storageModeShared)
+        }
     }
 
     private func reportLightingFailureOnce(_ message: String) {

@@ -62,7 +62,7 @@ public struct LightingPass: RenderPass {
     /// Ray-walk sentinel for an axis the ray does not move along.
     static let rayInfinity: Float = 1e30
 
-    /// Rows per parallel CPU band.
+    /// Rows per parallel attenuation-mask band.
     private static let bandRows = 8
 
     // MARK: - Materials
@@ -209,9 +209,10 @@ public struct LightingPass: RenderPass {
     }
 
     /// CPU light map for packed lights; the same computation as the Metal
-    /// `lightingCompute` kernel. Rows are processed in parallel bands; within a
+    /// `lightingCompute` kernel, over the same `LightTileLists`. Tiles are
+    /// processed in parallel and each walks only its own light list; within a
     /// texel, lights accumulate in buffer order, so the result is identical to
-    /// a serial pass.
+    /// a serial pass over every light.
     public static func lightMap(
         packedLights lights: [GPULight],
         attenuationMask: [Float],
@@ -219,31 +220,61 @@ public struct LightingPass: RenderPass {
         height: Int
     ) -> [UInt8] {
         precondition(width >= 0 && height >= 0)
+        return lightMap(
+            packedLights: lights,
+            tileLists: LightTileLists(lights: lights, width: width, height: height),
+            attenuationMask: attenuationMask,
+            width: width,
+            height: height
+        )
+    }
+
+    /// CPU light map over prebuilt tile lists; tests and the benchmark pass
+    /// `LightTileLists.everyLightInEveryTile` here to compare against no culling.
+    static func lightMap(
+        packedLights lights: [GPULight],
+        tileLists: LightTileLists,
+        attenuationMask: [Float],
+        width: Int,
+        height: Int
+    ) -> [UInt8] {
+        precondition(width >= 0 && height >= 0)
         precondition(attenuationMask.count >= width * height)
+        precondition(tileLists.width == width && tileLists.height == height, "tile lists cover another grid")
+        precondition(tileLists.lightCount == lights.count, "tile lists index another light array")
         let pixelCount = width * height
         var accumulated = [SIMD3<Float>](repeating: .zero, count: pixelCount)
-        let bandCount = (height + bandRows - 1) / bandRows
-        // Every buffer the bands read is borrowed once here, so the hot loop
-        // touches no shared reference counts. The bands only read the inputs and
-        // write disjoint rows, and every borrow outlives `concurrentPerform`.
+        let tileColumns = tileLists.tileColumns
+        // Every buffer the tiles read is borrowed once here, so the hot loop
+        // touches no shared reference counts. The tiles only read the inputs and
+        // write disjoint texels, and every borrow outlives `concurrentPerform`.
         lights.withUnsafeBufferPointer { lightPointer in
             attenuationMask.withUnsafeBufferPointer { maskPointer in
                 shadowDiscOffsets.withUnsafeBufferPointer { discPointer in
-                    accumulated.withUnsafeMutableBufferPointer { accumulatedBuffer in
-                        nonisolated(unsafe) let lightBuffer = lightPointer
-                        nonisolated(unsafe) let maskBuffer = maskPointer
-                        nonisolated(unsafe) let discBuffer = discPointer
-                        nonisolated(unsafe) let output = accumulatedBuffer
-                        DispatchQueue.concurrentPerform(iterations: bandCount) { band in
-                            accumulateBand(
-                                band,
-                                lights: lightBuffer,
-                                mask: maskBuffer,
-                                disc: discBuffer,
-                                width: width,
-                                height: height,
-                                into: output
-                            )
+                    tileLists.offsets.withUnsafeBufferPointer { offsetPointer in
+                        tileLists.lightIndices.withUnsafeBufferPointer { indexPointer in
+                            accumulated.withUnsafeMutableBufferPointer { accumulatedBuffer in
+                                nonisolated(unsafe) let lightBuffer = lightPointer
+                                nonisolated(unsafe) let maskBuffer = maskPointer
+                                nonisolated(unsafe) let discBuffer = discPointer
+                                nonisolated(unsafe) let offsetBuffer = offsetPointer
+                                nonisolated(unsafe) let indexBuffer = indexPointer
+                                nonisolated(unsafe) let output = accumulatedBuffer
+                                DispatchQueue.concurrentPerform(iterations: tileLists.tileCount) { tile in
+                                    accumulateTile(
+                                        tile,
+                                        tileColumns: tileColumns,
+                                        offsets: offsetBuffer,
+                                        lightIndices: indexBuffer,
+                                        lights: lightBuffer,
+                                        mask: maskBuffer,
+                                        disc: discBuffer,
+                                        width: width,
+                                        height: height,
+                                        into: output
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -332,8 +363,13 @@ public struct LightingPass: RenderPass {
 
     // MARK: - Hot loop
 
-    private static func accumulateBand(
-        _ band: Int,
+    /// Accumulates one tile's listed lights over the part of each light's
+    /// `texelBounds` inside the tile.
+    private static func accumulateTile(
+        _ tile: Int,
+        tileColumns: Int,
+        offsets: UnsafeBufferPointer<UInt32>,
+        lightIndices: UnsafeBufferPointer<UInt32>,
         lights: UnsafeBufferPointer<GPULight>,
         mask: UnsafeBufferPointer<Float>,
         disc: UnsafeBufferPointer<SIMD2<Float>>,
@@ -341,18 +377,23 @@ public struct LightingPass: RenderPass {
         height: Int,
         into accumulated: UnsafeMutableBufferPointer<SIMD3<Float>>
     ) {
-        let bandMinY = band * bandRows
-        let bandMaxY = min(height, bandMinY + bandRows) - 1
-        for light in lights {
+        let tileSize = LightTileLists.tileSize
+        let tileMinX = (tile % tileColumns) * tileSize
+        let tileMinY = (tile / tileColumns) * tileSize
+        let tileMaxX = min(width, tileMinX + tileSize) - 1
+        let tileMaxY = min(height, tileMinY + tileSize) - 1
+        for entry in Int(offsets[tile])..<Int(offsets[tile + 1]) {
+            let light = lights[Int(lightIndices[entry])]
+            guard let bounds = LightTileLists.texelBounds(of: light, width: width, height: height) else { continue }
+            let minX = max(tileMinX, bounds.minX)
+            let maxX = min(tileMaxX, bounds.maxX)
+            let minY = max(tileMinY, bounds.minY)
+            let maxY = min(tileMaxY, bounds.maxY)
+            guard minX <= maxX, minY <= maxY else { continue }
             let lightX = light.positionRadius.x
             let lightY = light.positionRadius.y
             let radius = light.positionRadius.z
             let outerRadius = radius * 2
-            let minX = max(0, Int((lightX - outerRadius).rounded(.down)))
-            let maxX = min(width - 1, Int((lightX + outerRadius).rounded(.up)))
-            let minY = max(bandMinY, Int((lightY - outerRadius).rounded(.down)))
-            let maxY = min(bandMaxY, Int((lightY + outerRadius).rounded(.up)))
-            guard minX <= maxX, minY <= maxY else { continue }
             let color = SIMD3<Float>(light.colorIntensity.x, light.colorIntensity.y, light.colorIntensity.z)
             let intensity = light.colorIntensity.w
             let castsOcclusion = light.positionRadius.w > 0.5

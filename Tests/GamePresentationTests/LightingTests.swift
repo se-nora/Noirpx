@@ -382,7 +382,7 @@ final class LightingTests: XCTestCase {
         }
     }
 
-    func testParallelBandsMatchSerialReference() throws {
+    func testParallelTilesMatchSerialReference() throws {
         let fixture = try LightingFixtureScene()
         XCTAssertEqual(
             LightingPass.lightMap(
@@ -392,7 +392,7 @@ final class LightingTests: XCTestCase {
                 height: fixture.height
             ),
             fixture.serialReferenceLightMap(),
-            "Parallel bands match a serial per-texel pass"
+            "Parallel tiles match a serial per-texel pass"
         )
     }
 
@@ -640,10 +640,23 @@ struct LightingFixtureScene {
         attenuationMask = LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport)
     }
 
-    /// Serial per-texel reference built only from the public per-ray helpers.
+    /// Serial per-texel reference for this fixture's lights and mask.
     func serialReferenceLightMap() -> [UInt8] {
+        Self.serialReferenceLightMap(lights: packedLights, mask: attenuationMask, width: width, height: height)
+    }
+
+    /// Serial per-texel reference: lights outer, texels inner, single-threaded.
+    /// On the lava scene this takes seconds; run with -c release (GamePresentation
+    /// is -O in Debug too, but the test target is not). Built only from the
+    /// public per-ray helpers.
+    static func serialReferenceLightMap(
+        lights: [GPULight],
+        mask attenuationMask: [Float],
+        width: Int,
+        height: Int
+    ) -> [UInt8] {
         var accumulated = [SIMD3<Float>](repeating: .zero, count: width * height)
-        for light in packedLights {
+        for light in lights {
             let radius = light.positionRadius.z
             let outerRadius = radius * 2
             for y in 0..<height {
@@ -773,16 +786,22 @@ struct LightingCaveScene {
     }
 }
 
-/// The plain cave scene and its CPU light map, built once per test process:
-/// cave generation and the full-frame light map dominate the cost of the cave
-/// determinism and Metal parity tests. The value is built once by the
-/// thread-safe static initializer and never mutated, so sharing it is safe.
+/// The plain and lava cave scenes and their CPU light maps, built once per test
+/// process: cave generation and the full-frame light map dominate the cost of
+/// the cave determinism, tile-list, and Metal parity tests. Each value is built
+/// once by the thread-safe static initializer and never mutated, so sharing it
+/// is safe.
 struct SharedLightingCave {
     let scene: LightingCaveScene
     let lightMap: [UInt8]
 
     nonisolated(unsafe) static let plain = Result { () throws -> SharedLightingCave in
         let scene = try LightingCaveScene(withLavaBlock: false)
+        return SharedLightingCave(scene: scene, lightMap: scene.lightMap())
+    }
+
+    nonisolated(unsafe) static let lava = Result { () throws -> SharedLightingCave in
+        let scene = try LightingCaveScene(withLavaBlock: true)
         return SharedLightingCave(scene: scene, lightMap: scene.lightMap())
     }
 }

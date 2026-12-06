@@ -8,6 +8,7 @@ track: noita
 depends: [ingame-hud-bar-missing]
 blocked-by: []
 areas: [ui]
+runner: claude
 ---
 
 ## Why

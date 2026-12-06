@@ -9,6 +9,7 @@ depends: [sanctuary, wand-part-types-and-stats]
 blocked-by: []
 areas: [ui]
 group: wand-component-assembly
+runner: claude
 ---
 
 ## Why

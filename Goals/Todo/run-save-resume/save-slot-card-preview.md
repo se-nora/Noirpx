@@ -9,6 +9,7 @@ depends: [save-slots-ui-title, save-slots-ui-pause]
 blocked-by: []
 areas: [persistence-core, persistence-io, app-host, ui]
 group: run-save-resume
+runner: claude
 ---
 
 ## Why

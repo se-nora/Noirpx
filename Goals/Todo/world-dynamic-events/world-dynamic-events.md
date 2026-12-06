@@ -9,6 +9,7 @@ depends: [world-dynamic-events-scheduler, world-dynamic-events-hud, world-dynami
 blocked-by: []
 areas: [sim-rules, worldgen, hud]
 group: world-dynamic-events
+runner: claude
 ---
 
 ## Why

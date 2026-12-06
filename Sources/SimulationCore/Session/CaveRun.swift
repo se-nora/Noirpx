@@ -90,6 +90,13 @@ public struct CaveRun {
         simulation.snapshot.tick
     }
 
+    /// How this run's simulation runs its material pass. Carried into the next
+    /// level and the sanctuary; a host restarting a run passes it to the new
+    /// `CaveRun`.
+    public var schedule: SimulationSchedule {
+        simulation.schedule
+    }
+
     internal private(set) var fallLimit: Int
 
     /// Creatures spawned deterministically into this cave run. Session state only.
@@ -156,7 +163,9 @@ public struct CaveRun {
     /// - Parameter progressCallback: Optional synchronous progress observer.
     ///   Pure observation: does not consume RNG and does not affect the snapshot
     ///   or session digest. Defaults to `nil`.
-    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil) throws {
+    /// - Parameter schedule: How the simulation runs its material pass, from
+    ///   the world-stamping tick on. Defaults to `.scan`.
+    public init(seed: UInt64, width: Int = 1024, height: Int = 512, level: Int = 1, biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none, progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil, schedule: SimulationSchedule = .scan) throws {
         self.seed = seed
         self.size = CaveWorldSize(width: width, height: height)
         self.level = level
@@ -203,7 +212,7 @@ public struct CaveRun {
         self.maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
 
         progressCallback?(SimulationProgress(stage: .worldGen, current: 3, total: 4, message: "Stamping materials…"))
-        var simulation = Simulation(seed: seed)
+        var simulation = Simulation(seed: seed, schedule: schedule)
         // Enqueue world cells in deterministic order (y then x)
         let sortedCells = world.cells.keys.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }
         for pos in sortedCells {
@@ -847,7 +856,8 @@ public struct CaveRun {
             let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
             guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
                                           level: nextLevelIndex, biomeConfig: newConfig,
-                                          modifiers: modifiers) else { return nil }
+                                          modifiers: modifiers,
+                                          schedule: simulation.schedule) else { return nil }
 
             next.wands = self.wands
             next.runGold = self.runGold
@@ -891,7 +901,7 @@ public struct CaveRun {
 
         // Update world, simulation, character for sanctuary.
         world = sanctuaryWorld
-        simulation = Simulation(seed: seed)
+        simulation = Simulation(seed: seed, schedule: simulation.schedule)
         character = FixtureCharacter(position: sanctuaryWorld.spawn)
         fallLimit = sanctuaryWorld.extents.minY - 4 // safety margin below sanctuary room
         biomeName = "sanctuary"
@@ -925,7 +935,8 @@ public struct CaveRun {
         let mixedSeed = seed &+ 0x9e3779b97f4a7c15 &* UInt64(nextLevelIndex)
         guard var next = try? CaveRun(seed: mixedSeed, width: size.width, height: size.height,
                                       level: nextLevelIndex, biomeConfig: newConfig,
-                                      modifiers: modifiers) else { return nil }
+                                      modifiers: modifiers,
+                                      schedule: simulation.schedule) else { return nil }
 
         // Preserve cross-level state.
         next.wands = self.wands
@@ -1574,10 +1585,12 @@ public struct CaveRun {
     /// flask, progression, and world metadata. Validates world metadata
     /// against `CaveWorldGenerator` output.
     /// - Parameter state: A `RunSaveState` from `SaveCodec.decodeRun`.
+    /// - Parameter schedule: How the restored simulation runs its material
+    ///   pass. Saves do not store a schedule. Defaults to `.scan`.
     /// - Returns: A fully initialized `CaveRun` ready to advance().
     /// - Throws: `SaveError.worldMetadataMismatch` if world metadata doesn't match
     ///   the generated world. Other `SaveError` cases for decoding failures.
-    public static func restore(from state: RunSaveState) throws -> CaveRun {
+    public static func restore(from state: RunSaveState, schedule: SimulationSchedule = .scan) throws -> CaveRun {
         // Validate RunSaveState fields before reconstruction (defense in depth for
         // direct RunSaveState callers; SaveCodec.decodeRun validates on decode path).
         let bounds = RunSaveState.ValidationBounds.self
@@ -1715,7 +1728,8 @@ public struct CaveRun {
             randomState: state.randomState,
             worldRect: worldRect,
             chunksWithMotion: chunksDict,
-            commands: commandsDict
+            commands: commandsDict,
+            schedule: schedule
         )
         // Verify digest matches stored digest using the persisted-state digest (excludes rigid bodies).
         let codec = SaveCodec()

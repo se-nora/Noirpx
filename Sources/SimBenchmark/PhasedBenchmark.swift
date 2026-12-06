@@ -1,0 +1,98 @@
+/// `SimBenchmark --phased`: the three dense scenes under the scan schedule and
+/// under the phased schedule on one and four workers, with unchanged seeds,
+/// geometry and tick counts.
+///
+/// Each run prints one line with its tick timings, final digest and material
+/// counts; each scene then prints the phased-1 / phased-4 and scan / phased-4
+/// P50 ratios and whether both phased runs ended on the same digest. The two
+/// schedules are different rule sets, so scan digests are reported, not compared.
+
+import Foundation
+import SimulationCore
+
+/// Worker counts of the phased runs, in print order.
+let phasedBenchmarkWorkerCounts = [1, 4]
+
+/// One measured run of a dense scene under one schedule.
+struct PhasedBenchmarkRun {
+    let sceneName: String
+    let schedule: SimulationSchedule
+    let tickCount: Int
+    let tick: (p50: UInt64, p95: UInt64, max: UInt64)
+    let digest: UInt64
+    let materialCounts: [(material: Material, count: Int)]
+
+    var line: String {
+        let mode = schedule.phasedWorkerCount == nil ? "scan" : "phased"
+        let counts = materialCounts.map { "\($0.material):\($0.count)" }.joined(separator: ",")
+        return "SCENE=\(sceneName) MODE=\(mode) WORKERS=\(schedule.phasedWorkerCount ?? 0) " +
+            "TICKS=\(tickCount) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) MAX_TICK_US=\(tick.max) " +
+            "DIGEST=\(String(format: "%016llx", digest)) COUNTS=\(counts)"
+    }
+}
+
+/// Non-empty cell counts of every published chunk, by material raw value.
+func materialCounts(_ snapshot: SimulationSnapshot) -> [(material: Material, count: Int)] {
+    var counts: [Material: Int] = [:]
+    for chunk in snapshot.fullChunks {
+        for material in chunk.cells where material != .empty {
+            counts[material, default: 0] += 1
+        }
+    }
+    return Material.allCases.compactMap { material in
+        counts[material].map { (material, $0) }
+    }
+}
+
+/// `numerator / denominator` with two decimals, for the ratio columns.
+func formattedRatio(_ numerator: UInt64, _ denominator: UInt64) -> String {
+    String(format: "%.2f", Double(numerator) / Double(max(denominator, 1)))
+}
+
+/// Runs every dense scene under scan, phased-1 and phased-4 and prints the
+/// run and scene lines. Exits 1 after printing every line when a scene's two
+/// phased runs end on different digests.
+func runPhasedMode() throws {
+    let scenes: [(SimulationSchedule) throws -> any BenchmarkScene] = [
+        { try SandAvalancheScene(schedule: $0) },
+        { try WaterOilPoolScene(schedule: $0) },
+        { try FireOilBurnScene(schedule: $0) },
+    ]
+    var mismatchedScenes: [String] = []
+    for makeScene in scenes {
+        var schedules: [SimulationSchedule] = [.scan]
+        for workers in phasedBenchmarkWorkerCounts {
+            schedules.append(try .phased(workers: workers))
+        }
+        var runs: [PhasedBenchmarkRun] = []
+        for schedule in schedules {
+            let scene = try makeScene(schedule)
+            let samples = try runScene(scene, measuredTicks: scene.measuredCount).tickSamples
+            let run = PhasedBenchmarkRun(
+                sceneName: scene.name,
+                schedule: schedule,
+                tickCount: samples.count,
+                tick: Metrics.percentiles(samples),
+                digest: scene.finalDigest,
+                materialCounts: materialCounts(scene.snapshot)
+            )
+            print(run.line)
+            runs.append(run)
+        }
+        let scan = runs[0]
+        let oneWorker = runs[1]
+        let fourWorkers = runs[2]
+        let digestsMatch = oneWorker.digest == fourWorkers.digest
+        if !digestsMatch {
+            mismatchedScenes.append(scan.sceneName)
+        }
+        print("SCENE=\(scan.sceneName) SPEEDUP_P1_OVER_P4=\(formattedRatio(oneWorker.tick.p50, fourWorkers.tick.p50)) " +
+              "SCAN_OVER_P4=\(formattedRatio(scan.tick.p50, fourWorkers.tick.p50)) " +
+              "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")")
+    }
+    if !mismatchedScenes.isEmpty {
+        let message = "Error: phased digests differ between worker counts in \(mismatchedScenes.joined(separator: ", "))\n"
+        FileHandle.standardError.write(message.data(using: .utf8)!)
+        exit(1)
+    }
+}

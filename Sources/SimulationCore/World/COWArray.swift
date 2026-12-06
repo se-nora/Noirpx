@@ -1,9 +1,12 @@
 /// Copy-on-write array wrapper using class-backed buffer and `isKnownUniquelyReferenced`.
 /// Provides value semantics with shared storage until mutation is required.
-/// 
-/// Single-writer invariant: mutation (via `ensureUnique()` + `mutableStorage`) only occurs
-/// on the simulation thread. Concurrent reads of `storage` from other threads are safe
-/// because the underlying array's COW semantics protect against data races.
+///
+/// Single-owner invariant: only the simulation owner mutates through `write(_:)`, and
+/// concurrent reads of `storage` from other threads are safe because the underlying
+/// array's COW semantics protect against data races. The phased material pass is the one
+/// exception: the owner takes `uniqueBaseAddress()` / `sharedReadBaseAddress()` serially,
+/// and its workers write disjoint elements through those pointers. While such a pointer
+/// is live, nothing may call `write(_:)`, `ensureUnique()` or replace the array.
 public struct COWArray<Element: Equatable>: Equatable {
     private final class Buffer: @unchecked Sendable {
         var elements: [Element]
@@ -45,6 +48,23 @@ public struct COWArray<Element: Equatable>: Equatable {
     public mutating func write(_ modify: (inout [Element]) -> Void) {
         ensureUnique()
         modify(&buffer.elements)
+    }
+
+    /// Makes the buffer and its element storage unique (copying if either is
+    /// shared, including a `storage` copy someone still holds) and returns the
+    /// base address of that storage for element writes.
+    ///
+    /// The address stays valid until the next `write(_:)`, `ensureUnique()`
+    /// or array replacement, and while this value keeps its buffer alive.
+    mutating func uniqueBaseAddress() -> UnsafeMutablePointer<Element> {
+        ensureUnique()
+        return buffer.elements.withUnsafeMutableBufferPointer { $0.baseAddress! }
+    }
+
+    /// Base address of the current element storage for reads only; never
+    /// copies. Valid under the same conditions as `uniqueBaseAddress()`.
+    func sharedReadBaseAddress() -> UnsafePointer<Element> {
+        buffer.elements.withUnsafeBufferPointer { $0.baseAddress! }
     }
     
     /// Internal: buffer identity for testing COW sharing (===).

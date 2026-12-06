@@ -162,3 +162,34 @@ advances every chunk in `activeChunks`.
   viewport. Decide unloading by distance, because a far chunk can alternate
   between `low` and `frozen`. The 30-update and 64-cell limits are untuned
   assumptions.
+
+#### Material contact audio (this increment, v0.40.0)
+
+- **Preloaded pair table**: At startup, `AudioEngine` builds a `contactBufferTable` mapping every `(Material, Material)` pair (18×18 = 324 entries) to its resolved asset name using the manifest fallback chain. The tick thread performs **zero I/O** — only an O(1) dictionary lookup.
+
+- **Fallback chain** (order matters):
+  1. Manifest pair key: `impact-A-B` (alphabetical by `assetName`, e.g., `impact-rock-water`)
+  2. Water fallback: any pair containing `.water` → `impact-water` (`water-splash.caf`)
+  3. Fire fallback: any pair containing `.fire` (and not `.water`) → `impact-fire` (`fire-crackle.caf`)
+  4. Primary material fallback: `impact-{primaryMaterial}` (first argument wins)
+  5. Manifest `materialContact` entry
+  6. Hardcoded ultimate fallback: `material-contact`
+
+- **Pending queue overflow**: When the bounded queue (cap 256) overflows, the **oldest item among those with the lowest `SoundID.priority`** is dropped. Higher-priority sounds (explosions, creature death) are preserved over lower-priority (material contact, ambient).
+
+- **Single drain scheduling**: `drainPending()` is dispatched to `audioQueue` **only when the pending queue transitions from empty to non-empty**. Under burst (1000+ events/tick), this reduces async dispatches from O(events) to O(1) per tick.
+
+- **Retrigger cooldown**: Per `(assetName, 16×16-cell bucket)`, 4-tick cooldown.
+  - Bucket key: `assetName|bucketX|bucketY` where `bucketX = position.x / 16`, `bucketY = position.y / 16` (floor division, works for negative coordinates).
+  - Events within the same bucket and asset are suppressed for 4 ticks.
+  - Cleanup: entries older than `currentTick - 64` removed each drain; cap 4096 entries triggers full clear.
+
+- **AudioManifest.json**: Reduced to exactly **2 `impact-*` keys**:
+  - `impact-water` → `water-splash`
+  - `impact-fire` → `fire-crackle`
+  - All 31 single-material `impact-*` keys removed (no corresponding `.caf` files).
+  - Pair keys (e.g., `impact-rock-water`) retained only where `.caf` exists.
+
+- **Determinism**: All logic uses tick counters, integer arithmetic, and dictionary lookups. No wall-clock time, no RNG. Same seed → same audio event sequence → same sounds played.
+
+- **Non-goals**: Audible quality/loudness balance is explicitly **unverified** per acceptance criteria. Crossfade, ambient, music, voice systems unchanged.

@@ -37,6 +37,17 @@ extension AudioEvent {
         case .ambientStop: return nil
         }
     }
+    var tick: UInt64 {
+        switch self {
+        case .explosion(_, _, _, let tick): return tick
+        case .spellCast(_, _, _, let tick): return tick
+        case .creatureHurt(_, _, _, _, let tick): return tick
+        case .creatureDeath(_, _, _, let tick): return tick
+        case .materialContact(_, _, _, _, let tick): return tick
+        case .ambientBed(_, let tick): return tick
+        case .ambientStop(let tick): return tick
+        }
+    }
 }
 
 final class AudioEngine: AudioPlayback, @unchecked Sendable {
@@ -51,8 +62,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let volume: Float
         let pan: Float
         let buffer: AVAudioPCMBuffer?
+        let position: CellPosition?
+        let tick: UInt64
         // Only for .ambientBed: biome string for dual-layer scheduling.
         let biome: String?
+        let resolvedAssetName: String?
     }
 
     /// Trace record emitted by .skipped mode for each drained event.
@@ -82,11 +96,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     let router: AudioRouter
     private let engineStartMode: EngineStartMode
-    private let assetLoader: AudioAssetLoader
+    let assetLoader: AudioAssetLoader
     // Manifest: SoundID key → asset filename (without extension), loaded from
     // AudioManifest.json in the bundle. Fallback naming convention used if
     // the manifest is missing or lacks an entry.
-    private var manifest: [String: String] = [:]
+    var manifest: [String: String] = [:]
     // Manifest defaults: key → fallback asset name (e.g. "ambientBed" → "ambient-surface").
     private var manifestDefaults: [String: String] = [:]
     // Spell-specific buffers keyed by spellId (loaded on demand). Protected by
@@ -205,6 +219,110 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         interleaved: false
     )!
 
+    // Retrigger cooldown: last play tick per (assetName|bucketX|bucketY).
+    // Key format: "assetName|bx|by". Accessed ONLY on audioQueue.
+    private var lastPlayTickByAssetBucket: [String: UInt64] = [:]
+
+    // Material asset name lookup table (single source of truth for host-side keys).
+    // Built once at init from Material.allCases via assetName.
+    private let materialAssetNames: [Material: String] = Dictionary(
+        uniqueKeysWithValues: Material.allCases.map { ($0, $0.assetName) }
+    )
+
+    // Precomputed pair-key table indexed by [Material.rawValue][Material.rawValue]
+    // → canonical "impact-A-B" key (alphabetical by assetName).
+    // Zero allocation on hot path: table lookup only.
+    // Uses lazy to avoid referencing materialAssetNames during stored-property init.
+    private lazy var pairKeyTable: [[String]] = {
+        let count = Material.allCases.count
+        var table = Array(repeating: Array(repeating: "", count: count), count: count)
+        for a in Material.allCases {
+            for b in Material.allCases {
+                let nameA = materialAssetNames[a]!
+                let nameB = materialAssetNames[b]!
+                table[Int(a.rawValue)][Int(b.rawValue)] = nameA <= nameB ? "impact-\(nameA)-\(nameB)" : "impact-\(nameB)-\(nameA)"
+            }
+        }
+        return table
+    }()
+
+    private func pairKey(_ a: Material, _ b: Material) -> String {
+        pairKeyTable[Int(a.rawValue)][Int(b.rawValue)]
+    }
+
+    // Preload table: (Material, Material) canonical pair → resolved asset name that loads.
+    // Built once in preloadAssets() on audioQueue. Key is (minRaw << 8 | maxRaw) for order independence.
+    var contactBufferTable: [UInt16: String] = [:]
+
+    /// Pair resolution function (internal, pure, order-independent except primary fallback).
+    private func resolveMaterialContactAssetPair(
+        material: Material,
+        secondaryMaterial: Material,
+        manifest: [String: String]
+    ) -> String {
+        // Step 1: Pair key (canonical, alphabetical by assetName)
+        let key = pairKey(material, secondaryMaterial)  // e.g. "impact-rock-water"
+        if let asset = manifest[key] { return asset }
+
+        // Step 2: Water special case — any pair containing water → water-splash
+        if material == .water || secondaryMaterial == .water {
+            return manifest["impact-water"] ?? "water-splash"
+        }
+
+        // Step 3: Fire special case — any pair containing fire (and not water) → fire-crackle
+        if material == .fire || secondaryMaterial == .fire {
+            return manifest["impact-fire"] ?? "fire-crackle"
+        }
+
+        // Step 4: Primary material fallback (order matters here: first argument wins)
+        let primaryKey = "impact-\(material.assetName)"
+        if let asset = manifest[primaryKey] { return asset }
+
+        // Step 5: Manifest materialContact entry
+        if let asset = manifest["materialContact"] { return asset }
+
+        // Step 6: Hardcoded ultimate fallback
+        return "material-contact"
+    }
+
+    /// Resolves the asset name for a material contact event using the fallback chain.
+    /// Exposed as `internal` for testing with custom manifests.
+    internal func resolveMaterialContactAsset(
+        material: Material,
+        secondaryMaterial: Material?,
+        manifest: [String: String]
+    ) -> String {
+        // Goal algorithm: materialB = secondaryMaterial ?? material, then pair key
+        let materialB = secondaryMaterial ?? material
+
+        // Step 1: Pair key (always, including self-contact)
+        let key = pairKey(material, materialB)
+        if let asset = manifest[key],
+           assetLoader.load(named: asset) != nil { return asset }
+
+        // Step 2: Water fallback — if either material is water
+        if material == .water || materialB == .water {
+            if assetLoader.load(named: "water-splash") != nil { return "water-splash" }
+        }
+
+        // Step 3: Fire fallback — if either material is fire (and not water, handled above)
+        if material == .fire || materialB == .fire {
+            if assetLoader.load(named: "fire-crackle") != nil { return "fire-crackle" }
+        }
+
+        // Step 4: Primary material fallback (first arg is primary)
+        let primaryKey = "impact-\(materialAssetNames[material]!)"
+        if let asset = manifest[primaryKey],
+           assetLoader.load(named: asset) != nil { return asset }
+
+        // Step 5: Manifest materialContact entry
+        if let asset = manifest["materialContact"],
+           assetLoader.load(named: asset) != nil { return asset }
+
+        // Step 6: Hardcoded ultimate fallback
+        return "material-contact"
+    }
+
     init(router: AudioRouter = AudioRouter(storage: UserDefaultsStorage()),
          engineStartMode: EngineStartMode = .real,
          assetLoader: AudioAssetLoader = AudioAssetLoader()) {
@@ -212,7 +330,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         self.engineStartMode = engineStartMode
         self.assetLoader = assetLoader
         self.manifest = Self.loadManifest(from: assetLoader.bundle)
+        
         self.manifestDefaults = Self.loadDefaults(from: assetLoader.bundle)
+        
+        // Build contact buffer table synchronously so it's ready before any play()
+        // calls from other threads. PreloadAssets() still runs async for other assets.
+        buildContactBufferTable()
 
         if engineStartMode == .real {
             setupAudioSession()
@@ -322,9 +445,32 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         for (key, filename) in manifest where key.hasPrefix("music-") && (key.hasSuffix("-base") || key.hasSuffix("-layer1")) {
             let _ = assetLoader.load(named: filename)
         }
-        // Preload all material contact assets (pairs + fallbacks)
-        for (key, filename) in manifest where key.hasPrefix("impact-") {
-            let _ = assetLoader.load(named: filename)
+        // Preload all material contact assets (pairs + fallbacks) into contactBufferTable
+        
+    }
+
+    /// Build the contact buffer table for all material pairs.
+    /// Called once on audioQueue during preloadAssets().
+    private func buildContactBufferTable() {
+        var missingLogged: Set<String> = []
+
+        for a in Material.allCases {
+            for b in Material.allCases {
+                // Canonical key: (minRaw << 8 | maxRaw) for order independence
+                let minRaw = min(a.rawValue, b.rawValue)
+                let maxRaw = max(a.rawValue, b.rawValue)
+                let assetName = resolveMaterialContactAssetPair(
+                    material: a,
+                    secondaryMaterial: b,
+                    manifest: manifest
+                )
+                let buffer = assetLoader.load(named: assetName)
+                if buffer == nil, !missingLogged.contains(assetName) {
+                    print("[AudioEngine] Missing contact asset '\(assetName)' at preload; will be silent at runtime")
+                    missingLogged.insert(assetName)
+                }
+                contactBufferTable[UInt16(minRaw) << 8 | UInt16(maxRaw)] = assetName
+            }
         }
     }
 
@@ -377,21 +523,39 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let effectiveVolume = baseVolume * gain * intensityScale
 
         // Extract biome for ambientBed to enable dual-layer scheduling.
+        // Resolve asset name for cooldown key (only used for materialContact).
         let biome: String?
+        let resolvedAssetName: String?
         if case .ambientBed(let b, _) = event {
             biome = b
+            resolvedAssetName = nil
+        } else if case .materialContact(let mat, let sec?, _, _, _) = event {
+            biome = nil
+            resolvedAssetName = resolveMaterialContactAssetPair(material: mat, secondaryMaterial: sec, manifest: manifest)
+        } else if case .materialContact(let mat, nil, _, _, _) = event {
+            biome = nil
+            resolvedAssetName = resolveMaterialContactAssetPair(material: mat, secondaryMaterial: mat, manifest: manifest)
         } else {
             biome = nil
+            resolvedAssetName = nil
         }
 
         pendingLock.lock()
-        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer, biome: biome))
+        let wasEmpty = pending.isEmpty
+        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer, position: event.position, tick: event.tick, biome: biome, resolvedAssetName: resolvedAssetName))
         if pending.count > Self.pendingCap {
-            pending.removeFirst(pending.count - Self.pendingCap) // drop-oldest
+            // Priority-based overflow: drop oldest item with LOWEST priority
+            let minPriority = pending.map { $0.soundID.priority }.min()!
+            if let oldestLowIndex = pending.firstIndex(where: { $0.soundID.priority == minPriority }) {
+                pending.remove(at: oldestLowIndex)
+            }
         }
+        let needsDrain = wasEmpty && !pending.isEmpty
         pendingLock.unlock()
 
-        audioQueue.async { [weak self] in self?.drainPending() }
+        if needsDrain {
+            audioQueue.async { [weak self] in self?.drainPending() }
+        }
     }
 
     /// Resolve the buffer for an event, handling spell/biome specifics.
@@ -447,6 +611,23 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // Control event: no audio asset to load.
             return nil
 
+        case .materialContact(let material, let secondaryMaterial, _, _, _):
+            // Use preload table (O(1) lookup, no manifest access, no logging)
+            let materialB = secondaryMaterial ?? material
+            let minRaw = min(material.rawValue, materialB.rawValue)
+            let maxRaw = max(material.rawValue, materialB.rawValue)
+            let tableKey = UInt16(minRaw) << 8 | UInt16(maxRaw)
+            if let assetName = contactBufferTable[tableKey] {
+                return assetLoader.load(named: assetName)
+            }
+            // Fallback if table not built yet (race in tests) - resolve on demand
+            let resolvedAsset = resolveMaterialContactAsset(
+                material: material,
+                secondaryMaterial: secondaryMaterial,
+                manifest: manifest
+            )
+            return assetLoader.load(named: resolvedAsset)
+
         default:
             // Load via asset loader (works in both .real and .skipped modes).
             let assetName: String
@@ -457,25 +638,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             case .spellCast:      assetName = manifest["spellCast"]      ?? "spell"
             case .creatureHurt:   assetName = manifest["creatureHurt"]   ?? "creature-hurt"
             case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
-            case .materialContact:
-                // Use resolver for fallback chain: pair → materialA fallback → materialContact → material-contact.caf
-                if case .materialContact(let material, let secondaryMaterial, _, _, _) = event {
-                    let resolvedAsset = resolveMaterialContactAsset(
-                        material: material,
-                        secondaryMaterial: secondaryMaterial,
-                        manifest: manifest
-                    )
-                    // Log missing pair for observability (O(1) manifest lookup)
-                    if let secondary = secondaryMaterial {
-                        let pairKey = pairKey(material, secondary)
-                        if manifest[pairKey] == nil {
-                            print("[AudioEngine] Missing pair asset for \(material.assetName)+\(secondary.assetName); falling back")
-                        }
-                    }
-                    assetName = resolvedAsset
-                } else {
-                    assetName = manifest["materialContact"] ?? "material-contact"
-                }
+            case .materialContact: assetName = manifest["materialContact"] ?? "material-contact"
             case .ambientBed:     assetName = manifest["ambientBed"]     ?? "ambient-surface"
             case .ambientStop:    fatalError("unreachable - handled above")
             }
@@ -502,7 +665,19 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// Enables/disables drain pending execution. Tests disable drain to
     /// inspect the bounded queue before any async drain runs.
     func setDrainEnabled(_ enabled: Bool) {
-        pendingLock.withLock { drainEnabled = enabled }
+        var shouldDrain = false
+        pendingLock.lock()
+        let wasEnabled = drainEnabled
+        drainEnabled = enabled
+        // If we are enabling drain and the queue is not empty, and drain was previously disabled,
+        // we need to trigger a drain since the empty->non-empty transition was missed.
+        if enabled && !wasEnabled && !pending.isEmpty {
+            shouldDrain = true
+        }
+        pendingLock.unlock()
+        if shouldDrain {
+            audioQueue.async { [weak self] in self?.drainPending() }
+        }
     }
 
     /// Synchronous snapshot of music player state for a biome (for tests).
@@ -518,67 +693,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             }
         }
         return result
-    }
-
-    // Material asset name lookup table (single source of truth for host-side keys).
-    // Built once at init from Material.allCases via assetName.
-    private let materialAssetNames: [Material: String] = Dictionary(
-        uniqueKeysWithValues: Material.allCases.map { ($0, $0.assetName) }
-    )
-
-    // Per-material fallback keys precomputed to avoid per-call allocation.
-    private let materialFallbackKeys: [Material: String] = {
-        var dict: [Material: String] = [:]
-        for m in Material.allCases {
-            dict[m] = "impact-\(m.assetName)"
-        }
-        return dict
-    }()
-
-    // Precomputed pair-key table indexed by [Material.rawValue][Material.rawValue]
-    // → canonical "impact-A-B" key (alphabetical by assetName).
-    // Zero allocation on hot path: table lookup only.
-    // Uses lazy to avoid referencing materialAssetNames during stored-property init.
-    private lazy var pairKeyTable: [[String]] = {
-        let count = Material.allCases.count
-        var table = Array(repeating: Array(repeating: "", count: count), count: count)
-        for a in Material.allCases {
-            for b in Material.allCases {
-                let nameA = materialAssetNames[a]!
-                let nameB = materialAssetNames[b]!
-                table[Int(a.rawValue)][Int(b.rawValue)] = nameA <= nameB ? "impact-\(nameA)-\(nameB)" : "impact-\(nameB)-\(nameA)"
-            }
-        }
-        return table
-    }()
-
-    private func pairKey(_ a: Material, _ b: Material) -> String {
-        pairKeyTable[Int(a.rawValue)][Int(b.rawValue)]
-    }
-
-    /// Resolves the asset name for a material contact event using the fallback chain.
-    /// Exposed as `internal` for testing with custom manifests.
-    internal func resolveMaterialContactAsset(
-        material: Material,
-        secondaryMaterial: Material?,
-        manifest: [String: String]
-    ) -> String {
-        // Goal algorithm: materialB = secondaryMaterial ?? material, then pair key
-        let materialB = secondaryMaterial ?? material
-
-        // Step 1: Pair key (always, including self-contact)
-        let key = pairKey(material, materialB)
-        if let asset = manifest[key] { return asset }
-
-        // Step 2: Primary material fallback
-        let primaryKey = "impact-\(materialAssetNames[material]!)"
-        if let asset = manifest[primaryKey] { return asset }
-
-        // Step 3: Manifest materialContact entry
-        if let asset = manifest["materialContact"] { return asset }
-
-        // Step 4: Hardcoded ultimate fallback
-        return "material-contact"
     }
 
     /// Synchronous snapshot of crossfade state (for tests).
@@ -627,6 +741,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         _drainTick &+= 1
         let batchTick = _drainTick
 
+        // Cooldown cleanup: remove entries older than currentTick - 64.
+        // If table exceeds 4096 entries, clear it entirely (fail-safe).
+        let currentTick = batchTick
+        if lastPlayTickByAssetBucket.count > 4096 {
+            lastPlayTickByAssetBucket.removeAll(keepingCapacity: true)
+        } else {
+            let expiryThreshold = currentTick >= 64 ? currentTick - 64 : 0
+            lastPlayTickByAssetBucket = lastPlayTickByAssetBucket.filter { $0.value > expiryThreshold }
+        }
+
         switch engineStartMode {
         case .skipped:
             // Hardware-free: run VoiceAllocator to assign voiceIndex per item,
@@ -655,12 +779,21 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 } else if item.soundID == .ambientStop {
                     allocation = nil
                 } else {
+                    // Retrigger cooldown check (per asset, per 16x16 bucket, by event tick)
+                    let assetName = item.resolvedAssetName ?? assetNameForSoundID(item.soundID)
+                    let bucket = bucketKey(for: item.position)
+                    let cooldownKey = "\(assetName)|\(bucket)"
+                    if let lastTick = lastPlayTickByAssetBucket[cooldownKey], item.tick < lastTick + 4 {
+                        continue // suppress this item
+                    }
+                    lastPlayTickByAssetBucket[cooldownKey] = item.tick
+
                     // Allocate a voice via VoiceAllocator.
                     let request = VoiceAllocator.VoiceRequest(
                         soundID: item.soundID,
                         bus: item.soundID.bus,
                         priority: item.soundID.priority,
-                        tick: batchTick
+                        tick: item.tick
                     )
                     allocation = voiceAllocator.allocate(request)
                     if let allocation {
@@ -722,12 +855,21 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     ambientVolume = item.volume
                     hasAmbientBed = true
                 default:
+                    // Retrigger cooldown check (per asset, per 16x16 bucket, by event tick)
+                    let assetName = item.resolvedAssetName ?? assetNameForSoundID(item.soundID)
+                    let bucket = bucketKey(for: item.position)
+                    let cooldownKey = "\(assetName)|\(bucket)"
+                    if let lastTick = lastPlayTickByAssetBucket[cooldownKey], item.tick < lastTick + 4 {
+                        continue // suppress this item
+                    }
+                    lastPlayTickByAssetBucket[cooldownKey] = item.tick
+
                     // Non-ambient items: allocate voice and schedule via pool.
                     let request = VoiceAllocator.VoiceRequest(
                         soundID: item.soundID,
                         bus: item.soundID.bus,
                         priority: item.soundID.priority,
-                        tick: batchTick
+                        tick: item.tick
                     )
                     if let allocation = voiceAllocator.allocate(request) {
                         schedule(request, allocation: allocation, volume: item.volume, pan: item.pan, buffer: item.buffer)
@@ -754,6 +896,29 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// Get asset name for a soundID (for cooldown key)
+    private func assetNameForSoundID(_ soundID: AudioRouter.SoundID) -> String {
+        switch soundID {
+        case .explosionLow: return manifest["explosionLow"] ?? "explosion-low"
+        case .explosionMedium: return manifest["explosionMedium"] ?? "explosion-medium"
+        case .explosionHigh: return manifest["explosionHigh"] ?? "explosion-high"
+        case .spellCast: return manifest["spellCast"] ?? "spell"
+        case .creatureHurt: return manifest["creatureHurt"] ?? "creature-hurt"
+        case .creatureDeath: return manifest["creatureDeath"] ?? "creature-death"
+        case .materialContact: return manifest["materialContact"] ?? "material-contact"
+        case .ambientBed: return manifest["ambientBed"] ?? "ambient-surface"
+        case .ambientStop: return "ambient-stop"
+        }
+    }
+
+    /// Bucket key for 16x16 cell buckets
+    private func bucketKey(for position: CellPosition?) -> String {
+        guard let pos = position else { return "none" }
+        let bx = pos.x >> 4  // divide by 16, floor for negative
+        let by = pos.y >> 4
+        return "\(bx)|\(by)"
     }
 
     private func schedule(_ request: VoiceAllocator.VoiceRequest, allocation: VoiceAllocator.VoiceAllocation, volume: Float, pan: Float, buffer: AVAudioPCMBuffer?) {

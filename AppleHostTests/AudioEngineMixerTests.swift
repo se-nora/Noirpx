@@ -285,9 +285,11 @@ final class AudioEngineMixerTests: XCTestCase {
         engine.router.setSfxVolume(1.0)
 
         // Queue all events with auto-drain off, then drain as one batch.
+        // Use power levels that map to distinct soundIDs (explosionLow, explosionMedium,
+        // explosionHigh) so retrigger cooldown (per asset, per bucket) does not suppress.
         engine.setDrainEnabled(false)
-        engine.play(.explosion(center: center, power: 100, velocity: nil, tick: 1))   // explosionLow
-        engine.play(.explosion(center: center, power: 200, velocity: nil, tick: 2))   // explosionMedium
+        engine.play(.explosion(center: center, power: 10, velocity: nil, tick: 1))    // explosionLow
+        engine.play(.explosion(center: center, power: 150, velocity: nil, tick: 2))   // explosionMedium
         engine.play(.explosion(center: center, power: 300, velocity: nil, tick: 3))   // explosionHigh
         engine.setDrainEnabled(true)
         engine.drainPendingForTesting()

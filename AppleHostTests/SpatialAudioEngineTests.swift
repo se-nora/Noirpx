@@ -138,8 +138,9 @@ final class SpatialAudioEngineTests: XCTestCase {
         XCTAssertEqual(captured[0].1, 0.0, accuracy: 0.001, "Volume should be 0 at maxDistance")
 
         collector.removeAll()
-        // Beyond maxDistance (61,0) → distance = 61 → gain = 0
-        engine.play(.explosion(center: CellPosition(x: 61, y: 0), power: 50, velocity: nil, tick: 2))
+        // Beyond maxDistance (80,0) → distance = 80 → gain = 0.
+        // Use x=80 (different 16x16 bucket from x=60) to avoid retrigger cooldown.
+        engine.play(.explosion(center: CellPosition(x: 80, y: 0), power: 50, velocity: nil, tick: 2))
         try await drainExpectation(on: engine, collector: collector, expected: 1)
         captured = collector.all
         XCTAssertEqual(captured.count, 1)

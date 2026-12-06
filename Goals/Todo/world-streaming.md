@@ -1,7 +1,7 @@
 ---
 id: world-streaming
 title: Noita-scale streamed world with on-demand chunks
-status: inprogress
+status: todo
 priority: 21
 complexity: 10
 runner: claude

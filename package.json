@@ -1,4 +1,6 @@
 {
+  "name": "noirpx",
+  "private": true,
   "dependencies": {
     "headroom-ai": "^0.44.0"
   }

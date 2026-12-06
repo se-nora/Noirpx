@@ -9,6 +9,7 @@ depends: [save-load-game-model, pause-settings-menu, main-menu-title-screen, sav
 blocked-by: []
 areas: [app-host, ui]
 group: run-save-resume
+runner: claude
 ---
 
 ## Why

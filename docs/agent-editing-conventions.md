@@ -2,9 +2,11 @@
 
 Runbook for stable `read`/`write`/`edit`/`glob`/`grep` calls inside Noirpx goal
 passes. Follow the pre-flight checklist below on every file edit. The mandatory
-summary is in `AGENTS.md` (section "File Editing Conventions (mandatory for all
-passes)"); this runbook expands it with annotated examples drawn from the
-observed pass-tool failure evidence.
+rules are in the global `~/.config/opencode/AGENTS.md` (section "File
+editing"), which every opencode and Claude Code session loads; the repository
+`AGENTS.md` (section "File Editing Conventions (mandatory for all passes)") adds
+the Noirpx goal-pass rules. This runbook expands both with annotated examples
+drawn from the observed pass-tool failure evidence.
 
 ## Pre-flight checklist
 
@@ -136,8 +138,9 @@ indentation), then constructed `oldString` from memory without a fresh pre-read.
 `/Users/nora/Noirpx-worktrees` holds worktrees only. Specs, briefs, QA reports,
 handoff notes, and every other goal artifact are written inside the goal's own
 worktree, never in the root. Inside the worktree they go in `.goal/`, which is
-gitignored, so they never reach `main`. The repository `AGENTS.md` (this file's companion
-in each worktree) is the single authoritative source for these conventions.
+gitignored, so they never reach `main`. The global `~/.config/opencode/AGENTS.md`
+is the authoritative source for the file-tool rules, and the repository
+`AGENTS.md` for the Noirpx worktree rules.
 
 ## Link target
 

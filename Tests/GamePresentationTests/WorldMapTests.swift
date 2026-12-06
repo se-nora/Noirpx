@@ -6,6 +6,12 @@ import GamePresentation
 @Suite("WorldMap Tests")
 struct WorldMapTests {
 
+    private func standardHUDList(width: Int, height: Int, state: DisplayListState) -> DisplayList {
+        let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height, designHeight: height)!
+        var ui = GameUI.standard(canvas: canvas)
+        return ui.displayList(state: state)
+    }
+
     @Test("Reveal accumulates across ticks")
     func revealAccumulates() {
         let extents = CaveWorldExtents(minX: -512, maxX: 511, minY: -256, maxY: 255)

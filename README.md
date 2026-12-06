@@ -136,8 +136,9 @@ matrices; see PLAN.md "Performance" for the measured baseline and the
 
 Agent editing conventions (mandatory for all goal passes) are documented in
 `docs/agent-editing-conventions.md` and enforced as a `scripts/checks.sh`
-step (`edit-convention`). See AGENTS.md "File Editing Conventions" for the
-pre-flight checklist.
+step (`edit-convention`). The pre-flight checklist is in the global
+`~/.config/opencode/AGENTS.md` ("File editing"); AGENTS.md "File Editing
+Conventions" adds the Noirpx goal-pass rules.
 
 The package unit tests run in **Release** configuration by default:
 `scripts/checks.sh` and `scripts/test-timings.sh` both run them through

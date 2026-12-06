@@ -9,6 +9,7 @@ depends: [main-menu-title-screen, run-load-transition]
 blocked-by: []
 areas: [app-host, ui, persistence-io]
 group: run-save-resume
+runner: claude
 ---
 
 ## Why

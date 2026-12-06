@@ -50,10 +50,13 @@ fi
 
 git -C "$integration" worktree add -b "$branch" "$root" main >/dev/null
 
-# Install npm dependencies if package.json exists
+# Install the locked npm dependencies (package.json + package-lock.json).
 if [ -f "$root/package.json" ]; then
   echo "installing npm dependencies in $root..."
-  npm ci --prefix "$root" >/dev/null
+  npm ci --prefix "$root" --no-audit --no-fund >/dev/null || {
+    echo "error: npm ci failed in $root (worktree and branch $branch were created)" >&2
+    exit 1
+  }
 fi
 
 echo "worktree: $root"

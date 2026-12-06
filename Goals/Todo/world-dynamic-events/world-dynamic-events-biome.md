@@ -9,6 +9,7 @@ depends: [world-dynamic-events-biome-registry, world-dynamic-events-viewport-tar
 blocked-by: []
 areas: [sim-rules, worldgen, hud]
 group: world-dynamic-events
+runner: claude
 ---
 
 ## Why

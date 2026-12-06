@@ -9,6 +9,7 @@ depends: [save-load-game-model, run-load-transition, save-slots-ui-title, save-s
 blocked-by: []
 areas: [app-host, ui, persistence-io]
 group: run-save-resume
+runner: claude
 ---
 
 ## Why

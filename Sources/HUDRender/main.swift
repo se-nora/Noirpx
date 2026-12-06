@@ -132,7 +132,7 @@ struct HUDRender {
                     dict["rect"] = ["x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height]
                     dict["text"] = runs.map { $0.text }.joined()
                     dict["bold"] = runs.first?.bold ?? false
-                } else if case .swatch(_, let mat) = item, let frame = item.frame {
+                } else if case .swatch(_, let mat) = item {
                     let color = DisplayColor.material(mat)
                     dict["color"] = ["r": color.r, "g": color.g, "b": color.b, "a": color.a]
                 }

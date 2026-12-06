@@ -142,6 +142,240 @@ public struct HoverLabelComponent: UIComponent {
     }
 }
 
+// MARK: - Wand slot strip
+
+/// The active wand's spell slots, shown as a horizontal strip below the `HudBar`
+/// at the top-left of the safe area. One cell per slot in order (capacity from
+/// `state.wand.capacity`); filled slots show the spell's name, empty slots show
+/// a dash; the next-to-fire slot is marked with `>` (resolved the same way as
+/// `InventoryPanelComponent.firingSlot(of:from:)`); the active slot has a
+/// subtle highlight fill; and a cooldown bar appears at the bottom of cells
+/// whose spell is on cooldown. Display-only, no hit regions.
+public struct WandSlotStrip: UIComponent, Sendable {
+    public let id: String = "wandSlotStrip"
+    public var frame: ComponentFrame = ComponentFrame()
+
+    /// Cell side in logical pixels.
+    private let cellSize: Int = 18
+    /// Horizontal gap between cells in logical pixels.
+    private let cellGap: Int = 2
+    /// Horizontal padding inside the strip frame (left & right).
+    private let hPad: Int = 6
+    /// Vertical padding inside the strip frame (top & bottom).
+    private let vPad: Int = 4
+    /// Gap between the rightmost cell and the spell-name column.
+    private let labelGap: Int = 6
+    /// Vertical gap between HudBar bottom and strip top in logical pixels.
+    private let barGap: Int = 8
+
+    public init() {}
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        frame = ComponentFrame()
+        guard state.outcome == .playing else { return }
+        let wand = state.wand
+        let capacity = wand.capacity
+        guard capacity > 0 else { return }
+
+        let sCellSize = provider.scaled(cellSize)
+        let sCellGap = provider.scaled(cellGap)
+        let sHPad = provider.scaled(hPad)
+        let sVPad = provider.scaled(vPad)
+        let sLabelGap = provider.scaled(labelGap)
+        let sBarGap = provider.scaled(barGap)
+        let outerPadding = provider.scaled(provider.outerPadding)
+        let safeTop = provider.scaled(state.safeAreaInsets.top)
+        let safeLeft = provider.scaled(state.safeAreaInsets.left)
+        let safeRight = provider.scaled(state.safeAreaInsets.right)
+
+        // Replicate HudBar's height calculation (same provider + state inputs).
+        let scaledBarWidth = provider.scaled(80)
+        let scaledBarHeight = provider.scaled(6)
+        let scaledBarSpacing = provider.scaled(4)
+        let scaledFlaskSize = provider.scaled(16)
+        let scaledFlaskSpacing = provider.scaled(6)
+
+        let labelWidth = ["HP", "MP", "LV", "FL"].map { BitmapFont.textWidth($0) }.max() ?? 0
+        let labelGap = scaledBarSpacing
+        let rowHeight = max(scaledBarHeight, BitmapFont.glyphHeight)
+        let rowWidth = labelWidth + labelGap + scaledBarWidth
+        let barsHeight = 4 * rowHeight + 3 * scaledBarSpacing
+
+        let swatches = state.flaskContents.sorted { $0.key.rawValue < $1.key.rawValue }
+        let swatchRowHeight = swatches.isEmpty ? 0 : scaledBarSpacing + scaledFlaskSize
+
+        let hudBarHeight = barsHeight + swatchRowHeight
+        let hudBarOriginY = safeTop + outerPadding
+        let hudBarBottom = hudBarOriginY + hudBarHeight
+
+        // Also clear touch controls' top-left area (two rows) when enabled,
+        // like InventoryPanelComponent does.
+        let touchControlsTop = state.touchControls
+            ? TouchControlsComponent.topLeftBottom(state: state, provider: provider) + outerPadding
+            : hudBarOriginY
+
+        let originY = max(hudBarBottom, touchControlsTop) + sBarGap
+
+        // Total cell width (cells + gaps between them)
+        let totalCellWidth = capacity * sCellSize + (capacity - 1) * sCellGap
+
+        // Compute spell-name widths for filled slots
+        var spellNameWidths: [Int] = []
+        var maxNameWidth = 0
+        for index in 0..<capacity {
+            if let spell = wand.slots[index] {
+                let w = BitmapFont.textWidth(spell.blueprint.name)
+                spellNameWidths.append(w)
+                if w > maxNameWidth { maxNameWidth = w }
+            } else {
+                spellNameWidths.append(0)
+            }
+        }
+
+        // Name column: only if at least one slot has a spell
+        let hasAnySpell = maxNameWidth > 0
+        let nameColumnX = safeLeft + sHPad + totalCellWidth + sLabelGap
+        let availableForNames = max(0, list.width - safeRight - nameColumnX)
+        let actualNameWidth = hasAnySpell ? min(maxNameWidth, availableForNames) : 0
+
+        // Frame: starts at safeLeft, height = cell + 2*vPad
+        let frameWidth = totalCellWidth + (actualNameWidth > 0 ? sLabelGap + actualNameWidth : 0) + sHPad
+        let frameHeight = sCellSize + 2 * sVPad
+        frame = ComponentFrame(
+            origin: ComponentPoint(x: safeLeft, y: originY),
+            size: ComponentSize(width: frameWidth, height: frameHeight)
+        )
+
+        let resolvedNextSlot = state.nextWandSlot.flatMap { InventoryPanelComponent.firingSlot(of: wand, from: $0) }
+        let activeSlot = wand.activeSlotIndex
+        let baseline = BitmapFont.centeredBaseline(inHeight: sCellSize)
+        let sBarH = provider.scaled(2)
+
+        var items: [DisplayItem] = []
+
+        for index in 0..<capacity {
+            let cellX = safeLeft + sHPad + index * (sCellSize + sCellGap)
+            let cellY = originY + sVPad
+            let cellRect = DisplayRect(x: cellX, y: cellY, width: sCellSize, height: sCellSize)
+
+            let isActive = index == activeSlot
+            let isNext = index == resolvedNextSlot
+            let spell = wand.slots[index]
+
+            // 1. Cell background
+            items.append(.fillRect(rect: cellRect, color: DisplayColor.rgba(0, 0, 0, 180)))
+
+            // 2. Active slot highlight fill (on top of background)
+            if isActive {
+                items.append(.fillRect(rect: cellRect, color: HUDPanelStyle.selectedRow))
+            }
+
+            // 3. Cell border
+            let borderColor = isActive ? HUDPanelStyle.selected : HUDPanelStyle.border
+            let borderWidth = isActive ? 2 : 1
+            items.append(.strokeRect(rect: cellRect, color: borderColor, lineWidth: borderWidth))
+
+            // 4. Spell color fill (inset) or empty slot dash
+            if let spell = spell {
+                let fillRect = DisplayRect(x: cellRect.x + 2, y: cellRect.y + 2,
+                                           width: sCellSize - 4, height: sCellSize - 4)
+                items.append(.fillRect(rect: fillRect, color: spellColor(for: spell)))
+                items.append(.strokeRect(rect: fillRect, color: DisplayColor.rgba(60, 60, 60, 255), lineWidth: 1))
+            } else {
+                // Empty slot: dashed border inset
+                let dashRect = DisplayRect(x: cellRect.x + 3, y: cellRect.y + 3,
+                                           width: sCellSize - 6, height: sCellSize - 6)
+                items.append(.strokeRect(rect: dashRect, color: DisplayColor.rgba(120, 120, 120, 180), lineWidth: 1))
+            }
+
+            // 5. Next-slot marker (">") at left of cell
+            if isNext {
+                let markerText = ">"
+                let markerWidth = BitmapFont.textWidth(markerText)
+                items.append(.text(
+                    rect: DisplayRect(x: cellRect.x + 1, y: cellRect.y, width: markerWidth, height: sCellSize),
+                    runs: [DisplayTextRun(text: markerText, color: HUDPanelStyle.next, bold: true)],
+                    baselineFromTop: baseline
+                ))
+            }
+
+            // 6. Cooldown bar at bottom of cell (if on cooldown)
+            if let spell = spell, spell.cooldownRemaining > 0, spell.blueprint.cooldownTicks > 0 {
+                let ratio = Double(spell.cooldownRemaining) / Double(spell.blueprint.cooldownTicks)
+                let barWidth = Int(Double(sCellSize) * ratio)
+                let barRect = DisplayRect(x: cellRect.x, y: cellRect.y + sCellSize - sBarH,
+                                          width: barWidth, height: sBarH)
+                items.append(.fillRect(rect: barRect, color: DisplayColor.rgba(255, 140, 0, 200)))
+            }
+        }
+
+        // 7. Shared spell-name column (to the right of all cells)
+        if actualNameWidth > 0 {
+            let nameX = nameColumnX
+            for index in 0..<capacity {
+                let cellY = originY + sVPad
+                if let spell = wand.slots[index] {
+                    var runs: [DisplayTextRun] = []
+                    // Spell name
+                    runs.append(DisplayTextRun(text: spell.blueprint.name, color: HUDPanelStyle.text))
+                    // Mana cost
+                    if spell.blueprint.manaCost > 0 {
+                        runs.append(DisplayTextRun(text: " \(spell.blueprint.manaCost)mp", color: HUDPanelStyle.next))
+                    }
+                    // Cooldown
+                    if spell.cooldownRemaining > 0 {
+                        runs.append(DisplayTextRun(text: " cd\(spell.cooldownRemaining)", color: HUDPanelStyle.selected))
+                    }
+                    let textRect = DisplayRect(x: nameX, y: cellY, width: actualNameWidth, height: sCellSize)
+                    items.append(.text(
+                        rect: textRect,
+                        runs: runs,
+                        baselineFromTop: baseline
+                    ))
+                } else {
+                    // Empty slot: "-"
+                    let textRect = DisplayRect(x: nameX, y: cellY, width: actualNameWidth, height: sCellSize)
+                    items.append(.text(
+                        rect: textRect,
+                        runs: [DisplayTextRun(text: "-", color: HUDPanelStyle.dim)],
+                        baselineFromTop: baseline
+                    ))
+                }
+            }
+        }
+
+        _ = append(items, to: &list)
+    }
+
+    /// Returns a color representing the spell for the strip.
+    private func spellColor(for spell: Spell) -> DisplayColor {
+        // Use the projectile blueprint's primary material color if available,
+        // otherwise fall back to a default spell color.
+        // For simplicity, map common spell types to colors.
+        let name = spell.blueprint.name.lowercased()
+        if name.contains("spark") || name.contains("bolt") {
+            return DisplayColor.rgba(255, 200, 50, 255) // yellow
+        }
+        if name.contains("fire") || name.contains("flame") || name.contains("burn") {
+            return DisplayColor.rgba(255, 100, 50, 255) // orange
+        }
+        if name.contains("ice") || name.contains("freeze") || name.contains("frost") {
+            return DisplayColor.rgba(100, 200, 255, 255) // cyan
+        }
+        if name.contains("acid") || name.contains("poison") || name.contains("toxic") {
+            return DisplayColor.rgba(150, 255, 100, 255) // green
+        }
+        if name.contains("heal") || name.contains("cure") {
+            return DisplayColor.rgba(255, 150, 255, 255) // pink
+        }
+        if name.contains("shield") || name.contains("barrier") || name.contains("ward") {
+            return DisplayColor.rgba(200, 200, 255, 255) // light blue
+        }
+        // Default: purple/magenta for arcane/other
+        return DisplayColor.rgba(200, 100, 255, 255)
+    }
+}
+
 // MARK: - Touch controls
 
 /// On-screen controls for touch devices, shown only when `state.touchControls`:

@@ -285,6 +285,27 @@ set equals `allKeys`; a mismatch exits 1 after printing both lines:
 .build/release/SimBenchmark --incremental
 ```
 
+`--phased` is also exclusive. It runs the three dense scenes (sand_avalanche,
+water_oil_pool, fire_oil_burn) with their usual seeds, geometry and 600
+measured ticks, once under the scan schedule and once under the phased
+schedule on one and four workers, and prints one line per run and one per
+scene:
+
+```text
+SCENE=<name> MODE=scan|phased WORKERS=0|1|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> DIGEST=<16 hex> COUNTS=<material:count,...>
+SCENE=<name> SPEEDUP_P1_OVER_P4=<ratio> SCAN_OVER_P4=<ratio> PHASED_DIGEST_MATCH=yes|no
+```
+
+`WORKERS=0` marks the scan run. The ratios divide P50 tick times with two
+decimals. Scan and phased are different rule sets, so their digests are
+reported and not compared; the two phased runs must end on the same digest.
+A `no` exits 1 after every line has printed. The speedup is a local
+measurement, not an iPhone result:
+
+```sh
+.build/release/SimBenchmark --phased
+```
+
 ## Toolchain and targets
 
 Xcode 27.2 (27B52), Swift 6.4.2, macOS 15+ and iOS 18+. The package uses Swift

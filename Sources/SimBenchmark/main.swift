@@ -6,8 +6,10 @@
 /// print each scene's final snapshot digest as 16 hex characters.
 /// Pass --incremental alone to run sand_avalanche and cave_run for 1000 ticks
 /// each and print one JSON line per scene with incremental-snapshot metrics.
+/// Pass --phased alone to run the three dense scenes under the scan schedule
+/// and the phased schedule on one and four workers (PhasedBenchmark.swift).
 ///
-/// Usage: SimBenchmark [--digest] [--motion-10k] | --incremental
+/// Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -123,10 +125,11 @@ func runIncrementalMode() throws {
 func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
-Usage: SimBenchmark [--digest] [--motion-10k] | --incremental
+Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
   --digest   Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
+  --phased   Time the dense scenes under scan, phased on 1 worker and phased on 4 workers (exclusive)
 """
     stderr.write(msg.data(using: .utf8)!)
 }
@@ -140,6 +143,9 @@ func main() throws {
         exit(1)
     case .success(.incremental):
         try runIncrementalMode()
+        return
+    case .success(.phased):
+        try runPhasedMode()
         return
     case .success(.scenes(let motionOnlyFlag, let printsDigests)):
         digestEnabled = printsDigests

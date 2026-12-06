@@ -335,6 +335,13 @@ public struct CaveRun {
   given dimensions, generates the world with `stampSpawnTemplate: true`, and
   enqueues all cells at tick 1 in y-then-x order, then calls
   `simulation.advance()` once.
+- `CaveRun.init(..., schedule:)` builds its simulation with that
+  [material pass schedule](core-grid-commands.md#material-pass-schedule)
+  (default `.scan`) before the world-stamping tick, and `schedule` reports it.
+  `nextLevel`, the sanctuary and `exitSanctuary` carry it into the runs they
+  build; a host restarting a run passes the old run's `schedule` to the new
+  one, and `restore(from:schedule:)` takes it because saves do not store it.
+  The app host builds every run with `.scan`.
 - The `CaveWorld` contains the stamped pad, room, shaft, and termination
   (open cave or cap). The `spawn` position is the lower-left of the character
   body on the pad floor. The `goal` field is an empty cell outside the maximal

@@ -350,8 +350,19 @@ shadows.
   stream; it never reads real time or input devices.
 - One simulation owner and a deterministic update order. Movement,
   collisions, and competing reactions are explicit, and a moved cell cannot
-  advance twice in a tick. Parallel simulation must reproduce the serial
-  results bit for bit (see `sim-parallel-chunks`).
+  advance twice in a tick.
+- **Material pass schedule.** `SimulationSchedule.scan`, the default, is the
+  serial reference: the golden digests, replays and the host run on it.
+  `SimulationSchedule.phased(workers:)` (1...64 workers) runs the material
+  pass in four checkerboard phases of 32 × 32 tiles; tiles of a phase are at
+  least 32 cells apart and a cell reaches at most four cells, so the workers
+  of a phase never touch the same cell, and every other pass stays serial.
+  Its draws are keyed by tick, cell and draw index instead of stream
+  position, so its digests are identical for every worker count but differ
+  from scan's: it is a separate rule set, chosen because reproducing the
+  serial scan order bit for bit would serialize the pass. The schedule is not
+  part of snapshots, digests or saves. Contract:
+  [core grid](docs/interfaces/core-grid-commands.md#material-pass-schedule).
 - The deterministic mode reproduces the same state for the same initial
   state, seed, tick-indexed inputs, and simulation version. Rule changes may
   change old replays; document them in the interface contract. The resident
@@ -575,8 +586,11 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   152, unrelated to incremental snapshots, so the slow tier gates cave_run on
   seeds 42 and 123.
 - Fixed-tick scheduling alone does not ensure determinism; rule ordering, RNG
-  consumption, numeric behavior, and inputs all matter, especially once
-  simulation runs on several threads.
+  consumption, numeric behavior, and inputs all matter. The phased schedule
+  keys its draws by cell and merges chunk metadata serially so thread timing
+  cannot reach results. Worker-count independence is checked only on test
+  scenes: `PhasedScheduleTests` compare digests after every tick and
+  `SimBenchmark --phased` compares final digests.
 - Thermal throttling, touch ergonomics, and suspension can change
   feasibility on iPhone. iOS currently lacks wand casting in Cave Run.
 - **iOS audio session category:** `.ambient` with `.mixWithOthers` (non-interrupting, mixes with other apps' audio). Recorded here as an open decision — may need adjustment for spatial/ambient goals.

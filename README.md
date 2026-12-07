@@ -190,6 +190,19 @@ so this test is what catches a broken shader or pipeline, and a Release-only
 break is the one a Debug run misses. The rest of the target is not part of the
 routine checks.
 
+### Save folder
+
+The macOS app saves to `~/Library/Application Support/Noirpx/saves`; the iOS
+app saves to `Documents/noirpx/saves` inside its container. Set
+`NOIRPX_SAVE_DIR` to an absolute path to use another folder (an empty or
+relative value stops the app at the first save access). The `Noirpx` scheme's
+Test action sets it to `.build/test-saves`. For a visual check or a throwaway
+run, launch the built app's executable with it:
+
+```sh
+NOIRPX_SAVE_DIR="$PWD/.goal/saves" <path to Noirpx.app>/Contents/MacOS/Noirpx
+```
+
 An iOS Simulator build is optional for platform-specific work:
 
 ```sh

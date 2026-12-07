@@ -36,7 +36,7 @@ The scratch test:
    (all phased digests equal phased-1).
 
 See the [Command](#command) section below for the exact command; the scratch test
-source is provided in `.goal/` or recreated at device-run time.
+source is created locally in `AppleHostTests/` or recreated at device-run time.
 
 ## Command
 
@@ -80,9 +80,10 @@ committed, merged or pushed. The docs in the repository (`docs/device-benchmark-
 `PLAN.md`, `README.md`) describe the procedure and contract; they do not embed
 the scratch source.
 
-The local `project.pbxproj` membership edit that adds the scratch file to the
-`AppleHostTests` group (per-file PBXFileReference entries in an explicit
-PBXGroup; no `fileSystemSynchronized` groups) stays uncommitted alongside the
-scratch file. Only the scratch source itself and its pbxproj membership are
-uncommitted; everything else the procedure touches (logs in `.goal/`) is
-gitignored scratch output.
+At device-run time, the scratch file is added to the local `project.pbxproj`
+(membership edit to the `AppleHostTests` group; per-file PBXFileReference entries
+in an explicit PBXGroup; no `fileSystemSynchronized` groups). This pbxproj edit
+stays uncommitted alongside the scratch file. Only the scratch source itself and
+its local pbxproj membership are uncommitted; everything else the procedure
+touches (logs in `.goal/`) is gitignored scratch output. The committed tree
+contains no reference to the scratch file in `project.pbxproj`.

@@ -46,6 +46,7 @@ func materialCounts(_ snapshot: SimulationSnapshot) -> [(material: Material, cou
 }
 
 /// `numerator / denominator` with two decimals, for the ratio columns.
+/// Returns "0.00" when denominator is 0 (display clamp; see scratch test's ratio helper).
 func formattedRatio(_ numerator: UInt64, _ denominator: UInt64) -> String {
     String(format: "%.2f", Double(numerator) / Double(max(denominator, 1)))
 }

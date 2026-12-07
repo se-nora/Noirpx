@@ -1,7 +1,7 @@
 ---
 id: save-slots-ui-pause-gui-verify
 title: Run Save & Quit host tests, Release captures and relaunch check in a GUI session
-status: todo
+status: inprogress
 priority: 8
 complexity: 3
 track: noita
@@ -9,6 +9,7 @@ depends: [save-slots-ui-pause]
 blocked-by: []
 areas: [app-host]
 group: run-save-resume
+runner: claude
 ---
 
 ## Why

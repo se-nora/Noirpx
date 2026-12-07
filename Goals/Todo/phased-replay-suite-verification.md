@@ -8,6 +8,7 @@ track: perf
 depends: [sim-parallel-chunks]
 blocked-by: []
 areas: [tests-infra]
+runner: claude
 ---
 
 ## Why

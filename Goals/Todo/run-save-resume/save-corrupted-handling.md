@@ -1,7 +1,7 @@
 ---
 id: save-corrupted-handling
 title: Delete a corrupted save slot from either save picker
-status: inprogress
+status: todo
 priority: 10
 complexity: 5
 track: noita

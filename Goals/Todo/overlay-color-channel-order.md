@@ -8,6 +8,7 @@ track: noita
 depends: [render-material-color-exhaustive]
 blocked-by: []
 areas: [rendering, renderer]
+runner: claude
 ---
 
 ## Why

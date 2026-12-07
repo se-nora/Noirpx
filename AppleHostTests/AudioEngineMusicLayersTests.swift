@@ -271,6 +271,7 @@ final class AudioEngineMusicLayersTests: XCTestCase {
     }
 
     /// Test 5: Verify A→B→C rapid transitions (< 1s simulated, i.e., crossfade interrupted twice) complete without crash and final biome plays at full gain.
+    /// Each interrupt starts a fresh 120-step crossfade with incoming gain at 0.0.
     func testRapidTransition() throws {
         let engine = makeEngine()
         engine.router.setMasterVolume(1.0)
@@ -290,24 +291,38 @@ final class AudioEngineMusicLayersTests: XCTestCase {
         }
         var state = engine.crossfadeState()
         XCTAssertEqual(state.step, 10, "crossfade should be at step 10")
+        XCTAssertGreaterThan(state.incomingGain, 0.0, "incoming gain should be > 0 after 10 steps")
+        XCTAssertLessThan(state.outgoingGain, 1.0, "outgoing gain should be < 1 after 10 steps")
 
         // Coal Works (tick 3) interrupt — interrupts Mine crossfade (Case 3)
+        // Immediately after interrupt, crossfade should be reset: step=0, incomingGain=0
         engine.play(.ambientBed(biome: "Coal Works", tick: 3))
         engine.drainPendingForTesting()
 
-        // Advance 10 steps
+        state = engine.crossfadeState()
+        XCTAssertEqual(state.step, 0, "crossfade step should reset to 0 immediately after interrupt")
+        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incoming gain should start at 0.0 after interrupt")
+        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001, "outgoing gain should be 1.0 after interrupt")
+
+        // Advance 10 steps on fresh crossfade
         for _ in 1...10 {
             engine.advanceCrossfadeForTesting()
         }
         state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 20, "crossfade should be at step 20")
+        XCTAssertEqual(state.step, 10, "crossfade should be at step 10 on new crossfade")
 
         // Flooded Galleries (tick 4) interrupt — interrupts Coal crossfade (Case 3)
         engine.play(.ambientBed(biome: "Flooded Galleries", tick: 4))
         engine.drainPendingForTesting()
 
-        // Drive remaining crossfade to completion: steps 21...120 (100 calls)
-        for _ in 21...120 {
+        // After second interrupt, crossfade should reset again
+        state = engine.crossfadeState()
+        XCTAssertEqual(state.step, 0, "crossfade step should reset to 0 immediately after second interrupt")
+        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incoming gain should start at 0.0 after second interrupt")
+        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001, "outgoing gain should be 1.0 after second interrupt")
+
+        // Drive remaining crossfade to completion: steps 1...120 (120 calls)
+        for _ in 1...120 {
             engine.advanceCrossfadeForTesting()
         }
 
@@ -331,5 +346,73 @@ final class AudioEngineMusicLayersTests: XCTestCase {
         XCTAssertNil(engine.musicLayerState(forBiome: "surface"), "surface players should be detached")
         XCTAssertNil(engine.musicLayerState(forBiome: "mine"), "mine players should be detached")
         XCTAssertNil(engine.musicLayerState(forBiome: "coal"), "coal players should be detached")
+    }
+
+    /// Test 6: Verify Case 4 race — interrupt at step 0 (before first tick) stops previous target's players.
+    /// A→B (step 0) → C should orphan B's players if not stopped.
+    func testInterruptAtStepZero() throws {
+        let engine = makeEngine()
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+
+        // Surface (tick 1)
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        engine.drainPendingForTesting()
+
+        // Collapsed Mine (tick 2) — crossfade starts at step 0
+        engine.play(.ambientBed(biome: "Collapsed Mine", tick: 2))
+        engine.drainPendingForTesting()
+
+        // Verify crossfade is at step 0 (before first advanceCrossfadeForTesting)
+        var state = engine.crossfadeState()
+        XCTAssertEqual(state.step, 0, "crossfade should be at step 0 immediately after biome change")
+        XCTAssertEqual(state.targetBiome, "mine", "target biome should be mine")
+        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001, "outgoing gain should be 1.0 at step 0")
+        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incoming gain should be 0.0 at step 0")
+
+        // Coal Works (tick 3) interrupt — interrupts at step 0 (Case 4)
+        engine.play(.ambientBed(biome: "Coal Works", tick: 3))
+        engine.drainPendingForTesting()
+
+        // Crossfade should reset for new target
+        engine.advanceCrossfadeForTesting()
+        state = engine.crossfadeState()
+        XCTAssertEqual(state.step, 1, "crossfade should advance to step 1")
+        XCTAssertEqual(state.targetBiome, "coal", "target biome should now be coal")
+
+        // Complete the crossfade to coal
+        for _ in 2...120 {
+            engine.advanceCrossfadeForTesting()
+        }
+        state = engine.crossfadeState()
+        XCTAssertEqual(state.step, 0, "crossfade should complete")
+        XCTAssertNil(state.targetBiome, "targetBiome should be nil after completion")
+
+        // Coal should be current biome at full gain
+        let coalState = engine.musicLayerState(forBiome: "coal")
+        XCTAssertNotNil(coalState, "coal biome should have players")
+        XCTAssertEqual(coalState?[0].volume ?? 0, 1.0, accuracy: 0.001, "coal base volume should be 1.0")
+
+        // Mine players should be stopped (orphaned players would leak)
+        XCTAssertNil(engine.musicLayerState(forBiome: "mine"), "mine players should be detached after step-0 interrupt")
+        // Surface players should also be stopped (outgoing of the interrupted crossfade)
+        XCTAssertNil(engine.musicLayerState(forBiome: "surface"), "surface players should be detached")
+    }
+
+    /// Test 7: Verify all 16 music stems from manifest decode as non-empty 44.1 kHz mono buffers.
+    func testAllMusicStemsLoadAsMono44100() throws {
+        let engine = makeEngine()
+        let manifest = engine.manifestForTesting()
+
+        let musicKeys = manifest.keys.filter { $0.hasPrefix("music-") && ($0.hasSuffix("-base") || $0.hasSuffix("-layer1")) }
+        XCTAssertEqual(musicKeys.count, 16, "manifest should have 16 music-* keys (8 biomes × base + layer1)")
+
+        for key in musicKeys.sorted() {
+            let filename = manifest[key]!
+            let buffer = try XCTUnwrap(engine.loadAssetForTesting(named: filename), "\(key) should load a buffer")
+            XCTAssertGreaterThan(buffer.frameLength, 0, "\(key) buffer should be non-empty")
+            XCTAssertEqual(buffer.format.channelCount, 1, "\(key) should be mono")
+            XCTAssertEqual(buffer.format.sampleRate, 44100, accuracy: 1, "\(key) should be 44.1 kHz")
+        }
     }
 }

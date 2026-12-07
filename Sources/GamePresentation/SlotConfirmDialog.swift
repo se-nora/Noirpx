@@ -104,12 +104,7 @@ extension HUDLayout {
         case .corrupted:
             let badgeText = fittedLine("Corrupted", maxWidth: max(0, innerWidth - 8))
             if !badgeText.isEmpty {
-                let badgeWidth = BitmapFont.textWidth(badgeText) + 8
-                list.append(.fillRect(
-                    rect: DisplayRect(x: innerX, y: y, width: badgeWidth, height: lh),
-                    color: SlotPickerStyle.corruptedBadge
-                ))
-                addText(badgeText, x: innerX + 4, y: y, maxWidth: badgeWidth - 8, color: SlotPickerStyle.text)
+                list.append(contentsOf: SlotPickerStyle.corruptedBadgeItems(badgeText, x: innerX, textY: y))
             }
         case .empty:
             addText("Empty", x: innerX, y: y, maxWidth: innerWidth, color: SlotPickerStyle.detail)

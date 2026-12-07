@@ -70,7 +70,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   scan schedule, and only externally written chunks persist (in memory) when
   evicted. Unlike the resident world it is fixed-tick and reproducible for a
   seed, install budget and call sequence. It runs headless in
-  `SimBenchmark --streaming` and is not connected to the app yet.
+  `SimBenchmark --streaming` and `--streaming-priority` and is not connected
+  to the app yet.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world, rebuilt as a viewport texture from a full snapshot
   every frame, and every screen and the in-game HUD from one display-list
@@ -111,8 +112,8 @@ longer fully visible at once. Generation is clamped at 1,024 × 1,024
 1,680x against the base map and 5,040x against the main world.
 
 The streamed world (`StreamedWorld`) is 16,384 × 32,768 cells (536,870,912,
-about 61% of the base map) and keeps at most 17 × 17 simulation chunks
-(1,183,744 cells) in memory, so its size is bounded by the generator, not by
+about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
+(priority steps) simulation chunks (1,183,744 or 1,478,656 cells) in memory, so its size is bounded by the generator, not by
 memory or tick cost. It closes the size gap headless only. Closing it in play
 requires the streamed world in the app (`world-streaming-host-integration`), a
 continuous run (`world-continuous-descent`), navigation aids
@@ -167,6 +168,7 @@ bounds; the ranking is the useful part.
 | `SimBenchmark` five Release scenes (600 ticks each) | sand_avalanche: P50=26.8µs P95=28.2µs MAX=40.3µs PUBLISH=26.9µs RASTER=17µs; water_oil_pool: P50=9.8µs P95=10.2µs MAX=11.7µs PUBLISH=9.8µs RASTER=7µs; fire_oil_burn: P50=12.2µs P95=12.7µs MAX=15.0µs PUBLISH=12.2µs RASTER=7µs; idle_cave: P50=2.3µs P95=2.7µs MAX=3.1µs PUBLISH=2.3µs RASTER=47µs; cave_run: P50=2.0µs P95=2.7µs MAX=3.0µs PUBLISH=2.1µs RASTER=50µs |
 | `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche (seed 1001): spurious/comparable dirty 2475/16079 = 0.1539; dirty/active P50=0.0600 P95=0.1080, activeChunksMin=250, gateBinding=true; dirty/live P50=1.0000 P95=1.0000, liveChunksMax=27; publish proxy P50=44µs P95=70µs; draw proxy not recorded; digestMatch true for seeds 1001, 42, 123, 999 (1000/1000 each). cave_run (seed 42): spurious/comparable dirty 0/7148 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=17µs P95=19µs; draw proxy P50=391µs P95=448µs; digestMatch true for seeds 42, 123 (1000/1000 each) |
 | `SimBenchmark --streaming` (Release; local M3 proxy under other agents' load, load average 24/57/69, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world: tick P50=209µs P95=533µs P99=629µs MAX=3,283µs; descent first/last 10% P95=458µs/682µs; publish proxy P50=60µs P95=79µs; generation per 64 × 64 chunk P50=74µs P95=87µs MAX=209µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 9 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 180/256 acting cells (P95 98); RSS 16 MiB after the fill, 44 MiB at the end (+28 MiB) |
+| `SimBenchmark --streaming-priority` (Release; measured through `testFullPriorityDescentPasses`, the slow test that runs the same `StreamingPriorityBenchmark.run()`; the standalone binary run is pending; local Mac under heavy load, load average 7.25/15.66/22.80, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8: tick P50=174µs P95=782µs P99=863µs MAX=3,061µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=30µs; initial fill 119 chunks in 9 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 200/256 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 37 MiB after the fill, 60 MiB at the end (+23 MiB) |
 
 `SimBenchmark` numbers are Release; idle_cave and cave_run include character
 physics in the measured tick (Scene 4 keeps a stationary character per PO
@@ -207,6 +209,25 @@ a multiple of 256; the generator's pocket thresholds keep each simulated
 region within 3/4 of it, with lava counted twice for the fire it sets. The
 measured p95 of 533 µs shows the budget is conservative on this Mac; it is
 the bound content must respect until the streamed world runs on device.
+
+The priority-driven row is the same timed tick with the priority plan, plus the
+camera step timed separately, and fails on the same budgets plus a missing
+visible or simulated chunk, a chunk beyond the keep gap at the end, and
+resident growth over the first-tenth peak. Its figures come from one run under
+heavy machine load; the 9 ms fill and sub-millisecond p95 are local Mac
+numbers and not iPhone evidence.
+
+Decision (`on-demand-chunk-loading`): priority steps install at most 8 chunks
+per tick, evict beyond a keep gap of 5 chunks from the visible range, and load
+within a gap of 4. The visibility guarantee needs both camera edges between
+130 and 509 cells: a cap of 4 fails both regimes (64 installs over 16 ticks
+against a backlog of 96, 32 over 8 ticks against 60), and 8 is the smallest
+power of two that covers them; a keep gap of 5 is the smallest that gives the
+load band one chunk of hysteresis and stays within the 16-generation-chunk
+ceiling (at most 8 would also do). Below a 130-cell edge the guarantee is void
+(accepted input, no promise); an `advance` whose simulated region is not
+resident throws `activeRegionNotResident` before any change. The proof is in
+[docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md).
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 

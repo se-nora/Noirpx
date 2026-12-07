@@ -326,6 +326,21 @@ and the failure reasons are in
 .build/release/SimBenchmark --streaming --screenshots .goal/screenshots/world-streaming
 ```
 
+`--streaming-priority` is exclusive of every other mode, `--screenshots`
+included. It drives the same world down the same 4,096-tick descent with
+priority-driven residency: a 509 × 286-cell camera gives the visible chunk
+range and the `ViewportTracker` priority map, and `StreamedWorld` installs and
+evicts by them instead of by distance from the focus. It prints its tick,
+camera-step, residency, ceiling, visibility, memory and load lines and a
+`STREAMING_PRIORITY_RESULT PASS|FAIL` line; it exits 1 when the run misses its
+budget, a ceiling, visibility of the visible or simulated chunks, or when
+residency grows. The line format and the failure reasons are in
+[docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md):
+
+```sh
+.build/release/SimBenchmark --streaming-priority
+```
+
 ## Toolchain and targets
 
 Xcode 27.2 (27B52), Swift 6.4.2, macOS 15+ and iOS 18+. The package uses Swift

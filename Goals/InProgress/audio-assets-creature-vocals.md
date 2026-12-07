@@ -1,7 +1,7 @@
 ---
 id: audio-assets-creature-vocals
 title: Per-species creature hurt and death vocals
-status: todo
+status: inprogress
 priority: 22
 complexity: 6
 track: noita
@@ -9,6 +9,7 @@ depends: [audio-assets, audio-creature, audio-sfx-pcm-encoding-fix]
 blocked-by: []
 areas: [audio, assets, sim-rules]
 group: audio-engine
+runner: claude
 ---
 
 ## Why

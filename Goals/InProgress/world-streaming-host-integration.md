@@ -83,6 +83,16 @@ Unverified dimensions (environment, not defects):
   modelled camera lag of up to 16 cells) and the visible-only scan cost are
   untested in a running app. To verify by hand: launch Release with
   `-noirpx.settings.debug.streamedRun spawn` (or `corridor:2048`, `gallery:0`).
+- `scripts/checks.sh --full` did not complete: at the delivery gate (merged
+  with `main` incl. save-slots-ui-title) the Release `MetalRendererTests` step
+  ended "The test runner hung before establishing connection" with no host test
+  executed (the app cannot reach window-server services in the unattended
+  session; the same hang as save-slots-ui-title and run-load-transition). All
+  other full-tier steps passed on the merged tree (xctest 1903 passed / 36
+  skipped, swift-testing 31 passed, macOS Debug build succeeded; a first gate
+  attempt failed only on a stale `DerivedData/mac-release` built before the
+  merge and passed the build after `xcodebuild clean build`). Delivered on the
+  green quick tier per the 2026-11-24 owner direction.
 - The follow-up goal `world-streaming-host-verification` (Planning) runs the
   host tests and takes the screenshots once an environment allows; the title
   entry depends on it.

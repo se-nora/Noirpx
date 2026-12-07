@@ -141,7 +141,7 @@ struct BeaconCapture {
         let (pixels, _) = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: simulation.snapshot, viewport: viewport, character: character)
-        FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
+        FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: RenderLightSource.defaultAmbientLevel)
         // Upscale the game view to output resolution, then draw the app's HUD tree over it
         // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.
         var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)
@@ -243,7 +243,7 @@ struct CaveCapture {
         let (pixels, _) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character, frame: frame)
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character)
-        FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: 0.15)
+        FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: RenderLightSource.defaultAmbientLevel)
         // Upscale the game view to output resolution, then draw the app's HUD tree over it
         // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.
         var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)

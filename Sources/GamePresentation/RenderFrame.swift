@@ -229,6 +229,10 @@ public struct RenderLightSource: Equatable, Sendable {
     /// Softness given to every non-ambient light the game builds.
     public static let defaultShadowSoftness: Float = 1.5
 
+    /// Ambient level of the frame's ambient light source the game builds: the
+    /// floor brightness of `clamp(ambient + light, 0, maxBrightness)`.
+    public static let defaultAmbientLevel: Float = 0.15
+
     public init(
         id: UInt64,
         type: LightType,
@@ -247,6 +251,16 @@ public struct RenderLightSource: Equatable, Sendable {
         self.castsOcclusion = castsOcclusion
         self.intensity = intensity
         self.shadowSoftness = shadowSoftness
+    }
+}
+
+extension RenderFrame {
+    /// Scalar ambient the composite applies (Metal fragment `ambient`,
+    /// `CompositeLighting.lit(ambient:)`): the sum over `.ambient` sources, in
+    /// `lightSources` order, of `intensity * color.max()`. 0 when the frame has
+    /// no ambient source: no ambient light, unlit cells composite black.
+    public var ambientLevel: Float {
+        lightSources.reduce(0) { $1.type.isAmbient ? $0 + $1.intensity * $1.color.max() : $0 }
     }
 }
 

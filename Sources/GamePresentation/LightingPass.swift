@@ -313,6 +313,7 @@ public struct LightingPass: RenderPass {
     /// Transmission of one ray from `origin` (texel space) to the centre of the
     /// target texel. The light's own cell never attenuates; every other cell in
     /// the grid adds `pathLength * attenuation`, the target cell up to its centre.
+    @inline(__always)
     public static func rayTransmission(
         origin: SIMD2<Float>,
         targetX: Int,
@@ -342,6 +343,7 @@ public struct LightingPass: RenderPass {
     /// Soft-shadow transmission of a packed light at a texel: one centre ray for
     /// `shadowSoftness <= 0`, otherwise the mean over `shadowSampleCount` disc
     /// origins.
+    @inline(__always)
     public static func shadowTransmission(
         light: GPULight,
         targetX: Int,
@@ -418,6 +420,7 @@ public struct LightingPass: RenderPass {
         }
     }
 
+    @inline(__always)
     private static func shadowTransmission(
         light: GPULight,
         targetX: Int,
@@ -453,8 +456,9 @@ public struct LightingPass: RenderPass {
         return transmissionSum / Float(shadowSampleCount)
     }
 
-    /// Grid walk (Amanatides-Woo) mirrored by `noirpxRayTransmission` in
+    /// Grid walk (Amanatides-Woo) mirrored by `noirpxRayWalk` in
     /// `LightingShaderSource.metal`; keep the operation order identical.
+    @inline(__always)
     private static func rayTransmission(
         originX: Float,
         originY: Float,

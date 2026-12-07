@@ -587,6 +587,16 @@ shadows.
   not because it is HUD logic.
 - Keep renderer resources, world memory, and background behavior bounded for
   iOS, and measure on physical devices before claiming device performance.
+- **Headless mode is the real app without a screen.** Unattended agents need
+  to drive the game and prove what it shows without taking the user's focus,
+  input, or saves, and while the screen may be locked. `--headless` therefore
+  hosts the real `HostView` in a window that is never ordered in, redirects the
+  renderer's frame target to an offscreen texture, and hands synthesized events
+  to the same view handlers and key monitor a player reaches, on an isolated
+  model. A separate test harness or renderer would prove only itself, and
+  desktop automation needs the screen. The price is a macOS-only surface that
+  runs live (not tick-deterministic) and needs a logged-in GUI session.
+  Contract: [host and input](docs/interfaces/host-and-input.md#headless-mode-macos).
 
 ### Sandbox scenarios
 

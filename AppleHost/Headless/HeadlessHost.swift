@@ -28,6 +28,8 @@ final class HeadlessHost {
     /// Called by the in-game Quit after `shutdown()`; nil exits the process
     /// with status 0. Never terminates any other process.
     var onQuit: (() -> Void)?
+    /// Called after every drawn frame (recording).
+    var onFrame: (() -> Void)?
 
     /// The current Metal view and its renderer; replaced whenever SwiftUI
     /// rebuilds the surface (`GameModel.renderGeneration`).
@@ -140,9 +142,15 @@ final class HeadlessHost {
     /// frame skipped as unchanged leaves the previous one in place, so this is
     /// always what the window would be showing.
     func snapshot() async throws -> CGImage {
+        try Self.image(of: completedFrame())
+    }
+
+    /// The last committed frame's texture, after the GPU finished it. The next
+    /// drawn frame overwrites it.
+    func completedFrame() throws -> MTLTexture {
         guard let (texture, commandBuffer) = lastFrame else { throw HeadlessError.noFrame }
         try Self.finishGPUWork(of: commandBuffer)
-        return try Self.image(of: texture)
+        return texture
     }
 
     /// Blocks until the frame's command buffer completed (a frame is a few
@@ -175,6 +183,7 @@ final class HeadlessHost {
         window.contentView?.layoutSubtreeIfNeeded()
         view.draw()
         frameCount += 1
+        onFrame?()
         let ready = frameWaiters.filter { $0.target <= frameCount }
         frameWaiters.removeAll { $0.target <= frameCount }
         for waiter in ready { waiter.continuation.resume() }

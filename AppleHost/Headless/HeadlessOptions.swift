@@ -6,8 +6,17 @@ import Foundation
 struct HeadlessOptions: Equatable {
     static let flag = "--headless"
 
+    /// How the run is driven; exactly one must be chosen.
+    enum Mode: Equatable {
+        /// Run a command file, then exit.
+        case script(URL)
+        /// Take commands on a Unix domain socket until quit or idle.
+        case serve(idleTimeoutSeconds: Int)
+    }
+
     /// Absolute folder for every file the run writes (images, saves).
     var outputDirectory: URL
+    var mode: Mode
     /// Content size of the hidden window, in points.
     var width: Int = HeadlessOptions.defaultWidth
     var height: Int = HeadlessOptions.defaultHeight
@@ -20,6 +29,8 @@ struct HeadlessOptions: Equatable {
     static let defaultScale = 2
     static let sizeRange = 64...8192
     static let scaleRange = 1...4
+    static let defaultIdleTimeoutSeconds = 600
+    static let idleTimeoutRange = 1...86_400
 
     /// The run's own save folder; `NOIRPX_SAVE_DIR` always points here, so a
     /// headless run never reads or writes the player's saves.
@@ -33,7 +44,10 @@ struct HeadlessOptions: Equatable {
         arguments.dropFirst().contains(flag)
     }
 
-    static let usage = "usage: Noirpx --headless --out <dir> [--size <width>x<height>] [--scale <1-4>]"
+    static let usage = """
+        usage: Noirpx --headless --out <dir> [--size <width>x<height>] [--scale <1-4>] \
+               (--script <file> | --serve [--idle-timeout <seconds>])
+        """
 
     /// Parses the process arguments (`arguments[0]` is the executable).
     static func parse(_ arguments: [String],
@@ -47,6 +61,9 @@ struct HeadlessOptions: Equatable {
         var output: URL?
         var size: (Int, Int)?
         var scale: Int?
+        var script: URL?
+        var serve = false
+        var idleTimeout: Int?
         var index = 0
         func value(for name: String) throws -> String {
             index += 1
@@ -78,13 +95,38 @@ struct HeadlessOptions: Equatable {
                     throw HeadlessError.usage("--scale must be an integer in \(scaleRange): \(text)")
                 }
                 scale = parsed
+            case "--script":
+                guard script == nil else { throw HeadlessError.usage("--script given twice") }
+                let path = try value(for: argument)
+                guard !path.isEmpty else { throw HeadlessError.usage("--script is empty") }
+                script = URL(fileURLWithPath: path, relativeTo: currentDirectory).standardizedFileURL
+            case "--serve":
+                guard !serve else { throw HeadlessError.usage("--serve given twice") }
+                serve = true
+            case "--idle-timeout":
+                guard idleTimeout == nil else { throw HeadlessError.usage("--idle-timeout given twice") }
+                let text = try value(for: argument)
+                guard let parsed = Int(text), idleTimeoutRange.contains(parsed) else {
+                    throw HeadlessError.usage("--idle-timeout must be seconds in \(idleTimeoutRange): \(text)")
+                }
+                idleTimeout = parsed
             default:
                 throw HeadlessError.usage("unknown argument: \(argument)")
             }
             index += 1
         }
         guard let output else { throw HeadlessError.usage("--out <dir> is required") }
-        var options = HeadlessOptions(outputDirectory: output)
+        let mode: Mode
+        switch (script, serve) {
+        case (let script?, false):
+            guard idleTimeout == nil else { throw HeadlessError.usage("--idle-timeout needs --serve") }
+            mode = .script(script)
+        case (nil, true):
+            mode = .serve(idleTimeoutSeconds: idleTimeout ?? defaultIdleTimeoutSeconds)
+        default:
+            throw HeadlessError.usage("exactly one of --script and --serve is required")
+        }
+        var options = HeadlessOptions(outputDirectory: output, mode: mode)
         if let size { (options.width, options.height) = size }
         if let scale { options.scale = scale }
         return options

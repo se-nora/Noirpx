@@ -13,7 +13,7 @@ import UIKit
 /// App-wide screen state. HostView switches on this to show the title screen,
 /// the running cave, pause/settings overlays, or the death summary. The
 /// simulation only ticks when the screen is `.playing`.
-enum AppScreen: Equatable, Sendable {
+enum AppScreen: String, CaseIterable, Sendable {
     case title
     case playing
     case paused

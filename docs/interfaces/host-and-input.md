@@ -242,3 +242,78 @@ advances every chunk in `activeChunks`.
 - **Determinism**: All logic uses tick counters, integer arithmetic, and dictionary lookups. No wall-clock time, no RNG. Same seed → same audio event sequence → same sounds played.
 
 - **Non-goals**: Audible quality/loudness balance is explicitly **unverified** per acceptance criteria. Crossfade, ambient, music, voice systems unchanged.
+
+## Headless mode (macOS)
+
+`Noirpx --headless --out <dir> [--size WxH] [--scale 1-4]` plus exactly one of
+`--script <file>` or `--serve [--idle-timeout <seconds>]` (default 600). Usage
+errors exit 64 and a missing GUI session or GPU exits 69, before the run starts.
+
+### Host
+
+- The real `HostView` sits in an `NSWindow` that is never ordered in; the app's
+  activation policy is `.prohibited`. The window has the windowed game's style,
+  so the safe area matches.
+- `MetalRenderer.frameTargetProvider` supplies one persistent offscreen
+  `.bgra8Unorm` texture. The draw code is the same as for the drawable. A menu
+  frame skipped as unchanged leaves the previous picture in place.
+- A 60 Hz main-queue timer draws frames for the whole run, so the game is live
+  between commands.
+- Isolation: in-memory settings and audio settings, no audio output, and
+  `NOIRPX_SAVE_DIR=<out>/saves` (an inherited value is overwritten).
+
+### Input
+
+Mouse events are synthesized `NSEvent`s handed to `InputMetalView`'s overrides;
+key events go through `NSApp.sendEvent` to the view's key monitor. Coordinates
+are capture pixels, origin top-left, and a point outside the capture is an
+error. A `move` while buttons are held is a drag of each held button. `click`
+is move, down, one frame, up. Every input command draws a few more frames
+before it replies. Only keys the key monitor handles have names; `type` takes
+the rest of the line and accepts only those characters. Pressing a held key or
+button, or releasing one that is not down, is an error.
+
+### Commands
+
+One grammar (`HeadlessCommand`) serves both modes; `size` is in points, `MS`
+in milliseconds. `until` waits for an app screen, or for `loaded` (playing,
+with the first world frame published), with a 60 000 ms default timeout.
+`ui` lists each HUD element a click would reach: `tag`
+(`DisplayActionTag.jsonString`), `rect` in capture pixels, and `label`; panel
+backgrounds and covered elements are omitted. `click-tag` clicks the centre of
+a listed element. `state` reports the screen, loading stage, error, seed, tick,
+seed-entry text, frame, pointer, size, held input and recording.
+
+### Replies and exit status
+
+Each command yields one JSON line, `{"ok":true,...}` or
+`{"ok":false,"error":"..."}`. A line that does not parse has no side effect.
+A script is parsed whole before the app starts; it stops at the first failure
+and exits 64 (parse error), 4 (`until` timeout) or 1 (anything else).
+
+### Outputs
+
+`--out` must not already hold a run (`trace.jsonl` is created exclusively).
+
+- `NAME.png` and `NAME.mp4`: `NAME` is a plain file stem; nothing is
+  overwritten.
+- `NAME.mp4`: H.264, one sample per drawn frame with real-time timestamps (odd
+  last row or column dropped; the size cannot change while recording).
+  It is finalised on `record stop`, end of script, `quit`, the in-game Quit,
+  idle timeout, `SIGTERM` and `SIGINT`.
+- `trace.jsonl`: time, frame index, command and reply for every command.
+- `manifest.json`, replaced atomically after each capture: app version, build
+  configuration, pid, window size, scale, safe-area insets, and per capture the
+  file, SHA-256, pixel size, frame, app screen, tick, pointer, `screenLocked`
+  and `onConsole` (from `CGSessionCopyCurrentDictionary`).
+
+### Session transport
+
+`--serve` listens on `/tmp/noirpx-headless-<pid>.sock` (mode 0600), then writes
+`<out>/session.json` (pid, socket, out, pixel size, scale, idle timeout); its
+presence means the session is ready. A client sends command lines and reads one
+reply line each. Connections are served one at a time, and one that sends
+nothing for 30 s is dropped. Socket and `session.json` are removed when the
+session ends. Sessions are independent, so several run at once.
+`scripts/noirpx-headless` (`start`, `send`, `stop`) is the client; `stop`
+signals only the process serving that folder.

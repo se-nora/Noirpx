@@ -395,7 +395,7 @@ final class LightingMetalTests: XCTestCase {
         )
 
         // Test 16x8 threadgroup - compile MSL with threadgroupHeight=8
-        let kernel16x8 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 8, useSharedAttenuation: false))
+        let kernel16x8 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 8, useSharedAttenuation: true))
         let threadgroup16x8 = MTLSize(width: 16, height: 8, depth: 1)
         let gpu16x8 = try kernel16x8.run(
             lights: lights, tileLists: lists, mask: mask, width: width, height: height,
@@ -412,7 +412,7 @@ final class LightingMetalTests: XCTestCase {
         XCTAssertLessThanOrEqual(maxDiff16x8, 2, "16x8 threadgroup: CPU and Metal differ by more than 2/255")
 
         // Test 16x1 threadgroup (most strided load case) - compile MSL with threadgroupHeight=1
-        let kernel16x1 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 1, useSharedAttenuation: false))
+        let kernel16x1 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 1, useSharedAttenuation: true))
         let threadgroup16x1 = MTLSize(width: 16, height: 1, depth: 1)
         let gpu16x1 = try kernel16x1.run(
             lights: lights, tileLists: lists, mask: mask, width: width, height: height,
@@ -578,7 +578,7 @@ final class LightingBenchmarkTests: XCTestCase {
             let threadgroupHeight = LightTileLists.tileSize
             let kernelNoShared = try LightingMetalHarness.Kernel(
                 device: device,
-                msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: false)
+                msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: true)
             )
             let variants: [(kernel: LightingMetalHarness.Kernel, lights: [GPULight], lists: LightTileLists, threadgroup: MTLSize?)] = [
                 (kernelShared, packed, culledLists, nil),     // A+B: shipping + shared attenuation

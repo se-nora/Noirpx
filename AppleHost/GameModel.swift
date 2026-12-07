@@ -39,9 +39,10 @@ final class GameModel: ObservableObject {
     @Published var isPaused: Bool = false
     /// Seed stored on the title screen; applied when the player starts a run.
     var titleSeed: UInt64 = 42
-    /// Simulation tick at which the current run started (latches on first non-empty bundle).
-    /// Used to compute playTimeTicks = currentTick - runStartTick.
-    private var runStartTick: UInt64 = 0
+    /// Tick of the first bundle observed for the current run (latches on the
+    /// first non-empty bundle). Only drives the world-map and wall-clock
+    /// re-latch in `update()`; play time uses `SnapshotBundle.runStartTick`.
+    private var observedStartTick: UInt64 = 0
     /// Seed entry keypad open state (title screen).
     @Published var seedEntryOpen: Bool = false
     /// Current seed entry value (string for display/backspace).
@@ -55,9 +56,24 @@ final class GameModel: ObservableObject {
     /// Save slot metadata for all populated slots (1...3), refreshed from
     /// `SaveStore.listSlots()` on launch and after save/delete.
     @Published private(set) var saveSlots: [SaveSlotMetadata] = []
-    /// Last save/load error message, shown to the player. Cleared on next
-    /// successful save/load or new run.
-    @Published private(set) var saveError: String?
+    /// Request bookkeeping for loads and saves (pending ids, status error).
+    @Published private var requestGate = RunRequestGate()
+    /// Status line shown on the title screen and pause menu. Set by a failed
+    /// load or save, or a refused Continue. Cleared when a load begins or
+    /// succeeds, when a save begins, when the newest save succeeds (an older
+    /// save finishing late does not clear it), and when a run starts.
+    var saveError: String? { requestGate.statusError }
+    /// Request id of the load run start in flight (the worker run-start
+    /// request that `pendingRunRequest` takes over when the load completes).
+    private var loadRunStartRequest: UInt64?
+    /// True while a load is in flight; nothing can start a run meanwhile.
+    var isRunLoadPending: Bool { requestGate.isLoadPending }
+    /// Settled load/save requests, reported after the model has handled them.
+    /// Test hook; called on the main actor, last in each non-stale handler.
+    enum RunRequestEvent: Equatable {
+        case loadCompleted, loadFailed, saveCompleted, saveFailed
+    }
+    var onRunRequestSettled: ((RunRequestEvent) -> Void)?
     /// Loading-screen progress, shown by HostView until the first valid frame
     /// publishes. Non-nil only during initial launch; cleared by `update()` on
     /// first valid bundle and suppressed on R/N restart/new-run.
@@ -312,6 +328,7 @@ final class GameModel: ObservableObject {
                 tick: 0,
                 selectedMaterial: selectedMaterial,
                 worldMap: nil,
+                statusError: saveError,
                 worldMapOpen: false,
                 hoverLabel: nil,
                 touchControls: false,
@@ -350,8 +367,7 @@ final class GameModel: ObservableObject {
             }()
             // Depth from world spawn (worldSpawnY - character Y). Character Y increases downward.
             let depth = bundle.worldSpawnY - bundle.character.position.y
-            // Play time = current tick - runStartTick (latch runStartTick on first bundle).
-            let playTime = bundle.tick > runStartTick ? bundle.tick - runStartTick : 0
+            let playTime = RunRequestGate.playTimeTicks(tick: bundle.tick, runStartTick: bundle.runStartTick)
 
             return DisplayListState(
                 version: versionString,
@@ -398,6 +414,7 @@ final class GameModel: ObservableObject {
                 framesPerSecond: framesPerSecond,
                 renderedChunks: renderedChunks,
                 errorMessage: errorMessage,
+                statusError: saveError,
                 worldMapOpen: showWorldMap && loadingProgress == nil,
                 inventoryOpen: inventoryOpen,
                 materialPickerOpen: materialPickerOpen,
@@ -439,10 +456,10 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Elapsed run ticks (snapshot.tick - runStartTick), 0 when no active run.
+    /// Elapsed run ticks (bundle.tick - bundle.runStartTick), 0 when no active run.
     var playTimeTicks: UInt64 {
         guard let bundle = currentBundle else { return 0 }
-        return bundle.tick > runStartTick ? bundle.tick - runStartTick : 0
+        return RunRequestGate.playTimeTicks(tick: bundle.tick, runStartTick: bundle.runStartTick)
     }
 
     /// Returns the latest bundle from the worker's front buffer.
@@ -632,27 +649,28 @@ final class GameModel: ObservableObject {
                 self?.handleSimulationProgress(simProgress)
             }
         }
-        simulationWorker.onSaveCompleted = { [weak self] slot, metadata in
+        // Worker callbacks run on the worker thread: turn the Error into a
+        // String there, then hop to the main actor where all request state lives.
+        simulationWorker.onSaveCompleted = { [weak self] request, _, _ in
             Task { @MainActor in
-                self?.refreshSaveSlots()
-                self?.saveError = nil
+                self?.handleSaveCompleted(request: request)
             }
         }
-        simulationWorker.onSaveFailed = { [weak self] slot, error in
+        simulationWorker.onSaveFailed = { [weak self] request, _, error in
+            let message = error.localizedDescription
             Task { @MainActor in
-                self?.saveError = error.localizedDescription
+                self?.handleSaveFailed(request: request, message: message)
             }
         }
-        simulationWorker.onLoadCompleted = { [weak self] in
+        simulationWorker.onLoadCompleted = { [weak self] request, _ in
             Task { @MainActor in
-                self?.refreshSaveSlots()
-                self?.saveError = nil
+                self?.handleLoadCompleted(request: request)
             }
         }
-        simulationWorker.onLoadFailed = { [weak self] error in
+        simulationWorker.onLoadFailed = { [weak self] request, slot, error in
+            let message = error.localizedDescription
             Task { @MainActor in
-                self?.endRunLoading()
-                self?.saveError = error.localizedDescription
+                self?.handleLoadFailed(request: request, slot: slot, message: message)
             }
         }
         simulationWorker.start()
@@ -755,34 +773,40 @@ final class GameModel: ObservableObject {
     }
 
     func restart() {
-        brushRadius = 1
-        heldInput.reset()
-        gameplayInput = GameplayInput()
-        isPaused = false
+        guard requestGate.beginRunStart() else { return }
+        beginRunReset()
         setAppScreen(.playing)
         beginRunLoading(.restart(newSeed: false))
     }
 
     func newRun(seed: UInt64? = nil, modifiers: RunModifiers = .none) {
+        guard requestGate.beginRunStart() else { return }
+        beginRunReset()
+        setAppScreen(.playing)
+        beginRunLoading(.newRun(seed: seed, modifiers: modifiers))
+    }
+
+    /// Per-run UI and input state reset shared by new run, restart and a
+    /// completed load: every run starts unpaused with its panels closed.
+    private func beginRunReset() {
         brushRadius = 1
         heldInput.reset()
         gameplayInput = GameplayInput()
         isPaused = false
-        runStartTick = 0
-        setAppScreen(.playing)
-        beginRunLoading(.newRun(seed: seed, modifiers: modifiers))
+        settingsOrigin = nil
+        closeSeedEntry()
+        showWorldMap = false
+        inventoryOpen = false
+        materialPickerOpen = false
+        debugPanelOpen = false
+        worldMap = nil
+        runWallStart = 0
     }
 
     /// Shows the loading screen and enqueues a run-start command. The screen
     /// stays up (driven by worker progress callbacks) until `update()` sees the
     /// first valid bundle published for this request.
     private func beginRunLoading(_ command: SimulationCommand, message: String = "Generating world…") {
-        closeSeedEntry()
-        // Every run starts with its panels closed.
-        showWorldMap = false
-        inventoryOpen = false
-        materialPickerOpen = false
-        debugPanelOpen = false
         hasPublishedFirstFrame = false
         progressReducer.dismiss()
         loadingProgress = LoadingProgress(
@@ -826,29 +850,81 @@ final class GameModel: ObservableObject {
     /// and after every save/delete/load.
     func refreshSaveSlots() {
         saveSlots = SaveStore.effectiveShared.listSlots()
-        saveError = nil
     }
 
     /// Requests a save of the current run to `slot` (1...3). Writes bytes
-    /// via `SaveStore` on the worker and refreshes slots on completion.
-    func saveRun(slot: Int) {
+    /// via `SaveStore` on the worker; the worker's save callback settles the
+    /// request. With `quitOnSuccess`, only that request's own success returns
+    /// to the title (a second pending Save & Quit is ignored).
+    func saveRun(slot: Int, quitOnSuccess: Bool = false) {
         heldInput.reset()
-        simulationWorker.enqueueCommand(.saveRun(slot: slot), targetTick: 0)
+        guard let id = requestGate.beginSave(quitOnSuccess: quitOnSuccess) else { return }
+        simulationWorker.enqueueCommand(.saveRun(slot: slot, request: id), targetTick: 0)
     }
 
     /// Loads the run from `slot` (1...3): reads bytes via `SaveStore`, then
-    /// enqueues `loadRun(slot:bytes:)` on the worker thread.
+    /// enqueues `loadRun(slot:bytes:request:)` on the worker thread. The screen
+    /// does not change here: `handleLoadCompleted` switches to `.playing` once
+    /// the worker reports the load, and `handleLoadFailed` leaves it alone.
+    /// Ignored while another load is pending.
     func loadRun(slot: Int) throws {
+        guard !requestGate.isLoadPending else { return }
         heldInput.reset()
+        let bytes: [UInt8]
         switch try SaveStore.effectiveShared.load(slot: slot) {
         case .success(let data, _):
-            setAppScreen(.playing)
-            beginRunLoading(.loadRun(slot: slot, bytes: [UInt8](data)), message: "Loading save…")
+            bytes = [UInt8](data)
         case .empty:
             throw SaveStoreError.missingFile("slot_\(slot).nrsv")
         case .corrupted(let error):
             throw error
         }
+        closeSeedEntry()
+        guard let id = requestGate.beginLoad() else { return }
+        // Must go through enqueueRunStart: the worker marks a load as a run
+        // start. The gate's ids and the worker's run-start counter are separate.
+        loadRunStartRequest = simulationWorker.enqueueRunStart(.loadRun(slot: slot, bytes: bytes, request: id))
+    }
+
+    /// The worker loaded the run: switch to the loaded run's frames.
+    @MainActor
+    private func handleLoadCompleted(request: UInt64) {
+        guard requestGate.completeLoad(request) else { return }
+        beginRunReset()
+        progressReducer.dismiss()
+        loadingProgress = nil
+        hasPublishedFirstFrame = true
+        pendingRunRequest = loadRunStartRequest
+        loadRunStartRequest = nil
+        setAppScreen(.playing)
+        refreshSaveSlots()
+        onRunRequestSettled?(.loadCompleted)
+    }
+
+    /// The worker could not load the run: stay on the current screen with the
+    /// error shown. The worker stays paused, so an earlier run is not advanced.
+    @MainActor
+    private func handleLoadFailed(request: UInt64, slot: Int, message: String) {
+        guard requestGate.failLoad(request, message: "Failed to load run from slot \(slot): \(message)") else { return }
+        loadRunStartRequest = nil
+        onRunRequestSettled?(.loadFailed)
+    }
+
+    /// The worker saved the run. A matching Save & Quit returns to the title.
+    @MainActor
+    private func handleSaveCompleted(request: UInt64) {
+        let quit = requestGate.completeSave(request)
+        refreshSaveSlots()
+        if quit { returnToTitle() }
+        onRunRequestSettled?(.saveCompleted)
+    }
+
+    /// The worker could not save (or refused): report it and stay on the
+    /// current screen, even for a Save & Quit.
+    @MainActor
+    private func handleSaveFailed(request: UInt64, message: String) {
+        requestGate.failSave(request, message: "Save failed: \(message)")
+        onRunRequestSettled?(.saveFailed)
     }
 
     /// Deletes slot `slot` (1...3) and refreshes the slot list.
@@ -1137,11 +1213,11 @@ final class GameModel: ObservableObject {
         // reset when seed changes (newRun) or tick resets backward (restart).
         if runWallStart == 0 {
             runWallStart = now
-            runStartTick = bundle.tick
+            observedStartTick = bundle.tick
             currentSeed = bundle.seed
-        } else if bundle.seed != currentSeed || bundle.tick < runStartTick {
+        } else if bundle.seed != currentSeed || bundle.tick < observedStartTick {
             runWallStart = now
-            runStartTick = bundle.tick
+            observedStartTick = bundle.tick
             currentSeed = bundle.seed
             // Run restarted or new run — clear world map.
             worldMap = nil
@@ -1245,6 +1321,8 @@ final class GameModel: ObservableObject {
     /// Sets the app screen and tells the simulation worker to pause/resume
     /// accordingly. The worker only ticks when the screen is `.playing`.
     private func setAppScreen(_ screen: AppScreen) {
+        // A screen change makes a pending Save & Quit success stale.
+        requestGate.cancelSaveQuit()
         appScreen = screen
         let paused = screen != .playing
         simulationWorker.setSimulationPaused(paused)
@@ -1317,21 +1395,21 @@ final class GameModel: ObservableObject {
                 do {
                     try loadRun(slot: mostRecent.slotIndex)
                 } catch {
-                    saveError = "Failed to load run from slot \(mostRecent.slotIndex): \(error.localizedDescription)"
+                    requestGate.setError("Failed to load run from slot \(mostRecent.slotIndex): \(error.localizedDescription)")
                 }
             } else {
-                saveError = "No saved runs available"
+                requestGate.setError("No saved runs available")
             }
         case .deathToTitle:
             returnToTitle()
         case .titleNewRun:
+            guard !requestGate.isLoadPending else { return }
             seedEntryOpen = true
             setAppScreen(.title)
         case .titleDailyRun:
             dailyRun()
         case .pauseSaveQuit:
-            saveRun(slot: 1)
-            returnToTitle()
+            saveRun(slot: 1, quitOnSuccess: true)
         case .pauseQuitMenu:
             returnToTitle()
         case .settingsTab(let tab):
@@ -1355,6 +1433,7 @@ final class GameModel: ObservableObject {
         case .settingsClose:
             closeSettings()
         case .titleSeedEntry:
+            guard !requestGate.isLoadPending else { return }
             seedEntryOpen = true
         case .titleSeedDigit(let i):
             if seedEntryValue.count < 20 {
@@ -1476,6 +1555,7 @@ final class GameModel: ObservableObject {
 
     /// Starts a cave run with the given seed, switching to `.playing`.
     func startTitleRun(seed: UInt64) {
+        guard !requestGate.isLoadPending else { return }
         titleSeed = seed
         setAppScreen(.playing)
         newRun(seed: seed, modifiers: pendingRunModifiers)
@@ -1485,6 +1565,7 @@ final class GameModel: ObservableObject {
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
         if loadingProgress != nil || pendingRunRequest != nil { endRunLoading() }
+        isPaused = false
         setAppScreen(.title)
         refreshSaveSlots()
     }
@@ -1517,6 +1598,7 @@ final class GameModel: ObservableObject {
     /// The seed is deterministic per UTC day; everyone playing on the same
     /// day shares the same seed. Daily best depth/score is stored in UserDefaults.
     func dailyRun() {
+        guard !requestGate.isLoadPending else { return }
         let dailySeed = SimulationCore.DailySeed.seed(for: dailyDateProvider())
         titleSeed = dailySeed
         setAppScreen(.playing)

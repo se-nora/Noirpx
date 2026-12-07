@@ -1,0 +1,233 @@
+import XCTest
+@testable import GamePresentation
+import SimulationCore
+
+/// Request bookkeeping for loading and saving a run (`RunRequestGate`) and the
+/// save-state preparation that refuses hardcore and sanctuary runs.
+final class RunPersistenceFlowTests: XCTestCase {
+
+    // MARK: - Load
+
+    func testFailLoadClearsPendingAndSetsError() throws {
+        var gate = RunRequestGate()
+        let id = try XCTUnwrap(gate.beginLoad())
+        XCTAssertTrue(gate.isLoadPending)
+        XCTAssertTrue(gate.failLoad(id, message: "Failed to load run from slot 1: damaged"))
+        XCTAssertFalse(gate.isLoadPending)
+        XCTAssertNil(gate.pendingLoad)
+        XCTAssertEqual(gate.statusError, "Failed to load run from slot 1: damaged")
+        XCTAssertTrue(gate.beginRunStart(), "a failed load no longer blocks run starts")
+    }
+
+    func testSecondBeginLoadRejected() throws {
+        var gate = RunRequestGate()
+        let first = try XCTUnwrap(gate.beginLoad())
+        XCTAssertNil(gate.beginLoad())
+        XCTAssertEqual(gate.pendingLoad, first, "the rejected request leaves the pending load alone")
+        XCTAssertTrue(gate.completeLoad(first))
+        XCTAssertNotNil(gate.beginLoad(), "a new load is allowed once the first settled")
+    }
+
+    func testRunStartBlockedWhileLoadPending() throws {
+        var gate = RunRequestGate()
+        gate.setError("old error")
+        let id = try XCTUnwrap(gate.beginLoad())
+        gate.setError("kept")
+        XCTAssertFalse(gate.beginRunStart())
+        XCTAssertEqual(gate.statusError, "kept", "a refused run start changes nothing")
+        XCTAssertEqual(gate.pendingLoad, id)
+        XCTAssertTrue(gate.completeLoad(id))
+        XCTAssertTrue(gate.beginRunStart())
+    }
+
+    func testCompleteLoadClearsPendingAndError() throws {
+        var gate = RunRequestGate()
+        gate.setError("old")
+        let id = try XCTUnwrap(gate.beginLoad())
+        XCTAssertNil(gate.statusError, "beginLoad clears the previous error")
+        gate.setError("late error")
+        XCTAssertTrue(gate.completeLoad(id))
+        XCTAssertNil(gate.pendingLoad)
+        XCTAssertNil(gate.statusError)
+    }
+
+    func testStaleLoadCallbacksIgnored() throws {
+        var gate = RunRequestGate()
+        let first = try XCTUnwrap(gate.beginLoad())
+        XCTAssertTrue(gate.completeLoad(first))
+        let second = try XCTUnwrap(gate.beginLoad())
+        XCTAssertNotEqual(first, second)
+
+        XCTAssertFalse(gate.completeLoad(first), "a callback of an earlier load is stale")
+        XCTAssertFalse(gate.failLoad(first, message: "stale"))
+        XCTAssertEqual(gate.pendingLoad, second)
+        XCTAssertNil(gate.statusError)
+
+        XCTAssertFalse(gate.completeLoad(999), "an unknown id is stale")
+        XCTAssertTrue(gate.isLoadPending)
+    }
+
+    func testLoadCallbackWithNoPendingLoadIgnored() {
+        var gate = RunRequestGate()
+        XCTAssertFalse(gate.completeLoad(1))
+        XCTAssertFalse(gate.failLoad(1, message: "nothing pending"))
+        XCTAssertNil(gate.statusError)
+    }
+
+    func testBeginRunStartClearsErrorAndPendingSaveQuit() throws {
+        var gate = RunRequestGate()
+        let quit = try XCTUnwrap(gate.beginSave(quitOnSuccess: true))
+        gate.setError("Save failed: x")
+        XCTAssertTrue(gate.beginRunStart())
+        XCTAssertNil(gate.statusError)
+        XCTAssertNil(gate.pendingSaveQuit)
+        XCTAssertFalse(gate.completeSave(quit), "a run start made the Save & Quit stale")
+    }
+
+    func testPlayTimeTicksFloorsAtZero() {
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 100, runStartTick: 40), 60)
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 40, runStartTick: 40), 0)
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 10, runStartTick: 40), 0)
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 0, runStartTick: UInt64.max), 0)
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: UInt64.max, runStartTick: 0), UInt64.max)
+    }
+
+    // MARK: - Save & Quit
+
+    func testSaveQuitOnlyOnMatchingSuccess() throws {
+        var gate = RunRequestGate()
+        let plain = try XCTUnwrap(gate.beginSave(quitOnSuccess: false))
+        XCTAssertNil(gate.pendingSaveQuit)
+        XCTAssertFalse(gate.completeSave(plain), "a plain save never quits")
+
+        let quit = try XCTUnwrap(gate.beginSave(quitOnSuccess: true))
+        XCTAssertEqual(gate.pendingSaveQuit, quit)
+        XCTAssertFalse(gate.completeSave(plain), "another request's success does not quit")
+        XCTAssertEqual(gate.pendingSaveQuit, quit)
+        XCTAssertFalse(gate.completeSave(quit + 1), "an unknown id does not quit")
+        XCTAssertTrue(gate.completeSave(quit))
+        XCTAssertNil(gate.pendingSaveQuit)
+        XCTAssertFalse(gate.completeSave(quit), "the quit fires once")
+    }
+
+    func testFailSaveCancelsQuit() throws {
+        var gate = RunRequestGate()
+        let quit = try XCTUnwrap(gate.beginSave(quitOnSuccess: true))
+        gate.failSave(quit, message: "Save failed: disk")
+        XCTAssertNil(gate.pendingSaveQuit)
+        XCTAssertEqual(gate.statusError, "Save failed: disk")
+        XCTAssertFalse(gate.completeSave(quit), "a later success of the failed id cannot quit")
+        XCTAssertNotNil(gate.beginSave(quitOnSuccess: true), "Save & Quit can be retried")
+    }
+
+    func testFailSaveOfOtherRequestKeepsQuitPending() throws {
+        var gate = RunRequestGate()
+        let plain = try XCTUnwrap(gate.beginSave(quitOnSuccess: false))
+        let quit = try XCTUnwrap(gate.beginSave(quitOnSuccess: true))
+        gate.failSave(plain, message: "Save failed: other")
+        XCTAssertEqual(gate.pendingSaveQuit, quit)
+        XCTAssertEqual(gate.statusError, "Save failed: other", "a failure always reports")
+        XCTAssertTrue(gate.completeSave(quit))
+    }
+
+    func testCancelSaveQuitBlocksStaleQuit() throws {
+        var gate = RunRequestGate()
+        let quit = try XCTUnwrap(gate.beginSave(quitOnSuccess: true))
+        gate.cancelSaveQuit()
+        XCTAssertNil(gate.pendingSaveQuit)
+        XCTAssertFalse(gate.completeSave(quit))
+    }
+
+    func testDoubleSaveQuitRejected() throws {
+        var gate = RunRequestGate()
+        let first = try XCTUnwrap(gate.beginSave(quitOnSuccess: true))
+        XCTAssertNil(gate.beginSave(quitOnSuccess: true))
+        XCTAssertEqual(gate.pendingSaveQuit, first)
+        XCTAssertNotNil(gate.beginSave(quitOnSuccess: false), "plain saves are not limited")
+        XCTAssertEqual(gate.pendingSaveQuit, first)
+    }
+
+    func testSaveSuccessClearsErrorOnlyWhenNewest() throws {
+        var gate = RunRequestGate()
+        let older = try XCTUnwrap(gate.beginSave(quitOnSuccess: false))
+        let newer = try XCTUnwrap(gate.beginSave(quitOnSuccess: false))
+        gate.failSave(newer, message: "Save failed: newest")
+        _ = gate.completeSave(older)
+        XCTAssertEqual(gate.statusError, "Save failed: newest", "an older success keeps the newer error")
+
+        let latest = try XCTUnwrap(gate.beginSave(quitOnSuccess: false))
+        XCTAssertNil(gate.statusError, "beginSave clears the error")
+        gate.setError("Save failed: again")
+        _ = gate.completeSave(latest)
+        XCTAssertNil(gate.statusError)
+    }
+
+    func testIdsAreUniqueAcrossLoadsAndSaves() throws {
+        var gate = RunRequestGate()
+        let load = try XCTUnwrap(gate.beginLoad())
+        let save = try XCTUnwrap(gate.beginSave(quitOnSuccess: false))
+        XCTAssertEqual(load, 1)
+        XCTAssertNotEqual(load, save)
+    }
+
+    // MARK: - Save preparation
+
+    private func smallRun(modifiers: RunModifiers = .none) throws -> CaveRun {
+        try CaveRun(seed: 1, width: 128, height: 64, modifiers: modifiers)
+    }
+
+    func testHardcoreRefused() throws {
+        let run = try smallRun(modifiers: .hardcore)
+        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
+        XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
+            XCTAssertEqual(error as? RunSaveRefusal, .hardcore)
+        }
+    }
+
+    func testSanctuaryRefused() throws {
+        var run = try smallRun()
+        run.sanctuaryState = .inSanctuary(
+            level: 1,
+            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
+            enteredAtTick: 0
+        )
+        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
+        XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
+            XCTAssertEqual(error as? RunSaveRefusal, .sanctuary)
+        }
+    }
+
+    func testHardcoreIsCheckedBeforeSanctuary() throws {
+        var run = try smallRun(modifiers: .hardcore)
+        run.sanctuaryState = .inSanctuary(
+            level: 1,
+            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 1),
+            enteredAtTick: 0
+        )
+        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
+        XCTAssertThrowsError(try RunSavePreparation.saveState(run: run, wandController: controller)) { error in
+            XCTAssertEqual(error as? RunSaveRefusal, .hardcore)
+        }
+    }
+
+    func testNormalRunProducesSaveState() throws {
+        let run = try smallRun()
+        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
+        let state = try RunSavePreparation.saveState(run: run, wandController: controller)
+        XCTAssertEqual(state.wandRuntimes.count, run.wands.count)
+        XCTAssertEqual(state.seed, run.seed)
+    }
+
+    func testRefusalMessagesNonEmpty() {
+        let expected: [(RunSaveRefusal, String)] = [
+            (.hardcore, "Hardcore runs cannot be saved"),
+            (.sanctuary, "Cannot save inside a sanctuary"),
+            (.noActiveRun, "No run to save"),
+        ]
+        for (refusal, message) in expected {
+            XCTAssertEqual(refusal.errorDescription, message)
+            XCTAssertEqual(refusal.localizedDescription, message)
+            XCTAssertEqual(BitmapFont.normalize(message), message, "messages are plain ASCII")
+        }
+    }
+}

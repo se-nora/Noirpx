@@ -50,4 +50,26 @@ the unlit (1.0) HUD, title, and loading draws.
 
 ## Result
 
-Written at delivery.
+The ambient value has one definition,
+`RenderLightSource.defaultAmbientLevel`. `RenderFrameBuilder` builds the
+frame's ambient source from it, `MetalRenderer` reads it back with the new
+`RenderFrame.ambientLevel`, `CaptureComparison` uses the constant, and
+`FixturePixels.applyLightMap` has no default. A frame without an ambient source
+has ambient 0. Output is unchanged: a pinned lit-fixture composite and the
+beacon and cave `CaptureComparison` captures are byte-identical to the base.
+No showcase scenario: pure refactor with nothing new to see.
+
+Checks before delivery: focused suites and `scripts/checks.sh --quick` passed.
+
+Other 0.15 hits in `Sources/` and `AppleHost/`, all unrelated:
+`CaveBiomeRoster.swift:279` (ice density), `CameraController.swift:57`
+(camera trauma), `RenderFrame.swift:316` (trauma comment). Tests that pass
+`ambient: 0.15` literally were left unchanged.
+
+Unverified:
+- The macOS Release screenshot. The build succeeded, but the launched app
+  opened no window in two attempts; a control launch of `main` was denied by
+  permissions, so it is unknown whether `main` does the same. It may share the
+  cause of `full-gate-test-host-hang` (not confirmed).
+- The on-screen Metal composite and brightness were not looked at.
+- Nothing was run on a physical iPhone.

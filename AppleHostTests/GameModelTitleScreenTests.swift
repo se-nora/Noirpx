@@ -57,14 +57,11 @@ final class GameModelTitleScreenTests: XCTestCase {
 
     private func makeModel(savesDirectory: URL? = nil) -> GameModel {
         let storage = InMemorySettingsStorage()
-        let model = GameModel(settingsStorage: storage)
-        // Override save store to use a test directory via environment variable
+        // GameModel reads SaveStore.shared in init, so inject the test store first.
         if let savesDirectory {
-            // Use a test-specific SaveStore by setting the environment
-            // GameModel uses SaveStore.shared directly; we inject via the shared instance
             SaveStore.setSharedForTesting(SaveStore(directory: savesDirectory))
         }
-        return model
+        return GameModel(settingsStorage: storage)
     }
 
     override func tearDown() {

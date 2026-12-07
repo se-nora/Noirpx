@@ -243,9 +243,10 @@ slot used to vanish from the list without a word.
 - **Tags**: `.slotPickerSelect(n)` (`"slotPickerSelect:3"`) and `.slotPickerClose`
   (`"slotPickerClose"`). Only occupied cards carry a select region; empty and
   corrupted cards have none. `.titleContinue` opens the picker.
-- **No title regions while open**: the picker draws the title background, logo,
-  version and status-error line, but not the title buttons, so none of their hit
-  regions exist. It renders only on the title screen.
+- **No title regions while open**: the title screen draws the background, logo,
+  version and status-error line under the picker and hides its buttons while the
+  picker is open, so none of their hit regions exist. The picker renders only on
+  the title screen.
 - **Host**: `SlotPickerFlow.action(for:picker:statuses:loadPending:)` decides
   what a tag does; `GameModel` applies it. Opening refreshes the statuses from
   disk and closes seed entry; selecting an occupied slot goes through the usual

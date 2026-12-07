@@ -67,17 +67,19 @@ written and read explicitly, without `withUnsafeBytes` or `MemoryLayout`
 assumptions. `SimulationCore` keeps its existing rule of no UI, Metal, audio,
 platform input, or wall-clock dependency.
 
-Writing the bytes to disk belongs to a later host/store layer, named here as a
-future `GamePersistence` target with `Sources/GamePersistence/SaveStore.swift`
-and a `SaveStore` type. That layer owns atomic write (temporary file plus
-rename), failure reporting, backup/recovery policy, and choosing the application
-support location. `GamePersistence` and `SaveStore` exist; `SaveStore.load(slot:)`
-and `SaveStore.slotStatuses()` share one header-and-sidecar validation, so a slot
-the picker lists as occupied passes the same checks as a load. `slotStatuses()`
-returns `.empty`, `.occupied(metadata)` or `.corrupted` for each of the three
-slots and reads only the 24-byte header, the file size, and the sidecar: no
-payload, no digest. A damaged payload behind a valid header and sidecar is still
-listed as occupied; the worker's decode rejects it on load.
+Writing the bytes to disk belongs to the host/store layer, the `GamePersistence`
+target with `Sources/GamePersistence/SaveStore.swift` and its `SaveStore` type.
+That layer owns atomic write (temporary file plus rename), failure reporting,
+backup/recovery policy, and choosing the application support location.
+`SaveStore.load(slot:)` and `SaveStore.slotStatuses()` share one
+header-and-sidecar validation, so a slot the picker lists as occupied passes the
+same checks as a load. `slotStatuses()` returns `.empty`, `.occupied(metadata)`
+or `.corrupted` for each of the three slots and reads only the 24-byte header,
+the file size, and the sidecar: no payload, no digest. A damaged payload behind
+a valid header and sidecar is still listed as occupied; the worker's decode
+rejects it on load. A slot file of 4 GiB + 24 bytes or more used to trap in
+`load(slot:)` and now returns `.corrupted(.corruptedSave)`; `slotStatuses()`
+lists it as corrupted.
 
 ### Wire format
 

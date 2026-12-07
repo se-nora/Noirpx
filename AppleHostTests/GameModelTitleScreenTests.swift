@@ -1919,6 +1919,25 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(try directoryContents(dir), before)
     }
 
+    func testSaveModeDeleteCancelAndEscapeLeaveFilesByteIdentical() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        model.handleActionTag(.slotDeleteCancel)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .save)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        model.handleEscape()
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .save)
+
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
     func testSaveModeDeleteWritesNothingAndStaysPaused() throws {
         let dir = try makeTempDir()
         let model = try makeSaveQuitModel(dir)
@@ -2004,8 +2023,15 @@ final class RunLoadTransitionTests: XCTestCase {
         try XCTSkipIf(geteuid() == 0, "a read-only folder does not stop root")
         let dir = try makeTempDir()
         let model = try makeLoadPickerModel(dir)
-        let before = try directoryContents(dir)
         model.handleActionTag(.slotDeleteRequest(2))
+        // Make the model's cached statuses stale: slot 3 disappears from disk
+        // behind its back. Only a re-read after the failed delete can show it.
+        XCTAssertNotNil(model.saveSlotStatuses[2].metadata)
+        for name in try FileManager.default.contentsOfDirectory(atPath: dir.path) where name.hasPrefix("slot_3") {
+            try FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+        }
+        XCTAssertNotNil(model.saveSlotStatuses[2].metadata, "cache must still be stale")
+        let before = try directoryContents(dir)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
 
@@ -2017,6 +2043,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertNil(model.slotConfirmation)
         XCTAssertEqual(model.slotPicker, .load)
         XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+        XCTAssertEqual(model.saveSlotStatuses[2], .empty, "statuses were re-read after the failed delete")
         XCTAssertEqual(try directoryContents(dir), before)
     }
 

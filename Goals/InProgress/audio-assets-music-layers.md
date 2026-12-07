@@ -1,7 +1,7 @@
 ---
 id: audio-assets-music-layers
 title: Music stem assets + crossfade support
-status: todo
+status: inprogress
 priority: 20
 complexity: 2
 track: noita

@@ -26,33 +26,30 @@ Out of scope: new picker or dialog features, corrupted-slot deletion (`save-corr
 
 - [ ] `xcodebuild test -project Noirpx.xcodeproj -scheme Noirpx -destination 'platform=macOS' -only-testing:AppleHostTests/RunLoadTransitionTests -only-testing:AppleHostTests/GameModelTitleScreenTests` executes and reports 0 failures, with the executed test count stated and the Save & Quit tests listed by name as passed (at least testSaveQuitOpensSavePickerWritesNothing, testSaveQuitEmptySlotSavesAndReturnsToTitle, testOccupiedAndCorruptedSlotsAskFirst, testCancelAndEscapeLeaveSlotFilesByteIdentical, testConfirmOverwritesOnlyOccupiedSlot, testConfirmOverwritesCorruptedSlot, testSecondSelectionWhileSaveQuitPendingIgnored, testSaveQuitWriteFailureReturnsToPauseMenuWithError, testNewRunAndReturnToTitleClearSavePicker, testHardcoreSaveQuitIgnoredWorkerStillRefuses, testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting, testSaveQuitSuccessGoesToTitle, testResumeBeforeSaveCallbackDoesNotQuit)
 - [ ] Release build PNGs with screenctl, save folder holding slot 1 valid (saved in-app), slot 2 garbage bytes, slot 3 absent: (a) pause menu with Save & Quit enabled; (b) save picker showing one occupied, one corrupted, one empty card; (c) overwrite dialog for the occupied slot showing its date and run summary; (d) overwrite dialog for the corrupted slot showing the Corrupted badge; (e) title screen after saving to the empty slot; optional (f) Save & Quit greyed in a hardcore run
-- [ ] Cancel check: `shasum` of the slot 1 and slot 2 files (incl. sidecars) taken before opening the dialogs and after Cancel/Escape are identical, both listed in `## Result`
-- [ ] Relaunch check: after (e), quit the app and relaunch with the same save folder; Continue's picker shows the newly saved run in the chosen slot (seed matches the run played) and selecting it resumes that run (PNG or written observation)
-- [ ] Save folder isolated via a `CFFIXED_USER_HOME` fake home inside the worktree `.goal/`, or `~/Documents/noirpx/saves` backed up before and restored after, stated in `## Result`
-- [ ] Every launched app PID confirmed exited
-- [ ] If the host tests or captures still cannot execute, `## Result` records the exact error and what was tried, and the goal is blocked on a GUI session instead of looping
+- [ ] Cancel check: `shasum` of the slot 1 and slot 2 files (incl. sidecars) taken before opening the dialogs and after Cancel/Escape are identical, both listed in `## Result
 
-## Result
+2026-12-07: all acceptance checks run in an attended GUI session; one defect found and fixed. Claimed with `--force` over the `app-host` area overlap, on the project owner's instruction.
 
-2026-12-07: BLOCKED, not delivered. The captures and relaunch check need a GUI session with the screen unlocked and the display awake.
+**Host tests.** The command in Acceptance with `TEST_RUNNER_CFFIXED_USER_HOME=<worktree>/.goal/testhome`, after merging main: `** TEST SUCCEEDED **`, 74 executed, 0 failures (GameModelTitleScreenTests 40, RunLoadTransitionTests 34). Log: `.goal/hosttest-2.log`. Passed by name: testSaveQuitOpensSavePickerWritesNothing, testSaveQuitEmptySlotSavesAndReturnsToTitle, testOccupiedAndCorruptedSlotsAskFirst, testCancelAndEscapeLeaveSlotFilesByteIdentical, testConfirmOverwritesOnlyOccupiedSlot, testConfirmOverwritesCorruptedSlot, testSecondSelectionWhileSaveQuitPendingIgnored, testSaveQuitWriteFailureReturnsToPauseMenuWithError, testNewRunAndReturnToTitleClearSavePicker, testHardcoreSaveQuitIgnoredWorkerStillRefuses, testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting, testSaveQuitSuccessGoesToTitle, testResumeBeforeSaveCallbackDoesNotQuit.
 
-Host tests (acceptance 1 met), first attempt, no host hang:
+**Defect fixed.** The red "Corrupted" badge sat below its own text in the picker card and the overwrite dialog. Both now use `SlotPickerStyle.corruptedBadgeItems`; test `testCorruptedBadgeIsCenteredOnItsGlyphs`. `swift test --filter GamePresentationTests`: 663 tests, 1 skipped, 0 failures.
 
-`xcodebuild test -project Noirpx.xcodeproj -scheme Noirpx -destination 'platform=macOS' -only-testing:AppleHostTests/RunLoadTransitionTests -only-testing:AppleHostTests/GameModelTitleScreenTests` with `TEST_RUNNER_CFFIXED_USER_HOME=<worktree>/.goal/testhome`: `** TEST SUCCEEDED **`, Executed 65 tests, with 0 failures (GameModelTitleScreenTests 40, RunLoadTransitionTests 25). Log: `.goal/hosttest-1.log`.
+**Release captures** (0.229.2 with the fix, in `build/launch/`): (a) `30-a-pause.png`, (b) `31-b-picker.png`, (c) `32-c-overwrite-occupied.png`, (d) `45-open2.png`, (e) `60-e-title.png`, (f) `64-f-hardcore-pause.png`.
 
-Passed by name: testSaveQuitOpensSavePickerWritesNothing, testSaveQuitEmptySlotSavesAndReturnsToTitle, testOccupiedAndCorruptedSlotsAskFirst, testCancelAndEscapeLeaveSlotFilesByteIdentical, testConfirmOverwritesOnlyOccupiedSlot, testConfirmOverwritesCorruptedSlot, testSecondSelectionWhileSaveQuitPendingIgnored, testSaveQuitWriteFailureReturnsToPauseMenuWithError, testNewRunAndReturnToTitleClearSavePicker, testHardcoreSaveQuitIgnoredWorkerStillRefuses, testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting, testSaveQuitSuccessGoesToTitle, testResumeBeforeSaveCallbackDoesNotQuit.
+**Cancel check.** Cancel and Escape on both overwrite dialogs returned to the picker and wrote nothing; slot 3 stayed absent. `shasum -a 256` before opening the dialogs and after were identical:
 
-GUI run:
+| File | Before | After |
+|---|---|---|
+| `slot_1.nrsv` | `d8632fe6c69ced8d667aa257b9735c072c95540bb181c9e339c1f62513822c02` | `d8632fe6c69ced8d667aa257b9735c072c95540bb181c9e339c1f62513822c02` |
+| `slot_1.meta.json` | `b32ff41ea4303ce6c2004ea9f25132c885eaee2c1b130a30ee5e4d195423bce3` | `b32ff41ea4303ce6c2004ea9f25132c885eaee2c1b130a30ee5e4d195423bce3` |
+| `slot_2.nrsv` | `8f5eb9509dcfc5b6da53e2bf17fd24a1d57a16a778690cab3a16e8c165954005` | `8f5eb9509dcfc5b6da53e2bf17fd24a1d57a16a778690cab3a16e8c165954005` |
 
-- Release build: `** BUILD SUCCEEDED **` (`.goal/build-release.log`).
-- App launched once (PID 82040) with `open -n --env CFFIXED_USER_HOME=<worktree>/.goal/fakehome`; redirect confirmed with `ps -E`; PID confirmed exited.
-- Capture failed 3 of 3 (plain, by window id 230382, by window id after 60 s): `Error Domain=com.apple.ScreenCaptureKit.SCStreamErrorDomain Code=-3811 "Failed to start stream due to audio/video capture failure"`, although `screenctl doctor` reported screen recording and accessibility granted.
-- Cause: a CoreGraphics session check shortly after 13:30 showed `CGSSessionScreenIsLocked=1`, `CGDisplayIsAsleep(main)=1`, display not active. This is likely, not proven, also the cause of the same error in the parent goal.
+Slot 2 is garbage bytes with no sidecar.
 
-Not verified: PNGs (a)-(f), the `shasum` cancel check, the relaunch check. No click or key was sent to the app, so nothing was saved.
+**Relaunch check.** After (e) the app was quit and relaunched on the same folder: Continue showed the new run in slot 3 with seed 8602355153756137865, matching `slot_3.meta.json` (`61-relaunch-continue.png`), and selecting it resumed that seed (`63-resumed-debug.png`). An earlier run on the pre-fix build also matched position: saved seed 333 at Pos (-492, 234), tick 911; resumed at the same Pos, tick 1091.
 
-Save isolation: fake home under `.goal/fakehome`, holding only the prepared garbage `slot_2.nrsv`. The real `~/Documents/noirpx/saves` is unreadable from the unattended session ("Operation not permitted"), so no hash baseline or backup of it exists; the driver wrote nothing to it.
+**Isolation.** Every launch used `CFFIXED_USER_HOME=<worktree>/.goal/fakehome`; the driver never wrote to `~/Documents/noirpx/saves`. Every launched app PID was confirmed exited.
 
-No production or test code changed. No showcase scenario: this verifies a host UI flow with no behaviour change.
+**Observation, not reproduced.** In one sequence of dialog clicks and Escapes on the fixed build, the world map showed behind the pause menu; `m` closed it. Replaying the preceding steps did not show it again. Cause unknown.
 
-Observation for `full-gate-test-host-hang` (one run, not proof): the host connected without hanging when `TEST_RUNNER_CFFIXED_USER_HOME` was set.
+No showcase scenario: the change is menu badge layout, which simulation scenarios and `CaptureComparison` do not render.

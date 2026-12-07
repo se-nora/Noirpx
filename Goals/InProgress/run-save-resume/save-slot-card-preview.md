@@ -36,3 +36,22 @@ The player should recognise a saved run by its health and wand, not only by seed
 - [ ] `scripts/checks.sh <worktree> --full` passes (Release tests and macOS Debug build)
 
 ## Result
+
+Each occupied save-slot card and the overwrite dialog show a fifth line with
+health and the active wand (`HP 73/100  Firebolt +2`: the first spell in slot
+order plus `+N` others, or `No spells`). The values come from three new optional
+sidecar fields (`health`, `maxHealth`, `wandSummary`) filled from the live
+`CaveRun` at save time. A sidecar without them still lists as occupied, loads and
+leaves the row blank; a field of the wrong JSON type reports the slot corrupted.
+A too-wide line shortens only the spell name. Cards are one height (five 12 px
+rows). VoiceOver reads the same facts. Save payload, digests and replay goldens
+are unchanged.
+
+No showcase scenario: this changes a menu card, and sandbox scenarios render the
+world.
+
+Unverified: iPhone layout and VoiceOver speech; portrait, stacked and shortened
+lines are covered by tests, not captured; live values seen only at 100/100; the
+live legacy load used a current save with the keys removed. Known limit from this
+change: on the unlisted 480x270 canvas the save-mode Close button ends 3 px below
+the canvas (tracked in `slot-picker-visual-polish`).

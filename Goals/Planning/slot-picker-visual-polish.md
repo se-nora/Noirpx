@@ -17,6 +17,9 @@ show between the picker cards, and the picker header crowds the Settings
 border. The "Corrupted" badge inset seen in the same captures is already fixed
 on main (`SlotPickerStyle.corruptedBadgeItems`).
 
+On a 480x270 canvas (not a listed `HUDCanvas` destination) the five-row slot
+cards put the save-mode Close button 3 px below the canvas.
+
 No Release GUI run has yet confirmed a delete on a build with the
 `NOIRPX_SAVE_DIR` override and the Application Support default. The host tests
 already pass on that build, and this pass recaptures these screens anyway, so

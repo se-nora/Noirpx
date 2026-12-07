@@ -29,3 +29,7 @@ goal worktrees, although AGENTS.md says they are ignored.
   lists all five paths.
 - The `DevicePhasedBenchmarkScratchTests.swift` entry is still present.
 - `git ls-files .goal build HANDOFF.md` prints nothing.
+
+## Result
+
+Commit `8ba739e9` restores the entries on `main`. All three acceptance checks pass on that commit.

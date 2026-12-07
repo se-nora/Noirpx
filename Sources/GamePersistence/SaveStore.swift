@@ -54,16 +54,44 @@ public struct SaveStore: @unchecked Sendable {
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
-    /// Creates a store backed by the given directory (used by tests to avoid
-    /// touching the real Documents folder). Default init points at the app
-    /// sandbox Documents/noirpx/saves.
+    /// Environment variable naming another save folder, so tests and visual
+    /// checks never touch the player's saves. Must be an absolute path.
+    public static let directoryEnvironmentKey = "NOIRPX_SAVE_DIR"
+
+    /// The folder used when no directory is passed to `init`: the override if
+    /// set, else Application Support on macOS (Documents there is behind a
+    /// privacy prompt, since the Mac app is not sandboxed) and the app
+    /// container's Documents on iOS. Returns nil for an override that is empty
+    /// or relative, so a mistyped one never falls back to the player's saves.
+    static func defaultDirectory(
+        environment: [String: String], fileManager: FileManager
+    ) -> URL? {
+        if let override = environment[directoryEnvironmentKey] {
+            guard override.hasPrefix("/") else { return nil }
+            return URL(fileURLWithPath: override, isDirectory: true)
+        }
+        #if os(macOS)
+        let base = FileManager.SearchPathDirectory.applicationSupportDirectory
+        let path = "Noirpx/saves"
+        #else
+        let base = FileManager.SearchPathDirectory.documentDirectory
+        let path = "noirpx/saves"
+        #endif
+        return fileManager.urls(for: base, in: .userDomainMask)[0]
+            .appendingPathComponent(path, isDirectory: true)
+    }
+
+    /// Creates a store backed by the given directory, or by
+    /// `defaultDirectory` when none is given.
     public init(directory: URL? = nil, fileManager: FileManager = .default) {
         if let directory {
             self.savesDirectory = directory
+        } else if let resolved = Self.defaultDirectory(
+            environment: ProcessInfo.processInfo.environment, fileManager: fileManager
+        ) {
+            self.savesDirectory = resolved
         } else {
-            self.savesDirectory = fileManager.urls(
-                for: .documentDirectory, in: .userDomainMask
-            )[0].appendingPathComponent("noirpx/saves", isDirectory: true)
+            fatalError("\(Self.directoryEnvironmentKey) must be an absolute path")
         }
         self.fileManager = fileManager
         let encoder = JSONEncoder()

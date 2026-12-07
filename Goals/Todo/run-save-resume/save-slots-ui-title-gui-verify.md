@@ -25,7 +25,7 @@ Out of scope: new picker features, save mode, corrupted-slot deletion.
 
 - [ ] `xcodebuild test -project Noirpx.xcodeproj -scheme Noirpx -destination 'platform=macOS' -only-testing:AppleHostTests/GameModelTitleScreenTests -only-testing:AppleHostTests/RunLoadTransitionTests` executes and reports 0 failures, with the executed test count stated
 - [ ] Release build PNGs with screenctl: (a) picker showing one occupied, one corrupted, one empty card; (b) plain title after Close; (c) run resumed after selecting the occupied card; optional (d) Continue greyed with an empty save folder
-- [ ] Save folder isolated via a `CFFIXED_USER_HOME` fake home inside the worktree, or `~/Documents/noirpx/saves` backed up before and restored after, stated in `## Result`
+- [ ] Save folder isolated by launching with `NOIRPX_SAVE_DIR` set to an absolute folder inside the worktree `.goal/`, stated in `## Result`
 - [ ] Launched app PID confirmed exited
 - [ ] If either run still cannot execute, `## Result` records the exact error and what was tried, and the goal is blocked on a GUI session instead of looping
 

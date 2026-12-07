@@ -35,6 +35,28 @@ final class SaveStoreTests: XCTestCase {
         return Data(header + payload)
     }
 
+    private func defaultDirectory(_ environment: [String: String]) -> URL? {
+        SaveStore.defaultDirectory(environment: environment, fileManager: .default)
+    }
+
+    func testDefaultDirectoryUsesTheEnvironmentOverride() {
+        XCTAssertEqual(defaultDirectory(["NOIRPX_SAVE_DIR": "/tmp/noirpx-override"])?.path,
+                       "/tmp/noirpx-override")
+    }
+
+    func testDefaultDirectoryFailsClosedOnEmptyOrRelativeOverride() {
+        XCTAssertNil(defaultDirectory(["NOIRPX_SAVE_DIR": ""]))
+        XCTAssertNil(defaultDirectory(["NOIRPX_SAVE_DIR": "saves"]))
+        XCTAssertNil(defaultDirectory(["NOIRPX_SAVE_DIR": "~/saves"]))
+    }
+
+    #if os(macOS)
+    func testMacDefaultDirectoryIsApplicationSupportNotDocuments() throws {
+        let path = try XCTUnwrap(defaultDirectory([:])).path
+        XCTAssertTrue(path.hasSuffix("/Library/Application Support/Noirpx/saves"), path)
+    }
+    #endif
+
     func testAtomicWriteAndRead() throws {
         let (store, dir) = makeStore()
         defer { cleanup(dir) }

@@ -28,7 +28,7 @@ Out of scope: the content-decode mark (`save-corrupted-content-mark`), fixing th
 - [ ] Release build PNGs with screenctl, save folder holding slot 1 valid (saved in-app), slot 2 garbage bytes, slot 3 absent: (a) title Continue picker with slot 2 showing the Corrupted badge and Delete button; (b) the delete confirmation "Delete Slot 2?"; (c) the picker after confirm with slot 2 empty and slot 1 unchanged; (d) the save-mode (pause Save & Quit) picker showing the Delete button on a corrupted card; (e) the title after deleting the only non-empty corrupted slot with Continue greyed
 - [ ] Byte check: `shasum` of every slot file (incl. sidecars) before opening the delete dialog and after Cancel/Escape are identical; after confirm, only slot 2's data, sidecar and `.tmp` files are gone and slot 1's hashes are unchanged; both lists in `## Result`
 - [ ] Load a save with a valid header and sidecar but a damaged payload: no crash, an error is shown (PNG or written observation)
-- [ ] Save folder isolated via a `CFFIXED_USER_HOME` fake home inside the worktree `.goal/` (preferred), or `~/Documents/noirpx/saves` backed up before and restored after; stated in `## Result`
+- [ ] Save folder isolated by launching with `NOIRPX_SAVE_DIR` set to an absolute folder inside the worktree `.goal/`, stated in `## Result`
 - [ ] Every launched app PID confirmed exited
 - [ ] If the host tests or captures still cannot execute, `## Result` records the exact error and what was tried, and the goal is blocked on a GUI session instead of looping
 

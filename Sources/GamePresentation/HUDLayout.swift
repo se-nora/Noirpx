@@ -302,6 +302,8 @@ public enum HUDLayout {
     // MARK: - Pause overlay
 
     /// Full-screen pause overlay: dim scrim (with modal hitRegion) + centered panel with 6 buttons.
+    /// Save & Quit is greyed with no hit region unless `state.saveAllowed`. While the
+    /// slot picker or its confirmation is open the overlay draws but adds no hit regions.
     /// Buttons shrink to fit small viewports; touch target ≥ 44×44 at design height 450.
     public static func pauseOverlay(width: Int, height: Int, state: DisplayListState) -> DisplayList {
         var list = DisplayList(width: width, height: height)
@@ -318,10 +320,15 @@ public enum HUDLayout {
             color: .rgba(0, 0, 0, 160)
         ))
         // Scrim hitRegion catches taps outside panel/buttons for modal consumption.
-        list.append(.hitRegion(
-            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
-            actionTag: .pauseResume
-        ))
+        // While the slot picker or its confirmation is open they own every tap,
+        // so the pause overlay only draws.
+        let modalOpen = state.slotPicker != nil || state.slotConfirmation != nil
+        if !modalOpen {
+            list.append(.hitRegion(
+                rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+                actionTag: .pauseResume
+            ))
+        }
 
         // ---- Panel ----
         let panelW = max(0, min(360, width - 2 * op))
@@ -380,12 +387,16 @@ public enum HUDLayout {
         ]
 
         for (title, tag) in buttons {
+            let enabled = tag != .pauseSaveQuit || state.saveAllowed
             let brect = DisplayRect(x: buttonX, y: buttonY, width: buttonW, height: buttonH)
             list.append(.roundRect(rect: brect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
             list.append(.strokeRect(rect: brect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
             let textRect = DisplayRect(x: buttonX + 16, y: buttonY, width: max(0, buttonW - 32), height: lh)
-            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
-            list.append(.hitRegion(rect: brect, actionTag: tag))
+            let labelColor = enabled ? DisplayColor.rgba(255, 255, 255, 255) : .rgba(120, 120, 120, 255)
+            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: title, color: labelColor)], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
+            if enabled && !modalOpen {
+                list.append(.hitRegion(rect: brect, actionTag: tag))
+            }
             buttonY += buttonH + buttonGap
         }
 

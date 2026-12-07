@@ -100,6 +100,7 @@
 		A1000000000000000000005C /* AudioAssetContentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* AudioAssetContentTests.swift */; };
 		A20000000000000000000061 /* InputMetalViewAcceptsFirstMouseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000062 /* InputMetalViewAcceptsFirstMouseTests.swift */; };
 		A20000000000000000000063 /* StreamedRunHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000064 /* StreamedRunHostTests.swift */; };
+		A10000000000000000000F01 /* DevicePhasedBenchmarkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000F01 /* DevicePhasedBenchmarkTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -186,6 +187,8 @@
 		A2000000000000000000005C /* AudioAssetContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioAssetContentTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000062 /* InputMetalViewAcceptsFirstMouseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMetalViewAcceptsFirstMouseTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000064 /* StreamedRunHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamedRunHostTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000F01 /* DevicePhasedBenchmarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSDeviceTests/DevicePhasedBenchmarkTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000F02 /* iOSDeviceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iOSDeviceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -254,7 +257,9 @@
 				A40000000000000000000002 /* AppleHost */,
 				A40000000000000000000003 /* Products */,
 			
-				A40000000000000000000011 /* AppleHostTests */,);
+				A40000000000000000000011 /* AppleHostTests */,
+				A40000000000000000000F01 /* iOSDeviceTests */,
+			);
 			sourceTree = "<group>";
 		};
 		A40000000000000000000002 /* AppleHost */ = {
@@ -304,6 +309,7 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000002 /* Noirpx.app */,
+				A20000000000000000000F02 /* iOSDeviceTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -342,6 +348,14 @@
 				A20000000000000000000018 /* explosion-low.caf */, A20000000000000000000019 /* explosion-medium.caf */, A2000000000000000000001a /* explosion-high.caf */, A2000000000000000000001b /* spell.caf */, A2000000000000000000001c /* spell-fireball.caf */, A2000000000000000000001d /* creature-hurt.caf */, A2000000000000000000001e /* creature-death.caf */, A2000000000000000000001f /* material-contact.caf */, A20000000000000000000020 /* water-splash.caf */, A20000000000000000000021 /* fire-crackle.caf */, A20000000000000000000022 /* ambient-surface.caf */, A20000000000000000000023 /* ambient-mine.caf */, A20000000000000000000024 /* AudioManifest.json */,
 			);
 			path = Resources;
+			sourceTree = "<group>";
+		};
+		A40000000000000000000F01 /* iOSDeviceTests */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000F01 /* DevicePhasedBenchmarkTests.swift */,
+			);
+			name = iOSDeviceTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -390,6 +404,25 @@
 			productReference = A20000000000000000000015 /* AppleHostTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
+		A50000000000000000000F01 /* iOSDeviceTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A70000000000000000000F01 /* Build configuration list for PBXNativeTarget "iOSDeviceTests" */;
+			buildPhases = (
+				A60000000000000000000F01 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C10000000000000000000F02 /* PBXTargetDependency */,
+			);
+			name = iOSDeviceTests;
+			packageProductDependencies = (
+				A90000000000000000000001 /* SimulationCore */,
+			);
+			productName = iOSDeviceTests;
+			productReference = A20000000000000000000F02 /* iOSDeviceTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXTargetDependency section */
@@ -398,10 +431,22 @@
 			target = A50000000000000000000001 /* Noirpx */;
 			targetProxy = C10000000000000000000011 /* PBXContainerItemProxy */;
 		};
+		C10000000000000000000F02 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000001 /* Noirpx */;
+			targetProxy = C10000000000000000000F01 /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
 
 /* Begin PBXContainerItemProxy section */
 		C10000000000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A50000000000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000001 /* Noirpx */;
+			remoteInfo = Noirpx;
+		};
+		C10000000000000000000F01 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A50000000000000000000002 /* Project object */;
 			proxyType = 1;
@@ -440,7 +485,9 @@
 			targets = (
 				A50000000000000000000001 /* Noirpx */,
 			
-				A50000000000000000000011 /* AppleHostTests */,);
+				A50000000000000000000011 /* AppleHostTests */,
+				A50000000000000000000F01 /* iOSDeviceTests */,
+			);
 		};
 /* End PBXProject section */
 
@@ -527,6 +574,14 @@
 				A20000000000000000000056 /* InstanceLabelTests.swift in Sources */,
 				A20000000000000000000058 /* InputSlotTests.swift in Sources */,
 				A20000000000000000000063 /* StreamedRunHostTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A60000000000000000000F01 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000F01 /* DevicePhasedBenchmarkTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -640,6 +695,44 @@ MARKETING_VERSION = 0.239.1;
 			};
 			name = Release;
 		};
+		B10000000000000000000F01 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 94YTF9D9PH;
+				ENABLE_TESTING_SEARCH_PATHS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.239.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Noirpx.app/Noirpx";
+			};
+			name = Debug;
+		};
+		B10000000000000000000F02 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 94YTF9D9PH;
+				ENABLE_TESTING_SEARCH_PATHS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				MARKETING_VERSION = 0.239.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Noirpx.app/Noirpx";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -666,6 +759,15 @@ MARKETING_VERSION = 0.239.1;
 			buildConfigurations = (
 				B10000000000000000000011 /* Debug */,
 				B10000000000000000000012 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A70000000000000000000F01 /* Build configuration list for PBXNativeTarget "iOSDeviceTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B10000000000000000000F01 /* Debug */,
+				B10000000000000000000F02 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

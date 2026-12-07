@@ -275,7 +275,7 @@ resident throws `activeRegionNotResident` before any change. The proof is in
 
 ### Device runs (iPhone 16 Pro, iOS 27.3, measured 2026-12-07)
 
-Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` table stays dense-only. The test harness that produced these rows is not committed.
+Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` table stays dense-only. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.
 
 | Scene | Schedule | WORKERS | P50_TICK_US | P95_TICK_US | Thermal |
 | --- | --- | --- | --- | --- | --- |

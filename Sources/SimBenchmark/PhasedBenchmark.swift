@@ -46,9 +46,20 @@ func materialCounts(_ snapshot: SimulationSnapshot) -> [(material: Material, cou
 }
 
 /// `numerator / denominator` with two decimals, for the ratio columns.
-/// Returns "0.00" when denominator is 0 (display clamp; see scratch test's ratio helper).
+/// The denominator is clamped to at least 1, so a zero denominator divides by 1.
 func formattedRatio(_ numerator: UInt64, _ denominator: UInt64) -> String {
     String(format: "%.2f", Double(numerator) / Double(max(denominator, 1)))
+}
+
+/// The per-scene comparison line `runPhasedMode` prints after a scene's runs.
+func summaryLine(sceneName: String, scanP50: UInt64, oneWorkerP50: UInt64, twoWorkerP50: UInt64,
+                 fourWorkerP50: UInt64, digestsMatch: Bool) -> String {
+    "SCENE=\(sceneName) SPEEDUP_P1_OVER_P2=\(formattedRatio(oneWorkerP50, twoWorkerP50)) " +
+        "SPEEDUP_P1_OVER_P4=\(formattedRatio(oneWorkerP50, fourWorkerP50)) " +
+        "SCAN_OVER_P1=\(formattedRatio(scanP50, oneWorkerP50)) " +
+        "SCAN_OVER_P2=\(formattedRatio(scanP50, twoWorkerP50)) " +
+        "SCAN_OVER_P4=\(formattedRatio(scanP50, fourWorkerP50)) " +
+        "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")"
 }
 
 /// Runs every dense scene under scan, phased-1, phased-2 and phased-4 and
@@ -90,12 +101,9 @@ func runPhasedMode() throws {
         if !digestsMatch {
             mismatchedScenes.append(scan.sceneName)
         }
-        print("SCENE=\(scan.sceneName) SPEEDUP_P1_OVER_P2=\(formattedRatio(oneWorker.tick.p50, twoWorkers.tick.p50)) " +
-              "SPEEDUP_P1_OVER_P4=\(formattedRatio(oneWorker.tick.p50, fourWorkers.tick.p50)) " +
-              "SCAN_OVER_P1=\(formattedRatio(scan.tick.p50, oneWorker.tick.p50)) " +
-              "SCAN_OVER_P2=\(formattedRatio(scan.tick.p50, twoWorkers.tick.p50)) " +
-              "SCAN_OVER_P4=\(formattedRatio(scan.tick.p50, fourWorkers.tick.p50)) " +
-              "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")")
+        print(summaryLine(sceneName: scan.sceneName, scanP50: scan.tick.p50,
+                          oneWorkerP50: oneWorker.tick.p50, twoWorkerP50: twoWorkers.tick.p50,
+                          fourWorkerP50: fourWorkers.tick.p50, digestsMatch: digestsMatch))
     }
     if !mismatchedScenes.isEmpty {
         let message = "Error: phased digests differ between worker counts in \(mismatchedScenes.joined(separator: ", "))\n"

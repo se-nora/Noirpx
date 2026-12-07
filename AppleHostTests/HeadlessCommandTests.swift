@@ -1,0 +1,89 @@
+#if os(macOS)
+import XCTest
+@testable import Noirpx
+
+/// The headless control grammar and the launch modes that feed it.
+final class HeadlessCommandTests: XCTestCase {
+    private func key(_ name: String) throws -> HeadlessKey {
+        try XCTUnwrap(HeadlessKey.named(name))
+    }
+
+    func testAcceptsEveryCommand() throws {
+        let a = CGPoint(x: 10, y: 20), b = CGPoint(x: 30.5, y: 40)
+        let expected: [(String, HeadlessCommand)] = [
+            ("size 800 600", .size(width: 800, height: 600)),
+            ("frames 3", .frames(3)),
+            ("wait 250", .wait(milliseconds: 250)),
+            ("until loaded", .until(.loaded, timeoutMilliseconds: HeadlessCommand.defaultUntilTimeoutMilliseconds)),
+            ("until screen=paused timeout=900", .until(.screen(.paused), timeoutMilliseconds: 900)),
+            ("move 10 20", .move(a)),
+            ("click 10 20", .click(a, .left)),
+            ("click 10 20 right", .click(a, .right)),
+            ("down 10 20", .down(a, .left)),
+            ("up 10 20 right", .up(a, .right)),
+            ("drag 10 20 30.5 40 100", .drag(from: a, to: b, milliseconds: 100, .left)),
+            ("drag 10 20 30.5 40 0 right", .drag(from: a, to: b, milliseconds: 0, .right)),
+            ("key escape", .key(try key("escape"), holdMilliseconds: nil)),
+            ("key d hold=500", .key(try key("d"), holdMilliseconds: 500)),
+            ("keydown space", .keyDown(try key("space"))),
+            ("keyup space", .keyUp(try key("space"))),
+            ("type a 1", .type([try key("a"), try key("space"), try key("1")])),
+            ("ui", .ui),
+            ("click-tag titleSeedDigit:4", .clickTag("titleSeedDigit:4")),
+            ("state", .state),
+            ("capture title-1.v2", .capture(name: "title-1.v2")),
+            ("record start walk", .recordStart(name: "walk")),
+            ("record stop", .recordStop),
+            ("quit", .quit),
+        ]
+        for (line, command) in expected {
+            XCTAssertEqual(try HeadlessCommand.parse(line), command, line)
+        }
+        for screen in AppScreen.allCases {
+            XCTAssertEqual(try HeadlessCommand.parse("until screen=\(screen.rawValue) timeout=1"),
+                           .until(.screen(screen), timeoutMilliseconds: 1))
+        }
+        for key in HeadlessKey.all {
+            XCTAssertEqual(try HeadlessCommand.parse("keydown \(key.name)"), .keyDown(key))
+        }
+    }
+
+    func testRejectsUnknownAndBadCommands() {
+        let bad = [
+            "", "bogus", "Quit", "quit now", "ui all", "state x",
+            "size 800", "size 1 1", "frames 0", "frames x", "wait -1",
+            "until", "until screen=nowhere", "until loaded timeout=x",
+            "move 1", "move -1 2", "move nan 2", "click 1 2 middle", "drag 1 2 3 4", "down right",
+            "key", "key f13", "key d hold=-1", "keydown", "type", "type z",
+            "click-tag", "click-tag a b",
+            "capture", "capture a b", "capture ../x", "capture a/b", "capture .hidden", "capture a..b",
+            "record", "record start", "record start ../x", "record pause", "record stop now",
+        ]
+        for line in bad {
+            XCTAssertThrowsError(try HeadlessCommand.parse(line), line)
+        }
+    }
+
+    func testScriptSkipsCommentsAndFailsAsAWholeWithTheLineNumber() throws {
+        let commands = try HeadlessCommand.parseScript("# title\n\nstate\r\n  # indented\ncapture a\n")
+        XCTAssertEqual(commands.map(\.command), [.state, .capture(name: "a")])
+        XCTAssertThrowsError(try HeadlessCommand.parseScript("state\n\nbogus\n")) { error in
+            XCTAssertEqual((error as? HeadlessCommand.ParseError)?.description, "line 3: unknown command: bogus")
+        }
+    }
+
+    func testLaunchNeedsExactlyOneOfScriptAndServe() throws {
+        let base = ["Noirpx", "--headless", "--out", "/tmp/out"]
+        XCTAssertEqual(try HeadlessOptions.parse(base + ["--serve"]).mode,
+                       .serve(idleTimeoutSeconds: HeadlessOptions.defaultIdleTimeoutSeconds))
+        XCTAssertEqual(try HeadlessOptions.parse(base + ["--serve", "--idle-timeout", "5"]).mode,
+                       .serve(idleTimeoutSeconds: 5))
+        XCTAssertEqual(try HeadlessOptions.parse(base + ["--script", "/tmp/a.txt"]).mode,
+                       .script(URL(fileURLWithPath: "/tmp/a.txt")))
+        for extra in [[], ["--serve", "--script", "/tmp/a.txt"], ["--script", "/tmp/a.txt", "--idle-timeout", "5"],
+                      ["--serve", "--idle-timeout", "0"]] {
+            XCTAssertThrowsError(try HeadlessOptions.parse(base + extra), "\(extra)")
+        }
+    }
+}
+#endif

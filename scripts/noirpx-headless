@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Drive a headless Noirpx session (see README, "Headless mode").
+
+  noirpx-headless start --out DIR [--size WxH] [--scale S] [--idle-timeout S] [--app BINARY]
+  noirpx-headless send  --out DIR COMMAND...
+  noirpx-headless stop  --out DIR
+"""
+import argparse
+import json
+import os
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+DEFAULT_BINARY = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+    "DerivedData/mac-release/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx")
+START_TIMEOUT_SECONDS = 60
+
+
+def fail(message, status=1):
+    print(f"noirpx-headless: {message}", file=sys.stderr)
+    sys.exit(status)
+
+
+def session_of(out):
+    try:
+        with open(os.path.join(out, "session.json"), encoding="utf-8") as handle:
+            return json.load(handle)
+    except FileNotFoundError:
+        fail(f"no session in {out} (never started, or already ended)")
+
+
+def request(session, command):
+    """Sends one command line and returns the reply line."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.connect(session["socket"])
+        client.sendall((command + "\n").encode())
+        reply = b""
+        while not reply.endswith(b"\n"):
+            chunk = client.recv(65536)
+            if not chunk:
+                raise ConnectionError("the session closed without replying")
+            reply += chunk
+    return reply.decode().rstrip("\n")
+
+
+def log_tail(path):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return "".join(handle.readlines()[-10:]).strip()
+    except OSError:
+        return ""
+
+
+def start(options):
+    out = os.path.abspath(options.out)
+    if not os.access(options.app, os.X_OK):
+        fail(f"no app binary at {options.app}; build the Release app first")
+    if os.path.exists(os.path.join(out, "trace.jsonl")):
+        fail(f"{out} already holds a run; use a new --out folder")
+    os.makedirs(out, exist_ok=True)
+    command = [options.app, "--headless", "--out", out, "--serve"]
+    for flag, value in (("--size", options.size), ("--scale", options.scale),
+                        ("--idle-timeout", options.idle_timeout)):
+        if value is not None:
+            command += [flag, value]
+    log = os.path.join(out, "host.log")
+    with open(log, "ab") as handle:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=handle,
+                                   stderr=handle, start_new_session=True)
+    deadline = time.monotonic() + START_TIMEOUT_SECONDS
+    session_file = os.path.join(out, "session.json")
+    while time.monotonic() < deadline:
+        status = process.poll()
+        if status is not None:
+            fail(f"the app exited with status {status}:\n{log_tail(log)}", status if status > 0 else 1)
+        try:
+            with open(session_file, encoding="utf-8") as handle:
+                session = json.load(handle)
+            if session.get("pid") == process.pid:
+                print(json.dumps(session, sort_keys=True))
+                return
+        except FileNotFoundError:
+            pass
+        time.sleep(0.1)
+    process.terminate()
+    fail(f"not ready after {START_TIMEOUT_SECONDS} s (stopped pid {process.pid}); see {log}")
+
+
+def send(options):
+    command = " ".join(options.command)
+    if not command or "\n" in command:
+        fail("send needs one command on one line", 64)
+    try:
+        reply = request(session_of(options.out), command)
+    except OSError as error:
+        fail(f"cannot reach the session: {error}")
+    print(reply)
+    sys.exit(0 if json.loads(reply).get("ok") else 1)
+
+
+def headless_command(pid):
+    """The command line of `pid` while it is a live headless app, else None."""
+    result = subprocess.run(["ps", "-ww", "-o", "stat=", "-o", "command=", "-p", str(pid)],
+                            capture_output=True, text=True)
+    line = result.stdout.strip()
+    if line.startswith("Z") or "--headless --out " not in line:
+        return None
+    return line
+
+
+def is_our_process(pid, out):
+    """True while `pid` is still the headless app serving `out` (guards pid reuse)."""
+    line = headless_command(pid)
+    if line is None:
+        return False
+    # The command line keeps the spelling `start` passed; the app's own `out`
+    # may differ through a symlink (/private/tmp is reported as /tmp).
+    served = line.split("--headless --out ", 1)[1].split(" --serve", 1)[0]
+    return os.path.realpath(served) == os.path.realpath(out)
+
+
+def wait_for_exit(pid, out, seconds):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if not is_our_process(pid, out):
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def stop(options):
+    session = session_of(options.out)
+    pid, out = session["pid"], session["out"]
+    if is_our_process(pid, out):
+        try:
+            print(request(session, "quit"))
+        except OSError as error:
+            print(f"noirpx-headless: quit not delivered: {error}", file=sys.stderr)
+        for number in (signal.SIGTERM, signal.SIGKILL):
+            if wait_for_exit(pid, out, 15):
+                break
+            os.kill(pid, number)
+        if not wait_for_exit(pid, out, 5):
+            fail(f"pid {pid} did not exit")
+    # Left behind only by a session that was killed. The socket is named by pid,
+    # so a newer session that reused the pid owns it now.
+    leftovers = [os.path.join(out, "session.json")]
+    if headless_command(pid) is None:
+        leftovers.append(session["socket"])
+    for path in leftovers:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+    print(f"stopped pid {pid}")
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="noirpx-headless", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    verbs = parser.add_subparsers(dest="verb", required=True)
+    starter = verbs.add_parser("start")
+    starter.add_argument("--out", required=True)
+    starter.add_argument("--size")
+    starter.add_argument("--scale")
+    starter.add_argument("--idle-timeout")
+    starter.add_argument("--app", default=DEFAULT_BINARY)
+    starter.set_defaults(run=start)
+    sender = verbs.add_parser("send")
+    sender.add_argument("--out", required=True)
+    sender.add_argument("command", nargs=argparse.REMAINDER)
+    sender.set_defaults(run=send)
+    stopper = verbs.add_parser("stop")
+    stopper.add_argument("--out", required=True)
+    stopper.set_defaults(run=stop)
+    options = parser.parse_args()
+    options.run(options)
+
+
+if __name__ == "__main__":
+    main()

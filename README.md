@@ -266,6 +266,50 @@ Its renders inherit the environment, so `NOIRPX_FFMPEG` applies to them.
 against a throwaway repository with stub `swift` and `ffmpeg` on `PATH`;
 `scripts/checks.sh --quick` runs it.
 
+### Headless mode
+
+The macOS app can run the real game with no window on screen, take input
+commands, and save screenshots and video, so an unattended agent can drive it
+and keep visual proof. It uses in-memory settings, plays no audio, and saves
+under `<out>/saves`; your saves and preferences are not touched. Build the
+Release app first (`-configuration Release -derivedDataPath
+DerivedData/mac-release`; build again after a test run into that folder, which
+leaves an app that cannot launch on its own), then either run a command file or
+keep a session:
+
+```sh
+APP=DerivedData/mac-release/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx
+$APP --headless --out .goal/run1 --script commands.txt
+
+scripts/noirpx-headless start --out .goal/run2
+scripts/noirpx-headless send --out .goal/run2 click-tag titleNewRun
+scripts/noirpx-headless send --out .goal/run2 ui
+scripts/noirpx-headless send --out .goal/run2 capture seed-entry
+scripts/noirpx-headless stop --out .goal/run2
+```
+
+`--size WxH` (points, default 1343x767) and `--scale` (default 2) set the
+capture size. Commands, one per line (`#` starts a comment line):
+
+```text
+size W H | frames N | wait MS | until screen=<name>|loaded [timeout=MS]
+move X Y | click X Y [right] | down X Y [right] | up X Y [right]
+drag X1 Y1 X2 Y2 MS [right] | key NAME [hold=MS] | keydown NAME | keyup NAME
+type TEXT | ui | click-tag TAG | state
+capture NAME | record start NAME | record stop | quit
+```
+
+Each run needs a new `--out` folder and writes `NAME.png`, `NAME.mp4`,
+`trace.jsonl` and `manifest.json` there. `scripts/headless-smoke.sh` captures
+the main screens and checks them; `--wait-for-lock` waits until you lock the
+screen and requires every capture to be taken locked.
+
+Limits: runs are not tick-deterministic (the game runs live); the app needs the
+logged-in user's GUI session; there is no scroll or gamepad input because the
+game has none; and the seed entry takes digits only from its on-screen keypad
+(`click-tag titleSeedDigit:4`). Full contract:
+[host and input](docs/interfaces/host-and-input.md#headless-mode-macos).
+
 ### Benchmarks
 
 The optional resident-scheduling microbenchmark is synthetic and is not a

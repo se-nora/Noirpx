@@ -4,6 +4,18 @@ import Metal
 import MetalKit
 import SimulationCore
 
+/// Where one frame is drawn: a color texture and what to do with the command
+/// buffer before it is committed. Every draw path acquires its target through
+/// `MetalRenderer.frameTargetProvider`, so the draw code is the same whether
+/// the frame goes to the view's drawable or to an offscreen texture.
+struct FrameTarget {
+    /// The `.bgra8Unorm` color attachment the frame is drawn into.
+    let texture: MTLTexture
+    /// Called with the frame's command buffer after its last encoder ends and
+    /// before `commit()` (present the drawable, schedule a readback, ...).
+    let finish: (MTLCommandBuffer) -> Void
+}
+
 final class MetalRenderer: NSObject, MTKViewDelegate {
     private let device: MTLDevice
     private var queue: MTLCommandQueue?
@@ -41,6 +53,28 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     var onDisplayStateDrawn: (() -> Void)?
     private var lastFrameStart: Double?
     var worldBounds: FixtureViewport.CellRange? = nil
+
+    /// Supplies the target of each frame; nil skips the frame. The default is
+    /// the view's current drawable, presented when the frame is committed.
+    /// Called at most once per frame, after the frame is known to draw.
+    var frameTargetProvider: @MainActor (MTKView) -> FrameTarget? = { MetalRenderer.drawableTarget(in: $0) }
+
+    /// The window target: `view.currentDrawable`, presented on finish.
+    @MainActor
+    static func drawableTarget(in view: MTKView) -> FrameTarget? {
+        guard let drawable = view.currentDrawable else { return nil }
+        return FrameTarget(texture: drawable.texture, finish: { $0.present(drawable) })
+    }
+
+    /// A single-sample pass that clears `target` to `clearColor` and stores it.
+    private static func renderPass(for target: FrameTarget, clearColor: MTLClearColor) -> MTLRenderPassDescriptor {
+        let descriptor = MTLRenderPassDescriptor()
+        descriptor.colorAttachments[0].texture = target.texture
+        descriptor.colorAttachments[0].loadAction = .clear
+        descriptor.colorAttachments[0].storeAction = .store
+        descriptor.colorAttachments[0].clearColor = clearColor
+        return descriptor
+    }
 
     // Resident chunk texture atlas
     private var atlas: ChunkAtlas?
@@ -402,9 +436,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                        width: viewport.width, height: viewport.height))
         presentedHUDOnly = nil
 
-        guard let queue, let pipeline,
-              let drawable = view.currentDrawable,
-              let descriptor = view.currentRenderPassDescriptor else { return }
+        guard let queue, let pipeline, let target = frameTargetProvider(view) else { return }
+        let descriptor = Self.renderPass(for: target, clearColor: view.clearColor)
 
         // Atlas lifecycle: determine if we need a full resync
         let needsFullResync = atlas == nil
@@ -858,7 +891,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
-        buffer.present(drawable)
+        target.finish(buffer)
         observeFrameFailure(of: buffer)
         buffer.commit()
     }
@@ -866,15 +899,16 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// Renders the loading screen through the Metal pipeline at HUD canvas
     /// resolution: the `LoadingScreen` display list becomes the base texture and
     /// is drawn with ambient=1.0 (no light, no HUD). No atlas or light map needed.
+    @MainActor
     private func drawLoadingScreen(
         in view: MTKView,
         loadingProgress: LoadingScreenInput,
         frameStart: Double,
         frameIntervalUs: UInt64?
     ) {
-        guard let drawable = view.currentDrawable,
-              let canvas = HUDCanvas(destinationWidth: drawable.texture.width,
-                                     destinationHeight: drawable.texture.height) else { return }
+        guard let target = frameTargetProvider(view),
+              let canvas = HUDCanvas(destinationWidth: target.texture.width,
+                                     destinationHeight: target.texture.height) else { return }
         // No HUD is on screen while loading: clicks must not reach stale hit regions.
         lastHUDPlacement = nil
         presentedHUDOnly = nil
@@ -882,7 +916,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         guard let baseTexture = makeCanvasTexture(DisplayListRaster.overlay(list),
                                                   width: list.width, height: list.height, canvas: canvas) else { return }
         if let interval = frameIntervalUs { onFrameTime(interval) }
-        _ = drawCanvasQuad(in: view, drawable: drawable, base: baseTexture, hud: blankTexture(), placement: canvas.placement)
+        _ = drawCanvasQuad(into: target, base: baseTexture, hud: blankTexture(), placement: canvas.placement)
     }
 
     /// HUD-only draw path for screens without a world render frame (title, settings, paused, died).
@@ -904,14 +938,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                        width: canvas.placement.width, height: canvas.placement.height))
         guard var gameUI = gameUI, let state = gameModel.displayState else { return }
         // Nothing changed since the last presented menu frame: skip rasterizing,
-        // uploading, and presenting (checked before acquiring a drawable).
+        // uploading, and presenting (checked before acquiring a frame target).
         // The drawable size is part of the key: two sizes can share a canvas and
         // placement, and the old frame would otherwise be shown resampled.
         if let presented = presentedHUDOnly, presented.state == state, presented.canvas == canvas,
            presented.drawableSize == view.drawableSize {
             return
         }
-        guard let drawable = view.currentDrawable else { return }
+        guard let target = frameTargetProvider(view) else { return }
 
         let rasterStart = CFAbsoluteTimeGetCurrent()
         let displayList = gameUI.displayList(state: state)
@@ -926,7 +960,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         guard let hudTexture = makeCanvasTexture(hudRaster, width: displayList.width,
                                                  height: displayList.height, canvas: canvas) else { return }
         if let interval = frameIntervalUs { onFrameTime(interval) }
-        if drawCanvasQuad(in: view, drawable: drawable, base: blankTexture(), hud: hudTexture, placement: canvas.placement) {
+        if drawCanvasQuad(into: target, base: blankTexture(), hud: hudTexture, placement: canvas.placement) {
             presentedHUDOnly = (state: state, canvas: canvas, drawableSize: view.drawableSize)
         }
     }
@@ -1027,18 +1061,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// Draws base + HUD into `placement` (drawable pixels) with ambient=1.0 and no light.
     /// Returns whether the frame was committed for presentation.
     @discardableResult
-    private func drawCanvasQuad(in view: MTKView, drawable: CAMetalDrawable,
+    private func drawCanvasQuad(into target: FrameTarget,
                                 base: MTLTexture?, hud: MTLTexture?, placement: DisplayRect) -> Bool {
         guard let queue, let pipeline, let base, let hud, let light = blankTexture(),
-              let commandBuffer = queue.makeCommandBuffer(),
-              let descriptor = view.currentRenderPassDescriptor else {
+              let commandBuffer = queue.makeCommandBuffer() else {
             report("Could not create Metal frame resources.")
             return false
         }
-        descriptor.colorAttachments[0].texture = drawable.texture
-        descriptor.colorAttachments[0].loadAction = .clear
-        descriptor.colorAttachments[0].storeAction = .store
-        descriptor.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
+        let descriptor = Self.renderPass(for: target, clearColor: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1))
         guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
             report("Could not create render encoder.")
             return false
@@ -1060,7 +1090,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
-        commandBuffer.present(drawable)
+        target.finish(commandBuffer)
         observeFrameFailure(of: commandBuffer)
         commandBuffer.commit()
         return true

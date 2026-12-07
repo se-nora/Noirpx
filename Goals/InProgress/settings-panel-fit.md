@@ -1,7 +1,7 @@
 ---
 id: settings-panel-fit
 title: Fit the Settings panel and its controls inside the safe area
-status: todo
+status: inprogress
 priority: 24
 track: noita
 depends: []

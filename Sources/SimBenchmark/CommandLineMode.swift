@@ -16,6 +16,9 @@ enum CommandLineMode: Equatable {
     /// traverse, with PNG screenshots written into the directory when given.
     /// Exclusive of every other mode flag.
     case streaming(screenshotsDirectory: String?)
+    /// `--streaming-priority`: the streamed-world descent under priority-driven
+    /// residency. Exclusive of every other flag.
+    case streamingPriority
 
     /// Parses the arguments after the program name. Mode flags may repeat;
     /// `--screenshots` takes the next argument as its directory and may appear
@@ -26,6 +29,7 @@ enum CommandLineMode: Equatable {
         var incremental = false
         var phased = false
         var streaming = false
+        var streamingPriority = false
         var screenshotsDirectory: String?
         var index = 0
         while index < arguments.count {
@@ -41,6 +45,8 @@ enum CommandLineMode: Equatable {
                 phased = true
             case "--streaming":
                 streaming = true
+            case "--streaming-priority":
+                streamingPriority = true
             case "--screenshots":
                 guard screenshotsDirectory == nil else {
                     return .failure(.duplicateScreenshotsDirectory)
@@ -54,6 +60,12 @@ enum CommandLineMode: Equatable {
                 return .failure(.unknownArgument(argument))
             }
             index += 1
+        }
+        if streamingPriority {
+            guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, screenshotsDirectory == nil else {
+                return .failure(.streamingPriorityNotExclusive)
+            }
+            return .success(.streamingPriority)
         }
         if streaming {
             guard !printsDigests, !motionOnly, !incremental, !phased else {
@@ -89,6 +101,8 @@ enum CommandLineUsageError: Error, Equatable {
     case phasedNotExclusive
     /// `--streaming` combined with any other mode flag.
     case streamingNotExclusive
+    /// `--streaming-priority` combined with any other flag.
+    case streamingPriorityNotExclusive
     /// `--screenshots` without `--streaming`.
     case screenshotsRequireStreaming
     /// `--screenshots` as the last argument or followed by another flag.

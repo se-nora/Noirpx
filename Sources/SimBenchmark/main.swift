@@ -10,9 +10,11 @@
 /// and the phased schedule on one and four workers (PhasedBenchmark.swift).
 /// Pass --streaming alone, optionally with --screenshots <dir>, to drive the
 /// streamed world's descent and traverse (StreamingBenchmark.swift).
+/// Pass --streaming-priority alone to drive the streamed world's descent with
+/// priority-driven residency (StreamingPriorityBenchmark.swift).
 ///
 /// Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
-///        | --streaming [--screenshots <dir>]
+///        | --streaming [--screenshots <dir>] | --streaming-priority
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -130,13 +132,14 @@ func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
 Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
-                    | --streaming [--screenshots <dir>]
-  --digest   Also print each scene's final snapshot digest (16 hex chars)
+                    | --streaming [--screenshots <dir>] | --streaming-priority
+  --digest  Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
   --phased   Time the dense scenes under scan, phased on 1 worker and phased on 4 workers (exclusive)
   --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
   --screenshots <dir>   With --streaming, also write PNG views of the live snapshot into <dir>
+  --streaming-priority   Drive the streamed world's descent with priority-driven residency (exclusive)
 """
     stderr.write(msg.data(using: .utf8)!)
 }
@@ -156,6 +159,9 @@ func main() throws {
         return
     case .success(.streaming(let screenshotsDirectory)):
         try runStreamingMode(screenshotsDirectory: screenshotsDirectory)
+        return
+    case .success(.streamingPriority):
+        try runStreamingPriorityMode()
         return
     case .success(.scenes(let motionOnlyFlag, let printsDigests)):
         digestEnabled = printsDigests

@@ -1,15 +1,17 @@
 import XCTest
+import SimulationCore
 @testable import Noirpx
 
 final class PendingQueuePriorityTests: XCTestCase {
 
     private func makeEngine() -> AudioEngine {
-        AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        engine.drainPendingForTesting() // let the asset preload on the audio queue finish first
+        return engine
     }
 
     func testOverflowDropsOldestLowestPriority() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         // Disable drain to inspect queue before drain runs
         engine.setDrainEnabled(false)
@@ -20,7 +22,7 @@ final class PendingQueuePriorityTests: XCTestCase {
         }
 
         // Add one high-priority explosionHigh (priority 100)
-        engine.play(.explosion(center: CellPosition(x: 100, y: 100), radius: 5, intensity: 1.0, tick: UInt64(AudioEngine.pendingCap)))
+        engine.play(.explosion(center: CellPosition(x: 100, y: 100), power: 300, velocity: nil, tick: UInt64(AudioEngine.pendingCap)))
 
         // Add 10 more materialContact (should trigger overflow)
         for i in 0..<10 {
@@ -45,7 +47,6 @@ final class PendingQueuePriorityTests: XCTestCase {
 
     func testOverflowWithMultiplePriorities() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         engine.setDrainEnabled(false)
 
@@ -55,13 +56,13 @@ final class PendingQueuePriorityTests: XCTestCase {
             engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i, y: 0), intensity: 255, tick: UInt64(i)))
         }
         for i in 0..<50 {
-            engine.play(.creatureHurt(creatureId: 0, position: CellPosition(x: i, y: 1), severity: .minor, source: .melee, tick: UInt64(100 + i)))
+            engine.play(.creatureHurt(creatureId: 0, position: CellPosition(x: i, y: 1), damage: 1, velocity: nil, kind: .crawler, tick: UInt64(100 + i)))
         }
         for i in 0..<50 {
-            engine.play(.creatureDeath(creatureId: 0, position: CellPosition(x: i, y: 2), type: .natural, tick: UInt64(150 + i)))
+            engine.play(.creatureDeath(creatureId: 0, position: CellPosition(x: i, y: 2), velocity: nil, kind: .crawler, tick: UInt64(150 + i)))
         }
         for i in 0..<50 {
-            engine.play(.explosion(center: CellPosition(x: i, y: 3), radius: 2, intensity: 0.5, tick: UInt64(200 + i)))
+            engine.play(.explosion(center: CellPosition(x: i, y: 3), power: 50, velocity: nil, tick: UInt64(200 + i)))
         }
 
         XCTAssertEqual(engine.pendingCount, 250)
@@ -85,7 +86,6 @@ final class PendingQueuePriorityTests: XCTestCase {
 
     func testNoDropUnderCapacity() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         engine.setDrainEnabled(false)
 

@@ -1,18 +1,19 @@
 import XCTest
+import SimulationCore
 @testable import Noirpx
 
 final class ContactSoundResolutionTests: XCTestCase {
 
     private func makeEngine() -> AudioEngine {
-        AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        engine.drainPendingForTesting() // let the asset preload on the audio queue finish first
+        return engine
     }
 
     // MARK: - Acceptance Criterion 1: All material pairs resolve to loadable buffer
 
     func testAllMaterialPairsResolveToLoadableBuffer() async throws {
         let engine = makeEngine()
-        // Wait for preload to complete on audioQueue
-        try await Task.sleep(nanoseconds: 200_000_000) // 200 ms
 
         // Verify every pair has an entry in contactBufferTable
         for a in Material.allCases {
@@ -31,7 +32,6 @@ final class ContactSoundResolutionTests: XCTestCase {
 
     func testWaterWinsOverFire() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         // Water + fire should resolve to water-splash (water wins)
         let assetName = engine.resolveMaterialContactAsset(material: .water, secondaryMaterial: .fire, manifest: engine.manifest)
@@ -44,7 +44,6 @@ final class ContactSoundResolutionTests: XCTestCase {
 
     func testFireWinsOverOthers() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         // Fire + rock should resolve to fire-crackle
         let assetName = engine.resolveMaterialContactAsset(material: .fire, secondaryMaterial: .solid, manifest: engine.manifest)
@@ -57,7 +56,6 @@ final class ContactSoundResolutionTests: XCTestCase {
 
     func testOrderIndependenceExceptPrimary() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         // For non-water/fire pairs, order should not matter (both ways give same result)
         let assetName1 = engine.resolveMaterialContactAsset(material: .sand, secondaryMaterial: .solid, manifest: engine.manifest)
@@ -73,7 +71,6 @@ final class ContactSoundResolutionTests: XCTestCase {
 
     func testCustomManifestPairEntryWins() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         var customManifest = engine.manifest
         // Add a custom pair entry with a loadable file (using existing material-contact)
@@ -85,7 +82,6 @@ final class ContactSoundResolutionTests: XCTestCase {
 
     func testCustomManifestMissingPairFallsBack() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         var customManifest = engine.manifest
         // Add a custom pair entry with a MISSING file
@@ -100,7 +96,6 @@ final class ContactSoundResolutionTests: XCTestCase {
 
     func testNoPerEventPrints() async throws {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
 
         // Capture stdout (this is approximate - in practice we'd use a test-specific logger)
         // Just verify resolveMaterialContactAsset doesn't call print internally
@@ -111,22 +106,5 @@ final class ContactSoundResolutionTests: XCTestCase {
         }
         let elapsed = CFAbsoluteTimeGetCurrent() - start
         XCTAssertLessThan(elapsed, 0.1, "Resolution should be fast (no per-event logging overhead)")
-    }
-}
-
-// MARK: - Helper to access private contactBufferTable
-
-extension AudioEngine {
-    /// Test-only access to the contact buffer table
-    var contactBufferTable: [UInt16: String] {
-        // This is a hack for testing - in production we'd use a test hook
-        // We'll access it via reflection or add a test accessor
-        let mirror = Mirror(reflecting: self)
-        for child in mirror.children {
-            if child.label == "contactBufferTable" {
-                return child.value as? [(UInt8, UInt8): String] ?? [:]
-            }
-        }
-        return [:]
     }
 }

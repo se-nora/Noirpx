@@ -122,27 +122,52 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             atlasDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
             self.materialPipeline = try device.makeRenderPipelineState(descriptor: atlasDescriptor)
 
-            if let lightingFunction = library.makeFunction(name: LightingShaderSource.kernelFunctionName) {
-                do {
-                    let lightingPipeline = try device.makeComputePipelineState(function: lightingFunction)
-                    if let threadgroup = LightingShaderSource.threadgroupSize(
-                        maxTotalThreadsPerThreadgroup: lightingPipeline.maxTotalThreadsPerThreadgroup
-                    ) {
-                        self.lightingPipeline = lightingPipeline
-                        self.lightingThreadgroup = MTLSize(width: threadgroup.width, height: threadgroup.height, depth: 1)
-                    } else {
-                        let message = "Metal lighting pipeline allows fewer than \(LightTileLists.tileSize) threads"
-                            + " per threadgroup; using CPU lighting fallback."
-                        self.lightingPipelineFailure = message
-                        reportLightingFailureOnce(message)
-                    }
-                } catch {
-                    let message = "Could not create Metal lighting pipeline; using CPU lighting fallback: \(error.localizedDescription)"
+            // First, create a temporary pipeline to query the device's max threads per threadgroup.
+            // We use the maximum threadgroup height (16) for this initial compilation.
+            var threadgroupHeight = LightTileLists.tileSize
+            var lightingPipeline: MTLComputePipelineState?
+            var threadgroup: (width: Int, height: Int)?
+
+            // Helper to compile the lighting kernel with a given threadgroup height.
+            // Shipping renderer uses useSharedAttenuation: false (Lever B measured as regression).
+            func makeLightingPipeline(threadgroupHeight: Int) throws -> MTLComputePipelineState? {
+                let msl = LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: false)
+                let library = try device.makeLibrary(source: msl, options: nil)
+                guard let lightingFunction = library.makeFunction(name: LightingShaderSource.kernelFunctionName) else {
+                    return nil
+                }
+                return try device.makeComputePipelineState(function: lightingFunction)
+            }
+
+            do {
+                // Create initial pipeline to determine max threads per threadgroup.
+                let initialPipeline = try makeLightingPipeline(threadgroupHeight: threadgroupHeight)
+                guard let initialPipeline else {
+                    throw NSError(domain: "MetalRenderer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Metal lightingCompute function is missing"])
+                }
+                let maxThreads = initialPipeline.maxTotalThreadsPerThreadgroup
+                if let tg = LightingShaderSource.threadgroupSize(maxTotalThreadsPerThreadgroup: maxThreads) {
+                    threadgroup = tg
+                    threadgroupHeight = tg.height
+                } else {
+                    let message = "Metal lighting pipeline allows fewer than \(LightTileLists.tileSize) threads per threadgroup; using CPU lighting fallback."
                     self.lightingPipelineFailure = message
                     reportLightingFailureOnce(message)
                 }
-            } else {
-                let message = "Metal lightingCompute function is missing; using CPU lighting fallback."
+
+                // Recompile with the correct threadgroup height if it differs from the initial guess.
+                if threadgroupHeight != LightTileLists.tileSize {
+                    lightingPipeline = try makeLightingPipeline(threadgroupHeight: threadgroupHeight)
+                } else {
+                    lightingPipeline = initialPipeline
+                }
+
+                if let pipeline = lightingPipeline, let tg = threadgroup {
+                    self.lightingPipeline = pipeline
+                    self.lightingThreadgroup = MTLSize(width: tg.width, height: tg.height, depth: 1)
+                }
+            } catch {
+                let message = "Could not create Metal lighting pipeline; using CPU lighting fallback: \(error.localizedDescription)"
                 self.lightingPipelineFailure = message
                 reportLightingFailureOnce(message)
             }
@@ -419,6 +444,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         // --- Atlas update / resync ---
         let visibleRegion = viewport.visibleChunks
+        // Streamed run residency mask; nil for a Cave Run.
+        let residentChunks = bundle.residentChunks
 
         if needsFullResync {
             // Full resync: new atlas, rasterize all visible chunks from full snapshot
@@ -440,8 +467,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
             // Re-upload shimmer chunks (water, lava, fire, slime, blood, acid, burning pitch/oil)
             // from the snapshot to keep animation playing. Matches FixturePixels per-frame shimmer.
+            // A streamed run holds up to 289 chunks, so only visible ones are re-uploaded.
             let snapshot = bundle.snapshot
-            for chunk in snapshot.fullChunks where incremental.allKeys.contains(chunk.position) {
+            for chunk in snapshot.fullChunks
+            where incremental.allKeys.contains(chunk.position)
+                && (residentChunks == nil || visibleRegion.contains(chunk.position)) {
                 var hasShimmer = false
                 for (index, material) in chunk.cells.enumerated() {
                     if FixturePixels.isShimmerMaterial[Int(material.rawValue)] {
@@ -459,8 +489,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                     atlas?.uploadChunk(pixels: pixels, to: chunk.position)
                 }
             }
-            // Retain only allKeys ∪ visibleRegion to bound atlas memory
-            atlas?.retainOnly(allKeys: incremental.allKeys, visibleRegion: visibleRegion)
+            // Retain only allKeys ∪ visibleRegion to bound atlas memory; with a
+            // residency mask, only held resident chunks (no visible safety net).
+            atlas?.retainOnly(allKeys: incremental.allKeys, visibleRegion: visibleRegion,
+                              residentChunks: residentChunks)
             lastAppliedTick = bundle.tick
             lastSeed = bundle.seed
             lastLevel = bundle.level
@@ -561,6 +593,28 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                     composite[p * 4 + 3] = layer1.pixels[lp + 3]
                 }
             }
+        }
+
+        // Streamed run: visible chunks the world does not hold as resident draw
+        // as an unloaded fill. Layer 1 is opaque over the viewport, so the fill
+        // goes after it and before the overlay layers.
+        if let residentChunks {
+            let unloaded = ChunkAtlasPlanner.plan(
+                removed: [],
+                dirty: [],
+                allKeys: [],
+                currentKeys: [],
+                visibleRegion: visibleRegion,
+                residentChunks: residentChunks
+            ).unloaded
+            UnloadedChunkFill.apply(
+                to: &composite,
+                columns: viewport.columns,
+                rows: viewport.rows,
+                cameraX: camX,
+                cameraY: camY,
+                chunks: unloaded
+            )
         }
 
         // Composite overlay layers (use 2..4 projectiles/particles/creatures, 6 UI).

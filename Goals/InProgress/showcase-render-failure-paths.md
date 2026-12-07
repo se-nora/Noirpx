@@ -1,7 +1,7 @@
 ---
 id: showcase-render-failure-paths
 title: Test showcase render failure paths and validate inputs before side effects
-status: todo
+status: inprogress
 priority: 25
 track: infra
 runner: claude

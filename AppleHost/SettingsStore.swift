@@ -1,4 +1,5 @@
 import Foundation
+import SimulationCore
 
 // MARK: - SettingsStorage Protocol
 
@@ -51,6 +52,7 @@ public final class SettingsStore: @unchecked Sendable {
         static let reducedMotion = "noirpx.settings.accessibility.reducedMotion"
         static let highContrast = "noirpx.settings.accessibility.highContrast"
         static let colorblind   = "noirpx.settings.accessibility.colorblindMode"
+        static let streamedRun  = "noirpx.settings.debug.streamedRun"
     }
 
     private enum Defaults {
@@ -83,6 +85,13 @@ public final class SettingsStore: @unchecked Sendable {
     private var _highContrast: Bool
     private var _colorblindMode: String
 
+    // Debug
+    /// Start of the streamed run every run start uses, from the
+    /// `noirpx.settings.debug.streamedRun` key read once at init (e.g. the
+    /// launch argument `-noirpx.settings.debug.streamedRun spawn`). Nil (the
+    /// default) keeps the Cave Run.
+    public let streamedRunStart: StreamedRun.Start?
+
     // MARK: - Init
 
     public init(storage: SettingsStorage, audioRouter: AudioRouter) {
@@ -112,6 +121,26 @@ public final class SettingsStore: @unchecked Sendable {
         _reducedMotion    = storage.bool(forKey: Keys.reducedMotion)
         _highContrast     = storage.bool(forKey: Keys.highContrast)
         _colorblindMode   = storage.string(forKey: Keys.colorblind) ?? Defaults.colorblind
+        streamedRunStart  = Self.parseStreamedRunStart(storage.string(forKey: Keys.streamedRun))
+    }
+
+    /// Parses the streamed-run key: `spawn`, `corridor:<depth>` (depth in
+    /// `StreamedRun.corridorStartDepths`) or `gallery:<band>` (band in
+    /// `0..<StreamedWorldGenerator.bandCount`). Anything else, including an
+    /// out-of-range number, is nil (Cave Run).
+    public static func parseStreamedRunStart(_ raw: String?) -> StreamedRun.Start? {
+        guard let raw else { return nil }
+        if raw == "spawn" { return .spawnPad }
+        let parts = raw.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 2, let value = Int(parts[1]) else { return nil }
+        switch parts[0] {
+        case "corridor":
+            return StreamedRun.corridorStartDepths.contains(value) ? .corridor(depth: value) : nil
+        case "gallery":
+            return (0..<StreamedWorldGenerator.bandCount).contains(value) ? .gallery(band: value) : nil
+        default:
+            return nil
+        }
     }
 
     // MARK: - Graphics (public, thread-safe)

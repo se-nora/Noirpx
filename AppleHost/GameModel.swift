@@ -648,7 +648,7 @@ final class GameModel: ObservableObject {
 
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
-        self.simulationWorker = SimulationWorker()
+        self.simulationWorker = SimulationWorker(streamedRunStart: settingsStore.streamedRunStart)
         self.versionString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
@@ -1242,8 +1242,9 @@ final class GameModel: ObservableObject {
             showWorldMap = false
         }
 
-        // World map: initialize on first bundle, update each tick.
-        if let bounds = bundle.worldBounds {
+        // World map: initialize on first bundle, update each tick. None for a
+        // streamed run (its 16,384 x 32,768 map would take ~36 MiB).
+        if let bounds = bundle.worldBounds, bundle.residentChunks == nil {
             if worldMap == nil {
                 worldMap = WorldMap(worldMinX: bounds.x.lowerBound,
                                     worldMinY: bounds.y.lowerBound,
@@ -1317,11 +1318,18 @@ final class GameModel: ObservableObject {
     private var runWallStart = 0.0   // wall time when current run started (seconds)
 
     /// Scan `chunks` for materials not yet discovered, observing any found.
+    /// A streamed run (residency mask set) holds up to 289 chunks, so only the
+    /// chunks within `StreamedWorld.visibleRadius` of the camera focus (which
+    /// contain the view) are scanned.
     private func scanAndDiscover(bundle: SnapshotBundle) {
         guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
         let undiscovered = drawableMaterials.subtracting(materialDiscovery.discovered)
+        let scanRegion: ChunkRegion? = bundle.residentChunks == nil ? nil : StreamedWorld.chunkWindow(
+            around: StreamedRun.focus(forCameraCenter: bundle.character.cameraCenter),
+            radius: StreamedWorld.visibleRadius
+        )
         var found = Set<SimulationCore.Material>()
-        for chunk in bundle.snapshot.fullChunks {
+        for chunk in bundle.snapshot.fullChunks where scanRegion?.contains(chunk.position) ?? true {
             for material in chunk.cells where material != .empty {
                 found.insert(material)
             }

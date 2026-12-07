@@ -70,8 +70,13 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   scan schedule, and only externally written chunks persist (in memory) when
   evicted. Unlike the resident world it is fixed-tick and reproducible for a
   seed, install budget and call sequence. It runs headless in
-  `SimBenchmark --streaming` and `--streaming-priority` and is not connected
-  to the app yet.
+  `SimBenchmark --streaming` and `--streaming-priority`, and in the app
+  through the opt-in `StreamedRun` session (launch argument
+  `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; no
+  health, creatures, hazards, save or world map yet). It is wired into the app
+  behind that launch argument; core, planner and viewport behaviour is
+  verified by tests, but the app-side behaviour (host tests, screenshots of the
+  running app) was not yet verified by execution when this landed.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world, rebuilt as a viewport texture from a full snapshot
   every frame, and every screen and the in-game HUD from one display-list
@@ -94,7 +99,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); assets/spatial/ambient/settings pending |
-| Scale and performance | 1024 × 512 fully resident world in the app; headless 16,384 × 32,768 streamed world (`StreamedWorld`) | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), the streamed world in the app (`world-streaming-host-integration`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), per-band content (`world-streaming-biome-content`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), wired into the app behind the launch argument `-noirpx.settings.debug.streamedRun` (core, planner and viewport behaviour verified by tests; the app-side behaviour, host tests and running-app screenshots, was not yet verified by execution when this landed) | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), a title entry, depth HUD and map, vitals and camera-priority residency for the streamed run (`world-streaming-title-entry`, `world-streaming-run-hud-map`, `world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), per-band content (`world-streaming-biome-content`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -114,11 +119,51 @@ longer fully visible at once. Generation is clamped at 1,024 × 1,024
 The streamed world (`StreamedWorld`) is 16,384 × 32,768 cells (536,870,912,
 about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
 (priority steps) simulation chunks (1,183,744 or 1,478,656 cells) in memory, so its size is bounded by the generator, not by
-memory or tick cost. It closes the size gap headless only. Closing it in play
-requires the streamed world in the app (`world-streaming-host-integration`), a
-continuous run (`world-continuous-descent`), navigation aids
-(`world-map-discovery`), and content per biome (`world-streaming-biome-content`,
-`biome-roster-expansion`, `cave-side-areas`, `biome-creature-rosters`).
+memory or tick cost. The app wires it behind the launch argument
+`-noirpx.settings.debug.streamedRun` through the opt-in `StreamedRun`
+(`world-streaming-host-integration`; app-side behaviour not yet verified by
+execution when this landed), with no title entry, health, map or
+creatures. Closing the gap in play also requires a continuous run
+(`world-continuous-descent`), navigation aids (`world-map-discovery`,
+`world-streaming-run-hud-map`), vitals (`world-streaming-run-vitals`), and
+content per biome (`world-streaming-biome-content`, `biome-roster-expansion`,
+`cave-side-areas`, `biome-creature-rosters`, `world-streaming-creatures`).
+
+Decisions for the streamed run in the app (`world-streaming-host-integration`):
+
+- **Focus = the camera center clamped for a 509-cell view.** The focus is
+  `FixtureViewport`'s clamp of the character's camera center for a 509 × 509
+  view inside the world (x 254...16,129, y -32,513...-254), not the raw center.
+  Every view the host draws then lies within `visibleRadius` of the focus; at
+  the top and sides of the world the camera clamp moves the view up to about
+  250 cells from the character, so the raw center would put the 509-row view
+  at spawn at chunk distance 7, outside `wantedRadius`. The clamp is
+  1-Lipschitz, so the focus keeps within `maxFocusStepPerTick`.
+- **Character before tick.** `StreamedRun.advance` moves the character against
+  the previous snapshot, then advances the streamed world around the focus of
+  the new camera center. Cave Run ticks first and moves the character after;
+  the streamed world needs the post-move camera center to choose its focus, so
+  the order differs by design (a throw leaves the run unchanged).
+- **`ownerBodyCells` stays empty.** Cave Run sets it to the character's body so
+  a projectile's friendly-fire gating passes through its owner; the streamed
+  run leaves it empty, so projectiles cross the character's own body
+  differently. Accepted until the streamed run has health and damage
+  (`world-streaming-run-vitals`).
+- **Residency mask is nil for Cave Run.** `SnapshotBundle.residentChunks` is
+  `Set<ChunkPosition>?`; nil keeps the renderer's atlas plan identical to Cave
+  Run's. With a mask the renderer retains only held, resident, unremoved chunks
+  and fills visible non-resident chunks with a distinct dark magenta.
+- **Entry is a launch argument; the title button is deferred.** The key
+  `noirpx.settings.debug.streamedRun` (`spawn`, `corridor:<depth>`,
+  `gallery:<band>`) selects the mode for the process, so it can be driven by
+  `screenctl` and a shell and does not touch the title screen that
+  `save-slots-ui-title` is rewriting (`world-streaming-title-entry`).
+  Streamed-mode Save & Quit reports a save error (`noActiveRun`) as expected.
+- **Replay claim is narrow.** Same seed, start, inputs and install budget (4);
+  `StreamedRunReplayTests/testTwoRunsMatchFinalState` pins one golden. Residency
+  from focus radii (not camera priorities) leaves a known transient hole at
+  chunk distance 5 while the install backlog drains
+  (`world-streaming-host-priority-residency`).
 
 Infrastructure goals that unblock parallel work come first: a warm-build check
 script (`checks-warm-builds`), a fast default test tier (`test-suite-speed`),
@@ -349,6 +394,50 @@ threadgroups are slower than 16 × 16 in both scenes. In one of the three runs
 the cave CPU times rose by 15–25 % in every column, the mask included; in
 the other two the end-to-end light map is within 4 % of "No tile lists" and
 the light map from tile lists within 0.5 % of "All lights".
+
+### Lighting pass baseline — after `lighting-lava-ray-cost` (measured 2026-12-07)
+
+Follow-up goal: `lighting-lava-ray-cost` tested two exact levers against the
+shipping tile-list kernel (16 × 16 lists, 16 × h threadgroups) on the same
+machine, same session:
+
+- **Lever A: Early exit on zero transmission** — already present in shipping
+  CPU (LightingPass.swift:493) and Metal (LightingShaderSource.swift:147-149).
+  Measures: A-only kernel (early exit + texture reads) vs shipping.
+- **Lever B: Threadgroup-shared attenuation tile** — GPU-only, 1 KB shared
+  memory, strided cooperative load + barrier + tile-origin bounds check with
+  texture fallback for out-of-tile cells. Measures: A+B kernel vs A-only.
+
+Benchmarks run with `NOIRPX_BENCHMARK=1` on 509 × 318 cave (17 lights) and
+lava (2,897 lights, 2,880 lava) scenes, 16 × 16 threadgroups. Shipping
+baseline from main; branch from agent/lighting-lava-ray-cost. Consecutive
+runs test only the A+B configuration; interleaved runs compare all variants.
+
+| Scene | Measurement | Shipping (main) | Branch A-only (interleaved) | Branch A+B (consecutive) | Lever B delta (A+B − A, interleaved) |
+| --- | --- | --- | --- | --- | --- |
+| cave | GPU kernel p50 | 3.02 ms | 3.55 ms (+18%) | 3.40 ms (+13%) | −0.54 ms |
+| cave | GPU kernel max | 3.30 ms | 11.38 ms | 4.04 ms | — |
+| lava | GPU kernel p50 | 13.96 ms | 14.11 ms (+1%) | 16.51 ms (+18%) | −2.01 ms |
+| lava | GPU kernel max | 25.95 ms | 20.23 ms | 22.61 ms | — |
+
+**Conclusion:** Neither lever delivers ≥15% GPU p50 reduction on lava.
+- Lever A (early exit) is already shipped and provides ≤5% improvement.
+- Lever B (shared attenuation tile) shows mixed results: in interleaved runs
+  it is faster than A-only (−0.54 ms cave, −2.01 ms lava), but both A-only and
+  A+B regress vs the shipping baseline (+13–18% p50). The strided load +
+  barrier overhead likely exceeds texture cache savings for this access pattern
+  (rays span many tiles; in-tile reads already cached). GPU clock-state
+  bimodality in cave (p50 ~3–4 ms, max ~11–14 ms) adds variance.
+
+Per goal brief, since exact levers fall short, measured levers are recorded
+here and `emissive-light-merging` is the stated next step.
+
+Parity verified: all LightingMetalTests pass (testGoldenDigestCPU with
+recorded SHA-256 digests for fixture/cave/lava/seeded; testEarlyExitParity at
+maxEffectiveDepth ≈ 31.607; testThreadgroupParity 16×8 and 16×1 max_diff=0;
+testKernelMatchesCPU* max_diff ≤ 1/255; testCulledKernelMatchesUnculledKernel;
+testCompositeHelperMatchesCPU; testSharedMemoryPathCompiles). CPU byte-identical
+to shipping ✓; CPU↔Metal parity ≤ 2/255 ✓.
 
 Memory: with `c_i` and `r_i` the tile columns and rows light `i`'s clamped
 outer-radius box spans, the lists hold `E = sum(c_i * r_i)` entries, and

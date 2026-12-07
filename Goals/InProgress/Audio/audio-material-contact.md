@@ -1,7 +1,7 @@
 ---
 id: audio-material-contact
 title: Emit sounds for material reactions and burning fire
-status: todo
+status: inprogress
 priority: 24
 complexity: 6
 track: noita

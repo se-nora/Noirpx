@@ -129,6 +129,8 @@ enum SimulationCommand: Sendable, Equatable {
     case restart(newSeed: Bool)
     /// Start a completely new run, optionally with an explicit seed and modifiers.
     case newRun(seed: UInt64?, modifiers: RunModifiers)
+    /// Start a new run in the streamed world, optionally with an explicit seed.
+    case newStreamedRun(seed: UInt64?, start: StreamedRun.Start)
     /// Advance to the next level.
     case nextLevel
     /// Exit the sanctuary.

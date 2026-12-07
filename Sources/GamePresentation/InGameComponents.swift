@@ -761,11 +761,20 @@ public struct DebugPanelComponent: UIComponent {
 
     public init() {}
 
+    /// Heading of the debug panel for each world kind.
+    private static func runTitle(_ kind: DisplayWorldKind) -> String {
+        switch kind {
+        case .cave: return "CAVE RUN"
+        case .beacon: return "BEACON RUN"
+        case .streamed: return "STREAMED RUN"
+        }
+    }
+
     /// The panel rows for `state`.
     static func lines(state: DisplayListState) -> [HUDPanelLine] {
         var lines: [HUDPanelLine] = [
             .plain("NOIRPX v\(state.version)", bold: true),
-            .plain(state.worldKind == .cave ? "CAVE RUN" : "BEACON RUN", bold: true),
+            .plain(runTitle(state.worldKind), bold: true),
             .plain("Seed \(state.seed)"),
             .plain("Size \(state.worldWidth)x\(state.worldHeight)"),
         ]

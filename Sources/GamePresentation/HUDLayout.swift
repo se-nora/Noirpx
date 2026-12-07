@@ -507,8 +507,8 @@ public enum HUDLayout {
             return false
             #endif
         }()
-        // Buttons rendered: New Run, Daily Run, Continue (always rendered, enabled/disabled), Settings, Quit (macOS only)
-        let buttonCount = isMacOS ? 5 : 4
+        // Buttons rendered: New Run, Daily Run, Streamed Run, Continue (always rendered, enabled/disabled), Settings, Quit (macOS only)
+        let buttonCount = isMacOS ? 6 : 5
         // buttonHeight: clamp between lh+4 and lh+8, shrink to fit
         let buttonHeight = max(lh + 4, min(lh + 8, (available - (buttonCount - 1) * minGap) / buttonCount))
         // buttonGap: clamp between minGap and maxGap, distribute remaining space
@@ -543,6 +543,11 @@ public enum HUDLayout {
         // Daily Run
         let dailyRunRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
         addButton(title: "Daily Run", rect: dailyRunRect, tag: .titleDailyRun)
+        by += buttonHeight + buttonGap
+
+        // Streamed Run
+        let streamedRunRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
+        addButton(title: "Streamed Run", rect: streamedRunRect, tag: .titleStreamedRun)
         by += buttonHeight + buttonGap
 
         // Continue (disabled when !continueEnabled: grayed, no hit region)

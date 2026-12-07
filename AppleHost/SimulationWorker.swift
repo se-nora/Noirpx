@@ -67,12 +67,11 @@ final class SimulationWorker {
     /// commands so run-control (.restart, .newRun) works from any screen.
     private var isPaused = false
 
-    /// Start of the streamed run every run start (restart/newRun) creates;
-    /// nil keeps the Cave Run. Fixed for the worker's lifetime.
-    private let streamedRunStart: StreamedRun.Start?
+    /// Start of the current streamed run, which `restart` repeats; nil while
+    /// the current mode is the Cave Run.
+    private var activeStreamedStart: StreamedRun.Start?
 
-    init(streamedRunStart: StreamedRun.Start? = nil) {
-        self.streamedRunStart = streamedRunStart
+    init() {
         self.doubleBuffer = DoubleBuffer(initial: .empty)
         self.inputSlot = InputSlot()
         self.threadExitSemaphore = DispatchSemaphore(value: 0)
@@ -271,18 +270,19 @@ final class SimulationWorker {
         for command in commands {
             switch command {
             case .restart(let newSeed):
-                if streamedRunStart != nil {
-                    applyStreamedRunControl(seed: newSeed ? nextSessionSeed(nil) : caveRunSession.seed)
+                if let start = activeStreamedStart {
+                    applyStreamedRunControl(seed: newSeed ? nextSessionSeed(nil) : caveRunSession.seed, start: start)
                 } else {
                     applyRunControl { try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }
                 }
                 markRunStartApplied()
             case let .newRun(seed, modifiers):
-                if streamedRunStart != nil {
-                    applyStreamedRunControl(seed: nextSessionSeed(seed))
-                } else {
-                    applyRunControl { try caveRunSession.newRun(seed: seed, modifiers: modifiers) }
-                }
+                activeStreamedStart = nil
+                applyRunControl { try caveRunSession.newRun(seed: seed, modifiers: modifiers) }
+                markRunStartApplied()
+            case let .newStreamedRun(seed, start):
+                activeStreamedStart = start
+                applyStreamedRunControl(seed: nextSessionSeed(seed), start: start)
                 markRunStartApplied()
             case .nextLevel:
                 if var run = caveRun, run.isLevelComplete,
@@ -362,12 +362,11 @@ final class SimulationWorker {
         seed ?? (caveRunSession.seed &+ 0x9e3779b97f4a7c15)
     }
 
-    /// Starts a streamed run at `streamedRunStart` from `seed` (recentering
+    /// Starts a streamed run at `start` from `seed` (recentering
     /// behind the loading screen) and publishes its baseline bundle. On
     /// success the session keeps `seed`; on failure, like `applyRunControl`,
     /// emits error progress and writes `.empty`.
-    private func applyStreamedRunControl(seed: UInt64) {
-        guard let start = streamedRunStart else { return }
+    private func applyStreamedRunControl(seed: UInt64, start: StreamedRun.Start) {
         do {
             let newRun = try StreamedRun(seed: seed, start: start)
             caveRun = nil
@@ -430,6 +429,7 @@ final class SimulationWorker {
     private func applyNewRun(_ newRun: inout CaveRun, wandController: WandController? = nil) {
         caveRun = newRun
         streamedRun = nil
+        activeStreamedStart = nil
         currentSeed = newRun.seed
         runDeathCaptured = false
         scheduler.reset()
@@ -715,7 +715,7 @@ final class SimulationWorker {
 
     /// Applies a world-mutating command to the run. Called on the worker thread
     /// before each tick's `advance`. Commands are applied in FIFO order.
-    /// Run-control commands (.restart, .newRun, .nextLevel, .exitSanctuary,
+    /// Run-control commands (.restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary,
     /// .purchaseSanctuaryOffer) are handled in `drainAndProcessCommands` and
     /// are not passed here.
     private func applyCommand(_ command: SimulationCommand, run: inout CaveRun) {
@@ -787,7 +787,7 @@ final class SimulationWorker {
             scheduler.reset()
             totalSteps = 0
 
-        case .restart, .newRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun:
+        case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun:
             // Handled in drainAndProcessCommands; should not reach here.
             break
         }

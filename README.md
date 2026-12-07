@@ -91,12 +91,13 @@ shows the bare app name:
 open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args --instance-label profiler-A
 ```
 
-To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (opt-in,
-no title-screen button; the character only, no health, creatures or map; Save
-& Quit reports a save error), launch with the
-`noirpx.settings.debug.streamedRun` key set to `spawn`, `corridor:<depth>`
-(80...32000) or `gallery:<band>` (0...3), then start a run from the title
-screen. This path is experimental; not yet verified in a running app.
+To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
+character only, no health, creatures or map; Save & Quit reports a save
+error), choose **Streamed Run** on the title screen; it
+starts on the spawn pad. This path is experimental. To start elsewhere, launch
+with the `noirpx.settings.debug.streamedRun` key set to `spawn`,
+`corridor:<depth>` (80...32000) or `gallery:<band>` (0...3), which makes New Run
+and Streamed Run use that start.
 See [world streaming](docs/interfaces/world-streaming.md#streamed-run-in-the-app):
 
 ```sh

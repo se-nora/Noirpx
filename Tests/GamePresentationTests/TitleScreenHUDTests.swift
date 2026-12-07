@@ -92,11 +92,11 @@ final class TitleScreenHUDTests: XCTestCase {
 
         let tags = hitRegions.map { $0.1 }
 #if os(macOS)
-        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleContinue, .titleSettings, .titleQuit],
-                         "button hit regions: New Run, Daily Run, Continue, Settings, Quit")
+        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleStreamedRun, .titleContinue, .titleSettings, .titleQuit],
+                         "button hit regions: New Run, Daily Run, Streamed Run, Continue, Settings, Quit")
 #else
-        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleContinue, .titleSettings],
-                         "button hit regions: New Run, Daily Run, Continue, Settings")
+        XCTAssertEqual(tags, [.titleNewRun, .titleDailyRun, .titleStreamedRun, .titleContinue, .titleSettings],
+                         "button hit regions: New Run, Daily Run, Streamed Run, Continue, Settings")
 #endif
 
         // Each hit region is centered horizontally and at button band height

@@ -6,6 +6,7 @@ import GamePersistence
 public enum DisplayWorldKind: Equatable, Sendable {
     case cave
     case beacon
+    case streamed
 }
 
 /// Run outcome for HUD status line.

@@ -379,7 +379,7 @@ final class GameModel: ObservableObject {
 
             return DisplayListState(
                 version: versionString,
-                worldKind: .cave,
+                worldKind: bundle.residentChunks == nil ? .cave : .streamed,
                 seed: bundle.seed,
                 runModifiers: bundle.runModifiers,
                 worldWidth: bundle.worldSize.width,
@@ -656,7 +656,7 @@ final class GameModel: ObservableObject {
         self.audioEngine = audioEngine
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
-        self.simulationWorker = SimulationWorker(streamedRunStart: settingsStore.streamedRunStart)
+        self.simulationWorker = SimulationWorker()
         self.versionString = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
@@ -789,6 +789,10 @@ final class GameModel: ObservableObject {
         simulationWorker.stop()
     }
 
+    /// Streamed start chosen on the title screen, kept by in-game New Run
+    /// until the title screen or a load replaces it.
+    private var activeStreamedStart: StreamedRun.Start?
+
     func restart() {
         guard requestGate.beginRunStart() else { return }
         beginRunReset()
@@ -800,7 +804,12 @@ final class GameModel: ObservableObject {
         guard requestGate.beginRunStart() else { return }
         beginRunReset()
         setAppScreen(.playing)
-        beginRunLoading(.newRun(seed: seed, modifiers: modifiers))
+        // The launch setting forces every new run into the streamed world.
+        if let start = settingsStore.streamedRunStart ?? activeStreamedStart {
+            beginRunLoading(.newStreamedRun(seed: seed, start: start))
+        } else {
+            beginRunLoading(.newRun(seed: seed, modifiers: modifiers))
+        }
     }
 
     /// Per-run UI and input state reset shared by new run, restart and a
@@ -909,6 +918,7 @@ final class GameModel: ObservableObject {
     @MainActor
     private func handleLoadCompleted(request: UInt64) {
         guard requestGate.completeLoad(request) else { return }
+        activeStreamedStart = nil
         beginRunReset()
         progressReducer.dismiss()
         loadingProgress = nil
@@ -1440,11 +1450,17 @@ final class GameModel: ObservableObject {
         case .titleNewRun:
             slotPicker = nil
             guard !requestGate.isLoadPending else { return }
+            activeStreamedStart = nil
             seedEntryOpen = true
             setAppScreen(.title)
         case .titleDailyRun:
             slotPicker = nil
             dailyRun()
+        case .titleStreamedRun:
+            slotPicker = nil
+            guard !requestGate.isLoadPending else { return }
+            activeStreamedStart = settingsStore.streamedRunStart ?? .spawnPad
+            newRun(seed: UInt64.random(in: 1...UInt64.max))
         case .pauseQuitMenu:
             returnToTitle()
         case .settingsTab(let tab):
@@ -1600,6 +1616,7 @@ final class GameModel: ObservableObject {
 
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
+        activeStreamedStart = nil
         if loadingProgress != nil || pendingRunRequest != nil { endRunLoading() }
         isPaused = false
         slotPicker = nil
@@ -1712,6 +1729,7 @@ final class GameModel: ObservableObject {
         guard !requestGate.isLoadPending else { return }
         let dailySeed = SimulationCore.DailySeed.seed(for: dailyDateProvider())
         titleSeed = dailySeed
+        activeStreamedStart = nil
         setAppScreen(.playing)
         newRun(seed: dailySeed, modifiers: .none)
         pendingRunModifiers = .none

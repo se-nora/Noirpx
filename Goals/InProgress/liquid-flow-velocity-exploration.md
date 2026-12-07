@@ -57,3 +57,21 @@ Out of scope: implementing the field, tuning character push forces.
 - If the spike concludes a flow field is not worth its cost, the note says so
   and `character-liquid-coupling` is dropped with that reason in the same
   merge.
+
+## Result
+
+Design spike completed. Chosen design: **Design C — Coarse per-chunk flow field (snapshot-derived)**.
+
+**Deliverables:**
+- `docs/interfaces/liquid-flow-velocity.md` — design note with current liquid movement mapping (8 file:line citations in §1.1), 4 candidate designs compared across 6 criteria (determinism, per-tick cost vs 8 ms p95, memory, snapshot/save/digest, chunk dirty tracking, parallel chunk stepping), Design C chosen with rationale table, query contract (`SimulationSnapshot.liquidVelocity(at:) -> CellVelocity` with `Int16 dx/dy` Q8), transient (not saved), digest v21.
+- `Goals/Planning/liquid-chunk-flow-field.md` — follow-up implementation goal (priority 28, complexity 4, track noita, areas [sim-engine, persistence-core]) with Why, Scope, Acceptance.
+- `Goals/Todo/character-liquid-coupling.md` updated: `depends: [liquid-chunk-flow-field]`, `blocked-by: [liquid-chunk-flow-field]`, Scope references `SimulationSnapshot.liquidVelocity` and 8 liquid materials (water, lava, blood, slime, oil, acid, steam, magicLiquid), no `hasFlowVelocity` flag or `material-reactions` dependency.
+
+**Verification:**
+- Architecture review: APPROVE (no blockers, minor findings on transient digest behavior and phased merge timing — documented in spec).
+- Code review: 7/7 checks passed (no Sources/ changes, all file:line citations verified, 4 designs compared, follow-up goal frontmatter valid, character-liquid-coupling updated correctly, PLAN.md budgets cited).
+- QA acceptance: ACCEPT WITH LIMITS (all 5 PO criteria met; only `git status -- Sources/` empty could not be independently executed due to subagent shell access — corroborated by deliverable locations).
+
+**Risks accepted:** Chunk granularity (64×64) may feel blocky in narrow channels; Design A follow-up (`liquid-per-cell-flow-field`) documented as refinement path. Transient field means digest changes on save/load — acceptable per PLAN.md §414–415 (no cross-device determinism).
+
+**Version bump:** patch (docs/Goals only) → 0.221.1

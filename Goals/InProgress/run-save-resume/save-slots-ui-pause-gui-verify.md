@@ -34,11 +34,11 @@ Out of scope: new picker or dialog features, corrupted-slot deletion (`save-corr
 
 2026-12-07: all acceptance checks run in an attended GUI session; one defect found and fixed. Claimed with `--force` over the `app-host` area overlap, on the project owner's instruction.
 
-**Host tests.** The command in Acceptance with `TEST_RUNNER_CFFIXED_USER_HOME=<worktree>/.goal/testhome`, after merging main: `** TEST SUCCEEDED **`, 74 executed, 0 failures (GameModelTitleScreenTests 40, RunLoadTransitionTests 34). Log: `.goal/hosttest-2.log`. Passed by name: testSaveQuitOpensSavePickerWritesNothing, testSaveQuitEmptySlotSavesAndReturnsToTitle, testOccupiedAndCorruptedSlotsAskFirst, testCancelAndEscapeLeaveSlotFilesByteIdentical, testConfirmOverwritesOnlyOccupiedSlot, testConfirmOverwritesCorruptedSlot, testSecondSelectionWhileSaveQuitPendingIgnored, testSaveQuitWriteFailureReturnsToPauseMenuWithError, testNewRunAndReturnToTitleClearSavePicker, testHardcoreSaveQuitIgnoredWorkerStillRefuses, testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting, testSaveQuitSuccessGoesToTitle, testResumeBeforeSaveCallbackDoesNotQuit.
+**Host tests.** The command in Acceptance with `TEST_RUNNER_CFFIXED_USER_HOME=<worktree>/.goal/testhome`, after merging main 0.230.0: `** TEST SUCCEEDED **`, 74 executed, 0 failures (GameModelTitleScreenTests 40, RunLoadTransitionTests 34). Log: `.goal/hosttest-3.log`. Passed by name: testSaveQuitOpensSavePickerWritesNothing, testSaveQuitEmptySlotSavesAndReturnsToTitle, testOccupiedAndCorruptedSlotsAskFirst, testCancelAndEscapeLeaveSlotFilesByteIdentical, testConfirmOverwritesOnlyOccupiedSlot, testConfirmOverwritesCorruptedSlot, testSecondSelectionWhileSaveQuitPendingIgnored, testSaveQuitWriteFailureReturnsToPauseMenuWithError, testNewRunAndReturnToTitleClearSavePicker, testHardcoreSaveQuitIgnoredWorkerStillRefuses, testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting, testSaveQuitSuccessGoesToTitle, testResumeBeforeSaveCallbackDoesNotQuit.
 
 **Defect fixed.** The red "Corrupted" badge sat below its own text in the picker card and the overwrite dialog. Both now use `SlotPickerStyle.corruptedBadgeItems`; test `testCorruptedBadgeIsCenteredOnItsGlyphs`. `swift test --filter GamePresentationTests`: 663 tests, 1 skipped, 0 failures.
 
-**Release captures** (0.229.2 with the fix, in `build/launch/`): (a) `30-a-pause.png`, (b) `31-b-picker.png`, (c) `32-c-overwrite-occupied.png`, (d) `45-open2.png`, (e) `60-e-title.png`, (f) `64-f-hardcore-pause.png`.
+**Release captures** (merged 0.230.0 with the fix, in `build/launch/`): (a) `71-a-pause.png`, (b) `72-b-picker.png`, (c) `73-c.png`, (d) `76-d.png`, (e) `79-e-title.png`, (f) `82-f-hardcore-pause.png`.
 
 **Cancel check.** Cancel and Escape on both overwrite dialogs returned to the picker and wrote nothing; slot 3 stayed absent. `shasum -a 256` before opening the dialogs and after were identical:
 
@@ -50,10 +50,10 @@ Out of scope: new picker or dialog features, corrupted-slot deletion (`save-corr
 
 Slot 2 is garbage bytes with no sidecar.
 
-**Relaunch check.** After (e) the app was quit and relaunched on the same folder: Continue showed the new run in slot 3 with seed 8602355153756137865, matching `slot_3.meta.json` (`61-relaunch-continue.png`), and selecting it resumed that seed (`63-resumed-debug.png`). An earlier run on the pre-fix build also matched position: saved seed 333 at Pos (-492, 234), tick 911; resumed at the same Pos, tick 1091.
+**Relaunch check.** After (e) the app was quit and relaunched on the same folder: Continue showed the new run in slot 3 with seed 2108033763821709906 (`80-relaunch-continue.png`), and selecting it resumed that seed at the saved position, Pos (-495, 234) (`70-presave-debug.png`, `81-resumed-debug.png`).
 
-**Isolation.** Every launch used `CFFIXED_USER_HOME=<worktree>/.goal/fakehome`; the driver never wrote to `~/Documents/noirpx/saves`. Every launched app PID was confirmed exited.
+**Isolation.** Final launches set `NOIRPX_SAVE_DIR=<worktree>/.goal/saves` (and `CFFIXED_USER_HOME=<worktree>/.goal/fakehome`), confirmed with `ps -E`. Slot 1 there was saved in-app before main moved the save folder and was copied in. Every launched app PID was confirmed exited.
 
-**Observation, not reproduced.** In one sequence of dialog clicks and Escapes on the fixed build, the world map showed behind the pause menu; `m` closed it. Replaying the preceding steps did not show it again. Cause unknown.
+**Observation, not reproduced.** In one sequence of dialog clicks and Escapes on the pre-merge fixed build, the world map showed behind the pause menu; `m` closed it. Replaying the preceding steps did not show it again. Cause unknown.
 
 No showcase scenario: the change is menu badge layout, which simulation scenarios and `CaptureComparison` do not render.

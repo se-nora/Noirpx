@@ -1,7 +1,7 @@
 ---
 id: perk-expansion
 title: Add 12+ new perks for build variety
-status: todo
+status: inprogress
 priority: 35
 complexity: 5
 track: noita

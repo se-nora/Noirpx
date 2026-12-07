@@ -122,27 +122,52 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             atlasDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
             self.materialPipeline = try device.makeRenderPipelineState(descriptor: atlasDescriptor)
 
-            if let lightingFunction = library.makeFunction(name: LightingShaderSource.kernelFunctionName) {
-                do {
-                    let lightingPipeline = try device.makeComputePipelineState(function: lightingFunction)
-                    if let threadgroup = LightingShaderSource.threadgroupSize(
-                        maxTotalThreadsPerThreadgroup: lightingPipeline.maxTotalThreadsPerThreadgroup
-                    ) {
-                        self.lightingPipeline = lightingPipeline
-                        self.lightingThreadgroup = MTLSize(width: threadgroup.width, height: threadgroup.height, depth: 1)
-                    } else {
-                        let message = "Metal lighting pipeline allows fewer than \(LightTileLists.tileSize) threads"
-                            + " per threadgroup; using CPU lighting fallback."
-                        self.lightingPipelineFailure = message
-                        reportLightingFailureOnce(message)
-                    }
-                } catch {
-                    let message = "Could not create Metal lighting pipeline; using CPU lighting fallback: \(error.localizedDescription)"
+            // First, create a temporary pipeline to query the device's max threads per threadgroup.
+            // We use the maximum threadgroup height (16) for this initial compilation.
+            var threadgroupHeight = LightTileLists.tileSize
+            var lightingPipeline: MTLComputePipelineState?
+            var threadgroup: (width: Int, height: Int)?
+
+            // Helper to compile the lighting kernel with a given threadgroup height.
+            // Shipping renderer uses useSharedAttenuation: false (Lever B measured as regression).
+            func makeLightingPipeline(threadgroupHeight: Int) throws -> MTLComputePipelineState? {
+                let msl = LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: false)
+                let library = try device.makeLibrary(source: msl, options: nil)
+                guard let lightingFunction = library.makeFunction(name: LightingShaderSource.kernelFunctionName) else {
+                    return nil
+                }
+                return try device.makeComputePipelineState(function: lightingFunction)
+            }
+
+            do {
+                // Create initial pipeline to determine max threads per threadgroup.
+                let initialPipeline = try makeLightingPipeline(threadgroupHeight: threadgroupHeight)
+                guard let initialPipeline else {
+                    throw NSError(domain: "MetalRenderer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Metal lightingCompute function is missing"])
+                }
+                let maxThreads = initialPipeline.maxTotalThreadsPerThreadgroup
+                if let tg = LightingShaderSource.threadgroupSize(maxTotalThreadsPerThreadgroup: maxThreads) {
+                    threadgroup = tg
+                    threadgroupHeight = tg.height
+                } else {
+                    let message = "Metal lighting pipeline allows fewer than \(LightTileLists.tileSize) threads per threadgroup; using CPU lighting fallback."
                     self.lightingPipelineFailure = message
                     reportLightingFailureOnce(message)
                 }
-            } else {
-                let message = "Metal lightingCompute function is missing; using CPU lighting fallback."
+
+                // Recompile with the correct threadgroup height if it differs from the initial guess.
+                if threadgroupHeight != LightTileLists.tileSize {
+                    lightingPipeline = try makeLightingPipeline(threadgroupHeight: threadgroupHeight)
+                } else {
+                    lightingPipeline = initialPipeline
+                }
+
+                if let pipeline = lightingPipeline, let tg = threadgroup {
+                    self.lightingPipeline = pipeline
+                    self.lightingThreadgroup = MTLSize(width: tg.width, height: tg.height, depth: 1)
+                }
+            } catch {
+                let message = "Could not create Metal lighting pipeline; using CPU lighting fallback: \(error.localizedDescription)"
                 self.lightingPipelineFailure = message
                 reportLightingFailureOnce(message)
             }

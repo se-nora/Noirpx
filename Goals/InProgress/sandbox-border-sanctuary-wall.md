@@ -1,7 +1,7 @@
 ---
 id: sandbox-border-sanctuary-wall
 title: Restore the indestructible sandbox border and pin rendering of every material
-status: todo
+status: inprogress
 priority: 30
 track: infra
 runner: claude

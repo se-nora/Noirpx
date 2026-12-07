@@ -647,11 +647,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         // Missing asset → silent no-op with logged warning.
         // In .skipped mode, buffers aren't needed for sink path; only warn if asset missing.
         // ambientStop is a control event: it has no asset and must always be enqueued.
+        // creatureHurt/creatureDeath fallbacks were already logged once at init
+        // when the vocal tables were built, so they are not logged here; this
+        // keeps the tick thread free of per-event string interpolation.
         if buffer == nil {
             if soundID == .ambientStop {
                 // Control event: enqueue without logging a missing asset.
             } else {
-                logMissingAsset(event: event, soundID: soundID)
+                if soundID != .creatureHurt && soundID != .creatureDeath {
+                    logMissingAsset(event: event, soundID: soundID)
+                }
                 if engineStartMode == .real {
                     return
                 }

@@ -3,7 +3,7 @@ import Foundation
 
 /// Protocol for loading audio assets, enabling test doubles that track
 /// load calls without disk I/O.
-public protocol AudioAssetLoading: Sendable {
+protocol AudioAssetLoading: Sendable {
     /// Load a `.caf` asset by name (extension omitted). Returns nil if the
     /// asset is missing or cannot be decoded. Results may be cached.
     func load(named name: String) -> AVAudioPCMBuffer?

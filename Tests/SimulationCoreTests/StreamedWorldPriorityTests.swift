@@ -225,6 +225,18 @@ final class StreamedWorldPriorityTests: XCTestCase {
         assertThrows(.notStarted, &fresh) { _ = try $0.advance(focus: home, input) }
     }
 
+    func testPriorityAdvanceWithNonResidentSimulatedRegionThrowsWithoutChange() throws {
+        var camera = PriorityCameraFixture()
+        var world = try StreamedWorld(seed: seed)
+        let input = try camera.input(home)
+        _ = try world.stream(focus: home, input)
+        let window = Support.inWorld(StreamedWorld.chunkWindow(around: home, radius: StreamedWorld.simulatedRadius))
+        let missing = window.first { !world.residentChunks.contains($0) }
+        XCTAssertNotNil(missing, "one budgeted step must leave the simulated window partly non-resident")
+        let expected = try XCTUnwrap(missing)
+        assertThrows(.activeRegionNotResident(expected), &world) { _ = try $0.advance(focus: home, input) }
+    }
+
     func testPriorityRecenterWithPendingCommandsInvalidInputLeavesWorldUnchanged() throws {
         var camera = PriorityCameraFixture()
         let input = try camera.input(home)

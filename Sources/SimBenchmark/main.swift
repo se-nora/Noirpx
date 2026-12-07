@@ -133,7 +133,7 @@ func printUsage() {
     let msg = """
 Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
                     | --streaming [--screenshots <dir>] | --streaming-priority
-  --digest  Also print each scene's final snapshot digest (16 hex chars)
+  --digest   Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
   --phased   Time the dense scenes under scan, phased on 1 worker and phased on 4 workers (exclusive)

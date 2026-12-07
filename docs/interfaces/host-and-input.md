@@ -244,6 +244,23 @@ advances every chunk in `activeChunks`.
 
 - **Non-goals**: Audible quality/loudness balance is explicitly **unverified** per acceptance criteria. Crossfade, ambient, music, voice systems unchanged.
 
+#### Per-species creature hurt and death vocals
+
+- **Event contract**: `AudioEvent.creatureHurt` and `.creatureDeath` carry `kind: Creature.Kind`. `Simulation.emitCreatureHurtAudio` / `emitCreatureDeathAudio` emit them from `CaveRun.advanceCreatures` at 3 hurt sites (material hazard, projectile, explosion) and 1 death site. Parent death audio fires at `wasAlive && !creature.alive`, before split-on-death children spawn.
+
+- **Manifest keys**: `creatureHurt-<speciesId>` / `creatureDeath-<speciesId>` for all 21 species, beside the generic `creatureHurt` / `creatureDeath`. `speciesId` is `species(for: kind).id` (e.g. `smallworm` for `.smallWorm`).
+
+- **Fallback chain** (`AudioEngine.resolveCreatureVocalAsset(kind:isHurt:manifest:)`):
+  1. Species key `creatureHurt-<speciesId>` / `creatureDeath-<speciesId>`
+  2. Generic key `creatureHurt` / `creatureDeath`
+  3. Built-in name `creature-hurt` / `creature-death`
+
+- **Init-built tables**: `AudioEngine.init` calls `buildCreatureVocalTables(manifest:loader:)` once and keeps the immutable `CreatureVocalTables`: per-kind hurt and death buffers in the voice-pool format (float32 44.1 kHz mono) plus their asset names. A missing species key or file falls back to the generic buffer. Every kind has a species or generic buffer from init; `play()` does no file I/O and builds no key strings for creature vocals; fallbacks are logged once at init. A kind is silent only if the generic buffer is missing too. Voice bus and priorities are unchanged.
+
+- **Retrigger cooldown**: Per `(assetName, 16×16-cell bucket)`, 4 ticks. The table's asset names are the cooldown keys, so different species at the same position do not suppress each other.
+
+- **Assets**: 42 int16 mono 44.1 kHz CAFs (`creature-<speciesId>-hurt.caf` / `-death.caf`), at most 2 MiB in total, generated with fixed seeds from 8 timbre families by defense profile and movement mode, one slot per species. Regenerate with `python3 scripts/generate-audio-assets.py --creature-vocals`; check the committed files with `python3 scripts/generate-audio-assets.py --creature-vocals --verify`.
+
 ## Headless mode (macOS)
 
 `Noirpx --headless --out <dir> [--size WxH] [--scale 1-4]` plus exactly one of

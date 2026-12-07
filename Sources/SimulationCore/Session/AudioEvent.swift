@@ -2,12 +2,14 @@
 ///
 /// The host consumes these via `AudioPlayback.play(_:)` to play sounds for
 /// explosions, spell casts, creature hurt/death, material contacts, and
-/// ambient biome beds. Events carry no platform types, no asset references,
-/// and no spatial data — they are pure data safe to emit from the fixed tick.
+/// ambient biome beds. Events carry cell positions and velocities for spatial
+/// playback, and creature events carry the creature's `kind`, which the host
+/// resolves to an asset. Events carry no platform types and no asset names —
+/// they are pure data safe to emit from the fixed tick.
 ///
 /// Follows the existing pattern of `ExplosionDamageEvent`, `BlastFlash`, and
 /// `lastProjectilePaths`: presentation-only sidecar state excluded from the
-/// simulation snapshot digest.
+/// simulation snapshot, digest, replay, and save.
 public enum AudioEvent: Equatable, Hashable, Sendable {
     /// An explosion detonated at `center` with `power` on `tick`.
     /// `velocity` is `(0, 0)` — explosions are instantaneous.
@@ -19,11 +21,13 @@ public enum AudioEvent: Equatable, Hashable, Sendable {
 
     /// A creature took `damage` at `position` on `tick`.
     /// `velocity` is the creature's current velocity (cells/tick).
-    case creatureHurt(creatureId: UInt64, position: CellPosition, damage: Int, velocity: CellVelocity?, tick: UInt64)
+    /// `kind` is the creature's species kind for per-species vocal resolution.
+    case creatureHurt(creatureId: UInt64, position: CellPosition, damage: Int, velocity: CellVelocity?, kind: Creature.Kind, tick: UInt64)
 
     /// A creature died at `position` on `tick`.
     /// `velocity` is the creature's velocity at death (cells/tick).
-    case creatureDeath(creatureId: UInt64, position: CellPosition, velocity: CellVelocity?, tick: UInt64)
+    /// `kind` is the creature's species kind for per-species vocal resolution.
+    case creatureDeath(creatureId: UInt64, position: CellPosition, velocity: CellVelocity?, kind: Creature.Kind, tick: UInt64)
 
     /// A material contact of `intensity` at `position` on `tick` (e.g. water
     /// splash, fire crackle). `secondaryMaterial` is the other material in the

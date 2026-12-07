@@ -1420,15 +1420,17 @@ public struct Simulation {
     /// Hook: emits a creature hurt audio event.
     /// Called from CaveRun.advanceCreatures when a creature takes damage (wired by `audio-creature`).
     /// `velocity` is the creature's current velocity (cells/tick), clamped to Int8 range.
-    public mutating func emitCreatureHurtAudio(creatureId: UInt64, position: CellPosition, damage: Int, velocity: CellVelocity) {
-        audioPlayback?.play(.creatureHurt(creatureId: creatureId, position: position, damage: damage, velocity: velocity, tick: self.tick))
+    /// `kind` is the creature's species kind for per-species vocal resolution.
+    public mutating func emitCreatureHurtAudio(creatureId: UInt64, position: CellPosition, damage: Int, velocity: CellVelocity, kind: Creature.Kind) {
+        audioPlayback?.play(.creatureHurt(creatureId: creatureId, position: position, damage: damage, velocity: velocity, kind: kind, tick: self.tick))
     }
 
     /// Hook: emits a creature death audio event.
     /// Called from CaveRun.advanceCreatures when a creature dies (wired by `audio-creature`).
     /// `velocity` is the creature's velocity at death (cells/tick), clamped to Int8 range.
-    public mutating func emitCreatureDeathAudio(creatureId: UInt64, position: CellPosition, velocity: CellVelocity) {
-        audioPlayback?.play(.creatureDeath(creatureId: creatureId, position: position, velocity: velocity, tick: self.tick))
+    /// `kind` is the creature's species kind for per-species vocal resolution.
+    public mutating func emitCreatureDeathAudio(creatureId: UInt64, position: CellPosition, velocity: CellVelocity, kind: Creature.Kind) {
+        audioPlayback?.play(.creatureDeath(creatureId: creatureId, position: position, velocity: velocity, kind: kind, tick: self.tick))
     }
 
     /// Placeholder hook: emits a material contact audio event.

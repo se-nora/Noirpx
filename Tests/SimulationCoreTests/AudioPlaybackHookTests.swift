@@ -232,25 +232,27 @@ final class AudioPlaybackHookTests: XCTestCase {
         sim.audioPlayback = mock
 
         // Call placeholder hooks - they should emit events normally
-        sim.emitCreatureHurtAudio(creatureId: 1, position: p(0, 0), damage: 1, velocity: .zero)
-        sim.emitCreatureDeathAudio(creatureId: 2, position: p(1, 1), velocity: .zero)
+        sim.emitCreatureHurtAudio(creatureId: 1, position: p(0, 0), damage: 1, velocity: .zero, kind: .crawler)
+        sim.emitCreatureDeathAudio(creatureId: 2, position: p(1, 1), velocity: .zero, kind: .basher)
         sim.emitMaterialContactAudio(material: .water, position: p(2, 2), intensity: 100)
         sim.emitAmbientBedAudio(biome: "test biome")
 
         let calls = mock.recordedCalls()
         XCTAssertEqual(calls.count, 4)
 
-        if case .creatureHurt(let id, let pos, let dmg, let velocity, _) = calls[0] {
+        if case .creatureHurt(let id, let pos, let dmg, let velocity, let kind, _) = calls[0] {
             XCTAssertEqual(id, 1)
             XCTAssertEqual(pos, p(0, 0))
             XCTAssertEqual(dmg, 1)
             XCTAssertEqual(velocity, CellVelocity.zero)
+            XCTAssertEqual(kind, .crawler)
         } else { XCTFail("Event 0 should be creatureHurt") }
 
-        if case .creatureDeath(let id, let pos, let velocity, _) = calls[1] {
+        if case .creatureDeath(let id, let pos, let velocity, let kind, _) = calls[1] {
             XCTAssertEqual(id, 2)
             XCTAssertEqual(pos, p(1, 1))
             XCTAssertEqual(velocity, CellVelocity.zero)
+            XCTAssertEqual(kind, .basher)
         } else { XCTFail("Event 1 should be creatureDeath") }
 
 if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2] {
@@ -497,17 +499,18 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
 
         // Verify creature hurt audio event was emitted for OUR creature
         let calls = mock.recordedCalls()
-        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, UInt64)? in
-            if case .creatureHurt(let id, let position, let damage, let velocity, let tick) = event, id == creatureId {
-                return (id, position, damage, velocity, tick)
+        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, Creature.Kind, UInt64)? in
+            if case .creatureHurt(let id, let position, let damage, let velocity, let kind, let tick) = event, id == creatureId {
+                return (id, position, damage, velocity, kind, tick)
             }
             return nil
         }
         XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for our creature")
-        if let (id, position, damage, velocity, tick) = hurtCalls.first {
+        if let (id, position, damage, velocity, kind, tick) = hurtCalls.first {
             XCTAssertEqual(id, creatureId, "Creature ID should match")
             XCTAssertEqual(position, pos, "Position should match creature position")
             XCTAssertGreaterThan(damage, 0, "Damage should be positive")
+            XCTAssertEqual(kind, .crawler, "Kind should match creature species")
             XCTAssertEqual(tick, run.currentTick, "Tick should match current tick")
         }
     }
@@ -533,17 +536,18 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
 
         // Verify creature hurt audio event was emitted for OUR creature
         let calls = mock.recordedCalls()
-        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, UInt64)? in
-            if case .creatureHurt(let id, let position, let damage, let velocity, let tick) = event, id == creatureId {
-                return (id, position, damage, velocity, tick)
+        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, Creature.Kind, UInt64)? in
+            if case .creatureHurt(let id, let position, let damage, let velocity, let kind, let tick) = event, id == creatureId {
+                return (id, position, damage, velocity, kind, tick)
             }
             return nil
         }
         XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for our creature for explosion")
-        if let (id, position, damage, velocity, tick) = hurtCalls.first {
+        if let (id, position, damage, velocity, kind, tick) = hurtCalls.first {
             XCTAssertEqual(id, creatureId, "Creature ID should match")
             XCTAssertEqual(position, pos, "Position should match creature position")
             XCTAssertGreaterThan(damage, 0, "Damage should be positive")
+            XCTAssertEqual(kind, .crawler, "Kind should match creature species")
             XCTAssertEqual(tick, run.currentTick, "Tick should match current tick")
         }
     }
@@ -571,16 +575,17 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
 
         // Verify creature death audio event was emitted for OUR creature
         let calls = mock.recordedCalls()
-        let deathCalls = calls.compactMap { event -> (UInt64, CellPosition, CellVelocity?, UInt64)? in
-            if case .creatureDeath(let id, let position, let velocity, let tick) = event, id == creatureId {
-                return (id, position, velocity, tick)
+        let deathCalls = calls.compactMap { event -> (UInt64, CellPosition, CellVelocity?, Creature.Kind, UInt64)? in
+            if case .creatureDeath(let id, let position, let velocity, let kind, let tick) = event, id == creatureId {
+                return (id, position, velocity, kind, tick)
             }
             return nil
         }
         XCTAssertEqual(deathCalls.count, 1, "Exactly one creatureDeath event should be emitted for our creature on death")
-        if let (id, position, velocity, tick) = deathCalls.first {
+        if let (id, position, velocity, kind, tick) = deathCalls.first {
             XCTAssertEqual(id, creatureId, "Creature ID should match")
             XCTAssertEqual(position, pos, "Position should match creature position")
+            XCTAssertEqual(kind, .crawler, "Kind should match creature species")
             XCTAssertEqual(tick, run.currentTick, "Tick should match current tick")
         }
     }
@@ -611,7 +616,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
 
         let calls = mock.recordedCalls()
         let deathCalls = calls.compactMap { event -> Bool in
-            if case .creatureDeath(let id, _, _, _) = event, id == creatureId { return true }
+            if case .creatureDeath(let id, _, _, _, _) = event, id == creatureId { return true }
             return false
         }
         XCTAssertEqual(deathCalls.count, 0, "No death event should be emitted for our already-dead creature")
@@ -648,7 +653,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         // Verify NO creatureHurt event for immune creature
         let calls = mock.recordedCalls()
         let hurtCount = calls.filter { event in
-            if case .creatureHurt(let id, _, _, _, _) = event {
+            if case .creatureHurt(let id, _, _, _, _, _) = event {
                 return id == creatureId
             }
             return false
@@ -669,17 +674,18 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
 
         // Verify creature hurt audio event was emitted for material damage for OUR creature
         let calls = mock.recordedCalls()
-        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, UInt64)? in
-            if case .creatureHurt(let id, let position, let damage, let velocity, let tick) = event, id == creatureId {
-                return (id, position, damage, velocity, tick)
+        let hurtCalls = calls.compactMap { event -> (UInt64, CellPosition, Int, CellVelocity?, Creature.Kind, UInt64)? in
+            if case .creatureHurt(let id, let position, let damage, let velocity, let kind, let tick) = event, id == creatureId {
+                return (id, position, damage, velocity, kind, tick)
             }
             return nil
         }
         XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for material hazard for our creature")
-        if let (id, position, damage, velocity, tick) = hurtCalls.first {
+        if let (id, position, damage, velocity, kind, tick) = hurtCalls.first {
             XCTAssertEqual(id, creatureId, "Creature ID should match")
             XCTAssertEqual(position, pos, "Position should match creature position")
             XCTAssertGreaterThan(damage, 0, "Damage should be positive")
+            XCTAssertEqual(kind, .crawler, "Kind should match creature species")
             XCTAssertEqual(tick, run.currentTick, "Tick should match current tick")
         }
     }
@@ -713,5 +719,81 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         // Also verify the mock received events (sanity: AudioPlayback was actually called)
         let calls = mock.recordedCalls()
         XCTAssertGreaterThan(calls.count, 0, "Mock should have recorded audio events")
+    }
+
+    // MARK: - Per-species creature vocal kind
+
+    /// Injects a lethal explosion centered on the creature's body, then advances creatures.
+    private func explodeCreature(_ creatureId: UInt64, in run: inout CaveRun) throws {
+        let creature = try XCTUnwrap(run.creatures.first { $0.id == creatureId && $0.alive })
+        let center = creature.center
+        let tick = run.currentTick
+        try run.mutateSimulation { sim in
+            sim.lastProjectilePaths.removeAll(keepingCapacity: true)
+            sim.lastExplosionDamage = ExplosionDamageEvent(center: center, power: 999, tick: tick, damageType: .explosive)
+        }
+        try run.advanceCreatures()
+    }
+
+    private func hurtKinds(for creatureId: UInt64, in calls: [AudioEvent]) -> [Creature.Kind] {
+        calls.compactMap { event in
+            if case .creatureHurt(let id, _, _, _, let kind, _) = event, id == creatureId { return kind }
+            return nil
+        }
+    }
+
+    private func deathKinds(for creatureId: UInt64, in calls: [AudioEvent]) -> [Creature.Kind] {
+        calls.compactMap { event in
+            if case .creatureDeath(let id, _, _, let kind, _) = event, id == creatureId { return kind }
+            return nil
+        }
+    }
+
+    func testCreatureAudioKindMatchesEverySpecies() throws {
+        for kind in Creature.Kind.allCases {
+            var run = try CaveRun(seed: 1, width: 256, height: 128)
+            let mock = MockAudioPlayback()
+            run.setAudioPlayback(mock)
+            let spawn = run.world.spawn
+            let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
+            let creatureId = try XCTUnwrap(run.addCreature(kind: kind, at: ground))
+
+            try explodeCreature(creatureId, in: &run)
+
+            let calls = mock.recordedCalls()
+            let hurt = hurtKinds(for: creatureId, in: calls)
+            let deaths = deathKinds(for: creatureId, in: calls)
+            XCTAssertGreaterThanOrEqual(hurt.count, 1, "\(kind) should emit a creatureHurt event")
+            XCTAssertEqual(deaths.count, 1, "\(kind) should emit exactly one creatureDeath event")
+            XCTAssertEqual(hurt + deaths, Array(repeating: kind, count: hurt.count + deaths.count),
+                           "Every \(kind) hurt and death event should carry \(kind)")
+        }
+    }
+
+    func testSplitOnDeathParentAndChildKinds() throws {
+        let pairs: [(parent: Creature.Kind, child: Creature.Kind)] = [(.broodmaw, .broodmite), (.splitwing, .splitling)]
+        for (parentKind, childKind) in pairs {
+            XCTAssertEqual(species(for: parentKind).splitProfile?.childKind, childKind)
+
+            var run = try CaveRun(seed: 1, width: 256, height: 128)
+            let mock = MockAudioPlayback()
+            run.setAudioPlayback(mock)
+            let spawn = run.world.spawn
+            let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
+            let parentId = try XCTUnwrap(run.addCreature(kind: parentKind, at: ground))
+
+            let idsBeforeSplit = Set(run.creatures.map(\.id))
+            try explodeCreature(parentId, in: &run)
+            XCTAssertEqual(deathKinds(for: parentId, in: mock.recordedCalls()), [parentKind],
+                           "\(parentKind) death should carry \(parentKind)")
+
+            let child = try XCTUnwrap(run.creatures.first {
+                $0.kind == childKind && $0.alive && !idsBeforeSplit.contains($0.id)
+            })
+            mock.reset()
+            try explodeCreature(child.id, in: &run)
+            XCTAssertEqual(deathKinds(for: child.id, in: mock.recordedCalls()), [childKind],
+                           "\(childKind) death should carry \(childKind)")
+        }
     }
 }

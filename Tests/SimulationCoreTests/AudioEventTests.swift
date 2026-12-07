@@ -56,14 +56,16 @@ final class AudioEventTests: XCTestCase {
         let damage = 2
         let tick: UInt64 = 7
         let velocity = v(1, 2)
+        let kind = Creature.Kind.crawler
 
-        let event = AudioEvent.creatureHurt(creatureId: creatureId, position: position, damage: damage, velocity: velocity, tick: tick)
+        let event = AudioEvent.creatureHurt(creatureId: creatureId, position: position, damage: damage, velocity: velocity, kind: kind, tick: tick)
 
-        if case .creatureHurt(let id, let pos, let dmg, let vel, let t) = event {
+        if case .creatureHurt(let id, let pos, let dmg, let vel, let k, let t) = event {
             XCTAssertEqual(id, creatureId)
             XCTAssertEqual(pos, position)
             XCTAssertEqual(dmg, damage)
             XCTAssertEqual(vel, velocity)
+            XCTAssertEqual(k, kind)
             XCTAssertEqual(t, tick)
         } else {
             XCTFail("Event should be .creatureHurt case")
@@ -75,13 +77,15 @@ final class AudioEventTests: XCTestCase {
         let position = p(100, -50)
         let tick: UInt64 = 200
         let velocity = v(-5, 3)
+        let kind = Creature.Kind.basher
 
-        let event = AudioEvent.creatureDeath(creatureId: creatureId, position: position, velocity: velocity, tick: tick)
+        let event = AudioEvent.creatureDeath(creatureId: creatureId, position: position, velocity: velocity, kind: kind, tick: tick)
 
-        if case .creatureDeath(let id, let pos, let vel, let t) = event {
+        if case .creatureDeath(let id, let pos, let vel, let k, let t) = event {
             XCTAssertEqual(id, creatureId)
             XCTAssertEqual(pos, position)
             XCTAssertEqual(vel, velocity)
+            XCTAssertEqual(k, kind)
             XCTAssertEqual(t, tick)
         } else {
             XCTFail("Event should be .creatureDeath case")

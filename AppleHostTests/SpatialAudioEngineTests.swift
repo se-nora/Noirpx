@@ -182,7 +182,7 @@ final class SpatialAudioEngineTests: XCTestCase {
 
         // No listener set (nil)
         // Fallback: listenerPos = eventPos → dx=0, dy=0 → pan=0, gain=1
-        engine.play(.creatureHurt(creatureId: 1, position: CellPosition(x: 10, y: 10), damage: 1, velocity: nil, tick: 1))
+        engine.play(.creatureHurt(creatureId: 1, position: CellPosition(x: 10, y: 10), damage: 1, velocity: nil, kind: .crawler, tick: 1))
 
         try await drainExpectation(on: engine, collector: collector, expected: 1)
 
@@ -222,8 +222,8 @@ engine.play(.materialContact(material: .water, secondaryMaterial: nil, position:
         let events: [AudioEvent] = [
             .explosion(center: CellPosition(x: 5, y: 5), power: 300, velocity: nil, tick: 1),  // power 300 → high
             .spellCast(origin: CellPosition(x: 10, y: 0), spellId: "fireball", velocity: nil, tick: 2),
-            .creatureHurt(creatureId: 1, position: CellPosition(x: 0, y: 20), damage: 5, velocity: nil, tick: 3),
-            .creatureDeath(creatureId: 2, position: CellPosition(x: -10, y: 0), velocity: nil, tick: 4),
+            .creatureHurt(creatureId: 1, position: CellPosition(x: 0, y: 20), damage: 5, velocity: nil, kind: .crawler, tick: 3),
+            .creatureDeath(creatureId: 2, position: CellPosition(x: -10, y: 0), velocity: nil, kind: .crawler, tick: 4),
             .materialContact(material: .water, secondaryMaterial: nil, position: CellPosition(x: 24, y: 0), intensity: 255, tick: 5),
         ]
 

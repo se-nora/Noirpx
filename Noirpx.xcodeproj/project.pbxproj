@@ -85,6 +85,49 @@
 		A10000000000000000000037 /* music-ember-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* music-ember-layer1.caf */; };
 		A10000000000000000000038 /* music-crystallab-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* music-crystallab-base.caf */; };
 		A10000000000000000000039 /* music-crystallab-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* music-crystallab-layer1.caf */; };
+		A1000000000000000000C001 /* creature-crawler-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C001 /* creature-crawler-hurt.caf */; };
+		A1000000000000000000C002 /* creature-crawler-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C002 /* creature-crawler-death.caf */; };
+		A1000000000000000000C003 /* creature-basher-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C003 /* creature-basher-hurt.caf */; };
+		A1000000000000000000C004 /* creature-basher-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C004 /* creature-basher-death.caf */; };
+		A1000000000000000000C005 /* creature-scuttler-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C005 /* creature-scuttler-hurt.caf */; };
+		A1000000000000000000C006 /* creature-scuttler-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C006 /* creature-scuttler-death.caf */; };
+		A1000000000000000000C007 /* creature-bounder-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C007 /* creature-bounder-hurt.caf */; };
+		A1000000000000000000C008 /* creature-bounder-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C008 /* creature-bounder-death.caf */; };
+		A1000000000000000000C009 /* creature-skitter-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C009 /* creature-skitter-hurt.caf */; };
+		A1000000000000000000C00A /* creature-skitter-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C00A /* creature-skitter-death.caf */; };
+		A1000000000000000000C00B /* creature-emberwing-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C00B /* creature-emberwing-hurt.caf */; };
+		A1000000000000000000C00C /* creature-emberwing-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C00C /* creature-emberwing-death.caf */; };
+		A1000000000000000000C00D /* creature-slimeskimmer-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C00D /* creature-slimeskimmer-hurt.caf */; };
+		A1000000000000000000C00E /* creature-slimeskimmer-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C00E /* creature-slimeskimmer-death.caf */; };
+		A1000000000000000000C00F /* creature-crystalstalker-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C00F /* creature-crystalstalker-hurt.caf */; };
+		A1000000000000000000C010 /* creature-crystalstalker-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C010 /* creature-crystalstalker-death.caf */; };
+		A1000000000000000000C011 /* creature-spitling-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C011 /* creature-spitling-hurt.caf */; };
+		A1000000000000000000C012 /* creature-spitling-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C012 /* creature-spitling-death.caf */; };
+		A1000000000000000000C013 /* creature-chargeshade-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C013 /* creature-chargeshade-hurt.caf */; };
+		A1000000000000000000C014 /* creature-chargeshade-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C014 /* creature-chargeshade-death.caf */; };
+		A1000000000000000000C015 /* creature-burstback-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C015 /* creature-burstback-hurt.caf */; };
+		A1000000000000000000C016 /* creature-burstback-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C016 /* creature-burstback-death.caf */; };
+		A1000000000000000000C017 /* creature-turretmoth-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C017 /* creature-turretmoth-hurt.caf */; };
+		A1000000000000000000C018 /* creature-turretmoth-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C018 /* creature-turretmoth-death.caf */; };
+		A1000000000000000000C019 /* creature-healmender-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C019 /* creature-healmender-hurt.caf */; };
+		A1000000000000000000C01A /* creature-healmender-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C01A /* creature-healmender-death.caf */; };
+		A1000000000000000000C01B /* creature-cowardmite-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C01B /* creature-cowardmite-hurt.caf */; };
+		A1000000000000000000C01C /* creature-cowardmite-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C01C /* creature-cowardmite-death.caf */; };
+		A1000000000000000000C01D /* creature-suicidegrub-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C01D /* creature-suicidegrub-hurt.caf */; };
+		A1000000000000000000C01E /* creature-suicidegrub-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C01E /* creature-suicidegrub-death.caf */; };
+		A1000000000000000000C01F /* creature-smallworm-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C01F /* creature-smallworm-hurt.caf */; };
+		A1000000000000000000C020 /* creature-smallworm-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C020 /* creature-smallworm-death.caf */; };
+		A1000000000000000000C021 /* creature-largeworm-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C021 /* creature-largeworm-hurt.caf */; };
+		A1000000000000000000C022 /* creature-largeworm-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C022 /* creature-largeworm-death.caf */; };
+		A1000000000000000000C023 /* creature-broodmaw-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C023 /* creature-broodmaw-hurt.caf */; };
+		A1000000000000000000C024 /* creature-broodmaw-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C024 /* creature-broodmaw-death.caf */; };
+		A1000000000000000000C025 /* creature-broodmite-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C025 /* creature-broodmite-hurt.caf */; };
+		A1000000000000000000C026 /* creature-broodmite-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C026 /* creature-broodmite-death.caf */; };
+		A1000000000000000000C027 /* creature-splitwing-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C027 /* creature-splitwing-hurt.caf */; };
+		A1000000000000000000C028 /* creature-splitwing-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C028 /* creature-splitwing-death.caf */; };
+		A1000000000000000000C029 /* creature-splitling-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C029 /* creature-splitling-hurt.caf */; };
+		A1000000000000000000C02A /* creature-splitling-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C02A /* creature-splitling-death.caf */; };
+		A1000000000000000000C030 /* AudioCreatureVocalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C030 /* AudioCreatureVocalTests.swift */; };
 		A1000000000000000000003a /* LoadingProgress.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000039 /* LoadingProgress.swift */; };
 		A1000000000000000000003c /* LoadingProgressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003b /* LoadingProgressTests.swift */; };
 		A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003e /* AudioEngineMixerTests.swift */; };
@@ -176,6 +219,49 @@
 		A20000000000000000000036 /* music-ember-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-ember-layer1.caf; sourceTree = "<group>"; };
 		A20000000000000000000037 /* music-crystallab-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-base.caf; sourceTree = "<group>"; };
 		A20000000000000000000038 /* music-crystallab-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-layer1.caf; sourceTree = "<group>"; };
+		A2000000000000000000C001 /* creature-crawler-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-crawler-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C002 /* creature-crawler-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-crawler-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C003 /* creature-basher-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-basher-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C004 /* creature-basher-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-basher-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C005 /* creature-scuttler-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-scuttler-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C006 /* creature-scuttler-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-scuttler-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C007 /* creature-bounder-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-bounder-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C008 /* creature-bounder-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-bounder-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C009 /* creature-skitter-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-skitter-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C00A /* creature-skitter-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-skitter-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C00B /* creature-emberwing-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-emberwing-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C00C /* creature-emberwing-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-emberwing-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C00D /* creature-slimeskimmer-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-slimeskimmer-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C00E /* creature-slimeskimmer-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-slimeskimmer-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C00F /* creature-crystalstalker-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-crystalstalker-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C010 /* creature-crystalstalker-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-crystalstalker-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C011 /* creature-spitling-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-spitling-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C012 /* creature-spitling-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-spitling-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C013 /* creature-chargeshade-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-chargeshade-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C014 /* creature-chargeshade-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-chargeshade-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C015 /* creature-burstback-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-burstback-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C016 /* creature-burstback-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-burstback-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C017 /* creature-turretmoth-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-turretmoth-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C018 /* creature-turretmoth-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-turretmoth-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C019 /* creature-healmender-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-healmender-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C01A /* creature-healmender-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-healmender-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C01B /* creature-cowardmite-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-cowardmite-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C01C /* creature-cowardmite-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-cowardmite-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C01D /* creature-suicidegrub-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-suicidegrub-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C01E /* creature-suicidegrub-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-suicidegrub-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C01F /* creature-smallworm-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-smallworm-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C020 /* creature-smallworm-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-smallworm-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C021 /* creature-largeworm-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-largeworm-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C022 /* creature-largeworm-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-largeworm-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C023 /* creature-broodmaw-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-broodmaw-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C024 /* creature-broodmaw-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-broodmaw-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C025 /* creature-broodmite-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-broodmite-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C026 /* creature-broodmite-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-broodmite-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C027 /* creature-splitwing-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-splitwing-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C028 /* creature-splitwing-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-splitwing-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C029 /* creature-splitling-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-splitling-hurt.caf; sourceTree = "<group>"; };
+		A2000000000000000000C02A /* creature-splitling-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-splitling-death.caf; sourceTree = "<group>"; };
+		A2000000000000000000C030 /* AudioCreatureVocalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioCreatureVocalTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000044 /* SettingsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStore.swift; sourceTree = "<group>"; };
 		A20000000000000000000045 /* SettingsStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsStoreTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000053 /* InstanceLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstanceLabel.swift; sourceTree = "<group>"; };
@@ -244,6 +330,48 @@
 				A10000000000000000000037 /* music-ember-layer1.caf in Resources */,
 				A10000000000000000000038 /* music-crystallab-base.caf in Resources */,
 				A10000000000000000000039 /* music-crystallab-layer1.caf in Resources */,
+				A1000000000000000000C001 /* creature-crawler-hurt.caf in Resources */,
+				A1000000000000000000C002 /* creature-crawler-death.caf in Resources */,
+				A1000000000000000000C003 /* creature-basher-hurt.caf in Resources */,
+				A1000000000000000000C004 /* creature-basher-death.caf in Resources */,
+				A1000000000000000000C005 /* creature-scuttler-hurt.caf in Resources */,
+				A1000000000000000000C006 /* creature-scuttler-death.caf in Resources */,
+				A1000000000000000000C007 /* creature-bounder-hurt.caf in Resources */,
+				A1000000000000000000C008 /* creature-bounder-death.caf in Resources */,
+				A1000000000000000000C009 /* creature-skitter-hurt.caf in Resources */,
+				A1000000000000000000C00A /* creature-skitter-death.caf in Resources */,
+				A1000000000000000000C00B /* creature-emberwing-hurt.caf in Resources */,
+				A1000000000000000000C00C /* creature-emberwing-death.caf in Resources */,
+				A1000000000000000000C00D /* creature-slimeskimmer-hurt.caf in Resources */,
+				A1000000000000000000C00E /* creature-slimeskimmer-death.caf in Resources */,
+				A1000000000000000000C00F /* creature-crystalstalker-hurt.caf in Resources */,
+				A1000000000000000000C010 /* creature-crystalstalker-death.caf in Resources */,
+				A1000000000000000000C011 /* creature-spitling-hurt.caf in Resources */,
+				A1000000000000000000C012 /* creature-spitling-death.caf in Resources */,
+				A1000000000000000000C013 /* creature-chargeshade-hurt.caf in Resources */,
+				A1000000000000000000C014 /* creature-chargeshade-death.caf in Resources */,
+				A1000000000000000000C015 /* creature-burstback-hurt.caf in Resources */,
+				A1000000000000000000C016 /* creature-burstback-death.caf in Resources */,
+				A1000000000000000000C017 /* creature-turretmoth-hurt.caf in Resources */,
+				A1000000000000000000C018 /* creature-turretmoth-death.caf in Resources */,
+				A1000000000000000000C019 /* creature-healmender-hurt.caf in Resources */,
+				A1000000000000000000C01A /* creature-healmender-death.caf in Resources */,
+				A1000000000000000000C01B /* creature-cowardmite-hurt.caf in Resources */,
+				A1000000000000000000C01C /* creature-cowardmite-death.caf in Resources */,
+				A1000000000000000000C01D /* creature-suicidegrub-hurt.caf in Resources */,
+				A1000000000000000000C01E /* creature-suicidegrub-death.caf in Resources */,
+				A1000000000000000000C01F /* creature-smallworm-hurt.caf in Resources */,
+				A1000000000000000000C020 /* creature-smallworm-death.caf in Resources */,
+				A1000000000000000000C021 /* creature-largeworm-hurt.caf in Resources */,
+				A1000000000000000000C022 /* creature-largeworm-death.caf in Resources */,
+				A1000000000000000000C023 /* creature-broodmaw-hurt.caf in Resources */,
+				A1000000000000000000C024 /* creature-broodmaw-death.caf in Resources */,
+				A1000000000000000000C025 /* creature-broodmite-hurt.caf in Resources */,
+				A1000000000000000000C026 /* creature-broodmite-death.caf in Resources */,
+				A1000000000000000000C027 /* creature-splitwing-hurt.caf in Resources */,
+				A1000000000000000000C028 /* creature-splitwing-death.caf in Resources */,
+				A1000000000000000000C029 /* creature-splitling-hurt.caf in Resources */,
+				A1000000000000000000C02A /* creature-splitling-death.caf in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -331,6 +459,7 @@
 				A200000000000000000E0008 /* HeadlessCommandTests.swift */,
 				A200000000000000000E0009 /* HeadlessHostTests.swift */,
 				A2000000000000000000005C /* AudioAssetContentTests.swift */,
+				A2000000000000000000C030 /* AudioCreatureVocalTests.swift */,
 		
 			A2000000000000000000004E /* GameModelSettingsDispatchTests.swift */,
 			A2000000000000000000D002 /* GameModelPanelTests.swift */,
@@ -567,6 +696,7 @@
 				A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */,
 				A100000000000000000E0009 /* HeadlessHostTests.swift in Sources */,
 				A1000000000000000000005C /* AudioAssetContentTests.swift in Sources */,
+				A1000000000000000000C030 /* AudioCreatureVocalTests.swift in Sources */,
 				A2000000000000000000004F /* GameModelSettingsDispatchTests.swift in Sources */,
 				A2000000000000000000D001 /* GameModelPanelTests.swift in Sources */,
 				A20000000000000000000051 /* GameModelTitleScreenTests.swift in Sources */,
@@ -622,7 +752,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.240.1;
+MARKETING_VERSION = 0.241.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -646,7 +776,7 @@ MARKETING_VERSION = 0.240.1;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.240.1;
+MARKETING_VERSION = 0.241.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -666,7 +796,7 @@ MARKETING_VERSION = 0.240.1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.240.1;
+MARKETING_VERSION = 0.241.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -685,7 +815,7 @@ MARKETING_VERSION = 0.240.1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.240.1;
+MARKETING_VERSION = 0.241.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -704,7 +834,7 @@ MARKETING_VERSION = 0.240.1;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.240.1;
+				MARKETING_VERSION = 0.241.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -723,7 +853,7 @@ MARKETING_VERSION = 0.240.1;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.240.1;
+				MARKETING_VERSION = 0.241.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

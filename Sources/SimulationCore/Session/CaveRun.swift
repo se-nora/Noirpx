@@ -405,7 +405,7 @@ public struct CaveRun {
                     let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
                                                 dy: Int8(clamping: creature.velocity.y))
                     simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
-                                                     damage: result.materialDamage, velocity: velocity)
+                                                     damage: result.materialDamage, velocity: velocity, kind: creature.kind)
                 }
 
                 // Collect attack outputs from the creature.
@@ -432,7 +432,7 @@ public struct CaveRun {
                             let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
                                                         dy: Int8(clamping: creature.velocity.y))
                             simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
-                                                             damage: result.healthDamage, velocity: velocity)
+                                                             damage: result.healthDamage, velocity: velocity, kind: creature.kind)
                         }
                         if !creature.alive { break }
                     }
@@ -449,7 +449,7 @@ public struct CaveRun {
                             let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
                                                         dy: Int8(clamping: creature.velocity.y))
                             simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
-                                                             damage: result.healthDamage, velocity: velocity)
+                                                             damage: result.healthDamage, velocity: velocity, kind: creature.kind)
                         }
                         creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
                     }
@@ -508,7 +508,7 @@ public struct CaveRun {
                     if wasAlive {
                         let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
                                                     dy: Int8(clamping: creature.velocity.y))
-                        simulation.emitCreatureDeathAudio(creatureId: creature.id, position: creature.position, velocity: velocity)
+                        simulation.emitCreatureDeathAudio(creatureId: creature.id, position: creature.position, velocity: velocity, kind: creature.kind)
                     }
                     
                     blood.append(contentsOf: creature.bloodCells())

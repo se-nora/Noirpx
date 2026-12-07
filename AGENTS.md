@@ -76,6 +76,12 @@ pure refactor/performance passes are exempt.
   and put the absolute MP4 path in the QA evidence.
 - If no scenario fits, say why in the goal's `## Result`.
 
+## UI screen catalog
+
+A new HUD/menu screen or state adds an entry in
+`Sources/HUDRender/UICatalog.swift`; merge reports compare those pictures
+(`HUDRender --catalog <dir>`).
+
 ## File Editing Conventions (mandatory for all passes)
 
 The file-tool rules (pre-read, exact unique `oldString`, re-read after a

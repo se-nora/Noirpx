@@ -1,0 +1,196 @@
+import Foundation
+import GamePersistence
+import GamePresentation
+import SimulationCore
+
+/// Every HUD and menu screen as a named picture (`HUDRender --catalog`), so
+/// merge reports can compare screens between commits. All inputs are fixed:
+/// a pixel changes only when the code that draws or fills a screen changes.
+enum UICatalog {
+    struct Entry {
+        enum Content {
+            /// A frame of the standard HUD tree.
+            case hud(DisplayListState)
+            case loading(LoadingScreenInput)
+        }
+
+        /// Kebab-case; the PNG file name.
+        let name: String
+        let content: Content
+    }
+
+    /// Never the app's version, so a version bump changes no picture.
+    static let versionString = "0.0.0"
+
+    /// The windowed game's default content size in points and backing scale
+    /// (`HeadlessOptions` in AppleHost).
+    private static let windowWidth = 1343
+    private static let windowHeight = 767
+    private static let backingScale = 2
+
+    /// The app's HUD canvas at its default window size, drawn at one pixel per
+    /// canvas pixel, and 44 points in pixels of that canvas.
+    static func canvas() throws -> (canvas: HUDCanvas, minimumTouchTarget: Int) {
+        guard let window = HUDCanvas(destinationWidth: windowWidth * backingScale,
+                                     destinationHeight: windowHeight * backingScale),
+              let canvas = HUDCanvas(destinationWidth: window.width, destinationHeight: window.height),
+              canvas.pixelScale == 1 else {
+            throw CatalogError("no 1:1 HUD canvas for a \(windowWidth)x\(windowHeight) window")
+        }
+        let touchTarget = (Double(44 * backingScale) / Double(window.pixelScale)).rounded(.up)
+        return (canvas, Int(touchTarget))
+    }
+
+    static func entries() throws -> [Entry] {
+        let (canvas, minimumTouchTarget) = try canvas()
+        let slots = saveSlots()
+
+        /// A screen without a run (title, seed entry, title settings).
+        func menu(_ name: String, _ configure: (inout MenuScene) -> Void) -> Entry {
+            var scene = MenuScene()
+            configure(&scene)
+            return Entry(name: name, content: .hud(menuState(scene, canvas: canvas)))
+        }
+        /// A screen over a run.
+        func run(_ name: String, _ configure: (inout HUDRender.RunScene) -> Void) throws -> Entry {
+            var scene = HUDRender.RunScene()
+            scene.version = versionString
+            scene.versionString = versionString
+            scene.showRunDetails = true
+            scene.minimumTouchTarget = minimumTouchTarget
+            scene.saveSlotStatuses = slots
+            configure(&scene)
+            return Entry(name: name, content: .hud(try HUDRender.buildState(scene, canvas: canvas)))
+        }
+
+        return [
+            menu("title") { _ in },
+            menu("title-continue") { $0.saveSlotStatuses = slots },
+            menu("seed-entry") { $0.seedEntryOpen = true; $0.seedEntryValue = "12345" },
+            menu("slot-picker-load") { $0.saveSlotStatuses = slots; $0.slotPicker = .load },
+            try run("slot-picker-save") { $0.pauseOpen = true; $0.slotPicker = .save },
+            try run("overwrite-dialog") {
+                $0.pauseOpen = true
+                $0.slotPicker = .save
+                $0.slotConfirmation = SlotConfirmation(kind: .overwrite, slot: 1)
+            },
+            menu("delete-dialog") {
+                $0.saveSlotStatuses = slots
+                $0.slotPicker = .load
+                $0.slotConfirmation = SlotConfirmation(kind: .delete, slot: 3)
+            },
+        ] + SettingsTab.allCases.map { tab in
+            menu("settings-\(tab.label.lowercased())") {
+                $0.titleScreen = false
+                $0.settingsOpen = true
+                $0.settingsTab = tab
+            }
+        } + [
+            try run("pause") { $0.pauseOpen = true },
+            try run("death-summary") { $0.died = true },
+            try run("playing-hud") { _ in },
+            try run("inventory") { $0.openInventory = true },
+            try run("material-picker") { $0.openPicker = true },
+            try run("debug-panel") { $0.openDebug = true; $0.framesPerSecond = 60; $0.renderedChunks = 12 },
+            try run("world-map") { $0.includeMap = true },
+            try run("wand-edit") { $0.wandEdit = true },
+            // Crafting opens only after the run, over the death summary.
+            try run("crafting") { $0.died = true; $0.craftingGrid = craftingGrid() },
+            try run("touch-controls") { $0.touchControls = true },
+            Entry(name: "loading", content: .loading(
+                LoadingScreenInput(stage: .worldGen, current: 1, total: 4, message: "Carving caves…"))),
+            Entry(name: "loading-error", content: .loading(
+                LoadingScreenInput(stage: .error, message: "Initialization failed"))),
+        ]
+    }
+
+    /// PNG bytes of one entry over opaque black.
+    static func png(for entry: Entry) throws -> Data {
+        let canvas = try canvas().canvas
+        var pixels: [UInt8]
+        switch entry.content {
+        case .hud(let state):
+            pixels = HUDRender.blackFrame(width: canvas.width, height: canvas.height)
+            HeadlessHUD.composite(state: state, canvas: canvas, onto: &pixels,
+                                  width: canvas.width, height: canvas.height)
+        case .loading(let input):
+            // As the app presents it: the raster is the opaque base image.
+            pixels = DisplayListRaster.overlay(
+                LoadingScreen.displayList(width: canvas.width, height: canvas.height, input: input))
+            for i in stride(from: 3, to: pixels.count, by: 4) { pixels[i] = 255 }
+        }
+        return PNGWriter.pngData(pixels, width: canvas.width, height: canvas.height)
+    }
+
+    /// Creates `directory` and writes `<name>.png` for every entry.
+    static func write(to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        for entry in try entries() {
+            try png(for: entry).write(to: directory.appendingPathComponent("\(entry.name).png"))
+        }
+    }
+
+    // MARK: - Fixed inputs
+
+    private struct MenuScene {
+        var titleScreen = true
+        var seedEntryOpen = false
+        var seedEntryValue = ""
+        var saveSlotStatuses = SaveSlotStatus.allEmpty
+        var slotPicker: SlotPickerMode?
+        var slotConfirmation: SlotConfirmation?
+        var settingsOpen = false
+        var settingsTab = SettingsTab.audio
+    }
+
+    /// The state the app publishes on the title and settings screens.
+    private static func menuState(_ scene: MenuScene, canvas: HUDCanvas) -> DisplayListState {
+        DisplayListState(
+            version: versionString,
+            worldKind: .cave,
+            seed: 42,
+            worldWidth: 0,
+            worldHeight: 0,
+            tick: 0,
+            selectedMaterial: .sand,
+            sanctuaryState: .notInSanctuary,
+            titleScreen: scene.titleScreen,
+            versionString: versionString,
+            saveSlotStatuses: scene.saveSlotStatuses,
+            slotPicker: scene.slotPicker,
+            slotConfirmation: scene.slotConfirmation,
+            seedEntryOpen: scene.seedEntryOpen,
+            seedEntryValue: scene.seedEntryValue,
+            settingsOpen: scene.settingsOpen,
+            settingsTab: scene.settingsTab,
+            viewportWidth: canvas.width,
+            viewportHeight: canvas.height
+        )
+    }
+
+    /// One occupied, one empty and one corrupted slot.
+    private static func saveSlots() -> [SaveSlotStatus] {
+        // The HUD prints save dates in the current time zone, so the date is
+        // built from wall-clock components there: same text on every machine.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        let saved = calendar.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12, minute: 30))
+        let metadata = SaveSlotMetadata(
+            slotIndex: 1, seed: 4242, level: 2, biomeName: "fungal", depthY: 87, runGold: 256,
+            playTimeTicks: 18_000, saveDate: saved!, formatVersion: 1, fileSize: 4096
+        )
+        return [.occupied(metadata), .empty, .corrupted]
+    }
+
+    private static func craftingGrid() -> CraftingGrid {
+        var slots = Array(repeating: CraftingSlot(), count: 9)
+        slots[0] = CraftingSlot(material: .sand, count: 3)
+        slots[4] = CraftingSlot(material: .water, count: 1)
+        return CraftingGrid(slots: slots)
+    }
+
+    struct CatalogError: LocalizedError {
+        let errorDescription: String?
+        init(_ message: String) { errorDescription = message }
+    }
+}

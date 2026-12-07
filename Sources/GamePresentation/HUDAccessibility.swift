@@ -234,7 +234,8 @@ public enum HUDAccessibility {
             guard n >= 1, n <= state.saveSlotStatuses.count else { return nil }
             switch state.saveSlotStatuses[n - 1] {
             case .occupied(let metadata):
-                return "Seed \(metadata.seed), level \(metadata.level), saved \(SlotPickerStyle.dateText(metadata.saveDate))"
+                let summary = "Seed \(metadata.seed), level \(metadata.level), saved \(SlotPickerStyle.dateText(metadata.saveDate))"
+                return ([summary] + SlotPickerStyle.previewParts(metadata)).joined(separator: ", ")
             case .empty:
                 return state.slotPicker == .save ? "Empty" : nil
             case .corrupted:

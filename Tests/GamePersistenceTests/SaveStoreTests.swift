@@ -446,7 +446,53 @@ final class SaveStoreTests: XCTestCase {
             ("file shorter than the header", { store, _ in
                 try Data([0x4E, 0x52, 0x53, 0x56, 0x04]).write(to: store.slotDataURL(2), options: .atomic)
             }),
+            ("preview key of the wrong type", { store, _ in
+                let sidecar = try Data(contentsOf: store.slotMetaURL(2))
+                var fields = try XCTUnwrap(JSONSerialization.jsonObject(with: sidecar) as? [String: Any])
+                fields["health"] = "x"
+                try JSONSerialization.data(withJSONObject: fields).write(to: store.slotMetaURL(2), options: .atomic)
+            }),
         ]
+    }
+
+    func testLegacySidecarWithoutPreviewKeysIsOccupied() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        let bytes = makeNRSVData(payload: [0xAA, 0xBB, 0xCC], formatVersion: 4)
+        XCTAssertEqual(bytes.count, 27)
+        let sidecar = """
+            {"slotIndex":1,"seed":"7","level":2,"biomeName":"caves","depthY":7,"runGold":30,\
+            "playTimeTicks":600,"saveDate":"2025-12-06T05:46:40Z","formatVersion":4,"fileSize":27}
+            """
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try bytes.write(to: store.slotDataURL(1), options: .atomic)
+        try Data(sidecar.utf8).write(to: store.slotMetaURL(1), options: .atomic)
+
+        guard case .occupied(let metadata) = store.slotStatuses()[0] else {
+            return XCTFail("expected .occupied, got \(store.slotStatuses()[0])")
+        }
+        XCTAssertEqual(metadata.seed, 7)
+        XCTAssertNil(metadata.health)
+        XCTAssertNil(metadata.maxHealth)
+        XCTAssertNil(metadata.wandSummary)
+        guard case .success(let loaded, let loadedMetadata) = try store.load(slot: 1) else {
+            return XCTFail("expected .success from load")
+        }
+        XCTAssertEqual(loaded, bytes)
+        XCTAssertEqual(loadedMetadata, metadata)
+    }
+
+    func testPreviewKeysOmittedWhenNil() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        try saveValid(store, slot: 1)
+
+        let sidecar = try Data(contentsOf: store.slotMetaURL(1))
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: sidecar) as? [String: Any])
+        XCTAssertEqual(fields.count, 10, "\(fields.keys.sorted())")
+        for key in ["health", "maxHealth", "wandSummary"] {
+            XCTAssertNil(fields[key], key)
+        }
     }
 
     func testSlotStatusesEmptyFolder() throws {

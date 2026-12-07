@@ -34,8 +34,19 @@ public struct SaveSlotMetadataExtraction {
             playTimeTicks: playTimeTicks,
             saveDate: date,
             formatVersion: SaveCodec.v5FormatVersion,
-            fileSize: fileSize
+            fileSize: fileSize,
+            health: run.health,
+            maxHealth: run.maxHealth + run.perkMaxHealthBonus,
+            wandSummary: run.wands.first.map(Self.wandSummary)
         )
+    }
+
+    /// The first spell in slot order plus the count of the others
+    /// ("Firebolt +2"), or "No spells".
+    static func wandSummary(_ wand: Wand) -> String {
+        let names = wand.slots.compactMap { $0?.blueprint.name }
+        guard let first = names.first else { return "No spells" }
+        return names.count == 1 ? first : "\(first) +\(names.count - 1)"
     }
 }
 

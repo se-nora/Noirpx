@@ -43,7 +43,7 @@ enum UICatalog {
 
     static func entries() throws -> [Entry] {
         let (canvas, minimumTouchTarget) = try canvas()
-        let slots = saveSlots()
+        let slots = saveSlots(withPreview: true)
 
         /// A screen without a run (title, seed entry, title settings).
         func menu(_ name: String, _ configure: (inout MenuScene) -> Void) -> Entry {
@@ -68,6 +68,10 @@ enum UICatalog {
             menu("title-continue") { $0.saveSlotStatuses = slots },
             menu("seed-entry") { $0.seedEntryOpen = true; $0.seedEntryValue = "12345" },
             menu("slot-picker-load") { $0.saveSlotStatuses = slots; $0.slotPicker = .load },
+            menu("slot-picker-load-no-preview") {
+                $0.saveSlotStatuses = saveSlots(withPreview: false)
+                $0.slotPicker = .load
+            },
             try run("slot-picker-save") { $0.pauseOpen = true; $0.slotPicker = .save },
             try run("overwrite-dialog") {
                 $0.pauseOpen = true
@@ -185,8 +189,9 @@ enum UICatalog {
         )
     }
 
-    /// One occupied, one empty and one corrupted slot.
-    private static func saveSlots() -> [SaveSlotStatus] {
+    /// One occupied, one empty and one corrupted slot. Without a preview the
+    /// occupied slot's sidecar has no health or wand fields.
+    private static func saveSlots(withPreview: Bool) -> [SaveSlotStatus] {
         // The HUD prints save dates in the current time zone, so the date is
         // built from wall-clock components there: same text on every machine.
         var calendar = Calendar(identifier: .gregorian)
@@ -194,7 +199,9 @@ enum UICatalog {
         let saved = calendar.date(from: DateComponents(year: 2026, month: 1, day: 15, hour: 12, minute: 30))
         let metadata = SaveSlotMetadata(
             slotIndex: 1, seed: 4242, level: 2, biomeName: "fungal", depthY: 87, runGold: 256,
-            playTimeTicks: 18_000, saveDate: saved!, formatVersion: 1, fileSize: 4096
+            playTimeTicks: 18_000, saveDate: saved!, formatVersion: 1, fileSize: 4096,
+            health: withPreview ? 73 : nil, maxHealth: withPreview ? 100 : nil,
+            wandSummary: withPreview ? "Firebolt +2" : nil
         )
         return [.occupied(metadata), .empty, .corrupted]
     }

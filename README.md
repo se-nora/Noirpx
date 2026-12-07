@@ -225,6 +225,13 @@ per two ticks at 30 fps, the title burned in as a caption, 800×450 unless
 `--width`/`--height` (positive, even) say otherwise. An unknown id, a missing
 id, or `--scenario` with `--ref` exits non-zero without writing a file.
 
+`NOIRPX_FFMPEG=<path>` picks the ffmpeg executable for `--scenario` (only;
+the legacy `--ref` MP4 output still searches `PATH`) and wins over `PATH`; an
+empty value counts as unset. A set but missing or non-executable path is an
+error, with no fallback to `PATH`. If ffmpeg exits non-zero for any reason,
+the tool prints `Error: ffmpeg failed (status N): <ffmpeg's stderr>`, removes
+the partial output and the ffmpeg log, and exits 1.
+
 ```sh
 swift build -c release --product CaptureComparison
 .build/release/CaptureComparison --list-scenarios
@@ -236,7 +243,15 @@ scenarios whose files were added or modified between the merge base of
 `<base-ref>` and `HEAD`, in catalog order, and prints `id<TAB>title<TAB>path`
 per video once all renders succeed. It renders at most three
 (`SHOWCASE_VIDEO_CAP` overrides) and names skipped ids on standard error. A
-range without scenario changes exits 0 with empty output and builds nothing.
+range without scenario changes exits 0 with empty output and builds nothing,
+but still creates `<out-dir>`. It checks every argument before its first
+write: a rejected call (bad argument count or cap, a missing directory or one
+that is not a git worktree, an unknown base ref, a base with no history shared
+with `HEAD`, an out-dir that is a file) exits 2 and creates no `<out-dir>`.
+Its renders inherit the environment, so `NOIRPX_FFMPEG` applies to them.
+`sh scripts/test-showcase-videos.sh [<CaptureComparison>]` tests these paths
+against a throwaway repository with stub `swift` and `ffmpeg` on `PATH`;
+`scripts/checks.sh --quick` runs it.
 
 ### Benchmarks
 

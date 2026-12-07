@@ -15,8 +15,13 @@
 # over the cap are named on stderr. Build and render output goes to stderr.
 #
 # Exit status: 0 success; 1 build, listing, mapping, or render failure; 2 bad
-# arguments. Never checks out, stashes, or resets: an uncommitted change is
-# rendered as it is, with a warning.
+# arguments: wrong argument count, bad SHOWCASE_VIDEO_CAP, missing worktree, a
+# directory that is not a git worktree, unknown base ref, a base with no
+# history shared with HEAD, an out-dir that exists and is not a directory or
+# cannot be created. Every argument is checked before anything is written, so
+# a rejected call creates no out-dir. Never checks out, stashes, or resets: an
+# uncommitted change is rendered as it is, with a warning. The renders inherit
+# the environment, so NOIRPX_FFMPEG chooses their ffmpeg (see README.md).
 set -eu
 
 [ "$#" -eq 3 ] || { echo "usage: $0 <worktree> <base-ref> <out-dir>" >&2; exit 2; }
@@ -29,13 +34,18 @@ case "$cap" in
 esac
 [ "$cap" -ge 1 ] || { echo "error: SHOWCASE_VIDEO_CAP must be an integer >= 1, got '$cap'" >&2; exit 2; }
 [ -d "$wt" ] || { echo "error: worktree not found: $wt" >&2; exit 2; }
+inside="$(git -C "$wt" rev-parse --is-inside-work-tree 2>/dev/null)" || inside=""
+[ "$inside" = true ] || { echo "error: not a git worktree: $wt" >&2; exit 2; }
+git -C "$wt" rev-parse --verify --quiet "$base^{commit}" >/dev/null 2>&1 || { echo "error: unknown base ref: $base" >&2; exit 2; }
+merge_base="$(git -C "$wt" merge-base "$base" HEAD 2>/dev/null)" || { echo "error: $base shares no history with HEAD" >&2; exit 2; }
+if { [ -e "$out" ] || [ -L "$out" ]; } && [ ! -d "$out" ]; then
+  echo "error: out-dir exists and is not a directory: $out" >&2
+  exit 2
+fi
 
-mkdir -p "$out"
+mkdir -p "$out" || { echo "error: cannot create out-dir: $out" >&2; exit 2; }
 out_abs="$(cd "$out" && pwd)"
 cd "$wt"
-
-git rev-parse --verify --quiet "$base^{commit}" >/dev/null || { echo "error: unknown base ref: $base" >&2; exit 2; }
-merge_base="$(git merge-base "$base" HEAD)" || { echo "error: $base shares no history with HEAD" >&2; exit 2; }
 
 changed="$(git diff --name-only --no-renames --diff-filter=AM "$merge_base" HEAD -- Sources/SandboxScenarios/Scenarios/)"
 [ -n "$changed" ] || exit 0

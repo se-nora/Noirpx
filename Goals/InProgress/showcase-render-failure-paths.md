@@ -44,3 +44,34 @@ under ~/.config/opencode.
 - Successful renders of the three catalog scenarios are unchanged (frame
   counts 300, 120 and 53).
 - `scripts/checks.sh <worktree> --quick` passes.
+
+## Result
+
+Showcase renders now fail loudly and leave nothing behind.
+
+- `--scenario` takes an ffmpeg override: `execute(ffmpegPath:)` for tests,
+  `NOIRPX_FFMPEG` for the CLI and `showcase-videos.sh` (precedence over PATH,
+  empty means unset, a set but missing or non-executable path is an error
+  with no PATH fallback; documented in README.md). An ffmpeg that dies early
+  now reports `Error: ffmpeg failed (status N): <stderr>` instead of a
+  broken-pipe error; partial file and log are removed.
+- `scripts/showcase-videos.sh` validates every argument before its first
+  write (exit 2): worktree, git work tree, base ref, merge-base, out-dir that
+  is a file. A rejected call no longer leaves `<out-dir>` behind.
+- Tests: 5 new default-tier XCTests in `ScenarioCaptureTests` (16 in the
+  suite, 0 failures) and `scripts/test-showcase-videos.sh` (9 cases), run by
+  `scripts/checks.sh --quick`, which exited 0.
+- No showcase scenario: tooling and tests only (exempt). No visual check
+  required. QA skipped: area tooling, no AppleHost/GamePresentation/Metal
+  paths, and reviewer APPROVE plus tester PASS cover every criterion.
+
+Unverified:
+- Frame counts 300/120/53 come from the tool's own "wrote ... N frames"
+  lines for real ffmpeg renders; an independent `ffprobe` count was denied
+  by the permission system.
+- Red on main was not re-run (a detached main worktree could not be
+  created); the red-before-fix runs were recorded by the implementer in the
+  same worktree.
+- `scripts/test-showcase-videos.sh` is not marked executable (chmod was
+  denied); it is documented and run as `sh scripts/test-showcase-videos.sh`.
+- macOS app launch not run: no app, host or rendering sources changed.

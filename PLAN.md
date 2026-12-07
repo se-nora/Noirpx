@@ -273,9 +273,9 @@ ceiling (at most 8 would also do). Below a 130-cell edge the guarantee is void
 resident throws `activeRegionNotResident` before any change. The proof is in
 [docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md).
 
-### Device runs (completed 2026-12-07, iPhone 16 Pro iOS 27.3)
+### Device runs (iPhone 16 Pro, iOS 27.3, measured 2026-12-07)
 
-Measured on a physical iPhone (pending the `nora-physical-iphone-run` dependency); local Mac numbers are not device evidence. The device run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. Placeholder rows below are filled in at device-run time; the host `--phased` table stays dense-only.
+Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` table stays dense-only. The test harness that produced these rows is not committed.
 
 | Scene | Schedule | WORKERS | P50_TICK_US | P95_TICK_US | Thermal |
 | --- | --- | --- | --- | --- | --- |
@@ -305,11 +305,9 @@ Measured on a physical iPhone (pending the `nora-physical-iphone-run` dependency
 | fire_oil_burn | 1.35 | 1.61 | 1.90 | 2.57 | 3.06 | yes |
 | cave_run | 1.30 | 1.11 | 1.52 | 1.98 | 1.70 | yes |
 
-**Interpretation:** On iPhone 16 Pro, phased scheduling with 2 workers is the sweet spot for dense scenes: it delivers the best P50/P95 across all three dense scenes (sand_avalanche, water_oil_pool, fire_oil_burn) while keeping thermal state nominal. Four workers shows diminishing returns and slight regression on sand_avalanche and cave_run due to thread coordination overhead. The scan baseline is 1.5–3.5× slower than phased-2 across all scenes. All phased modes produce deterministic digests matching the scan baseline (where comparable) or each other across worker counts.
+**Interpretation:** Phased with 2 workers is 2.0× to 3.4× faster than scan at P50 across the four scenes. Neither 2 nor 4 workers wins everywhere: 4 is faster than 2 on `water_oil_pool` and `fire_oil_burn`, and slower on `sand_avalanche` and `cave_run`. Thermal state stayed nominal in every run, which says nothing about sustained load. Phased runs end on the same digest at every worker count; scan digests differ from phased in all four scenes.
 
-**Recommendation:** Confirm host `WORKERS=2` default for dense scenes; expose `WORKERS=1|2|4` as tunable. The iPhone 16 Pro's 6 performance cores benefit from 2 simulation workers leaving headroom for render/audio. Cave scenes are lightweight enough that worker count has minimal impact; phased-1 already beats scan by ~1.5×.
-
-
+**Worker count:** open. No app code selects the phased schedule; `host-phased-schedule` chooses it, and these measurements narrow the choice to 2 or 4 workers without settling it.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 

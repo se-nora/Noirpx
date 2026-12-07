@@ -2,6 +2,7 @@
 import Foundation
 import Metal
 import XCTest
+import CryptoKit
 @testable import GamePresentation
 import SimulationCore
 
@@ -145,7 +146,8 @@ final class LightingMetalTests: XCTestCase {
     /// light values; the GPU result matches `FixturePixels.applyLightMap`.
     func testCompositeHelperMatchesCPU() throws {
         let device = try LightingMetalHarness.device()
-        let probeSource = LightingShaderSource.metal + """
+        let threadgroupHeight = LightTileLists.tileSize
+        let probeSource = LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight) + """
         kernel void noirpxLitProbe(
             device const float4 *baseValues [[buffer(0)]],
             device const float4 *lightValues [[buffer(1)]],
@@ -294,6 +296,233 @@ final class LightingMetalTests: XCTestCase {
             )
         }
     }
+
+
+    /// Early-exit parity: construct a mask with a horizontal block of attenuation=1
+    /// thick enough to exceed maxEffectiveDepth (≈31.607); verify CPU and Metal
+    /// both return exactly 0 at the boundary and identical >0 just before it.
+    func testEarlyExitParity() throws {
+        let device = try LightingMetalHarness.device()
+        let kernel = try LightingMetalHarness.Kernel(device: device)
+
+        // 64x32 grid with a horizontal block of attenuation=1 from x=8 to x=40 (33 cells)
+        // at y=15..17 (3 rows thick so the horizontal ray at y=16 stays inside).
+        // Ray from light at (0.5, 16.5) to target at (39.5, 16.5) crosses 31 full atten=1 cells
+        // (x=8..38) + 0.5 cell (x=39) = depth 31.5 < 31.607 → transmission > 0.
+        // Ray to target at (40.5, 16.5) crosses 32 full atten=1 cells (x=8..39) = depth 32.0
+        // at cell x=39, triggering early exit before reaching target cell.
+        let width = 64
+        let height = 32
+        var mask = [Float](repeating: 0, count: width * height)
+        for y in 15..<18 {
+            for x in 8..<41 {
+                mask[y * width + x] = 1.0
+            }
+        }
+
+        let light = GPULight(
+            positionRadius: SIMD4<Float>(0, 16, 64, 1), // casts occlusion, radius covers grid
+            colorIntensity: SIMD4<Float>(1, 1, 1, 1),
+            shadowSoftness: 0 // single centre ray
+        )
+        let lights = [light]
+
+        let lists = LightTileLists(lights: lights, width: width, height: height)
+
+        // CPU reference
+        let cpu = LightingPass.lightMap(
+            packedLights: lights,
+            attenuationMask: mask,
+            width: width,
+            height: height
+        )
+
+        // GPU
+        let gpu = try kernel.run(
+            lights: lights, tileLists: lists, mask: mask, width: width, height: height
+        ).bytes
+
+        // Debug: print alphas at row 16 around the boundary
+        let rowStart = 16 * width * 4
+        print("GPU alphas row 16 x=35..44:", (35..<45).map { gpu[rowStart + $0 * 4 + 3] })
+        print("CPU alphas row 16 x=35..44:", (35..<45).map { cpu[rowStart + $0 * 4 + 3] })
+
+        // Target (39, 16): index = 16 * 64 + 39 = 1063 → depth=31.5 → transmission > 0
+        let beforeOffset = (16 * width + 39) * 4
+        // Target (40, 16): index = 16 * 64 + 40 = 1064 → early exit at cell 39 (depth=32) → transmission = 0
+        let afterOffset = (16 * width + 40) * 4
+
+        // Before boundary (31.5 depth): should have light (alpha > 0)
+        XCTAssertGreaterThan(gpu[beforeOffset + 3], 0, "Before maxEffectiveDepth: texel should be lit")
+        // At boundary (early exit at depth=32): transmission = 0, alpha = 0
+        XCTAssertEqual(gpu[afterOffset + 3], 0, "At maxEffectiveDepth boundary: texel should be dark (transmission=0)")
+
+        // Verify CPU and Metal match at the boundary (≤2/255 per channel)
+        XCTAssertLessThanOrEqual(abs(Int(cpu[beforeOffset]) - Int(gpu[beforeOffset])), 2)
+        XCTAssertLessThanOrEqual(abs(Int(cpu[beforeOffset + 3]) - Int(gpu[beforeOffset + 3])), 2)
+        XCTAssertEqual(cpu[afterOffset + 3], 0, "CPU: At boundary should be dark")
+        XCTAssertEqual(gpu[afterOffset + 3], 0, "Metal: At boundary should be dark")
+
+        print("LIGHTING_EARLY_EXIT parity verified: before=\(gpu[beforeOffset + 3]) after=\(gpu[afterOffset + 3])")
+    }
+
+    /// Threadgroup parity: dispatch with 16x8 and 16x1 threadgroups to verify
+    /// strided load + barrier + tile-origin check works for partial threadgroups.
+    func testThreadgroupParity() throws {
+        let device = try LightingMetalHarness.device()
+
+        // Simple 64x32 grid with horizontal attenuation block (same as early-exit test)
+        // for clean, deterministic parity verification.
+        let width = 64
+        let height = 32
+        var mask = [Float](repeating: 0, count: width * height)
+        for y in 15..<18 {
+            for x in 8..<40 {
+                mask[y * width + x] = 1.0
+            }
+        }
+        let light = GPULight(
+            positionRadius: SIMD4<Float>(0, 16, 64, 1),
+            colorIntensity: SIMD4<Float>(1, 1, 1, 1),
+            shadowSoftness: 0
+        )
+        let lights = [light]
+        let lists = LightTileLists(lights: lights, width: width, height: height)
+
+        let cpu = LightingPass.lightMap(
+            packedLights: lights,
+            attenuationMask: mask,
+            width: width,
+            height: height
+        )
+
+        // Test 16x8 threadgroup - compile MSL with threadgroupHeight=8
+        let kernel16x8 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 8, useSharedAttenuation: true))
+        let threadgroup16x8 = MTLSize(width: 16, height: 8, depth: 1)
+        let gpu16x8 = try kernel16x8.run(
+            lights: lights, tileLists: lists, mask: mask, width: width, height: height,
+            threadgroup: threadgroup16x8
+        ).bytes
+
+        XCTAssertEqual(gpu16x8.count, cpu.count)
+        var maxDiff16x8 = 0
+        for index in 0..<min(gpu16x8.count, cpu.count) {
+            let diff = abs(Int(gpu16x8[index]) - Int(cpu[index]))
+            if diff > maxDiff16x8 { maxDiff16x8 = diff }
+        }
+        print("LIGHTING_16x8_PARITY size=\(width)x\(height) max_diff=\(maxDiff16x8)")
+        XCTAssertLessThanOrEqual(maxDiff16x8, 2, "16x8 threadgroup: CPU and Metal differ by more than 2/255")
+
+        // Test 16x1 threadgroup (most strided load case) - compile MSL with threadgroupHeight=1
+        let kernel16x1 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 1, useSharedAttenuation: true))
+        let threadgroup16x1 = MTLSize(width: 16, height: 1, depth: 1)
+        let gpu16x1 = try kernel16x1.run(
+            lights: lights, tileLists: lists, mask: mask, width: width, height: height,
+            threadgroup: threadgroup16x1
+        ).bytes
+
+        XCTAssertEqual(gpu16x1.count, cpu.count)
+        var maxDiff16x1 = 0
+        for index in 0..<min(gpu16x1.count, cpu.count) {
+            let diff = abs(Int(gpu16x1[index]) - Int(cpu[index]))
+            if diff > maxDiff16x1 { maxDiff16x1 = diff }
+        }
+        print("LIGHTING_16x1_PARITY size=\(width)x\(height) max_diff=\(maxDiff16x1)")
+        XCTAssertLessThanOrEqual(maxDiff16x1, 2, "16x1 threadgroup: CPU and Metal differ by more than 2/255")
+    }
+
+
+    /// Golden digest test: SHA-256 of CPU lightMap bytes for fixture, cave, lava,
+    /// and seeded scenes. Asserts against recorded digests from shipping main.
+    func testGoldenDigestCPU() throws {
+        let fixture = try LightingFixtureScene()
+        let cave = try SharedLightingCave.plain.get()
+        let lava = try SharedLightingCave.lava.get()
+
+        let fixtureCPU = LightingPass.lightMap(
+            packedLights: fixture.packedLights,
+            attenuationMask: fixture.attenuationMask,
+            width: fixture.width,
+            height: fixture.height
+        )
+        let caveCPU = cave.lightMap
+        let lavaCPU = lava.lightMap
+
+        // Seeded scene from testSeededLightsCulledKernelMatchesUnculledAndCPU
+        var random = SplitMix64(seed: 0x5EED_7117)
+        func unit() -> Float {
+            Float(random.next() % 1001) / 1000
+        }
+        var sources: [RenderLightSource] = []
+        for index in 0..<200 {
+            let x = Int(random.next() % 221) - 110
+            let y = Int(random.next() % 141) - 70
+            let radius = Float(random.next() % 39_700) / 1000 + 0.3
+            sources.append(RenderLightSource(
+                id: UInt64(index),
+                type: .point,
+                position: CellPosition(x: x, y: y),
+                color: SIMD3<Float>(unit(), unit(), unit()),
+                radius: radius,
+                castsOcclusion: index % 2 == 0,
+                intensity: 0.005 + 0.045 * unit(),
+                shadowSoftness: radius * unit()
+            ))
+        }
+        let seededLights = LightingPass.packedLights(
+            from: sources,
+            camera: LightingPass.projectionCamera(for: nil, viewport: fixture.viewport),
+            width: fixture.width,
+            height: fixture.height
+        )
+        let seededCPU = LightingPass.lightMap(
+            packedLights: seededLights,
+            attenuationMask: fixture.attenuationMask,
+            width: fixture.width,
+            height: fixture.height
+        )
+
+        // SHA-256 digests recorded from shipping main branch (commit 2026-12-07, seed 0x123456789ABCDEF0 for cave/lava, seed 0x5EED_7117 for seeded).
+        // Update these when the shipping main baseline changes.
+        let expectedDigests: [(name: String, bytes: [UInt8], digest: String)] = [
+            ("fixture", fixtureCPU, "eced3b8afcd163668400b56e90c7adf182c91739fd3edf7171c2350a2e81b970"),
+            ("cave", caveCPU, "0e653d9b4951495a55c9e9e26975e6c701bed01fb02066ff7738756ae79ad403"),
+            ("lava", lavaCPU, "e8085a29b1f89de7280e3f05016fdab7f531e3b4372bafea92d43674ab2730bb"),
+            ("seeded", seededCPU, "79b36759d1900a3822dc2e261344e683b45fc35c9f3f73d070c6ee5f9b8d52e9")
+        ]
+
+        for (name, bytes, expected) in expectedDigests {
+            let digest = SHA256.hash(data: bytes).compactMap { String(format: "%02x", $0) }.joined()
+            XCTAssertEqual(digest, expected, "Golden digest mismatch for \(name)")
+            print("LIGHTING_GOLDEN \(name)=\(digest)")
+        }
+    }
+
+    /// Ensures the shared-memory kernel variant compiles and runs on a tiny grid.
+    func testSharedMemoryPathCompiles() throws {
+        let device = try LightingMetalHarness.device()
+        let kernel = try LightingMetalHarness.Kernel(device: device)
+
+        // Minimal 1x1 grid with one light
+        let lights = [GPULight(positionRadius: SIMD4<Float>(0, 0, 1, 0),
+                               colorIntensity: SIMD4<Float>(1, 1, 1, 1),
+                               shadowSoftness: 0)]
+        let mask = [Float](repeating: 0, count: 1)
+        let lists = LightTileLists(lights: lights, width: 1, height: 1)
+
+        let _ = try kernel.run(
+            lights: lights, tileLists: lists, mask: mask, width: 1, height: 1
+        ).bytes
+
+        // Also test 16x8 threadgroup on tiny grid
+        let threadgroup16x8 = MTLSize(width: 16, height: 8, depth: 1)
+        let _ = try kernel.run(
+            lights: lights, tileLists: lists, mask: mask, width: 1, height: 1,
+            threadgroup: threadgroup16x8
+        ).bytes
+
+        print("LIGHTING_SHARED_MEM_COMPILES ok")
+    }
 }
 
 /// Opt-in lighting benchmark (NOIRPX_BENCHMARK=1) on the 509 x 318 cave frame
@@ -347,16 +576,23 @@ final class LightingBenchmarkTests: XCTestCase {
                 )
             }
 
-            let variants: [(lights: [GPULight], lists: LightTileLists, threadgroup: MTLSize?)] = [
-                (packed, culledLists, nil),
-                (packed, unculledLists, nil),
-                (noRay, culledLists, nil),
-                (noRay, unculledLists, nil),
-                (packed, culledLists, tew4)
+            let kernelShared = kernel
+            let threadgroupHeight = LightTileLists.tileSize
+            let kernelNoShared = try LightingMetalHarness.Kernel(
+                device: device,
+                msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: false)
+            )
+            let variants: [(kernel: LightingMetalHarness.Kernel, lights: [GPULight], lists: LightTileLists, threadgroup: MTLSize?)] = [
+                (kernelShared, packed, culledLists, nil),     // A+B: shipping + shared attenuation
+                (kernelNoShared, packed, culledLists, nil),   // A only: shipping + early exit, no shared mem
+                (kernelShared, packed, unculledLists, nil),   // no culling
+                (kernelShared, noRay, culledLists, nil),      // no shadow rays (baseline for Lever A)
+                (kernelShared, noRay, unculledLists, nil),    // no culling + no rays
+                (kernelShared, packed, culledLists, tew4)     // TEW4 threadgroup
             ]
             func dispatch(_ variant: Int) throws -> Double {
-                let (lights, lists, threadgroup) = variants[variant]
-                return try kernel.run(
+                let (k, lights, lists, threadgroup) = variants[variant]
+                return try k.run(
                     lights: lights, tileLists: lists, mask: mask, width: width, height: height, threadgroup: threadgroup
                 ).milliseconds
             }
@@ -420,12 +656,14 @@ final class LightingBenchmarkTests: XCTestCase {
                     + " cpu_mask_ms_p50=\(Self.format(maskMilliseconds))"
                     + " gpu_culled_consecutive_ms_p50=\(Self.format(consecutiveSamples[consecutiveSamples.count / 2]))"
                     + " gpu_culled_consecutive_ms_max=\(Self.format(consecutiveSamples[consecutiveSamples.count - 1]))"
-                    + " gpu_culled_ms_p50=\(Self.format(p50(0))) gpu_culled_ms_max=\(Self.format(maximum(0)))"
-                    + " gpu_unculled_ms_p50=\(Self.format(p50(1))) gpu_unculled_ms_max=\(Self.format(maximum(1)))"
-                    + " gpu_culled_noray_ms_p50=\(Self.format(p50(2)))"
-                    + " gpu_unculled_noray_ms_p50=\(Self.format(p50(3)))"
-                    + " gpu_culled_tew4_ms_p50=\(Self.format(p50(4))) gpu_culled_tew4_ms_max=\(Self.format(maximum(4)))"
-                    + " gpu_culled_over_unculled=\(String(format: "%.3f", p50(0) / p50(1)))"
+                    + " gpu_culled_AB_ms_p50=\(Self.format(p50(0))) gpu_culled_AB_ms_max=\(Self.format(maximum(0)))"
+                    + " gpu_culled_Aonly_ms_p50=\(Self.format(p50(1))) gpu_culled_Aonly_ms_max=\(Self.format(maximum(1)))"
+                    + " gpu_unculled_ms_p50=\(Self.format(p50(2))) gpu_unculled_ms_max=\(Self.format(maximum(2)))"
+                    + " gpu_culled_noray_ms_p50=\(Self.format(p50(3)))"
+                    + " gpu_unculled_noray_ms_p50=\(Self.format(p50(4)))"
+                    + " gpu_culled_tew4_ms_p50=\(Self.format(p50(5))) gpu_culled_tew4_ms_max=\(Self.format(maximum(5)))"
+                    + " leverB_ms_delta=\(String(format: "%.3f", p50(1) - p50(0)))"
+                    + " gpu_culled_over_unculled=\(String(format: "%.3f", p50(0) / p50(2)))"
             )
         }
 
@@ -518,8 +756,26 @@ enum LightingMetalHarness {
         let threadgroup: MTLSize
 
         init(device: MTLDevice) throws {
+            // Compute the actual threadgroup height for this device (matches renderer logic).
+            // Use the product of MTLSize dimensions as total threads (matches pipeline.maxTotalThreadsPerThreadgroup).
+            let maxThreadsSize = device.maxThreadsPerThreadgroup
+            let maxTotalThreads = maxThreadsSize.width * maxThreadsSize.height * maxThreadsSize.depth
+            guard let size = LightingShaderSource.threadgroupSize(maxTotalThreadsPerThreadgroup: maxTotalThreads) else {
+                throw NSError(domain: "LightingMetalHarness", code: -1, userInfo: [NSLocalizedDescriptionKey: "No valid threadgroup size for device"])
+            }
+            let threadgroupHeight = size.height
+            try self.init(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: true))
+        }
+
+        /// Creates a kernel with a specific threadgroup height.
+        init(device: MTLDevice, threadgroupHeight: Int) throws {
+            try self.init(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: true))
+        }
+
+        /// Creates a kernel with a custom MSL source (for benchmark variants).
+        init(device: MTLDevice, msl: String) throws {
             self.device = device
-            let library = try device.makeLibrary(source: LightingShaderSource.metal, options: nil)
+            let library = try device.makeLibrary(source: msl, options: nil)
             let function = try XCTUnwrap(library.makeFunction(name: LightingShaderSource.kernelFunctionName))
             pipeline = try device.makeComputePipelineState(function: function)
             queue = try XCTUnwrap(device.makeCommandQueue())

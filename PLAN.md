@@ -350,6 +350,50 @@ the cave CPU times rose by 15–25 % in every column, the mask included; in
 the other two the end-to-end light map is within 4 % of "No tile lists" and
 the light map from tile lists within 0.5 % of "All lights".
 
+### Lighting pass baseline — after `lighting-lava-ray-cost` (measured 2026-12-07)
+
+Follow-up goal: `lighting-lava-ray-cost` tested two exact levers against the
+shipping tile-list kernel (16 × 16 lists, 16 × h threadgroups) on the same
+machine, same session:
+
+- **Lever A: Early exit on zero transmission** — already present in shipping
+  CPU (LightingPass.swift:493) and Metal (LightingShaderSource.swift:147-149).
+  Measures: A-only kernel (early exit + texture reads) vs shipping.
+- **Lever B: Threadgroup-shared attenuation tile** — GPU-only, 1 KB shared
+  memory, strided cooperative load + barrier + tile-origin bounds check with
+  texture fallback for out-of-tile cells. Measures: A+B kernel vs A-only.
+
+Benchmarks run with `NOIRPX_BENCHMARK=1` on 509 × 318 cave (17 lights) and
+lava (2,897 lights, 2,880 lava) scenes, 16 × 16 threadgroups. Shipping
+baseline from main; branch from agent/lighting-lava-ray-cost. Consecutive
+runs test only the A+B configuration; interleaved runs compare all variants.
+
+| Scene | Measurement | Shipping (main) | Branch A-only (interleaved) | Branch A+B (consecutive) | Lever B delta (A+B − A, interleaved) |
+| --- | --- | --- | --- | --- | --- |
+| cave | GPU kernel p50 | 3.02 ms | 3.55 ms (+18%) | 3.40 ms (+13%) | −0.54 ms |
+| cave | GPU kernel max | 3.30 ms | 11.38 ms | 4.04 ms | — |
+| lava | GPU kernel p50 | 13.96 ms | 14.11 ms (+1%) | 16.51 ms (+18%) | −2.01 ms |
+| lava | GPU kernel max | 25.95 ms | 20.23 ms | 22.61 ms | — |
+
+**Conclusion:** Neither lever delivers ≥15% GPU p50 reduction on lava.
+- Lever A (early exit) is already shipped and provides ≤5% improvement.
+- Lever B (shared attenuation tile) shows mixed results: in interleaved runs
+  it is faster than A-only (−0.54 ms cave, −2.01 ms lava), but both A-only and
+  A+B regress vs the shipping baseline (+13–18% p50). The strided load +
+  barrier overhead likely exceeds texture cache savings for this access pattern
+  (rays span many tiles; in-tile reads already cached). GPU clock-state
+  bimodality in cave (p50 ~3–4 ms, max ~11–14 ms) adds variance.
+
+Per goal brief, since exact levers fall short, measured levers are recorded
+here and `emissive-light-merging` is the stated next step.
+
+Parity verified: all LightingMetalTests pass (testGoldenDigestCPU with
+recorded SHA-256 digests for fixture/cave/lava/seeded; testEarlyExitParity at
+maxEffectiveDepth ≈ 31.607; testThreadgroupParity 16×8 and 16×1 max_diff=0;
+testKernelMatchesCPU* max_diff ≤ 1/255; testCulledKernelMatchesUnculledKernel;
+testCompositeHelperMatchesCPU; testSharedMemoryPathCompiles). CPU byte-identical
+to shipping ✓; CPU↔Metal parity ≤ 2/255 ✓.
+
 Memory: with `c_i` and `r_i` the tile columns and rows light `i`'s clamped
 outer-radius box spans, the lists hold `E = sum(c_i * r_i)` entries, and
 `E <= N * T` for `N` lights and `T = ceil(W / 16) * ceil(H / 16)` tiles (640

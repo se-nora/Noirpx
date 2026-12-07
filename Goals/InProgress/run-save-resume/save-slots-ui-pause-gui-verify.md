@@ -32,6 +32,8 @@ Out of scope: new picker or dialog features, corrupted-slot deletion (`save-corr
 - [ ] Every launched app PID confirmed exited
 - [ ] If the host tests or captures still cannot execute, `## Result` records the exact error and what was tried, and the goal is blocked on a GUI session instead of looping
 
+## Result
+
 2026-12-07: all acceptance checks run in an attended GUI session; one defect found and fixed. Claimed with `--force` over the `app-host` area overlap, on the project owner's instruction.
 
 **Host tests.** The command in Acceptance with `TEST_RUNNER_CFFIXED_USER_HOME=<worktree>/.goal/testhome`, after merging main 0.230.0: `** TEST SUCCEEDED **`, 74 executed, 0 failures (GameModelTitleScreenTests 40, RunLoadTransitionTests 34). Log: `.goal/hosttest-3.log`. Passed by name: testSaveQuitOpensSavePickerWritesNothing, testSaveQuitEmptySlotSavesAndReturnsToTitle, testOccupiedAndCorruptedSlotsAskFirst, testCancelAndEscapeLeaveSlotFilesByteIdentical, testConfirmOverwritesOnlyOccupiedSlot, testConfirmOverwritesCorruptedSlot, testSecondSelectionWhileSaveQuitPendingIgnored, testSaveQuitWriteFailureReturnsToPauseMenuWithError, testNewRunAndReturnToTitleClearSavePicker, testHardcoreSaveQuitIgnoredWorkerStillRefuses, testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting, testSaveQuitSuccessGoesToTitle, testResumeBeforeSaveCallbackDoesNotQuit.

@@ -1321,10 +1321,23 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             do {
                 try self.engine.start()
                 self.started = true
+                self.restartPlayersAfterEngineRestart()
             } catch {
                 self.failed = true
                 Logger.audio.error("AVAudioEngine restart failed: \(error.localizedDescription)")
             }
+        }
+    }
+
+    /// A player node that lived through `engine.stop()` still reports
+    /// `isPlaying` but renders nothing, so every node is stopped (the next
+    /// sound on a voice then calls `play()` again) and the music loops are
+    /// scheduled again at their current volumes. Called ONLY on audioQueue.
+    private func restartPlayersAfterEngineRestart() {
+        voicePool.forEach { $0.stop() }
+        for (slug, layers) in ambientPlayers {
+            layers.values.forEach { $0.stop() }
+            scheduleBiomePlayers(for: slug, effectiveMusicVolume: lastKnownMusicVolume)
         }
     }
 }

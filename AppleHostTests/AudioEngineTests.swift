@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import SimulationCore
 @testable import Noirpx
@@ -842,5 +843,74 @@ final class AudioEngineTests: XCTestCase {
         let mineState = engine.musicLayerState(forBiome: "mine")
         XCTAssertNotNil(mineState)
         XCTAssertTrue(mineState?[0].isPlaying ?? false)
+    }
+
+    /// Measures signal, not `isPlaying`: a player that survives an engine
+    /// restart reports `isPlaying` while producing nothing.
+    func testMusicAndEffectsAreAudibleAfterResume() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.router.setMasterVolume(1)
+        engine.router.setMusicVolume(1)
+        engine.router.setSfxVolume(1)
+        engine.configureGraphIfNeededForTesting()
+        // Mute downstream of the taps so the test makes no sound.
+        engine.masterMixerNode.outputVolume = 0
+        let music = PeakMeter(), effects = PeakMeter()
+        engine.musicMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in music.record(buffer) }
+        engine.sfxMixerNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { buffer, _ in effects.record(buffer) }
+
+        var tick: UInt64 = 0
+        func playEffect() {
+            tick += 100
+            // A fresh 16x16 bucket and tick each time: no retrigger cooldown.
+            engine.play(.explosion(center: CellPosition(x: Int(tick), y: 0), power: 50, velocity: nil, tick: tick))
+        }
+        func settle(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
+
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+        // Several overlapping effects, so several pool players have played.
+        for _ in 0..<4 { playEffect() }
+        engine.drainPendingForTesting()
+        try XCTSkipUnless(engine.isEngineRunningForTesting, "no audio output device")
+        settle(1.5)
+        XCTAssertGreaterThan(music.take(), 0.01, "music before the interruption")
+        XCTAssertGreaterThan(effects.take(), 0.01, "effects before the interruption")
+
+        engine.handleInterruptionBegan()
+        settle(0.2)
+        engine.handleInterruptionEnded(shouldResume: true)
+        settle(0.5)
+        _ = music.take()
+        settle(0.5)
+        XCTAssertGreaterThan(music.take(), 0.01, "music after resume")
+
+        for index in 0..<6 {
+            _ = effects.take()
+            playEffect()
+            engine.drainPendingForTesting()
+            settle(1.0)
+            XCTAssertGreaterThan(effects.take(), 0.01, "effect \(index) after resume")
+        }
+    }
+}
+
+private final class PeakMeter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var peak: Float = 0
+
+    func record(_ buffer: AVAudioPCMBuffer) {
+        guard let channels = buffer.floatChannelData else { return }
+        lock.lock()
+        defer { lock.unlock() }
+        for channel in 0..<Int(buffer.format.channelCount) {
+            for frame in 0..<Int(buffer.frameLength) { peak = max(peak, abs(channels[channel][frame])) }
+        }
+    }
+
+    /// Highest sample since the previous call.
+    func take() -> Float {
+        lock.lock()
+        defer { peak = 0; lock.unlock() }
+        return peak
     }
 }

@@ -854,7 +854,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         if let lightSamplerState {
             encoder.setFragmentSamplerState(lightSamplerState, index: 1)
         }
-        var ambient: Float = 0.15
+        var ambient = renderFrame.ambientLevel
         encoder.setFragmentBytes(&ambient, length: MemoryLayout<Float>.size, index: 0)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()

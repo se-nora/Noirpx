@@ -1,7 +1,7 @@
 ---
 id: world-streaming-host-integration
 title: Play the streamed world in the app
-status: todo
+status: inprogress
 priority: 22
 complexity: 8
 track: noita

@@ -232,9 +232,9 @@ public final class SettingsStore: @unchecked Sendable {
     }
 }
 
-// MARK: - InMemorySettingsStorage (tests — single conformance)
+// MARK: - InMemorySettingsStorage (tests and headless runs — single conformance)
 
-/// In-memory `SettingsStorage` for tests. Never touches real UserDefaults.
+/// In-memory `SettingsStorage` for tests and headless runs. Never touches real UserDefaults.
 final class InMemorySettingsStorage: SettingsStorage, @unchecked Sendable {
     private let lock = NSLock()
     private var values: [String: Any] = [:]

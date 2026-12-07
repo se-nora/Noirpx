@@ -236,7 +236,7 @@ final class UserDefaultsStorage: AudioRouter.AudioSettingsStorage, @unchecked Se
     }
 }
 
-/// In-memory `AudioSettingsStorage` for tests. Never touches real defaults.
+/// In-memory `AudioSettingsStorage` for tests and headless runs. Never touches real defaults.
 final class InMemoryAudioSettingsStorage: AudioRouter.AudioSettingsStorage, @unchecked Sendable {
     private let lock = NSLock()
     private var floats: [String: Float] = [:]

@@ -7,10 +7,22 @@ import SwiftUI
 /// wand edit, hover label, touch controls) are drawn by the Metal renderer
 /// from the shared HUD tree (`GameUI.standard`); input reaches `GameModel`
 /// through the view's callbacks and HUD hit-testing.
+///
+/// The window passes nothing; the headless host (`HeadlessHost`) passes its
+/// own isolated model and receives each Metal view and its renderer through
+/// `onSurfaceReady` (again whenever `renderGeneration` rebuilds them).
 struct HostView: View {
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var model = GameModel()
+    @StateObject private var model: GameModel
+    private let onSurfaceReady: ((InputMetalView, MetalRenderer) -> Void)?
     private let device = MTLCreateSystemDefaultDevice()
+
+    /// `model` nil: the view creates its own (once, as the window's state).
+    init(model: GameModel? = nil,
+         onSurfaceReady: ((InputMetalView, MetalRenderer) -> Void)? = nil) {
+        _model = StateObject(wrappedValue: model ?? GameModel())
+        self.onSurfaceReady = onSurfaceReady
+    }
 
     var body: some View {
         Group {
@@ -60,6 +72,7 @@ struct HostView: View {
                     onLightMapTime: { model.recordLightMapTime($0) },
                     onFrameTime: { model.recordFrameInterval($0) },
                     onUpdate: { timestamp in model.update(at: timestamp) },
+                    onSurfaceReady: onSurfaceReady
                 )
                 .id(model.renderGeneration)
                 .ignoresSafeArea()

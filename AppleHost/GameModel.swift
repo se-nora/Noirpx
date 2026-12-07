@@ -620,10 +620,10 @@ final class GameModel: ObservableObject {
     private var pendingRunRequest: UInt64?
     private var gameplayInput = GameplayInput()
 
-    /// Host-side audio engine: created once in `init()`, injected into the
+    /// Host-side audio engine: passed to `init()`, injected into the
     /// simulation worker so every new `CaveRun` receives it via
     /// `setAudioPlayback` (set before `start()` and on every run-control command).
-    private let audioEngine = AudioEngine()
+    private let audioEngine: AudioEngine
     private let audioRouter: AudioRouter
 
     /// Unified settings store for graphics, controls, accessibility, and audio delegation.
@@ -642,10 +642,18 @@ final class GameModel: ObservableObject {
         (currentBundle?.totalSteps ?? 0) + 1
     }
 
-    init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage()) {
+    /// Persisted settings and the daily best (production: `UserDefaults`).
+    private let settingsStorage: SettingsStorage
+
+    /// `audioEngine` carries its own settings storage (its router's); the
+    /// headless host passes one with an in-memory router and no audio output.
+    init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage(),
+         audioEngine: AudioEngine = AudioEngine()) {
         // No loading screen at launch: the app opens on the title screen and
         // no world is generated until a run starts (see `beginRunLoading`).
 
+        self.settingsStorage = settingsStorage
+        self.audioEngine = audioEngine
         self.audioRouter = audioEngine.router
         self.settingsStore = SettingsStore(storage: settingsStorage, audioRouter: audioRouter)
         self.simulationWorker = SimulationWorker(streamedRunStart: settingsStore.streamedRunStart)
@@ -1699,7 +1707,7 @@ final class GameModel: ObservableObject {
 
     /// Starts a daily challenge run with today's UTC date seed.
     /// The seed is deterministic per UTC day; everyone playing on the same
-    /// day shares the same seed. Daily best depth/score is stored in UserDefaults.
+    /// day shares the same seed. Daily best depth/score is stored in the settings storage.
     func dailyRun() {
         guard !requestGate.isLoadPending else { return }
         let dailySeed = SimulationCore.DailySeed.seed(for: dailyDateProvider())
@@ -1720,26 +1728,26 @@ final class GameModel: ObservableObject {
         return year * 10000 + month * 100 + day
     }
 
-    /// UserDefaults key for the daily best depth of a given date hash.
+    /// Settings-storage key for the daily best depth of a given date hash.
     private static func dailyBestKey(dateHash: Int) -> String {
         "noirpx.dailyBest.\(dateHash)"
     }
 
-    /// Stores the player's best depth for today's daily seed in UserDefaults,
+    /// Stores the player's best depth for today's daily seed in the settings storage,
     /// keeping only the highest value for the day. One entry per day.
     func recordDailyBest(depth: Int) {
         guard depth > 0 else { return }
         let dateHash = Self.dateHash(for: Date())
         let key = Self.dailyBestKey(dateHash: dateHash)
-        let previous = UserDefaults.standard.integer(forKey: key)
+        let previous = settingsStorage.integer(forKey: key)
         if depth > previous {
-            UserDefaults.standard.set(depth, forKey: key)
+            settingsStorage.set(depth, forKey: key)
         }
     }
 
     /// Reads the stored daily best depth for the given date hash.
     func dailyBestDepth(dateHash: Int) -> Int {
-        UserDefaults.standard.integer(forKey: Self.dailyBestKey(dateHash: dateHash))
+        settingsStorage.integer(forKey: Self.dailyBestKey(dateHash: dateHash))
     }
 }
 

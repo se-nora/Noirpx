@@ -52,6 +52,9 @@ struct MetalSurface {
     let onLightMapTime: (UInt64) -> Void
     let onFrameTime: (UInt64) -> Void
     let onUpdate: (Double) -> Void
+    /// Called with each new Metal view and its renderer once they are wired
+    /// (the representable builds a new pair whenever SwiftUI recreates it).
+    var onSurfaceReady: ((InputMetalView, MetalRenderer) -> Void)? = nil
 
     @MainActor
     func makeCoordinator() -> MetalRenderer {

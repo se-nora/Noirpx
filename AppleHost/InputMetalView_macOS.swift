@@ -403,6 +403,7 @@ extension MetalSurface: NSViewRepresentable {
         let seed = gameModel.currentBundle?.seed ?? 42
         context.coordinator.setGameModel(gameModel, seed: seed)
         configure(view, coordinator: context.coordinator)
+        onSurfaceReady?(view, context.coordinator)
         return view
     }
 

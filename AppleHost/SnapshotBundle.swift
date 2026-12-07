@@ -125,6 +125,11 @@ public struct SnapshotBundle: Sendable {
     /// Optional for backward compatibility; `nil` on baseline/error bundles.
     public let incrementalSnapshot: IncrementalSnapshot?
 
+    /// Chunks a streamed world holds as resident (host-only, never saved).
+    /// A resident chunk may be empty and so absent from `snapshot.fullKeys`;
+    /// a visible chunk outside the mask is not loaded. `nil` for a Cave Run.
+    public let residentChunks: Set<ChunkPosition>?
+
     public init(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,
@@ -162,7 +167,8 @@ public struct SnapshotBundle: Sendable {
         seed: UInt64,
         runModifiers: RunModifiers,
         renderFrame: RenderFrame?,
-        incrementalSnapshot: IncrementalSnapshot? = nil
+        incrementalSnapshot: IncrementalSnapshot? = nil,
+        residentChunks: Set<ChunkPosition>? = nil
     ) {
         self.snapshot = snapshot
         self.character = character
@@ -201,6 +207,7 @@ public struct SnapshotBundle: Sendable {
         self.runModifiers = runModifiers
         self.renderFrame = renderFrame
         self.incrementalSnapshot = incrementalSnapshot
+        self.residentChunks = residentChunks
     }
 
     /// Creates an empty bundle for initialization (no active run).
@@ -411,6 +418,80 @@ public struct SnapshotBundle: Sendable {
             runModifiers: run.modifiers,
             renderFrame: renderFrame,
             incrementalSnapshot: incrementalSnapshot
+        )
+    }
+
+    /// Builds a bundle from a `StreamedRun`: its snapshot, character,
+    /// incremental snapshot and residency mask, the streamed world's bounds,
+    /// and neutral values for the Cave Run-only fields (full health, level 1,
+    /// no creatures, perks, flask contents, gold or kills). Does not drain the
+    /// run's dirty/removed sets; the next tick clears them.
+    public static func from(
+        streamed run: StreamedRun,
+        wandController: WandController,
+        tickTimeUs: UInt64,
+        publishTimeUs: UInt64,
+        totalSteps: UInt64,
+        simulatedToWallRatio: Double
+    ) -> SnapshotBundle {
+        let snapshot = run.snapshot
+        let cells = StreamedWorld.worldCells
+        var deadTracking: [UInt64: UInt64] = [:]
+
+        let renderFrame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: run.character,
+            creatures: [],
+            blastFlash: snapshot.blastFlash,
+            projectileSnapshots: snapshot.projectiles,
+            debrisSnapshots: snapshot.debris,
+            rigidBodySnapshots: snapshot.rigidBodies,
+            deadCreatureTracking: &deadTracking
+        )
+
+        return SnapshotBundle(
+            snapshot: snapshot,
+            character: run.character,
+            creatures: [],
+            flask: Flask(),
+            health: CaveRun.baseMaxHealth,
+            maxHealth: CaveRun.baseMaxHealth,
+            levitationEnergy: run.character.levitationEnergy,
+            runGold: 0,
+            runKills: 0,
+            level: 1,
+            biomeName: "Streamed world",
+            sanctuaryState: .notInSanctuary,
+            activePerks: [],
+            activeWand: wandController.wand,
+            nextWandSlotIndex: wandController.nextSlotIndex,
+            secondaryWand: nil,
+            mana: Int(wandController.manaPool.current),
+            maxMana: Int(wandController.manaPool.maximum),
+            isCasting: {
+                if case .casting = wandController.castState { return true }
+                return false
+            }(),
+            isLevelComplete: false,
+            tick: run.currentTick,
+            runStartTick: 0,
+            outcome: .playing,
+            causeOfDeath: nil,
+            worldBounds: FixtureViewport.CellRange(x: cells.minX...cells.maxX, y: cells.minY...cells.maxY),
+            worldSize: (cells.maxX - cells.minX + 1, cells.maxY - cells.minY + 1),
+            worldSpawnY: cells.maxY,
+            worldSpawn: run.spawn,
+            worldGoal: run.spawn,
+            tickTimeUs: tickTimeUs,
+            publishTimeUs: publishTimeUs,
+            totalSteps: totalSteps,
+            simulatedToWallRatio: simulatedToWallRatio,
+            seed: run.seed,
+            runModifiers: .none,
+            renderFrame: renderFrame,
+            incrementalSnapshot: run.incrementalSnapshot,
+            residentChunks: run.residentChunks
         )
     }
 }

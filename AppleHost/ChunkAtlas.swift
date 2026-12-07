@@ -1,6 +1,7 @@
 import Foundation
 import Metal
 import MetalKit
+import GamePresentation
 import SimulationCore
 
 /// Resident per-chunk texture atlas for incremental Metal rendering.
@@ -94,11 +95,24 @@ final class ChunkAtlas {
         pixelBuffers.removeValue(forKey: position)
     }
 
-    /// Keeps only the union of `allKeys` and `visibleRegion` positions,
-    /// evicting everything else. Called every frame after an incremental update.
-    func retainOnly(allKeys: Set<ChunkPosition>, visibleRegion: ChunkRegion) {
-        let visibleKeys = Set(visibleRegion.positions)
-        let keep = allKeys.union(visibleKeys)
+    /// Keeps only the positions `ChunkAtlasPlanner` retains, evicting
+    /// everything else. Called every frame after an incremental update.
+    /// Without a residency mask that is the union of `allKeys` and
+    /// `visibleRegion`; with one (streamed run) only chunks in both `allKeys`
+    /// and `residentChunks`, even inside the visible region.
+    func retainOnly(
+        allKeys: Set<ChunkPosition>,
+        visibleRegion: ChunkRegion,
+        residentChunks: Set<ChunkPosition>? = nil
+    ) {
+        let keep = ChunkAtlasPlanner.plan(
+            removed: [],
+            dirty: [],
+            allKeys: allKeys,
+            currentKeys: positions,
+            visibleRegion: visibleRegion,
+            residentChunks: residentChunks
+        ).retain
         for position in textures.keys where !keep.contains(position) {
             evict(position: position)
         }

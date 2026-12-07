@@ -11,7 +11,8 @@ import os
 private let simulationActiveLongEdgeCells = 300
 
 /// Runs the simulation on a dedicated thread `com.noirpx.simulation` at a fixed
-/// 60 Hz tick rate. Owns `CaveRun`, `FixedTickScheduler`, and `WandController`.
+/// 60 Hz tick rate. Owns `CaveRun` (or, with a streamed-run start, a
+/// `StreamedRun`), `FixedTickScheduler`, and `WandController`.
 /// Communicates with the main thread via a double-buffered `SnapshotBundle`
 /// and an `InputSlot` for latest-value input plus a FIFO command queue for
 /// world-mutating actions.
@@ -25,6 +26,12 @@ final class SimulationWorker {
 
     // Worker-owned state (only accessed on worker thread)
     private var caveRun: CaveRun?
+    /// The streamed run in streamed mode. At most one of `caveRun` and
+    /// `streamedRun` is non-nil. Mutated in place: a copy would share the
+    /// world's chunk storage and force a copy-on-write of it.
+    private var streamedRun: StreamedRun?
+    /// Set once the current streamed run's advance has thrown and been logged.
+    private var streamedRunFailureLogged = false
     private var scheduler = FixedTickScheduler()
     private var wandController: WandController?
     private var worldBounds: FixtureViewport.CellRange?
@@ -60,9 +67,12 @@ final class SimulationWorker {
     /// commands so run-control (.restart, .newRun) works from any screen.
     private var isPaused = false
 
+    /// Start of the streamed run every run start (restart/newRun) creates;
+    /// nil keeps the Cave Run. Fixed for the worker's lifetime.
+    private let streamedRunStart: StreamedRun.Start?
 
-
-    init() {
+    init(streamedRunStart: StreamedRun.Start? = nil) {
+        self.streamedRunStart = streamedRunStart
         self.doubleBuffer = DoubleBuffer(initial: .empty)
         self.inputSlot = InputSlot()
         self.threadExitSemaphore = DispatchSemaphore(value: 0)
@@ -242,7 +252,7 @@ final class SimulationWorker {
             // even when paused (e.g. starting a run from the title screen).
             drainAndProcessCommands(upToTick: totalSteps + 1)
 
-            if !paused, steps > 0, caveRun != nil {
+            if !paused, steps > 0, caveRun != nil || streamedRun != nil {
                 for _ in 0..<steps {
                     advanceRun()
                 }
@@ -261,10 +271,18 @@ final class SimulationWorker {
         for command in commands {
             switch command {
             case .restart(let newSeed):
-                applyRunControl { try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }
+                if streamedRunStart != nil {
+                    applyStreamedRunControl(seed: newSeed ? nextSessionSeed(nil) : caveRunSession.seed)
+                } else {
+                    applyRunControl { try newSeed ? caveRunSession.newRun() : caveRunSession.restart() }
+                }
                 markRunStartApplied()
             case let .newRun(seed, modifiers):
-                applyRunControl { try caveRunSession.newRun(seed: seed, modifiers: modifiers) }
+                if streamedRunStart != nil {
+                    applyStreamedRunControl(seed: nextSessionSeed(seed))
+                } else {
+                    applyRunControl { try caveRunSession.newRun(seed: seed, modifiers: modifiers) }
+                }
                 markRunStartApplied()
             case .nextLevel:
                 if var run = caveRun, run.isLevelComplete,
@@ -331,8 +349,57 @@ final class SimulationWorker {
                 if var run = caveRun {
                     applyCommand(command, run: &run)
                     caveRun = run
+                } else if streamedRun != nil {
+                    applyStreamedCommand(command)
                 }
             }
+        }
+    }
+
+    /// Seed of a new run: `seed`, or the session seed advanced by the same
+    /// step `CaveRunSession.newRun` takes.
+    private func nextSessionSeed(_ seed: UInt64?) -> UInt64 {
+        seed ?? (caveRunSession.seed &+ 0x9e3779b97f4a7c15)
+    }
+
+    /// Starts a streamed run at `streamedRunStart` from `seed` (recentering
+    /// behind the loading screen) and publishes its baseline bundle. On
+    /// success the session keeps `seed`; on failure, like `applyRunControl`,
+    /// emits error progress and writes `.empty`.
+    private func applyStreamedRunControl(seed: UInt64) {
+        guard let start = streamedRunStart else { return }
+        do {
+            let newRun = try StreamedRun(seed: seed, start: start)
+            caveRun = nil
+            streamedRun = newRun
+            caveRunSession.seed = seed
+            streamedRunFailureLogged = false
+            scheduler.reset()
+            totalSteps = 0
+            let wand = WandFactory.startingWand(seed: seed)
+            let wc = WandController(
+                wand: wand,
+                manaPool: ManaPool(
+                    maximum: wand.manaMax,
+                    regenerationPerTick: wand.manaRegenPerTick,
+                    startingMana: wand.manaMax
+                ),
+                seed: seed,
+                wandIndex: 0
+            )
+            wandController = wc
+            doubleBuffer.write(SnapshotBundle.from(
+                streamed: newRun,
+                wandController: wc,
+                tickTimeUs: 0,
+                publishTimeUs: 0,
+                totalSteps: 0,
+                simulatedToWallRatio: scheduler.simulatedToWallRatio
+            ))
+            previousSnapshot = nil
+        } catch {
+            progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
+            doubleBuffer.write(.empty)
         }
     }
 
@@ -362,6 +429,7 @@ final class SimulationWorker {
     ///   a fresh controller is created (used for newRun / restart).
     private func applyNewRun(_ newRun: inout CaveRun, wandController: WandController? = nil) {
         caveRun = newRun
+        streamedRun = nil
         currentSeed = newRun.seed
         runDeathCaptured = false
         scheduler.reset()
@@ -411,6 +479,10 @@ final class SimulationWorker {
     /// edges (jump press, cast press) do not repeat on catch-up ticks. Drains commands due at or
     /// before the next worker tick (`totalSteps + 1`).
     private func advanceRun() {
+        if streamedRun != nil {
+            advanceStreamedRun()
+            return
+        }
         guard var run = caveRun else { return }
 
         // One atomic read: this tick's input including its edges (jump press,
@@ -554,6 +626,91 @@ final class SimulationWorker {
         caveRun = run
     }
 
+    /// `advanceRun` for the streamed run: wand, commands, casts and held
+    /// paint, then one step, publishing the bundle. Mutates `streamedRun` in
+    /// place. A throwing step leaves the run unchanged, is logged once per run
+    /// and publishes nothing.
+    private func advanceStreamedRun() {
+        let payload = inputSlot.consumeTransient()
+        let controls = payload.controls
+
+        let isCasting: Bool
+        if var wc = wandController {
+            isCasting = !wc.isIdle
+            if payload.heldInput.shouldAttemptCast(isCasting: isCasting) {
+                _ = wc.tryStartCast()
+            }
+            self.wandController = wc
+        } else {
+            isCasting = false
+        }
+
+        var pendingCasts: [WandController.PendingCast] = []
+        if var wc = wandController {
+            pendingCasts = wc.tick()
+            self.wandController = wc
+        }
+
+        if payload.heldInput.shouldStopCast(isCasting: isCasting),
+           var wc = wandController {
+            wc.cancelCast()
+            self.wandController = wc
+        }
+
+        drainAndProcessCommands(upToTick: totalSteps + 1)
+
+        // Run control may have replaced or ended the streamed run.
+        guard let character = streamedRun?.character else { return }
+
+        if let aim = payload.castAim, !pendingCasts.isEmpty {
+            let origin = CellPosition(
+                x: character.position.x + FixtureCharacter.width / 2,
+                y: character.position.y + FixtureCharacter.height / 2
+            )
+            for pending in pendingCasts {
+                let aimed = CellPosition(x: aim.x + pending.aimOffset.x, y: aim.y + pending.aimOffset.y)
+                streamedRun?.castSpell(blueprint: pending.blueprint, origin: origin, toward: aimed)
+            }
+        }
+
+        for (cell, material) in payload.heldInput.paintThisTick(
+            material: payload.selectedMaterial,
+            activeChunks: nil
+        ) {
+            _ = try? streamedRun?.paint(material, at: cell)
+        }
+
+        let tickStartUs = nowUs()
+        do {
+            try streamedRun?.advance(
+                horizontal: controls.horizontal,
+                jump: controls.jump,
+                heldJump: controls.heldJump
+            )
+        } catch {
+            if !streamedRunFailureLogged {
+                streamedRunFailureLogged = true
+                NSLog("[SimulationWorker] streamed run step failed: %@", String(describing: error))
+            }
+            return
+        }
+        let tickTimeUs = nowUs() - tickStartUs
+
+        totalSteps += 1
+
+        guard let run = streamedRun else { return }
+        let publishStartUs = nowUs()
+        let bundle = SnapshotBundle.from(
+            streamed: run,
+            wandController: wandController ?? WandController(),
+            tickTimeUs: tickTimeUs,
+            publishTimeUs: nowUs() - publishStartUs,
+            totalSteps: totalSteps,
+            simulatedToWallRatio: scheduler.simulatedToWallRatio
+        )
+        doubleBuffer.write(bundle)
+    }
+
     // MARK: - Command Application
 
     /// Applies a world-mutating command to the run. Called on the worker thread
@@ -632,6 +789,38 @@ final class SimulationWorker {
 
         case .restart, .newRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun:
             // Handled in drainAndProcessCommands; should not reach here.
+            break
+        }
+    }
+
+    /// `applyCommand` for the streamed run: paint goes through the run's
+    /// writer (dropped on a non-resident cell); wand and clock commands as for
+    /// a Cave Run. Flask and other Cave Run-only commands are ignored.
+    private func applyStreamedCommand(_ command: SimulationCommand) {
+        switch command {
+        case .paint(at: let cell, material: let material):
+            _ = try? streamedRun?.paint(material, at: cell)
+
+        case .cycleWandSlot(let delta):
+            wandController?.cycleActiveSlot(delta)
+
+        case .commitWandEdit(let buffer):
+            if var wc = wandController, buffer.count == wc.wand.slots.count {
+                wc.wand.slots = buffer
+                self.wandController = wc
+            }
+
+        case .discardWandEdit(let preEditWand):
+            if var wc = wandController {
+                wc.wand = preEditWand
+                self.wandController = wc
+            }
+
+        case .resetClock:
+            scheduler.reset()
+            totalSteps = 0
+
+        default:
             break
         }
     }

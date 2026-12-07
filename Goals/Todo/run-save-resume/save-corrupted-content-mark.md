@@ -7,7 +7,7 @@ complexity: 3
 track: noita
 depends: [save-corrupted-handling]
 blocked-by: []
-areas: [app-host, ui]
+areas: [app-host, ui, persistence-io]
 group: run-save-resume
 runner: claude
 ---

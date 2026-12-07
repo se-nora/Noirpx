@@ -35,20 +35,20 @@ final class PhasedScheduleTests: XCTestCase {
 
     // MARK: - Worker-count independence
 
-    func testOneAndFourWorkersPublishTheSameDigestEveryTickOnReducedSandAvalanche() throws {
+    func testOneTwoAndFourWorkersPublishTheSameDigestEveryTickOnReducedSandAvalanche() throws {
         try assertWorkerCountsAgreeEveryTick(seed: 1001, fills: [
             Fill(material: .sand, x: -32..<32, y: -64..<64),
         ])
     }
 
-    func testOneAndFourWorkersPublishTheSameDigestEveryTickOnReducedWaterOilPool() throws {
+    func testOneTwoAndFourWorkersPublishTheSameDigestEveryTickOnReducedWaterOilPool() throws {
         try assertWorkerCountsAgreeEveryTick(seed: 1002, fills: [
             Fill(material: .oil, x: -48..<48, y: -128 ..< -104),
             Fill(material: .water, x: -48..<48, y: -104 ..< -80),
         ])
     }
 
-    func testOneAndFourWorkersPublishTheSameDigestEveryTickOnReducedFireOilBurn() throws {
+    func testOneTwoAndFourWorkersPublishTheSameDigestEveryTickOnReducedFireOilBurn() throws {
         try assertWorkerCountsAgreeEveryTick(seed: 1003, fills: [
             Fill(material: .oil, x: -48..<48, y: -128 ..< -96),
             Fill(material: .fire, x: -48..<48, y: -96 ..< -95),
@@ -60,7 +60,7 @@ final class PhasedScheduleTests: XCTestCase {
     /// the explosion pass in the same order for every worker count.
     func testOneTwoAndFourWorkersAgreeEveryTickAcrossChunkSeamsWithExplosions() throws {
         var explosionTicks = 0
-        try assertWorkerCountsAgreeEveryTick(seed: 1004, workerCounts: [1, 2, 4], fills: [
+        try assertWorkerCountsAgreeEveryTick(seed: 1004, fills: [
             Fill(material: .oil, x: -56..<56, y: -128 ..< -112),
             Fill(material: .gunpowder, x: -40..<40, y: -88 ..< -40),
             Fill(material: .fire, x: -40..<40, y: -40 ..< -39),
@@ -119,7 +119,7 @@ final class PhasedScheduleTests: XCTestCase {
     /// a digest that changes while measured, and material accesses within the
     /// reach. `inspect` sees the first worker count's simulation after every
     /// tick.
-    private func assertWorkerCountsAgreeEveryTick(seed: UInt64, workerCounts: [Int] = [1, 4], fills: [Fill],
+    private func assertWorkerCountsAgreeEveryTick(seed: UInt64, workerCounts: [Int] = [1, 2, 4], fills: [Fill],
                                                   file: StaticString = #filePath, line: UInt = #line,
                                                   inspect: (Simulation) -> Void = { _ in }) throws {
         var simulations = try workerCounts.map { workers in

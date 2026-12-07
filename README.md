@@ -374,17 +374,17 @@ set equals `allKeys`; a mismatch exits 1 after printing both lines:
 `--phased` is also exclusive. It runs the three dense scenes (sand_avalanche,
 water_oil_pool, fire_oil_burn) with their usual seeds, geometry and 600
 measured ticks, once under the scan schedule and once under the phased
-schedule on one and four workers, and prints one line per run and one per
+schedule on one, two and four workers, and prints one line per run and one per
 scene:
 
 ```text
-SCENE=<name> MODE=scan|phased WORKERS=0|1|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> DIGEST=<16 hex> COUNTS=<material:count,...>
-SCENE=<name> SPEEDUP_P1_OVER_P4=<ratio> SCAN_OVER_P4=<ratio> PHASED_DIGEST_MATCH=yes|no
+SCENE=<name> MODE=scan|phased WORKERS=0|1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> DIGEST=<16 hex> COUNTS=<material:count,...>
+SCENE=<name> SPEEDUP_P1_OVER_P2=<ratio> SPEEDUP_P1_OVER_P4=<ratio> SCAN_OVER_P1=<ratio> SCAN_OVER_P2=<ratio> SCAN_OVER_P4=<ratio> PHASED_DIGEST_MATCH=yes|no
 ```
 
 `WORKERS=0` marks the scan run. The ratios divide P50 tick times with two
 decimals. Scan and phased are different rule sets, so their digests are
-reported and not compared; the two phased runs must end on the same digest.
+reported and not compared; all phased runs must end on the same digest as phased-1.
 A `no` exits 1 after every line has printed. The speedup is a local
 measurement, not an iPhone result:
 

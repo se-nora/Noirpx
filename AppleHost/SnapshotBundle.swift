@@ -73,6 +73,10 @@ public struct SnapshotBundle: Sendable {
     /// Current simulation tick (completed tick count).
     public let tick: UInt64
 
+    /// Tick at which the run began (restored from the save after a load).
+    /// Play time is `tick - runStartTick`, floored at 0.
+    public let runStartTick: UInt64
+
     /// Run outcome.
     public let outcome: CaveRun.Outcome
 
@@ -143,6 +147,7 @@ public struct SnapshotBundle: Sendable {
         isCasting: Bool,
         isLevelComplete: Bool,
         tick: UInt64,
+        runStartTick: UInt64 = 0,
         outcome: CaveRun.Outcome,
         causeOfDeath: CaveRun.DamageCause?,
         worldBounds: FixtureViewport.CellRange?,
@@ -180,6 +185,7 @@ public struct SnapshotBundle: Sendable {
         self.isCasting = isCasting
         self.isLevelComplete = isLevelComplete
         self.tick = tick
+        self.runStartTick = runStartTick
         self.outcome = outcome
         self.causeOfDeath = causeOfDeath
         self.worldBounds = worldBounds
@@ -229,6 +235,7 @@ public struct SnapshotBundle: Sendable {
             isCasting: false,
             isLevelComplete: false,
             tick: 0,
+            runStartTick: 0,
             outcome: .playing,
             causeOfDeath: nil,
             worldBounds: nil,
@@ -312,6 +319,7 @@ public struct SnapshotBundle: Sendable {
             }(),
             isLevelComplete: run.isLevelComplete,
             tick: run.currentTick,
+            runStartTick: run.runStartTick,
             outcome: run.outcome,
             causeOfDeath: run.causeOfDeath,
             worldBounds: worldBounds,
@@ -387,6 +395,7 @@ public struct SnapshotBundle: Sendable {
             }(),
             isLevelComplete: run.isLevelComplete,
             tick: run.currentTick,
+            runStartTick: run.runStartTick,
             outcome: run.outcome,
             causeOfDeath: run.causeOfDeath,
             worldBounds: worldBounds,

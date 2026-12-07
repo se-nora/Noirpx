@@ -129,6 +129,8 @@ public struct DisplayListState: Equatable, Sendable {
     public let renderedChunks: Int?
     /// Host error (e.g. simulation initialization), drawn in the debug panel.
     public let errorMessage: String?
+    /// One-line load/save failure shown on the title screen and the pause menu.
+    public let statusError: String?
 
     // In-game panels: each opens and closes on its own trigger.
     public let worldMapOpen: Bool
@@ -234,6 +236,7 @@ public struct DisplayListState: Equatable, Sendable {
         framesPerSecond: Double? = nil,
         renderedChunks: Int? = nil,
         errorMessage: String? = nil,
+        statusError: String? = nil,
         worldMapOpen: Bool = false,
         inventoryOpen: Bool = false,
         materialPickerOpen: Bool = false,
@@ -308,6 +311,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.framesPerSecond = framesPerSecond
         self.renderedChunks = renderedChunks
         self.errorMessage = errorMessage
+        self.statusError = statusError
         self.worldMapOpen = worldMapOpen
         self.inventoryOpen = inventoryOpen
         self.materialPickerOpen = materialPickerOpen

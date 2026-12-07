@@ -30,7 +30,6 @@ final class SimulationWorker {
     private var worldBounds: FixtureViewport.CellRange?
     private var worldSize: (Int, Int) = (0, 0)
     private var totalSteps: UInt64 = 0
-    private var runStartTick: UInt64 = 0
     private var runDeathCaptured = false
     private var currentSeed: UInt64 = 42
     private var caveRunSession = CaveRunSession(seed: 42)
@@ -91,20 +90,22 @@ final class SimulationWorker {
     }
 
     /// Called on the worker thread when a save completes successfully.
-    /// Provides the slot index and `SaveSlotMetadata` for the saved slot.
-    var onSaveCompleted: ((Int, SaveSlotMetadata) -> Void)?
+    /// Provides the request id, the slot index and `SaveSlotMetadata` for the
+    /// saved slot. Every `.saveRun` command ends in exactly one of this and
+    /// `onSaveFailed`.
+    var onSaveCompleted: ((UInt64, Int, SaveSlotMetadata) -> Void)?
 
-    /// Called on the worker thread when a save fails.
-    /// Provides the slot index and the error.
-    var onSaveFailed: ((Int, Error) -> Void)?
+    /// Called on the worker thread when a save fails or is refused.
+    /// Provides the request id, the slot index and the error.
+    var onSaveFailed: ((UInt64, Int, Error) -> Void)?
 
     /// Called on the worker thread when a load completes (baseline bundle
-    /// already published to the double buffer).
-    var onLoadCompleted: (() -> Void)?
+    /// already published to the double buffer). Provides the request id and slot.
+    var onLoadCompleted: ((UInt64, Int) -> Void)?
 
     /// Called on the worker thread when a load fails.
-    /// Provides the error.
-    var onLoadFailed: ((Error) -> Void)?
+    /// Provides the request id, the slot index and the error.
+    var onLoadFailed: ((UInt64, Int, Error) -> Void)?
 
     /// Starts the worker thread and initializes the first run.
     func start() {
@@ -190,6 +191,13 @@ final class SimulationWorker {
 
     // MARK: - Internal test accessors
 
+    /// Number of run-start commands enqueued so far (for testing).
+    internal func runStartsEnqueuedCount() -> UInt64 {
+        runStartLock.lock()
+        defer { runStartLock.unlock() }
+        return runStartsEnqueued
+    }
+
     /// Drains commands from the input slot up to `upToTick` (for testing).
     internal func drainTestCommands(upToTick: UInt64) -> [SimulationCommand] {
         inputSlot.drainCommands(upToTick: upToTick)
@@ -273,45 +281,23 @@ final class SimulationWorker {
                     _ = run.purchaseSanctuaryOffer(offerId)
                     applyRunControl { run }
                 }
-            case let .saveRun(slot):
-                guard var run = caveRun, let wc = wandController else { break }
+            case let .saveRun(slot, request):
+                guard let run = caveRun, let wc = wandController else {
+                    onSaveFailed?(request, slot, RunSaveRefusal.noActiveRun)
+                    break
+                }
                 do {
-                    // One runtime state per wand (wands[0] active, wands[1] secondary).
-                    // Active wand carries live runtime state; secondary wands use defaults.
-                    let activeRuntime = WandController.WandRuntimeState(
-                        manaCurrent: wc.manaPool.current,
-                        cooldowns: wc.saveRuntimeState().cooldowns,
-                        castState: .idle,
-                        nextSlotIndex: 0,
-                        rngState: run.seed,
-                        modifierQueue: [],
-                        pendingAimOffsets: []
-                    )
-                    let runtimeStates = run.wands.indices.map { idx in
-                        idx == 0 ? activeRuntime : WandController.WandRuntimeState(
-                            manaCurrent: 100,
-                            cooldowns: Array(repeating: 0, count: run.wands[idx].slots.count),
-                            castState: .idle,
-                            nextSlotIndex: 0,
-                            rngState: run.seed,
-                            modifierQueue: [],
-                            pendingAimOffsets: []
-                        )
-                    }
-                    guard let saveState = try run.makeSaveState(wandRuntime: runtimeStates) else {
-                        // Hardcore run — cannot save, silently skip
-                        break
-                    }
+                    let saveState = try RunSavePreparation.saveState(run: run, wandController: wc)
                     let bytes = try SaveCodec().encodeRun(saveState)
                     let metadata = SaveSlotMetadataExtraction().metadata(
                         from: run, slot: slot, date: Date(), fileSize: bytes.count
                     )
                     try SaveStore.effectiveShared.save(slot: slot, runBytes: bytes, metadata: metadata)
-                    onSaveCompleted?(slot, metadata)
+                    onSaveCompleted?(request, slot, metadata)
                 } catch {
-                    onSaveFailed?(slot, error)
+                    onSaveFailed?(request, slot, error)
                 }
-            case let .loadRun(slot, bytes):
+            case let .loadRun(slot, bytes, request):
                 do {
                     let state = try SaveCodec().decodeRun([UInt8](bytes))
                     var newRun = try CaveRun.restore(from: state)
@@ -335,9 +321,9 @@ final class SimulationWorker {
                     // Sync session seed from restored run so restart/level flows match.
                     caveRunSession = CaveRunSession(seed: newRun.seed)
                     applyNewRun(&newRun, wandController: wc)
-                    onLoadCompleted?()
+                    onLoadCompleted?(request, slot)
                 } catch {
-                    onLoadFailed?(error)
+                    onLoadFailed?(request, slot, error)
                 }
                 markRunStartApplied()
             default:
@@ -377,7 +363,6 @@ final class SimulationWorker {
     private func applyNewRun(_ newRun: inout CaveRun, wandController: WandController? = nil) {
         caveRun = newRun
         currentSeed = newRun.seed
-        runStartTick = newRun.currentTick
         runDeathCaptured = false
         scheduler.reset()
         totalSteps = 0
@@ -644,7 +629,6 @@ final class SimulationWorker {
         case .resetClock:
             scheduler.reset()
             totalSteps = 0
-            runStartTick = run.currentTick
 
         case .restart, .newRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun:
             // Handled in drainAndProcessCommands; should not reach here.

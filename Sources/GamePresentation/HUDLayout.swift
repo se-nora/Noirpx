@@ -351,6 +351,20 @@ public enum HUDLayout {
         let titleRect = DisplayRect(x: panelX + ip, y: panelY + ip, width: panelW - 2 * ip, height: lh)
         list.append(.text(rect: titleRect, runs: [DisplayTextRun(text: "PAUSED", color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
 
+        // Status error (failed save): the rest of the title row, right of "PAUSED".
+        if let statusError = state.statusError, !statusError.isEmpty {
+            let errorX = titleRect.x + BitmapFont.textWidth("PAUSED") + 2 * BitmapFont.glyphWidth
+            let errorMaxWidth = max(0, titleRect.x + titleRect.width - errorX)
+            let errorText = fittedLine(statusError, maxWidth: errorMaxWidth)
+            if !errorText.isEmpty {
+                list.append(.text(
+                    rect: DisplayRect(x: errorX, y: titleRect.y, width: BitmapFont.textWidth(errorText), height: lh),
+                    runs: [DisplayTextRun(text: errorText, color: HUDPanelStyle.error)],
+                    baselineFromTop: 6
+                ))
+            }
+        }
+
         // ---- Buttons ----
         let buttonW = max(0, panelW - 2 * ip)
         let buttonX = panelX + ip
@@ -430,6 +444,24 @@ public enum HUDLayout {
             runs: [DisplayTextRun(text: versionText, color: .rgba(200, 200, 200, 255))],
             baselineFromTop: 6
         ))
+
+        // ---- Status error (failed load): the `lh` gap between version and first button ----
+        if let statusError = state.statusError, !statusError.isEmpty {
+            let errorText = fittedLine(statusError, maxWidth: width - 2 * op)
+            if !errorText.isEmpty {
+                let errorWidth = BitmapFont.textWidth(errorText)
+                list.append(.text(
+                    rect: DisplayRect(
+                        x: max(0, (width - errorWidth) / 2),
+                        y: versionRect.y + versionRect.height,
+                        width: errorWidth,
+                        height: lh
+                    ),
+                    runs: [DisplayTextRun(text: errorText, color: HUDPanelStyle.error)],
+                    baselineFromTop: 6
+                ))
+            }
+        }
 
         // ---- Button panel (centered vertical stack) ----
         // Deterministic fit for small viewports (shrink-only, never stretch).
@@ -909,6 +941,17 @@ public enum HUDLayout {
     private static func formatPlayTime(_ ticks: UInt64) -> String {
         let seconds = Int(ticks / 60)
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
+    /// `text` normalized to the bitmap font and cut to fit `maxWidth` pixels on
+    /// one line: ending in "..." when it was cut, empty when even "x..." does
+    /// not fit.
+    static func fittedLine(_ text: String, maxWidth: Int) -> String {
+        let normalized = BitmapFont.normalize(text)
+        if BitmapFont.textWidth(normalized) <= maxWidth { return normalized }
+        let maxChars = maxWidth / BitmapFont.glyphWidth
+        guard maxChars >= 4 else { return "" }
+        return String(normalized.prefix(maxChars - 3)) + "..."
     }
 
     // MARK: - Private helpers

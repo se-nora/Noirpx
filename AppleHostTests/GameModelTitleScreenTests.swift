@@ -955,16 +955,24 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertEqual(model.seedEntryValue, "99")
 
         // Press Continue (titleContinue) from seed entry
+        let loaded = expectation(description: "load completed")
+        model.onRunRequestSettled = { event in
+            if event == .loadCompleted { loaded.fulfill() }
+        }
         model.handleActionTag(.titleContinue)
 
-        // Should close seed entry and start loading the continue run
+        // Seed entry closes at once; the screen changes only when the worker
+        // reports the load (no loading overlay is shown for a load).
         XCTAssertFalse(model.seedEntryOpen)
         XCTAssertEqual(model.seedEntryValue, "")
-        XCTAssertEqual(model.appScreen, .playing)
-        XCTAssertNotNil(model.loadingProgress)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertNil(model.loadingProgress)
 
-        // Wait for the run to load and verify seed entry stays closed in displayState
-        pumpUntilLoaded(model, expectedSeed: seed)
+        await fulfillment(of: [loaded], timeout: 30)
+        model.onRunRequestSettled = nil
+        XCTAssertEqual(model.appScreen, .playing)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertEqual(model.currentBundle?.seed, seed)
         XCTAssertFalse(model.displayState!.seedEntryOpen)
         XCTAssertTrue(HUDLayout.seedEntryScreen(width: model.displayState!.viewportWidth, height: model.displayState!.viewportHeight, state: model.displayState!).items.isEmpty)
     }
@@ -1006,5 +1014,398 @@ final class GameModelTitleScreenTests: XCTestCase {
         // Should be playing again, not paused
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertFalse(model.isPaused)
+    }
+}
+
+/// Tests for completion-driven run load/save: the screen changes only after
+/// the worker reports the result, errors survive on the title/pause screens,
+/// and play time continues from the saved run start.
+@MainActor
+final class RunLoadTransitionTests: XCTestCase {
+
+    private struct SavedRun {
+        let tick: UInt64
+        let runStartTick: UInt64
+        let metadata: SaveSlotMetadata
+    }
+
+    private var tempDirs: [URL] = []
+
+    override func tearDown() {
+        super.tearDown()
+        SaveStore.setSharedForTesting(nil)
+        for dir in tempDirs { try? FileManager.default.removeItem(at: dir) }
+        tempDirs = []
+    }
+
+    // MARK: - Helpers
+
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        tempDirs.append(dir)
+        return dir
+    }
+
+    private func makeModel(_ dir: URL) -> GameModel {
+        let model = GameModel(settingsStorage: InMemorySettingsStorage())
+        SaveStore.setSharedForTesting(SaveStore(directory: dir))
+        return model
+    }
+
+    /// Encodes a run advanced by `ticks` (runStartTick < tick) into slot 1 of `dir`.
+    @discardableResult
+    private func writeValidSave(
+        _ dir: URL, seed: UInt64, ticks: Int = 10, modifiers: RunModifiers = .none
+    ) throws -> SavedRun {
+        var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1, modifiers: modifiers)
+        for _ in 0..<ticks {
+            try run.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertGreaterThan(run.currentTick, run.runStartTick)
+        let wand = run.wands[0]
+        let wc = WandController(
+            wand: wand,
+            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick, startingMana: wand.manaMax),
+            seed: run.seed,
+            wandIndex: 0
+        )
+        let saveState = try RunSavePreparation.saveState(run: run, wandController: wc)
+        let bytes = try SaveCodec().encodeRun(saveState)
+        let metadata = SaveSlotMetadataExtraction().metadata(
+            from: run, slot: 1, date: Date(), fileSize: bytes.count
+        )
+        try SaveStore(directory: dir).save(slot: 1, runBytes: bytes, metadata: metadata)
+        return SavedRun(tick: run.currentTick, runStartTick: run.runStartTick, metadata: metadata)
+    }
+
+    /// A save whose header and sidecar are valid (`SaveStore.load` succeeds)
+    /// but whose payload bytes from index 24 on are 0xFF, so the worker's
+    /// decode fails.
+    @discardableResult
+    private func writeDamagedSave(_ dir: URL, seed: UInt64) throws -> SavedRun {
+        let saved = try writeValidSave(dir, seed: seed)
+        let url = dir.appendingPathComponent("slot_1.nrsv")
+        var data = try Data(contentsOf: url)
+        for index in 24..<data.count { data[index] = 0xFF }
+        try data.write(to: url)
+        guard case .success(let loaded, _) = try SaveStore(directory: dir).load(slot: 1) else {
+            XCTFail("SaveStore.load must succeed for the damaged save")
+            return saved
+        }
+        XCTAssertThrowsError(try SaveCodec().decodeRun([UInt8](loaded)))
+        return saved
+    }
+
+    /// Contents of every file in `dir`, keyed by file name.
+    private func directoryContents(_ dir: URL) throws -> [String: Data] {
+        var contents: [String: Data] = [:]
+        for url in try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) {
+            contents[url.lastPathComponent] = try Data(contentsOf: url)
+        }
+        return contents
+    }
+
+    /// Pumps `update(at:)` and the main run loop for `frames` frames.
+    private func pumpFrames(_ model: GameModel, _ frames: Int) {
+        for _ in 0..<frames {
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+    }
+
+    /// Pumps until the loading screen is dismissed (30 s limit).
+    private func pumpUntilLoaded(_ model: GameModel, seed: UInt64) {
+        let deadline = Date().addingTimeInterval(30)
+        while model.loadingProgress != nil, Date() < deadline {
+            pumpFrames(model, 1)
+        }
+        XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
+        XCTAssertEqual(model.currentBundle?.seed, seed)
+    }
+
+    private func startRun(_ model: GameModel, seed: UInt64) {
+        model.startTitleRun(seed: seed)
+        pumpUntilLoaded(model, seed: seed)
+    }
+
+    /// Registers the hook for `event`; create it before the action that settles it.
+    private func expectEvent(_ model: GameModel, _ event: GameModel.RunRequestEvent) -> XCTestExpectation {
+        let expectation = expectation(description: "run request \(event)")
+        model.onRunRequestSettled = { settled in
+            if settled == event { expectation.fulfill() }
+        }
+        return expectation
+    }
+
+    private func waitFor(_ expectation: XCTestExpectation, _ model: GameModel) async {
+        await fulfillment(of: [expectation], timeout: 30)
+        model.onRunRequestSettled = nil
+    }
+
+    // MARK: - Failed load
+
+    func testDamagedPayloadLoadFromTitleStaysOnTitle() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeDamagedSave(dir, seed: 31)
+        model.refreshSaveSlots()
+
+        let failed = expectEvent(model, .loadFailed)
+        model.handleActionTag(.titleContinue)
+        await waitFor(failed, model)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertNil(model.loadingProgress)
+        XCTAssertFalse(model.isRunLoadPending)
+        XCTAssertTrue(model.saveError?.contains("Failed to load run from slot 1") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(model.displayState?.titleScreen, true)
+        XCTAssertEqual(model.displayState?.statusError, model.saveError)
+    }
+
+    func testDamagedLoadKeepsEarlierRunHiddenThenNewRunWorks() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        startRun(model, seed: 9)
+        model.returnToTitle()
+        pumpFrames(model, 20)
+        let earlier = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(earlier.seed, 9)
+
+        try writeDamagedSave(dir, seed: 31)
+        let failed = expectEvent(model, .loadFailed)
+        try model.loadRun(slot: 1)
+        await waitFor(failed, model)
+        pumpFrames(model, 20)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertEqual(model.currentBundle?.seed, 9)
+        XCTAssertEqual(model.currentBundle?.tick, earlier.tick)
+        XCTAssertEqual(model.displayState?.titleScreen, true)
+        XCTAssertNotNil(model.saveError)
+
+        startRun(model, seed: 11)
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertNil(model.saveError)
+        XCTAssertEqual(model.currentBundle?.seed, 11)
+    }
+
+    // MARK: - Pending load
+
+    func testLoadPendingIgnoresSecondLoadAndRunStarts() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        let saved = try writeValidSave(dir, seed: 41)
+        model.refreshSaveSlots()
+
+        let loaded = expectEvent(model, .loadCompleted)
+        try model.loadRun(slot: 1)
+        XCTAssertTrue(model.isRunLoadPending)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertNil(model.loadingProgress)
+        let enqueued = model.simulationWorker.runStartsEnqueuedCount()
+
+        try model.loadRun(slot: 1)
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.titleNewRun)
+        model.handleActionTag(.titleDailyRun)
+        model.handleActionTag(.pauseRestart)
+        model.handleActionTag(.pauseNewRun)
+        model.newRun(seed: 5)
+        model.restart()
+        model.startTitleRun(seed: 6)
+        model.dailyRun()
+
+        XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued)
+        XCTAssertTrue(model.isRunLoadPending)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.seedEntryOpen)
+        XCTAssertNil(model.loadingProgress)
+
+        await waitFor(loaded, model)
+        XCTAssertFalse(model.isRunLoadPending)
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued)
+        XCTAssertEqual(model.currentBundle?.seed, saved.metadata.seed)
+    }
+
+    // MARK: - Successful load
+
+    func testValidLoadFromTitleEntersPlaying() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        let saved = try writeValidSave(dir, seed: 51)
+
+        let loaded = expectEvent(model, .loadCompleted)
+        try model.loadRun(slot: 1)
+        XCTAssertEqual(model.appScreen, .title)
+        await waitFor(loaded, model)
+
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertFalse(model.isPaused)
+        XCTAssertNil(model.loadingProgress)
+        XCTAssertNil(model.saveError)
+        let bundle = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(bundle.seed, 51)
+        XCTAssertEqual(bundle.runStartTick, saved.runStartTick)
+        XCTAssertEqual(bundle.tick, saved.tick + bundle.totalSteps)
+    }
+
+    func testValidLoadAfterPauseQuitToMenu() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        startRun(model, seed: 9)
+        model.pause()
+        model.handleActionTag(.pauseQuitMenu)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.isPaused)
+
+        let saved = try writeValidSave(dir, seed: 52)
+        let loaded = expectEvent(model, .loadCompleted)
+        try model.loadRun(slot: 1)
+        await waitFor(loaded, model)
+
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertFalse(model.isPaused)
+        XCTAssertNil(model.loadingProgress)
+        let bundle = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(bundle.seed, 52)
+        XCTAssertEqual(bundle.runStartTick, saved.runStartTick)
+        XCTAssertEqual(bundle.tick, saved.tick + bundle.totalSteps)
+    }
+
+    // MARK: - Play time
+
+    func testPlayTimeContinuesFromSavedRunStart() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        let saved = try writeValidSave(dir, seed: 61)
+
+        let loaded = expectEvent(model, .loadCompleted)
+        try model.loadRun(slot: 1)
+        await waitFor(loaded, model)
+
+        let s1 = try XCTUnwrap(model.displayState)
+        let p = model.playTimeTicks
+        let s2 = try XCTUnwrap(model.displayState)
+        XCTAssertEqual(s1.playTimeTicks, s1.tick - saved.runStartTick)
+        XCTAssertGreaterThan(s1.playTimeTicks, 0)
+        XCTAssertLessThanOrEqual(s1.playTimeTicks, p)
+        XCTAssertLessThanOrEqual(p, s2.playTimeTicks)
+    }
+
+    func testNewRunPlayTimeStartsAtZero() throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+
+        startRun(model, seed: 71)
+        let first = try XCTUnwrap(model.currentBundle)
+        XCTAssertLessThanOrEqual(
+            RunRequestGate.playTimeTicks(tick: first.tick, runStartTick: first.runStartTick), first.totalSteps)
+
+        model.restart()
+        pumpUntilLoaded(model, seed: 71)
+        let restarted = try XCTUnwrap(model.currentBundle)
+        XCTAssertLessThanOrEqual(
+            RunRequestGate.playTimeTicks(tick: restarted.tick, runStartTick: restarted.runStartTick), restarted.totalSteps)
+    }
+
+    // MARK: - Refused saves
+
+    func testHardcoreSaveQuitStaysPausedWithError() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 81)
+        model.pendingRunModifiers = .hardcore
+        startRun(model, seed: 82)
+        XCTAssertEqual(model.currentBundle?.runModifiers.contains(.hardcore), true)
+        model.pause()
+        let before = try directoryContents(dir)
+
+        let failed = expectEvent(model, .saveFailed)
+        model.handleActionTag(.pauseSaveQuit)
+        XCTAssertEqual(model.appScreen, .paused)
+        await waitFor(failed, model)
+
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.isPaused)
+        XCTAssertTrue(model.saveError?.contains("Hardcore") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(model.displayState?.statusError, model.saveError)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testSaveWithNoRunFails() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 91)
+        let before = try directoryContents(dir)
+
+        let failed = expectEvent(model, .saveFailed)
+        model.saveRun(slot: 1)
+        await waitFor(failed, model)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertTrue(model.saveError?.contains("No run to save") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    // MARK: - Save & Quit
+
+    func testSaveQuitSuccessGoesToTitle() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        startRun(model, seed: 101)
+        model.pause()
+
+        // An earlier failed save leaves an error that a new save clears.
+        let failed = expectEvent(model, .saveFailed)
+        model.saveRun(slot: 4)
+        await waitFor(failed, model)
+        XCTAssertNotNil(model.saveError)
+
+        let saved = expectEvent(model, .saveCompleted)
+        model.handleActionTag(.pauseSaveQuit)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertNil(model.saveError)
+        await waitFor(saved, model)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.isPaused)
+        XCTAssertNil(model.saveError)
+        XCTAssertEqual(model.saveSlots.count, 1)
+        XCTAssertEqual(model.saveSlots.first?.seed, 101)
+    }
+
+    func testSaveQuitFailureStaysPaused() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        startRun(model, seed: 111)
+        model.pause()
+
+        let failed = expectEvent(model, .saveFailed)
+        model.saveRun(slot: 4, quitOnSuccess: true)
+        XCTAssertEqual(model.appScreen, .paused)
+        await waitFor(failed, model)
+
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.isPaused)
+        XCTAssertTrue(model.saveError?.hasPrefix("Save failed:") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertTrue(try directoryContents(dir).isEmpty)
+    }
+
+    func testResumeBeforeSaveCallbackDoesNotQuit() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        startRun(model, seed: 121)
+        model.pause()
+
+        let saved = expectEvent(model, .saveCompleted)
+        model.handleActionTag(.pauseSaveQuit)
+        model.resume()
+        await waitFor(saved, model)
+
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertFalse(model.isPaused)
+        XCTAssertEqual(model.saveSlots.count, 1)
     }
 }

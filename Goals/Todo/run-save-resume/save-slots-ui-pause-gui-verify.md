@@ -1,7 +1,7 @@
 ---
 id: save-slots-ui-pause-gui-verify
 title: Run Save & Quit host tests, Release captures and relaunch check in a GUI session
-status: inprogress
+status: todo
 priority: 8
 complexity: 3
 track: noita

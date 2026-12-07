@@ -175,6 +175,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.sync { drainPending() }
     }
 
+    /// Expose manifest for test verification (e.g., counting music keys).
+    internal func manifestForTesting() -> [String: String] {
+        manifest
+    }
+
+    /// Load an asset buffer for test verification (non-empty, 44.1 kHz mono).
+    internal func loadAssetForTesting(named assetName: String) -> AVAudioPCMBuffer? {
+        assetLoader.load(named: assetName)
+    }
+
     // mixerSink — separate from router.sink; invoked only from audioQueue (serial).
     private let mixerSinkLock = NSLock()
     private var _mixerSink: (@Sendable (MixerTrace) -> Void)?
@@ -191,7 +201,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     // Music player nodes keyed by biome slug + layer (0 = base, 1 = layer1).
-    // Accessed ONLY on audioQueue (in scheduleDualLayerAmbient).
+    // Accessed ONLY on audioQueue (in handleAmbientBiomeChange and related).
     private var ambientPlayers: [String: [Int: AVAudioPlayerNode]] = [:]
     // Current biome slug for ambientBed (to detect changes).
     // Accessed ONLY on audioQueue.
@@ -353,7 +363,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         guard let url = bundle.url(forResource: "AudioManifest", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let version = json["version"] as? Int,
+              version == 2,
               let assets = json["assets"] as? [String: String] else {
+            // Missing/invalid version or assets: return empty manifest (graceful fallback).
             return result
         }
         for (key, filename) in assets {
@@ -445,8 +458,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         for (key, filename) in manifest where key.hasPrefix("music-") && (key.hasSuffix("-base") || key.hasSuffix("-layer1")) {
             let _ = assetLoader.load(named: filename)
         }
-        // Preload all material contact assets (pairs + fallbacks) into contactBufferTable
-        
+        buildContactBufferTable()
     }
 
     /// Build the contact buffer table for all material pairs.
@@ -972,15 +984,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Starts or updates both music layers (base=0, layer1=1) for the given biome slug.
-    /// Base layer plays at full gain (1.0), layer1 at 0.0 initially.
-    /// Both layers are connected to musicMixer and their volumes scale with musicVolume.
-    /// Called ONLY on audioQueue.
-    private func scheduleDualLayerAmbient(biome: String, musicVolume: Float) {
-        // Steady-state single biome (no crossfade): delegate to scheduleBiomePlayers.
-        scheduleBiomePlayers(for: biomeSlug(for: biome), effectiveMusicVolume: musicVolume)
-    }
-
     /// Schedule players for a biome slug (base + layer1) at the given music volume.
     /// Does NOT handle biome switching or crossfade logic — purely creates/reuses players
     /// and starts them with the provided volume. Called from handleAmbientBiomeChange.
@@ -1096,7 +1099,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         // Case 2: Already crossfading to this target biome.
         if newSlug == crossfadeTargetBiome {
-            // Update volumes (musicVolume may have changed); crossfade continues.
+            // No-op: crossfade to this target is already in progress.
             return
         }
 
@@ -1107,9 +1110,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 if let target = crossfadeTargetBiome {
                     stopBiomePlayers(for: target)
                 }
-                // Start new target's players (base + layer1) with current crossfade gains.
+                // Reset crossfade state for fresh transition to new target.
                 crossfadeTargetBiome = newSlug
+                crossfadeStep = 0
+                crossfadeOutgoingGain = 1.0
+                crossfadeIncomingGain = 0.0
+                // Start new target's players (base + layer1) with reset gains.
                 scheduleBiomePlayers(for: newSlug, effectiveMusicVolume: effectiveMusicVolume)
+                applyCrossfadeGains()
                 // Ensure ticker is running.
                 scheduleCrossfadeTick()
             } else {
@@ -1128,6 +1136,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         // Case 4: Fresh crossfade (different biome, no crossfade active).
         // Start at step 0 (full outgoing, silent incoming); the first tick
         // advances to step 1 so a 120-step crossfade spans exactly 2 seconds.
+        // If a previous crossfadeTargetBiome exists (e.g., from an interrupted-at-step-0
+        // transition), stop its players to avoid orphaned looping.
+        if let previousTarget = crossfadeTargetBiome,
+           previousTarget != currentAmbientBiome,
+           previousTarget != newSlug {
+            stopBiomePlayers(for: previousTarget)
+        }
         crossfadeTargetBiome = newSlug
         crossfadeStep = 0
         crossfadeOutgoingGain = 1.0
@@ -1215,31 +1230,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         if let current = currentAmbientBiome,
            let layer1Player = ambientPlayers[current]?[1] {
             layer1Player.volume = 0.0
-        }
-    }
-
-    /// Stops and detaches both layers of the currently playing ambient biome.
-    /// Called ONLY on audioQueue.
-    private func stopAmbient() {
-        guard let current = currentAmbientBiome else { return }
-        detachAmbientPlayers(current)
-        currentAmbientBiome = nil
-    }
-
-    /// Detaches ambient players for a slug (used by stopAmbient and scheduleDualLayerAmbient biome-switch).
-    private func detachAmbientPlayers(_ slug: String) {
-        if let base = ambientPlayers[slug]?[0] {
-            base.stop()
-            engine.detach(base)
-            ambientPlayers[slug]?[0] = nil
-        }
-        if let layer1 = ambientPlayers[slug]?[1] {
-            layer1.stop()
-            engine.detach(layer1)
-            ambientPlayers[slug]?[1] = nil
-        }
-        if ambientPlayers[slug]?.isEmpty == true {
-            ambientPlayers.removeValue(forKey: slug)
         }
     }
 

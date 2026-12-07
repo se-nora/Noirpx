@@ -1,7 +1,7 @@
 ---
 id: liquid-flow-velocity-exploration
 title: Explore a liquid flow-velocity field for the simulation
-status: todo
+status: inprogress
 priority: 29
 complexity: 4
 track: noita

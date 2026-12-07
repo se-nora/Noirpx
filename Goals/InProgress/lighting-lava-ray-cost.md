@@ -1,7 +1,7 @@
 ---
 id: lighting-lava-ray-cost
 title: Cut shadow-ray cost in dense emissive scenes without changing the image
-status: todo
+status: inprogress
 priority: 24
 complexity: 6
 track: perf

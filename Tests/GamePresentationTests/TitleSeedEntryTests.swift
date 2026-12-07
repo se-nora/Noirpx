@@ -20,7 +20,6 @@ final class TitleSeedEntryTests: XCTestCase {
             tick: 0,
             selectedMaterial: .sand,
             titleScreen: true,
-            continueEnabled: false,
             versionString: "v0.69.0",
             seedEntryOpen: seedEntryOpen,
             seedEntryValue: seedEntryValue,

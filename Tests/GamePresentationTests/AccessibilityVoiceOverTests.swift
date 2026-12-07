@@ -1,4 +1,5 @@
 import XCTest
+import GamePersistence
 @testable import GamePresentation
 import SimulationCore
 
@@ -107,6 +108,8 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .titleSeedRandom,
             .titleSeedStart,
             .titleModifierToggle(.hardcore),
+            .slotPickerSelect(1),
+            .slotPickerClose,
         ]
     }
 
@@ -156,6 +159,48 @@ final class AccessibilityVoiceOverTests: XCTestCase {
                 XCTAssertNil(value, "Unexpected value for non-stateful tag \(tag.jsonString): \(value ?? "nil")")
             }
         }
+    }
+
+    // MARK: - Slot picker tags
+
+    func testSlotPickerTagsRoundTripThroughJSON() {
+        let tags: [DisplayActionTag] = [.slotPickerSelect(1), .slotPickerSelect(3), .slotPickerClose]
+        for tag in tags {
+            XCTAssertEqual(DisplayActionTag.from(json: tag.jsonString), tag, tag.jsonString)
+        }
+        XCTAssertEqual(DisplayActionTag.slotPickerSelect(2).jsonString, "slotPickerSelect:2")
+        XCTAssertEqual(DisplayActionTag.slotPickerClose.jsonString, "slotPickerClose")
+        XCTAssertNil(DisplayActionTag.from(json: "slotPickerSelect:x"))
+    }
+
+    func testSlotPickerLabelsAndHints() {
+        XCTAssertEqual(HUDAccessibility.label(for: .slotPickerSelect(2)), "Slot 2")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotPickerSelect(2)), "Selects slot 2")
+        XCTAssertEqual(HUDAccessibility.label(for: .slotPickerClose), "Close")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotPickerClose), "Closes the slot list")
+        XCTAssertEqual(HUDAccessibility.hint(for: .titleContinue), "Opens the saved run list")
+    }
+
+    func testSlotPickerSelectValueDescribesOccupiedSlotOnly() {
+        let meta = SaveSlotMetadata(
+            slotIndex: 1, seed: 12345, level: 3, biomeName: "caverns", depthY: 150, runGold: 500,
+            playTimeTicks: 36000, saveDate: Date(timeIntervalSince1970: 1_765_000_000),
+            formatVersion: 1, fileSize: 100
+        )
+        let state = DisplayListState(
+            version: "v0", worldKind: .cave, seed: 42, worldWidth: 256, worldHeight: 128,
+            tick: 0, selectedMaterial: .sand, titleScreen: true,
+            saveSlotStatuses: [.occupied(meta), .corrupted, .empty], slotPicker: .load
+        )
+        let value = HUDAccessibility.value(for: .slotPickerSelect(1), state: state)
+        XCTAssertTrue(value?.contains("Seed 12345") == true, value ?? "nil")
+        XCTAssertTrue(value?.contains("level 3") == true, value ?? "nil")
+        XCTAssertTrue(value?.contains("saved ") == true, value ?? "nil")
+        XCTAssertNil(HUDAccessibility.value(for: .slotPickerSelect(2), state: state))
+        XCTAssertNil(HUDAccessibility.value(for: .slotPickerSelect(3), state: state))
+        XCTAssertNil(HUDAccessibility.value(for: .slotPickerSelect(0), state: state))
+        XCTAssertNil(HUDAccessibility.value(for: .slotPickerSelect(4), state: state))
+        XCTAssertNil(HUDAccessibility.value(for: .slotPickerClose, state: state))
     }
 
     // MARK: - Test 2: Effective reduce motion

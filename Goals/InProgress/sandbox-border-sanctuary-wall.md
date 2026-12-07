@@ -44,3 +44,28 @@ catalog scenarios' layouts or durations.
 - grep finds no text, outside history, saying the rasterizer cannot draw
   material 16.
 - `scripts/checks.sh <worktree> --quick` passes.
+
+## Result
+
+The sandbox edge ring is the indestructible `.sanctuaryWall`. A runner test
+checks every edge cell and that paint cannot open the ring, and a default-tier
+test renders every `Material.allCases` value through `ScenarioRender.render`.
+Per-tick interior materials, creatures and player state of all four catalog
+scenarios are identical before and after.
+
+The frame counts in Acceptance are out of date: the catalog has four scenarios,
+rendering at 185 (lava-meets-water), 120 (firebolt-oil-pool), 53
+(creatures-lava-trench) and 69 (lava-through-fire) frames.
+
+No showcase scenario: only the sandbox harness changes, there is no new game
+interaction to show, and catalog changes are a non-goal.
+
+QA ran (the diff touches a comment under `Sources/GamePresentation/`). The
+visual check is a launch check: the Release macOS app reached the main menu.
+
+Unverified dimensions:
+
+- The rendered MP4s and the ring's pixel colours were not inspected.
+- Digging and explosions against the ring rest on the existing sanctuary
+  tests; the new runner test covers paint only.
+- No physical-device or performance measurement.

@@ -96,7 +96,8 @@ no title-screen button; the character only, no health, creatures or map; Save
 & Quit reports a save error), launch with the
 `noirpx.settings.debug.streamedRun` key set to `spawn`, `corridor:<depth>`
 (80...32000) or `gallery:<band>` (0...3), then start a run from the title
-screen. See [world streaming](docs/interfaces/world-streaming.md#streamed-run-in-the-app):
+screen. This path is experimental; not yet verified in a running app.
+See [world streaming](docs/interfaces/world-streaming.md#streamed-run-in-the-app):
 
 ```sh
 open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args -noirpx.settings.debug.streamedRun spawn

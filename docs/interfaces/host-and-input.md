@@ -65,7 +65,9 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 #### Streamed run host wiring
 
 Opt-in; the contract of `StreamedRun` itself is in
-[World streaming](world-streaming.md#streamed-run-in-the-app).
+[World streaming](world-streaming.md#streamed-run-in-the-app). What was and was
+not verified by execution when this landed is in that section's "Verification
+status" paragraph.
 
 - **Entry:** `SettingsStore.streamedRunStart`, read once at init from the
   `noirpx.settings.debug.streamedRun` key (`spawn`, `corridor:<depth>`,

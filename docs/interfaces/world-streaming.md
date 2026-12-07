@@ -466,6 +466,15 @@ digest, character, resident set and store, and pins the digest
 v20, view 509 focus clamp); `scripts/replay-gate.sh` cross-checks it as a fifth
 absolute entry.
 
+**Verification status.** Executed when this landed: the core (`StreamedRun`,
+the replay golden), the planner and `UnloadedChunkFill` pixel math, and the
+viewport tests. The AppleHost worker, `GameModel`, `SettingsStore`,
+`ChunkAtlas` and bundle tests compile but were not executed (the test runner
+could not connect), and no visual capture of the streamed run exists yet (the
+Release window was not visible to screenctl). The on-screen appearance of the
+unloaded fill, the cost of the visible-only `scanAndDiscover` scan and the
+transient distance-5 hole are untested in the running app.
+
 ## Modified chunks
 
 A chunk is externally written when any writer outside the material pass

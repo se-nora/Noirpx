@@ -73,7 +73,10 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   `SimBenchmark --streaming` and `--streaming-priority`, and in the app
   through the opt-in `StreamedRun` session (launch argument
   `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; no
-  health, creatures, hazards, save or world map yet).
+  health, creatures, hazards, save or world map yet). It is wired into the app
+  behind that launch argument; core, planner and viewport behaviour is
+  verified by tests, but the app-side behaviour (host tests, screenshots of the
+  running app) was not yet verified by execution when this landed.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world, rebuilt as a viewport texture from a full snapshot
   every frame, and every screen and the in-game HUD from one display-list
@@ -96,7 +99,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); assets/spatial/ambient/settings pending |
-| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), walkable in the app only through the opt-in `StreamedRun` launch argument | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), a title entry, depth HUD and map, vitals and camera-priority residency for the streamed run (`world-streaming-title-entry`, `world-streaming-run-hud-map`, `world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), per-band content (`world-streaming-biome-content`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), wired into the app behind the launch argument `-noirpx.settings.debug.streamedRun` (core, planner and viewport behaviour verified by tests; the app-side behaviour, host tests and running-app screenshots, was not yet verified by execution when this landed) | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), a title entry, depth HUD and map, vitals and camera-priority residency for the streamed run (`world-streaming-title-entry`, `world-streaming-run-hud-map`, `world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), per-band content (`world-streaming-biome-content`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -116,8 +119,10 @@ longer fully visible at once. Generation is clamped at 1,024 × 1,024
 The streamed world (`StreamedWorld`) is 16,384 × 32,768 cells (536,870,912,
 about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
 (priority steps) simulation chunks (1,183,744 or 1,478,656 cells) in memory, so its size is bounded by the generator, not by
-memory or tick cost. The app can walk it through the opt-in `StreamedRun`
-(`world-streaming-host-integration`), with no title entry, health, map or
+memory or tick cost. The app wires it behind the launch argument
+`-noirpx.settings.debug.streamedRun` through the opt-in `StreamedRun`
+(`world-streaming-host-integration`; app-side behaviour not yet verified by
+execution when this landed), with no title entry, health, map or
 creatures. Closing the gap in play also requires a continuous run
 (`world-continuous-descent`), navigation aids (`world-map-discovery`,
 `world-streaming-run-hud-map`), vitals (`world-streaming-run-vitals`), and

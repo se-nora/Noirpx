@@ -72,6 +72,7 @@ public enum HUDAccessibility {
         case .settingsClose: return "Close Settings"
         case .titleNewRun: return "Start Run"
         case .titleDailyRun: return "Daily Run"
+        case .titleStreamedRun: return "Streamed Run"
         case .titleContinue: return "Continue"
         case .titleSettings: return "Settings"
         case .titleQuit: return "Quit"
@@ -139,6 +140,7 @@ public enum HUDAccessibility {
         case .settingsClose: return "Closes settings"
         case .titleNewRun: return "Starts a new run"
         case .titleDailyRun: return "Starts today's daily challenge run"
+        case .titleStreamedRun: return "Starts a run in the large streamed world"
         case .titleContinue: return "Opens the saved run list"
         case .titleSettings: return "Opens settings"
         case .titleQuit: return "Quits the game"
@@ -224,7 +226,7 @@ public enum HUDAccessibility {
              .pauseRestart, .pauseNewRun, .pauseQuitMenu,
              .settingsTab(_),
              .settingsClose,
-             .titleNewRun, .titleDailyRun, .titleContinue, .titleSettings,
+             .titleNewRun, .titleDailyRun, .titleStreamedRun, .titleContinue, .titleSettings,
              .titleQuit, .titleSeedEntry, .titleSeedDigit(_),
              .titleSeedBackspace, .titleSeedClear,
              .titleSeedRandom, .titleSeedStart,

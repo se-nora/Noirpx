@@ -144,14 +144,17 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     /// Starts `worker` with a run start and waits until it is applied.
-    private func startRun(_ worker: SimulationWorker, newSeed seed: UInt64) -> SnapshotBundle {
-        let request = worker.enqueueRunStart(.newRun(seed: seed, modifiers: .none))
+    private func startRun(_ worker: SimulationWorker, newSeed seed: UInt64, streamed: Bool = true) -> SnapshotBundle {
+        let command: Noirpx.SimulationCommand = streamed
+            ? .newStreamedRun(seed: seed, start: .spawnPad)
+            : .newRun(seed: seed, modifiers: .none)
+        let request = worker.enqueueRunStart(command)
         XCTAssertTrue(poll { worker.runStartsApplied() >= request }, "run start never applied")
         return worker.readFront()
     }
 
     func testWorkerStartsStreamedRunAndMovesCharacter() throws {
-        let worker = SimulationWorker(streamedRunStart: .spawnPad)
+        let worker = SimulationWorker()
         worker.start()
         defer { worker.stop() }
         worker.setSimulationPaused(false)
@@ -183,7 +186,7 @@ final class StreamedRunHostTests: XCTestCase {
         defer { worker.stop() }
         worker.setSimulationPaused(true)
 
-        let bundle = startRun(worker, newSeed: Self.seed)
+        let bundle = startRun(worker, newSeed: Self.seed, streamed: false)
         XCTAssertEqual(bundle.seed, Self.seed)
         XCTAssertNil(bundle.residentChunks)
         XCTAssertNotNil(bundle.worldBounds)
@@ -191,7 +194,7 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     func testStreamedRestartKeepsSessionSeed() {
-        let worker = SimulationWorker(streamedRunStart: .spawnPad)
+        let worker = SimulationWorker()
         worker.start()
         defer { worker.stop() }
         worker.setSimulationPaused(true)
@@ -205,7 +208,7 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     func testStreamedRestartWithNewSeedAdvancesSessionSeed() {
-        let worker = SimulationWorker(streamedRunStart: .spawnPad)
+        let worker = SimulationWorker()
         worker.start()
         defer { worker.stop() }
         worker.setSimulationPaused(true)
@@ -253,6 +256,31 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertFalse(mask.isEmpty)
         XCTAssertEqual(bundle.worldBounds, Self.streamedBounds)
         XCTAssertNil(model.worldMap)
+    }
+
+    @MainActor
+    func testTitleEntryStartsStreamedRunAndOnlyInGameStartsKeepIt() throws {
+        let model = GameModel(settingsStorage: InMemorySettingsStorage())
+        func loadedBundle() throws -> SnapshotBundle {
+            pumpUntilLoaded(model)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            return try XCTUnwrap(model.currentBundle)
+        }
+
+        model.handleActionTag(.titleStreamedRun)
+        XCTAssertNotNil(try loadedBundle().residentChunks)
+        XCTAssertEqual(model.displayState?.worldKind, .streamed)
+        model.newRun()
+        XCTAssertNotNil(try loadedBundle().residentChunks)
+        model.restart()
+        XCTAssertNotNil(try loadedBundle().residentChunks)
+
+        model.returnToTitle()
+        model.startTitleRun(seed: Self.seed)
+        XCTAssertNil(try loadedBundle().residentChunks)
+        XCTAssertEqual(model.displayState?.worldKind, .cave)
+        model.restart()
+        XCTAssertNil(try loadedBundle().residentChunks)
     }
 
     @MainActor

@@ -99,7 +99,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); assets/spatial/ambient/settings pending |
-| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), wired into the app behind the launch argument `-noirpx.settings.debug.streamedRun` (core, planner and viewport behaviour verified by tests; the app-side behaviour, host tests and running-app screenshots, was not yet verified by execution when this landed) | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), a title entry, depth HUD and map, vitals and camera-priority residency for the streamed run (`world-streaming-title-entry`, `world-streaming-run-hud-map`, `world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), per-band content (`world-streaming-biome-content`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun` | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), depth HUD and map, vitals and camera-priority residency for the streamed run (`world-streaming-run-hud-map`, `world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), per-band content (`world-streaming-biome-content`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -119,11 +119,9 @@ longer fully visible at once. Generation is clamped at 1,024 × 1,024
 The streamed world (`StreamedWorld`) is 16,384 × 32,768 cells (536,870,912,
 about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
 (priority steps) simulation chunks (1,183,744 or 1,478,656 cells) in memory, so its size is bounded by the generator, not by
-memory or tick cost. The app wires it behind the launch argument
-`-noirpx.settings.debug.streamedRun` through the opt-in `StreamedRun`
-(`world-streaming-host-integration`; app-side behaviour not yet verified by
-execution when this landed), with no title entry, health, map or
-creatures. Closing the gap in play also requires a continuous run
+memory or tick cost. The app starts it from the title screen's Streamed Run
+button (or the launch argument `-noirpx.settings.debug.streamedRun`) through
+the opt-in `StreamedRun`, with no health, map or creatures. Closing the gap in play also requires a continuous run
 (`world-continuous-descent`), navigation aids (`world-map-discovery`,
 `world-streaming-run-hud-map`), vitals (`world-streaming-run-vitals`), and
 content per biome (`world-streaming-biome-content`, `biome-roster-expansion`,
@@ -153,11 +151,12 @@ Decisions for the streamed run in the app (`world-streaming-host-integration`):
   `Set<ChunkPosition>?`; nil keeps the renderer's atlas plan identical to Cave
   Run's. With a mask the renderer retains only held, resident, unremoved chunks
   and fills visible non-resident chunks with a distinct dark magenta.
-- **Entry is a launch argument; the title button is deferred.** The key
+- **The mode belongs to the run start, not the process.** The title screen's
+  Streamed Run button starts at the spawn pad; New Run and Restart keep the
+  mode until another title entry, a load or a return to the title. The key
   `noirpx.settings.debug.streamedRun` (`spawn`, `corridor:<depth>`,
-  `gallery:<band>`) selects the mode for the process, so it can be driven by
-  `screenctl` and a shell and does not touch the title screen that
-  `save-slots-ui-title` is rewriting (`world-streaming-title-entry`).
+  `gallery:<band>`) picks another start and makes New Run streamed, for
+  `screenctl` and shell use.
   Streamed-mode Save & Quit reports a save error (`noActiveRun`) as expected.
 - **Replay claim is narrow.** Same seed, start, inputs and install budget (4);
   `StreamedRunReplayTests/testTwoRunsMatchFinalState` pins one golden. Residency

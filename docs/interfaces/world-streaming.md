@@ -430,11 +430,12 @@ under a mask.
 
 **Entry key.** `noirpx.settings.debug.streamedRun` (`SettingsStore`, read once
 at init) takes `spawn`, `corridor:<depth>` or `gallery:<band>`; anything else,
-including an out-of-range number, leaves Cave Run. There is no UI for it: pass
-it as a launch argument (`-noirpx.settings.debug.streamedRun spawn`) or with
-`defaults write`. The mode is fixed for the process; the title screen's New
-Run and the restart and new-run keys start the streamed run, which sits behind
-the loading screen while the start recenters.
+including an out-of-range number, is ignored. The title screen's Streamed Run
+button starts at that start, or at the spawn pad without one. With the key set
+(`-noirpx.settings.debug.streamedRun spawn` as a launch argument, or
+`defaults write`), New Run is streamed too. New Run and Restart keep the mode
+of the current run; the run sits behind the loading screen while the start
+recenters.
 
 **Known limits.**
 - Streamed-mode Save & Quit reports a save error (`noActiveRun`): the streamed
@@ -466,14 +467,13 @@ digest, character, resident set and store, and pins the digest
 v20, view 509 focus clamp); `scripts/replay-gate.sh` cross-checks it as a fifth
 absolute entry.
 
-**Verification status.** Executed when this landed: the core (`StreamedRun`,
-the replay golden), the planner and `UnloadedChunkFill` pixel math, and the
-viewport tests. The AppleHost worker, `GameModel`, `SettingsStore`,
-`ChunkAtlas` and bundle tests compile but were not executed (the test runner
-could not connect), and no visual capture of the streamed run exists yet (the
-Release window was not visible to screenctl). The on-screen appearance of the
-unloaded fill, the cost of the visible-only `scanAndDiscover` scan and the
-transient distance-5 hole are untested in the running app.
+**Verification status.** Tests cover the core (`StreamedRun`, the replay
+golden), the planner and `UnloadedChunkFill` pixel math, the viewport, and the
+AppleHost worker, `GameModel`, `SettingsStore`, `ChunkAtlas` and bundle. The
+running Release app is checked for the title button, the spawn pad, Restart,
+New Run and the return to Cave Run. The on-screen appearance of the unloaded
+fill, the cost of the visible-only `scanAndDiscover` scan and the transient
+distance-5 hole are untested in the running app.
 
 ## Modified chunks
 

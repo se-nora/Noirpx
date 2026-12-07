@@ -35,3 +35,18 @@ load of a streamed run, and any change to `StreamedRun` or `StreamedWorld`.
   mask; the title screen's layout and hit-region tests still pass.
 - Release screenshots of the title with the entry and of the first streamed
   frame, recorded with `goalq.py visual`.
+
+## Result
+- The title screen has a Streamed Run button (between Daily Run and Continue).
+  The streamed mode belongs to the run start, not the process; the launch
+  argument still selects another start and makes New Run streamed.
+- The debug panel heading reads STREAMED RUN in a streamed run.
+- Presentation tests: 663 run, 1 skipped, 0 failures. Host tests: 248 run; the
+  only failures are `testAllMusicStemsLoadAsMono44100` and
+  `testRapidTransitionsABC`, which fail the same way on `main` at 73237c4a.
+- Release app on macOS: title button, spawn pad, Restart, New Run and title New
+  Run back to Cave Run checked. iOS not built or run.
+- No showcase scenario: scenarios drive the sandbox simulation, and this change
+  is a title button and host wiring.
+- Started before `world-streaming-host-verification`; its Release screenshots
+  are not part of this change.

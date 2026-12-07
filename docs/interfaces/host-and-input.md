@@ -65,18 +65,19 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 #### Streamed run host wiring
 
 Opt-in; the contract of `StreamedRun` itself is in
-[World streaming](world-streaming.md#streamed-run-in-the-app). What was and was
-not verified by execution when this landed is in that section's "Verification
-status" paragraph.
+[World streaming](world-streaming.md#streamed-run-in-the-app); what tests and
+the running app cover is in that section's "Verification status" paragraph.
 
-- **Entry:** `SettingsStore.streamedRunStart`, read once at init from the
-  `noirpx.settings.debug.streamedRun` key (`spawn`, `corridor:<depth>`,
-  `gallery:<band>`; anything else is nil). `GameModel` passes it to
-  `SimulationWorker(streamedRunStart:)`; the mode is fixed for the process.
-  No setter and no UI: use `-noirpx.settings.debug.streamedRun spawn` as a
-  launch argument or `defaults write`. A title-screen button is not wired.
-- **Worker:** holds either a `CaveRun` or a `StreamedRun`, never both. With a
-  start set, `.restart` and `.newRun` build a `StreamedRun` through the same
+- **Entry:** the title action `.titleStreamedRun`, or New Run while
+  `SettingsStore.streamedRunStart` is set (read once at init from the
+  `noirpx.settings.debug.streamedRun` key: `spawn`, `corridor:<depth>`,
+  `gallery:<band>`; anything else is nil; no setter). The button uses that
+  start if set, else the spawn pad. `GameModel` holds the active start so New
+  Run keeps the mode, and clears it on Cave Run's New Run, Daily Run, a loaded
+  save and return to the title.
+- **Worker:** holds either a `CaveRun` or a `StreamedRun`, never both.
+  `.newStreamedRun(seed:start:)` builds a `StreamedRun`, and `.restart` repeats
+  it until `.newRun` or `.loadRun` starts a Cave Run, both through the same
   run-start path and loading screen as Cave Run (the recenter runs behind it),
   with the seed rule of `CaveRunSession` (`.restart(newSeed: false)` reuses the
   seed, otherwise the seed advances by the golden-ratio constant). A failed

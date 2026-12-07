@@ -135,6 +135,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     // Title screen actions
     case titleNewRun
     case titleDailyRun
+    case titleStreamedRun
     case titleContinue
     case titleSettings
     case titleQuit
@@ -212,6 +213,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .settingsClose: return "settingsClose"
         case .titleNewRun: return "titleNewRun"
         case .titleDailyRun: return "titleDailyRun"
+        case .titleStreamedRun: return "titleStreamedRun"
         case .titleContinue: return "titleContinue"
         case .titleSettings: return "titleSettings"
         case .titleQuit: return "titleQuit"
@@ -302,6 +304,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "settingsClose": return .settingsClose
         case "titleNewRun": return .titleNewRun
         case "titleDailyRun": return .titleDailyRun
+        case "titleStreamedRun": return .titleStreamedRun
         case "titleContinue": return .titleContinue
         case "titleSettings": return .titleSettings
         case "titleQuit": return .titleQuit

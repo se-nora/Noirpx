@@ -782,11 +782,14 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
             let ground = findSolidGround(in: run.world, near: spawn) ?? spawn
             let parentId = try XCTUnwrap(run.addCreature(kind: parentKind, at: ground))
 
+            let idsBeforeSplit = Set(run.creatures.map(\.id))
             try explodeCreature(parentId, in: &run)
             XCTAssertEqual(deathKinds(for: parentId, in: mock.recordedCalls()), [parentKind],
                            "\(parentKind) death should carry \(parentKind)")
 
-            let child = try XCTUnwrap(run.creatures.first { $0.kind == childKind && $0.alive })
+            let child = try XCTUnwrap(run.creatures.first {
+                $0.kind == childKind && $0.alive && !idsBeforeSplit.contains($0.id)
+            })
             mock.reset()
             try explodeCreature(child.id, in: &run)
             XCTAssertEqual(deathKinds(for: child.id, in: mock.recordedCalls()), [childKind],

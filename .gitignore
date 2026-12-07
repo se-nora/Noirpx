@@ -4,3 +4,7 @@ AppleHostTests/DevicePhasedBenchmarkScratchTests.swift
 # Build artifacts
 .build/
 DerivedData/
+
+# macOS metadata
+.DS_Store
+*/.DS_Store

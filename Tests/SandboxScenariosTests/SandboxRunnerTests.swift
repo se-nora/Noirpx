@@ -19,11 +19,13 @@ final class SandboxRunnerTests: XCTestCase {
         XCTAssertEqual(runner.tick, 0)
         XCTAssertFalse(runner.isFinished)
         XCTAssertEqual(runner.run.currentTick, 1)
+        XCTAssertEqual(SandboxRunner.borderMaterial, .sanctuaryWall)
+        // The fixture world is 32x32, so this visits every cell of all four edges.
         for i in 0..<32 {
-            XCTAssertEqual(try material(runner, i, 0), SandboxRunner.borderMaterial)
-            XCTAssertEqual(try material(runner, i, 31), SandboxRunner.borderMaterial)
-            XCTAssertEqual(try material(runner, 0, i), SandboxRunner.borderMaterial)
-            XCTAssertEqual(try material(runner, 31, i), SandboxRunner.borderMaterial)
+            XCTAssertEqual(try material(runner, i, 0), .sanctuaryWall)
+            XCTAssertEqual(try material(runner, i, 31), .sanctuaryWall)
+            XCTAssertEqual(try material(runner, 0, i), .sanctuaryWall)
+            XCTAssertEqual(try material(runner, 31, i), .sanctuaryWall)
         }
         XCTAssertEqual(try material(runner, 5, 2), .solid)
         XCTAssertEqual(try material(runner, 10, 3), .empty)
@@ -33,6 +35,18 @@ final class SandboxRunnerTests: XCTestCase {
         XCTAssertEqual(try material(runner, 22, 20), .solid)
         XCTAssertEqual(try material(runner, 5, 10), .empty)
         XCTAssertEqual(try material(runner, 32, 5), .empty, "nothing is stamped outside the world")
+    }
+
+    func testPaintCannotOpenTheBorderRing() throws {
+        var runner = try SandboxRunner(scenario: SandboxFixture.scenario(durationTicks: 1, inputs: [
+            SandboxInput(tick: 0, action: .paint(.empty, SandboxRect(x: 0, y: 0, width: 32, height: 2))),
+        ]))
+        XCTAssertEqual(try material(runner, 5, 1), .solid)
+        try runner.step()
+        for x in 0..<32 {
+            XCTAssertEqual(try material(runner, x, 0), .sanctuaryWall, "x \(x)")
+        }
+        XCTAssertEqual(try material(runner, 5, 1), .empty, "the paint did apply inside the ring")
     }
 
     func testInitLoadsSpellsAndCreaturesInDeclarationOrder() throws {

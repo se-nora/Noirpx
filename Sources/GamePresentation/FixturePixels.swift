@@ -3,7 +3,7 @@ import SimulationCore
 
 /// Rasterizes the camera with RGBA rows ordered from top to bottom.
 public enum FixturePixels {
-    /// 4-color palettes per material (ABGR little-endian UInt32), indexed by Material.rawValue (0..15).
+    /// 4-color palettes per material (ABGR little-endian UInt32), indexed by Material.rawValue (every material).
     /// For pitch and oil, two sub-palettes are provided (cold/burning); others use a single palette.
     /// All palette counts are 4 (power of 2) for fast masking.
     private static let solidPalette: [UInt32] = [

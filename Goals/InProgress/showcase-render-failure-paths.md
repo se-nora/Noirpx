@@ -86,3 +86,9 @@ Unverified:
 - `scripts/test-showcase-videos.sh` is not marked executable (chmod was
   denied); it is documented and run as `sh scripts/test-showcase-videos.sh`.
 - macOS app launch not run: no app, host or rendering sources changed.
+- `merge-goal.sh --checks full` failed only in its "MetalRendererTests macOS
+  Release" step: the hosted test runner hung before connecting ("The test
+  runner hung before establishing connection"), so no Metal test ran. Unit
+  tests and the macOS Debug build in that run passed. This branch touches no
+  renderer, host or Metal code, so it was delivered on `--checks quick`; the
+  Metal test step was not run against this merge.

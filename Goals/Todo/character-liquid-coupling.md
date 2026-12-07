@@ -6,27 +6,26 @@ priority: 30
 complexity: 8
 runner: claude
 track: noita
-depends: [material-reactions, liquid-flow-velocity-exploration]
-blocked-by: [material-reactions]
+depends: [liquid-chunk-flow-field]
+blocked-by: [liquid-chunk-flow-field]
 areas: [character, sim-rules]
 group: character-controller
 ---
 
 ## Why
 
-Noita's liquids have velocity fields that push the player. This couples character movement to the material simulation's flow dynamics. Requires a liquid flow-velocity query per cell. `material-reactions` (merged)
-did not provide one and nothing on `main` exposes liquid flow yet;
-`liquid-flow-velocity-exploration` designs it and writes the goal(s) that
-implement it, which this goal will depend on.
+Noita's liquids have velocity fields that push the player. This couples character movement to the material simulation's flow dynamics. Requires a liquid flow-velocity query per cell.
+`liquid-chunk-flow-field` implements the per-chunk flow field and the `SimulationSnapshot.liquidVelocity(at:)` query.
+This goal depends on it.
 
 ## Scope
 
 Add liquid current coupling to `FixtureCharacter.advance`:
 
 ### Simulation Interface
-- New query: `Simulation.liquidVelocity(at: CellPosition) -> FixedPoint` (Q8 cells/tick)
-- Returns (0, 0) for non-liquid cells; for liquids, returns flow velocity from material step
-- Only active for materials with `Material.hasFlowVelocity == true` (water, lava, blood, slime, oil, acid, steam, magicLiquid)
+- New query: `SimulationSnapshot.liquidVelocity(at: CellPosition) -> CellVelocity` (Q8 cells/tick)
+- Returns (0, 0) for non-liquid cells; for liquids, returns flow velocity from chunk's per-tick displacement field
+- Active for liquid materials: water, lava, blood, slime, oil, acid, steam, magicLiquid (no `hasFlowVelocity` flag)
 
 ### Character Integration
 - After character vertical movement, sample liquid velocity at character body center (or feet center)
@@ -46,5 +45,7 @@ Add liquid current coupling to `FixtureCharacter.advance`:
 - Max push capped at 1 cell/tick
 - Only affects airborne/clinging character (not grounded)
 - Deterministic replay test passes
-- Uses the liquid flow-velocity query defined by `liquid-flow-velocity-exploration`
+- Uses the liquid flow-velocity query defined by `liquid-chunk-flow-field`
 - No presentation-layer mutation
+
+## Result

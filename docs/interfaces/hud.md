@@ -293,7 +293,8 @@ opens the same picker in save mode, so the player chooses the slot to write.
   and dialog close and the pause menu shows the error with the run intact.
   Resume, New Run, Restart and returning to the title close everything.
 - The slot list refreshes on events only (launch, picker open, save-mode
-  select, delete, load completion, return to title), never per frame.
+  select, delete, load completion, load that fails to start, save completion,
+  return to title), never per frame.
 
 ## Sanctuary tags
 

@@ -318,6 +318,34 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         XCTAssertEqual(seen, allowed, "the grid reaches the scrim and both buttons")
     }
 
+    func testSavePickerOpenLeavesOnlyPickerRegionsOnAGrid() throws {
+        let allowed: Set<DisplayActionTag> = [
+            .hudPanel, .slotPickerSelect(1), .slotPickerSelect(2), .slotPickerSelect(3), .slotPickerClose,
+        ]
+        let names = ["design 16:9", "iPhone 16 portrait", "iPad landscape"]
+        let specs = Self.canvases.filter { names.contains($0.name) }
+        XCTAssertEqual(specs.count, 3)
+        for spec in specs {
+            var (ui, canvas) = try standardUI(spec)
+            let label = "\(spec.name) \(canvas.width)x\(canvas.height)"
+            let list = ui.displayList(state: state(width: canvas.width, height: canvas.height, picker: .save))
+            let tags = list.items.compactMap(\.actionTag)
+            XCTAssertFalse(tags.contains { $0.jsonString.hasPrefix("pause") }, "\(label): \(tags)")
+            XCTAssertTrue(Set(tags).isSubset(of: allowed), "\(label): \(tags)")
+
+            var seen = Set<DisplayActionTag>()
+            for y in stride(from: 0, to: canvas.height, by: 10) {
+                for x in stride(from: 0, to: canvas.width, by: 10) {
+                    let tag = try XCTUnwrap(ui.hitTest(x: x, y: y), "\(label): (\(x), \(y)) hits nothing")
+                    XCTAssertTrue(allowed.contains(tag), "\(label): (\(x), \(y)) -> \(tag.jsonString)")
+                    seen.insert(tag)
+                }
+            }
+            XCTAssertTrue(seen.contains(.hudPanel), "\(label): the scrim is reached")
+            XCTAssertTrue(seen.contains(.slotPickerSelect(2)), "\(label): a card is reached")
+        }
+    }
+
     // MARK: - Confirmation dialog
 
     private func dialogRegions(_ list: DisplayList) -> [(rect: DisplayRect, tag: DisplayActionTag)] {

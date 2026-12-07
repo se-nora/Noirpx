@@ -1628,6 +1628,24 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(try fileData(dir, "slot_2.nrsv"), slot2)
     }
 
+    func testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        XCTAssertEqual(model.saveSlotStatuses[2], .empty)
+
+        _ = try writeValidSave(dir, seed: 303, slot: 3)
+        let external = try fileData(dir, "slot_3.nrsv")
+        let externalMeta = try fileData(dir, "slot_3.meta.json")
+
+        model.handleActionTag(.slotPickerSelect(3))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .overwrite, slot: 3))
+        XCTAssertEqual(model.slotPicker, .save)
+        pumpFrames(model, 10)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertEqual(try fileData(dir, "slot_3.nrsv"), external)
+        XCTAssertEqual(try fileData(dir, "slot_3.meta.json"), externalMeta)
+    }
+
     func testOccupiedAndCorruptedSlotsAskFirst() throws {
         let dir = try makeTempDir()
         let model = try makeSaveQuitModel(dir)
@@ -1769,6 +1787,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertTrue(model.isPaused)
         XCTAssertNil(model.slotPicker)
         XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.currentBundle?.seed, 202, "the run stays after a failed Save & Quit")
         let error = try XCTUnwrap(model.saveError)
         XCTAssertTrue(error.hasPrefix("Save failed:"), "got: \(error)")
         let state = try XCTUnwrap(model.displayState)

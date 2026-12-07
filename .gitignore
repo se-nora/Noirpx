@@ -12,6 +12,3 @@ build/
 
 # Per-worktree note for the next agent on the same goal; never committed.
 /HANDOFF.md
-
-# Scratch test for device benchmark; never committed
-AppleHostTests/DevicePhasedBenchmarkScratchTests.swift

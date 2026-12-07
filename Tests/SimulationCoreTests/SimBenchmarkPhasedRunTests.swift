@@ -58,45 +58,16 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
         XCTAssertEqual(formattedRatio(0, 0), "0.00")
     }
 
-    func testSummaryLineEmitsFiveRatiosAndDigestMatch() throws {
-        // Build a summary line the same way runPhasedMode does.
-        let scan = run(schedule: .scan, p50: 200, p95: 300, max: 400, digest: 0x1111111111111111)
-        let p1 = run(schedule: try .phased(workers: 1), p50: 100, p95: 200, max: 300, digest: 0x2222222222222222)
-        let p2 = run(schedule: try .phased(workers: 2), p50: 80, p95: 150, max: 250, digest: 0x2222222222222222)
-        let p4 = run(schedule: try .phased(workers: 4), p50: 60, p95: 120, max: 200, digest: 0x2222222222222222)
-
-        let digestsMatch = p1.digest == p2.digest && p2.digest == p4.digest
-        let summary = "SCENE=\(scan.sceneName) " +
-            "SPEEDUP_P1_OVER_P2=\(formattedRatio(p1.tick.p50, p2.tick.p50)) " +
-            "SPEEDUP_P1_OVER_P4=\(formattedRatio(p1.tick.p50, p4.tick.p50)) " +
-            "SCAN_OVER_P1=\(formattedRatio(scan.tick.p50, p1.tick.p50)) " +
-            "SCAN_OVER_P2=\(formattedRatio(scan.tick.p50, p2.tick.p50)) " +
-            "SCAN_OVER_P4=\(formattedRatio(scan.tick.p50, p4.tick.p50)) " +
-            "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")"
-
-        XCTAssertTrue(summary.contains("SPEEDUP_P1_OVER_P2=1.25"), summary)
-        XCTAssertTrue(summary.contains("SPEEDUP_P1_OVER_P4=1.67"), summary)
-        XCTAssertTrue(summary.contains("SCAN_OVER_P1=2.00"), summary)
-        XCTAssertTrue(summary.contains("SCAN_OVER_P2=2.50"), summary)
-        XCTAssertTrue(summary.contains("SCAN_OVER_P4=3.33"), summary)
-        XCTAssertTrue(summary.contains("PHASED_DIGEST_MATCH=yes"), summary)
+    func testSummaryLineEmitsFiveRatiosAndDigestMatch() {
+        let line = summaryLine(sceneName: "sand_avalanche", scanP50: 200, oneWorkerP50: 100,
+                               twoWorkerP50: 80, fourWorkerP50: 60, digestsMatch: true)
+        XCTAssertEqual(line, "SCENE=sand_avalanche SPEEDUP_P1_OVER_P2=1.25 SPEEDUP_P1_OVER_P4=1.67 " +
+            "SCAN_OVER_P1=2.00 SCAN_OVER_P2=2.50 SCAN_OVER_P4=3.33 PHASED_DIGEST_MATCH=yes")
     }
 
-    func testSummaryLineEmitsNoWhenPhasedDigestsDiffer() throws {
-        let p1 = run(schedule: try .phased(workers: 1), p50: 100, digest: 0xAAAAAAAAAAAAAAAA)
-        let p2 = run(schedule: try .phased(workers: 2), p50: 80, digest: 0xBBBBBBBBBBBBBBBB)
-        let p4 = run(schedule: try .phased(workers: 4), p50: 60, digest: 0xCCCCCCCCCCCCCCCC)
-        let scan = run(schedule: .scan, p50: 200, digest: 0x1111111111111111)
-
-        let digestsMatch = p1.digest == p2.digest && p2.digest == p4.digest
-        let summary = "SCENE=\(scan.sceneName) " +
-            "SPEEDUP_P1_OVER_P2=\(formattedRatio(p1.tick.p50, p2.tick.p50)) " +
-            "SPEEDUP_P1_OVER_P4=\(formattedRatio(p1.tick.p50, p4.tick.p50)) " +
-            "SCAN_OVER_P1=\(formattedRatio(scan.tick.p50, p1.tick.p50)) " +
-            "SCAN_OVER_P2=\(formattedRatio(scan.tick.p50, p2.tick.p50)) " +
-            "SCAN_OVER_P4=\(formattedRatio(scan.tick.p50, p4.tick.p50)) " +
-            "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")"
-
-        XCTAssertTrue(summary.contains("PHASED_DIGEST_MATCH=no"), summary)
+    func testSummaryLineEmitsNoWhenPhasedDigestsDiffer() {
+        let line = summaryLine(sceneName: "sand_avalanche", scanP50: 200, oneWorkerP50: 100,
+                               twoWorkerP50: 80, fourWorkerP50: 60, digestsMatch: false)
+        XCTAssertTrue(line.hasSuffix("PHASED_DIGEST_MATCH=no"), line)
     }
 }

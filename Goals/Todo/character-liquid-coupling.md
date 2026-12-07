@@ -23,9 +23,9 @@ This goal depends on it.
 Add liquid current coupling to `FixtureCharacter.advance`:
 
 ### Simulation Interface
-- New query: `SimulationSnapshot.liquidVelocity(at: CellPosition) -> CellVelocity` (Q8 cells/tick)
-- Returns (0, 0) for non-liquid cells; for liquids, returns flow velocity from chunk's per-tick displacement field
-- Active for liquid materials: water, lava, blood, slime, oil, acid, steam, magicLiquid (no `hasFlowVelocity` flag)
+- New query: `SimulationSnapshot.liquidVelocity(at: CellPosition) -> FlowVelocity` (Q8 cells/tick)
+- Returns (0, 0) for non-liquid cells; for liquids, returns mean displacement of moved liquid cells in the chunk this tick
+- Active for liquid materials: water, lava, blood, slime, oil, acid, steam, magicLiquid (via `material.isLiquid`, no `hasFlowVelocity` flag)
 
 ### Character Integration
 - After character vertical movement, sample liquid velocity at character body center (or feet center)

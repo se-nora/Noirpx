@@ -496,7 +496,7 @@ public enum FixturePixels {
                                      lightMap: [UInt8],
                                      width: Int,
                                      height: Int,
-                                     ambient: Float = 0.15) {
+                                     ambient: Float) {
         precondition(basePixels.count >= width * height * 4)
         precondition(lightMap.count >= width * height * 4)
         precondition(ambient.isFinite)

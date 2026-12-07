@@ -1,7 +1,7 @@
 ---
 id: level-transition-core
 title: A level ends at the bottom of the cave and the sanctuary starts clean
-status: inprogress
+status: todo
 priority: 25
 complexity: 5
 track: noita

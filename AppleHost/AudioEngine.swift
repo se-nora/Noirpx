@@ -30,8 +30,8 @@ extension AudioEvent {
         switch self {
         case .explosion(let center, _, _, _): return center
         case .spellCast(let origin, _, _, _): return origin
-        case .creatureHurt(_, let position, _, _, _): return position
-        case .creatureDeath(_, let position, _, _): return position
+        case .creatureHurt(_, let position, _, _, _, _): return position
+        case .creatureDeath(_, let position, _, _, _): return position
         case .materialContact(_, _, let position, _, _): return position
         case .ambientBed: return nil
         case .ambientStop: return nil
@@ -41,13 +41,25 @@ extension AudioEvent {
         switch self {
         case .explosion(_, _, _, let tick): return tick
         case .spellCast(_, _, _, let tick): return tick
-        case .creatureHurt(_, _, _, _, let tick): return tick
-        case .creatureDeath(_, _, _, let tick): return tick
+        case .creatureHurt(_, _, _, _, _, let tick): return tick
+        case .creatureDeath(_, _, _, _, let tick): return tick
         case .materialContact(_, _, _, _, let tick): return tick
         case .ambientBed(_, let tick): return tick
         case .ambientStop(let tick): return tick
         }
     }
+}
+
+/// Per-kind creature vocal buffers in the voice-pool format, built once at
+/// `AudioEngine` init. A kind whose species file is missing holds the generic
+/// buffer and asset name; a kind is absent only if the generic buffer is
+/// missing too. `fallbacks` lists one line per fallback, naming the speciesId.
+struct CreatureVocalTables {
+    var hurt: [Creature.Kind: AVAudioPCMBuffer]
+    var death: [Creature.Kind: AVAudioPCMBuffer]
+    var hurtAssetNames: [Creature.Kind: String]
+    var deathAssetNames: [Creature.Kind: String]
+    var fallbacks: [String]
 }
 
 final class AudioEngine: AudioPlayback, @unchecked Sendable {
@@ -99,11 +111,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     let router: AudioRouter
     private let engineStartMode: EngineStartMode
-    let assetLoader: AudioAssetLoader
+    let assetLoader: AudioAssetLoading
     // Manifest: SoundID key → asset filename (without extension), loaded from
     // AudioManifest.json in the bundle. Fallback naming convention used if
     // the manifest is missing or lacks an entry.
     var manifest: [String: String] = [:]
+    // Creature vocal buffers and cooldown asset names keyed by Creature.Kind.
+    // Assigned once in init and never written afterwards, so play() reads it
+    // from the tick thread without a lock and does no file I/O.
+    private let creatureVocals: CreatureVocalTables
     // Manifest defaults: key → fallback asset name (e.g. "ambientBed" → "ambient-surface").
     private var manifestDefaults: [String: String] = [:]
     // Spell-specific buffers keyed by spellId (loaded on demand). Protected by
@@ -167,6 +183,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     internal var musicMixerNode: AVAudioMixerNode { musicMixer }
     internal var voiceMixerNode: AVAudioMixerNode { voiceMixer }
     internal var masterMixerNode: AVAudioMixerNode { masterMixer }
+
+    /// Creature vocal tables built at init (for test verification).
+    internal var creatureVocalTablesForTesting: CreatureVocalTables { creatureVocals }
+
+    /// Format every voice-pool buffer must match (float32 44.1 kHz mono).
+    internal var voiceBufferFormatForTesting: AVAudioFormat { bufferFormat }
 
     /// Force graph configuration (normally lazy on first drain in .real mode).
     internal func configureGraphIfNeededForTesting() {
@@ -344,16 +366,24 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     init(router: AudioRouter = AudioRouter(storage: UserDefaultsStorage()),
          engineStartMode: EngineStartMode = .real,
-         assetLoader: AudioAssetLoader = AudioAssetLoader()) {
+         assetLoader: AudioAssetLoading = AudioAssetLoader()) {
         self.router = router
         self.engineStartMode = engineStartMode
         self.assetLoader = assetLoader
-        self.manifest = Self.loadManifest(from: assetLoader.bundle)
-        
-        self.manifestDefaults = Self.loadDefaults(from: assetLoader.bundle)
-        
+        let bundle = (assetLoader as? AudioAssetLoader)?.bundle ?? Bundle.main
+        let manifest = Self.loadManifest(from: bundle)
+        self.manifest = manifest
+        self.manifestDefaults = Self.loadDefaults(from: bundle)
+
+        // Build the creature vocal tables synchronously so play() never loads a
+        // creature file; log each fallback once here rather than per event.
+        self.creatureVocals = Self.buildCreatureVocalTables(manifest: manifest, loader: assetLoader)
+        for line in creatureVocals.fallbacks {
+            print("[AudioEngine] Creature vocal fallback: \(line)")
+        }
+
         // Build contact buffer table synchronously so it's ready before any play()
-        // calls from other threads. PreloadAssets() still runs async for other assets.
+        // calls from other threads.
         buildContactBufferTable()
 
         if engineStartMode == .real {
@@ -471,7 +501,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     /// Build the contact buffer table for all material pairs.
-    /// Called once on audioQueue during preloadAssets().
+    /// Called once in init before any play() calls from other threads.
     private func buildContactBufferTable() {
         var missingLogged: Set<String> = []
 
@@ -493,6 +523,111 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 contactBufferTable[UInt16(minRaw) << 8 | UInt16(maxRaw)] = assetName
             }
         }
+    }
+
+    /// Build the per-kind creature vocal tables. Called once in init, before
+    /// any play() call. A kind whose species key is missing from the manifest,
+    /// or whose file does not load, gets the generic buffer and asset name and
+    /// one line in `fallbacks`; if the generic buffer is missing too, the kind
+    /// has no entry and play() takes its nil-buffer path.
+    static func buildCreatureVocalTables(
+        manifest: [String: String],
+        loader: AudioAssetLoading
+    ) -> CreatureVocalTables {
+        var tables = CreatureVocalTables(hurt: [:], death: [:], hurtAssetNames: [:], deathAssetNames: [:], fallbacks: [])
+        for isHurt in [true, false] {
+            let buffers: WritableKeyPath<CreatureVocalTables, [Creature.Kind: AVAudioPCMBuffer]> = isHurt ? \.hurt : \.death
+            let names: WritableKeyPath<CreatureVocalTables, [Creature.Kind: String]> = isHurt ? \.hurtAssetNames : \.deathAssetNames
+            let genericName = genericCreatureVocalAsset(isHurt: isHurt, manifest: manifest)
+            let genericBuffer = loader.load(named: genericName).flatMap(Self.convertToBufferFormat)
+            for kind in Creature.Kind.allCases {
+                let key = creatureVocalSpeciesKey(kind: kind, isHurt: isHurt)
+                var assetName = genericName
+                var buffer = genericBuffer
+                var fallbackReason: String?
+                if let speciesName = manifest[key] {
+                    if let loaded = loader.load(named: speciesName) {
+                        if let converted = Self.convertToBufferFormat(loaded) {
+                            assetName = speciesName
+                            buffer = converted
+                        } else {
+                            fallbackReason = "\(key) -> \(speciesName): unsupported format"
+                        }
+                    } else {
+                        fallbackReason = "\(key) -> \(speciesName): missing file"
+                    }
+                } else {
+                    fallbackReason = "\(key): missing manifest key"
+                }
+                if let fallbackReason {
+                    let outcome = genericBuffer == nil
+                        ? "generic '\(genericName)' missing too, silent"
+                        : "using generic '\(genericName)'"
+                    tables.fallbacks.append("\(fallbackReason); \(outcome)")
+                }
+                if let buffer {
+                    tables[keyPath: buffers][kind] = buffer
+                    tables[keyPath: names][kind] = assetName
+                }
+            }
+        }
+        return tables
+    }
+
+    /// Resolve a creature vocal asset name through the manifest: the species
+    /// key `creatureHurt-<speciesId>` / `creatureDeath-<speciesId>`, else the
+    /// generic key `creatureHurt` / `creatureDeath`, else the built-in name
+    /// `creature-hurt` / `creature-death`.
+    static func resolveCreatureVocalAsset(
+        kind: Creature.Kind,
+        isHurt: Bool,
+        manifest: [String: String]
+    ) -> String {
+        manifest[creatureVocalSpeciesKey(kind: kind, isHurt: isHurt)]
+            ?? genericCreatureVocalAsset(isHurt: isHurt, manifest: manifest)
+    }
+
+    private static func creatureVocalSpeciesKey(kind: Creature.Kind, isHurt: Bool) -> String {
+        let prefix = isHurt ? "creatureHurt" : "creatureDeath"
+        return "\(prefix)-\(species(for: kind).id)"
+    }
+
+    private static func genericCreatureVocalAsset(isHurt: Bool, manifest: [String: String]) -> String {
+        isHurt
+            ? manifest["creatureHurt"] ?? "creature-hurt"
+            : manifest["creatureDeath"] ?? "creature-death"
+    }
+
+    /// Convert an AVAudioPCMBuffer from int16 CAF (44.1 kHz mono) to engine format
+    /// (float32 44.1 kHz mono). Returns nil if conversion fails.
+    private static func convertToBufferFormat(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        let targetFormat = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
+        guard buffer.format.sampleRate == targetFormat.sampleRate,
+              buffer.format.channelCount == targetFormat.channelCount else {
+            return nil
+        }
+        // If already float32, return as-is
+        if buffer.format.commonFormat == .pcmFormatFloat32 {
+            return buffer
+        }
+        // Convert int16 to float32
+        guard let converter = AVAudioConverter(from: buffer.format, to: targetFormat) else {
+            return nil
+        }
+        let frameCount = buffer.frameLength
+        guard let outBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: frameCount) else {
+            return nil
+        }
+        var error: NSError?
+        let inputBlock: AVAudioConverterInputBlock = { _, outStatus in
+            outStatus.pointee = .haveData
+            return buffer
+        }
+        converter.convert(to: outBuffer, error: &error, withInputFrom: inputBlock)
+        if error != nil {
+            return nil
+        }
+        return outBuffer
     }
 
     deinit {
@@ -544,7 +679,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let effectiveVolume = baseVolume * gain * intensityScale
 
         // Extract biome for ambientBed to enable dual-layer scheduling.
-        // Resolve asset name for cooldown key (only used for materialContact).
+        // Resolve asset name for cooldown key (used for materialContact and creature vocals).
         let biome: String?
         let resolvedAssetName: String?
         if case .ambientBed(let b, _) = event {
@@ -556,6 +691,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         } else if case .materialContact(let mat, nil, _, _, _) = event {
             biome = nil
             resolvedAssetName = resolveMaterialContactAssetPair(material: mat, secondaryMaterial: mat, manifest: manifest)
+        } else if case .creatureHurt(_, _, _, _, let kind, _) = event {
+            biome = nil
+            resolvedAssetName = creatureVocals.hurtAssetNames[kind]
+        } else if case .creatureDeath(_, _, _, let kind, _) = event {
+            biome = nil
+            resolvedAssetName = creatureVocals.deathAssetNames[kind]
         } else {
             biome = nil
             resolvedAssetName = nil
@@ -648,6 +789,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 manifest: manifest
             )
             return assetLoader.load(named: resolvedAsset)
+
+        case .creatureHurt(_, _, _, _, let kind, _):
+            // Init-built table: O(1) lookup, no file I/O, no key strings.
+            return creatureVocals.hurt[kind]
+
+        case .creatureDeath(_, _, _, let kind, _):
+            return creatureVocals.death[kind]
 
         default:
             // Load via asset loader (works in both .real and .skipped modes).

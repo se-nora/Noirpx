@@ -1,13 +1,21 @@
 import AVFoundation
 import Foundation
 
+/// Protocol for loading audio assets, enabling test doubles that track
+/// load calls without disk I/O.
+public protocol AudioAssetLoading: Sendable {
+    /// Load a `.caf` asset by name (extension omitted). Returns nil if the
+    /// asset is missing or cannot be decoded. Results may be cached.
+    func load(named name: String) -> AVAudioPCMBuffer?
+}
+
 /// Loads `.caf` audio assets from the app bundle into `AVAudioPCMBuffer`
 /// instances. Buffers are cached after first load.
 ///
 /// Buffer creation happens on a serial queue; the returned buffer is an
 /// immutable value type safe to share across threads. Callers (e.g. the
 /// fixed simulation tick via `AudioEngine.play`) must not mutate the buffer.
-public final class AudioAssetLoader: @unchecked Sendable {
+public final class AudioAssetLoader: AudioAssetLoading, @unchecked Sendable {
     let bundle: Bundle
     private let queue = DispatchQueue(label: "noirpx.audio.asset-loader", qos: .userInitiated)
     private var cache: [String: AVAudioPCMBuffer] = [:]

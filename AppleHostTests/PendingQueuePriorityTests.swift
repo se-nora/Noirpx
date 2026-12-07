@@ -55,10 +55,10 @@ final class PendingQueuePriorityTests: XCTestCase {
             engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i, y: 0), intensity: 255, tick: UInt64(i)))
         }
         for i in 0..<50 {
-            engine.play(.creatureHurt(creatureId: 0, position: CellPosition(x: i, y: 1), severity: .minor, source: .melee, tick: UInt64(100 + i)))
+            engine.play(.creatureHurt(creatureId: UInt64(i), position: CellPosition(x: i, y: 1), damage: 1, velocity: nil, kind: .crawler, tick: UInt64(100 + i)))
         }
         for i in 0..<50 {
-            engine.play(.creatureDeath(creatureId: 0, position: CellPosition(x: i, y: 2), type: .natural, tick: UInt64(150 + i)))
+            engine.play(.creatureDeath(creatureId: UInt64(i), position: CellPosition(x: i, y: 2), velocity: nil, kind: .crawler, tick: UInt64(150 + i)))
         }
         for i in 0..<50 {
             engine.play(.explosion(center: CellPosition(x: i, y: 3), radius: 2, intensity: 0.5, tick: UInt64(200 + i)))

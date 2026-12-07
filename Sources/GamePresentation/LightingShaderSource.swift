@@ -169,8 +169,6 @@ public enum LightingShaderSource {
             float2 origin,
             int2 targetCell,
             int2 lightCell,
-            float softness,
-            int sampleIndex,
             \(useSharedAttenuation ? "threadgroup float attenuationTile[NOIRPX_LIGHT_TILE_SIZE][NOIRPX_LIGHT_TILE_SIZE]," : "")
             texture2d<float, access::read> attenuation,
             int2 tileOrigin,
@@ -233,7 +231,7 @@ public enum LightingShaderSource {
             float2 lightCentre = light.positionRadius.xy + 0.5f;
             float softness = light.shadowSoftness;
             if (softness <= 0.0f) {
-                return noirpxRayWalk(lightCentre, targetCell, lightCell, 0.0f, 0,
+                return noirpxRayWalk(lightCentre, targetCell, lightCell,
                                     \(useSharedAttenuation ? "attenuationTile, " : "")attenuation, tileOrigin, gridWidth, gridHeight);
             }
             float transmissionSum = 0.0f;
@@ -242,7 +240,7 @@ public enum LightingShaderSource {
                     lightCentre.x + NOIRPX_SHADOW_DISC[sampleIndex].x * softness,
                     lightCentre.y + NOIRPX_SHADOW_DISC[sampleIndex].y * softness
                 );
-                transmissionSum += noirpxRayWalk(origin, targetCell, lightCell, softness, sampleIndex,
+                transmissionSum += noirpxRayWalk(origin, targetCell, lightCell,
                                                 \(useSharedAttenuation ? "attenuationTile, " : "")attenuation, tileOrigin, gridWidth, gridHeight);
             }
             return transmissionSum / float(NOIRPX_SHADOW_SAMPLE_COUNT);

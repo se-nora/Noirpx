@@ -497,7 +497,10 @@ final class LightingMetalTests: XCTestCase {
     /// Ensures the shared-memory kernel variant compiles and runs on a tiny grid.
     func testSharedMemoryPathCompiles() throws {
         let device = try LightingMetalHarness.device()
-        let kernel = try LightingMetalHarness.Kernel(device: device)
+        let kernel = try LightingMetalHarness.Kernel(
+            device: device,
+            msl: LightingShaderSource.metalSource(threadgroupHeight: 16, useSharedAttenuation: true)
+        )
 
         // Minimal 1x1 grid with one light
         let lights = [GPULight(positionRadius: SIMD4<Float>(0, 0, 1, 0),

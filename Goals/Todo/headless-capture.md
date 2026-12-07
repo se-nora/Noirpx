@@ -6,7 +6,7 @@ priority: 5
 complexity: 7
 track: infra
 depends: []
-blocked-by: []
+blocked-by: [held by an attended interactive session in agent/headless-capture - do not dispatch]
 areas: [app-host]
 group: ""
 runner: claude

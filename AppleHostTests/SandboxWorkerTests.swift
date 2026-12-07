@@ -460,6 +460,22 @@ final class SandboxWorkerTests: XCTestCase {
 
     // MARK: - Lifecycle
 
+    func testRestartAfterSandboxVisitRestartsTheStreamedRun() throws {
+        let worker = SimulationWorker()
+        worker.enqueueRunStart(.newStreamedRun(seed: 7, start: .spawnPad))
+        worker.pump(steps: 0)
+        XCTAssertNotNil(worker.readFront().residentChunks)
+
+        worker.enqueueRunStart(.startSandbox(fixture()))
+        worker.pump(steps: 0)
+        worker.enqueueCommand(.endSandbox, targetTick: 0)
+        worker.pump(steps: 0)
+        worker.enqueueRunStart(.restart(newSeed: false))
+        worker.pump(steps: 0)
+
+        XCTAssertNotNil(worker.readFront().residentChunks, "restart must stay a streamed run")
+    }
+
     func testStopOnNeverStartedWorkerReturns() {
         let worker = SimulationWorker()
         let returned = expectation(description: "stop() returns")

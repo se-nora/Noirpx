@@ -13,8 +13,6 @@ import SimulationCore
 final class GameModelSandboxTests: XCTestCase {
 
     private var savesDirectory: URL?
-    private var dailyBestKey: String?
-    private var dailyBestOriginal: Any?
 
     override func tearDown() {
         // The host app's own GameModel may read the shared store meanwhile;
@@ -24,15 +22,6 @@ final class GameModelSandboxTests: XCTestCase {
             try? FileManager.default.removeItem(at: savesDirectory)
         }
         savesDirectory = nil
-        if let dailyBestKey {
-            if let dailyBestOriginal {
-                UserDefaults.standard.set(dailyBestOriginal, forKey: dailyBestKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: dailyBestKey)
-            }
-        }
-        dailyBestKey = nil
-        dailyBestOriginal = nil
         super.tearDown()
     }
 
@@ -49,11 +38,12 @@ final class GameModelSandboxTests: XCTestCase {
     }
 
     /// Model with a never-started worker and a temporary save store.
-    private func makeModel(catalog: [SandboxScenario] = SandboxCatalog.all) throws -> GameModel {
+    private func makeModel(catalog: [SandboxScenario] = SandboxCatalog.all,
+                           settings: InMemorySettingsStorage = InMemorySettingsStorage()) throws -> GameModel {
         if savesDirectory == nil {
             try useTemporarySaveStore()
         }
-        return GameModel(settingsStorage: InMemorySettingsStorage(), sandboxCatalog: catalog,
+        return GameModel(settingsStorage: settings, sandboxCatalog: catalog,
                          startsSimulationThread: false)
     }
 
@@ -258,12 +248,12 @@ final class GameModelSandboxTests: XCTestCase {
     func testSandboxLeavesRunStateUntouched() throws {
         let directory = try useTemporarySaveStore()
         try writeSlotOne(directory)
-        let key = "noirpx.dailyBest.\(GameModel.dateHash(for: Date()))"
-        dailyBestKey = key
-        dailyBestOriginal = UserDefaults.standard.object(forKey: key)
-        UserDefaults.standard.set(17, forKey: key)
+        let dateHash = GameModel.dateHash(for: Date())
+        let settings = InMemorySettingsStorage()
+        settings.set(17, forKey: "noirpx.dailyBest.\(dateHash)")
 
-        let model = try makeModel()
+        let model = try makeModel(settings: settings)
+        XCTAssertEqual(model.dailyBestDepth(dateHash: dateHash), 17)
         model.pendingRunModifiers = .hardcore
         model.titleSeed = 4_242
         let files = try directoryContents(directory)
@@ -290,7 +280,7 @@ final class GameModelSandboxTests: XCTestCase {
         XCTAssertEqual(try directoryContents(directory), files)
         XCTAssertEqual(SaveStore.effectiveShared.slotStatuses(), slots)
         XCTAssertEqual(model.saveSlotStatuses, slots)
-        XCTAssertEqual(UserDefaults.standard.integer(forKey: key), 17)
+        XCTAssertEqual(model.dailyBestDepth(dateHash: dateHash), 17)
         XCTAssertEqual(model.materialDiscovery.discovered, discovered)
         XCTAssertEqual(model.sessionBestLevel, bestLevel)
         XCTAssertEqual(model.sessionBestDepth, bestDepth)

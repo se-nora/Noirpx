@@ -796,7 +796,6 @@ final class SimulationWorker {
     private func applySandboxStart(_ scenario: SandboxScenario) {
         caveRun = nil
         streamedRun = nil
-        activeStreamedStart = nil
         wandController = nil
         previousSnapshot = nil
         sandboxFailure = nil

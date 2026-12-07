@@ -1,7 +1,7 @@
 ---
 id: audio-assets-creature-vocals
 title: Per-species creature hurt and death vocals
-status: inprogress
+status: todo
 priority: 22
 complexity: 6
 track: noita

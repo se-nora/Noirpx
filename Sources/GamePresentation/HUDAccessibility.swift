@@ -78,6 +78,8 @@ public enum HUDAccessibility {
         case .titleSeedEntry: return "Seed entry"
         case .slotPickerSelect(let n): return "Slot \(n)"
         case .slotPickerClose: return "Close"
+        case .slotOverwriteConfirm: return "Overwrite"
+        case .slotOverwriteCancel: return "Cancel"
         case .titleSeedDigit(let d): return "Seed digit \(d)"
         case .titleSeedBackspace: return "Backspace"
         case .titleSeedClear: return "Clear seed"
@@ -118,7 +120,7 @@ public enum HUDAccessibility {
         case .enterWandEdit: return "Opens wand edit mode"
         case .pauseResume: return "Resumes the game"
         case .pauseSettings: return "Opens settings"
-        case .pauseSaveQuit: return "Saves and quits to title"
+        case .pauseSaveQuit: return "Opens the slot list to save and quit"
         case .pauseRestart: return "Restarts the run"
         case .pauseNewRun: return "Starts a new run"
         case .pauseQuitMenu: return "Quits to main menu"
@@ -140,6 +142,8 @@ public enum HUDAccessibility {
         case .titleSeedEntry: return "Enters a custom seed"
         case .slotPickerSelect(let n): return "Selects slot \(n)"
         case .slotPickerClose: return "Closes the slot list"
+        case .slotOverwriteConfirm: return "Replaces the saved run in this slot, then quits to title"
+        case .slotOverwriteCancel: return "Keeps the saved run and returns to the slot list"
         case .titleSeedDigit(_): return "Appends a digit to the seed"
         case .titleSeedBackspace: return "Removes the last digit"
         case .titleSeedClear: return "Clears the seed entry"
@@ -160,6 +164,15 @@ public enum HUDAccessibility {
             case .jump: return "Jumps; hold to levitate"
             }
         }
+    }
+
+    /// The hint for `tag` in `state`: slot picks in the save-mode picker save
+    /// instead of select; every other tag uses `hint(for:)`.
+    public static func hint(for tag: DisplayActionTag, state: DisplayListState) -> String? {
+        if case .slotPickerSelect(let n) = tag, state.slotPicker == .save {
+            return "Saves the run to slot \(n)"
+        }
+        return hint(for: tag)
     }
 
     public static func value(for tag: DisplayActionTag, state: DisplayListState) -> String? {
@@ -187,9 +200,15 @@ public enum HUDAccessibility {
         case .wandSlot(let i):
             return i == state.wand.activeSlotIndex ? "Active" : nil
         case .slotPickerSelect(let n):
-            guard n >= 1, n <= state.saveSlotStatuses.count,
-                  case .occupied(let metadata) = state.saveSlotStatuses[n - 1] else { return nil }
-            return "Seed \(metadata.seed), level \(metadata.level), saved \(SlotPickerStyle.dateText(metadata.saveDate))"
+            guard n >= 1, n <= state.saveSlotStatuses.count else { return nil }
+            switch state.saveSlotStatuses[n - 1] {
+            case .occupied(let metadata):
+                return "Seed \(metadata.seed), level \(metadata.level), saved \(SlotPickerStyle.dateText(metadata.saveDate))"
+            case .empty:
+                return state.slotPicker == .save ? "Empty" : nil
+            case .corrupted:
+                return state.slotPicker == .save ? "Corrupted" : nil
+            }
         case .restart, .newRun,
              .toggleCrafting, .closeCrafting, .craft,
              .craftingSlot(_), .clearCraftingSlot(_),
@@ -207,7 +226,7 @@ public enum HUDAccessibility {
              .deathToTitle,
              .buySanctuarySpell(_), .buySanctuaryWand,
              .exitSanctuary,
-             .slotPickerClose,
+             .slotPickerClose, .slotOverwriteConfirm, .slotOverwriteCancel,
              .cycleMaterial, .pauseGame, .touchControl(_):
             return nil
         case .toggleWorldMap:
@@ -240,7 +259,7 @@ public enum HUDAccessibility {
             .map { region in
                 let tag = region.tag
                 let label = self.label(for: tag)
-                let hint = self.hint(for: tag)
+                let hint = self.hint(for: tag, state: state)
                 let value = self.value(for: tag, state: state)
                 return AccessibilityElementSpec(
                     rect: region.rect,

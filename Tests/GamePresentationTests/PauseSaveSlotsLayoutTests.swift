@@ -1,0 +1,504 @@
+import XCTest
+import GamePersistence
+@testable import GamePresentation
+import SimulationCore
+
+/// Save & Quit on the pause overlay, the save-mode slot picker over it, and the
+/// overwrite confirmation dialog: content, layering, hit regions, and fit.
+final class PauseSaveSlotsLayoutTests: XCTestCase {
+
+    /// HUD canvas sizes (`HUDCanvas`) of the destinations the app runs in, as
+    /// in `SlotPickerLayoutTests`.
+    private static let canvases: [(name: String, destinationWidth: Int, destinationHeight: Int)] = [
+        ("iPhone 16 portrait", 1179, 2556),
+        ("iPhone 16 Pro Max portrait", 1320, 2868),
+        ("iPhone SE portrait", 750, 1334),
+        ("iPad portrait", 2048, 2732),
+        ("iPhone 16 landscape", 2556, 1179),
+        ("iPad landscape", 2732, 2048),
+        ("macOS 1280x800 window", 2560, 1600),
+        ("design 16:9", 800, 450),
+        ("design 4:3", 600, 450),
+    ]
+
+    private static let fixedDate = Date(timeIntervalSince1970: 1_765_000_000)
+    private static let grey = DisplayColor.rgba(120, 120, 120, 255)
+    private static let normalSaveQuitTags: [DisplayActionTag] = [
+        .pauseResume, .pauseResume, .pauseSettings, .pauseSaveQuit, .pauseRestart, .pauseNewRun, .pauseQuitMenu,
+    ]
+
+    private var occupied: SaveSlotMetadata {
+        SaveSlotMetadata(
+            slotIndex: 1, seed: 12345, level: 3, biomeName: "caverns", depthY: 150, runGold: 500,
+            playTimeTicks: 36000, saveDate: Self.fixedDate, formatVersion: 1, fileSize: 100
+        )
+    }
+
+    private func state(
+        width: Int = 480,
+        height: Int = 270,
+        picker: SlotPickerMode? = nil,
+        confirmation: SlotConfirmation? = nil,
+        statuses: [SaveSlotStatus]? = nil,
+        titleScreen: Bool = false,
+        pauseOpen: Bool = true,
+        settingsOpen: Bool = false,
+        runModifiers: RunModifiers = .none,
+        inSanctuary: Bool = false,
+        minimumTouchTarget: Int = 44
+    ) -> DisplayListState {
+        let inventory = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
+        return DisplayListState(
+            version: "v0", worldKind: .cave, seed: 42, runModifiers: runModifiers,
+            worldWidth: 1024, worldHeight: 512, tick: 0, outcome: .playing,
+            selectedMaterial: .sand, minimumTouchTarget: minimumTouchTarget,
+            sanctuaryState: inSanctuary ? .inSanctuary(level: 1, shopInventory: inventory, enteredAtTick: 0) : nil,
+            sanctuaryShopInventory: inSanctuary ? inventory : nil,
+            pauseOpen: pauseOpen, titleScreen: titleScreen, versionString: "v0",
+            saveSlotStatuses: statuses ?? [.occupied(occupied), .corrupted, .empty],
+            slotPicker: picker, slotConfirmation: confirmation,
+            settingsOpen: settingsOpen,
+            viewportWidth: width, viewportHeight: height
+        )
+    }
+
+    private func texts(_ list: DisplayList) -> [(rect: DisplayRect, text: String, color: DisplayColor)] {
+        list.items.compactMap { item in
+            if case .text(let rect, let runs, _) = item {
+                return (rect, runs.map(\.text).joined(), runs.first?.color ?? .rgba(0, 0, 0, 0))
+            }
+            return nil
+        }
+    }
+
+    private func cardRects(_ list: DisplayList) -> [DisplayRect] {
+        list.items.compactMap { item in
+            if case .roundRect(let rect, _, _) = item, rect.height > 30 { return rect }
+            return nil
+        }
+    }
+
+    private func contains(_ outer: DisplayRect, _ inner: DisplayRect) -> Bool {
+        inner.x >= outer.x && inner.y >= outer.y
+            && inner.x + inner.width <= outer.x + outer.width
+            && inner.y + inner.height <= outer.y + outer.height
+    }
+
+    private func overlaps(_ a: DisplayRect, _ b: DisplayRect) -> Bool {
+        a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+    }
+
+    private func rect(of item: DisplayItem) -> DisplayRect? {
+        switch item {
+        case .fillRect(let rect, _), .strokeRect(let rect, _, _), .roundRect(let rect, _, _),
+             .text(let rect, _, _), .hitRegion(let rect, _):
+            return rect
+        default:
+            return nil
+        }
+    }
+
+    private func standardUI(_ spec: (name: String, destinationWidth: Int, destinationHeight: Int)) throws -> (GameUI, HUDCanvas) {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: spec.destinationWidth,
+                                             destinationHeight: spec.destinationHeight), spec.name)
+        return (GameUI.standard(canvas: canvas), canvas)
+    }
+
+    private func roundRects(_ list: DisplayList) -> [DisplayRect] {
+        list.items.compactMap { item in
+            if case .roundRect(let rect, _, _) = item { return rect }
+            return nil
+        }
+    }
+
+    // MARK: - Save & Quit availability (pause overlay)
+
+    func testNormalRunOffersExactlyOneSaveQuitRegion() {
+        let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: state())
+        let tags = list.items.compactMap(\.actionTag)
+        XCTAssertEqual(tags, Self.normalSaveQuitTags)
+        XCTAssertEqual(tags.filter { $0 == .pauseSaveQuit }.count, 1)
+        let label = texts(list).first { $0.text == "Save & Quit" }
+        XCTAssertEqual(label?.color, .rgba(255, 255, 255, 255))
+    }
+
+    func testSanctuaryAndHardcoreGreySaveQuitWithoutRegion() throws {
+        let normal = HUDLayout.pauseOverlay(width: 480, height: 270, state: state())
+        let expectedTags = Self.normalSaveQuitTags.filter { $0 != .pauseSaveQuit }
+        let blocked: [(String, DisplayListState)] = [
+            ("sanctuary", state(inSanctuary: true)),
+            ("hardcore", state(runModifiers: .hardcore)),
+            ("both", state(runModifiers: .hardcore, inSanctuary: true)),
+        ]
+        for (name, blockedState) in blocked {
+            let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: blockedState)
+            XCTAssertEqual(list.items.compactMap(\.actionTag), expectedTags, name)
+            let label = try XCTUnwrap(texts(list).first { $0.text == "Save & Quit" }, name)
+            XCTAssertEqual(label.color, Self.grey, name)
+            XCTAssertEqual(roundRects(list), roundRects(normal), "\(name): the button keeps its place")
+            for other in texts(list) where other.text != "Save & Quit" {
+                XCTAssertNotEqual(other.color, Self.grey, "\(name): only Save & Quit is greyed (\(other.text))")
+            }
+        }
+    }
+
+    func testOtherRunModifiersKeepSaveQuitEnabled() {
+        for modifiers in [RunModifiers.noSanctuary, .pacifist] {
+            let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: state(runModifiers: modifiers))
+            XCTAssertEqual(list.items.compactMap(\.actionTag), Self.normalSaveQuitTags)
+        }
+    }
+
+    // MARK: - Save-mode picker content
+
+    func testSavePickerTagsAndThreeSelectableCards() {
+        let list = HUDLayout.slotPicker(width: 480, height: 270, state: state(picker: .save))
+        XCTAssertEqual(list.items.compactMap(\.actionTag),
+                       [.hudPanel, .slotPickerSelect(1), .slotPickerSelect(2), .slotPickerSelect(3), .slotPickerClose])
+        let filled = list.items.filter { item in
+            if case .roundRect(_, let color, _) = item { return color == SlotPickerStyle.cardBackground }
+            return false
+        }
+        XCTAssertEqual(filled.count, 3, "all three cards use the selectable card background")
+    }
+
+    func testSavePickerHeaderScrimAndFirstItems() throws {
+        let list = HUDLayout.slotPicker(width: 480, height: 270, state: state(picker: .save))
+        XCTAssertEqual(list.items[0], .fillRect(rect: DisplayRect(x: 0, y: 0, width: 480, height: 270),
+                                                color: .rgba(0, 0, 0, 160)))
+        XCTAssertEqual(list.items[1], .hitRegion(rect: DisplayRect(x: 0, y: 0, width: 480, height: 270),
+                                                 actionTag: .hudPanel))
+        let header = try XCTUnwrap(texts(list).first { $0.text == "Choose a slot to save" })
+        XCTAssertEqual(header.color, .rgba(255, 255, 255, 255))
+        XCTAssertEqual(header.rect.x, (480 - header.rect.width) / 2, "header is centred")
+        let cards = cardRects(list)
+        XCTAssertLessThanOrEqual(header.rect.y + header.rect.height, try XCTUnwrap(cards.map(\.y).min()))
+        XCTAssertFalse(texts(list).contains { $0.text == "NOIRPX" }, "no title header in save mode")
+    }
+
+    func testSavePickerCardContent() throws {
+        let list = HUDLayout.slotPicker(width: 480, height: 270, state: state(picker: .save))
+        let cards = cardRects(list)
+        XCTAssertEqual(cards.count, 3)
+        let allTexts = texts(list)
+        func cardTexts(_ card: DisplayRect) -> [(text: String, color: DisplayColor)] {
+            allTexts.filter { contains(card, $0.rect) }.map { ($0.text, $0.color) }
+        }
+
+        let first = cardTexts(cards[0]).map(\.text)
+        XCTAssertTrue(first.contains("Seed 12345"), "\(first)")
+        XCTAssertTrue(first.contains(SlotPickerStyle.dateText(Self.fixedDate)), "\(first)")
+
+        let second = cardTexts(cards[1]).map(\.text)
+        XCTAssertTrue(second.contains("Corrupted"), "\(second)")
+        for word in ["Seed", "Level", "Gold", "Depth"] {
+            XCTAssertFalse(second.contains { $0.contains(word) }, "corrupted card shows \(word): \(second)")
+        }
+        let badges = list.items.compactMap { item -> DisplayRect? in
+            if case .fillRect(let rect, let color) = item, color == SlotPickerStyle.corruptedBadge { return rect }
+            return nil
+        }
+        XCTAssertEqual(badges.count, 1)
+        XCTAssertTrue(contains(cards[1], try XCTUnwrap(badges.first)))
+
+        let third = cardTexts(cards[2])
+        let empty = try XCTUnwrap(third.first { $0.text == "Empty" })
+        XCTAssertEqual(empty.color, SlotPickerStyle.detail, "save mode keeps Empty readable")
+    }
+
+    func testSavePickerDrawsNothingOnTitleOrWithoutPause() {
+        XCTAssertTrue(HUDLayout.slotPicker(width: 480, height: 270,
+                                           state: state(picker: .save, titleScreen: true)).items.isEmpty)
+        XCTAssertTrue(HUDLayout.slotPicker(width: 480, height: 270,
+                                           state: state(picker: .save, pauseOpen: false)).items.isEmpty)
+        XCTAssertTrue(HUDLayout.slotPicker(width: 480, height: 270,
+                                           state: state(picker: .save, settingsOpen: true)).items.isEmpty)
+        var list = DisplayList(width: 480, height: 270)
+        var component = SlotPickerComponent()
+        let provider = ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14)
+        component.renderScaled(into: &list, state: state(picker: .save, pauseOpen: false), provider: provider)
+        component.renderScaled(into: &list, state: state(picker: .save, titleScreen: true), provider: provider)
+        XCTAssertTrue(list.items.isEmpty)
+    }
+
+    func testSavePickerFitsEveryCanvasThroughStandardHUD() throws {
+        for spec in Self.canvases {
+            var (ui, canvas) = try standardUI(spec)
+            let label = "\(spec.name) \(canvas.width)x\(canvas.height)"
+            let canvasState = state(width: canvas.width, height: canvas.height, picker: .save)
+            let list = ui.displayList(state: canvasState)
+
+            for item in list.items {
+                guard let itemRect = rect(of: item) else { continue }
+                XCTAssertTrue(itemRect.x >= 0 && itemRect.y >= 0
+                              && itemRect.x + itemRect.width <= canvas.width
+                              && itemRect.y + itemRect.height <= canvas.height,
+                              "\(label): \(item) leaves the canvas")
+            }
+
+            let pickerList = HUDLayout.slotPicker(width: canvas.width, height: canvas.height, state: canvasState)
+            let regions = pickerList.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
+                if case .hitRegion(let r, let tag) = item, tag != .hudPanel { return (r, tag) }
+                return nil
+            }
+            XCTAssertEqual(regions.count, 4, label)
+            for (index, first) in regions.enumerated() {
+                for second in regions[(index + 1)...] {
+                    XCTAssertFalse(overlaps(first.0, second.0), "\(label): \(first.1) overlaps \(second.1)")
+                }
+            }
+
+            let cards = cardRects(pickerList)
+            XCTAssertEqual(cards.count, 3, label)
+            for (index, card) in cards.enumerated() {
+                XCTAssertEqual(ui.hitTest(x: card.x + card.width / 2, y: card.y + card.height / 2),
+                               .slotPickerSelect(index + 1), "\(label): card \(index + 1)")
+            }
+            let close = try XCTUnwrap(regions.last { $0.1 == .slotPickerClose }, label)
+            XCTAssertEqual(ui.hitTest(x: close.0.x + close.0.width / 2, y: close.0.y + close.0.height / 2),
+                           .slotPickerClose, label)
+
+            let headerText = try XCTUnwrap(texts(pickerList).first { $0.text == "Choose a slot to save" }, label)
+            XCTAssertLessThanOrEqual(headerText.rect.y + headerText.rect.height, try XCTUnwrap(cards.map(\.y).min()), label)
+        }
+    }
+
+    // MARK: - Layering
+
+    func testSavePickerBlocksPauseAndHudRegionsUnderneath() throws {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 480, destinationHeight: 270, designHeight: 270))
+        var ui = GameUI.standard(canvas: canvas)
+        let list = ui.displayList(state: state(picker: .save))
+        let tags = list.items.compactMap(\.actionTag)
+        XCTAssertFalse(tags.contains { $0.jsonString.hasPrefix("pause") }, "\(tags)")
+        XCTAssertEqual(ui.hitTest(x: 1, y: 1), .hudPanel)
+        XCTAssertEqual(tags.filter { $0 == .slotPickerClose }.count, 1)
+
+        // The pause panel is still drawn under the picker.
+        XCTAssertTrue(texts(list).contains { $0.text == "PAUSED" })
+    }
+
+    func testPauseOverlayHasNoRegionsWhilePickerOrDialogOpen() {
+        let confirmation = SlotConfirmation(kind: .overwrite, slot: 1)
+        for open in [state(picker: .save), state(picker: .save, confirmation: confirmation)] {
+            let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: open)
+            XCTAssertTrue(list.items.compactMap(\.actionTag).isEmpty)
+            XCTAssertTrue(texts(list).contains { $0.text == "PAUSED" }, "still drawn")
+            XCTAssertTrue(texts(list).contains { $0.text == "Save & Quit" }, "still drawn")
+        }
+    }
+
+    func testPickerUnderDialogDrawsButAddsNoRegions() {
+        let confirmation = SlotConfirmation(kind: .overwrite, slot: 1)
+        let list = HUDLayout.slotPicker(width: 480, height: 270,
+                                        state: state(picker: .save, confirmation: confirmation))
+        XCTAssertTrue(list.items.compactMap(\.actionTag).isEmpty)
+        XCTAssertEqual(cardRects(list).count, 3)
+        XCTAssertTrue(texts(list).contains { $0.text == "Choose a slot to save" })
+    }
+
+    func testDialogOpenLeavesOnlyDialogRegionsOnAGrid() throws {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 480, destinationHeight: 270, designHeight: 270))
+        var ui = GameUI.standard(canvas: canvas)
+        let confirmation = SlotConfirmation(kind: .overwrite, slot: 1)
+        let list = ui.displayList(state: state(picker: .save, confirmation: confirmation))
+        let tags = list.items.compactMap(\.actionTag)
+        XCTAssertEqual(tags, [.hudPanel, .slotOverwriteCancel, .slotOverwriteConfirm])
+        XCTAssertFalse(tags.contains { $0.jsonString.hasPrefix("pause") || $0.jsonString.hasPrefix("slotPicker") })
+
+        let allowed: Set<DisplayActionTag> = [.hudPanel, .slotOverwriteCancel, .slotOverwriteConfirm]
+        var seen = Set<DisplayActionTag>()
+        for y in stride(from: 0, to: canvas.height, by: 10) {
+            for x in stride(from: 0, to: canvas.width, by: 10) {
+                let tag = try XCTUnwrap(ui.hitTest(x: x, y: y), "(\(x), \(y)) hits nothing")
+                XCTAssertTrue(allowed.contains(tag), "(\(x), \(y)) -> \(tag.jsonString)")
+                seen.insert(tag)
+            }
+        }
+        XCTAssertEqual(seen, allowed, "the grid reaches the scrim and both buttons")
+    }
+
+    func testSavePickerOpenLeavesOnlyPickerRegionsOnAGrid() throws {
+        let allowed: Set<DisplayActionTag> = [
+            .hudPanel, .slotPickerSelect(1), .slotPickerSelect(2), .slotPickerSelect(3), .slotPickerClose,
+        ]
+        let names = ["design 16:9", "iPhone 16 portrait", "iPad landscape"]
+        let specs = Self.canvases.filter { names.contains($0.name) }
+        XCTAssertEqual(specs.count, 3)
+        for spec in specs {
+            var (ui, canvas) = try standardUI(spec)
+            let label = "\(spec.name) \(canvas.width)x\(canvas.height)"
+            let list = ui.displayList(state: state(width: canvas.width, height: canvas.height, picker: .save))
+            let tags = list.items.compactMap(\.actionTag)
+            XCTAssertFalse(tags.contains { $0.jsonString.hasPrefix("pause") }, "\(label): \(tags)")
+            XCTAssertTrue(Set(tags).isSubset(of: allowed), "\(label): \(tags)")
+
+            var seen = Set<DisplayActionTag>()
+            for y in stride(from: 0, to: canvas.height, by: 10) {
+                for x in stride(from: 0, to: canvas.width, by: 10) {
+                    let tag = try XCTUnwrap(ui.hitTest(x: x, y: y), "\(label): (\(x), \(y)) hits nothing")
+                    XCTAssertTrue(allowed.contains(tag), "\(label): (\(x), \(y)) -> \(tag.jsonString)")
+                    seen.insert(tag)
+                }
+            }
+            XCTAssertTrue(seen.contains(.hudPanel), "\(label): the scrim is reached")
+            XCTAssertTrue(seen.contains(.slotPickerSelect(2)), "\(label): a card is reached")
+        }
+    }
+
+    // MARK: - Confirmation dialog
+
+    private func dialogRegions(_ list: DisplayList) -> [(rect: DisplayRect, tag: DisplayActionTag)] {
+        list.items.compactMap { item in
+            if case .hitRegion(let rect, let tag) = item { return (rect, tag) }
+            return nil
+        }
+    }
+
+    func testOccupiedDialogContent() throws {
+        let list = HUDLayout.slotConfirmDialog(
+            width: 480, height: 270,
+            state: state(picker: .save, confirmation: SlotConfirmation(kind: .overwrite, slot: 1))
+        )
+        XCTAssertEqual(list.items.compactMap(\.actionTag), [.hudPanel, .slotOverwriteCancel, .slotOverwriteConfirm])
+        let all = texts(list)
+        let title = try XCTUnwrap(all.first { $0.text == "Overwrite Slot 1?" })
+        XCTAssertEqual(title.color, .rgba(255, 255, 255, 255))
+        let names = all.map(\.text)
+        XCTAssertTrue(names.contains("Seed 12345"), "\(names)")
+        XCTAssertTrue(names.contains { $0.contains("Level 3") && $0.contains("Depth 150") }, "\(names)")
+        XCTAssertTrue(names.contains { $0.contains("Gold 500") && $0.contains("10:00") }, "\(names)")
+        XCTAssertTrue(names.contains { $0.contains(SlotPickerStyle.dateText(Self.fixedDate)) }, "\(names)")
+        XCTAssertTrue(names.contains("Cancel"))
+        XCTAssertTrue(names.contains("Overwrite"))
+    }
+
+    func testDialogButtonsCancelLeftOverwriteRight() throws {
+        let list = HUDLayout.slotConfirmDialog(
+            width: 480, height: 270,
+            state: state(picker: .save, confirmation: SlotConfirmation(kind: .overwrite, slot: 1))
+        )
+        let regions = dialogRegions(list).filter { $0.tag != .hudPanel }
+        let cancel = try XCTUnwrap(regions.first { $0.tag == .slotOverwriteCancel })
+        let confirm = try XCTUnwrap(regions.first { $0.tag == .slotOverwriteConfirm })
+        XCTAssertLessThan(cancel.rect.x + cancel.rect.width, confirm.rect.x)
+        XCTAssertEqual(cancel.rect.y, confirm.rect.y)
+        let confirmFill = list.items.compactMap { item -> DisplayColor? in
+            if case .roundRect(let rect, let color, _) = item, rect == confirm.rect { return color }
+            return nil
+        }
+        XCTAssertEqual(confirmFill, [.rgba(140, 40, 40, 255)])
+        let cancelFill = list.items.compactMap { item -> DisplayColor? in
+            if case .roundRect(let rect, let color, _) = item, rect == cancel.rect { return color }
+            return nil
+        }
+        XCTAssertEqual(cancelFill, [SlotPickerStyle.buttonBackground])
+    }
+
+    func testCorruptedDialogShowsBadgeWithoutMetadata() throws {
+        let list = HUDLayout.slotConfirmDialog(
+            width: 480, height: 270,
+            state: state(picker: .save, confirmation: SlotConfirmation(kind: .overwrite, slot: 2))
+        )
+        let names = texts(list).map(\.text)
+        XCTAssertTrue(names.contains("Overwrite Slot 2?"), "\(names)")
+        XCTAssertTrue(names.contains("Corrupted"), "\(names)")
+        for word in ["Seed", "Level", "Gold", "Depth", "Saved"] {
+            XCTAssertFalse(names.contains { $0.contains(word) }, "corrupted dialog shows \(word): \(names)")
+        }
+        let badges = list.items.compactMap { item -> DisplayRect? in
+            if case .fillRect(let rect, let color) = item, color == SlotPickerStyle.corruptedBadge { return rect }
+            return nil
+        }
+        XCTAssertEqual(badges.count, 1)
+        let badgeText = try XCTUnwrap(texts(list).first { $0.text == "Corrupted" })
+        XCTAssertTrue(contains(try XCTUnwrap(badges.first), badgeText.rect))
+    }
+
+    func testEmptyOrOutOfRangeSlotDialogShowsEmpty() {
+        for slot in [3, 0, 9] {
+            let list = HUDLayout.slotConfirmDialog(
+                width: 480, height: 270,
+                state: state(picker: .save, confirmation: SlotConfirmation(kind: .overwrite, slot: slot))
+            )
+            XCTAssertTrue(texts(list).contains { $0.text == "Empty" }, "slot \(slot)")
+            XCTAssertTrue(texts(list).contains { $0.text == "Overwrite Slot \(slot)?" }, "slot \(slot)")
+        }
+    }
+
+    func testDialogDrawsNothingWithoutConfirmationOrVisiblePicker() {
+        let confirmation = SlotConfirmation(kind: .overwrite, slot: 1)
+        let hidden: [(String, DisplayListState)] = [
+            ("no confirmation", state(picker: .save)),
+            ("title screen", state(picker: .save, confirmation: confirmation, titleScreen: true)),
+            ("settings open", state(picker: .save, confirmation: confirmation, settingsOpen: true)),
+            ("no pause", state(picker: .save, confirmation: confirmation, pauseOpen: false)),
+            ("no picker", state(confirmation: confirmation)),
+        ]
+        let provider = ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14)
+        for (name, hiddenState) in hidden {
+            XCTAssertTrue(HUDLayout.slotConfirmDialog(width: 480, height: 270, state: hiddenState).items.isEmpty, name)
+            var list = DisplayList(width: 480, height: 270)
+            var component = SlotConfirmDialogComponent()
+            component.renderScaled(into: &list, state: hiddenState, provider: provider)
+            XCTAssertTrue(list.items.isEmpty, "\(name): component")
+        }
+        XCTAssertTrue(HUDLayout.slotConfirmDialog(
+            width: 0, height: 270, state: state(picker: .save, confirmation: confirmation)).items.isEmpty)
+    }
+
+    func testDialogFitsEveryCanvasThroughStandardHUD() throws {
+        for slot in 1...3 {
+            for spec in Self.canvases {
+                var (ui, canvas) = try standardUI(spec)
+                let label = "\(spec.name) \(canvas.width)x\(canvas.height) slot \(slot)"
+                let canvasState = state(width: canvas.width, height: canvas.height, picker: .save,
+                                        confirmation: SlotConfirmation(kind: .overwrite, slot: slot))
+                let list = ui.displayList(state: canvasState)
+                for item in list.items {
+                    guard let itemRect = rect(of: item) else { continue }
+                    XCTAssertTrue(itemRect.x >= 0 && itemRect.y >= 0
+                                  && itemRect.x + itemRect.width <= canvas.width
+                                  && itemRect.y + itemRect.height <= canvas.height,
+                                  "\(label): \(item) leaves the canvas")
+                }
+
+                let dialog = HUDLayout.slotConfirmDialog(width: canvas.width, height: canvas.height, state: canvasState)
+                XCTAssertFalse(dialog.items.isEmpty, label)
+                let buttons = dialogRegions(dialog).filter { $0.tag != .hudPanel }
+                XCTAssertEqual(buttons.count, 2, label)
+                XCTAssertFalse(overlaps(buttons[0].rect, buttons[1].rect), label)
+                for button in buttons {
+                    XCTAssertEqual(ui.hitTest(x: button.rect.x + button.rect.width / 2,
+                                              y: button.rect.y + button.rect.height / 2),
+                                   button.tag, label)
+                }
+                let panel = try XCTUnwrap(roundRects(dialog).max { $0.width * $0.height < $1.width * $1.height }, label)
+                for item in dialog.items {
+                    guard let itemRect = rect(of: item), case .text = item else { continue }
+                    XCTAssertTrue(contains(panel, itemRect), "\(label): text \(item) leaves the dialog panel")
+                }
+            }
+        }
+    }
+
+    func testDialogButtonHeightFollowsTouchTargetAndFallsBack() throws {
+        let confirmation = SlotConfirmation(kind: .overwrite, slot: 1)
+        func buttonHeights(width: Int, height: Int, minimumTouchTarget: Int) -> [Int] {
+            let list = HUDLayout.slotConfirmDialog(
+                width: width, height: height,
+                state: state(width: width, height: height, picker: .save, confirmation: confirmation,
+                             minimumTouchTarget: minimumTouchTarget)
+            )
+            return dialogRegions(list).filter { $0.tag != .hudPanel }.map(\.rect.height)
+        }
+        let lh800 = HUDLayout.lineHeight(forFontSize: HUDLayout.fontSize(forHeight: 450))
+        XCTAssertEqual(buttonHeights(width: 800, height: 450, minimumTouchTarget: 44),
+                       [max(44, lh800 + 8), max(44, lh800 + 8)])
+        XCTAssertEqual(buttonHeights(width: 800, height: 450, minimumTouchTarget: 60), [60, 60])
+
+        let lhShort = HUDLayout.lineHeight(forFontSize: HUDLayout.fontSize(forHeight: 100))
+        XCTAssertEqual(buttonHeights(width: 480, height: 100, minimumTouchTarget: 44),
+                       [lhShort + 8, lhShort + 8], "a canvas too short for touch targets uses the compact height")
+    }
+}

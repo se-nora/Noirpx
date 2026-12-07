@@ -110,6 +110,8 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .titleModifierToggle(.hardcore),
             .slotPickerSelect(1),
             .slotPickerClose,
+            .slotOverwriteConfirm,
+            .slotOverwriteCancel,
         ]
     }
 
@@ -164,10 +166,15 @@ final class AccessibilityVoiceOverTests: XCTestCase {
     // MARK: - Slot picker tags
 
     func testSlotPickerTagsRoundTripThroughJSON() {
-        let tags: [DisplayActionTag] = [.slotPickerSelect(1), .slotPickerSelect(3), .slotPickerClose]
+        let tags: [DisplayActionTag] = [
+            .slotPickerSelect(1), .slotPickerSelect(3), .slotPickerClose,
+            .slotOverwriteConfirm, .slotOverwriteCancel,
+        ]
         for tag in tags {
             XCTAssertEqual(DisplayActionTag.from(json: tag.jsonString), tag, tag.jsonString)
         }
+        XCTAssertEqual(DisplayActionTag.slotOverwriteConfirm.jsonString, "slotOverwriteConfirm")
+        XCTAssertEqual(DisplayActionTag.slotOverwriteCancel.jsonString, "slotOverwriteCancel")
         XCTAssertEqual(DisplayActionTag.slotPickerSelect(2).jsonString, "slotPickerSelect:2")
         XCTAssertEqual(DisplayActionTag.slotPickerClose.jsonString, "slotPickerClose")
         XCTAssertNil(DisplayActionTag.from(json: "slotPickerSelect:x"))
@@ -179,6 +186,71 @@ final class AccessibilityVoiceOverTests: XCTestCase {
         XCTAssertEqual(HUDAccessibility.label(for: .slotPickerClose), "Close")
         XCTAssertEqual(HUDAccessibility.hint(for: .slotPickerClose), "Closes the slot list")
         XCTAssertEqual(HUDAccessibility.hint(for: .titleContinue), "Opens the saved run list")
+    }
+
+    func testOverwriteDialogLabelsAndHints() {
+        XCTAssertEqual(HUDAccessibility.label(for: .slotOverwriteConfirm), "Overwrite")
+        XCTAssertEqual(HUDAccessibility.label(for: .slotOverwriteCancel), "Cancel")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotOverwriteConfirm),
+                       "Replaces the saved run in this slot, then quits to title")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotOverwriteCancel),
+                       "Keeps the saved run and returns to the slot list")
+        let state = makeTestState()
+        XCTAssertNil(HUDAccessibility.value(for: .slotOverwriteConfirm, state: state))
+        XCTAssertNil(HUDAccessibility.value(for: .slotOverwriteCancel, state: state))
+    }
+
+    func testSaveQuitHintDescribesTheSlotList() {
+        XCTAssertEqual(HUDAccessibility.hint(for: .pauseSaveQuit), "Opens the slot list to save and quit")
+    }
+
+    private func savePickerState(picker: SlotPickerMode?) -> DisplayListState {
+        let meta = SaveSlotMetadata(
+            slotIndex: 1, seed: 12345, level: 3, biomeName: "caverns", depthY: 150, runGold: 500,
+            playTimeTicks: 36000, saveDate: Date(timeIntervalSince1970: 1_765_000_000),
+            formatVersion: 1, fileSize: 100
+        )
+        return DisplayListState(
+            version: "v0", worldKind: .cave, seed: 42, worldWidth: 256, worldHeight: 128,
+            tick: 0, selectedMaterial: .sand, pauseOpen: true,
+            saveSlotStatuses: [.occupied(meta), .corrupted, .empty], slotPicker: picker
+        )
+    }
+
+    func testSaveModeHintDiffersFromLoadModeHint() {
+        let save = savePickerState(picker: .save)
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotPickerSelect(2), state: save), "Saves the run to slot 2")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotPickerSelect(2)), "Selects slot 2")
+        let load = savePickerState(picker: .load)
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotPickerSelect(2), state: load), "Selects slot 2")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotPickerClose, state: save), "Closes the slot list")
+    }
+
+    func testSaveModeValueNamesEmptyAndCorruptedSlots() {
+        let save = savePickerState(picker: .save)
+        XCTAssertEqual(HUDAccessibility.value(for: .slotPickerSelect(2), state: save), "Corrupted")
+        XCTAssertEqual(HUDAccessibility.value(for: .slotPickerSelect(3), state: save), "Empty")
+        XCTAssertTrue(HUDAccessibility.value(for: .slotPickerSelect(1), state: save)?.contains("Seed 12345") == true)
+        XCTAssertNil(HUDAccessibility.value(for: .slotPickerSelect(4), state: save))
+        let load = savePickerState(picker: .load)
+        XCTAssertNil(HUDAccessibility.value(for: .slotPickerSelect(2), state: load))
+        XCTAssertNil(HUDAccessibility.value(for: .slotPickerSelect(3), state: load))
+    }
+
+    func testElementSpecsUseSaveModeHintAndValue() throws {
+        let state = savePickerState(picker: .save)
+        let regions = [
+            HitRegion(rect: DisplayRect(x: 0, y: 0, width: 480, height: 270), tag: .hudPanel),
+            HitRegion(rect: DisplayRect(x: 10, y: 10, width: 100, height: 60), tag: .slotPickerSelect(2)),
+            HitRegion(rect: DisplayRect(x: 10, y: 80, width: 100, height: 60), tag: .slotPickerSelect(3)),
+        ]
+        let specs = HUDAccessibility.elementSpecs(for: regions, state: state)
+        XCTAssertEqual(specs.count, 2, "the .hudPanel region has no element")
+        XCTAssertEqual(specs[0].label, "Slot 2")
+        XCTAssertEqual(specs[0].hint, "Saves the run to slot 2")
+        XCTAssertEqual(specs[0].value, "Corrupted")
+        XCTAssertEqual(specs[1].hint, "Saves the run to slot 3")
+        XCTAssertEqual(specs[1].value, "Empty")
     }
 
     func testSlotPickerSelectValueDescribesOccupiedSlotOnly() {

@@ -1458,7 +1458,7 @@ final class RunLoadTransitionTests: XCTestCase {
 
     // MARK: - Refused saves
 
-    func testHardcoreSaveQuitStaysPausedWithError() async throws {
+    func testHardcoreSaveQuitIgnoredWorkerStillRefuses() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)
         try writeValidSave(dir, seed: 81)
@@ -1468,8 +1468,15 @@ final class RunLoadTransitionTests: XCTestCase {
         model.pause()
         let before = try directoryContents(dir)
 
-        let failed = expectEvent(model, .saveFailed)
         model.handleActionTag(.pauseSaveQuit)
+        pumpFrames(model, 5)
+        XCTAssertNil(model.slotPicker)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertEqual(try directoryContents(dir), before)
+
+        // The worker refuses a hardcore save even when asked directly.
+        let failed = expectEvent(model, .saveFailed)
+        model.saveRun(slot: 1, quitOnSuccess: true)
         XCTAssertEqual(model.appScreen, .paused)
         await waitFor(failed, model)
 
@@ -1509,8 +1516,12 @@ final class RunLoadTransitionTests: XCTestCase {
         await waitFor(failed, model)
         XCTAssertNotNil(model.saveError)
 
-        let saved = expectEvent(model, .saveCompleted)
         model.handleActionTag(.pauseSaveQuit)
+        XCTAssertEqual(model.slotPicker, .save)
+        XCTAssertNotNil(model.saveError, "opening the picker does not begin a save")
+
+        let saved = expectEvent(model, .saveCompleted)
+        model.handleActionTag(.slotPickerSelect(1))
         XCTAssertEqual(model.appScreen, .paused)
         XCTAssertNil(model.saveError)
         await waitFor(saved, model)
@@ -1546,11 +1557,283 @@ final class RunLoadTransitionTests: XCTestCase {
 
         let saved = expectEvent(model, .saveCompleted)
         model.handleActionTag(.pauseSaveQuit)
+        model.handleActionTag(.slotPickerSelect(1))
         model.resume()
         await waitFor(saved, model)
 
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertFalse(model.isPaused)
+        XCTAssertNil(model.slotPicker)
         XCTAssertEqual(model.saveSlotStatuses.filter { $0.metadata != nil }.count, 1)
+    }
+
+    // MARK: - Save & Quit slot picker
+
+    private func writeCorruptSlot(_ dir: URL, slot: Int) throws {
+        try Data("not a save".utf8).write(to: dir.appendingPathComponent("slot_\(slot).nrsv"))
+    }
+
+    /// A paused run (seed 202) over slot 1 valid (seed 201), slot 2 corrupted,
+    /// slot 3 absent. With `openPicker`, Save & Quit has been clicked.
+    private func makeSaveQuitModel(_ dir: URL, openPicker: Bool = true) throws -> GameModel {
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 201)
+        try writeCorruptSlot(dir, slot: 2)
+        startRun(model, seed: 202)
+        model.pause()
+        if openPicker { model.handleActionTag(.pauseSaveQuit) }
+        return model
+    }
+
+    private func fileData(_ dir: URL, _ name: String) throws -> Data {
+        try Data(contentsOf: dir.appendingPathComponent(name))
+    }
+
+    func testSaveQuitOpensSavePickerWritesNothing() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir, openPicker: false)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.pauseSaveQuit)
+        pumpFrames(model, 5)
+
+        XCTAssertEqual(model.slotPicker, .save)
+        XCTAssertEqual(model.displayState?.slotPicker, .save)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [201, nil, nil])
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+        XCTAssertEqual(model.saveSlotStatuses[2], .empty)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testSaveQuitEmptySlotSavesAndReturnsToTitle() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let slot1 = try fileData(dir, "slot_1.nrsv")
+        let slot1Meta = try fileData(dir, "slot_1.meta.json")
+        let slot2 = try fileData(dir, "slot_2.nrsv")
+
+        let saved = expectEvent(model, .saveCompleted)
+        model.handleActionTag(.slotPickerSelect(3))
+        XCTAssertNil(model.slotConfirmation)
+        await waitFor(saved, model)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.isPaused)
+        XCTAssertNil(model.slotPicker)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, 202)
+        XCTAssertEqual(try fileData(dir, "slot_1.nrsv"), slot1)
+        XCTAssertEqual(try fileData(dir, "slot_1.meta.json"), slot1Meta)
+        XCTAssertEqual(try fileData(dir, "slot_2.nrsv"), slot2)
+    }
+
+    func testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        XCTAssertEqual(model.saveSlotStatuses[2], .empty)
+
+        _ = try writeValidSaveFile(dir, seed: 303, slot: 3)
+        let external = try fileData(dir, "slot_3.nrsv")
+        let externalMeta = try fileData(dir, "slot_3.meta.json")
+
+        model.handleActionTag(.slotPickerSelect(3))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .overwrite, slot: 3))
+        XCTAssertEqual(model.slotPicker, .save)
+        pumpFrames(model, 10)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertEqual(try fileData(dir, "slot_3.nrsv"), external)
+        XCTAssertEqual(try fileData(dir, "slot_3.meta.json"), externalMeta)
+    }
+
+    func testOccupiedAndCorruptedSlotsAskFirst() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .overwrite, slot: 1))
+        XCTAssertEqual(model.displayState?.slotConfirmation, SlotConfirmation(kind: .overwrite, slot: 1))
+
+        model.handleActionTag(.slotOverwriteCancel)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .save)
+
+        model.handleActionTag(.slotPickerSelect(2))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .overwrite, slot: 2))
+        XCTAssertEqual(model.slotPicker, .save)
+
+        pumpFrames(model, 10)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testCancelAndEscapeLeaveSlotFilesByteIdentical() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.slotPickerSelect(1))
+        model.handleActionTag(.slotOverwriteCancel)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .save)
+
+        model.handleActionTag(.slotPickerSelect(2))
+        model.handleEscape()
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .save)
+
+        model.handleEscape()
+        XCTAssertNil(model.slotPicker)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.isPaused)
+
+        pumpFrames(model, 10)
+        XCTAssertEqual(try directoryContents(dir), before)
+
+        model.handleEscape()
+        XCTAssertEqual(model.appScreen, .playing)
+    }
+
+    func testConfirmOverwritesOnlyOccupiedSlot() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let slot2 = try fileData(dir, "slot_2.nrsv")
+
+        model.handleActionTag(.slotPickerSelect(1))
+        let saved = expectEvent(model, .saveCompleted)
+        model.handleActionTag(.slotOverwriteConfirm)
+        XCTAssertNil(model.slotConfirmation)
+        await waitFor(saved, model)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertNil(model.slotPicker)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 202)
+        XCTAssertEqual(try fileData(dir, "slot_2.nrsv"), slot2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("slot_3.nrsv").path))
+    }
+
+    func testConfirmOverwritesCorruptedSlot() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let slot1 = try fileData(dir, "slot_1.nrsv")
+        let slot1Meta = try fileData(dir, "slot_1.meta.json")
+
+        model.handleActionTag(.slotPickerSelect(2))
+        let saved = expectEvent(model, .saveCompleted)
+        model.handleActionTag(.slotOverwriteConfirm)
+        await waitFor(saved, model)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, 202)
+        XCTAssertEqual(try fileData(dir, "slot_1.nrsv"), slot1)
+        XCTAssertEqual(try fileData(dir, "slot_1.meta.json"), slot1Meta)
+    }
+
+    func testSecondSelectionWhileSaveQuitPendingIgnored() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let slot1 = try fileData(dir, "slot_1.nrsv")
+
+        var completed = 0
+        let first = expectation(description: "first save completed")
+        model.onRunRequestSettled = { event in
+            if event == .saveCompleted {
+                completed += 1
+                if completed == 1 { first.fulfill() }
+            }
+        }
+        model.handleActionTag(.slotPickerSelect(3))
+        model.handleActionTag(.slotPickerSelect(1))
+        model.handleActionTag(.slotOverwriteConfirm)
+        model.handleActionTag(.pauseSaveQuit)
+        XCTAssertNil(model.slotConfirmation)
+        model.handleEscape()
+        XCTAssertEqual(model.slotPicker, .save, "Escape is ignored while the save is pending")
+        await fulfillment(of: [first], timeout: 30)
+        pumpFrames(model, 10)
+        model.onRunRequestSettled = nil
+
+        XCTAssertEqual(completed, 1)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertEqual(try fileData(dir, "slot_1.nrsv"), slot1)
+        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, 202)
+    }
+
+    func testSelectWhileSaveQuitPendingDoesNotRefreshSlots() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+
+        let saved = expectEvent(model, .saveCompleted)
+        model.handleActionTag(.slotPickerSelect(3))
+        try FileManager.default.removeItem(at: dir.appendingPathComponent("slot_2.nrsv"))
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted, "no re-read while the worker may be writing")
+        await waitFor(saved, model)
+    }
+
+    func testSaveQuitWriteFailureReturnsToPauseMenuWithError() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let before = try directoryContents(dir)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+
+        let failed = expectEvent(model, .saveFailed)
+        model.handleActionTag(.slotPickerSelect(3))
+        await waitFor(failed, model)
+
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.isPaused)
+        XCTAssertNil(model.slotPicker)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.currentBundle?.seed, 202, "the run stays after a failed Save & Quit")
+        let error = try XCTUnwrap(model.saveError)
+        XCTAssertTrue(error.hasPrefix("Save failed:"), "got: \(error)")
+        let state = try XCTUnwrap(model.displayState)
+        XCTAssertEqual(state.statusError, model.saveError)
+        let overlay = HUDLayout.pauseOverlay(width: 480, height: 270, state: state)
+        let shownError = overlay.items.contains { item in
+            if case .text(_, let runs, _) = item { return runs.contains { $0.text.hasPrefix("Save f") } }
+            return false
+        }
+        XCTAssertTrue(shownError, "the pause menu shows the save error")
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testNonQuitSaveFailureKeepsSavePicker() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+
+        let failed = expectEvent(model, .saveFailed)
+        model.saveRun(slot: 4)
+        await waitFor(failed, model)
+
+        XCTAssertEqual(model.slotPicker, .save, "only a failed Save & Quit closes the picker")
+        XCTAssertNotNil(model.saveError)
+    }
+
+    func testNewRunAndReturnToTitleClearSavePicker() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertNotNil(model.slotConfirmation)
+
+        model.newRun(seed: 203)
+        XCTAssertNil(model.slotPicker)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertFalse(model.isPaused)
+        pumpUntilLoaded(model, seed: 203)
+
+        model.pause()
+        model.handleActionTag(.pauseSaveQuit)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(model.slotPicker, .save)
+        XCTAssertNotNil(model.slotConfirmation)
+
+        model.returnToTitle()
+        XCTAssertNil(model.slotPicker)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertFalse(model.isPaused)
     }
 }

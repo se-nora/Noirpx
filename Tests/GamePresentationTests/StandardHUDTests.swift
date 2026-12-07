@@ -117,12 +117,14 @@ final class StandardHUDTests: XCTestCase {
         let ids = ui.children.map { $0.id }
         // Order is intentional: in-game HUD first (HudBar, WandSlotStrip, hoverLabel, then
         // panels: inventory, materialPicker, debugPanel, wandEditPanel, worldMap, touchControls),
-        // then screen overlays (titleScreen, seedEntry, slotPicker, deathSummary, craftingPanel),
-        // then modals (pauseOverlay, settingsScreen).
+        // then screen overlays (titleScreen, seedEntry, deathSummary, craftingPanel),
+        // then modals (pauseOverlay, the slotPicker over it with its slotConfirmDialog,
+        // settingsScreen).
         XCTAssertEqual(ids, ["hudBar", "wandSlotStrip", "hoverLabel", "inventoryPanel",
                              "materialPicker", "debugPanel", "wandEditPanel", "worldMap",
-                             "touchControls", "titleScreen", "seedEntry", "slotPicker", "deathSummary",
-                             "craftingPanel", "pauseOverlay", "settingsScreen"])
+                             "touchControls", "titleScreen", "seedEntry", "deathSummary",
+                             "craftingPanel", "pauseOverlay", "slotPicker", "slotConfirmDialog",
+                             "settingsScreen"])
         XCTAssertEqual(ui.scale, 1, "the canvas carries the magnification")
     }
 

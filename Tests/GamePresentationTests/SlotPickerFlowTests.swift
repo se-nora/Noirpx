@@ -1,6 +1,7 @@
 import XCTest
 import GamePersistence
 @testable import GamePresentation
+import SimulationCore
 
 /// The pure slot picker decisions the host applies (`SlotPickerFlow.action`).
 final class SlotPickerFlowTests: XCTestCase {
@@ -75,5 +76,101 @@ final class SlotPickerFlowTests: XCTestCase {
             XCTAssertEqual(action(tag, picker: .load), .ignore, tag.jsonString)
             XCTAssertEqual(action(tag, picker: nil), .ignore, tag.jsonString)
         }
+    }
+
+    // MARK: - Save mode
+
+    private let overwriteSlot1 = SlotConfirmation(kind: .overwrite, slot: 1)
+
+    private func saveAction(
+        _ tag: DisplayActionTag,
+        picker: SlotPickerMode? = .save,
+        confirmation: SlotConfirmation? = nil,
+        statuses: [SaveSlotStatus]? = nil,
+        loadPending: Bool = false,
+        savePending: Bool = false,
+        saveAllowed: Bool = true
+    ) -> SlotPickerAction {
+        SlotPickerFlow.action(
+            for: tag, picker: picker, confirmation: confirmation,
+            statuses: statuses ?? [.occupied(meta(1)), .corrupted, .empty],
+            loadPending: loadPending, savePending: savePending, saveAllowed: saveAllowed
+        )
+    }
+
+    func testSaveQuitOpensSavePickerWhenAllowed() {
+        XCTAssertEqual(saveAction(.pauseSaveQuit, picker: nil), .open(.save))
+    }
+
+    func testSaveQuitIgnoredWhenNotAllowedPendingOrPickerOpen() {
+        XCTAssertEqual(saveAction(.pauseSaveQuit, picker: nil, saveAllowed: false), .ignore)
+        XCTAssertEqual(saveAction(.pauseSaveQuit, picker: nil, savePending: true), .ignore)
+        XCTAssertEqual(saveAction(.pauseSaveQuit, picker: .save), .ignore)
+        XCTAssertEqual(saveAction(.pauseSaveQuit, picker: .load), .ignore)
+        XCTAssertEqual(saveAction(.pauseSaveQuit, picker: nil, confirmation: overwriteSlot1), .ignore)
+        // The default call shape never allows saving.
+        XCTAssertEqual(action(.pauseSaveQuit, picker: nil), .ignore)
+    }
+
+    func testContinueIgnoredWhileConfirmationOpen() {
+        XCTAssertEqual(saveAction(.titleContinue, picker: nil, confirmation: overwriteSlot1), .ignore)
+    }
+
+    func testSaveSelectEmptySlotSavesAtOnce() {
+        XCTAssertEqual(saveAction(.slotPickerSelect(3)), .save(slot: 3))
+    }
+
+    func testSaveSelectOccupiedOrCorruptedSlotAsksToOverwrite() {
+        XCTAssertEqual(saveAction(.slotPickerSelect(1)), .confirm(SlotConfirmation(kind: .overwrite, slot: 1)))
+        let corrupted = saveAction(.slotPickerSelect(2))
+        XCTAssertEqual(corrupted, .confirm(SlotConfirmation(kind: .overwrite, slot: 2)))
+        XCTAssertNotEqual(corrupted, .save(slot: 2), "a corrupted slot is never treated as empty")
+    }
+
+    func testSaveSelectOutOfRangeSlotIsIgnored() {
+        for slot in [0, 4, -1] {
+            XCTAssertEqual(saveAction(.slotPickerSelect(slot)), .ignore, "slot \(slot)")
+        }
+        XCTAssertEqual(saveAction(.slotPickerSelect(1), statuses: []), .ignore)
+    }
+
+    func testSaveSelectIgnoredWhilePendingOrConfirmationOpen() {
+        XCTAssertEqual(saveAction(.slotPickerSelect(3), savePending: true), .ignore)
+        XCTAssertEqual(saveAction(.slotPickerSelect(1), savePending: true), .ignore)
+        XCTAssertEqual(saveAction(.slotPickerSelect(3), confirmation: overwriteSlot1), .ignore)
+        XCTAssertEqual(saveAction(.slotPickerSelect(3), picker: nil), .ignore)
+    }
+
+    func testConfirmSavesTheConfirmedSlot() {
+        let confirmation = SlotConfirmation(kind: .overwrite, slot: 2)
+        XCTAssertEqual(saveAction(.slotOverwriteConfirm, confirmation: confirmation), .save(slot: 2))
+    }
+
+    func testConfirmIgnoredWithoutDialogWhilePendingOrInLoadMode() {
+        XCTAssertEqual(saveAction(.slotOverwriteConfirm), .ignore)
+        XCTAssertEqual(saveAction(.slotOverwriteConfirm, confirmation: overwriteSlot1, savePending: true), .ignore)
+        XCTAssertEqual(saveAction(.slotOverwriteConfirm, picker: .load, confirmation: overwriteSlot1), .ignore)
+        XCTAssertEqual(saveAction(.slotOverwriteConfirm, picker: nil, confirmation: overwriteSlot1), .ignore)
+    }
+
+    func testCancelAndCloseWithDialogOpenCloseOnlyTheDialog() {
+        XCTAssertEqual(saveAction(.slotOverwriteCancel, confirmation: overwriteSlot1), .cancelConfirmation)
+        XCTAssertEqual(saveAction(.slotPickerClose, confirmation: overwriteSlot1), .cancelConfirmation)
+        XCTAssertEqual(saveAction(.slotOverwriteCancel), .ignore)
+    }
+
+    func testCloseInSaveModeClosesUnlessSavePending() {
+        XCTAssertEqual(saveAction(.slotPickerClose), .close)
+        XCTAssertEqual(saveAction(.slotPickerClose, savePending: true), .ignore)
+        XCTAssertEqual(saveAction(.slotPickerClose, picker: nil), .ignore)
+    }
+
+    func testSaveAllowedOnlyOutsideSanctuaryWithoutHardcore() {
+        XCTAssertFalse(SlotPickerFlow.saveAllowed(inSanctuary: true, runModifiers: .none))
+        XCTAssertFalse(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .hardcore))
+        XCTAssertFalse(SlotPickerFlow.saveAllowed(inSanctuary: true, runModifiers: .hardcore))
+        XCTAssertTrue(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .none))
+        XCTAssertTrue(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .noSanctuary))
+        XCTAssertTrue(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .pacifist))
     }
 }

@@ -16,12 +16,12 @@ final class PendingQueuePriorityTests: XCTestCase {
         // Disable drain to inspect queue before drain runs
         engine.setDrainEnabled(false)
 
-        // Fill queue to capacity with materialContact (low priority = 10)
+        // Fill queue to capacity with materialContact (low priority = 100)
         for i in 0..<AudioEngine.pendingCap {
             engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i, y: 0), intensity: 255, tick: UInt64(i)))
         }
 
-        // Add one high-priority explosionHigh (priority 100)
+        // Add one high-priority explosionHigh (priority 255)
         engine.play(.explosion(center: CellPosition(x: 100, y: 100), power: 300, velocity: nil, tick: UInt64(AudioEngine.pendingCap)))
 
         // Add 10 more materialContact (should trigger overflow)
@@ -50,7 +50,7 @@ final class PendingQueuePriorityTests: XCTestCase {
 
         engine.setDrainEnabled(false)
 
-        // Add mix: 100 materialContact (10), 50 creatureHurt (50), 50 creatureDeath (80), 50 explosionLow (30)
+        // Add mix: 100 materialContact (100), 50 creatureHurt (140), 50 creatureDeath (160), 50 explosionLow (150)
         // Total = 250, under cap
         for i in 0..<100 {
             engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i, y: 0), intensity: 255, tick: UInt64(i)))
@@ -80,7 +80,7 @@ final class PendingQueuePriorityTests: XCTestCase {
         let materialContactCount = items.filter { $0.soundID == .materialContact }.count
         // We started with 100, added 20, dropped 14 oldest low-priority
         // But we need to be careful: the overflow window is 270-256=14 items from the oldest region
-        // The first 14 items were materialContact (priority 10), so those should be dropped
+        // The first 14 items were materialContact (priority 100), so those should be dropped
         XCTAssertEqual(materialContactCount, 100 + 20 - 14, "Should have dropped 14 oldest materialContact items")
     }
 

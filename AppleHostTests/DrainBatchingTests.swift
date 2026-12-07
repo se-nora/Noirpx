@@ -36,7 +36,7 @@ final class DrainBatchingTests: XCTestCase {
         XCTAssertEqual(audioQueueBusy.wait(timeout: .now() + 5), .success)
         playBurst(engine, count: 100, row: 0, tick: 1)
         release.signal()
-        engine.drainPendingForTesting()
+        engine.audioQueue.sync {} // waits for the drain play() scheduled, without draining itself
 
         XCTAssertEqual(traces.byBatch, [1: 1, 2: 100], "All 100 events should be in the single batch")
     }
@@ -47,10 +47,12 @@ final class DrainBatchingTests: XCTestCase {
         engine.mixerSink = { traces.record($0.tick) }
 
         for (row, count) in [50, 30, 20].enumerated() {
-            engine.setDrainEnabled(false)
+            // Hold the audio queue so the whole burst is pending when its drain runs.
+            let release = DispatchSemaphore(value: 0)
+            engine.audioQueue.async { release.wait() }
             playBurst(engine, count: count, row: row, tick: UInt64(row + 1))
-            engine.setDrainEnabled(true)
-            engine.drainPendingForTesting()
+            release.signal()
+            engine.audioQueue.sync {} // waits for the drain play() scheduled, without draining itself
         }
 
         XCTAssertEqual(traces.byBatch, [1: 50, 2: 30, 3: 20], "Events from different ticks should drain in separate batches")

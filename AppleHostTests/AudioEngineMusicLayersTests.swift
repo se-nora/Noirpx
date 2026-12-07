@@ -271,7 +271,7 @@ final class AudioEngineMusicLayersTests: XCTestCase {
     }
 
     /// Test 5: Verify A→B→C rapid transitions (< 1s simulated, i.e., crossfade interrupted twice) complete without crash and final biome plays at full gain.
-    /// Each interrupt starts a fresh 120-step crossfade with incoming gain at 0.0.
+    /// Each interrupt starts a fresh 120-step crossfade from the present gains.
     func testRapidTransition() throws {
         let engine = makeEngine()
         engine.router.setMasterVolume(1.0)
@@ -295,14 +295,15 @@ final class AudioEngineMusicLayersTests: XCTestCase {
         XCTAssertLessThan(state.outgoingGain, 1.0, "outgoing gain should be < 1 after 10 steps")
 
         // Coal Works (tick 3) interrupt — interrupts Mine crossfade (Case 3)
-        // Immediately after interrupt, crossfade should be reset: step=0, incomingGain=0
+        // Immediately after interrupt: step=0, new target silent, nothing else jumps
+        let outgoingBeforeFirst = state.outgoingGain
         engine.play(.ambientBed(biome: "Coal Works", tick: 3))
         engine.drainPendingForTesting()
 
         state = engine.crossfadeState()
         XCTAssertEqual(state.step, 0, "crossfade step should reset to 0 immediately after interrupt")
         XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incoming gain should start at 0.0 after interrupt")
-        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001, "outgoing gain should be 1.0 after interrupt")
+        XCTAssertEqual(state.outgoingGain, outgoingBeforeFirst, accuracy: 0.001, "outgoing gain should not jump at interrupt")
 
         // Advance 10 steps on fresh crossfade
         for _ in 1...10 {
@@ -311,15 +312,17 @@ final class AudioEngineMusicLayersTests: XCTestCase {
         state = engine.crossfadeState()
         XCTAssertEqual(state.step, 10, "crossfade should be at step 10 on new crossfade")
 
+        let outgoingBeforeSecond = engine.crossfadeState().outgoingGain
+
         // Flooded Galleries (tick 4) interrupt — interrupts Coal crossfade (Case 3)
         engine.play(.ambientBed(biome: "Flooded Galleries", tick: 4))
         engine.drainPendingForTesting()
 
-        // After second interrupt, crossfade should reset again
+        // After second interrupt, the step restarts and gains carry over
         state = engine.crossfadeState()
         XCTAssertEqual(state.step, 0, "crossfade step should reset to 0 immediately after second interrupt")
         XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incoming gain should start at 0.0 after second interrupt")
-        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001, "outgoing gain should be 1.0 after second interrupt")
+        XCTAssertEqual(state.outgoingGain, outgoingBeforeSecond, accuracy: 0.001, "outgoing gain should not jump at second interrupt")
 
         // Drive remaining crossfade to completion: steps 1...120 (120 calls)
         for _ in 1...120 {
@@ -346,6 +349,47 @@ final class AudioEngineMusicLayersTests: XCTestCase {
         XCTAssertNil(engine.musicLayerState(forBiome: "surface"), "surface players should be detached")
         XCTAssertNil(engine.musicLayerState(forBiome: "mine"), "mine players should be detached")
         XCTAssertNil(engine.musicLayerState(forBiome: "coal"), "coal players should be detached")
+    }
+
+    /// An interrupt, including a return to a biome still fading out, leaves every
+    /// audible volume where it was and keeps the crossfade equal-power.
+    func testInterruptedCrossfadeKeepsVolumesContinuous() throws {
+        let engine = makeEngine()
+        engine.router.setMasterVolume(1.0)
+        engine.router.setMusicVolume(1.0)
+        let biomes = ["surface", "mine", "coal"]
+        func volumes() -> [Float] {
+            biomes.map { engine.musicLayerState(forBiome: $0)?[0].volume ?? 0 }
+        }
+        func enter(_ biome: String, tick: UInt64) {
+            engine.play(.ambientBed(biome: biome, tick: tick))
+            engine.drainPendingForTesting()
+        }
+
+        enter("surface", tick: 1)
+        var tick: UInt64 = 1
+        // mine, then coal interrupts, then back to mine while it fades, then
+        // surface (the current biome) again, which leaves the crossfade alone.
+        for biome in ["mine", "coal", "mine", "surface"] {
+            let before = volumes()
+            tick += 1
+            enter(biome, tick: tick)
+            for (name, (old, new)) in zip(biomes, zip(before, volumes())) {
+                XCTAssertEqual(new, old, accuracy: 0.001, "\(name) jumps on entering \(biome)")
+            }
+            for _ in 1...90 {
+                engine.advanceCrossfadeForTesting()
+                let power = volumes().reduce(0) { $0 + $1 * $1 }
+                XCTAssertEqual(power, 1.0, accuracy: 0.001, "equal power after entering \(biome)")
+            }
+        }
+
+        for _ in 1...30 {
+            engine.advanceCrossfadeForTesting()
+        }
+        XCTAssertEqual(volumes()[1], 1.0, accuracy: 0.001, "mine ends at full volume")
+        XCTAssertNil(engine.musicLayerState(forBiome: "surface"))
+        XCTAssertNil(engine.musicLayerState(forBiome: "coal"))
     }
 
     /// Test 6: Verify Case 4 race — interrupt at step 0 (before first tick) stops previous target's players.

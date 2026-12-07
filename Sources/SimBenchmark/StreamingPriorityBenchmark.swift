@@ -1,0 +1,235 @@
+/// `SimBenchmark --streaming-priority`: drives a `StreamedWorld` with
+/// priority-driven steps along the descent of the `--streaming` path. Each
+/// tick a 509 × 286 camera centred on the focus gives the visible chunk range,
+/// and one `ViewportTracker.update` over that range grown by
+/// `priorityKeepGap` gives the priority map. It measures the camera step, the
+/// tick (plan, simulation and apply), residency against the first tenth of the
+/// run, the ceilings, visibility of the visible and simulated chunks after
+/// every tick, and memory.
+///
+/// Wall-clock timing, RSS and load average are harness-only measurements of
+/// the local Mac; the simulation core reads no clock.
+
+import Foundation
+import GamePresentation
+import SimulationCore
+
+enum StreamingPriorityBenchmark {
+    static let seed = StreamingBenchmark.seed
+    /// Camera drawable size: 509 × 286 cells.
+    static let drawableWidth = 1_920.0
+    static let drawableHeight = 1_080.0
+    /// Resident chunks the final count may exceed the first-tenth peak by:
+    /// one row and one column of the 19 × 16 keep shell, since the view's
+    /// cover alternates between 8 and 9 columns and 5 and 6 rows.
+    static let residentSlack = 34
+
+    /// The camera wiring a host uses for priority steps: one `FixtureViewport`
+    /// per step centred on the focus and one `ViewportTracker.update` per step
+    /// over the visible range grown by `priorityKeepGap`. Each run starts with
+    /// its own fresh tracker.
+    struct Camera {
+        struct Input {
+            let focus: CellPosition
+            let viewport: FixtureViewport
+            let visible: ChunkRegion
+            let keep: ChunkRegion
+            let priorities: [ChunkPosition: ChunkPriority]
+        }
+
+        let drawableWidth: Double
+        let drawableHeight: Double
+        private var tracker = ViewportTracker()
+
+        init(drawableWidth: Double = StreamingPriorityBenchmark.drawableWidth,
+             drawableHeight: Double = StreamingPriorityBenchmark.drawableHeight) {
+            self.drawableWidth = drawableWidth
+            self.drawableHeight = drawableHeight
+        }
+
+        mutating func input(_ focus: CellPosition) throws -> Input {
+            guard let viewport = FixtureViewport(drawableWidth: drawableWidth, drawableHeight: drawableHeight,
+                                                 center: focus) else {
+                throw BenchmarkError.viewportCreationFailed
+            }
+            let visible = viewport.visibleChunks
+            let keep = StreamingPriorityBenchmark.grown(visible, by: StreamedWorld.priorityKeepGap)
+            return Input(focus: focus, viewport: viewport, visible: visible, keep: keep,
+                         priorities: tracker.update(viewport: viewport, region: keep))
+        }
+    }
+
+    /// `region` grown by `gap` chunks on every side, unclipped.
+    static func grown(_ region: ChunkRegion, by gap: Int) -> ChunkRegion {
+        ChunkRegion(x: (region.x.lowerBound - gap)...(region.x.upperBound + gap),
+                    y: (region.y.lowerBound - gap)...(region.y.upperBound + gap))
+    }
+
+    struct Result {
+        var viewColumns = 0
+        var viewRows = 0
+        var fillChunks = 0
+        var fillMilliseconds: UInt64 = 0
+        var totalTicks = 0
+        var tick = StreamingBenchmark.Percentiles()
+        var step = StreamingBenchmark.Percentiles()
+        var trackerRegionMax = 0
+        var peakResident = 0
+        var firstTenthPeakResident = 0
+        var finalResident = 0
+        var installs = 0
+        var evictions = 0
+        var stored = 0
+        var peakGenerationChunks = 0
+        var peakSimulationChunks = 0
+        var peakResidentCells = 0
+        var peakActingCells = 0
+        var missingVisibleTicks = 0
+        var missingSimulatedTicks = 0
+        var beyondKeepAtEnd = 0
+        var rssAfterFillMiB = 0
+        var rssEndMiB = 0
+        var loadAverages: [Double] = [0, 0, 0]
+
+        var memoryGrowthMiB: Int { rssEndMiB - rssAfterFillMiB }
+
+        /// Failure reasons in rule order; empty when the run passes.
+        var failures: [String] {
+            var reasons: [String] = []
+            if tick.p95 > StreamingBenchmark.tickBudgetMicroseconds { reasons.append("P95") }
+            if peakGenerationChunks > StreamedWorld.maxResidentGenerationChunks
+                || peakSimulationChunks > StreamedWorld.maxResidentSimulationChunks
+                || peakResidentCells > StreamedWorld.maxResidentCells {
+                reasons.append("CEILING")
+            }
+            if peakActingCells > StreamedWorld.maxActingCellsInSimulatedRegion { reasons.append("ACTING_CEILING") }
+            if memoryGrowthMiB > StreamingBenchmark.memoryGrowthLimitMiB { reasons.append("MEMORY") }
+            if missingVisibleTicks > 0 { reasons.append("VISIBLE_MISSING") }
+            if missingSimulatedTicks > 0 { reasons.append("SIMULATED_MISSING") }
+            if beyondKeepAtEnd > 0 { reasons.append("BEYOND_KEEP") }
+            if finalResident > firstTenthPeakResident + StreamingPriorityBenchmark.residentSlack {
+                reasons.append("RESIDENT_GROWTH")
+            }
+            return reasons
+        }
+
+        var lines: [String] {
+            let failures = failures
+            return [
+                "STREAMING_PRIORITY_WORLD SEED=\(String(format: "%016llx", StreamingPriorityBenchmark.seed)) " +
+                    "VIEW=\(viewColumns)x\(viewRows) CAMERA_SPEED=\(StreamedWorld.maxFocusStepPerTick) " +
+                    "INSTALL_CAP=\(StreamedWorld.maxPriorityInstallsPerTick) " +
+                    "LOAD_GAP=\(StreamedWorld.priorityLoadGap) KEEP_GAP=\(StreamedWorld.priorityKeepGap) " +
+                    "SIMULATED_RADIUS=\(StreamedWorld.simulatedRadius)",
+                "STREAMING_PRIORITY_FILL CHUNKS=\(fillChunks) MS=\(fillMilliseconds)",
+                "STREAMING_PRIORITY_TICKS TOTAL=\(totalTicks) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) " +
+                    "P99_TICK_US=\(tick.p99) MAX_TICK_US=\(tick.max)",
+                "STREAMING_PRIORITY_STEP P50_US=\(step.p50) P95_US=\(step.p95) MAX_US=\(step.max) " +
+                    "TRACKER_REGION_MAX=\(trackerRegionMax)",
+                "STREAMING_PRIORITY_RESIDENCY PEAK=\(peakResident) FIRST10PCT_PEAK=\(firstTenthPeakResident) " +
+                    "FINAL=\(finalResident) SLACK=\(StreamingPriorityBenchmark.residentSlack) " +
+                    "INSTALLS=\(installs) EVICTIONS=\(evictions) STORED=\(stored)",
+                "STREAMING_PRIORITY_PEAKS GEN_CHUNKS=\(peakGenerationChunks)/\(StreamedWorld.maxResidentGenerationChunks) " +
+                    "SIM_CHUNKS=\(peakSimulationChunks)/\(StreamedWorld.maxResidentSimulationChunks) " +
+                    "RESIDENT_CELLS=\(peakResidentCells)/\(StreamedWorld.maxResidentCells) " +
+                    "ACTING_CELLS=\(peakActingCells)/\(StreamedWorld.maxActingCellsInSimulatedRegion)",
+                "STREAMING_PRIORITY_VISIBILITY MISSING_VISIBLE_TICKS=\(missingVisibleTicks) " +
+                    "MISSING_SIMULATED_TICKS=\(missingSimulatedTicks) BEYOND_KEEP_AT_END=\(beyondKeepAtEnd)",
+                "STREAMING_PRIORITY_MEMORY RSS_AFTER_FILL_MIB=\(rssAfterFillMiB) RSS_END_MIB=\(rssEndMiB) " +
+                    "GROWTH_MIB=\(memoryGrowthMiB) LIMIT_MIB=\(StreamingBenchmark.memoryGrowthLimitMiB)",
+                "STREAMING_PRIORITY_LOAD " + zip(["LOADAVG_1M", "LOADAVG_5M", "LOADAVG_15M"], loadAverages)
+                    .map { "\($0)=\(String(format: "%.2f", $1))" }.joined(separator: " "),
+                failures.isEmpty ? "STREAMING_PRIORITY_RESULT PASS"
+                                 : "STREAMING_PRIORITY_RESULT FAIL REASONS=\(failures.joined(separator: ","))",
+            ]
+        }
+    }
+
+    // MARK: - Running
+
+    /// Runs the descent of `StreamingBenchmark.path(generator:)`, or its first
+    /// `tickLimit` ticks, and returns the measurements.
+    static func run(tickLimit: Int? = nil) throws -> Result {
+        var result = Result()
+        var world = try StreamedWorld(seed: seed)
+        let path = StreamingBenchmark.path(generator: world.generator)
+        let steps = path.steps.prefix(min(tickLimit ?? path.descentTicks, path.descentTicks))
+        result.totalTicks = steps.count
+        var camera = Camera()
+
+        let start = try camera.input(path.start)
+        result.viewColumns = start.viewport.columns
+        result.viewRows = start.viewport.rows
+        let fillStart = nowMicroseconds()
+        let fill = try world.recenter(on: path.start, visible: start.visible, priorities: start.priorities)
+        result.fillMilliseconds = (nowMicroseconds() - fillStart) / 1_000
+        result.fillChunks = fill.installed.count
+        record(fill.stats, into: &result)
+        result.rssAfterFillMiB = Int(SnapshotMetrics.peakMemoryMiB())
+
+        let firstTenth = (steps.count + 9) / 10
+        var tickSamples: [UInt64] = []
+        var stepSamples: [UInt64] = []
+        tickSamples.reserveCapacity(steps.count)
+        stepSamples.reserveCapacity(steps.count)
+        var lastVisible = start.visible
+
+        for (index, focus) in steps.enumerated() {
+            let t0 = nowMicroseconds()
+            let input = try camera.input(focus)
+            let t1 = nowMicroseconds()
+            let report = try world.advance(focus: focus, visible: input.visible, priorities: input.priorities)
+            let t2 = nowMicroseconds()
+            stepSamples.append(t1 - t0)
+            tickSamples.append(t2 - t1)
+            result.trackerRegionMax = max(result.trackerRegionMax, input.keep.chunkCount)
+            result.installs += report.installed.count
+            result.evictions += report.evicted.count
+            result.stored += report.stored.count
+            record(report.stats, into: &result)
+            result.peakActingCells = max(result.peakActingCells, report.stats.actingCellsInSimulatedRegion)
+            if index < firstTenth {
+                result.firstTenthPeakResident = max(result.firstTenthPeakResident,
+                                                    report.stats.residentSimulationChunks)
+            }
+            if !input.visible.positions.allSatisfy({ !StreamedWorld.worldChunks.contains($0) || world.isResident($0) }) {
+                result.missingVisibleTicks += 1
+            }
+            if let simulated = world.simulatedRegion, !simulated.positions.allSatisfy(world.isResident) {
+                result.missingSimulatedTicks += 1
+            }
+            lastVisible = input.visible
+        }
+
+        result.tick = StreamingBenchmark.Percentiles(tickSamples)
+        result.step = StreamingBenchmark.Percentiles(stepSamples)
+        let resident = world.residentChunks
+        result.finalResident = resident.count
+        result.beyondKeepAtEnd = resident.filter {
+            StreamedWorld.chunkGap($0, to: lastVisible) > StreamedWorld.priorityKeepGap
+        }.count
+        result.rssEndMiB = Int(SnapshotMetrics.peakMemoryMiB())
+
+        var loads = [Double](repeating: 0, count: 3)
+        if getloadavg(&loads, 3) == 3 { result.loadAverages = loads }
+        return result
+    }
+
+    private static func record(_ stats: StreamedWorld.Stats, into result: inout Result) {
+        result.peakGenerationChunks = max(result.peakGenerationChunks, stats.residentGenerationChunks)
+        result.peakSimulationChunks = max(result.peakSimulationChunks, stats.residentSimulationChunks)
+        result.peakResidentCells = max(result.peakResidentCells, stats.residentCells)
+        result.peakResident = max(result.peakResident, stats.residentSimulationChunks)
+    }
+}
+
+/// Runs `--streaming-priority`, prints every line and exits 1 when the run fails.
+func runStreamingPriorityMode() throws {
+    let result = try StreamingPriorityBenchmark.run()
+    for line in result.lines {
+        print(line)
+    }
+    if !result.failures.isEmpty {
+        exit(1)
+    }
+}

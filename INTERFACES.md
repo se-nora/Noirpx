@@ -18,8 +18,9 @@ This file is an index. Each contract lives in one subsystem document under
   simulation mode and its scheduling rules.
 - [World streaming](docs/interfaces/world-streaming.md) - the finite
   16,384 × 32,768-cell streamed world: stateless generator, residency gate,
-  install and eviction rules, modified-chunk store, acting-cell budget, and
-  `SimBenchmark --streaming`.
+  install and eviction rules, priority-driven residency, modified-chunk store,
+  acting-cell budget, `SimBenchmark --streaming`, and
+  `SimBenchmark --streaming-priority`.
 - [Snapshots and digest](docs/interfaces/snapshots-digest.md) - immutable
   snapshots, thermal sidecars, and the FNV-1a digest.
 - [Save format](docs/interfaces/save-format.md) - persistence format, wire

@@ -6,7 +6,8 @@ and whose cells exist in memory only inside a bounded window around a focus
 cell. Chunks near the focus are generated first and simulated; far chunks are
 not simulated, and far chunks nobody wrote to are dropped and regenerate on
 return. It lives in `SimulationCore` (`Session/StreamedWorld.swift`) and is
-driven headless by `SimBenchmark --streaming`; the app does not run it yet
+driven headless by `SimBenchmark --streaming` and
+`SimBenchmark --streaming-priority`; the app does not run it yet
 (`world-streaming-host-integration`).
 
 The design follows the shape of Noita's streaming in PLAN.md (512 × 512
@@ -170,6 +171,170 @@ simulation chunks (1,183,744 cells), spanning at most 3 × 3 generation chunks.
 `ceilingExceeded` is therefore unreachable with the shipped constants; tests
 reach it through lowered internal ceilings.
 
+## Priority-driven residency
+
+The focus steps above load by distance from the focus cell. Priority steps
+load by what the camera sees: they take the camera's visible `ChunkRegion` and
+the `[ChunkPosition: ChunkPriority]` map that `ViewportTracker.update` returns
+for it, so the world holds the chunks the camera needs and nothing more.
+`SimulationCore` imports neither: the region and the map are plain inputs.
+Three overloads sit beside the focus ones, with the same call rules:
+
+```swift
+recenter(on focus: CellPosition, visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority])
+advance(focus: CellPosition, visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority])
+stream(focus: CellPosition, visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority])
+```
+
+A host builds the inputs once per step: `visible` is the viewport's visible
+chunk range, centred on the focus, and `priorities` is one
+`ViewportTracker.update` over `visible` grown by `priorityKeepGap` (5) chunks
+on every side, so the map covers at least `visible` grown by 4. Each run needs
+its own fresh tracker. `StreamedWorld.chunkGap(_:to:)` is the Chebyshev gap in
+chunks from a chunk to a region: 0 inside it, otherwise the larger per-axis
+distance to its nearest column or row (it saturates at `Int.max`).
+
+**Validation.** Every throw leaves the world unchanged. The order is:
+
+- `advance`: `notStarted`, the focus step (`focusOutsideWorld`,
+  `focusStepTooLarge`), `visible`, `priorities`, the plan (`ceilingExceeded`),
+  the tick (`activeRegionNotResident`, still before any change), then apply.
+- `stream`: the same without `notStarted` and without the tick; a fresh world
+  checks only that the focus is in the world.
+- `recenter`: focus in the world, `commandsPending`, `visible`, `priorities`,
+  the unbudgeted plan, then apply.
+
+`invalidVisibleRegion(region)` means `visible` does not contain the focus
+chunk or extends more than `visibleRadius` (4) chunks past it on an axis,
+unclipped; a region wholly outside the world always fails. Parts of `visible`
+outside the world are allowed and ignored. `visibleChunkNotCritical(chunk)`
+means an in-world chunk of `visible` is absent from the map or not `.critical`;
+the first offender in (y, x) order is reported.
+
+**Policy.** A plan reads only residency and its inputs and mutates nothing:
+
+- **Evictions:** resident chunks whose gap to `visible` exceeds
+  `priorityKeepGap` (5), in (y, x) order.
+- **Wanted:** map entries that are `.critical` or `.high`, inside the world, not
+  resident, and within `priorityLoadGap` (4) of `visible`. `.low` and `.frozen`
+  entries, entries outside the world and entries beyond the load gap are
+  skipped whatever the map says.
+- **Installs:** wanted chunks in (priority, gap, y, x) order, `.critical` before
+  `.high`, truncated to `maxPriorityInstallsPerTick` (8). `recenter` has no
+  budget.
+- **Ceilings:** the same check as focus steps (shared code), with the same
+  errors.
+
+The keep gap is one larger than the load gap, so a chunk that sits at the edge
+of the load band does not install and evict on alternating ticks. Nothing is
+evicted until its gap passes 5, and a chunk installed at gap 4 has one chunk of
+slack. Apply is unchanged and sets the focus, so the simulated region (9 × 9
+chunks around the focus chunk) follows the camera; a tick still simulates the
+chunks around the previous focus, and no priority gates a tick.
+`StepReport.installed` is in install order: (distance, y, x) for focus steps,
+(priority, gap, y, x) for priority steps. `Stats.installBacklog` keeps its
+focus-window meaning (missing chunks within `wantedRadius`) and is not a drain
+signal for priority steps.
+
+Focus and priority steps may be mixed on one world; each evicts by its own
+rule, so a priority step evicts chunks that a focus step installed beyond the
+keep gap, and a focus step evicts chunks beyond `keepRadius`. The visibility
+guarantee below covers a run of priority steps that starts with a priority
+`recenter`.
+
+**Visibility.** At the declared speed and the cap of 8, after every priority
+step every chunk of the protected set Q is resident: the in-world part of the
+visible range together with the simulated region. With chunk side 64, speed
+v = 8, load gap L = 4 and cap K = 8:
+
+1. Containment. A `FixtureViewport` whose two edges are both in 130...509
+   cells has a visible range inside the focus chunk ± 4; an edge of at least
+   258 cells covers the focus chunk ± 2 and an edge of at least 130 covers
+   ± 1. So Q lies inside `visible` grown by r chunks, r = 2 when the smaller
+   edge is at least 258 cells, and r = 3 when it is below 258 (and at least
+   130).
+2. Entry. Each bound of the visible range moves at most one chunk per tick,
+   and a chunk becomes wanted only at gap exactly L, at most 7 cells past the
+   load boundary.
+3. Lead time. A wanted chunk needs at least 64 (L - r) - 7 cells to enter Q,
+   which is T = 16 ticks for r = 2 and T = 8 ticks for r = 3.
+4. Backlog. A run of steps that leaves a wanted chunk missing lasts fewer than
+   T steps, so every chunk is installed before it enters Q. A chunk evicted
+   and wanted again needs at least 130 cells of travel, more than 128 and than
+   64, so each chunk installs at most once per window. The most chunks that
+   can be wanted over n steps is
+   Growth_n = (U_W + 8)(U_H + 8) - (S_W + 8)(S_H + 8), where
+   U_E = ⌊(E + 8n + 62) / 64⌋ + 1 and S_E = ⌈E / 64⌉ for a camera edge of E
+   cells. For r = 2 the largest value is 105 (both edges at least 450 cells),
+   96 for 509 × 286 and 509 × 318, all within the 128 that T = 16 steps of 8
+   installs cover. For r = 3 it is 60 (width at least 450, height 194 to 256,
+   including the phone landscape view 509 × 235), within the 64 that T = 8
+   steps cover.
+
+The cap of 4 fails both regimes (64 < 96 and 32 < 60); 8 is the smallest
+power of two that covers the domain. `testPriorityVisibilityInequalityHolds`
+checks the inequality for every width and height in 130...509. The guarantee
+holds only inside that domain: a camera edge below 130 cells, a resize between
+steps, or a map smaller than `visible` grown by 4 is accepted when valid but
+carries no guarantee. A simulated region that is not resident makes `advance`
+throw `activeRegionNotResident` before any change; `stream` catches up. The
+proof must be redone when `K`, the load gap, the keep gap or `simulatedRadius`
+changes.
+
+**Ceilings.** A plan stays inside `visible` grown by 5, at most 19 × 19 chunks
+for a visible range of at most 9 × 9: at most 16 generation chunks, 361
+simulation chunks (1,478,656 cells), and the evictions are planned in the same
+step. Focus steps stay within 17 × 17. `ceilingExceeded` is reachable only
+through lowered internal ceilings.
+
+**Cost.** The plan scans the map (about 300 entries) and the resident set and
+sorts the wanted chunks; nothing scans the 131,072 chunk slots. Generation of
+8 installs costs about 0.7 ms at the measured 87 µs p95 per chunk, within the
+2,000 µs streaming share of the tick budget.
+
+### SimBenchmark `--streaming-priority`
+
+`.build/release/SimBenchmark --streaming-priority` (exclusive of every other
+mode, including `--screenshots`; a combination is a
+`streamingPriorityNotExclusive` usage error) drives the world with seed
+`0x5717EA3D00000001` along the 4,096-tick descent of the `--streaming` path
+with a 509 × 286-cell camera (1,920 × 1,080 drawable) through
+`FixtureViewport` and one `ViewportTracker` over the visible range grown by 5.
+The initial fill is a priority `recenter`; each timed tick is
+`advance(focus:visible:priorities:)` (plan, simulation and apply). The camera
+step, which covers the viewport, the keep rectangle and the tracker update, is
+timed separately. It prints:
+
+```text
+STREAMING_PRIORITY_WORLD SEED=<hex16> VIEW=<w>x<h> CAMERA_SPEED=8 INSTALL_CAP=8 LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4
+STREAMING_PRIORITY_FILL CHUNKS=<n> MS=<ms>
+STREAMING_PRIORITY_TICKS TOTAL=<n> P50_TICK_US=<us> P95_TICK_US=<us> P99_TICK_US=<us> MAX_TICK_US=<us>
+STREAMING_PRIORITY_STEP P50_US=<us> P95_US=<us> MAX_US=<us> TRACKER_REGION_MAX=<chunks>
+STREAMING_PRIORITY_RESIDENCY PEAK=<n> FIRST10PCT_PEAK=<n> FINAL=<n> SLACK=34 INSTALLS=<n> EVICTIONS=<n> STORED=<n>
+STREAMING_PRIORITY_PEAKS GEN_CHUNKS=<n>/16 SIM_CHUNKS=<n>/1024 RESIDENT_CELLS=<n>/4194304 ACTING_CELLS=<n>/256
+STREAMING_PRIORITY_VISIBILITY MISSING_VISIBLE_TICKS=<n> MISSING_SIMULATED_TICKS=<n> BEYOND_KEEP_AT_END=<n>
+STREAMING_PRIORITY_MEMORY RSS_AFTER_FILL_MIB=<n> RSS_END_MIB=<n> GROWTH_MIB=<n> LIMIT_MIB=128
+STREAMING_PRIORITY_LOAD LOADAVG_1M=<x> LOADAVG_5M=<x> LOADAVG_15M=<x>
+STREAMING_PRIORITY_RESULT PASS|FAIL [REASONS=<comma list>]
+```
+
+`VIEW` is the camera's column and row count at runtime. `PEAK` is the largest
+resident simulation chunk count including the fill, `FIRST10PCT_PEAK` the
+largest after any of the first ⌈ticks / 10⌉ advance steps, and
+`TRACKER_REGION_MAX` the largest keep region, in chunks, given to the tracker.
+`INSTALLS`, `EVICTIONS` and `STORED` sum the step reports over the run (the
+fill excluded). The run exits 1 with a reason on any of: p95 tick above
+8,000 µs (`P95`), a residency ceiling exceeded (`CEILING`), an acting-cell peak
+above the 256-cell budget (`ACTING_CEILING`), RSS growth above
+128 MiB after the fill (`MEMORY`), a visible in-world chunk not resident after
+a tick (`VISIBLE_MISSING`), a simulated chunk not resident after a tick
+(`SIMULATED_MISSING`), a resident chunk beyond the keep gap of the last visible
+range at the end (`BEYOND_KEEP`), or a final resident count above the
+first-tenth peak plus 34 (`RESIDENT_GROWTH`; 34 is one row and one column of
+the 19 × 16 keep shell, because the view alternates between 8 and 9 columns
+and 5 and 6 rows). Times, RSS and load are local measurements of the
+development Mac, not iPhone results.
+
 ## Modified chunks
 
 A chunk is externally written when any writer outside the material pass
@@ -199,6 +364,17 @@ projectiles, explosions) and build. It is not invariant across install budgets
 or recenter timing: residency decides what is simulated, so the digest depends
 on it. `StreamedWorldReplayTests` pins a final digest
 (`GoldenDigests`: generator v1, radii 6/8/4, cap 4, scan schedule, digest v20).
+
+A priority run is reproducible for a given seed, sequence of
+(call, focus, visible range, priority map), commands and build; its digest
+depends on the viewport sequence and not only on the seed, and the plan draws
+no random numbers (map iteration feeds a total-order sort, evictions are
+sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
+(`GoldenDigests`: generator v1, load and keep gaps 4/5, priority cap 8,
+simulated radius 4, view 509 × 286 through `GamePresentation`
+`FixtureViewport` and `ViewportTracker`, scan schedule, digest v20). That
+golden depends on the tracker's bands; `testTrackerBandsMatchPriorityGaps`
+pins them, so a band change fails that test first.
 
 ## Budget
 

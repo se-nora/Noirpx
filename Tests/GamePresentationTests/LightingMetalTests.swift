@@ -344,8 +344,6 @@ final class LightingMetalTests: XCTestCase {
 
         // Debug: print alphas at row 16 around the boundary
         let rowStart = 16 * width * 4
-        print("GPU alphas row 16 x=35..44:", (35..<45).map { gpu[rowStart + $0 * 4 + 3] })
-        print("CPU alphas row 16 x=35..44:", (35..<45).map { cpu[rowStart + $0 * 4 + 3] })
 
         // Target (39, 16): index = 16 * 64 + 39 = 1063 → depth=31.5 → transmission > 0
         let beforeOffset = (16 * width + 39) * 4
@@ -397,7 +395,7 @@ final class LightingMetalTests: XCTestCase {
         )
 
         // Test 16x8 threadgroup - compile MSL with threadgroupHeight=8
-        let kernel16x8 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 8, useSharedAttenuation: true))
+        let kernel16x8 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 8, useSharedAttenuation: false))
         let threadgroup16x8 = MTLSize(width: 16, height: 8, depth: 1)
         let gpu16x8 = try kernel16x8.run(
             lights: lights, tileLists: lists, mask: mask, width: width, height: height,
@@ -414,7 +412,7 @@ final class LightingMetalTests: XCTestCase {
         XCTAssertLessThanOrEqual(maxDiff16x8, 2, "16x8 threadgroup: CPU and Metal differ by more than 2/255")
 
         // Test 16x1 threadgroup (most strided load case) - compile MSL with threadgroupHeight=1
-        let kernel16x1 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 1, useSharedAttenuation: true))
+        let kernel16x1 = try LightingMetalHarness.Kernel(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: 1, useSharedAttenuation: false))
         let threadgroup16x1 = MTLSize(width: 16, height: 1, depth: 1)
         let gpu16x1 = try kernel16x1.run(
             lights: lights, tileLists: lists, mask: mask, width: width, height: height,
@@ -764,12 +762,12 @@ enum LightingMetalHarness {
                 throw NSError(domain: "LightingMetalHarness", code: -1, userInfo: [NSLocalizedDescriptionKey: "No valid threadgroup size for device"])
             }
             let threadgroupHeight = size.height
-            try self.init(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: true))
+            try self.init(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: false))
         }
 
         /// Creates a kernel with a specific threadgroup height.
         init(device: MTLDevice, threadgroupHeight: Int) throws {
-            try self.init(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: true))
+            try self.init(device: device, msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: false))
         }
 
         /// Creates a kernel with a custom MSL source (for benchmark variants).

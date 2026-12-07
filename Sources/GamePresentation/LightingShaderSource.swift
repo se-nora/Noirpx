@@ -57,7 +57,6 @@ public enum LightingShaderSource {
     /// start at multiples of their size and `h` divides `tileSize`, so every
     /// threadgroup, partial edge groups included, lies inside one tile and walks
     /// one uniform light list. Nil when fewer than `tileSize` threads fit.
-    public static let useSharedAttenuation = true
     public static func threadgroupSize(maxTotalThreadsPerThreadgroup: Int) -> (width: Int, height: Int)? {
         let width = LightTileLists.tileSize
         var height = LightTileLists.tileSize
@@ -73,7 +72,7 @@ public enum LightingShaderSource {
     ///     Used for the strided shared-memory load loop bound.
     ///   - useSharedAttenuation: Whether to include the threadgroup-shared attenuation
     ///     tile and strided load. When false, the kernel uses texture reads directly.
-    public static func metalSource(threadgroupHeight: Int, useSharedAttenuation: Bool = true) -> String {
+    public static func metalSource(threadgroupHeight: Int, useSharedAttenuation: Bool = false) -> String {
         let sharedMemoryDecl = useSharedAttenuation
             ? "threadgroup float attenuationTile[NOIRPX_LIGHT_TILE_SIZE][NOIRPX_LIGHT_TILE_SIZE];"
             : ""
@@ -311,7 +310,7 @@ public enum LightingShaderSource {
     /// Backward-compatible property for existing tests that don't specify threadgroup height.
     /// Uses the maximum height (16) which matches Apple Silicon.
     public static var metal: String {
-        metalSource(threadgroupHeight: LightTileLists.tileSize)
+        metalSource(threadgroupHeight: LightTileLists.tileSize, useSharedAttenuation: false)
     }
 
     /// Shortest round-trip MSL literal for a Swift Float.

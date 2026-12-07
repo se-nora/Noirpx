@@ -10,7 +10,7 @@ enum CommandLineMode: Equatable {
     /// `--incremental`: one incremental-snapshot JSON line per scene. Exclusive.
     case incremental
     /// `--phased`: the dense scenes under the scan schedule and the phased
-    /// schedule on one and four workers. Exclusive.
+    /// schedule on one, two and four workers. Exclusive.
     case phased
     /// `--streaming [--screenshots <dir>]`: the streamed-world descent and
     /// traverse, with PNG screenshots written into the directory when given.

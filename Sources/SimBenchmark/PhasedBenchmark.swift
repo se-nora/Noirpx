@@ -1,17 +1,18 @@
 /// `SimBenchmark --phased`: the three dense scenes under the scan schedule and
-/// under the phased schedule on one and four workers, with unchanged seeds,
+/// under the phased schedule on one, two and four workers, with unchanged seeds,
 /// geometry and tick counts.
 ///
 /// Each run prints one line with its tick timings, final digest and material
-/// counts; each scene then prints the phased-1 / phased-4 and scan / phased-4
-/// P50 ratios and whether both phased runs ended on the same digest. The two
-/// schedules are different rule sets, so scan digests are reported, not compared.
+/// counts; each scene then prints the P50 ratios (phased-1 over phased-2,
+/// phased-1 over phased-4, scan over phased-1/2/4) and whether all phased runs
+/// ended on the same digest as phased-1. The two schedules are different rule
+/// sets, so scan digests are reported, not compared.
 
 import Foundation
 import SimulationCore
 
 /// Worker counts of the phased runs, in print order.
-let phasedBenchmarkWorkerCounts = [1, 4]
+let phasedBenchmarkWorkerCounts = [1, 2, 4]
 
 /// One measured run of a dense scene under one schedule.
 struct PhasedBenchmarkRun {
@@ -49,9 +50,9 @@ func formattedRatio(_ numerator: UInt64, _ denominator: UInt64) -> String {
     String(format: "%.2f", Double(numerator) / Double(max(denominator, 1)))
 }
 
-/// Runs every dense scene under scan, phased-1 and phased-4 and prints the
-/// run and scene lines. Exits 1 after printing every line when a scene's two
-/// phased runs end on different digests.
+/// Runs every dense scene under scan, phased-1, phased-2 and phased-4 and
+/// prints the run and scene lines. Exits 1 after printing every line when a
+/// scene's phased runs end on different digests from phased-1.
 func runPhasedMode() throws {
     let scenes: [(SimulationSchedule) throws -> any BenchmarkScene] = [
         { try SandAvalancheScene(schedule: $0) },
@@ -81,12 +82,17 @@ func runPhasedMode() throws {
         }
         let scan = runs[0]
         let oneWorker = runs[1]
-        let fourWorkers = runs[2]
-        let digestsMatch = oneWorker.digest == fourWorkers.digest
+        let twoWorkers = runs[2]
+        let fourWorkers = runs[3]
+        let digestsMatch =
+            oneWorker.digest == twoWorkers.digest && twoWorkers.digest == fourWorkers.digest
         if !digestsMatch {
             mismatchedScenes.append(scan.sceneName)
         }
-        print("SCENE=\(scan.sceneName) SPEEDUP_P1_OVER_P4=\(formattedRatio(oneWorker.tick.p50, fourWorkers.tick.p50)) " +
+        print("SCENE=\(scan.sceneName) SPEEDUP_P1_OVER_P2=\(formattedRatio(oneWorker.tick.p50, twoWorkers.tick.p50)) " +
+              "SPEEDUP_P1_OVER_P4=\(formattedRatio(oneWorker.tick.p50, fourWorkers.tick.p50)) " +
+              "SCAN_OVER_P1=\(formattedRatio(scan.tick.p50, oneWorker.tick.p50)) " +
+              "SCAN_OVER_P2=\(formattedRatio(scan.tick.p50, twoWorkers.tick.p50)) " +
               "SCAN_OVER_P4=\(formattedRatio(scan.tick.p50, fourWorkers.tick.p50)) " +
               "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")")
     }

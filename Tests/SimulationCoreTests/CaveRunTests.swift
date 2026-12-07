@@ -287,23 +287,60 @@ final class CaveRunTests: XCTestCase {
         XCTAssertEqual(comboCount, 5, "Expected 5 run comparisons (2 same-seed + 1 cross-seed)")
     }
 
+    /// What a scripted Cave Run observed, tick by tick, until its last tick or its death.
+    private struct ScriptedCaveRunRecord {
+        var positions: [CellPosition] = []
+        /// Empty unless the run recorded digests.
+        var digests: [UInt64] = []
+        var healths: [Int] = []
+        var outcome: CaveRun.Outcome = .playing
+
+        /// One row `[digest, x, y, health]` per advanced tick, then one `[outcome]` row
+        /// (`.playing` is 0, `.died` is 1). Requires a run that recorded digests.
+        var replayTrace: ReplayTrace {
+            precondition(digests.count == positions.count, "replayTrace needs a run with recordDigests: true")
+            var trace: ReplayTrace = positions.indices.map { index in
+                [digests[index], replayWord(positions[index].x), replayWord(positions[index].y), replayWord(healths[index])]
+            }
+            switch outcome {
+            case .playing: trace.append([0])
+            case .died: trace.append([1])
+            }
+            return trace
+        }
+    }
+
+    /// Advances a Cave Run for up to `ticks` ticks with `jump: false`, recording
+    /// position and health after every tick and stopping once the run is over.
+    /// - Parameters:
+    ///   - schedule: How the simulation runs its material pass.
+    ///   - recordDigests: Whether to read `simulation.snapshot.digest` after every tick.
+    ///   - horizontal: The horizontal input for the 1-based tick.
+    private func scriptedCaveRun(seed: UInt64, width: Int, height: Int, ticks: Int,
+                                 schedule: SimulationSchedule = .scan, recordDigests: Bool,
+                                 horizontal: (Int) -> Int) throws -> ScriptedCaveRunRecord {
+        var run = try CaveRun(seed: seed, width: width, height: height, schedule: schedule)
+        var record = ScriptedCaveRunRecord()
+        for tick in 1...ticks {
+            try run.advance(horizontal: horizontal(tick), jump: false)
+            record.positions.append(run.character.position)
+            if recordDigests { record.digests.append(run.simulation.snapshot.digest) }
+            record.healths.append(run.health)
+            if run.outcome != .playing { break }
+        }
+        record.outcome = run.outcome
+        return record
+    }
+
     /// Default-tier deterministic-replay proxy: same-seed equality at 128×64 over 20 ticks.
     func testDeterministicReplayQuick_128x64() throws {
         let width = 128
         let height = 64
 
         func runPositions(seed: UInt64) throws -> ([CellPosition], [UInt64]) {
-            var run = try CaveRun(seed: seed, width: width, height: height)
-            var positions: [CellPosition] = []
-            var digests: [UInt64] = []
-            for tick in 1...20 {
-                let horizontal = tick <= 7 ? -1 : 0
-                try run.advance(horizontal: horizontal, jump: false)
-                positions.append(run.character.position)
-                digests.append(run.simulation.snapshot.digest)
-                if run.outcome != .playing { break }
-            }
-            return (positions, digests)
+            let record = try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 20,
+                                             recordDigests: true) { $0 <= 7 ? -1 : 0 }
+            return (record.positions, record.digests)
         }
 
         let (positionsA, digestsA) = try runPositions(seed: 1)
@@ -325,23 +362,36 @@ final class CaveRunTests: XCTestCase {
         let height = 128
 
         func runPositions(seed: UInt64) throws -> ([CellPosition], [UInt64]) {
-            var run = try CaveRun(seed: seed, width: width, height: height)
-            var positions: [CellPosition] = []
-            var digests: [UInt64] = []
-            for tick in 1...120 {
-                let horizontal = tick <= 7 ? -1 : 0
-                try run.advance(horizontal: horizontal, jump: false)
-                positions.append(run.character.position)
-                digests.append(run.simulation.snapshot.digest)
-                if run.outcome != .playing { break }
-            }
-            return (positions, digests)
+            let record = try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 120,
+                                             recordDigests: true) { $0 <= 7 ? -1 : 0 }
+            return (record.positions, record.digests)
         }
 
         let (positionsA, digestsA) = try runPositions(seed: 1)
         let (positionsC, digestsC) = try runPositions(seed: 42)
         XCTAssertNotEqual(positionsA, positionsC, "Different seeds (1 vs 42) produced identical positions")
         XCTAssertNotEqual(digestsA, digestsC, "Different seeds (1 vs 42) produced identical snapshot digests")
+    }
+
+    /// Quick scenario under `.phased(workers:)`: walk then fall, seeds 1 then 42,
+    /// 20 ticks each at 128×64, identical on workers 1, 2 and 4.
+    func testPhasedReplayQuick_128x64() throws {
+        try assertPhasedReplayAgrees(key: "CaveRunTests/testPhasedReplayQuick_128x64") { schedule in
+            try [1, 42].flatMap { seed in
+                try scriptedCaveRun(seed: UInt64(seed), width: 128, height: 64, ticks: 20, schedule: schedule,
+                                    recordDigests: true) { $0 <= 7 ? -1 : 0 }.replayTrace
+            }
+        }
+    }
+
+    /// Cross-seed scenario under `.phased(workers:)`: walk then fall, 120 ticks at 256×128,
+    /// seed 1 only. Two seeds on three worker counts exceed the 3 s default-tier cap, and
+    /// `testOneAndFourWorkersAgreeEveryTickOnScriptedCaveRun` covers seed 42 at this size.
+    func testPhasedReplayCrossSeed_256x128() throws {
+        try assertPhasedReplayAgrees(key: "CaveRunTests/testPhasedReplayCrossSeed_256x128") { schedule in
+            try scriptedCaveRun(seed: 1, width: 256, height: 128, ticks: 120, schedule: schedule,
+                                recordDigests: true) { $0 <= 7 ? -1 : 0 }.replayTrace
+        }
     }
 
     // MARK: - Mutations (seed 42, 256×128)
@@ -1021,20 +1071,23 @@ final class CaveRunTests: XCTestCase {
         let height = 64
 
         func healthTrajectory(seed: UInt64) throws -> ([Int], CaveRun.Outcome) {
-            var run = try CaveRun(seed: seed, width: width, height: height)
-            var healths: [Int] = []
-            for _ in 1...60 {
-                try run.advance(horizontal: 0, jump: false)
-                healths.append(run.health)
-                if run.outcome != .playing { break }
-            }
-            return (healths, run.outcome)
+            let record = try scriptedCaveRun(seed: seed, width: width, height: height, ticks: 60,
+                                             recordDigests: false) { _ in 0 }
+            return (record.healths, record.outcome)
         }
 
         let (h1, o1) = try healthTrajectory(seed: 42)
         let (h2, o2) = try healthTrajectory(seed: 42)
         XCTAssertEqual(h1, h2, "Health trajectory must be deterministic for same seed")
         XCTAssertEqual(o1, o2, "Outcome must be deterministic for same seed")
+    }
+
+    /// The health scenario under `.phased(workers:)`: idle for 60 ticks, seed 42 at 128×64.
+    func testPhasedReplayWithHealth() throws {
+        try assertPhasedReplayAgrees(key: "CaveRunTests/testPhasedReplayWithHealth") { schedule in
+            try scriptedCaveRun(seed: 42, width: 128, height: 64, ticks: 60, schedule: schedule,
+                                recordDigests: true) { _ in 0 }.replayTrace
+        }
     }
 
     // MARK: - Fall damage gating

@@ -1,7 +1,7 @@
 ---
 id: save-corrupted-handling-gui-verify
 title: Run corrupted-slot delete host tests and Release captures in a GUI session
-status: inprogress
+status: todo
 priority: 9
 complexity: 3
 track: noita

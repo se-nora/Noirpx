@@ -1,7 +1,7 @@
 ---
 id: snapshot-dirty-precision
 title: Publish only chunks whose cells changed and retire the sand_avalanche spurious ratchet
-status: inprogress
+status: todo
 priority: 20
 track: perf
 depends: [snapshot-incremental-6-perf-tests]

@@ -136,6 +136,13 @@ final class HeadlessHostTests: XCTestCase {
         XCTAssertFalse(host.model.seedEntryOpen)
     }
 
+    func testHeadlessAudioNeverStartsTheOutputEngine() async throws {
+        try await startOnTitle()
+        host.audioEngine.play(.ambientBed(biome: "Surface", tick: 1))
+        host.audioEngine.drainPendingForTesting()
+        XCTAssertFalse(host.audioEngine.isEngineRunningForTesting)
+    }
+
     func testChangingSettingsWritesNothingToUserDefaults() async throws {
         let domain = try XCTUnwrap(Bundle.main.bundleIdentifier)
         func gameDefaults() -> NSDictionary {

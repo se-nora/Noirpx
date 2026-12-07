@@ -23,6 +23,7 @@ final class HeadlessHost {
     static let framesPerSecond = 60.0
 
     let options: HeadlessOptions
+    let audioEngine: AudioEngine
     let model: GameModel
     let window: NSWindow
     /// Called by the in-game Quit after `shutdown()`; nil exits the process
@@ -68,8 +69,8 @@ final class HeadlessHost {
         }
         setenv(SaveStore.directoryEnvironmentKey, options.saveDirectory.path, 1)
 
-        let audioEngine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
-                                      engineStartMode: .skipped)
+        audioEngine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
+                                  engineStartMode: .disabled)
         model = GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: audioEngine)
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: options.width, height: options.height),

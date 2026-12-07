@@ -55,6 +55,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     enum EngineStartMode: Sendable {
         case real
         case skipped
+        /// No audio output at all: the graph is never configured, the engine
+        /// never starts, and drained events are dropped (headless mode).
+        case disabled
     }
 
     private struct PendingItem: @unchecked Sendable {
@@ -168,6 +171,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// Force graph configuration (normally lazy on first drain in .real mode).
     internal func configureGraphIfNeededForTesting() {
         audioQueue.sync { configureGraphIfNeeded() }
+    }
+
+    /// True once the audio output engine has been started.
+    internal var isEngineRunningForTesting: Bool {
+        audioQueue.sync { engine.isRunning }
     }
 
     /// Synchronously drain the pending buffer on the audio queue (for tests).
@@ -764,6 +772,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
 
         switch engineStartMode {
+        case .disabled:
+            return
         case .skipped:
             // Hardware-free: run VoiceAllocator to assign voiceIndex per item,
             // forward captured triples to the injectable sink, and emit

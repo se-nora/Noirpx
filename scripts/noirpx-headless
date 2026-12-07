@@ -102,12 +102,20 @@ def send(options):
     sys.exit(0 if json.loads(reply).get("ok") else 1)
 
 
-def is_our_process(pid, out):
-    """True while `pid` is still the headless app serving `out` (guards pid reuse)."""
+def headless_command(pid):
+    """The command line of `pid` while it is a live headless app, else None."""
     result = subprocess.run(["ps", "-ww", "-o", "stat=", "-o", "command=", "-p", str(pid)],
                             capture_output=True, text=True)
     line = result.stdout.strip()
     if line.startswith("Z") or "--headless --out " not in line:
+        return None
+    return line
+
+
+def is_our_process(pid, out):
+    """True while `pid` is still the headless app serving `out` (guards pid reuse)."""
+    line = headless_command(pid)
+    if line is None:
         return False
     # The command line keeps the spelling `start` passed; the app's own `out`
     # may differ through a symlink (/private/tmp is reported as /tmp).
@@ -138,8 +146,12 @@ def stop(options):
             os.kill(pid, number)
         if not wait_for_exit(pid, out, 5):
             fail(f"pid {pid} did not exit")
-    # Left behind only by a session that was killed.
-    for path in (session["socket"], os.path.join(out, "session.json")):
+    # Left behind only by a session that was killed. The socket is named by pid,
+    # so a newer session that reused the pid owns it now.
+    leftovers = [os.path.join(out, "session.json")]
+    if headless_command(pid) is None:
+        leftovers.append(session["socket"])
+    for path in leftovers:
         try:
             os.remove(path)
         except FileNotFoundError:

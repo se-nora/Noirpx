@@ -238,18 +238,27 @@ opens the same picker in save mode, so the player chooses the slot to write.
   `SaveSlotStatus` values: `.empty`, `.occupied(metadata)`, `.corrupted`),
   `slotPicker: SlotPickerMode?` (`nil` closed, `.load` or `.save` open) and
   `slotConfirmation: SlotConfirmation?` (`nil` or an open question about one
-  slot; only `.overwrite` exists). `continueEnabled`
+  slot; `.overwrite` or `.delete`). `continueEnabled`
   is computed: false only when all three slots are `.empty`, so a corrupted slot
   keeps Continue enabled and shows up in the picker. `saveAllowed` is computed:
   false in the sanctuary and in hardcore runs.
 - **Cards**: each shows "Slot N" and, when occupied, the save date, seed, level,
   biome, depth, gold and play time; empty cards read "Empty"; corrupted cards
-  carry a red "Corrupted" badge. Three cards sit side by side when the canvas is
-  wide enough, otherwise they stack. A Close button sits under them.
+  carry a red "Corrupted" badge and a red Delete button in the card's bottom
+  right corner (`HUDLayout.slotDeleteButtonRect`, at least the touch target
+  tall on the app canvases; it never covers the card centre, and its hit region
+  is appended after the card's select region, so it wins the tap in save
+  mode). Three cards sit side by side when the canvas is wide enough,
+  otherwise they stack. A Close button sits under them. `HUDLayout.slotPickerFrame`
+  holds the card and Close rectangles shared by the picker and the dialog.
 - **Tags**: `.slotPickerSelect(n)` (`"slotPickerSelect:3"`) and `.slotPickerClose`
   (`"slotPickerClose"`). In load mode only occupied cards carry a select region;
   empty and corrupted cards have none. `.titleContinue` opens the load picker;
-  `.pauseSaveQuit` opens the save picker.
+  `.pauseSaveQuit` opens the save picker. A corrupted card's Delete button
+  carries `.slotDeleteRequest(n)` (`"slotDeleteRequest:2"`, 1-based; a
+  non-numeric suffix does not parse); the delete dialog carries
+  `.slotDeleteConfirm` (`"slotDeleteConfirm"`) and `.slotDeleteCancel`
+  (`"slotDeleteCancel"`). None of the three has a display value.
 - **No title regions while open**: the title screen draws the background, logo,
   version and status-error line under the picker and hides its buttons while the
   picker is open, so none of their hit regions exist. The load picker renders
@@ -277,6 +286,17 @@ opens the same picker in save mode, so the player chooses the slot to write.
   (`"slotOverwriteConfirm"`). While it is open the picker draws its visuals
   but adds no hit regions. A slot file is written only after an empty slot is
   chosen or Overwrite is confirmed.
+- **Delete dialog**: the Delete button of a corrupted card (load or save
+  picker) sets `slotConfirmation` to `.delete` for that slot. The same dialog
+  component shows "Delete Slot N?", the Corrupted badge, Cancel and a red
+  Delete button. Cancel and Delete normally sit left and right; when the card's
+  Delete button would lie under the right-hand button (the dialog is drawn over
+  the picker), Delete moves left and Cancel right, so a double tap on the same
+  spot cannot confirm. `SlotPickerFlow` accepts the request only for a slot
+  that is `.corrupted` in the cached statuses, with the picker open, no dialog
+  and no pending load or Save & Quit; Confirm only for an open `.delete`
+  dialog. Cancel, Close and Escape close just the dialog. A load-mode select is
+  also ignored while a dialog is open.
 - **Host**: `SlotPickerFlow.action(for:picker:confirmation:statuses:loadPending:savePending:saveAllowed:)`
   decides what a tag does; `GameModel` applies it. Opening refreshes the
   statuses from disk and, for load, closes seed entry; selecting an occupied
@@ -292,9 +312,20 @@ opens the same picker in save mode, so the player chooses the slot to write.
   pause menu. On success the game returns to the title; on failure the picker
   and dialog close and the pause menu shows the error with the run intact.
   Resume, New Run, Restart and returning to the title close everything.
+- **Delete flow**: a delete request re-reads the statuses first (when a picker
+  is open, no dialog is open and no Save & Quit is pending), so a slot that
+  changed on disk is judged on its current state. Confirm calls
+  `SaveStore.deleteCorrupted(slot:)`, which re-reads the slot and deletes it
+  only if it is still corrupted. The dialog closes, the picker stays open in
+  its mode, and the statuses are re-read; nothing is saved or loaded, and the
+  save-mode pause menu stays. A failed removal sets the status error "Failed
+  to delete slot N: ..." and leaves the slot corrupted. Known limitation: when
+  the slot is no longer corrupted at Confirm (`deleteCorrupted` returns
+  `false`), nothing is deleted and no message is shown; the list only
+  refreshes. In save mode the error line is drawn under the dim scrim.
 - The slot list refreshes on events only (launch, picker open, save-mode
-  select, delete, load completion, load that fails to start, save completion,
-  return to title), never per frame.
+  select, delete request, delete, load completion, load that fails to start,
+  save completion, return to title), never per frame.
 
 ## Sanctuary tags
 

@@ -112,6 +112,9 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .slotPickerClose,
             .slotOverwriteConfirm,
             .slotOverwriteCancel,
+            .slotDeleteRequest(2),
+            .slotDeleteConfirm,
+            .slotDeleteCancel,
         ]
     }
 
@@ -198,6 +201,32 @@ final class AccessibilityVoiceOverTests: XCTestCase {
         let state = makeTestState()
         XCTAssertNil(HUDAccessibility.value(for: .slotOverwriteConfirm, state: state))
         XCTAssertNil(HUDAccessibility.value(for: .slotOverwriteCancel, state: state))
+    }
+
+    func testSlotDeleteTagsRoundTripThroughJSON() {
+        let tags: [DisplayActionTag] = [.slotDeleteRequest(1), .slotDeleteRequest(3), .slotDeleteConfirm, .slotDeleteCancel]
+        for tag in tags {
+            XCTAssertEqual(DisplayActionTag.from(json: tag.jsonString), tag, tag.jsonString)
+        }
+        XCTAssertEqual(DisplayActionTag.slotDeleteRequest(2).jsonString, "slotDeleteRequest:2")
+        XCTAssertEqual(DisplayActionTag.slotDeleteConfirm.jsonString, "slotDeleteConfirm")
+        XCTAssertEqual(DisplayActionTag.slotDeleteCancel.jsonString, "slotDeleteCancel")
+        XCTAssertNil(DisplayActionTag.from(json: "slotDeleteRequest:x"))
+    }
+
+    func testSlotDeleteLabelsAndHints() {
+        XCTAssertEqual(HUDAccessibility.label(for: .slotDeleteRequest(2)), "Delete Slot 2")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotDeleteRequest(2)),
+                       "Asks before deleting the damaged save in slot 2")
+        XCTAssertEqual(HUDAccessibility.label(for: .slotDeleteConfirm), "Delete")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotDeleteConfirm), "Deletes the damaged save in this slot")
+        XCTAssertEqual(HUDAccessibility.label(for: .slotDeleteCancel), "Cancel")
+        XCTAssertEqual(HUDAccessibility.hint(for: .slotDeleteCancel),
+                       "Keeps the slot as it is and returns to the slot list")
+        let state = makeTestState()
+        for tag in [DisplayActionTag.slotDeleteRequest(2), .slotDeleteConfirm, .slotDeleteCancel] {
+            XCTAssertNil(HUDAccessibility.value(for: tag, state: state), tag.jsonString)
+        }
     }
 
     func testSaveQuitHintDescribesTheSlotList() {

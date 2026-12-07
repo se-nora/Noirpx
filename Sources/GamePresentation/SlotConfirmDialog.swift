@@ -11,6 +11,12 @@ extension HUDLayout {
     /// Background of the button that goes ahead with a destructive question.
     private static let confirmDestructiveBackground = DisplayColor.rgba(140, 40, 40, 255)
 
+    /// Whether two rects share area (touching edges do not count).
+    private static func strictlyOverlaps(_ a: DisplayRect, _ b: DisplayRect) -> Bool {
+        a.x < b.x + b.width && b.x < a.x + a.width
+            && a.y < b.y + b.height && b.y < a.y + a.height
+    }
+
     /// What a confirmation kind asks: the title, the confirm button, and its tag.
     private static func confirmTexts(
         for confirmation: SlotConfirmation
@@ -18,13 +24,17 @@ extension HUDLayout {
         switch confirmation.kind {
         case .overwrite:
             return ("Overwrite Slot \(confirmation.slot)?", "Overwrite", .slotOverwriteConfirm, .slotOverwriteCancel)
+        case .delete:
+            return ("Delete Slot \(confirmation.slot)?", "Delete", .slotDeleteConfirm, .slotDeleteCancel)
         }
     }
 
     /// Builds the slot confirmation dialog: a dim scrim with a full-screen
     /// `.hudPanel` region that swallows taps, then a centred panel with the
     /// question's title, what is stored in the slot, and Cancel (left) and the
-    /// confirm button (right). Tags: `.hudPanel`, then cancel, then confirm.
+    /// confirm button (right). A delete question swaps the two buttons when the
+    /// right-hand one would sit over the card's own Delete button. Tags:
+    /// `.hudPanel`, then cancel, then confirm.
     /// Returns an empty `DisplayList` unless `state.slotConfirmation` is open
     /// over a visible slot picker.
     /// Pure: takes state in, returns a DisplayList out; never mutates state.
@@ -107,8 +117,20 @@ extension HUDLayout {
         y = panelY + panelH - pad - buttonH
 
         let buttonW = max(0, (innerWidth - confirmButtonGap) / 2)
-        let cancelRect = DisplayRect(x: innerX, y: y, width: buttonW, height: buttonH)
-        let confirmRect = DisplayRect(x: innerX + buttonW + confirmButtonGap, y: y, width: buttonW, height: buttonH)
+        var cancelRect = DisplayRect(x: innerX, y: y, width: buttonW, height: buttonH)
+        var confirmRect = DisplayRect(x: innerX + buttonW + confirmButtonGap, y: y, width: buttonW, height: buttonH)
+        if confirmation.kind == .delete,
+           let cards = slotPickerFrame(width: width, height: height, state: state)?.cards,
+           cards.indices.contains(index) {
+            // Keep the dialog's confirm button off the card's Delete button
+            // underneath it: a tap meant for one must not land on the other.
+            let cardDelete = slotDeleteButtonRect(
+                card: cards[index], height: height, minimumTouchTarget: state.minimumTouchTarget
+            )
+            if strictlyOverlaps(confirmRect, cardDelete) {
+                swap(&cancelRect, &confirmRect)
+            }
+        }
 
         func addButton(_ rect: DisplayRect, label: String, background: DisplayColor, tag: DisplayActionTag) {
             list.append(.roundRect(rect: rect, color: background, cornerRadius: 6))

@@ -64,9 +64,15 @@ final class CaveSpawnReplayTests: XCTestCase {
     // MARK: - Replay engine
 
     /// Runs the walk-and-fall script for a given world.
+    /// - Parameters:
+    ///   - schedule: How the simulation runs its material pass.
+    ///   - onAdvance: Called with the snapshot after every advance, including
+    ///     the stamping advance; the snapshot is read only when it is set.
     /// - Returns: The outcome of the replay.
-    func replay(world: CaveWorld, termination: CaveSpawnTemplate.Termination) -> ReplayOutcome {
-        var sim = Simulation(seed: world.seed)
+    func replay(world: CaveWorld, termination: CaveSpawnTemplate.Termination,
+                schedule: SimulationSchedule = .scan,
+                onAdvance: ((SimulationSnapshot) -> Void)? = nil) -> ReplayOutcome {
+        var sim = Simulation(seed: world.seed, schedule: schedule)
         do {
             try world.cells.keys.sorted { $0.y == $1.y ? $0.x < $1.x : $0.y < $1.y }.forEach { pos in
                 try sim.enqueue(SimulationCommand(tick: 1, position: pos, material: world.cells[pos]!))
@@ -76,6 +82,7 @@ final class CaveSpawnReplayTests: XCTestCase {
             return .insufficientDescent(0)
         }
         do { try sim.advance() } catch { XCTFail("Initial advance failed: \(error)") }
+        if let onAdvance { onAdvance(sim.snapshot) }
 
         var character = FixtureCharacter(
             position: world.spawn,
@@ -89,6 +96,7 @@ final class CaveSpawnReplayTests: XCTestCase {
             let tick64 = UInt64(tick)
             do { try sim.advance() } catch { XCTFail("Advance failed at idle tick \(tick): \(error)"); return .idleFailed(tick: tick64) }
             let snap = sim.snapshot
+            onAdvance?(snap)
             if let outcome = checkBody(character: character, snapshot: snap, tick: tick64, phase: .postPhysics) { return outcome }
             do { try character.advance(snapshot: snap, horizontal: 0, jump: false) } catch { XCTFail("Character advance failed at idle tick \(tick): \(error)"); return .idleFailed(tick: tick64) }
             if let outcome = checkBody(character: character, snapshot: snap, tick: tick64, phase: .postCharacter) { return outcome }
@@ -103,6 +111,7 @@ final class CaveSpawnReplayTests: XCTestCase {
             let tick64 = UInt64(tick)
             do { try sim.advance() } catch { XCTFail("Advance failed at walk tick \(tick): \(error)"); return .insufficientDescent(0) }
             let snap = sim.snapshot
+            onAdvance?(snap)
             if let outcome = checkBody(character: character, snapshot: snap, tick: tick64, phase: .postPhysics) { return outcome }
             do { try character.advance(snapshot: snap, horizontal: -1, jump: false) } catch { XCTFail("Character advance failed at walk tick \(tick): \(error)"); return .insufficientDescent(0) }
             if let outcome = checkBody(character: character, snapshot: snap, tick: tick64, phase: .postCharacter) { return outcome }
@@ -116,6 +125,7 @@ final class CaveSpawnReplayTests: XCTestCase {
             let tick64 = UInt64(tick)
             do { try sim.advance() } catch { XCTFail("Advance failed at fall tick \(tick): \(error)"); return .insufficientDescent(0) }
             let snap = sim.snapshot
+            onAdvance?(snap)
             if let outcome = checkBody(character: character, snapshot: snap, tick: tick64, phase: .postPhysics) { return outcome }
             do { try character.advance(snapshot: snap, horizontal: 0, jump: false) } catch { XCTFail("Character advance failed at fall tick \(tick): \(error)"); return .insufficientDescent(0) }
             if let outcome = checkBody(character: character, snapshot: snap, tick: tick64, phase: .postCharacter) { return outcome }
@@ -178,23 +188,31 @@ final class CaveSpawnReplayTests: XCTestCase {
 
     // MARK: - Default-tier representative replays
 
-    /// Default-tier proxy for one seed/size combination of `testLiveReplayAllSeedsAndSizes`.
-    /// Asserts descent >= termination descent (and >= 32 for 256×128), matching the slow-tier assertion.
-    private func assertRepresentativeReplay(seed: Int, width: Int, height: Int) {
+    /// The world and termination of one seed/size combination, or `nil` after
+    /// recording a failure when its layout or pre-pass is missing.
+    private func representativeCase(seed: Int, width: Int, height: Int)
+        -> (world: CaveWorld, termination: CaveSpawnTemplate.Termination)? {
         let (world, prePass) = matrixCache.world(for: UInt64(seed), width: width, height: height)
         guard let layout = CaveSpawnTemplate.layout(width: width, height: height) else {
             XCTFail("Layout should exist for \(width)×\(height)")
-            return
+            return nil
         }
         guard let prePass = prePass else {
             XCTFail("prePass missing for seed \(seed) \(width)×\(height)")
-            return
+            return nil
         }
 
         let term = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
             guard gx >= 0, gx < width, gy >= 0, gy < height else { return false }
             return prePass[gy][gx] == Material.empty
         }
+        return (world, term)
+    }
+
+    /// Default-tier proxy for one seed/size combination of `testLiveReplayAllSeedsAndSizes`.
+    /// Asserts descent >= termination descent (and >= 32 for 256×128), matching the slow-tier assertion.
+    private func assertRepresentativeReplay(seed: Int, width: Int, height: Int) {
+        guard let (world, term) = representativeCase(seed: seed, width: width, height: height) else { return }
 
         let outcome = replay(world: world, termination: term)
 
@@ -243,6 +261,36 @@ final class CaveSpawnReplayTests: XCTestCase {
 
     func testLiveReplayRep_64_128x64() {
         assertRepresentativeReplay(seed: 64, width: 128, height: 64)
+    }
+
+    // MARK: - Phased schedule replays
+
+    /// Replays one representative case under `.phased(workers:)` for workers 1,
+    /// 2 and 4 and requires an identical digest after every advance. The
+    /// outcome is logged, not asserted: it describes the scan rule set.
+    private func assertPhasedRepresentativeReplay(seed: Int) throws {
+        guard let (world, term) = representativeCase(seed: seed, width: 128, height: 64) else { return }
+        // 1 stamping advance + 60 idle ticks + at least 1 walk tick.
+        try assertPhasedReplayAgrees(key: "CaveSpawnReplayTests/testPhasedReplayRep_\(seed)_128x64", minimumRows: 62) { schedule in
+            var trace: ReplayTrace = []
+            let outcome = replay(world: world, termination: term, schedule: schedule) { snapshot in
+                trace.append([snapshot.digest])
+            }
+            writeEvidenceLine("phased-replay-outcome CaveSpawnReplayTests/testPhasedReplayRep_\(seed)_128x64 workers \(schedule.phasedWorkerCount ?? 0) \(outcome)")
+            return trace
+        }
+    }
+
+    func testPhasedReplayRep_1_128x64() throws {
+        try assertPhasedRepresentativeReplay(seed: 1)
+    }
+
+    func testPhasedReplayRep_42_128x64() throws {
+        try assertPhasedRepresentativeReplay(seed: 42)
+    }
+
+    func testPhasedReplayRep_64_128x64() throws {
+        try assertPhasedRepresentativeReplay(seed: 64)
     }
 
     // MARK: - Mutation tests (split into control + mutation per type; 256×128 gated slow)

@@ -1,7 +1,7 @@
 ---
 id: save-slots-ui-title
 title: Title screen "Continue" opens a 3-slot load list
-status: todo
+status: inprogress
 priority: 7
 complexity: 5
 track: noita

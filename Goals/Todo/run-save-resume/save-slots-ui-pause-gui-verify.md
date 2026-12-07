@@ -9,6 +9,7 @@ depends: [save-slots-ui-pause]
 blocked-by: []
 areas: [app-host]
 group: run-save-resume
+runner: claude
 ---
 
 ## Why

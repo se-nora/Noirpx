@@ -44,3 +44,19 @@ Resuming a run must be trustworthy before it gets a slot list. `GameModel.loadRu
 - [ ] `scripts/checks.sh <worktree> --full` passes (Release tests and macOS Debug build)
 
 ## Result
+
+Loading a run now leaves the title or pause screen only after the simulation worker confirms success; a failed load stays put, shows the error, and does not show or advance an earlier run. Every save request ends in exactly one success or failure callback (hardcore, sanctuary and no-run saves are refused with readable messages), and pause "Save & Quit" returns to the title only when its own save succeeds, tracked by request id. After a load, play time continues from the saved run's start tick (`SnapshotBundle.runStartTick`). One orange status-error line is drawn on the title and pause screens, truncated with "..." when too long; no button moves. The request gate and save preparation live in GamePresentation (`RunPersistenceFlow.swift`) so package tests reach them, as recorded in PLAN.md.
+
+Checks: `RunLoadTransitionTests` (12) and `GameModelTitleScreenTests` (31) via `xcodebuild test -only-testing:AppleHostTests/...`, 43/0 (macOS Debug); `swift test --filter 'RunPersistenceFlowTests|StatusErrorLayoutTests' -c release` 35/0; title/pause layout regression 40/0; `scripts/checks.sh --quick` green (replay golden unchanged); `--full` runs at merge. Release visual check: damaged-payload Continue stays on the title with the error, and hardcore Save & Quit keeps the pause menu open with the error. Code review APPROVE, QA ACCEPT WITH LIMITS, PO ACCEPT.
+
+No showcase scenario: this is a host save/load screen flow with no simulation behaviour to show; the Release screenshots stand in.
+
+Unverified:
+- Sanctuary save refusal is tested at package level only (`RunSavePreparation`), not through the worker.
+- Play-time continuity after a load is test-only; the game has no on-screen play-time readout (visual check recorded UNVERIFIED for that reason).
+- The New Run / Restart play-time test asserts "at most the first frame's `totalSteps`", not exactly 0.
+- Behaviour change: inside a sanctuary, play time shows 0 until the tick passes the run's old start tick (saves are refused there anyway).
+- Deferred review minors: possibly one stale or black frame between the load-success hop and the worker's `markRunStartApplied`; redundant `@MainActor` on the handlers; `refreshSaveSlots` runs twice after a successful Save & Quit; a 200 ms pump margin in one test.
+- The load error shows raw system text ("SimulationCore.SaveError error 19.") and the bitmap font draws the typographic apostrophe as "?" (follow-up `save-error-player-messages`).
+- Pre-existing: the title's save summary line sits tight against the bottom of the Continue button.
+- No physical iPhone or touch check.

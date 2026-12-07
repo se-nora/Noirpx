@@ -292,7 +292,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     // Preload table: (Material, Material) canonical pair → resolved asset name that loads.
-    // Built once in preloadAssets() on audioQueue. Key is (minRaw << 8 | maxRaw) for order independence.
+    // Built once in init, before any play(). Key is (minRaw << 8 | maxRaw) for order independence.
     var contactBufferTable: [UInt16: String] = [:]
 
     /// Pair resolution function (internal, pure, order-independent except primary fallback).
@@ -497,7 +497,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         for (key, filename) in manifest where key.hasPrefix("music-") && (key.hasSuffix("-base") || key.hasSuffix("-layer1")) {
             let _ = assetLoader.load(named: filename)
         }
-        buildContactBufferTable()
     }
 
     /// Build the contact buffer table for all material pairs.

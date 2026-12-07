@@ -110,7 +110,6 @@ final class AudioCreatureVocalTests: XCTestCase {
                     let cent = relativeDifference(ma.centroid, mb.centroid)
                     let detail = "\(event) \(a) [\(ma)] vs \(b) [\(mb)]: rel dur \(dur), dom \(dom), cent \(cent)"
                     XCTAssertGreaterThanOrEqual(max(dur, dom, cent), 0.10, "under 10% apart: \(detail)")
-                    TMPMARGIN.record(event: event, any: max(dur, dom, cent), cross: vocalFamilies[a] != vocalFamilies[b] ? max(dom, cent) : nil, pair: "\(a)/\(b)")
                     if vocalFamilies[a] != vocalFamilies[b] {
                         XCTAssertGreaterThanOrEqual(max(dom, cent), 0.20,
                             "families \(vocalFamilies[a]!) vs \(vocalFamilies[b]!) under 20% apart: \(detail)")
@@ -426,16 +425,6 @@ final class AudioCreatureVocalTests: XCTestCase {
     }
 
     private enum TestError: Error { case drainTimeout }
-}
-
-enum TMPMARGIN {
-    nonisolated(unsafe) static var any: [String: (Double, String)] = [:]
-    nonisolated(unsafe) static var cross: [String: (Double, String)] = [:]
-    static func record(event: String, any a: Double, cross c: Double?, pair: String) {
-        if a < (any[event]?.0 ?? .infinity) { any[event] = (a, pair) }
-        if let c, c < (cross[event]?.0 ?? .infinity) { cross[event] = (c, pair) }
-        print("TMPMARGIN \(event) any=\(any[event]!) cross=\(String(describing: cross[event]))")
-    }
 }
 
 private final class SinkCollector: @unchecked Sendable {

@@ -34,3 +34,40 @@ Out of scope: the content-decode mark (`save-corrupted-content-mark`), fixing th
 
 ## Result
 
+Verification only: the corrupted-slot delete flow behaved as specified and no code changed (so no code review or tester round, and no showcase scenario: nothing visible or behavioral is new).
+
+Host tests: `xcodebuild test ... -only-testing:AppleHostTests/RunLoadTransitionTests` (run with `TEST_RUNNER_CFFIXED_USER_HOME` set to a worktree `.goal/testhome`) executed 34 tests with 0 failures. Passed by name: testDeleteConfirmEmptiesCorruptedSlotInLoadPicker, testDeleteCancelAndEscapeLeaveFilesByteIdentical, testSaveModeDeleteCancelAndEscapeLeaveFilesByteIdentical, testSaveModeDeleteWritesNothingAndStaysPaused, testDeleteSkipsSlotThatBecameHealthyWhileDialogOpen, testDeleteRefusedWhileLoadPending, testDeleteRefusedWhileSaveQuitPending, testFailedDeleteShowsErrorAndRereadsStatuses, testDeletingLastNonEmptySlotDisablesContinue.
+
+Release app (screenctl, 16 recorded captures under `build/launch/`, visual check PASS):
+- `a-load-picker.png`: slot 1 valid (saved in-app), slot 2 Corrupted with Delete, slot 3 Empty. `b-delete-confirm.png`: "Delete Slot 2?". `c-after-delete.png`: slot 2 Empty, slot 1 unchanged.
+- `d-save-picker.png`: Delete on the corrupted card in the pause Save & Quit picker. `e-continue-grey.png`: Continue greyed after deleting the only non-empty (corrupted) slot.
+- `f-damaged-load.png`: a save with valid header and sidecar and an all-0xFF payload shows "Failed to load run from slot 3: ... (SimulationCore.SaveError error 19.)"; the app kept running.
+
+Isolation: the app ran with `CFFIXED_USER_HOME` set to `.goal/fakehome`; three sentinel files all listed as Corrupted (`iso-sentinels.png`) before anything was written. The launched PID 62708 exited.
+
+Byte check (`shasum -a 256` of every file in the fake save folder). After Cancel and after Escape the list was identical to the one before the dialog; in save mode, open dialog, Escape and Quit to Menu left it identical too. Before:
+
+```
+5d647dd5d9571ed48cc04afb7fccd4e252ff7ec720b8429d581365a3dcd1916e  slot_1.meta.json
+dbe1bb48ae2c4ab1bf2c5b3c59987a8bae965cadd3c5f561f108c54917963782  slot_1.nrsv
+33b8ec967ad5fc2e41569fc316b38e9a023fabc35ed8cb7dbd2b7cb0379f2d83  slot_2.meta.json
+190ec5866025b9e692c90b12b3f4f317d49d96964b06cdbc20c689c305af56f0  slot_2.meta.json.tmp
+19b08c8f11df81ad8779ac4fb3c23acd45a364528f1b969afa430b9236d8ff74  slot_2.nrsv
+324666711e380df0a9e1effca9bf6782d786ee9b6e2ac874a2d1691641311245  slot_2.nrsv.tmp
+```
+
+After confirm (all four slot 2 files gone, slot 1 unchanged):
+
+```
+5d647dd5d9571ed48cc04afb7fccd4e252ff7ec720b8429d581365a3dcd1916e  slot_1.meta.json
+dbe1bb48ae2c4ab1bf2c5b3c59987a8bae965cadd3c5f561f108c54917963782  slot_1.nrsv
+```
+
+Unverified:
+- A failed delete's on-screen error and a confirmed delete in save mode: host tests only.
+- The confirmation for slots 1 and 3, keyboard focus, VoiceOver, double-click timing, other window sizes, iOS and touch.
+- Damaged payloads other than all-0xFF.
+- That the host-test phase never read the real save folder: inferred from the redirect and the tests' temporary save folders; the real folder was deliberately not listed.
+
+Seen, not fixed (outside this goal's scope): the load error shows a raw error code and a "?" for the apostrophe (`save-error-player-messages`); the "Corrupted" badge text sits at the top edge of its red box; in the save-mode picker, pause-menu outlines show between the cards and the header crowds the Settings border (`slot-picker-visual-polish`).
+

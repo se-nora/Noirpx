@@ -9,6 +9,7 @@ depends: [audio-assets, audio-creature, audio-sfx-pcm-encoding-fix]
 blocked-by: []
 areas: [audio, assets, sim-rules]
 group: audio-engine
+runner: claude
 ---
 
 ## Why

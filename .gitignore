@@ -1,2 +1,6 @@
 # Scratch test for device benchmark - never commit
 AppleHostTests/DevicePhasedBenchmarkScratchTests.swift
+
+# Build artifacts
+.build/
+DerivedData/

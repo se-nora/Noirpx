@@ -28,7 +28,7 @@ Out of scope: new picker or dialog features, corrupted-slot deletion (`save-corr
 - [ ] Release build PNGs with screenctl, save folder holding slot 1 valid (saved in-app), slot 2 garbage bytes, slot 3 absent: (a) pause menu with Save & Quit enabled; (b) save picker showing one occupied, one corrupted, one empty card; (c) overwrite dialog for the occupied slot showing its date and run summary; (d) overwrite dialog for the corrupted slot showing the Corrupted badge; (e) title screen after saving to the empty slot; optional (f) Save & Quit greyed in a hardcore run
 - [ ] Cancel check: `shasum` of the slot 1 and slot 2 files (incl. sidecars) taken before opening the dialogs and after Cancel/Escape are identical, both listed in `## Result`
 - [ ] Relaunch check: after (e), quit the app and relaunch with the same save folder; Continue's picker shows the newly saved run in the chosen slot (seed matches the run played) and selecting it resumes that run (PNG or written observation)
-- [ ] Save folder isolated via a `CFFIXED_USER_HOME` fake home inside the worktree `.goal/`, or `~/Documents/noirpx/saves` backed up before and restored after, stated in `## Result`
+- [ ] Save folder isolated by launching with `NOIRPX_SAVE_DIR` set to an absolute folder inside the worktree `.goal/`, stated in `## Result`
 - [ ] Every launched app PID confirmed exited
 - [ ] If the host tests or captures still cannot execute, `## Result` records the exact error and what was tried, and the goal is blocked on a GUI session instead of looping
 

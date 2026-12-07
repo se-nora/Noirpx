@@ -21,9 +21,9 @@ hangs for six minutes and gives no cause blocks every full-tier merge.
 
 ## Scope
 
-- Reproduce on clean `main`. Find the cause: a macOS privacy (TCC) prompt for
-  ~/Documents when the test host reads the save folder (suspected), a stray
-  dialog, or a parallel xcodebuild.
+- Reproduce on clean `main`. Find the cause: a stray dialog, a parallel
+  xcodebuild, or a macOS privacy (TCC) prompt. The save folder is an unlikely
+  source: the scheme's Test action points it at `.build/test-saves`.
 - Make `checks.sh` detect the hang and fail fast with a clear message and
   the likely fix, instead of waiting for the xcodebuild timeout.
 - Out of scope: MetalRenderer behaviour itself.

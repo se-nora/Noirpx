@@ -31,7 +31,7 @@ A save with a valid header and sidecar but damaged content lists as healthy and 
 
 - [ ] `GameModel` tests with a temporary save folder: a content decode failure turns the slot `.corrupted`; a confirmed delete and a successful save to that slot each clear the mark; an I/O error, a busy refusal and an unsupported format version do not set it
 - [ ] Run with `xcodebuild test -project Noirpx.xcodeproj -scheme Noirpx -destination 'platform=macOS' -only-testing:AppleHostTests`; cover the mark decision logic in a `swift test` target as well
-- [ ] Manual macOS Release run: load a save with a valid header and damaged payload without a crash; the card then shows Corrupted with Delete, and deleting it empties the slot. Back up `~/Documents/noirpx/saves` first and restore it afterwards
+- [ ] Manual macOS Release run: load a save with a valid header and damaged payload without a crash; the card then shows Corrupted with Delete, and deleting it empties the slot. Launch with `NOIRPX_SAVE_DIR` set to an absolute folder inside the worktree `.goal/`
 - [ ] `scripts/checks.sh <worktree> --quick` passes
 
 ## Result

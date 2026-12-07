@@ -28,7 +28,7 @@ This is a parent goal tracking the sub-goals listed in `depends`. They deliver i
 
 4. **Deterministic replay tests** (`save-v4-tests`): Full `SaveResumeTests` equivalence for 200 ticks with creatures, wand casts, health/gold/perk changes, flask use, level transitions. v3 fallback test. Sanctuary guard test.
 
-5. **File persistence layer** (`save-store-io`): New `GamePersistence` SwiftPM target. `SaveStore` with atomic write (temp + rename) to `Documents/noirpx/saves/slot_1.nrsv..slot_3.nrsv` + JSON sidecar `slot_N.meta.json` for metadata. `listSlots() -> [SaveSlotMetadata]`, `save/load/delete`. No simulation imports.
+5. **File persistence layer** (`save-store-io`): New `GamePersistence` SwiftPM target. `SaveStore` with atomic write (temp + rename) to `slot_1.nrsv..slot_3.nrsv` in the save folder (README, "Save folder") + JSON sidecar `slot_N.meta.json` for metadata. `listSlots() -> [SaveSlotMetadata]`, `save/load/delete`. No simulation imports.
 
 6. **Slot metadata** (`save-slot-metadata`): `SaveSlotMetadata` struct (slotIndex, seed, level, biomeName, depthY, runGold, playTimeTicks, saveDate, formatVersion, fileSize). Extraction from `CaveRun` / `SnapshotBundle` for UI previews.
 
@@ -51,7 +51,7 @@ This is a parent goal tracking the sub-goals listed in `depends`. They deliver i
 - [ ] Full CaveRun round-trip: creatures, wands (loadout + runtime), flask, health, gold, perks, level, outcome, sanctuary, world meta, biome hazards
 - [ ] v3 saves decode with defaults; v1 Beacon Run rejected
 - [ ] Deterministic replay: save at tick M, load, advance N ticks → matches unsaved control
-- [ ] 3 save slots persisted to `Documents/noirpx/saves/slot_1..3.nrsv` + sidecar metadata
+- [ ] 3 save slots persisted to `slot_1..3.nrsv` in the save folder + sidecar metadata
 - [ ] Pause "Save & Quit" → slot picker → overwrite confirm → title screen
 - [ ] Title "Continue" → 3-slot list with metadata (seed, level/biome, depth, gold, time, date, health/wand preview)
 - [ ] Corrupted slot shows red badge, allows delete, no crash

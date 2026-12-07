@@ -342,8 +342,6 @@ final class LightingMetalTests: XCTestCase {
             lights: lights, tileLists: lists, mask: mask, width: width, height: height
         ).bytes
 
-        // Debug: print alphas at row 16 around the boundary
-        let rowStart = 16 * width * 4
 
         // Target (39, 16): index = 16 * 64 + 39 = 1063 → depth=31.5 → transmission > 0
         let beforeOffset = (16 * width + 39) * 4
@@ -480,7 +478,7 @@ final class LightingMetalTests: XCTestCase {
             height: fixture.height
         )
 
-        // SHA-256 digests recorded from shipping main branch (commit 2026-12-07, seed 0x123456789ABCDEF0 for cave/lava, seed 0x5EED_7117 for seeded).
+        // SHA-256 digests recorded from shipping main branch (commit 5b6138c1420a2b407c57316ea395f8ada980e687, seed 0x123456789ABCDEF0 for cave/lava, seed 0x5EED_7117 for seeded).
         // Update these when the shipping main baseline changes.
         let expectedDigests: [(name: String, bytes: [UInt8], digest: String)] = [
             ("fixture", fixtureCPU, "eced3b8afcd163668400b56e90c7adf182c91739fd3edf7171c2350a2e81b970"),
@@ -573,19 +571,21 @@ final class LightingBenchmarkTests: XCTestCase {
                     packedLights: packed, tileLists: unculledLists, attenuationMask: mask, width: width, height: height
                 )
             }
-
-            let kernelShared = kernel
             let threadgroupHeight = LightTileLists.tileSize
-            let kernelNoShared = try LightingMetalHarness.Kernel(
+            let kernelShared = try LightingMetalHarness.Kernel(
                 device: device,
                 msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: true)
             )
+            let kernelNoShared = try LightingMetalHarness.Kernel(
+                device: device,
+                msl: LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: false)
+            )
             let variants: [(kernel: LightingMetalHarness.Kernel, lights: [GPULight], lists: LightTileLists, threadgroup: MTLSize?)] = [
-                (kernelShared, packed, culledLists, nil),     // A+B: shipping + shared attenuation
-                (kernelNoShared, packed, culledLists, nil),   // A only: shipping + early exit, no shared mem
-                (kernelShared, packed, unculledLists, nil),   // no culling
-                (kernelShared, noRay, culledLists, nil),      // no shadow rays (baseline for Lever A)
-                (kernelShared, noRay, unculledLists, nil),    // no culling + no rays
+                (kernelShared, packed, culledLists, nil),     // A+B: shipping + shared attenuation (Lever B)
+                (kernelNoShared, packed, culledLists, nil),   // A only: shipping + early exit, no shared mem (shipping)
+                (kernelShared, packed, unculledLists, nil),   // no culling + shared
+                (kernelShared, noRay, culledLists, nil),      // no shadow rays + shared (baseline for Lever A)
+                (kernelShared, noRay, unculledLists, nil),    // no culling + no rays + shared
                 (kernelShared, packed, culledLists, tew4)     // TEW4 threadgroup
             ]
             func dispatch(_ variant: Int) throws -> Double {

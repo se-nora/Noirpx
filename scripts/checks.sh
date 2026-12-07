@@ -14,6 +14,9 @@
 # cases in batches on one process per worker slot (scheduled from the
 # per-test durations it records in .build/noirpx-test-timings.tsv) instead of
 # `swift test --parallel`'s one process per test.
+#
+# --quick also runs scripts/test-showcase-videos.sh against the release
+# CaptureComparison that the unit-test step built; --full and --ios do not.
 set -eu
 
 wt="${1:?usage: $0 <worktree-path> [--quick|--full|--ios]}"
@@ -45,6 +48,7 @@ overall_start="$(now)"
 case "$mode" in
   --quick)
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
+    run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "xcodebuild iOS Simulator Debug" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Debug -destination 'generic/platform=iOS Simulator' \

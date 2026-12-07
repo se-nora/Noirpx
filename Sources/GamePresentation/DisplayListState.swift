@@ -167,6 +167,8 @@ public struct DisplayListState: Equatable, Sendable {
     public let saveSlotStatuses: [SaveSlotStatus]
     /// The open slot picker's mode, or nil when the picker is closed.
     public let slotPicker: SlotPickerMode?
+    /// The question open over the slot picker, or nil when none is asked.
+    public let slotConfirmation: SlotConfirmation?
     /// Continue is enabled unless every slot is empty (a corrupted slot still
     /// opens the list so the player can see it).
     public var continueEnabled: Bool {
@@ -193,6 +195,10 @@ public struct DisplayListState: Equatable, Sendable {
     public var inSanctuary: Bool {
         if case .inSanctuary = sanctuaryState { return true }
         return false
+    }
+    /// Save & Quit is offered only outside the sanctuary and without hardcore.
+    public var saveAllowed: Bool {
+        SlotPickerFlow.saveAllowed(inSanctuary: inSanctuary, runModifiers: runModifiers)
     }
 
     // Wand edit (sanctuary only)
@@ -261,6 +267,7 @@ public struct DisplayListState: Equatable, Sendable {
         versionString: String = "",
         saveSlotStatuses: [SaveSlotStatus] = SaveSlotStatus.allEmpty,
         slotPicker: SlotPickerMode? = nil,
+        slotConfirmation: SlotConfirmation? = nil,
         seedEntryOpen: Bool = false,
         seedEntryValue: String = "",
         pendingRunModifiers: RunModifiers = .none,
@@ -346,6 +353,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.versionString = versionString
         self.saveSlotStatuses = saveSlotStatuses
         self.slotPicker = slotPicker
+        self.slotConfirmation = slotConfirmation
         self.seedEntryOpen = seedEntryOpen
         self.seedEntryValue = seedEntryValue
         self.pendingRunModifiers = pendingRunModifiers

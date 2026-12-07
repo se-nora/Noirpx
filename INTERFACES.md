@@ -39,8 +39,8 @@ This file is an index. Each contract lives in one subsystem document under
 - [Host and input](docs/interfaces/host-and-input.md) - host timing, renderer,
   camera, brush, and input mapping.
 - [HUD](docs/interfaces/hud.md) - the shared Metal HUD tree, hit-testing and
-  touch controls, material discovery, explored world map, and the title slot
-  picker.
+  touch controls, material discovery, explored world map, and the title and
+  pause slot pickers with overwrite confirmation.
 
 Rules that span subsystems are stated in the document that owns them. The
 original single-file chronological order is not preserved.

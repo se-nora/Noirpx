@@ -1,10 +1,31 @@
 import Foundation
 import GamePersistence
+import SimulationCore
 
-/// What picking a slot in the slot picker does. Sibling features add cases
-/// (for example saving into a slot); the picker's tags and layout are shared.
+/// What picking a slot in the slot picker does. Sibling features add cases;
+/// the picker's tags and layout are shared.
 public enum SlotPickerMode: Equatable, Sendable {
+    /// Pick an occupied slot to load its run (title screen).
     case load
+    /// Pick any slot to save the current run into it (pause menu).
+    case save
+}
+
+/// A question asked about one save slot before acting on it. Sibling goals add kinds.
+public struct SlotConfirmation: Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        /// Replace the run already stored in the slot.
+        case overwrite
+    }
+
+    public let kind: Kind
+    /// 1-based slot number.
+    public let slot: Int
+
+    public init(kind: Kind, slot: Int) {
+        self.kind = kind
+        self.slot = slot
+    }
 }
 
 /// The decision `SlotPickerFlow.action` makes for one tapped display action.
@@ -13,6 +34,12 @@ public enum SlotPickerAction: Equatable, Sendable {
     case open(SlotPickerMode)
     /// Load the run in this 1-based slot.
     case load(slot: Int)
+    /// Save the current run into this 1-based slot, then quit to the title.
+    case save(slot: Int)
+    /// Show this question over the picker.
+    case confirm(SlotConfirmation)
+    /// Close the question and keep the picker open.
+    case cancelConfirmation
     /// Close the picker.
     case close
     /// Nothing to do.
@@ -22,24 +49,58 @@ public enum SlotPickerAction: Equatable, Sendable {
 /// Pure decision rules for the slot picker, kept apart from the host so they
 /// are testable without a window.
 public enum SlotPickerFlow {
-    /// The action for `tag` given the open picker (nil when closed), the current
-    /// slot statuses, and whether a run load is already in flight.
+    /// Whether the current run may be saved: not in the sanctuary and not hardcore.
+    public static func saveAllowed(inSanctuary: Bool, runModifiers: RunModifiers) -> Bool {
+        !inSanctuary && !runModifiers.contains(.hardcore)
+    }
+
+    /// The action for `tag` given the open picker (nil when closed), the open
+    /// confirmation (nil when none), the current slot statuses, whether a run
+    /// load or save is already in flight, and whether the run may be saved.
     public static func action(
         for tag: DisplayActionTag,
         picker: SlotPickerMode?,
+        confirmation: SlotConfirmation? = nil,
         statuses: [SaveSlotStatus],
-        loadPending: Bool
+        loadPending: Bool,
+        savePending: Bool = false,
+        saveAllowed: Bool = false
     ) -> SlotPickerAction {
         switch tag {
         case .titleContinue:
-            guard !loadPending, picker == nil else { return .ignore }
+            guard !loadPending, picker == nil, confirmation == nil else { return .ignore }
             return .open(.load)
+        case .pauseSaveQuit:
+            guard picker == nil, confirmation == nil, saveAllowed, !savePending else { return .ignore }
+            return .open(.save)
         case .slotPickerSelect(let slot):
-            guard picker == .load, !loadPending,
-                  slot >= 1, slot <= statuses.count,
-                  case .occupied = statuses[slot - 1] else { return .ignore }
-            return .load(slot: slot)
+            switch picker {
+            case .load:
+                guard !loadPending,
+                      slot >= 1, slot <= statuses.count,
+                      case .occupied = statuses[slot - 1] else { return .ignore }
+                return .load(slot: slot)
+            case .save:
+                guard confirmation == nil, !savePending,
+                      slot >= 1, slot <= statuses.count else { return .ignore }
+                switch statuses[slot - 1] {
+                case .empty:
+                    return .save(slot: slot)
+                case .occupied, .corrupted:
+                    return .confirm(SlotConfirmation(kind: .overwrite, slot: slot))
+                }
+            case nil:
+                return .ignore
+            }
+        case .slotOverwriteConfirm:
+            guard picker == .save, let confirmation, confirmation.kind == .overwrite,
+                  !savePending else { return .ignore }
+            return .save(slot: confirmation.slot)
+        case .slotOverwriteCancel:
+            return confirmation == nil ? .ignore : .cancelConfirmation
         case .slotPickerClose:
+            if confirmation != nil { return .cancelConfirmation }
+            if picker == .save && savePending { return .ignore }
             return picker == nil ? .ignore : .close
         default:
             return .ignore
@@ -51,7 +112,7 @@ public enum SlotPickerFlow {
 enum SlotPickerStyle {
     static let cardBackground = DisplayColor.rgba(40, 40, 52, 255)
     static let cardBorder = DisplayColor.rgba(160, 160, 160, 255)
-    /// Empty and corrupted cards are not selectable, so they sit back.
+    /// Empty and corrupted cards are not selectable when loading, so they sit back.
     static let inactiveBackground = DisplayColor.rgba(24, 24, 30, 255)
     static let inactiveBorder = DisplayColor.rgba(80, 80, 80, 255)
     static let text = DisplayColor.rgba(255, 255, 255, 255)
@@ -71,6 +132,16 @@ enum SlotPickerStyle {
             parts.year ?? 0, parts.month ?? 0, parts.day ?? 0, parts.hour ?? 0, parts.minute ?? 0
         )
     }
+
+    /// The three run-summary lines of an occupied slot: seed, level with biome
+    /// and depth, gold with play time.
+    static func summaryLines(_ metadata: SaveSlotMetadata) -> [String] {
+        [
+            "Seed \(metadata.seed)",
+            "Level \(metadata.level)  \(metadata.biomeName)  Depth \(metadata.depthY)",
+            "Gold \(metadata.runGold)  Time \(HUDLayout.formatPlayTime(metadata.playTimeTicks))",
+        ]
+    }
 }
 
 extension HUDLayout {
@@ -78,21 +149,40 @@ extension HUDLayout {
     private static let slotCardPadding = 4
     /// Gap between cards.
     private static let slotCardGap = 4
-    /// Gap between the last card and the Close button.
+    /// Gap between the last card and the Close button, and below the save-mode header.
     private static let slotCloseGap = 6
     /// Narrowest card that still lets all three sit side by side.
     private static let slotCardMinColumnWidth = 170
 
+    /// Whether the slot picker shows in `state`: the load picker over the title
+    /// screen, the save picker over the pause overlay (not over the title or
+    /// the settings screen).
+    static func slotPickerVisible(_ state: DisplayListState) -> Bool {
+        switch state.slotPicker {
+        case .load: return state.titleScreen
+        case .save: return state.pauseOpen && !state.titleScreen && !state.settingsOpen
+        case nil: return false
+        }
+    }
+
     /// Builds the slot picker: three cards (slot 1 to 3; empty, occupied, or
-    /// corrupted) and a Close button, below the title header. Cards sit side by
-    /// side when each can be at least 170 px wide, else they stack full width.
-    /// Only occupied cards and Close have hit regions. Returns an empty
-    /// `DisplayList` unless the title screen shows an open picker.
+    /// corrupted) and a Close button. Cards sit side by side when each can be
+    /// at least 170 px wide, else they stack full width.
+    ///
+    /// Load mode (title screen) sits below the title header; only occupied
+    /// cards and Close have hit regions. Save mode (pause menu) puts a
+    /// "Choose a slot to save" header above the cards, centres the block on a
+    /// dim scrim whose full-screen `.hudPanel` region swallows taps, and makes
+    /// every card selectable. While `state.slotConfirmation` is open the
+    /// picker draws but adds no hit regions of its own.
+    /// Returns an empty `DisplayList` unless `slotPickerVisible(state)`.
     /// Pure: takes state in, returns a DisplayList out; never mutates state.
     public static func slotPicker(width: Int, height: Int, state: DisplayListState) -> DisplayList {
         var list = DisplayList(width: width, height: height)
-        guard state.titleScreen, state.slotPicker != nil, width > 0, height > 0 else { return list }
+        guard slotPickerVisible(state), width > 0, height > 0 else { return list }
 
+        let isSave = state.slotPicker == .save
+        let live = state.slotConfirmation == nil
         let fs = fontSize(forHeight: height)
         let lh = lineHeight(forFontSize: fs)
         let op = outerPadding(forHeight: height)
@@ -109,8 +199,17 @@ extension HUDLayout {
         let cardsHeight = sideBySide ? cardHeight : slotCount * cardHeight + (slotCount - 1) * gap
         let needed = cardsHeight + slotCloseGap + closeHeight
 
-        let contentTop = titleHeader(width: width, height: height).contentTop
-        let top = max(op, min(contentTop, height - op - needed))
+        let headerHeight = isSave ? lh + slotCloseGap : 0
+        let top: Int
+        let blockTop: Int
+        if isSave {
+            blockTop = max(op, (height - (headerHeight + needed)) / 2)
+            top = blockTop + headerHeight
+        } else {
+            let contentTop = titleHeader(width: width, height: height).contentTop
+            blockTop = 0
+            top = max(op, min(contentTop, height - op - needed))
+        }
         let rowWidth = sideBySide ? slotCount * cardWidth + (slotCount - 1) * gap : cardWidth
         let left = max(0, (width - rowWidth) / 2)
 
@@ -124,20 +223,36 @@ extension HUDLayout {
             ))
         }
 
+        if isSave {
+            list.append(.fillRect(
+                rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+                color: .rgba(0, 0, 0, 160)
+            ))
+            if live {
+                list.append(.hitRegion(
+                    rect: DisplayRect(x: 0, y: 0, width: width, height: height),
+                    actionTag: .hudPanel
+                ))
+            }
+            let header = fittedLine("Choose a slot to save", maxWidth: width - 2 * op)
+            addText(header, x: max(0, (width - BitmapFont.textWidth(header)) / 2), y: blockTop,
+                    maxWidth: width - 2 * op, color: SlotPickerStyle.text)
+        }
+
         for index in 0..<slotCount {
             let status = index < state.saveSlotStatuses.count ? state.saveSlotStatuses[index] : .empty
             let cardX = sideBySide ? left + index * (cardWidth + gap) : left
             let cardY = sideBySide ? top : top + index * (cardHeight + gap)
             let card = DisplayRect(x: cardX, y: cardY, width: cardWidth, height: cardHeight)
-            let occupied = status.metadata != nil
+            let active = isSave || status.metadata != nil
             list.append(.roundRect(
                 rect: card,
-                color: occupied ? SlotPickerStyle.cardBackground : SlotPickerStyle.inactiveBackground,
+                color: active ? SlotPickerStyle.cardBackground : SlotPickerStyle.inactiveBackground,
                 cornerRadius: 6
             ))
             list.append(.strokeRect(
                 rect: card,
-                color: occupied ? SlotPickerStyle.cardBorder : SlotPickerStyle.inactiveBorder,
+                color: active ? SlotPickerStyle.cardBorder : SlotPickerStyle.inactiveBorder,
                 lineWidth: 1
             ))
 
@@ -175,16 +290,18 @@ extension HUDLayout {
             // Rows 2-4: run summary (occupied), "Empty" (empty), blank (corrupted).
             switch status {
             case .occupied(let metadata):
-                addText("Seed \(metadata.seed)", x: innerX, y: rowY(1), maxWidth: innerWidth, color: SlotPickerStyle.text)
-                addText("Level \(metadata.level)  \(metadata.biomeName)  Depth \(metadata.depthY)",
-                        x: innerX, y: rowY(2), maxWidth: innerWidth, color: SlotPickerStyle.detail)
-                addText("Gold \(metadata.runGold)  Time \(formatPlayTime(metadata.playTimeTicks))",
-                        x: innerX, y: rowY(3), maxWidth: innerWidth, color: SlotPickerStyle.detail)
-                list.append(.hitRegion(rect: card, actionTag: .slotPickerSelect(index + 1)))
+                for (offset, line) in SlotPickerStyle.summaryLines(metadata).enumerated() {
+                    addText(line, x: innerX, y: rowY(offset + 1), maxWidth: innerWidth,
+                            color: offset == 0 ? SlotPickerStyle.text : SlotPickerStyle.detail)
+                }
             case .empty:
-                addText("Empty", x: innerX, y: rowY(1), maxWidth: innerWidth, color: SlotPickerStyle.dim)
+                addText("Empty", x: innerX, y: rowY(1), maxWidth: innerWidth,
+                        color: isSave ? SlotPickerStyle.detail : SlotPickerStyle.dim)
             case .corrupted:
                 break
+            }
+            if live && (isSave || status.metadata != nil) {
+                list.append(.hitRegion(rect: card, actionTag: .slotPickerSelect(index + 1)))
             }
         }
 
@@ -207,13 +324,15 @@ extension HUDLayout {
             runs: [DisplayTextRun(text: "Close", color: SlotPickerStyle.text)],
             baselineFromTop: BitmapFont.centeredBaseline(inHeight: closeRect.height)
         ))
-        list.append(.hitRegion(rect: closeRect, actionTag: .slotPickerClose))
+        if live {
+            list.append(.hitRegion(rect: closeRect, actionTag: .slotPickerClose))
+        }
 
         return list
     }
 }
 
-/// Renders the slot picker over the title screen using viewport dimensions.
+/// Renders the slot picker (over the title screen or the pause overlay) using viewport dimensions.
 public struct SlotPickerComponent: UIComponent {
     public let id: String = "slotPicker"
     public var frame: ComponentFrame = ComponentFrame(origin: .zero, size: .zero)
@@ -221,7 +340,7 @@ public struct SlotPickerComponent: UIComponent {
     public init() {}
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
-        guard state.titleScreen && state.slotPicker != nil else { return }
+        guard HUDLayout.slotPickerVisible(state) else { return }
         let width = provider.scaled(state.viewportWidth)
         let height = provider.scaled(state.viewportHeight)
         frame = ComponentFrame(

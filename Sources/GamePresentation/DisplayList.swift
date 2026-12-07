@@ -143,6 +143,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     // Slot picker actions (mode-neutral; the picker mode decides what a pick does)
     case slotPickerSelect(Int)        // 1-based slot number
     case slotPickerClose
+    case slotOverwriteConfirm
+    case slotOverwriteCancel
 
     // Title seed entry keypad actions
     case titleSeedDigit(Int)
@@ -213,6 +215,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleSeedEntry: return "titleSeedEntry"
         case .slotPickerSelect(let n): return "slotPickerSelect:\(n)"
         case .slotPickerClose: return "slotPickerClose"
+        case .slotOverwriteConfirm: return "slotOverwriteConfirm"
+        case .slotOverwriteCancel: return "slotOverwriteCancel"
         case .titleSeedDigit(let i): return "titleSeedDigit:\(i)"
         case .titleSeedBackspace: return "titleSeedBackspace"
         case .titleSeedClear: return "titleSeedClear"
@@ -295,6 +299,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "titleQuit": return .titleQuit
         case "titleSeedEntry": return .titleSeedEntry
         case "slotPickerClose": return .slotPickerClose
+        case "slotOverwriteConfirm": return .slotOverwriteConfirm
+        case "slotOverwriteCancel": return .slotOverwriteCancel
         case "titleSeedBackspace": return .titleSeedBackspace
         case "titleSeedClear": return .titleSeedClear
         case "titleSeedRandom": return .titleSeedRandom

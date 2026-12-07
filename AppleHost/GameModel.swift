@@ -57,8 +57,12 @@ final class GameModel: ObservableObject {
     /// refreshed from `SaveStore.slotStatuses()` on launch, picker open, save,
     /// delete, load completion and return to title.
     @Published private(set) var saveSlotStatuses: [SaveSlotStatus] = SaveSlotStatus.allEmpty
-    /// Slot picker overlay on the title screen; nil when closed.
+    /// Slot picker overlay (load on the title screen, save in the pause
+    /// menu); nil when closed.
     @Published private(set) var slotPicker: SlotPickerMode?
+    /// Question open over the slot picker (overwrite confirmation); nil when
+    /// closed.
+    @Published private(set) var slotConfirmation: SlotConfirmation?
     /// Request bookkeeping for loads and saves (pending ids, status error).
     @Published private var requestGate = RunRequestGate()
     /// Status line shown on the title screen and pause menu. Set by a failed
@@ -342,6 +346,7 @@ final class GameModel: ObservableObject {
                 versionString: versionString,
                 saveSlotStatuses: saveSlotStatuses,
                 slotPicker: slotPicker,
+                slotConfirmation: slotConfirmation,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
                 pendingRunModifiers: pendingRunModifiers,
@@ -435,7 +440,8 @@ final class GameModel: ObservableObject {
                 titleScreen: false,
                 versionString: versionString,
                 saveSlotStatuses: saveSlotStatuses,
-                slotPicker: nil,
+                slotPicker: slotPicker,
+                slotConfirmation: slotConfirmation,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
                 pendingRunModifiers: pendingRunModifiers,
@@ -798,6 +804,7 @@ final class GameModel: ObservableObject {
         isPaused = false
         settingsOrigin = nil
         slotPicker = nil
+        slotConfirmation = nil
         closeSeedEntry()
         showWorldMap = false
         inventoryOpen = false
@@ -924,10 +931,17 @@ final class GameModel: ObservableObject {
     }
 
     /// The worker could not save (or refused): report it and stay on the
-    /// current screen, even for a Save & Quit.
+    /// current screen, even for a Save & Quit. A failed Save & Quit also
+    /// closes the save picker and dialog, back to the pause menu with the
+    /// error.
     @MainActor
     private func handleSaveFailed(request: UInt64, message: String) {
+        let failedSaveQuit = requestGate.pendingSaveQuit == request
         requestGate.failSave(request, message: "Save failed: \(message)")
+        if failedSaveQuit && slotPicker == .save {
+            slotPicker = nil
+            slotConfirmation = nil
+        }
         onRunRequestSettled?(.saveFailed)
     }
 
@@ -1368,6 +1382,8 @@ final class GameModel: ObservableObject {
     /// Resumes the simulation from a paused state.
     func resume() {
         isPaused = false
+        slotPicker = nil
+        slotConfirmation = nil
         setAppScreen(.playing)
     }
 
@@ -1396,13 +1412,15 @@ final class GameModel: ObservableObject {
             openSettings()
         case .titleQuit:
             quitApp()
-        case .titleContinue, .slotPickerSelect, .slotPickerClose:
-            applySlotPicker(SlotPickerFlow.action(
-                for: tag,
-                picker: slotPicker,
-                statuses: saveSlotStatuses,
-                loadPending: requestGate.isLoadPending
-            ))
+        case .titleContinue, .slotPickerSelect, .slotPickerClose, .pauseSaveQuit,
+             .slotOverwriteConfirm, .slotOverwriteCancel:
+            // A Save & Quit write on the worker may be in flight, so the slot
+            // files are only re-read when none is pending.
+            if case .slotPickerSelect = tag, slotPicker == .save, slotConfirmation == nil,
+               requestGate.pendingSaveQuit == nil {
+                refreshSaveSlots()
+            }
+            applySlotPicker(slotPickerAction(for: tag))
         case .deathToTitle:
             returnToTitle()
         case .titleNewRun:
@@ -1413,8 +1431,6 @@ final class GameModel: ObservableObject {
         case .titleDailyRun:
             slotPicker = nil
             dailyRun()
-        case .pauseSaveQuit:
-            saveRun(slot: 1, quitOnSuccess: true)
         case .pauseQuitMenu:
             returnToTitle()
         case .settingsTab(let tab):
@@ -1573,18 +1589,50 @@ final class GameModel: ObservableObject {
         if loadingProgress != nil || pendingRunRequest != nil { endRunLoading() }
         isPaused = false
         slotPicker = nil
+        slotConfirmation = nil
         setAppScreen(.title)
         refreshSaveSlots()
+    }
+
+    /// Asks `SlotPickerFlow` what `tag` does given the current picker,
+    /// dialog, slot statuses and pending requests.
+    private func slotPickerAction(for tag: DisplayActionTag) -> SlotPickerAction {
+        var inSanctuary = false
+        if case .inSanctuary = sanctuaryState { inSanctuary = true }
+        return SlotPickerFlow.action(
+            for: tag,
+            picker: slotPicker,
+            confirmation: slotConfirmation,
+            statuses: saveSlotStatuses,
+            loadPending: requestGate.isLoadPending,
+            savePending: requestGate.pendingSaveQuit != nil,
+            saveAllowed: SlotPickerFlow.saveAllowed(
+                inSanctuary: inSanctuary,
+                runModifiers: currentBundle?.runModifiers ?? .none
+            )
+        )
     }
 
     /// Applies a slot picker decision from `SlotPickerFlow`.
     private func applySlotPicker(_ action: SlotPickerAction) {
         switch action {
-        case .open(let mode):
+        case .open(.save):
+            guard appScreen == .paused && isPaused else { return }
+            refreshSaveSlots()
+            slotConfirmation = nil
+            slotPicker = .save
+        case .open(.load):
             guard appScreen == .title else { return }
             refreshSaveSlots()
             closeSeedEntry()
-            slotPicker = mode
+            slotPicker = .load
+        case .save(let slot):
+            slotConfirmation = nil
+            saveRun(slot: slot, quitOnSuccess: true)
+        case .confirm(let confirmation):
+            slotConfirmation = confirmation
+        case .cancelConfirmation:
+            slotConfirmation = nil
         case .load(let slot):
             do {
                 try loadRun(slot: slot)
@@ -1594,6 +1642,7 @@ final class GameModel: ObservableObject {
             }
         case .close:
             slotPicker = nil
+            slotConfirmation = nil
         case .ignore:
             break
         }
@@ -1611,12 +1660,13 @@ final class GameModel: ObservableObject {
         returnToTitle()
     }
 
-    /// Handles Escape key press: closes the slot picker if open, else dismisses
+    /// Handles Escape key press: steps back out of the slot picker (dialog,
+    /// then picker; ignored while a Save & Quit is pending), else dismisses
     /// seed entry if open, otherwise toggles pause when in gameplay (playing or
     /// paused).
     func handleEscape() {
-        if slotPicker != nil {
-            slotPicker = nil
+        if slotPicker != nil || slotConfirmation != nil {
+            applySlotPicker(slotPickerAction(for: .slotPickerClose))
         } else if seedEntryOpen {
             dismissSeedEntry()
         } else if appScreen == .playing || appScreen == .paused {

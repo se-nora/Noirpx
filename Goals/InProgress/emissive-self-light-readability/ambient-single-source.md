@@ -1,7 +1,7 @@
 ---
 id: ambient-single-source
 title: Take the composite's ambient light from one place
-status: todo
+status: inprogress
 priority: 27
 complexity: 2
 track: infra

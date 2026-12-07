@@ -188,7 +188,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         manifest
     }
 
-    /// Load an asset buffer for test verification (non-empty, 44.1 kHz mono).
+    /// Load an asset buffer for test verification .
     internal func loadAssetForTesting(named assetName: String) -> AVAudioPCMBuffer? {
         assetLoader.load(named: assetName)
     }

@@ -692,12 +692,17 @@ final class AudioEngineTests: XCTestCase {
         engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
-        // Continue to completion (total 120 steps from start)
-        for _ in 31...120 {
+        // The interrupt starts a fresh crossfade to Jungle.
+        var state = engine.crossfadeState()
+        XCTAssertEqual(state.targetBiome, "jungle")
+        XCTAssertEqual(state.step, 0, "interrupt restarts the crossfade")
+
+        // The fresh crossfade takes the full 120 steps.
+        for _ in 1...120 {
             engine.advanceCrossfadeForTesting()
         }
 
-        let state = engine.crossfadeState()
+        state = engine.crossfadeState()
         XCTAssertEqual(state.step, 0, "step resets to 0 after completion")
         XCTAssertNil(state.targetBiome)
         XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001)

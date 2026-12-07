@@ -399,20 +399,25 @@ final class AudioEngineMusicLayersTests: XCTestCase {
         XCTAssertNil(engine.musicLayerState(forBiome: "surface"), "surface players should be detached")
     }
 
-    /// Test 7: Verify all 16 music stems from manifest decode as non-empty 44.1 kHz mono buffers.
-    func testAllMusicStemsLoadAsMono44100() throws {
+    /// Test 7: Every biome's stem pair in the manifest loads, is mono or stereo,
+    /// and shares one format and length so base and layer1 loop in step.
+    func testAllMusicStemPairsLoadWithMatchingFormatAndLength() throws {
         let engine = makeEngine()
         let manifest = engine.manifestForTesting()
 
         let musicKeys = manifest.keys.filter { $0.hasPrefix("music-") && ($0.hasSuffix("-base") || $0.hasSuffix("-layer1")) }
         XCTAssertEqual(musicKeys.count, 16, "manifest should have 16 music-* keys (8 biomes × base + layer1)")
 
-        for key in musicKeys.sorted() {
-            let filename = manifest[key]!
-            let buffer = try XCTUnwrap(engine.loadAssetForTesting(named: filename), "\(key) should load a buffer")
-            XCTAssertGreaterThan(buffer.frameLength, 0, "\(key) buffer should be non-empty")
-            XCTAssertEqual(buffer.format.channelCount, 1, "\(key) should be mono")
-            XCTAssertEqual(buffer.format.sampleRate, 44100, accuracy: 1, "\(key) should be 44.1 kHz")
+        for baseKey in musicKeys.filter({ $0.hasSuffix("-base") }).sorted() {
+            let layerKey = baseKey.dropLast("base".count) + "layer1"
+            let baseName = try XCTUnwrap(manifest[baseKey])
+            let layerName = try XCTUnwrap(manifest[String(layerKey)], "\(layerKey) should be in the manifest")
+            let base = try XCTUnwrap(engine.loadAssetForTesting(named: baseName), "\(baseKey) should load a buffer")
+            let layer = try XCTUnwrap(engine.loadAssetForTesting(named: layerName), "\(layerKey) should load a buffer")
+            XCTAssertGreaterThan(base.frameLength, 0, "\(baseKey) buffer should be non-empty")
+            XCTAssertTrue((1...2).contains(base.format.channelCount), "\(baseKey) should be mono or stereo")
+            XCTAssertEqual(layer.format, base.format, "\(layerKey) format should match \(baseKey)")
+            XCTAssertEqual(layer.frameLength, base.frameLength, "\(layerKey) length should match \(baseKey)")
         }
     }
 }

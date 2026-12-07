@@ -47,7 +47,7 @@ final class AudioEngineRegressionTests: XCTestCase {
 
     /// Plays one contact event as its own drain batch; returns the sounds delivered.
     private func deliver(_ engine: AudioEngine, at position: CellPosition, tick: UInt64) -> Int {
-        let counter = TraceCounter()
+        let counter = RegressionTraceCounter()
         engine.mixerSink = { _ in counter.increment() }
         engine.play(.materialContact(
             material: .solid, secondaryMaterial: .water,
@@ -58,7 +58,7 @@ final class AudioEngineRegressionTests: XCTestCase {
     }
 }
 
-private final class TraceCounter: @unchecked Sendable {
+private final class RegressionTraceCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
     var value: Int { lock.withLock { count } }

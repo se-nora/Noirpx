@@ -160,6 +160,55 @@ final class ScenarioCaptureTests: XCTestCase {
         }
     }
 
+    /// Every material reaches the rasterizer: one 3x3 compartment per material,
+    /// walled in by `.sanctuaryWall`, and each rendered frame is checked against
+    /// a mirror runner stepped to the same tick.
+    func testRenderDrawsEveryMaterialInView() throws {
+        let authored = Material.allCases.filter { $0 != .empty }
+        let rows = (authored.count + 8) / 9
+        XCTAssertLessThanOrEqual(4 * rows + 1, 32 - 2)
+        var shapes = [SandboxShape(.sanctuaryWall, SandboxRect(x: 1, y: 1, width: 37, height: 4 * rows + 1))]
+        for (i, material) in authored.enumerated() {
+            let rect = SandboxRect(x: 2 + 4 * (i % 9), y: 2 + 4 * (i / 9), width: 3, height: 3)
+            shapes.append(SandboxShape(material, rect))
+        }
+        let scenario = SandboxFixture.scenario(
+            id: "all-materials", title: "All materials", durationTicks: 3,
+            worldWidth: 64, worldHeight: 32, shapes: shapes, player: CellPosition(x: 44, y: 1),
+            camera: SandboxCamera(center: CellPosition(x: 32, y: 16), longEdgeCells: 64))
+
+        let width = 128
+        let height = 64
+        let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
+                                                     center: scenario.camera.center,
+                                                     longEdgeCells: scenario.camera.longEdgeCells,
+                                                     worldBounds: worldBounds))
+        let visibleX = viewport.visibleCellRange.x.clamped(to: worldBounds.x)
+        let visibleY = viewport.visibleCellRange.y.clamped(to: worldBounds.y)
+
+        var mirror = try SandboxRunner(scenario: scenario)
+        var frames = 0
+        let result = try ScenarioRender.render(scenario, width: width, height: height) { frame in
+            XCTAssertEqual(frame.count, width * height * 4)
+            let target = min((frames + 1) * ScenarioRender.ticksPerFrame, scenario.durationTicks)
+            while mirror.tick < target { try mirror.step() }
+            let snapshot = mirror.run.simulation.snapshot
+            var seen: Set<Material> = []
+            for y in visibleY {
+                for x in visibleX {
+                    seen.insert(try snapshot.material(at: CellPosition(x: x, y: y)))
+                }
+            }
+            XCTAssertEqual(seen, Set(Material.allCases), "frame \(frames)")
+            frames += 1
+        }
+        XCTAssertEqual(result.frameCount, (scenario.durationTicks + 1) / 2)
+        XCTAssertEqual(frames, result.frameCount)
+        XCTAssertTrue(mirror.isFinished)
+        XCTAssertEqual(result.finalSessionDigest, mirror.run.sessionDigest)
+    }
+
     func testOddAndSingleTickDurationsEndOnTheFinalFrame() throws {
         for (ticks, expected) in [(1, 1), (2, 1), (5, 3)] {
             let result = try ScenarioRender.render(SandboxFixture.scenario(durationTicks: ticks), width: 64, height: 64) { _ in }

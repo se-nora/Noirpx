@@ -14,6 +14,11 @@ final class DailyRunTests: XCTestCase {
     func testDailyRunEnqueuesCorrectSeed() throws {
         let model = makeModel()
 
+        // Keep the worker from consuming the command before the test reads it.
+        // Restarted on exit because GameModel.deinit stops it again.
+        model.simulationWorker.stop()
+        defer { model.simulationWorker.start() }
+
         // Verify initial state
         XCTAssertEqual(model.appScreen, .title)
 
@@ -62,6 +67,11 @@ final class DailyRunTests: XCTestCase {
     func testHandleActionTagRoutesTitleDailyRunToDailyRun() throws {
         let model = makeModel()
         
+        // Keep the worker from consuming the command before the test reads it.
+        // Restarted on exit because GameModel.deinit stops it again.
+        model.simulationWorker.stop()
+        defer { model.simulationWorker.start() }
+
         // Inject a fixed date provider for deterministic testing
         let fixedDate = Date(timeIntervalSince1970: 1_700_000_000) // 2023-11-14
         model.dailyDateProvider = { fixedDate }

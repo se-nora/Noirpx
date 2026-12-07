@@ -1,94 +1,88 @@
 import XCTest
+import SimulationCore
 @testable import Noirpx
 
+/// `MixerTrace.tick` numbers the drain batches (1, 2, ...), not the event ticks.
 final class DrainBatchingTests: XCTestCase {
 
     private func makeEngine() -> AudioEngine {
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+        engine.drainPendingForTesting() // let the asset preload on the audio queue finish first
         return engine
     }
 
-    func testDrainScheduledOncePerTick() async throws {
-        let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
-
-        var drainCount = 0
-        engine.mixerSink = { trace in
-            // Count unique ticks in traces
+    /// One contact event per 16x16 cell bucket, so the retrigger cooldown never applies.
+    private func playBurst(_ engine: AudioEngine, count: Int, row: Int, tick: UInt64) {
+        for i in 0..<count {
+            engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i * 16, y: row * 16), intensity: 255, tick: tick))
         }
-
-        // We'll use the internal drainTick counter via reflection or a test hook
-        // Instead, let's verify by checking that mixerSink is called with same tick for burst
-
-        var tracesByTick: [UInt64: Int] = [:]
-        engine.mixerSink = { trace in
-            tracesByTick[trace.tick, default: 0] += 1
-        }
-
-        // Burst 100 play() calls in a row (simulating one tick's events)
-        for i in 0..<100 {
-            engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i, y: 0), intensity: 255, tick: UInt64(i)))
-        }
-
-        // Wait for async drain to complete
-        try await Task.sleep(nanoseconds: 100_000_000) // 100 ms
-
-        // All items should have been drained in a single batch (same tick)
-        XCTAssertEqual(tracesByTick.count, 1, "All events in a burst should drain in one batch (single tick)")
-        let tick = tracesByTick.keys.first!
-        XCTAssertEqual(tracesByTick[tick], 100, "All 100 events should be in the single batch")
     }
 
-    func testMultipleTicksDrainSeparately() async throws {
+    func testDrainScheduledOncePerTick() {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
-
-        var tracesByTick: [UInt64: Int] = [:]
+        let traces = TraceCounter()
+        let audioQueueBusy = DispatchSemaphore(value: 0)
+        let release = DispatchSemaphore(value: 0)
         engine.mixerSink = { trace in
-            tracesByTick[trace.tick, default: 0] += 1
+            traces.record(trace.tick)
+            // Stall the audio queue inside the first batch so the burst piles up behind it.
+            if trace.tick == 1 {
+                audioQueueBusy.signal()
+                release.wait()
+            }
         }
 
-        // Tick 1: 50 events
-        for i in 0..<50 {
-            engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i, y: 0), intensity: 255, tick: 1))
-        }
+        playBurst(engine, count: 1, row: 1, tick: 0)
+        XCTAssertEqual(audioQueueBusy.wait(timeout: .now() + 5), .success)
+        playBurst(engine, count: 100, row: 0, tick: 1)
+        release.signal()
+        engine.audioQueue.sync {} // waits for the drain play() scheduled, without draining itself
 
-        // Wait for drain
-        try await Task.sleep(nanoseconds: 50_000_000)
-
-        // Tick 2: 30 events
-        for i in 0..<30 {
-            engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i, y: 1), intensity: 255, tick: 2))
-        }
-
-        // Wait for drain
-        try await Task.sleep(nanoseconds: 50_000_000)
-
-        // Tick 3: 20 events
-        for i in 0..<20 {
-            engine.play(.materialContact(material: .solid, secondaryMaterial: .sand, position: CellPosition(x: i, y: 2), intensity: 255, tick: 3))
-        }
-
-        // Wait for drain
-        try await Task.sleep(nanoseconds: 50_000_000)
-
-        // Should have 3 separate batches (one per tick group)
-        XCTAssertEqual(tracesByTick.count, 3, "Events from different ticks should drain in separate batches")
-        XCTAssertEqual(tracesByTick[1], 50)
-        XCTAssertEqual(tracesByTick[2], 30)
-        XCTAssertEqual(tracesByTick[3], 20)
+        XCTAssertEqual(traces.byBatch, [1: 1, 2: 100], "All 100 events should be in the single batch")
     }
 
-    func testEmptyQueueNoDrain() async throws {
+    func testMultipleTicksDrainSeparately() {
         let engine = makeEngine()
-        try await Task.sleep(nanoseconds: 200_000_000)
+        let traces = TraceCounter()
+        engine.mixerSink = { traces.record($0.tick) }
 
-        var drainCalled = false
-        engine.mixerSink = { _ in drainCalled = true }
+        for (row, count) in [50, 30, 20].enumerated() {
+            // Hold the audio queue so the whole burst is pending when its drain runs.
+            let release = DispatchSemaphore(value: 0)
+            engine.audioQueue.async { release.wait() }
+            playBurst(engine, count: count, row: row, tick: UInt64(row + 1))
+            release.signal()
+            engine.audioQueue.sync {} // waits for the drain play() scheduled, without draining itself
+        }
 
-        // Don't play anything, just wait
-        try await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(traces.byBatch, [1: 50, 2: 30, 3: 20], "Events from different ticks should drain in separate batches")
+    }
 
-        XCTAssertFalse(drainCalled, "drainPending should not be called when queue is empty")
+    func testEmptyQueueNoDrain() {
+        let engine = makeEngine()
+        let traces = TraceCounter()
+        engine.mixerSink = { traces.record($0.tick) }
+
+        engine.drainPendingForTesting()
+
+        XCTAssertEqual(traces.byBatch, [:], "drainPending should not emit when queue is empty")
+    }
+}
+
+/// Traces per drain batch. The sink runs on the audio queue, so access is locked.
+final class TraceCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [UInt64: Int] = [:]
+
+    func record(_ batch: UInt64) {
+        lock.withLock { counts[batch, default: 0] += 1 }
+    }
+
+    var byBatch: [UInt64: Int] {
+        lock.withLock { counts }
+    }
+
+    var total: Int {
+        byBatch.values.reduce(0, +)
     }
 }

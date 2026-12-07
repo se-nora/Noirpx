@@ -1,7 +1,7 @@
 ---
 id: sandbox-in-app-mode
 title: Add a Sandbox entry to the title screen that plays showcase scenarios
-status: inprogress
+status: todo
 priority: 4
 track: feature
 runner: claude

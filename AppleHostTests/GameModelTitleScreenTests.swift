@@ -1633,7 +1633,7 @@ final class RunLoadTransitionTests: XCTestCase {
         let model = try makeSaveQuitModel(dir)
         XCTAssertEqual(model.saveSlotStatuses[2], .empty)
 
-        _ = try writeValidSave(dir, seed: 303, slot: 3)
+        _ = try writeValidSaveFile(dir, seed: 303, slot: 3)
         let external = try fileData(dir, "slot_3.nrsv")
         let externalMeta = try fileData(dir, "slot_3.meta.json")
 

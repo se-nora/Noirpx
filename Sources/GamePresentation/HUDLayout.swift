@@ -9,170 +9,195 @@ import SimulationCore
 public enum HUDLayout {
     // MARK: - Settings screen
 
-    /// Full-screen settings overlay: dim scrim + centered panel with tab bar
-    /// (Audio/Graphics/Controls/Accessibility) and content area.
-    /// Audio tab shows Master/SFX/Music sliders + Mute toggle; other tabs are
-    /// labeled stubs. Pure Int-only layout; mirror of pauseOverlay sizing.
+    /// Full-screen settings overlay: dim scrim + panel with a tab bar
+    /// (Audio/Graphics/Controls/Accessibility) and the selected tab's content.
+    /// The panel lies inside the safe-area rect, and tabs and controls are
+    /// placed from the panel's width: the tab bar takes fewer columns, option
+    /// buttons wrap, and a control moves under its label when the panel is
+    /// narrow. Spacing tightens when the roomy rows are too tall for the panel.
     public static func settingsScreen(width: Int, height: Int, state: DisplayListState) -> DisplayList {
         var list = DisplayList(width: width, height: height)
         guard width > 0, height > 0 else { return list }
 
-        let fs = fontSize(forHeight: height)
-        let lh = lineHeight(forFontSize: fs)
+        let lh = lineHeight(forFontSize: fontSize(forHeight: height))
         let op = outerPadding(forHeight: height)
         let ip = innerPadding(forHeight: height)
 
         // ---- Scrim (full-screen dim) + modal hitRegion ----
-        list.append(.fillRect(
-            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
-            color: .rgba(0, 0, 0, 160)
-        ))
-        list.append(.hitRegion(
-            rect: DisplayRect(x: 0, y: 0, width: width, height: height),
-            actionTag: .settingsClose
-        ))
+        let canvas = DisplayRect(x: 0, y: 0, width: width, height: height)
+        list.append(.fillRect(rect: canvas, color: .rgba(0, 0, 0, 160)))
+        list.append(.hitRegion(rect: canvas, actionTag: .settingsClose))
 
-        // ---- Panel ----
-        let panelW = max(0, min(420, width - 2 * op))
-        let panelH = max(200, height - 2 * op)
-        let panelX = max(op, (width - panelW) / 2)
-        let panelY = max(op, (height - panelH) / 2)
+        // ---- Panel, centered in the safe area ----
+        let safe = state.safeAreaInsets
+        let safeWidth = width - safe.left - safe.right
+        let panelW = max(0, min(580, safeWidth - 2 * op))
+        let panelH = max(0, height - safe.top - safe.bottom - 2 * op)
+        let panelX = safe.left + (safeWidth - panelW) / 2
+        let panelY = safe.top + op
         let panelRect = DisplayRect(x: panelX, y: panelY, width: panelW, height: panelH)
         list.append(.roundRect(rect: panelRect, color: .rgba(0, 0, 0, 220), cornerRadius: 8))
         list.append(.strokeRect(rect: panelRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
 
-        // ---- Title ----
-        let titleRect = DisplayRect(x: panelX + ip, y: panelY + ip, width: panelW - 2 * ip, height: lh)
-        list.append(.text(rect: titleRect, runs: [DisplayTextRun(text: "SETTINGS", color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
+        let contentX = panelX + ip
+        let contentW = max(0, panelW - 2 * ip)
+        let contentBottom = panelY + panelH - ip
 
-        // ---- Tab bar ----
-        let tabHeight = lh + 10
-        let tabGap: Int = 8
-        let tabBarY = panelY + ip + lh + 16
-        let tabTitles: [(String, SettingsTab, DisplayActionTag)] = [
-            ("Audio", .audio, .settingsTab(.audio)),
-            ("Graphics", .graphics, .settingsTab(.graphics)),
-            ("Controls", .controls, .settingsTab(.controls)),
-            ("Accessibility", .accessibility, .settingsTab(.accessibility)),
-        ]
-
-        var tabX = panelX + ip
-        var tabRects: [DisplayRect] = []
-        for (title, tab, tag) in tabTitles {
-            let tw = BitmapFont.textWidth(title)
-            let tbw = max(120, tw + 32)
-            let trect = DisplayRect(x: tabX, y: tabBarY, width: tbw, height: tabHeight)
-            tabRects.append(trect)
-            let active = state.settingsTab == tab
-            let bgColor: DisplayColor = active ? .rgba(90, 90, 90, 255) : .rgba(60, 60, 60, 255)
-            list.append(.roundRect(rect: trect, color: bgColor, cornerRadius: 4))
-            list.append(.strokeRect(rect: trect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-            let textColor: DisplayColor = active ? .rgba(255, 255, 255, 255) : .rgba(180, 180, 180, 255)
-            let textRect = DisplayRect(x: tabX + (tbw - tw) / 2, y: tabBarY + (tabHeight - lh) / 2, width: tw, height: lh)
-            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: title, color: textColor)], baselineFromTop: 6))
-            list.append(.hitRegion(rect: trect, actionTag: tag))
-            tabX += tbw + tabGap
+        func body(_ metrics: SettingsMetrics) -> (items: [DisplayItem], bottom: Int) {
+            var body = DisplayList(width: width, height: height)
+            body.append(.text(rect: DisplayRect(x: contentX, y: panelY + ip, width: contentW, height: lh), runs: [DisplayTextRun(text: "SETTINGS", color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
+            let tabsBottom = settingsTabBar(into: &body, x: contentX, y: panelY + ip + lh + metrics.sectionGap, width: contentW, state: state, metrics: metrics)
+            let y = tabsBottom + metrics.sectionGap
+            let bottom: Int
+            switch state.settingsTab {
+            case .audio:
+                bottom = audioTabContent(into: &body, x: contentX, y: y, width: contentW, state: state, metrics: metrics)
+            case .graphics:
+                bottom = stubTabContent(into: &body, title: "Graphics", subtitle: "Coming soon", x: contentX, y: y)
+            case .controls:
+                bottom = stubTabContent(into: &body, title: "Controls", subtitle: "Coming soon", x: contentX, y: y)
+            case .accessibility:
+                bottom = accessibilityTabContent(into: &body, x: contentX, y: y, width: contentW, state: state, metrics: metrics)
+            }
+            return (body.items, bottom)
         }
 
-        // ---- Content area ----
-        let contentY = tabBarY + tabHeight + 16
-        let contentRect = DisplayRect(x: panelX + ip, y: contentY, width: panelW - 2 * ip, height: panelH - (contentY - panelY) - ip)
-
-        switch state.settingsTab {
-        case .audio:
-            list.append(contentsOf: audioTabContent(width: contentRect.width, height: contentRect.height, x: contentRect.x, y: contentRect.y, state: state).items)
-        case .graphics:
-            stubTabContent(into: &list, title: "Graphics", subtitle: "Coming soon", x: contentRect.x, y: contentRect.y)
-        case .controls:
-            stubTabContent(into: &list, title: "Controls", subtitle: "Coming soon", x: contentRect.x, y: contentRect.y)
-        case .accessibility:
-            list.append(contentsOf: accessibilityTabContent(width: contentRect.width, height: contentRect.height, x: contentRect.x, y: contentRect.y, state: state).items)
-        }
+        let roomy = body(SettingsMetrics(lineHeight: lh, rowHeight: lh + 20, rowGap: 12, sectionGap: 16))
+        let fitted = roomy.bottom <= contentBottom
+            ? roomy
+            : body(SettingsMetrics(lineHeight: lh, rowHeight: max(24, lh + 8), rowGap: 4, sectionGap: 6))
+        list.append(contentsOf: fitted.items)
 
         return list
     }
 
-    /// Audio tab: Master/SFX/Music sliders + Mute toggle rows.
-    private static func audioTabContent(width: Int, height: Int, x: Int, y: Int, state: DisplayListState) -> DisplayList {
-        var list = DisplayList(width: width, height: height)
+    private struct SettingsMetrics {
+        let lineHeight: Int
+        let rowHeight: Int
+        let rowGap: Int
+        let sectionGap: Int
+        var buttonHeight: Int { lineHeight + 8 }
+    }
 
-        let lh = lineHeight(forFontSize: fontSize(forHeight: height))
-        let rowHeight = lh + 20
-        let sliderW = max(200, width - 160)
+    /// Where a tab's labels and controls go. Every row of a tab shares one
+    /// control column right of the widest label; when that column would be too
+    /// narrow, controls span the full width under their labels instead.
+    private struct SettingsColumns {
+        let x: Int
+        let width: Int
+        let controlX: Int
+        let controlWidth: Int
+        let stacked: Bool
 
+        init(x: Int, width: Int, labels: [String]) {
+            let labelColumn = (labels.map { BitmapFont.textWidth($0) }.max() ?? 0) + 20
+            stacked = width - labelColumn < 120
+            self.x = x
+            self.width = width
+            controlX = stacked ? x : x + labelColumn
+            controlWidth = max(0, stacked ? width : width - labelColumn)
+        }
+    }
+
+    /// Draws a row's label and returns the y of the row's control line.
+    private static func settingsLabel(_ label: String, into list: inout DisplayList, y: Int, columns: SettingsColumns, metrics: SettingsMetrics) -> Int {
+        let boxHeight = columns.stacked ? metrics.lineHeight : metrics.rowHeight
+        list.append(.text(rect: DisplayRect(x: columns.x, y: y, width: BitmapFont.textWidth(label), height: metrics.lineHeight), runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: boxHeight)))
+        return columns.stacked ? y + metrics.lineHeight : y
+    }
+
+    /// A bordered button with a centered label and its hit region.
+    private static func settingsButton(_ title: String, rect: DisplayRect, fill: DisplayColor, stroke: DisplayColor = .rgba(160, 160, 160, 255), lineWidth: Int = 1, textColor: DisplayColor = .rgba(255, 255, 255, 255), tag: DisplayActionTag, into list: inout DisplayList, metrics: SettingsMetrics) {
+        list.append(.roundRect(rect: rect, color: fill, cornerRadius: 4))
+        list.append(.strokeRect(rect: rect, color: stroke, lineWidth: lineWidth))
+        let textWidth = BitmapFont.textWidth(title)
+        list.append(.text(rect: DisplayRect(x: rect.x + (rect.width - textWidth) / 2, y: rect.y, width: textWidth, height: metrics.lineHeight), runs: [DisplayTextRun(text: title, color: textColor)], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rect.height)))
+        list.append(.hitRegion(rect: rect, actionTag: tag))
+    }
+
+    /// Tabs in 4, 2, or 1 equal columns: the most that still hold the longest
+    /// label. Returns the bottom of the bar.
+    private static func settingsTabBar(into list: inout DisplayList, x: Int, y: Int, width: Int, state: DisplayListState, metrics: SettingsMetrics) -> Int {
+        let tabs = SettingsTab.allCases
+        let gap = 8
+        let tabHeight = metrics.lineHeight + 10
+        let widestLabel = (tabs.map { BitmapFont.textWidth($0.label) }.max() ?? 0) + 8
+        func cellWidth(_ columns: Int) -> Int { min(120, (width - (columns - 1) * gap) / columns) }
+        let columns = [4, 2].first { cellWidth($0) >= widestLabel } ?? 1
+        let tabWidth = max(0, cellWidth(columns))
+
+        var bottom = y
+        for (index, tab) in tabs.enumerated() {
+            let rect = DisplayRect(x: x + (index % columns) * (tabWidth + gap), y: y + (index / columns) * (tabHeight + gap), width: tabWidth, height: tabHeight)
+            let active = state.settingsTab == tab
+            settingsButton(tab.label, rect: rect,
+                           fill: active ? .rgba(90, 90, 90, 255) : .rgba(60, 60, 60, 255),
+                           textColor: active ? .rgba(255, 255, 255, 255) : .rgba(180, 180, 180, 255),
+                           tag: .settingsTab(tab), into: &list, metrics: metrics)
+            bottom = rect.y + rect.height
+        }
+        return bottom
+    }
+
+    /// Slider track, fill up to `fillProgress`, and thumb at `thumbProgress`
+    /// (both 0...1), centered in the row at `y`.
+    private static func settingsSlider(into list: inout DisplayList, x: Int, y: Int, width: Int, fillProgress: Float, thumbProgress: Float, metrics: SettingsMetrics) {
+        let trackHeight = 8
+        let trackY = y + (metrics.rowHeight - trackHeight) / 2
+        let trackRect = DisplayRect(x: x, y: trackY, width: width, height: trackHeight)
+        list.append(.fillRect(rect: trackRect, color: .rgba(80, 80, 80, 255)))
+        list.append(.strokeRect(rect: trackRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+
+        let fillWidth = max(1, Int((fillProgress * Float(width)).rounded()))
+        list.append(.fillRect(rect: DisplayRect(x: x, y: trackY, width: fillWidth, height: trackHeight), color: .rgba(200, 200, 50, 255)))
+
+        let thumbSize = 24
+        let thumbX = x + max(0, Int((thumbProgress * Float(width - thumbSize)).rounded()))
+        let thumbRect = DisplayRect(x: thumbX, y: y + (metrics.rowHeight - thumbSize) / 2, width: thumbSize, height: thumbSize)
+        list.append(.roundRect(rect: thumbRect, color: .rgba(240, 240, 240, 255), cornerRadius: 4))
+        list.append(.strokeRect(rect: thumbRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
+    }
+
+    private static func settingsValue(_ text: String, into list: inout DisplayList, x: Int, y: Int, metrics: SettingsMetrics) {
+        list.append(.text(rect: DisplayRect(x: x, y: y, width: BitmapFont.textWidth(text), height: metrics.lineHeight), runs: [DisplayTextRun(text: text, color: .rgba(180, 180, 180, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: metrics.rowHeight)))
+    }
+
+    /// Audio tab: Master/SFX/Music sliders + Mute toggle. Returns the content bottom.
+    private static func audioTabContent(into list: inout DisplayList, x: Int, y: Int, width: Int, state: DisplayListState, metrics: SettingsMetrics) -> Int {
         let rows: [(String, Float, DisplayActionTag)] = [
             ("Master", state.masterVolume, .setMasterVolume(0)),
             ("SFX", state.sfxVolume, .setSfxVolume(0)),
             ("Music", state.musicVolume, .setMusicVolume(0)),
         ]
+        let columns = SettingsColumns(x: x, width: width, labels: rows.map { $0.0 })
+        let trackW = max(0, columns.controlWidth - 8 - BitmapFont.textWidth("100%"))
 
         var rowY = y
         for (label, volume, tag) in rows {
-            // Label
-            let lw = BitmapFont.textWidth(label)
-            let labelRect = DisplayRect(x: x, y: rowY, width: lw, height: lh)
-            list.append(.text(rect: labelRect, runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
-
-            // Slider track
-            let trackX = x + lw + 20
-            let trackW = sliderW
-            let trackH = 8
-            let trackY = rowY + (rowHeight - trackH) / 2
-            let trackRect = DisplayRect(x: trackX, y: trackY, width: trackW, height: trackH)
-            list.append(.fillRect(rect: trackRect, color: .rgba(80, 80, 80, 255)))
-            list.append(.strokeRect(rect: trackRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-
-            // Fill
-            let fillW = max(1, trackW * Int(round(volume * Float(trackW))) / max(trackW, 1))
-            let fillRect = DisplayRect(x: trackX, y: trackY, width: fillW, height: trackH)
-            list.append(.fillRect(rect: fillRect, color: .rgba(200, 200, 50, 255)))
-
-            // Thumb
-            let thumbSize = 24
-            let thumbX = trackX + (trackW - thumbSize) * Int(round(volume * Float(trackW - thumbSize))) / max(trackW - thumbSize, 1)
-            let thumbY = rowY + (rowHeight - thumbSize) / 2
-            let thumbRect = DisplayRect(x: max(trackX, thumbX), y: thumbY, width: thumbSize, height: thumbSize)
-            list.append(.roundRect(rect: thumbRect, color: .rgba(240, 240, 240, 255), cornerRadius: 4))
-            list.append(.strokeRect(rect: thumbRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-
-            // Value text
-            let valueText = "\(Int(volume * 100))%"
-            let vw = BitmapFont.textWidth(valueText)
-            let valueRect = DisplayRect(x: trackX + trackW + 8, y: rowY, width: vw, height: lh)
-            list.append(.text(rect: valueRect, runs: [DisplayTextRun(text: valueText, color: .rgba(180, 180, 180, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
+            let controlY = settingsLabel(label, into: &list, y: rowY, columns: columns, metrics: metrics)
+            settingsSlider(into: &list, x: columns.controlX, y: controlY, width: trackW, fillProgress: volume, thumbProgress: volume, metrics: metrics)
+            settingsValue("\(Int(volume * 100))%", into: &list, x: columns.controlX + trackW + 8, y: controlY, metrics: metrics)
 
             // Hit region over entire row
-            let hitRect = DisplayRect(x: x, y: rowY, width: width, height: rowHeight)
-            list.append(.hitRegion(rect: hitRect, actionTag: tag))
-
-            rowY += rowHeight + 12
+            let rowBottom = controlY + metrics.rowHeight
+            list.append(.hitRegion(rect: DisplayRect(x: x, y: rowY, width: width, height: rowBottom - rowY), actionTag: tag))
+            rowY = rowBottom + metrics.rowGap
         }
 
-        // Mute toggle row
         let muteLabel = state.isMuted ? "Muted" : "Unmuted"
-        let muteRect = DisplayRect(x: x, y: rowY, width: max(120, BitmapFont.textWidth(muteLabel) + 32), height: lh + 8)
-        list.append(.roundRect(rect: muteRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
-        list.append(.strokeRect(rect: muteRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-        let muteTextRect = DisplayRect(x: muteRect.x + 16, y: muteRect.y, width: muteRect.width - 32, height: lh)
-        list.append(.text(rect: muteTextRect, runs: [DisplayTextRun(text: muteLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: muteRect.height)))
-        list.append(.hitRegion(rect: muteRect, actionTag: .settingsToggleMute))
-
-        return list
+        let muteRect = DisplayRect(x: x, y: rowY, width: min(width, 120), height: metrics.buttonHeight)
+        settingsButton(muteLabel, rect: muteRect, fill: .rgba(60, 60, 60, 255), tag: .settingsToggleMute, into: &list, metrics: metrics)
+        return muteRect.y + muteRect.height
     }
 
-    private static func accessibilityTabContent(width: Int, height: Int, x: Int, y: Int, state: DisplayListState) -> DisplayList {
-        var list = DisplayList(width: width, height: height)
+    /// Accessibility tab: colorblind choices, text scale, and two toggles.
+    /// Returns the content bottom.
+    private static func accessibilityTabContent(into list: inout DisplayList, x: Int, y: Int, width: Int, state: DisplayListState, metrics: SettingsMetrics) -> Int {
+        let columns = SettingsColumns(x: x, width: width, labels: ["Colorblind", "Text Scale", "Reduced Motion", "High Contrast"])
+        let buttonH = metrics.buttonHeight
+        let buttonInset = (metrics.rowHeight - buttonH) / 2
 
-        let lh = lineHeight(forFontSize: fontSize(forHeight: height))
-        let rowHeight = lh + 20
-        let sliderW = max(200, width - 160)
-
-        // Colorblind mode selector row (segmented option buttons)
-        let colorblindLabel = "Colorblind"
-        let colorblindLabelWidth = BitmapFont.textWidth(colorblindLabel)
-        let colorblindLabelRect = DisplayRect(x: x, y: y, width: colorblindLabelWidth, height: lh)
-        list.append(.text(rect: colorblindLabelRect, runs: [DisplayTextRun(text: colorblindLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
-
+        // Colorblind mode selector (segmented option buttons, wrapping)
         let colorblindModes: [(String, String)] = [
             ("Off", "none"),
             ("Protanopia", "protanopia"),
@@ -180,45 +205,30 @@ public enum HUDLayout {
             ("Tritanopia", "tritanopia"),
             ("Achromatopsia", "achromatopsia"),
         ]
-        let buttonH = lh + 8
+        var controlY = settingsLabel("Colorblind", into: &list, y: y, columns: columns, metrics: metrics)
         let buttonGap = 8
-        let colorblindStartX = x + colorblindLabelWidth + 20
-        var buttonX = colorblindStartX
+        var buttonX = columns.controlX
+        var buttonY = controlY + buttonInset
         for (label, mode) in colorblindModes {
-            let bw = max(80, BitmapFont.textWidth(label) + 16)
-            let bRect = DisplayRect(x: buttonX, y: y + (rowHeight - buttonH) / 2, width: bw, height: buttonH)
+            let bw = min(columns.controlWidth, max(80, BitmapFont.textWidth(label) + 16))
+            if buttonX > columns.controlX && buttonX + bw > columns.controlX + columns.controlWidth {
+                buttonX = columns.controlX
+                buttonY += buttonH + metrics.rowGap
+            }
             let isActive = state.colorblindMode == mode
-            let bgColor = isActive ? DisplayColor.rgba(80, 120, 80, 255) : DisplayColor.rgba(60, 60, 60, 255)
-            let strokeColor = isActive ? DisplayColor.rgba(120, 200, 120, 255) : DisplayColor.rgba(160, 160, 160, 255)
-            list.append(.roundRect(rect: bRect, color: bgColor, cornerRadius: 4))
-            list.append(.strokeRect(rect: bRect, color: strokeColor, lineWidth: isActive ? 2 : 1))
-            let textRect = DisplayRect(x: bRect.x + 8, y: bRect.y, width: bRect.width - 16, height: lh)
-            list.append(.text(rect: textRect, runs: [DisplayTextRun(text: label, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
-            list.append(.hitRegion(rect: bRect, actionTag: .setColorblindMode(mode)))
+            settingsButton(label, rect: DisplayRect(x: buttonX, y: buttonY, width: bw, height: buttonH),
+                           fill: isActive ? .rgba(80, 120, 80, 255) : .rgba(60, 60, 60, 255),
+                           stroke: isActive ? .rgba(120, 200, 120, 255) : .rgba(160, 160, 160, 255),
+                           lineWidth: isActive ? 2 : 1,
+                           tag: .setColorblindMode(mode), into: &list, metrics: metrics)
             buttonX += bw + buttonGap
         }
 
-        var rowY = y + rowHeight + 12
+        var rowY = buttonY + buttonH + buttonInset + metrics.rowGap
 
-        // Text scale slider row — 5 discrete steps (0.75, 1.0, 1.25, 1.5, 2.0)
-        let textScaleLabel = "Text Scale"
-        let textScaleLabelWidth = BitmapFont.textWidth(textScaleLabel)
-        let textScaleLabelRect = DisplayRect(x: x, y: rowY, width: textScaleLabelWidth, height: lh)
-        list.append(.text(rect: textScaleLabelRect, runs: [DisplayTextRun(text: textScaleLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
-
-        // Slider track
-        let trackX = x + textScaleLabelWidth + 20
-        let trackW = sliderW
-        let trackH = 8
-        let trackY = rowY + (rowHeight - trackH) / 2
-        let trackRect = DisplayRect(x: trackX, y: trackY, width: trackW, height: trackH)
-        list.append(.fillRect(rect: trackRect, color: .rgba(80, 80, 80, 255)))
-        list.append(.strokeRect(rect: trackRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-
-        // 5 discrete text scale steps matching Colorblind.TextScale enum
+        // Text scale slider: 5 discrete steps matching Colorblind.TextScale
         let steps: [Float] = [0.75, 1.0, 1.25, 1.5, 2.0]
-
-        // Determine current step index from state.textScale (nearest step, ties round up)
+        // Nearest step to state.textScale, ties round up
         var currentStep = 0
         var bestDist = abs(state.textScale - steps[0])
         for (i, step) in steps.enumerated() {
@@ -229,74 +239,43 @@ public enum HUDLayout {
             }
         }
 
-        // Fill from track start to center of current step
-        let stepCenterProgress = (Float(currentStep) + 0.5) / Float(steps.count)
-        let fillW = trackW * Int(round(stepCenterProgress * Float(trackW))) / max(trackW, 1)
-        let fillRect = DisplayRect(x: trackX, y: trackY, width: max(1, fillW), height: trackH)
-        list.append(.fillRect(rect: fillRect, color: .rgba(200, 200, 50, 255)))
+        controlY = settingsLabel("Text Scale", into: &list, y: rowY, columns: columns, metrics: metrics)
+        let trackW = max(0, columns.controlWidth - 8 - BitmapFont.textWidth("0.00x"))
+        // Fill and thumb sit at the center of the current step
+        let progress = (Float(currentStep) + 0.5) / Float(steps.count)
+        settingsSlider(into: &list, x: columns.controlX, y: controlY, width: trackW, fillProgress: progress, thumbProgress: progress, metrics: metrics)
+        settingsValue(String(format: "%.2fx", steps[currentStep]), into: &list, x: columns.controlX + trackW + 8, y: controlY, metrics: metrics)
 
-        // Thumb at center of current step
-        let thumbSize = 24
-        let thumbProgress = (Float(currentStep) + 0.5) / Float(steps.count)
-        let thumbX = trackX + (trackW - thumbSize) * Int(round(thumbProgress * Float(trackW - thumbSize))) / max(trackW - thumbSize, 1)
-        let thumbY = rowY + (rowHeight - thumbSize) / 2
-        let thumbRect = DisplayRect(x: max(trackX, thumbX), y: thumbY, width: thumbSize, height: thumbSize)
-        list.append(.roundRect(rect: thumbRect, color: .rgba(240, 240, 240, 255), cornerRadius: 4))
-        list.append(.strokeRect(rect: thumbRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-
-        // Value text (e.g., "1.25x")
-        let valueText = String(format: "%.2fx", steps[currentStep])
-        let vw = BitmapFont.textWidth(valueText)
-        let valueRect = DisplayRect(x: trackX + trackW + 8, y: rowY, width: vw, height: lh)
-        list.append(.text(rect: valueRect, runs: [DisplayTextRun(text: valueText, color: .rgba(180, 180, 180, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
-
-        // Segmented hit regions — one per step, each covering 1/5 of track width
+        // Segmented hit regions, one per step, each covering 1/5 of the track
         let segmentW = max(1, trackW / steps.count)
         for (i, step) in steps.enumerated() {
-            let segX = trackX + i * segmentW
-            let segRect = DisplayRect(x: segX, y: rowY, width: segmentW, height: rowHeight)
-            list.append(.hitRegion(rect: segRect, actionTag: .setTextScale(step)))
+            list.append(.hitRegion(rect: DisplayRect(x: columns.controlX + i * segmentW, y: controlY, width: segmentW, height: metrics.rowHeight), actionTag: .setTextScale(step)))
         }
 
-        rowY += rowHeight + 12
+        rowY = controlY + metrics.rowHeight + metrics.rowGap
 
-        // Reduced motion toggle row
-        let reducedMotionLabel = "Reduced Motion"
-        let reducedMotionLabelWidth = BitmapFont.textWidth(reducedMotionLabel)
-        let reducedMotionLabelRect = DisplayRect(x: x, y: rowY, width: reducedMotionLabelWidth, height: lh)
-        list.append(.text(rect: reducedMotionLabelRect, runs: [DisplayTextRun(text: reducedMotionLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
+        let toggles: [(String, Bool, DisplayActionTag)] = [
+            ("Reduced Motion", state.reducedMotion, .setReducedMotion(!state.reducedMotion)),
+            ("High Contrast", state.highContrast, .setHighContrast(!state.highContrast)),
+        ]
+        var bottom = rowY
+        for (label, isOn, tag) in toggles {
+            controlY = settingsLabel(label, into: &list, y: rowY, columns: columns, metrics: metrics)
+            settingsButton(isOn ? "On" : "Off",
+                           rect: DisplayRect(x: columns.controlX, y: controlY + buttonInset, width: min(columns.controlWidth, 80), height: buttonH),
+                           fill: .rgba(60, 60, 60, 255), tag: tag, into: &list, metrics: metrics)
+            bottom = controlY + metrics.rowHeight
+            rowY = bottom + metrics.rowGap
+        }
 
-        let reducedMotionText = state.reducedMotion ? "On" : "Off"
-        let rmRect = DisplayRect(x: x + reducedMotionLabelWidth + 20, y: rowY + (rowHeight - buttonH) / 2, width: max(80, BitmapFont.textWidth(reducedMotionText) + 32), height: buttonH)
-        list.append(.roundRect(rect: rmRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
-        list.append(.strokeRect(rect: rmRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-        let rmTextRect = DisplayRect(x: rmRect.x + 16, y: rmRect.y, width: rmRect.width - 32, height: lh)
-        list.append(.text(rect: rmTextRect, runs: [DisplayTextRun(text: reducedMotionText, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
-        list.append(.hitRegion(rect: rmRect, actionTag: .setReducedMotion(!state.reducedMotion)))
-
-        rowY += rowHeight + 12
-
-        // High contrast toggle row
-        let highContrastLabel = "High Contrast"
-        let highContrastLabelWidth = BitmapFont.textWidth(highContrastLabel)
-        let highContrastLabelRect = DisplayRect(x: x, y: rowY, width: highContrastLabelWidth, height: lh)
-        list.append(.text(rect: highContrastLabelRect, runs: [DisplayTextRun(text: highContrastLabel, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: rowHeight)))
-
-        let highContrastText = state.highContrast ? "On" : "Off"
-        let hcRect = DisplayRect(x: x + highContrastLabelWidth + 20, y: rowY + (rowHeight - buttonH) / 2, width: max(80, BitmapFont.textWidth(highContrastText) + 32), height: buttonH)
-        list.append(.roundRect(rect: hcRect, color: .rgba(60, 60, 60, 255), cornerRadius: 4))
-        list.append(.strokeRect(rect: hcRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
-        let hcTextRect = DisplayRect(x: hcRect.x + 16, y: hcRect.y, width: hcRect.width - 32, height: lh)
-        list.append(.text(rect: hcTextRect, runs: [DisplayTextRun(text: highContrastText, color: .rgba(255, 255, 255, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: buttonH)))
-        list.append(.hitRegion(rect: hcRect, actionTag: .setHighContrast(!state.highContrast)))
-
-        return list
+        return bottom
     }
 
-    /// Labeled stub for non-Audio tabs.
-    private static func stubTabContent(into list: inout DisplayList, title: String, subtitle: String, x: Int, y: Int) {
+    /// Labeled stub for tabs without controls. Returns the content bottom.
+    private static func stubTabContent(into list: inout DisplayList, title: String, subtitle: String, x: Int, y: Int) -> Int {
         list.append(.text(rect: DisplayRect(x: x, y: y, width: BitmapFont.textWidth(title), height: 24), runs: [DisplayTextRun(text: title, color: .rgba(255, 255, 255, 255), bold: true)], baselineFromTop: 6))
         list.append(.text(rect: DisplayRect(x: x, y: y + 28, width: BitmapFont.textWidth(subtitle), height: 20), runs: [DisplayTextRun(text: subtitle, color: .rgba(160, 160, 160, 255))], baselineFromTop: 6))
+        return y + 48
     }
 
     // MARK: - Pause overlay

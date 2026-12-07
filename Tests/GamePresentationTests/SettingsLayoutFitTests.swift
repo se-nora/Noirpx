@@ -1,0 +1,146 @@
+import XCTest
+import SimulationCore
+@testable import GamePresentation
+
+/// The Settings panel stays inside the safe area, and every tab button and
+/// control stays inside the panel, on every tab and canvas shape.
+final class SettingsLayoutFitTests: XCTestCase {
+
+    private struct Canvas {
+        let name: String
+        let width: Int
+        let height: Int
+        var insets = HUDInsets.zero
+    }
+
+    private let canvases: [Canvas] = [
+        // 1343x767 pt window at scale 2, as headless capture renders it
+        Canvas(name: "mac default", width: 895, height: 511),
+        Canvas(name: "mac title bar", width: 895, height: 511, insets: HUDInsets(top: 22, left: 0, bottom: 0, right: 0)),
+        Canvas(name: "phone portrait", width: 235, height: 511, insets: HUDInsets(top: 36, left: 0, bottom: 21, right: 0)),
+        Canvas(name: "large phone portrait", width: 220, height: 478, insets: HUDInsets(top: 31, left: 0, bottom: 17, right: 0)),
+        Canvas(name: "small phone portrait", width: 375, height: 667, insets: HUDInsets(top: 20, left: 0, bottom: 0, right: 0)),
+        Canvas(name: "phone landscape", width: 852, height: 393, insets: HUDInsets(top: 0, left: 59, bottom: 21, right: 59)),
+        Canvas(name: "short", width: 480, height: 270),
+    ]
+
+    private func state(_ tab: SettingsTab, textScale: Float = 1, insets: HUDInsets = .zero) -> DisplayListState {
+        DisplayListState(
+            version: "0.44.0", worldKind: .cave, seed: 42, worldWidth: 256, worldHeight: 128,
+            position: CellPosition(x: 40, y: 60), tick: 100, outcome: .playing,
+            health: 2, maxHealth: 3, energy: 2, maxEnergy: 3, selectedMaterial: .sand,
+            wand: Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil]),
+            manaPool: ManaPool(startingMana: 80), showCraftingGrid: false,
+            craftingAllowed: false, craftingGrid: CraftingGrid(),
+            settingsOpen: true, settingsTab: tab, textScale: textScale,
+            viewportWidth: 480, viewportHeight: 270, safeAreaInsets: insets
+        )
+    }
+
+    private func contains(_ outer: DisplayRect, _ inner: DisplayRect) -> Bool {
+        inner.x >= outer.x && inner.y >= outer.y
+            && inner.x + inner.width <= outer.x + outer.width
+            && inner.y + inner.height <= outer.y + outer.height
+    }
+
+    private func rect(of item: DisplayItem) -> DisplayRect? {
+        switch item {
+        case .fillRect(let rect, _): return rect
+        case .roundRect(let rect, _, _): return rect
+        case .strokeRect(let rect, _, _): return rect
+        case .text(let rect, _, _): return rect
+        case .hitRegion(let rect, _): return rect
+        default: return nil
+        }
+    }
+
+    func testEveryRectStaysInsidePanelAndPanelInsideSafeArea() {
+        for canvas in canvases {
+            for tab in SettingsTab.allCases {
+                for textScale: Float in [0.75, 1, 2] {
+                    let label = "\(canvas.name), \(tab.label), text scale \(textScale)"
+                    let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
+                                                        state: state(tab, textScale: textScale, insets: canvas.insets))
+                    // Items 0 and 1 are the full-canvas scrim and its hit region; 2 is the panel.
+                    guard list.items.count > 3, let panel = rect(of: list.items[2]) else {
+                        XCTFail("no panel: \(label)")
+                        continue
+                    }
+                    let safe = DisplayRect(x: canvas.insets.left, y: canvas.insets.top,
+                                           width: canvas.width - canvas.insets.left - canvas.insets.right,
+                                           height: canvas.height - canvas.insets.top - canvas.insets.bottom)
+                    XCTAssertTrue(contains(safe, panel), "panel \(panel) outside safe area: \(label)")
+                    for item in list.items.dropFirst(3) {
+                        guard let inner = rect(of: item) else {
+                            XCTFail("unchecked item \(item): \(label)")
+                            continue
+                        }
+                        XCTAssertTrue(contains(panel, inner), "\(item) outside panel \(panel): \(label)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testHitRegionsMatchDrawnButtonsAndDoNotOverlap() {
+        for canvas in canvases {
+            for tab in SettingsTab.allCases {
+                let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
+                                                    state: state(tab, insets: canvas.insets))
+                var drawn: [DisplayRect] = []
+                var regions: [(DisplayRect, DisplayActionTag)] = []
+                for item in list.items.dropFirst(2) {
+                    if case .roundRect(let rect, _, _) = item { drawn.append(rect) }
+                    if case .hitRegion(let rect, let tag) = item { regions.append((rect, tag)) }
+                }
+                for other in SettingsTab.allCases {
+                    let tabRegion = regions.first { $0.1 == .settingsTab(other) }
+                    XCTAssertNotNil(tabRegion, "\(canvas.name): no hit region for \(other.label)")
+                    if let tabRegion {
+                        XCTAssertTrue(drawn.contains(tabRegion.0), "\(canvas.name): \(other.label) hit region is not its button")
+                        XCTAssertGreaterThanOrEqual(tabRegion.0.width, BitmapFont.textWidth(other.label),
+                                                    "\(canvas.name): \(other.label) label wider than its tab")
+                    }
+                }
+                for (index, region) in regions.enumerated() {
+                    XCTAssertTrue(region.0.width > 0 && region.0.height > 0, "\(canvas.name): empty \(region.1)")
+                    for later in regions.dropFirst(index + 1) {
+                        let a = region.0, b = later.0
+                        let overlaps = a.x < b.x + b.width && b.x < a.x + a.width
+                            && a.y < b.y + b.height && b.y < a.y + a.height
+                        XCTAssertFalse(overlaps, "\(canvas.name), \(tab.label): \(region.1) overlaps \(later.1)")
+                    }
+                }
+            }
+        }
+    }
+
+    func testTabLabelsAreVerticallyCentered() {
+        let list = HUDLayout.settingsScreen(width: 895, height: 511, state: state(.audio))
+        for tab in SettingsTab.allCases {
+            let label = list.items.compactMap { item -> (DisplayRect, Int)? in
+                if case .text(let rect, let runs, let baseline) = item, runs.first?.text == tab.label { return (rect, baseline) }
+                return nil
+            }.first
+            let button = list.items.compactMap { item -> DisplayRect? in
+                if case .hitRegion(let rect, let tag) = item, tag == .settingsTab(tab) { return rect }
+                return nil
+            }.first
+            XCTAssertEqual(label?.0.y, button?.y)
+            XCTAssertEqual(label?.1, button.map { BitmapFont.centeredBaseline(inHeight: $0.height) })
+        }
+    }
+
+    func testAudioSliderTracksShareOneX() {
+        for canvas in canvases {
+            let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
+                                                state: state(.audio, insets: canvas.insets))
+            let trackXs = list.items.compactMap { item -> Int? in
+                if case .fillRect(let rect, let color) = item, color == .rgba(80, 80, 80, 255) { return rect.x }
+                return nil
+            }
+            XCTAssertEqual(trackXs.count, 3, canvas.name)
+            XCTAssertEqual(Set(trackXs).count, 1, canvas.name)
+        }
+    }
+}

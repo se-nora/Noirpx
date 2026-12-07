@@ -18,6 +18,7 @@ final class SettingsLayoutFitTests: XCTestCase {
         Canvas(name: "mac default", width: 895, height: 511),
         Canvas(name: "mac title bar", width: 895, height: 511, insets: HUDInsets(top: 22, left: 0, bottom: 0, right: 0)),
         Canvas(name: "phone portrait", width: 235, height: 511, insets: HUDInsets(top: 36, left: 0, bottom: 21, right: 0)),
+        Canvas(name: "large phone portrait", width: 220, height: 478, insets: HUDInsets(top: 31, left: 0, bottom: 17, right: 0)),
         Canvas(name: "small phone portrait", width: 375, height: 667, insets: HUDInsets(top: 20, left: 0, bottom: 0, right: 0)),
         Canvas(name: "phone landscape", width: 852, height: 393, insets: HUDInsets(top: 0, left: 59, bottom: 21, right: 59)),
         Canvas(name: "short", width: 480, height: 270),

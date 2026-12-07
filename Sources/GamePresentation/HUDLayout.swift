@@ -247,7 +247,7 @@ public enum HUDLayout {
         settingsValue(String(format: "%.2fx", steps[currentStep]), into: &list, x: columns.controlX + trackW + 8, y: controlY, metrics: metrics)
 
         // Segmented hit regions, one per step, each covering 1/5 of the track
-        let segmentW = trackW / steps.count
+        let segmentW = max(1, trackW / steps.count)
         for (i, step) in steps.enumerated() {
             list.append(.hitRegion(rect: DisplayRect(x: columns.controlX + i * segmentW, y: controlY, width: segmentW, height: metrics.rowHeight), actionTag: .setTextScale(step)))
         }

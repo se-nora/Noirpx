@@ -63,8 +63,9 @@ Out of scope: closing Settings (`settings-dismiss`), the stray `MP` bar
 canvas pixels wide. Tab bar and colorblind choices wrap, control columns stack
 under their labels and rows compact when the canvas is narrow or short; slider
 rows share one control x and button labels are centered.
-`SettingsLayoutFitTests` loops every tab over six canvas and inset sets and
-three text scales.
+`SettingsLayoutFitTests` loops every tab over seven canvas and inset sets and
+three text scales. The text scale setting changes no rendered text or geometry,
+so the maximum-scale screenshots differ only in the slider value.
 
 Showcase: none. Scenarios render the world, not app menus.
 

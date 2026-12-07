@@ -1,16 +1,51 @@
 import Foundation
+import GamePersistence
 import GamePresentation
 import SimulationCore
 
 /// Headless HUD renderer. Draws the app's HUD tree (`GameUI.standard`) for a
 /// cave state over black and writes a PNG; `--json` lists the drawn items in
 /// HUD canvas pixels (see the `canvas` provenance entry).
+/// `--catalog <dir>` renders every screen of `UICatalog` instead.
 /// Usage: HUDRender --ref <sha> --out <png> [--seed N] [--tick N] [--width W] [--height H] [--material M] [--json <path>] [--map] [--inventory] [--picker] [--debug]
 struct HUDRender {
+    /// What `buildState` varies; the defaults are the single-image mode's.
+    struct RunScene {
+        var seed: UInt64 = 42
+        var tick: UInt64 = 0
+        var material: Material = .sand
+        var includeMap = false
+        var openInventory = false
+        var openPicker = false
+        var openDebug = false
+        var version = HUDRender.version
+        var versionString = ""
+        /// Level, biome and levitation energy, as the app publishes them.
+        var showRunDetails = false
+        /// The ended run with a fixed summary.
+        var died = false
+        var framesPerSecond: Double?
+        var renderedChunks: Int?
+        /// Opens the crafting panel with this grid.
+        var craftingGrid: CraftingGrid?
+        /// Wand edit in a sanctuary.
+        var wandEdit = false
+        var touchControls = false
+        var minimumTouchTarget = 44
+        var pauseOpen = false
+        var saveSlotStatuses = SaveSlotStatus.allEmpty
+        var slotPicker: SlotPickerMode?
+        var slotConfirmation: SlotConfirmation?
+    }
+
     static let version = "0.44.0"
 
     static func main() {
         let args = CommandLine.arguments.dropFirst()
+        if args.contains("--catalog") {
+            writeCatalog(arguments: Array(args))
+            return
+        }
         var ref: String?
         var outPath: String?
         var seed: UInt64 = 42
@@ -86,25 +121,23 @@ struct HUDRender {
         }
 
         // Build state from simulation
+        var scene = RunScene()
+        scene.seed = seed
+        scene.tick = tick
+        scene.material = material
+        scene.includeMap = includeMap
+        scene.openInventory = openInventory
+        scene.openPicker = openPicker
+        scene.openDebug = openDebug
         let state: DisplayListState
         do {
-            state = try buildState(
-                seed: seed,
-                tick: tick,
-                material: material,
-                includeMap: includeMap,
-                openInventory: openInventory,
-                openPicker: openPicker,
-                openDebug: openDebug,
-                canvas: canvas
-            )
+            state = try buildState(scene, canvas: canvas)
         } catch {
             fatalError("Failed to build state: \(error)")
         }
 
         // Draw the standard HUD tree over an opaque black frame, as the app does.
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        for i in stride(from: 3, to: pixels.count, by: 4) { pixels[i] = 255 }
+        var pixels = blackFrame(width: width, height: height)
         let list = HeadlessHUD.composite(state: state, canvas: canvas, onto: &pixels,
                                          width: width, height: height)
 
@@ -166,6 +199,26 @@ struct HUDRender {
         }
     }
 
+    /// An opaque black RGBA frame.
+    static func blackFrame(width: Int, height: Int) -> [UInt8] {
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        for i in stride(from: 3, to: pixels.count, by: 4) { pixels[i] = 255 }
+        return pixels
+    }
+
+    private static func writeCatalog(arguments: [String]) {
+        guard arguments.count == 2, arguments[0] == "--catalog", !arguments[1].hasPrefix("-") else {
+            fputs("error: usage is HUDRender --catalog <dir>, with no other options\n", stderr)
+            exit(1)
+        }
+        do {
+            try UICatalog.write(to: URL(fileURLWithPath: arguments[1], isDirectory: true))
+        } catch {
+            fputs("error: \(error.localizedDescription)\n", stderr)
+            exit(1)
+        }
+    }
+
     private static func itemKind(_ item: DisplayItem) -> String {
         switch item {
         case .fillRect: return "fillRect"
@@ -178,21 +231,14 @@ struct HUDRender {
         }
     }
 
-    private static func buildState(
-        seed: UInt64,
-        tick: UInt64,
-        material: Material,
-        includeMap: Bool,
-        openInventory: Bool,
-        openPicker: Bool,
-        openDebug: Bool,
-        canvas: HUDCanvas
-    ) throws -> DisplayListState {
+    /// The state of a run screen: a fresh cave run for `scene`'s seed, advanced
+    /// without input, with the panels and overlays `scene` asks for.
+    static func buildState(_ scene: RunScene, canvas: HUDCanvas) throws -> DisplayListState {
         // Create CaveRun which sets up world + simulation + character
-        var run = try CaveRun(seed: seed, width: 256, height: 128)
+        var run = try CaveRun(seed: scene.seed, width: 256, height: 128)
 
         // Advance simulation for the requested number of ticks (no player input)
-        for _ in 0..<tick {
+        for _ in 0..<scene.tick {
             try run.advance(horizontal: 0, jump: false)
         }
 
@@ -205,7 +251,7 @@ struct HUDRender {
 
         // Build optional WorldMap for headless rendering
         var worldMap: WorldMap?
-        if includeMap {
+        if scene.includeMap {
             var map = WorldMap(worldMinX: 0, worldMinY: 0,
                                worldWidth: run.size.width, worldHeight: run.size.height,
                                blockSize: 4)
@@ -234,47 +280,70 @@ struct HUDRender {
             for material in chunk.cells where material != .empty { discovered.insert(material) }
         }
 
+        let sanctuary: SanctuaryState? = scene.wandEdit
+            ? .inSanctuary(level: run.level,
+                           shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil,
+                                                                 generationSeed: scene.seed),
+                           enteredAtTick: scene.tick)
+            : nil
+        let died = scene.died
+
         return DisplayListState(
-            version: version,
+            version: scene.version,
             worldKind: .cave,
-            seed: seed,
+            seed: scene.seed,
             runModifiers: run.modifiers,
             worldWidth: run.size.width,
             worldHeight: run.size.height,
             position: position,
-            tick: tick,
+            tick: scene.tick,
             depth: run.world.spawn.y - position.y,
-            outcome: displayOutcome,
-            health: run.health,
+            level: scene.showRunDetails ? run.level : nil,
+            biomeName: scene.showRunDetails ? run.biomeName : nil,
+            outcome: died ? .died : displayOutcome,
+            health: died ? 0 : run.health,
             maxHealth: run.maxHealth,
-            energy: nil, // CaveRun doesn't track energy yet
-            maxEnergy: nil,
-            runGold: run.runGold,
+            energy: scene.showRunDetails ? run.character.levitationEnergy : nil,
+            maxEnergy: scene.showRunDetails ? FixtureCharacter.maxLevitationEnergy : nil,
+            runGold: died ? 137 : run.runGold,
             flaskContents: run.flask.contents,
             flaskCapacity: run.flask.capacity,
-            kills: run.runKills,
-            playTimeTicks: run.simulation.snapshot.tick - run.runStartTick,
-            causeOfDeath: run.causeOfDeath?.displayName,
-            sessionBestLevel: 1,
-            sessionBestDepth: 0,
+            kills: died ? 9 : run.runKills,
+            playTimeTicks: died ? 7_500 : run.simulation.snapshot.tick - run.runStartTick,
+            causeOfDeath: died ? "fire" : run.causeOfDeath?.displayName,
+            sessionBestLevel: died ? 3 : 1,
+            sessionBestDepth: died ? 212 : 0,
             collectedBeacons: 0,
             warden: nil,
-            selectedMaterial: material,
+            selectedMaterial: scene.material,
             discoveredMaterials: discovered,
             wand: wand,
             nextWandSlot: 0,
             secondaryWand: run.wands.count > 1 ? run.wands[1] : nil,
             manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick,
                                startingMana: wand.manaMax),
-            showCraftingGrid: false,
-            craftingAllowed: false,
-            craftingGrid: CraftingGrid(),
+            showCraftingGrid: scene.craftingGrid != nil,
+            craftingAllowed: scene.craftingGrid != nil,
+            craftingGrid: scene.craftingGrid ?? CraftingGrid(),
             worldMap: worldMap,
-            worldMapOpen: includeMap,
-            inventoryOpen: openInventory,
-            materialPickerOpen: openPicker,
-            debugPanelOpen: openDebug,
-            hoverLabel: material.wandName,
+            framesPerSecond: scene.openDebug ? scene.framesPerSecond : nil,
+            renderedChunks: scene.openDebug ? scene.renderedChunks : nil,
+            worldMapOpen: scene.includeMap,
+            inventoryOpen: scene.openInventory,
+            materialPickerOpen: scene.openPicker,
+            debugPanelOpen: scene.openDebug,
+            hoverLabel: scene.material.wandName,
+            touchControls: scene.touchControls,
+            minimumTouchTarget: scene.minimumTouchTarget,
+            sanctuaryState: sanctuary,
+            wandEditMode: scene.wandEdit,
+            wandEditBuffer: scene.wandEdit ? wand.slots : [],
+            wandEditSourceSlot: scene.wandEdit ? 0 : nil,
+            pauseOpen: scene.pauseOpen,
+            versionString: scene.versionString,
+            saveSlotStatuses: scene.saveSlotStatuses,
+            slotPicker: scene.slotPicker,
+            slotConfirmation: scene.slotConfirmation,
             viewportWidth: canvas.width,
             viewportHeight: canvas.height
         )
@@ -308,6 +377,9 @@ struct HUDRender {
           --picker          Open the material picker
           --debug           Open the debug panel
           -h, --help        Show this help
+
+        Screen catalog: HUDRender --catalog <dir>
+          Writes one <screen-name>.png per HUD/menu screen into <dir>.
         """)
     }
 }

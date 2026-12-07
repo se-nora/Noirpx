@@ -305,8 +305,8 @@ advances every chunk in `activeChunks`.
 
 - **Retrigger cooldown**: Per `(assetName, 16×16-cell bucket)`, 4-tick cooldown.
   - Bucket key: `assetName|bucketX|bucketY` where `bucketX = position.x / 16`, `bucketY = position.y / 16` (floor division, works for negative coordinates).
-  - Events within the same bucket and asset are suppressed for 4 ticks.
-  - Cleanup: entries older than `currentTick - 64` removed each drain; cap 4096 entries triggers full clear.
+  - Events within the same bucket and asset are suppressed for 4 ticks, measured in event ticks. An event with an earlier tick than the recorded one plays, so a new run on the same engine is not silenced.
+  - The table is cleared when it exceeds 4096 keys. Entries do not expire by age: an old entry suppresses nothing.
 
 - **AudioManifest.json**: Reduced to exactly **2 `impact-*` keys**:
   - `impact-water` → `water-splash`

@@ -1,9 +1,16 @@
 import XCTest
+import GamePersistence
 @testable import GamePresentation
 
 final class TitleScreenHUDTests: XCTestCase {
 
     // MARK: - Helpers
+
+    private static let savedSlot = SaveSlotMetadata(
+        slotIndex: 1, seed: 42, level: 1, biomeName: "caverns", depthY: 0, runGold: 0,
+        playTimeTicks: 0, saveDate: Date(timeIntervalSince1970: 1_765_000_000),
+        formatVersion: 1, fileSize: 100
+    )
 
     private func baseState(
         titleScreen: Bool = true,
@@ -19,8 +26,8 @@ final class TitleScreenHUDTests: XCTestCase {
             tick: 0,
             selectedMaterial: .sand,
             titleScreen: titleScreen,
-            continueEnabled: continueEnabled,
-            versionString: versionString
+            versionString: versionString,
+            saveSlotStatuses: continueEnabled ? [.occupied(Self.savedSlot), .empty, .empty] : SaveSlotStatus.allEmpty
         )
     }
 

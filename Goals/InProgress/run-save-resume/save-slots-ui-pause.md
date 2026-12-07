@@ -1,7 +1,7 @@
 ---
 id: save-slots-ui-pause
 title: Pause overlay "Save & Quit" + slot picker
-status: todo
+status: inprogress
 priority: 8
 complexity: 5
 track: noita

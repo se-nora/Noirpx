@@ -394,9 +394,32 @@ public enum HUDLayout {
 
     // MARK: - Title screen
 
+    /// Header geometry shared by the title screen and the slot picker: the
+    /// logo rect, the version line's top, and the top of the content below the
+    /// version line and the status-error line (the first button's y).
+    static func titleHeader(width: Int, height: Int) -> (logoRect: DisplayRect, versionY: Int, contentTop: Int) {
+        let lh = lineHeight(forFontSize: fontSize(forHeight: height))
+        let logoHeight = BitmapFont.glyphHeight * titleLogoScale
+        let logoWidth = BitmapFont.textWidth(titleLogoText, scale: titleLogoScale)
+        let logoRect = DisplayRect(
+            x: max(0, (width - logoWidth) / 2),
+            y: height / 3 - logoHeight / 2,
+            width: logoWidth,
+            height: logoHeight
+        )
+        let versionY = logoRect.y + logoRect.height + lh / 2
+        return (logoRect, versionY, versionY + lh + lh)
+    }
+
+    private static let titleLogoText = "NOIRPX"
+    private static let titleLogoScale = 3
+
     /// Builds the title screen display list: full-screen background, a large
     /// "NOIRPX" logo via `BitmapFont` at scale 3, the version string, and a
     /// centered button panel (New Run, Continue, Settings, Quit on macOS).
+    /// While `state.slotPicker` is open the button panel is skipped (no
+    /// drawing, no hit regions); the background, logo, version, and status
+    /// error still draw.
     /// Returns an empty `DisplayList` when `state.titleScreen == false`.
     /// Pure: takes state in, returns a DisplayList out; never mutates the world.
     public static func titleScreen(width: Int, height: Int, state: DisplayListState) -> DisplayList {
@@ -406,8 +429,8 @@ public enum HUDLayout {
         let fs = fontSize(forHeight: height)
         let lh = lineHeight(forFontSize: fs)
         let op = outerPadding(forHeight: height)
-        let logoScale = 3
-        let logoHeight = BitmapFont.glyphHeight * logoScale
+        let header = titleHeader(width: width, height: height)
+        let logoRect = header.logoRect
 
         // ---- Full-screen background ----
         list.append(.fillRect(
@@ -416,14 +439,9 @@ public enum HUDLayout {
         ))
 
         // ---- Logo: "NOIRPX" centered in top third ----
-        let logoText = "NOIRPX"
-        let logoWidth = BitmapFont.textWidth(logoText, scale: logoScale)
-        let logoRect = DisplayRect(
-            x: max(0, (width - logoWidth) / 2),
-            y: height / 3 - logoHeight / 2,
-            width: logoWidth,
-            height: logoHeight
-        )
+        let logoText = titleLogoText
+        let logoScale = titleLogoScale
+        let logoHeight = logoRect.height
         list.append(.text(
             rect: logoRect,
             runs: [DisplayTextRun(text: logoText, color: .rgba(255, 255, 255, 255), scale: logoScale)],
@@ -435,7 +453,7 @@ public enum HUDLayout {
         let versionWidth = BitmapFont.textWidth(versionText)
         let versionRect = DisplayRect(
             x: max(0, (width - versionWidth) / 2),
-            y: logoRect.y + logoRect.height + lh / 2,
+            y: header.versionY,
             width: versionWidth,
             height: lh
         )
@@ -445,7 +463,7 @@ public enum HUDLayout {
             baselineFromTop: 6
         ))
 
-        // ---- Status error (failed load): the `lh` gap between version and first button ----
+        // ---- Status error (failed load): the `lh` gap between version and the content below ----
         if let statusError = state.statusError, !statusError.isEmpty {
             let errorText = fittedLine(statusError, maxWidth: width - 2 * op)
             if !errorText.isEmpty {
@@ -463,11 +481,12 @@ public enum HUDLayout {
             }
         }
 
+        // The slot picker replaces the button panel.
+        guard state.slotPicker == nil else { return list }
+
         // ---- Button panel (centered vertical stack) ----
         // Deterministic fit for small viewports (shrink-only, never stretch).
-        // Reserve space for slot-info line when Continue is enabled and saveSlots non-empty.
-        let slotInfoHeight = (state.continueEnabled && !state.saveSlots.isEmpty) ? lh + 4 : 0
-        let available = height - (versionRect.y + versionRect.height + lh) - slotInfoHeight
+        let available = height - header.contentTop
         let minGap = 4
         let maxGap = 10
         let isMacOS = {
@@ -486,7 +505,7 @@ public enum HUDLayout {
 
         let buttonW = max(180, width / 2)
         let bx = (width - buttonW) / 2
-        var by = versionRect.y + versionRect.height + lh
+        var by = header.contentTop
 
         func addButton(title: String, rect: DisplayRect, tag: DisplayActionTag, enabled: Bool = true, textColor: DisplayColor = .rgba(255, 255, 255, 255)) {
             list.append(.roundRect(rect: rect, color: .rgba(60, 60, 60, 255), cornerRadius: 6))
@@ -524,29 +543,6 @@ public enum HUDLayout {
             enabled: state.continueEnabled,
             textColor: state.continueEnabled ? .rgba(255, 255, 255, 255) : .rgba(120, 120, 120, 255)
         )
-        // Render latest save slot metadata below Continue button when available
-        // Use the same most-recent selection as .titleContinue (max by saveDate, tiebreak slotIndex)
-        if state.continueEnabled, let latestSlot = state.saveSlots.max(by: { lhs, rhs in
-            if lhs.saveDate == rhs.saveDate {
-                return lhs.slotIndex < rhs.slotIndex
-            }
-            return lhs.saveDate < rhs.saveDate
-        }) {
-            let slotInfo = "Level \(latestSlot.level) \u{2022} \(latestSlot.biomeName) \u{2022} Depth \(latestSlot.depthY) \u{2022} Gold \(latestSlot.runGold) \u{2022} \(formatPlayTime(latestSlot.playTimeTicks))"
-            let infoWidth = BitmapFont.textWidth(slotInfo)
-            let infoRect = DisplayRect(
-                x: max(0, (width - infoWidth) / 2),
-                y: by + buttonHeight,
-                width: infoWidth,
-                height: lh
-            )
-            list.append(.text(
-                rect: infoRect,
-                runs: [DisplayTextRun(text: slotInfo, color: .rgba(160, 160, 160, 255))],
-                baselineFromTop: 6
-            ))
-            by += lh + 4
-        }
         by += buttonHeight + buttonGap
 
         // Settings
@@ -938,7 +934,7 @@ public enum HUDLayout {
         return lines
     }
 
-    private static func formatPlayTime(_ ticks: UInt64) -> String {
+    static func formatPlayTime(_ ticks: UInt64) -> String {
         let seconds = Int(ticks / 60)
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
@@ -970,13 +966,13 @@ public enum HUDLayout {
 
     // MARK: - Layout constants (Int-only, scaled by height)
 
-    private static func fontSize(forHeight height: Int) -> Int {
+    static func fontSize(forHeight height: Int) -> Int {
         min(12, max(8, height * 8 / 100))
     }
-    private static func lineHeight(forFontSize size: Int) -> Int {
+    static func lineHeight(forFontSize size: Int) -> Int {
         size * 14 / 12
     }
-    private static func outerPadding(forHeight height: Int) -> Int {
+    static func outerPadding(forHeight height: Int) -> Int {
         min(16, max(3, height * 5 / 100))
     }
     private static func innerPadding(forHeight height: Int) -> Int {

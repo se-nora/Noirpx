@@ -53,10 +53,12 @@ final class SaveStoreTests: XCTestCase {
         let tmp = dir.appendingPathComponent("slot_2.nrsv.tmp")
         XCTAssertFalse(FileManager.default.fileExists(atPath: tmp.path))
 
-        // listSlots should show slot 2
-        let slots = store.listSlots()
-        XCTAssertEqual(slots.count, 1)
-        XCTAssertEqual(slots[0].slotIndex, 2)
+        // slotStatuses should show slot 2 occupied
+        let statuses = store.slotStatuses()
+        XCTAssertEqual(statuses.count, 3)
+        XCTAssertEqual(statuses[0], .empty)
+        XCTAssertEqual(statuses[1].metadata?.slotIndex, 2)
+        XCTAssertEqual(statuses[2], .empty)
 
         // Fresh instance simulates process restart
         let store2 = SaveStore(directory: dir)
@@ -120,7 +122,7 @@ final class SaveStoreTests: XCTestCase {
         let (store, dir) = makeStore()
         defer { cleanup(dir) }
 
-        XCTAssertEqual(store.listSlots().count, 0)
+        XCTAssertEqual(store.slotStatuses(), SaveSlotStatus.allEmpty)
 
         let payload: [UInt8] = [0x01]
         let bytes = makeNRSVData(payload: payload, formatVersion: 4)
@@ -130,9 +132,10 @@ final class SaveStoreTests: XCTestCase {
             formatVersion: 4, fileSize: bytes.count
         ))
 
-        let slots = store.listSlots()
-        XCTAssertEqual(slots.count, 1)
-        XCTAssertEqual(slots[0].slotIndex, 1)
+        let statuses = store.slotStatuses()
+        XCTAssertEqual(statuses[0].metadata?.slotIndex, 1)
+        XCTAssertEqual(statuses[1], .empty)
+        XCTAssertEqual(statuses[2], .empty)
     }
 
     func testCorruptFileIgnored() throws {
@@ -170,10 +173,10 @@ final class SaveStoreTests: XCTestCase {
             depthY: 0, runGold: 0, playTimeTicks: 0, saveDate: Date(),
             formatVersion: 4, fileSize: bytes.count
         ))
-        XCTAssertEqual(store.listSlots().count, 1)
+        XCTAssertNotNil(store.slotStatuses()[0].metadata)
 
         try store.delete(slot: 1)
-        XCTAssertEqual(store.listSlots().count, 0)
+        XCTAssertEqual(store.slotStatuses(), SaveSlotStatus.allEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.slotDataURL(1).path))
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.slotMetaURL(1).path))
     }
@@ -213,9 +216,11 @@ final class SaveStoreTests: XCTestCase {
             formatVersion: 4, fileSize: payload1.count
         ))
 
-        // Stray .tmp should never appear in listSlots or load
+        // Stray .tmp should never appear in slotStatuses or load
         try Data([0x00]).write(to: store.slotTmpURL(2), options: .atomic)
-        XCTAssertEqual(store.listSlots().count, 1) // slot 1 exists, slot 2's .tmp is ignored
+        let statuses = store.slotStatuses()
+        XCTAssertNotNil(statuses[0].metadata) // slot 1 exists
+        XCTAssertEqual(statuses[1], .empty) // slot 2's .tmp is ignored
         if case .empty = try store.load(slot: 2) {
             // success
         } else {
@@ -330,5 +335,250 @@ final class SaveStoreTests: XCTestCase {
         case .success, .empty:
             XCTFail("expected corrupted for fileSize mismatch")
         }
+    }
+
+    // MARK: - slotStatuses
+
+    private let fixtureDate = Date(timeIntervalSince1970: 1_765_000_000)
+
+    @discardableResult
+    private func saveValid(
+        _ store: SaveStore, slot: Int, seed: UInt64 = 1, payload: [UInt8] = [0xAA, 0xBB, 0xCC]
+    ) throws -> SaveSlotMetadata {
+        let bytes = makeNRSVData(payload: payload, formatVersion: 4)
+        let metadata = SaveSlotMetadata(
+            slotIndex: slot, seed: seed, level: 2, biomeName: "caves",
+            depthY: 7, runGold: 30, playTimeTicks: 600, saveDate: fixtureDate,
+            formatVersion: 4, fileSize: bytes.count
+        )
+        try store.save(slot: slot, runBytes: Array(bytes), metadata: metadata)
+        return metadata
+    }
+
+    private func writeSidecar(_ store: SaveStore, slot: Int, _ metadata: SaveSlotMetadata) throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try encoder.encode(metadata).write(to: store.slotMetaURL(slot), options: .atomic)
+    }
+
+    private func statusCase(_ status: SaveSlotStatus) -> String {
+        switch status {
+        case .empty: return "empty"
+        case .occupied: return "occupied"
+        case .corrupted: return "corrupted"
+        }
+    }
+
+    private func loadCase(_ result: LoadResult) -> String {
+        switch result {
+        case .empty: return "empty"
+        case .success: return "occupied"
+        case .corrupted: return "corrupted"
+        }
+    }
+
+    /// Damage applied to a valid slot-2 save. Each entry leaves slot 2 unloadable.
+    private var corruptionFixtures: [(name: String, damage: (SaveStore, SaveSlotMetadata) throws -> Void)] {
+        [
+            ("bad magic", { store, _ in
+                var bytes = try Data(contentsOf: store.slotDataURL(2))
+                bytes[0] = 0x00
+                try bytes.write(to: store.slotDataURL(2), options: .atomic)
+            }),
+            ("truncated by one byte", { store, _ in
+                let bytes = try Data(contentsOf: store.slotDataURL(2))
+                try bytes.dropLast().write(to: store.slotDataURL(2), options: .atomic)
+            }),
+            ("garbage sidecar", { store, _ in
+                try Data("{garbage".utf8).write(to: store.slotMetaURL(2), options: .atomic)
+            }),
+            ("missing sidecar", { store, _ in
+                try FileManager.default.removeItem(at: store.slotMetaURL(2))
+            }),
+        ]
+    }
+
+    /// Further damage that only the cross-checks catch.
+    private var crossCheckFixtures: [(name: String, damage: (SaveStore, SaveSlotMetadata) throws -> Void)] {
+        [
+            ("format version mismatch", { store, meta in
+                var changed = meta
+                changed.formatVersion = 5
+                try self.writeSidecar(store, slot: 2, changed)
+            }),
+            ("slot index mismatch", { store, meta in
+                var changed = meta
+                changed.slotIndex = 3
+                try self.writeSidecar(store, slot: 2, changed)
+            }),
+            ("file size mismatch", { store, meta in
+                var changed = meta
+                changed.fileSize += 999
+                try self.writeSidecar(store, slot: 2, changed)
+            }),
+            ("negative sidecar file size", { store, meta in
+                var changed = meta
+                changed.fileSize = -1
+                try self.writeSidecar(store, slot: 2, changed)
+            }),
+            ("file shorter than the header", { store, _ in
+                try Data([0x4E, 0x52, 0x53, 0x56, 0x04]).write(to: store.slotDataURL(2), options: .atomic)
+            }),
+        ]
+    }
+
+    func testSlotStatusesEmptyFolder() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+        XCTAssertEqual(store.slotStatuses(), SaveSlotStatus.allEmpty)
+
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        XCTAssertEqual(store.slotStatuses(), SaveSlotStatus.allEmpty)
+    }
+
+    func testSlotStatusesOccupiedMetadata() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        let metadata = try saveValid(store, slot: 2, seed: 99)
+
+        XCTAssertEqual(store.slotStatuses(), [.empty, .occupied(metadata), .empty])
+    }
+
+    func testSlotStatusesCorruptedVariants() throws {
+        for fixture in corruptionFixtures {
+            let (store, dir) = makeStore()
+            defer { cleanup(dir) }
+
+            let slot1 = try saveValid(store, slot: 1, seed: 10)
+            let slot2 = try saveValid(store, slot: 2, seed: 20)
+            let slot3 = try saveValid(store, slot: 3, seed: 30)
+            try fixture.damage(store, slot2)
+
+            XCTAssertEqual(
+                store.slotStatuses(), [.occupied(slot1), .corrupted, .occupied(slot3)],
+                fixture.name
+            )
+        }
+    }
+
+    func testSlotStatusesIgnoreTmp() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data([0x01]).write(to: store.slotTmpURL(2))
+        try Data([0x01]).write(to: dir.appendingPathComponent("slot_2.meta.json.tmp"))
+
+        XCTAssertEqual(store.slotStatuses(), SaveSlotStatus.allEmpty)
+    }
+
+    func testSidecarWithoutDataIsEmpty() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try saveValid(store, slot: 2)
+        try FileManager.default.removeItem(at: store.slotDataURL(2))
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.slotMetaURL(2).path))
+        XCTAssertEqual(store.slotStatuses(), SaveSlotStatus.allEmpty)
+        guard case .empty = try store.load(slot: 2) else {
+            return XCTFail("expected .empty from load")
+        }
+    }
+
+    func testSlotStatusesAgreeWithLoad() throws {
+        let fixtures: [(name: String, damage: ((SaveStore, SaveSlotMetadata) throws -> Void)?)] =
+            [("valid", nil)]
+            + (corruptionFixtures + crossCheckFixtures).map { ($0.name, $0.damage) }
+
+        for fixture in fixtures {
+            let (store, dir) = makeStore()
+            defer { cleanup(dir) }
+
+            let metadata = try saveValid(store, slot: 2)
+            try fixture.damage?(store, metadata)
+
+            XCTAssertEqual(
+                statusCase(store.slotStatuses()[1]),
+                loadCase(try store.load(slot: 2)),
+                fixture.name
+            )
+            if fixture.damage != nil {
+                XCTAssertEqual(statusCase(store.slotStatuses()[1]), "corrupted", fixture.name)
+            }
+        }
+
+        // Nothing on disk for the slot.
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+        XCTAssertEqual(statusCase(store.slotStatuses()[1]), loadCase(try store.load(slot: 2)))
+    }
+
+    func testCorruptNegativeSidecarFileSize() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        var metadata = try saveValid(store, slot: 1)
+        metadata.fileSize = -1
+        try writeSidecar(store, slot: 1, metadata)
+
+        guard case .corrupted(.corruptedSave) = try store.load(slot: 1) else {
+            return XCTFail("expected corrupted(.corruptedSave) from load")
+        }
+        XCTAssertEqual(store.slotStatuses()[0], .corrupted)
+    }
+
+    func testValidateOversizeFileSizeDoesNotTrap() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try saveValid(store, slot: 1)
+        let header = Data(try Data(contentsOf: store.slotDataURL(1)).prefix(SaveStore.headerSize))
+        let declaredLength: UInt64 = 3
+
+        let tooBig = store.validate(slot: 1, header: header, fileSize: UInt64(UInt32.max) + 25)
+        guard case .failure(.corruptedSave) = tooBig else {
+            return XCTFail("expected .corruptedSave, got \(tooBig)")
+        }
+
+        let wrapsAround = store.validate(
+            slot: 1, header: header, fileSize: UInt64(UInt32.max) + 24 + declaredLength
+        )
+        guard case .failure(.corruptedSave) = wrapsAround else {
+            return XCTFail("expected .corruptedSave, got \(wrapsAround)")
+        }
+
+        let tooSmall = store.validate(slot: 1, header: header, fileSize: 10)
+        guard case .failure(.corruptedSave) = tooSmall else {
+            return XCTFail("expected .corruptedSave, got \(tooSmall)")
+        }
+
+        let valid = store.validate(slot: 1, header: header, fileSize: 24 + declaredLength)
+        guard case .success = valid else {
+            return XCTFail("expected success, got \(valid)")
+        }
+    }
+
+    func testSlotStatusesOversizeSparseFileIsCorrupted() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        let slot1 = try saveValid(store, slot: 1, seed: 10)
+        try saveValid(store, slot: 2, seed: 20)
+        let slot3 = try saveValid(store, slot: 3, seed: 30)
+
+        // Grow slot 2 to a sparse file past 4 GiB; no load(slot:) here because it
+        // would read the whole file. testValidateOversizeFileSizeDoesNotTrap covers
+        // the load path through the shared validate.
+        let handle = try FileHandle(forWritingTo: store.slotDataURL(2))
+        try handle.truncate(atOffset: UInt64(UInt32.max) + 25)
+        try handle.close()
+
+        XCTAssertEqual(store.slotStatuses(), [.occupied(slot1), .corrupted, .occupied(slot3)])
+
+        try FileManager.default.removeItem(at: store.slotDataURL(2))
     }
 }

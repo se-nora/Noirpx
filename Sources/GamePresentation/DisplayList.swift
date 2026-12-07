@@ -140,6 +140,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case titleQuit
     case titleSeedEntry
 
+    // Slot picker actions (mode-neutral; the picker mode decides what a pick does)
+    case slotPickerSelect(Int)        // 1-based slot number
+    case slotPickerClose
+
     // Title seed entry keypad actions
     case titleSeedDigit(Int)
     case titleSeedBackspace
@@ -207,6 +211,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleSettings: return "titleSettings"
         case .titleQuit: return "titleQuit"
         case .titleSeedEntry: return "titleSeedEntry"
+        case .slotPickerSelect(let n): return "slotPickerSelect:\(n)"
+        case .slotPickerClose: return "slotPickerClose"
         case .titleSeedDigit(let i): return "titleSeedDigit:\(i)"
         case .titleSeedBackspace: return "titleSeedBackspace"
         case .titleSeedClear: return "titleSeedClear"
@@ -255,6 +261,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return .titleModifierToggle(RunModifiers(rawValue: UInt16(suffix)!))
             case "deathToTitle":
                 return .deathToTitle
+            case "slotPickerSelect":
+                return Int(suffix).map { .slotPickerSelect($0) }
             case "touchControl":
                 return GameplayControl(rawValue: suffix).map { .touchControl($0) }
             default: break
@@ -286,6 +294,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "titleSettings": return .titleSettings
         case "titleQuit": return .titleQuit
         case "titleSeedEntry": return .titleSeedEntry
+        case "slotPickerClose": return .slotPickerClose
         case "titleSeedBackspace": return .titleSeedBackspace
         case "titleSeedClear": return .titleSeedClear
         case "titleSeedRandom": return .titleSeedRandom

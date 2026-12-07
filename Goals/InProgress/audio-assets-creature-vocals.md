@@ -83,7 +83,27 @@ changes.
   existing audio classes in `AppleHostTests` (`checks.sh` does not run them);
   the macOS app launches.
 
-Not provable by tests, to be listed as unverified in `## Result`: audible
-quality, whether the species can be told apart by ear, loudness against music.
+Not provable by tests, to be listed as unverified in `## Result
 
-## Result
+All 21 species play their own hurt and death call. `creatureHurt` and
+`creatureDeath` carry `kind`; the host resolves 42 generated CAFs (1,092,922
+bytes) into tables built at init, with a logged fallback to the generic sounds.
+A duplicate contact buffer table build on the audio queue, which could race the
+tick thread, is removed.
+
+No showcase scenario: the change is audio only and CaptureComparison records no
+audio.
+
+Checked: `scripts/checks.sh --full`, replay gate cross-check, 138 AppleHost
+audio tests under xcodebuild, generator `--verify` (42/42), 42 files in the
+Debug and Release app bundles, macOS app launch. Generator determinism has no
+automated test beyond `--verify`.
+
+Unverified: audible quality; whether species can be told apart by ear; loudness
+against music; hurt and death playback heard in a running game; anything on a
+physical iPhone. `DrainBatchingTests`, `ContactSoundResolutionTests`,
+`RetriggerCooldownTests` and `PendingQueuePriorityTests` are not compiled into
+`AppleHostTests` (also the case on main) and did not run.
+
+Claimed by force while `audio-material-contact`, which shares the audio area,
+was running.

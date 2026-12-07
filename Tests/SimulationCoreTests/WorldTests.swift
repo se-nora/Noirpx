@@ -314,6 +314,27 @@ final class WorldTests: XCTestCase {
         XCTAssertEqual(first.snapshot.digest, 5_410_155_877_379_333_926)
     }
 
+    /// The fixture under `.phased(workers:)`: the same 10 ticks give the same digest on
+    /// workers 1, 2 and 4. First the transplant helper must reproduce the scan fixture.
+    func testPhasedReplayFixture() throws {
+        var plain = try HeadlessFixture.make(seed: 42)
+        var transplanted = try transplantBeforeFirstTick(HeadlessFixture.make(seed: 42), to: .scan)
+        for tick in 1...10 {
+            try plain.advance()
+            try transplanted.advance()
+            XCTAssertEqual(transplanted.snapshot.digest, plain.snapshot.digest, "transplant differs at tick \(tick)")
+        }
+        try assertPhasedReplayAgrees(key: "WorldTests/testPhasedReplayFixture") { schedule in
+            var simulation = try transplantBeforeFirstTick(HeadlessFixture.make(seed: 42), to: schedule)
+            var trace: ReplayTrace = []
+            for _ in 1...10 {
+                try simulation.advance()
+                trace.append([simulation.snapshot.digest])
+            }
+            return trace
+        }
+    }
+
     func testEquivalentWorldsIgnoreChunkInsertionOrder() throws {
         var first = Simulation(seed: 17)
         var second = Simulation(seed: 17)

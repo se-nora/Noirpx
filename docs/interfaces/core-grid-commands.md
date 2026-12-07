@@ -82,8 +82,8 @@ run serially and identically under both schedules.
 
 - **`.scan`** visits the active cells in one global y-then-x order on the
   calling thread and draws from the sequential seeded stream. It is the
-  reference rule set: the golden digests, the replay gate, saved replays and
-  the app host all run on it.
+  reference rule set: the `GoldenDigests.table` entries, the replay gate,
+  saved replays and the app host all run on it.
 - **`.phased(workers:)`** accepts 1...64 workers
   (`SimulationSchedule.maximumWorkerCount`) and throws
   `SimulationError.invalidWorkerCount(n)` for any other count;
@@ -107,6 +107,12 @@ run serially and identically under both schedules.
   same seed, commands and active regions publish the same digest after every
   tick for every worker count. Phased and scan are different rule sets on
   purpose, so they publish different digests for the same seed.
+- **Phased verification.** `PhasedScheduleTests`, `PhasedScheduleBoundaryTests`
+  and the replay-gate scenarios replayed under workers 1, 2 and 4, pinned in
+  `GoldenDigests.phasedTable`, check it. Run them with
+  `sh scripts/phased-replay-gate.sh <wt>`; with `--tsan` appended
+  (`sh scripts/phased-replay-gate.sh <wt> --tsan`) they run under
+  ThreadSanitizer in `.build/tsan`.
 - **Session only.** The schedule is not part of snapshots, digests or saves,
   and `digestVersion`, the rules version and the save format do not depend on
   it. `loadCaveRun(from:)` and `loadRunSaveState(_:)` keep the schedule of the

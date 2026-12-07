@@ -9,6 +9,8 @@
 //
 // Do not edit by hand — values must match the literals asserted in the test
 // sources exactly, otherwise scripts/replay-gate.sh --cross-check-only fails.
+// Exception: phasedTable lines are pinned by hand from the digests the phased
+// tests print; this script carries them through unchanged.
 import Foundation
 
 internal struct GoldenDigests {
@@ -24,5 +26,22 @@ internal struct GoldenDigests {
         // install cap 4, scan schedule, digest v20.
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0xe689b61f6acdc41e,
         "WorldTests/testFixtureReplayAndGoldenDigest": 5_410_155_877_379_333_926,
+    ]
+
+    /// Phased-schedule replay trace digests (`assertPhasedReplayAgrees`): the
+    /// eight replay-gate scenarios under `.phased(workers:)`, identical for
+    /// workers 1, 2 and 4. The phased tests assert against this table directly,
+    /// so it is the only copy of these values; after an intentional phased rule
+    /// change, re-pin each value from the observed digest the failing test
+    /// prints. scripts/regenerate-golden-digests.sh carries these lines through.
+    static let phasedTable: [String: UInt64] = [
+        "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0x4d9498bc4b6845b1,
+        "CaveRunTests/testPhasedReplayQuick_128x64": 0x641c054cac3e05fc,
+        "CaveRunTests/testPhasedReplayWithHealth": 0x667f078f3c3e4466,
+        "CaveSpawnReplayTests/testPhasedReplayRep_1_128x64": 0x6a8fa83062d9899f,
+        "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0xa3e554436830cbcb,
+        "CaveSpawnReplayTests/testPhasedReplayRep_64_128x64": 0x75c48d9f8c1bef94,
+        "CreatureDefensesTests/testPhasedReplayGoldenDigest": 0x586790d4a8348f24,
+        "WorldTests/testPhasedReplayFixture": 0x106ffaa41eeb0b09,
     ]
 }

@@ -381,21 +381,8 @@ final class CreatureDefensesTests: XCTestCase {
 
     func testDeterministicReplayGoldenDigest() throws {
         // Two runs with same seed and same scripted inputs → identical sessionDigest at every tick.
-        func runScript(seed: UInt64) -> [UInt64] {
-            var run = try! CaveRun(seed: seed, width: 256, height: 128)
-            let distant = FixtureCharacter(position: CellPosition(x: run.world.spawn.x + 200,
-                                                                  y: run.world.spawn.y - 200))
-            run.character = distant
-            var digests: [UInt64] = []
-            for _ in 0..<50 {
-                digests.append(run.sessionDigest)
-                try! run.advance(horizontal: 1, jump: false)
-            }
-            return digests
-        }
-
-        let digests1 = runScript(seed: 12345)
-        let digests2 = runScript(seed: 12345)
+        let digests1 = try distantCharacterSessionDigests(seed: 12345)
+        let digests2 = try distantCharacterSessionDigests(seed: 12345)
 
         for (i, (d1, d2)) in zip(digests1, digests2).enumerated() {
             XCTAssertEqual(d1, d2, "Tick \(i): sessionDigest mismatch")
@@ -414,6 +401,27 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after material motion state, digest version 20 (was 0xfcf2f310863b8723)
         let expectedGolden: UInt64 = 0x2e197167ec5bd37c
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
+    }
+
+    /// The session digest before each of 50 advances of a Cave Run whose character stands far from the creatures.
+    private func distantCharacterSessionDigests(seed: UInt64, schedule: SimulationSchedule = .scan) throws -> [UInt64] {
+        var run = try CaveRun(seed: seed, width: 256, height: 128, schedule: schedule)
+        let distant = FixtureCharacter(position: CellPosition(x: run.world.spawn.x + 200,
+                                                              y: run.world.spawn.y - 200))
+        run.character = distant
+        var digests: [UInt64] = []
+        for _ in 0..<50 {
+            digests.append(run.sessionDigest)
+            try run.advance(horizontal: 1, jump: false)
+        }
+        return digests
+    }
+
+    /// The distant-character script under `.phased(workers:)`: seed 12345, identical on workers 1, 2 and 4.
+    func testPhasedReplayGoldenDigest() throws {
+        try assertPhasedReplayAgrees(key: "CreatureDefensesTests/testPhasedReplayGoldenDigest") { schedule in
+            try distantCharacterSessionDigests(seed: 12345, schedule: schedule).map { [$0] }
+        }
     }
 
     func testSessionDigestEncodingDocumented() throws {

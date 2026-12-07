@@ -491,7 +491,7 @@ public struct RenderFrameBuilder {
             id: 1,
             type: .ambient,
             position: CellPosition(x: 0, y: 0), // Position unused for ambient
-            color: SIMD3<Float>(0.15, 0.15, 0.15),
+            color: SIMD3<Float>(repeating: RenderLightSource.defaultAmbientLevel),
             radius: 0,
             castsOcclusion: false,
             intensity: 1.0,

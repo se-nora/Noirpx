@@ -1836,4 +1836,238 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertNil(model.slotConfirmation)
         XCTAssertFalse(model.isPaused)
     }
+
+    // MARK: - Delete a corrupted slot
+
+    private static let slot2Files = [
+        "slot_2.nrsv", "slot_2.meta.json", "slot_2.nrsv.tmp", "slot_2.meta.json.tmp",
+    ]
+
+    /// `before` without the four files that belong to slot 2.
+    private func withoutSlot2(_ before: [String: Data]) -> [String: Data] {
+        before.filter { !Self.slot2Files.contains($0.key) }
+    }
+
+    /// Title screen with the load picker open over slot 1 valid (seed 301), slot 2
+    /// corrupted with a sidecar and both `.tmp` files, slot 3 valid (seed 303).
+    private func makeLoadPickerModel(_ dir: URL) throws -> GameModel {
+        let model = makeModel(dir)
+        _ = try writeValidSaveFile(dir, seed: 301, slot: 1)
+        _ = try writeValidSaveFile(dir, seed: 303, slot: 3)
+        try writeCorruptSlot(dir, slot: 2)
+        for name in Self.slot2Files where name != "slot_2.nrsv" {
+            try Data("x".utf8).write(to: dir.appendingPathComponent(name))
+        }
+        model.handleActionTag(.titleContinue)
+        return model
+    }
+
+    func testDeleteConfirmEmptiesCorruptedSlotInLoadPicker() throws {
+        let dir = try makeTempDir()
+        let model = try makeLoadPickerModel(dir)
+        let before = try directoryContents(dir)
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+        XCTAssertEqual(Set(before.keys).intersection(Self.slot2Files).count, 4)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 2))
+        XCTAssertEqual(model.displayState?.slotConfirmation, SlotConfirmation(kind: .delete, slot: 2))
+        XCTAssertEqual(try directoryContents(dir), before, "asking deletes nothing")
+
+        model.handleActionTag(.slotDeleteConfirm)
+
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertEqual(model.saveSlotStatuses[1], .empty)
+        XCTAssertNil(model.saveError)
+        let after = try directoryContents(dir)
+        XCTAssertEqual(after, withoutSlot2(before))
+        XCTAssertEqual(after["slot_1.nrsv"], before["slot_1.nrsv"])
+        XCTAssertEqual(after["slot_3.nrsv"], before["slot_3.nrsv"])
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 301)
+        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, 303)
+    }
+
+    func testDeleteCancelAndEscapeLeaveFilesByteIdentical() throws {
+        let dir = try makeTempDir()
+        let model = try makeLoadPickerModel(dir)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        model.handleActionTag(.slotDeleteCancel)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .load)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        XCTAssertNotNil(model.slotConfirmation)
+        model.handleEscape()
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .load)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        model.handleActionTag(.slotPickerClose)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .load)
+
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+        XCTAssertEqual(try directoryContents(dir), before)
+
+        model.handleEscape()
+        XCTAssertNil(model.slotPicker)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testSaveModeDeleteCancelAndEscapeLeaveFilesByteIdentical() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        model.handleActionTag(.slotDeleteCancel)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .save)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        model.handleEscape()
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .save)
+
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testSaveModeDeleteWritesNothingAndStaysPaused() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let before = try directoryContents(dir)
+        XCTAssertEqual(model.slotPicker, .save)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 2))
+        model.handleActionTag(.slotDeleteConfirm)
+        pumpFrames(model, 10)
+
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.isPaused)
+        XCTAssertEqual(model.slotPicker, .save)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.saveSlotStatuses[1], .empty)
+        XCTAssertEqual(try directoryContents(dir), withoutSlot2(before))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("slot_3.nrsv").path))
+    }
+
+    func testDeleteSkipsSlotThatBecameHealthyWhileDialogOpen() throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+
+        model.handleActionTag(.slotDeleteRequest(2))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 2))
+        _ = try writeValidSaveFile(dir, seed: 303, slot: 2)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.slotDeleteConfirm)
+
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .save)
+        XCTAssertNil(model.saveError)
+        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, 303)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testDeleteRefusedWhileLoadPending() async throws {
+        let dir = try makeTempDir()
+        let model = try makeLoadPickerModel(dir)
+        model.handleActionTag(.slotDeleteRequest(2))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 2))
+        let before = try directoryContents(dir)
+
+        let loaded = expectEvent(model, .loadCompleted)
+        try model.loadRun(slot: 1)
+        XCTAssertTrue(model.isRunLoadPending)
+
+        model.handleActionTag(.slotDeleteConfirm)
+        model.handleActionTag(.slotDeleteRequest(2))
+        XCTAssertTrue(model.isRunLoadPending)
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+        XCTAssertEqual(try directoryContents(dir), before)
+
+        await waitFor(loaded, model)
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertEqual(model.currentBundle?.seed, 301)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testDeleteRefusedWhileSaveQuitPending() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        let slot2 = try fileData(dir, "slot_2.nrsv")
+
+        let saved = expectEvent(model, .saveCompleted)
+        model.handleActionTag(.slotPickerSelect(3))
+        model.handleActionTag(.slotDeleteRequest(2))
+        XCTAssertNil(model.slotConfirmation)
+        model.handleActionTag(.slotDeleteConfirm)
+        XCTAssertEqual(try fileData(dir, "slot_2.nrsv"), slot2)
+        await waitFor(saved, model)
+
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertNil(model.slotPicker)
+        XCTAssertEqual(model.saveSlotStatuses[2].metadata?.seed, 202)
+        XCTAssertEqual(try fileData(dir, "slot_2.nrsv"), slot2)
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+    }
+
+    func testFailedDeleteShowsErrorAndRereadsStatuses() throws {
+        try XCTSkipIf(geteuid() == 0, "a read-only folder does not stop root")
+        let dir = try makeTempDir()
+        let model = try makeLoadPickerModel(dir)
+        model.handleActionTag(.slotDeleteRequest(2))
+        // Make the model's cached statuses stale: slot 3 disappears from disk
+        // behind its back. Only a re-read after the failed delete can show it.
+        XCTAssertNotNil(model.saveSlotStatuses[2].metadata)
+        for name in try FileManager.default.contentsOfDirectory(atPath: dir.path) where name.hasPrefix("slot_3") {
+            try FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+        }
+        XCTAssertNotNil(model.saveSlotStatuses[2].metadata, "cache must still be stale")
+        let before = try directoryContents(dir)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+
+        model.handleActionTag(.slotDeleteConfirm)
+
+        let error = try XCTUnwrap(model.saveError)
+        XCTAssertTrue(error.hasPrefix("Failed to delete slot 2:"), "got: \(error)")
+        XCTAssertEqual(model.displayState?.statusError, model.saveError)
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.saveSlotStatuses[1], .corrupted)
+        XCTAssertEqual(model.saveSlotStatuses[2], .empty, "statuses were re-read after the failed delete")
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testDeletingLastNonEmptySlotDisablesContinue() throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeCorruptSlot(dir, slot: 2)
+        model.refreshSaveSlots()
+        XCTAssertEqual(model.displayState?.continueEnabled, true)
+
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotDeleteRequest(2))
+        model.handleActionTag(.slotDeleteConfirm)
+
+        XCTAssertEqual(model.saveSlotStatuses, [.empty, .empty, .empty])
+        let state = try XCTUnwrap(model.displayState)
+        XCTAssertFalse(state.continueEnabled)
+        XCTAssertEqual(model.slotPicker, .load)
+
+        model.handleActionTag(.slotPickerClose)
+        XCTAssertNil(model.slotPicker)
+        let closed = try XCTUnwrap(model.displayState)
+        let title = HUDLayout.titleScreen(width: 480, height: 270, state: closed)
+        XCTAssertFalse(title.items.contains { $0.actionTag == .titleContinue })
+        XCTAssertTrue(title.items.contains { $0.actionTag == .titleNewRun })
+    }
 }

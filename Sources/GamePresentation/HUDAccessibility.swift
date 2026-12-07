@@ -80,6 +80,9 @@ public enum HUDAccessibility {
         case .slotPickerClose: return "Close"
         case .slotOverwriteConfirm: return "Overwrite"
         case .slotOverwriteCancel: return "Cancel"
+        case .slotDeleteRequest(let n): return "Delete Slot \(n)"
+        case .slotDeleteConfirm: return "Delete"
+        case .slotDeleteCancel: return "Cancel"
         case .titleSeedDigit(let d): return "Seed digit \(d)"
         case .titleSeedBackspace: return "Backspace"
         case .titleSeedClear: return "Clear seed"
@@ -144,6 +147,9 @@ public enum HUDAccessibility {
         case .slotPickerClose: return "Closes the slot list"
         case .slotOverwriteConfirm: return "Replaces the saved run in this slot, then quits to title"
         case .slotOverwriteCancel: return "Keeps the saved run and returns to the slot list"
+        case .slotDeleteRequest(let n): return "Asks before deleting the damaged save in slot \(n)"
+        case .slotDeleteConfirm: return "Deletes the damaged save in this slot"
+        case .slotDeleteCancel: return "Keeps the slot as it is and returns to the slot list"
         case .titleSeedDigit(_): return "Appends a digit to the seed"
         case .titleSeedBackspace: return "Removes the last digit"
         case .titleSeedClear: return "Clears the seed entry"
@@ -227,6 +233,7 @@ public enum HUDAccessibility {
              .buySanctuarySpell(_), .buySanctuaryWand,
              .exitSanctuary,
              .slotPickerClose, .slotOverwriteConfirm, .slotOverwriteCancel,
+             .slotDeleteRequest(_), .slotDeleteConfirm, .slotDeleteCancel,
              .cycleMaterial, .pauseGame, .touchControl(_):
             return nil
         case .toggleWorldMap:

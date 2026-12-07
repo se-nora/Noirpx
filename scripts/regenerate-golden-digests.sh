@@ -14,6 +14,7 @@
 #                                                    let expectedPriorityGolden: UInt64 = 0x...
 #   StreamedRunReplayTests/testTwoRunsMatchFinalState -> named constant
 #                                                    let expectedStreamedRunGolden: UInt64 = 0x...
+# phasedTable lines are copied verbatim from the current $OUT (exactly 8, else exit 1).
 #
 # Re-running with no source change produces a byte-identical file
 # (sorted keys, no timestamps, deterministic formatting).
@@ -27,6 +28,7 @@ cd "$wt"
 
 OUT="Tests/SimulationCoreTests/GoldenDigests.swift"
 TMP="$OUT.tmp.$$"
+trap 'rm -f "$TMP"' EXIT
 
 extract_literal() {
   local test_file="$1" pattern="$2" capture="$3"
@@ -59,6 +61,11 @@ priority_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldPriorityR
 run_val=$(extract_literal "Tests/SimulationCoreTests/StreamedRunReplayTests.swift" \
   'let expectedStreamedRunGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' '0x[0-9a-fA-F_]+') || exit 1
 
+PHASED_PATTERN='^        "[A-Za-z]+Tests/testPhasedReplay[A-Za-z0-9_]+": 0x[0-9a-f]{16},$'
+[ -f "$OUT" ] || { echo "error: $OUT not found; phasedTable lines are carried from it" >&2; exit 1; }
+phased_count=$(grep -cE "$PHASED_PATTERN" "$OUT" || true)
+[ "$phased_count" = 8 ] || { echo "error: expected exactly 8 phasedTable lines in $OUT, found ${phased_count:-0}" >&2; exit 1; }
+
 cat > "$TMP" <<EOF
 // Golden replay digests for the deterministic-replay CI gate.
 // One entry per replay test that pins an absolute digest.
@@ -71,6 +78,8 @@ cat > "$TMP" <<EOF
 //
 // Do not edit by hand — values must match the literals asserted in the test
 // sources exactly, otherwise scripts/replay-gate.sh --cross-check-only fails.
+// Exception: phasedTable lines are pinned by hand from the digests the phased
+// tests print; this script carries them through unchanged.
 import Foundation
 
 internal struct GoldenDigests {
@@ -87,6 +96,21 @@ internal struct GoldenDigests {
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": $streamed_val,
         "WorldTests/testFixtureReplayAndGoldenDigest": $world_val,
     ]
+EOF
+
+cat >> "$TMP" <<'EOF'
+
+    /// Phased-schedule replay trace digests (`assertPhasedReplayAgrees`): the
+    /// eight replay-gate scenarios under `.phased(workers:)`, identical for
+    /// workers 1, 2 and 4. The phased tests assert against this table directly,
+    /// so it is the only copy of these values; after an intentional phased rule
+    /// change, re-pin each value from the observed digest the failing test
+    /// prints. scripts/regenerate-golden-digests.sh carries these lines through.
+    static let phasedTable: [String: UInt64] = [
+EOF
+grep -E "$PHASED_PATTERN" "$OUT" | LC_ALL=C sort >> "$TMP"
+cat >> "$TMP" <<'EOF'
+    ]
 }
 EOF
 
@@ -98,3 +122,4 @@ echo "  StreamedRunReplayTests/testTwoRunsMatchFinalState = $run_val"
 echo "  StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick = $priority_val"
 echo "  StreamedWorldReplayTests/testTwoRunsMatchEveryTick = $streamed_val"
 echo "  WorldTests/testFixtureReplayAndGoldenDigest = $world_val"
+echo "  phasedTable: $phased_count lines carried through"

@@ -65,3 +65,14 @@ Tests to implement:
 - Physical device audio listening
 
 ## Result
+
+All 5 test methods implemented per spec revision 2:
+- testDualLayerPlayback: verifies dual-layer ambientBed creates two looping players with correct initial gains
+- testCrossfadeCurve: verifies 120-step equal-power crossfade curve and monotonic gain transition
+- testDuckingAffectsBothLayers: verifies musicVolume attenuates both base and layer1 equally
+- testDeterministicCrossfade: verifies byte-for-byte reproducibility of biome sequence across two engines
+- testRapidTransition: verifies A→B→C rapid biome transitions complete without crash
+
+**Verified (fast tier)**: xcodebuild build-for-testing succeeds; python3 scripts/run-unit-tests.py green (1873 xctest + 31 swift-testing, 2 runs, no flakiness); git status shows only new test file + pbxproj modification.
+
+**Unverified dimension**: xcodebuild test execution of AppleHostTests (5 new tests + existing audio tests) blocked by environmental test-runner hang ("test runner hung before establishing connection") — not a code issue; unit test tier passes but does not exercise Xcode-only AppleHostTests target.

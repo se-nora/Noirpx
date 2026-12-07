@@ -273,6 +273,29 @@ ceiling (at most 8 would also do). Below a 130-cell edge the guarantee is void
 resident throws `activeRegionNotResident` before any change. The proof is in
 [docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md).
 
+### Device runs (pending)
+
+Measured on a physical iPhone (pending the `nora-physical-iphone-run` dependency); local Mac numbers are not device evidence. The device run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. Placeholder rows below are filled in at device-run time; the host `--phased` table stays dense-only.
+
+| Scene | Schedule | WORKERS | P50_TICK_US | P95_TICK_US | Thermal |
+| --- | --- | --- | --- | --- | --- |
+| sand_avalanche | scan | 0 | pending | pending | pending |
+| sand_avalanche | phased | 1 | pending | pending | pending |
+| sand_avalanche | phased | 2 | pending | pending | pending |
+| sand_avalanche | phased | 4 | pending | pending | pending |
+| water_oil_pool | scan | 0 | pending | pending | pending |
+| water_oil_pool | phased | 1 | pending | pending | pending |
+| water_oil_pool | phased | 2 | pending | pending | pending |
+| water_oil_pool | phased | 4 | pending | pending | pending |
+| fire_oil_burn | scan | 0 | pending | pending | pending |
+| fire_oil_burn | phased | 1 | pending | pending | pending |
+| fire_oil_burn | phased | 2 | pending | pending | pending |
+| fire_oil_burn | phased | 4 | pending | pending | pending |
+| cave_run | scan | 0 | pending | pending | pending |
+| cave_run | phased | 1 | pending | pending | pending |
+| cave_run | phased | 2 | pending | pending | pending |
+| cave_run | phased | 4 | pending | pending | pending |
+
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 
 Default tier (`swift test --parallel`, NOIRPX_SLOW_TESTS unset):

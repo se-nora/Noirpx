@@ -66,14 +66,25 @@ Other 0.15 hits in `Sources/` and `AppleHost/`, all unrelated:
 (camera trauma), `RenderFrame.swift:316` (trauma comment). Tests that pass
 `ambient: 0.15` literally were left unchanged.
 
-Checks: focused suites (62 tests, 0 failures) and `scripts/checks.sh --quick`
-passed; `--full` runs in the delivery merge (`merge-goal.sh --checks full`).
-The macOS Release build launched from the goal worktree and showed the cave
-(New Run -> Random -> Start; `build/launch/cave-rendered.png`). An earlier
-launch the same day opened no window twice; the later launch did, and the
-cause of the earlier failure was not found.
+Checks: focused suites (62 tests, 0 failures, incl. LightingMetalTests) and
+`scripts/checks.sh --quick` (twice) passed. The delivery run of
+`merge-goal.sh --checks full` passed the Release unit tests (xctest 1954
+passed, 36 skipped; swift-testing 31 passed) and the macOS Debug build, then
+failed at `MetalRendererTests macOS Release` (hosted xcodebuild test): "The
+test runner hung before establishing connection" after about 350 s, with no
+test executed. This is the test-host hang recorded in
+`full-gate-test-host-hang` (seen twice for `run-load-transition` the same day),
+not an assertion failure. Per the project-owner rule, the step was not rerun,
+and the goal was delivered with `--checks quick`. The macOS Release build
+launched from the goal worktree and showed the cave (New Run -> Random ->
+Start; `build/launch/cave-rendered.png`). An earlier launch the same day opened
+no window twice; the later launch did, and the cause of the earlier failure
+was not found.
 
 Unverified:
+- `AppleHostTests/MetalRendererTests` (macOS Release, hosted) did not run: the
+  test host hung before connecting during the full-tier delivery check, so the
+  MetalRenderer change has no hosted-test result.
 - No before/after pixel comparison of the on-screen Metal composite; byte
   identity is shown only for the headless captures.
 - Nothing was run on a physical iPhone.

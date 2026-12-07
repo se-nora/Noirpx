@@ -42,6 +42,12 @@ public struct SaveStore: @unchecked Sendable {
     /// Size in bytes of the NRSV header that precedes the payload.
     static let headerSize = 24
 
+    /// Largest `.nrsv` file the store accepts: the 24-byte header plus the
+    /// codec's 16 MiB payload limit (`SaveCodec.maximumPayloadBytes`, pinned by
+    /// a SimulationCoreTests test because this module cannot import it). Larger
+    /// files are `.corrupted` from their size alone and are never read.
+    public static let maximumDataFileBytes: UInt64 = 24 + 16 * 1024 * 1024
+
     public let savesDirectory: URL
 
     private let fileManager: FileManager
@@ -82,6 +88,10 @@ public struct SaveStore: @unchecked Sendable {
         savesDirectory.appendingPathComponent("slot_\(slot).nrsv.tmp")
     }
 
+    func slotMetaTmpURL(_ slot: Int) -> URL {
+        savesDirectory.appendingPathComponent("slot_\(slot).meta.json.tmp")
+    }
+
     // MARK: - Validation
 
     private func validateSlot(_ slot: Int) throws {
@@ -109,7 +119,7 @@ public struct SaveStore: @unchecked Sendable {
         // Write metadata JSON via temp + atomic replace.
         do {
             let metaData = try encoder.encode(metadata)
-            let tmpMeta = savesDirectory.appendingPathComponent("slot_\(slot).meta.json.tmp")
+            let tmpMeta = slotMetaTmpURL(slot)
             try metaData.write(to: tmpMeta, options: .atomic)
             try replaceItem(at: tmpMeta, to: metaURL)
         } catch {
@@ -127,6 +137,16 @@ public struct SaveStore: @unchecked Sendable {
 
         guard fileManager.fileExists(atPath: dataURL.path) else {
             return .empty
+        }
+
+        // Size from a stat so an over-cap file is rejected without being opened.
+        do {
+            let attributes = try fileManager.attributesOfItem(atPath: dataURL.path)
+            if let size = (attributes[.size] as? NSNumber)?.uint64Value, size > Self.maximumDataFileBytes {
+                return .corrupted(.corruptedSave)
+            }
+        } catch {
+            return .corrupted(.readFailed(error))
         }
 
         let data: Data
@@ -148,38 +168,55 @@ public struct SaveStore: @unchecked Sendable {
     /// Reads only the 24-byte header, the file size, and the sidecar of each
     /// slot, never the payload, and applies the same checks as `load(slot:)`.
     public func slotStatuses() -> [SaveSlotStatus] {
-        (1...Self.slotCount).map { slot in
-            let dataURL = slotDataURL(slot)
-            guard fileManager.fileExists(atPath: dataURL.path) else {
-                return .empty
-            }
-            let header: Data
-            let fileSize: UInt64
-            do {
-                let handle = try FileHandle(forReadingFrom: dataURL)
-                defer { try? handle.close() }
-                header = try handle.read(upToCount: Self.headerSize) ?? Data()
-                fileSize = try handle.seekToEnd()
-            } catch {
-                return .corrupted
-            }
-            switch validate(slot: slot, header: header, fileSize: fileSize) {
-            case .success(let metadata):
-                return .occupied(metadata)
-            case .failure:
-                return .corrupted
-            }
+        (1...Self.slotCount).map(slotStatus)
+    }
+
+    /// One slot's status; the per-slot body of `slotStatuses()`.
+    func slotStatus(_ slot: Int) -> SaveSlotStatus {
+        let dataURL = slotDataURL(slot)
+        guard fileManager.fileExists(atPath: dataURL.path) else {
+            return .empty
+        }
+        let header: Data
+        let fileSize: UInt64
+        do {
+            let handle = try FileHandle(forReadingFrom: dataURL)
+            defer { try? handle.close() }
+            header = try handle.read(upToCount: Self.headerSize) ?? Data()
+            fileSize = try handle.seekToEnd()
+        } catch {
+            return .corrupted
+        }
+        switch validate(slot: slot, header: header, fileSize: fileSize) {
+        case .success(let metadata):
+            return .occupied(metadata)
+        case .failure:
+            return .corrupted
         }
     }
 
-    /// Deletes both `slot_N.nrsv` and `slot_N.meta.json` for `slot`.
-    /// Ignores missing files.
+    /// Deletes `slot_N.nrsv`, `slot_N.meta.json`, and both leftover `.tmp`
+    /// files for `slot`, in that order, stopping at the first failure. The data
+    /// file goes first, so a partial result reads as `.empty`. Missing files
+    /// are ignored; any other removal error is thrown as `.writeFailed`.
     public func delete(slot: Int) throws {
         try validateSlot(slot)
-        let dataURL = slotDataURL(slot)
-        let metaURL = slotMetaURL(slot)
-        try? fileManager.removeItem(at: dataURL)
-        try? fileManager.removeItem(at: metaURL)
+        try removeIfPresent(slotDataURL(slot))
+        try removeIfPresent(slotMetaURL(slot))
+        try removeIfPresent(slotTmpURL(slot))
+        try removeIfPresent(slotMetaTmpURL(slot))
+    }
+
+    /// Deletes `slot` only if it is still `.corrupted` on disk right now.
+    /// Returns `false`, touching nothing, when the slot is empty or occupied
+    /// (it changed after the caller last looked); `true` after deleting.
+    public func deleteCorrupted(slot: Int) throws -> Bool {
+        try validateSlot(slot)
+        guard case .corrupted = slotStatus(slot) else {
+            return false
+        }
+        try delete(slot: slot)
+        return true
     }
 
     // MARK: - Shared slot validation
@@ -189,6 +226,11 @@ public struct SaveStore: @unchecked Sendable {
     /// up-to-24 bytes of the `.nrsv` file with indices starting at 0;
     /// `fileSize` is the whole file's size. No step traps on any input.
     func validate(slot: Int, header: Data, fileSize: UInt64) -> Result<SaveSlotMetadata, SaveStoreError> {
+        // Reject over-cap files from their size alone, before anything else is read.
+        guard fileSize <= Self.maximumDataFileBytes else {
+            return .failure(.corruptedSave)
+        }
+
         // Validate magic NRSV (first 4 bytes).
         guard header.count >= 4, header[0] == 0x4E, header[1] == 0x52, header[2] == 0x53, header[3] == 0x56 else {
             return .failure(.corruptedSave)
@@ -246,6 +288,18 @@ public struct SaveStore: @unchecked Sendable {
                 withIntermediateDirectories: true,
                 attributes: nil
             )
+        }
+    }
+
+    private func removeIfPresent(_ url: URL) throws {
+        do {
+            try fileManager.removeItem(at: url)
+        } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile {
+            return
+        } catch let error as NSError where error.domain == NSPOSIXErrorDomain && error.code == Int(ENOENT) {
+            return
+        } catch {
+            throw SaveStoreError.writeFailed(error)
         }
     }
 

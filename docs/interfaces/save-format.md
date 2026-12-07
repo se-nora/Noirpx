@@ -81,6 +81,24 @@ rejects it on load. A slot file of 4 GiB + 24 bytes or more used to trap in
 `load(slot:)` and now returns `.corrupted(.corruptedSave)`; `slotStatuses()`
 lists it as corrupted.
 
+The data file has a size cap, `SaveStore.maximumDataFileBytes` = 16_777_240
+bytes (the 24-byte header plus `SaveCodec.maximumPayloadBytes`, 16 MiB; a
+`SimulationCore` test pins the relationship, because `GamePersistence` cannot
+import it). A larger file could never decode, so it is `.corrupted(.corruptedSave)`
+from its size alone: the check is the first one in the shared validation, and
+`load(slot:)` reads the size without opening the file. Files under the cap
+validate as before.
+
+`SaveStore.delete(slot:)` removes `slot_N.nrsv`, then `slot_N.meta.json`, then
+the two leftover `.tmp` files (`slot_N.nrsv.tmp`, `slot_N.meta.json.tmp`), in
+that order, and stops at the first failure. A missing file is not an error
+(`fileNoSuchFile`, `fileReadNoSuchFile` and `ENOENT` are ignored); any other
+failure throws `SaveStoreError.writeFailed`. The data file goes first, so a
+partial deletion leaves a slot that reads `.empty`. An invalid slot throws
+`SaveStoreError.invalidSlot`. `deleteCorrupted(slot:)` re-reads the slot and
+calls `delete(slot:)` only when it is still `.corrupted`, returning `true`; for
+an empty or occupied slot it returns `false` and touches nothing.
+
 ### Wire format
 
 All multi-byte integers are little-endian regardless of host byte order, written

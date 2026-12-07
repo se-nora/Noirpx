@@ -33,6 +33,7 @@ final class SlotPickerLayoutTests: XCTestCase {
         titleScreen: Bool = true,
         statuses: [SaveSlotStatus]? = nil,
         picker: SlotPickerMode? = .load,
+        confirmation: SlotConfirmation? = nil,
         statusError: String? = nil,
         width: Int = 480,
         height: Int = 270
@@ -42,7 +43,7 @@ final class SlotPickerLayoutTests: XCTestCase {
             tick: 0, selectedMaterial: .sand, statusError: statusError,
             titleScreen: titleScreen, versionString: "v0",
             saveSlotStatuses: statuses ?? [.occupied(occupied), .corrupted, .empty],
-            slotPicker: picker,
+            slotPicker: picker, slotConfirmation: confirmation,
             viewportWidth: width, viewportHeight: height
         )
     }
@@ -123,7 +124,7 @@ final class SlotPickerLayoutTests: XCTestCase {
     func testHitRegionsAreOccupiedCardAndClose() {
         let list = HUDLayout.slotPicker(width: 480, height: 270, state: state())
         let tags = list.items.compactMap(\.actionTag)
-        XCTAssertEqual(tags, [.slotPickerSelect(1), .slotPickerClose])
+        XCTAssertEqual(tags, [.slotPickerSelect(1), .slotDeleteRequest(2), .slotPickerClose])
     }
 
     func testShortStatusArrayPadsWithEmptyCards() {
@@ -164,7 +165,7 @@ final class SlotPickerLayoutTests: XCTestCase {
         XCTAssertFalse(texts(standard).contains { $0.text == "Slot 1" })
         XCTAssertFalse(standard.items.contains { item in
             guard let tag = item.actionTag else { return false }
-            return tag.jsonString.hasPrefix("slotPicker")
+            return tag.jsonString.hasPrefix("slotPicker") || tag.jsonString.hasPrefix("slotDelete")
         })
     }
 
@@ -194,7 +195,7 @@ final class SlotPickerLayoutTests: XCTestCase {
             // No title region is live behind the picker.
             let tags = list.items.compactMap(\.actionTag)
             XCTAssertFalse(tags.contains { $0.jsonString.hasPrefix("title") }, "\(label): \(tags)")
-            XCTAssertEqual(tags, [.slotPickerSelect(1), .slotPickerClose], label)
+            XCTAssertEqual(tags, [.slotPickerSelect(1), .slotDeleteRequest(2), .slotPickerClose], label)
 
             // Hit regions do not overlap.
             let regions = list.items.compactMap { item -> DisplayRect? in
@@ -248,5 +249,78 @@ final class SlotPickerLayoutTests: XCTestCase {
         for item in firstCardTexts {
             XCTAssertTrue(contains(cards[0], item.rect), "\(item.text) leaves its card")
         }
+    }
+
+    // MARK: - Delete button
+
+    func testDeleteRegionOnlyOnCorruptedCards() {
+        func deleteSlots(_ statuses: [SaveSlotStatus]) -> [Int] {
+            HUDLayout.slotPicker(width: 480, height: 270, state: state(statuses: statuses)).items.compactMap { item in
+                if case .hitRegion(_, .slotDeleteRequest(let slot)) = item { return slot }
+                return nil
+            }
+        }
+        XCTAssertEqual(deleteSlots([.occupied(occupied), .corrupted, .empty]), [2])
+        XCTAssertEqual(deleteSlots([.corrupted, .corrupted, .corrupted]), [1, 2, 3])
+        XCTAssertEqual(deleteSlots([.occupied(occupied), .empty, .empty]), [])
+        XCTAssertEqual(deleteSlots(SaveSlotStatus.allEmpty), [])
+        XCTAssertEqual(deleteSlots([.corrupted]), [1], "a short status array pads with empty cards")
+    }
+
+    func testDeleteRegionInsideCardClearOfCloseOnEveryCanvas() throws {
+        var sawColumns = false
+        var sawStack = false
+        for spec in Self.canvases {
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: spec.destinationWidth,
+                                                 destinationHeight: spec.destinationHeight), spec.name)
+            let label = "\(spec.name) \(canvas.width)x\(canvas.height)"
+            let canvasState = state(width: canvas.width, height: canvas.height)
+            var ui = GameUI.standard(canvas: canvas)
+            _ = ui.displayList(state: canvasState)
+            let pickerList = HUDLayout.slotPicker(width: canvas.width, height: canvas.height, state: canvasState)
+            let cards = cardRects(pickerList)
+            XCTAssertEqual(cards.count, 3, label)
+            if Set(cards.map(\.y)).count == 1 { sawColumns = true } else { sawStack = true }
+
+            let delete = try XCTUnwrap(pickerList.items.compactMap { item -> DisplayRect? in
+                if case .hitRegion(let rect, .slotDeleteRequest(2)) = item { return rect }
+                return nil
+            }.first, label)
+            let close = try XCTUnwrap(pickerList.items.compactMap { item -> DisplayRect? in
+                if case .hitRegion(let rect, .slotPickerClose) = item { return rect }
+                return nil
+            }.first, label)
+            XCTAssertTrue(contains(cards[1], delete), "\(label): Delete leaves its card")
+            XCTAssertFalse(overlaps(delete, close), "\(label): Delete overlaps Close")
+            XCTAssertGreaterThanOrEqual(delete.width, 44, label)
+            XCTAssertGreaterThanOrEqual(delete.height, 44, label)
+            XCTAssertEqual(ui.hitTest(x: delete.x + delete.width / 2, y: delete.y + delete.height / 2),
+                           .slotDeleteRequest(2), label)
+        }
+        XCTAssertTrue(sawColumns, "no canvas exercised the side-by-side layout")
+        XCTAssertTrue(sawStack, "no canvas exercised the stacked layout")
+    }
+
+    func testDeleteDialogOverLoadPickerLeavesOnlyDialogRegions() throws {
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 480, destinationHeight: 270, designHeight: 270))
+        var ui = GameUI.standard(canvas: canvas)
+        let confirming = state(confirmation: SlotConfirmation(kind: .delete, slot: 2))
+        let list = ui.displayList(state: confirming)
+        let tags = list.items.compactMap(\.actionTag)
+        XCTAssertEqual(tags, [.hudPanel, .slotDeleteCancel, .slotDeleteConfirm])
+
+        let pickerOnly = HUDLayout.slotPicker(width: 480, height: 270, state: confirming)
+        XCTAssertTrue(pickerOnly.items.compactMap(\.actionTag).isEmpty, "the picker underneath adds no regions")
+
+        let allowed: Set<DisplayActionTag> = [.hudPanel, .slotDeleteCancel, .slotDeleteConfirm]
+        var seen = Set<DisplayActionTag>()
+        for y in stride(from: 0, to: canvas.height, by: 10) {
+            for x in stride(from: 0, to: canvas.width, by: 10) {
+                let tag = try XCTUnwrap(ui.hitTest(x: x, y: y), "(\(x), \(y)) hits nothing")
+                XCTAssertTrue(allowed.contains(tag), "(\(x), \(y)) -> \(tag.jsonString)")
+                seen.insert(tag)
+            }
+        }
+        XCTAssertEqual(seen, allowed, "the grid reaches the scrim and both buttons")
     }
 }

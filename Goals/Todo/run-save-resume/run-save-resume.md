@@ -5,7 +5,7 @@ status: todo
 priority: 1
 complexity: 3
 track: noita
-depends: [save-v4-run-state, save-v4-backward-compat, save-v4-full-roundtrip, save-v4-tests, save-store-io, save-slot-metadata, save-load-game-model, run-load-transition, save-slots-ui-title, save-slots-ui-pause, save-decode-hardening, save-corrupted-handling, save-slot-card-preview]
+depends: [save-v4-run-state, save-v4-backward-compat, save-v4-full-roundtrip, save-v4-tests, save-store-io, save-slot-metadata, save-load-game-model, run-load-transition, save-slots-ui-title, save-slots-ui-pause, save-decode-hardening, save-corrupted-handling, save-corrupted-content-mark, save-slot-card-preview]
 blocked-by: []
 areas: [persistence-core, persistence-io, app-host, ui]
 group: run-save-resume

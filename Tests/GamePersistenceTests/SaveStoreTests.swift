@@ -581,4 +581,233 @@ final class SaveStoreTests: XCTestCase {
 
         try FileManager.default.removeItem(at: store.slotDataURL(2))
     }
+
+    // MARK: - delete, deleteCorrupted, and the data-file size cap
+
+    /// Slot 2 loses its last byte, so its header and sidecar no longer agree.
+    private func corruptSlot2(_ store: SaveStore) throws {
+        let bytes = try Data(contentsOf: store.slotDataURL(2))
+        try bytes.dropLast().write(to: store.slotDataURL(2), options: .atomic)
+    }
+
+    /// Both files of `slot` as they are on disk, for byte-identical comparisons.
+    private func slotBytes(_ store: SaveStore, slot: Int) throws -> [Data] {
+        [try Data(contentsOf: store.slotDataURL(slot)), try Data(contentsOf: store.slotMetaURL(slot))]
+    }
+
+    private func exists(_ url: URL) -> Bool {
+        FileManager.default.fileExists(atPath: url.path)
+    }
+
+    /// Writes slot `slot` as a sparse `.nrsv` of exactly `fileSize` bytes whose
+    /// header and sidecar both declare that size, so only the size cap can reject it.
+    private func makeSelfConsistentSparseSlot(_ store: SaveStore, slot: Int, fileSize: UInt64) throws {
+        let metadata = try saveValid(store, slot: slot)
+        var header = makeNRSVData(payload: [])
+        let declaredPayload = UInt32(fileSize - UInt64(SaveStore.headerSize))
+        header[12] = UInt8(declaredPayload & 0xFF)
+        header[13] = UInt8((declaredPayload >> 8) & 0xFF)
+        header[14] = UInt8((declaredPayload >> 16) & 0xFF)
+        header[15] = UInt8((declaredPayload >> 24) & 0xFF)
+        try header.write(to: store.slotDataURL(slot), options: .atomic)
+        let handle = try FileHandle(forWritingTo: store.slotDataURL(slot))
+        try handle.truncate(atOffset: fileSize)
+        try handle.close()
+        var changed = metadata
+        changed.fileSize = Int(fileSize)
+        try writeSidecar(store, slot: slot, changed)
+    }
+
+    func testDeleteRemovesAllFourFiles() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try saveValid(store, slot: 1, seed: 10)
+        try saveValid(store, slot: 2, seed: 20)
+        try saveValid(store, slot: 3, seed: 30)
+        try corruptSlot2(store)
+        try Data([0x01]).write(to: store.slotTmpURL(2))
+        try Data([0x02]).write(to: store.slotMetaTmpURL(2))
+        let slot1 = try slotBytes(store, slot: 1)
+        let slot3 = try slotBytes(store, slot: 3)
+
+        try store.delete(slot: 2)
+
+        for url in [store.slotDataURL(2), store.slotMetaURL(2), store.slotTmpURL(2), store.slotMetaTmpURL(2)] {
+            XCTAssertFalse(exists(url), url.lastPathComponent)
+        }
+        XCTAssertEqual(try slotBytes(store, slot: 1), slot1)
+        XCTAssertEqual(try slotBytes(store, slot: 3), slot3)
+        XCTAssertEqual(statusCase(store.slotStatuses()[1]), "empty")
+    }
+
+    func testDeleteIgnoresMissingFiles() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        XCTAssertFalse(exists(dir))
+        XCTAssertNoThrow(try store.delete(slot: 2))
+
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("{}".utf8).write(to: store.slotMetaURL(2))
+        XCTAssertNoThrow(try store.delete(slot: 2))
+        XCTAssertFalse(exists(store.slotMetaURL(2)))
+    }
+
+    func testDeleteThrowsWhenFolderReadOnly() throws {
+        try XCTSkipIf(geteuid() == 0, "root ignores directory permissions")
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try saveValid(store, slot: 2)
+        try corruptSlot2(store)
+        try Data([0x01]).write(to: store.slotTmpURL(2))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        // Registered after the cleanup defer, so it runs first.
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+
+        XCTAssertThrowsError(try store.delete(slot: 2)) { error in
+            guard case SaveStoreError.writeFailed = error else {
+                return XCTFail("expected writeFailed, got \(error)")
+            }
+        }
+        XCTAssertTrue(exists(store.slotDataURL(2)))
+        XCTAssertTrue(exists(store.slotMetaURL(2)))
+        XCTAssertTrue(exists(store.slotTmpURL(2)))
+        XCTAssertEqual(store.slotStatuses()[1], .corrupted)
+    }
+
+    func testDeleteInvalidSlotThrowsInvalidSlot() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        for slot in [0, 4] {
+            XCTAssertThrowsError(try store.delete(slot: slot)) { error in
+                guard case SaveStoreError.invalidSlot(slot) = error else {
+                    return XCTFail("expected invalidSlot(\(slot)), got \(error)")
+                }
+            }
+            XCTAssertThrowsError(try store.deleteCorrupted(slot: slot)) { error in
+                guard case SaveStoreError.invalidSlot(slot) = error else {
+                    return XCTFail("expected invalidSlot(\(slot)), got \(error)")
+                }
+            }
+        }
+    }
+
+    func testDeleteStopsAtFirstFailureLeavingSlotEmpty() throws {
+        final class FailingRemoveFileManager: FileManager {
+            let failing: Set<String>
+
+            init(failing: Set<String>) {
+                self.failing = failing
+                super.init()
+            }
+
+            override func removeItem(at url: URL) throws {
+                if failing.contains(url.lastPathComponent) {
+                    throw CocoaError(.fileWriteNoPermission)
+                }
+                try super.removeItem(at: url)
+            }
+        }
+
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { cleanup(dir) }
+        let store = SaveStore(
+            directory: dir, fileManager: FailingRemoveFileManager(failing: ["slot_2.meta.json"])
+        )
+        try saveValid(store, slot: 2)
+        try corruptSlot2(store)
+        try Data([0x01]).write(to: store.slotTmpURL(2))
+        try Data([0x02]).write(to: store.slotMetaTmpURL(2))
+
+        XCTAssertThrowsError(try store.delete(slot: 2)) { error in
+            guard case SaveStoreError.writeFailed = error else {
+                return XCTFail("expected writeFailed, got \(error)")
+            }
+        }
+        XCTAssertFalse(exists(store.slotDataURL(2)))
+        XCTAssertTrue(exists(store.slotMetaURL(2)))
+        XCTAssertTrue(exists(store.slotTmpURL(2)))
+        XCTAssertTrue(exists(store.slotMetaTmpURL(2)))
+        XCTAssertEqual(store.slotStatuses()[1], .empty)
+    }
+
+    func testDeleteCorruptedSkipsSlotThatTurnedOccupied() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try saveValid(store, slot: 2)
+        let before = try slotBytes(store, slot: 2)
+
+        XCTAssertFalse(try store.deleteCorrupted(slot: 2))
+        XCTAssertEqual(try slotBytes(store, slot: 2), before)
+    }
+
+    func testDeleteCorruptedSkipsSlotThatTurnedEmpty() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try saveValid(store, slot: 2)
+        try FileManager.default.removeItem(at: store.slotDataURL(2))
+        let sidecar = try Data(contentsOf: store.slotMetaURL(2))
+
+        XCTAssertFalse(try store.deleteCorrupted(slot: 2))
+        XCTAssertEqual(try Data(contentsOf: store.slotMetaURL(2)), sidecar)
+    }
+
+    func testDeleteCorruptedDeletesCorruptedSlot() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try saveValid(store, slot: 2)
+        try corruptSlot2(store)
+
+        XCTAssertTrue(try store.deleteCorrupted(slot: 2))
+        XCTAssertFalse(exists(store.slotDataURL(2)))
+        XCTAssertFalse(exists(store.slotMetaURL(2)))
+        XCTAssertEqual(store.slotStatuses(), SaveSlotStatus.allEmpty)
+    }
+
+    func testOverCapSelfConsistentFileIsCorrupted() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try makeSelfConsistentSparseSlot(store, slot: 2, fileSize: SaveStore.maximumDataFileBytes + 1)
+
+        XCTAssertEqual(store.slotStatuses()[1], .corrupted)
+        guard case .corrupted(.corruptedSave) = try store.load(slot: 2) else {
+            return XCTFail("expected corrupted(.corruptedSave) from load")
+        }
+
+        // load must decide from the size alone: an unreadable file still reports
+        // .corruptedSave, never .readFailed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: store.slotDataURL(2).path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o644], ofItemAtPath: store.slotDataURL(2).path
+            )
+        }
+        guard case .corrupted(.corruptedSave) = try store.load(slot: 2) else {
+            return XCTFail("expected corrupted(.corruptedSave) without opening the file")
+        }
+    }
+
+    func testFileExactlyAtCapIsNotRejectedOnSize() throws {
+        let (store, dir) = makeStore()
+        defer { cleanup(dir) }
+
+        try makeSelfConsistentSparseSlot(store, slot: 2, fileSize: SaveStore.maximumDataFileBytes)
+
+        guard case .occupied = store.slotStatuses()[1] else {
+            return XCTFail("expected occupied at exactly the cap")
+        }
+        guard case .success(let data, _) = try store.load(slot: 2) else {
+            return XCTFail("expected success at exactly the cap")
+        }
+        XCTAssertEqual(UInt64(data.count), SaveStore.maximumDataFileBytes)
+    }
 }

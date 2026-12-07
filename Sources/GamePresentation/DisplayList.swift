@@ -145,6 +145,9 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case slotPickerClose
     case slotOverwriteConfirm
     case slotOverwriteCancel
+    case slotDeleteRequest(Int)       // 1-based slot number of a corrupted slot
+    case slotDeleteConfirm
+    case slotDeleteCancel
 
     // Title seed entry keypad actions
     case titleSeedDigit(Int)
@@ -217,6 +220,9 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .slotPickerClose: return "slotPickerClose"
         case .slotOverwriteConfirm: return "slotOverwriteConfirm"
         case .slotOverwriteCancel: return "slotOverwriteCancel"
+        case .slotDeleteRequest(let n): return "slotDeleteRequest:\(n)"
+        case .slotDeleteConfirm: return "slotDeleteConfirm"
+        case .slotDeleteCancel: return "slotDeleteCancel"
         case .titleSeedDigit(let i): return "titleSeedDigit:\(i)"
         case .titleSeedBackspace: return "titleSeedBackspace"
         case .titleSeedClear: return "titleSeedClear"
@@ -267,6 +273,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return .deathToTitle
             case "slotPickerSelect":
                 return Int(suffix).map { .slotPickerSelect($0) }
+            case "slotDeleteRequest":
+                return Int(suffix).map { .slotDeleteRequest($0) }
             case "touchControl":
                 return GameplayControl(rawValue: suffix).map { .touchControl($0) }
             default: break
@@ -301,6 +309,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "slotPickerClose": return .slotPickerClose
         case "slotOverwriteConfirm": return .slotOverwriteConfirm
         case "slotOverwriteCancel": return .slotOverwriteCancel
+        case "slotDeleteConfirm": return .slotDeleteConfirm
+        case "slotDeleteCancel": return .slotDeleteCancel
         case "titleSeedBackspace": return .titleSeedBackspace
         case "titleSeedClear": return .titleSeedClear
         case "titleSeedRandom": return .titleSeedRandom

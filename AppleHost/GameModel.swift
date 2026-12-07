@@ -1413,12 +1413,18 @@ final class GameModel: ObservableObject {
         case .titleQuit:
             quitApp()
         case .titleContinue, .slotPickerSelect, .slotPickerClose, .pauseSaveQuit,
-             .slotOverwriteConfirm, .slotOverwriteCancel:
+             .slotOverwriteConfirm, .slotOverwriteCancel,
+             .slotDeleteRequest, .slotDeleteConfirm, .slotDeleteCancel:
             // A Save & Quit write on the worker may be in flight, so the slot
             // files are only re-read when none is pending.
-            if case .slotPickerSelect = tag, slotPicker == .save, slotConfirmation == nil,
-               requestGate.pendingSaveQuit == nil {
-                refreshSaveSlots()
+            if slotConfirmation == nil, requestGate.pendingSaveQuit == nil {
+                switch tag {
+                case .slotPickerSelect where slotPicker == .save,
+                     .slotDeleteRequest where slotPicker != nil:
+                    refreshSaveSlots()
+                default:
+                    break
+                }
             }
             applySlotPicker(slotPickerAction(for: tag))
         case .deathToTitle:
@@ -1640,12 +1646,27 @@ final class GameModel: ObservableObject {
                 requestGate.setError("Failed to load run from slot \(slot): \(error.localizedDescription)")
                 refreshSaveSlots()
             }
+        case .delete(let slot):
+            slotConfirmation = nil
+            deleteCorruptedSlot(slot: slot)
         case .close:
             slotPicker = nil
             slotConfirmation = nil
         case .ignore:
             break
         }
+    }
+
+    /// Deletes `slot` only if it is still corrupted on disk, then re-reads the
+    /// statuses. A failed removal shows the error on the status line; a slot
+    /// that is no longer corrupted is left alone without a message.
+    private func deleteCorruptedSlot(slot: Int) {
+        do {
+            _ = try SaveStore.effectiveShared.deleteCorrupted(slot: slot)
+        } catch {
+            requestGate.setError("Failed to delete slot \(slot): \(error.localizedDescription)")
+        }
+        refreshSaveSlots()
     }
 
     /// Closes the seed entry overlay without changing screens.

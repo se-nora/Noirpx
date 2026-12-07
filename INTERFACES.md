@@ -40,7 +40,7 @@ This file is an index. Each contract lives in one subsystem document under
   camera, brush, and input mapping.
 - [HUD](docs/interfaces/hud.md) - the shared Metal HUD tree, hit-testing and
   touch controls, material discovery, explored world map, and the title and
-  pause slot pickers with overwrite confirmation.
+  pause slot pickers with overwrite and delete confirmation.
 
 Rules that span subsystems are stated in the document that owns them. The
 original single-file chronological order is not preserved.

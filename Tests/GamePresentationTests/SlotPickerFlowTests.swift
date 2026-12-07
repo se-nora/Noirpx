@@ -173,4 +173,119 @@ final class SlotPickerFlowTests: XCTestCase {
         XCTAssertTrue(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .noSanctuary))
         XCTAssertTrue(SlotPickerFlow.saveAllowed(inSanctuary: false, runModifiers: .pacifist))
     }
+
+    // MARK: - Delete
+
+    private let deleteSlot2 = SlotConfirmation(kind: .delete, slot: 2)
+    private let overwriteSlot2 = SlotConfirmation(kind: .overwrite, slot: 2)
+
+    func testLoadSelectIgnoredWhileConfirmationOpen() {
+        let statuses: [SaveSlotStatus] = [.occupied(meta(1)), .corrupted, .empty]
+        XCTAssertEqual(saveAction(.slotPickerSelect(1), picker: .load, statuses: statuses), .load(slot: 1))
+        XCTAssertEqual(
+            saveAction(.slotPickerSelect(1), picker: .load, confirmation: deleteSlot2, statuses: statuses),
+            .ignore
+        )
+        XCTAssertEqual(
+            saveAction(.slotPickerSelect(1), picker: .load, confirmation: overwriteSlot1, statuses: statuses),
+            .ignore
+        )
+    }
+
+    func testDeleteRequestOnCorruptedSlotAsksToDelete() {
+        for picker in [SlotPickerMode.load, .save] {
+            XCTAssertEqual(
+                saveAction(.slotDeleteRequest(2), picker: picker),
+                .confirm(SlotConfirmation(kind: .delete, slot: 2)), "\(picker)"
+            )
+        }
+        let allCorrupted: [SaveSlotStatus] = [.corrupted, .corrupted, .corrupted]
+        for slot in 1...3 {
+            XCTAssertEqual(
+                saveAction(.slotDeleteRequest(slot), statuses: allCorrupted),
+                .confirm(SlotConfirmation(kind: .delete, slot: slot))
+            )
+        }
+    }
+
+    func testDeleteRequestIgnoredForEmptyOccupiedOutOfRangeOrClosedPicker() {
+        for picker in [SlotPickerMode.load, .save] {
+            XCTAssertEqual(saveAction(.slotDeleteRequest(1), picker: picker), .ignore, "occupied")
+            XCTAssertEqual(saveAction(.slotDeleteRequest(3), picker: picker), .ignore, "empty")
+            for slot in [0, 4, -1] {
+                XCTAssertEqual(saveAction(.slotDeleteRequest(slot), picker: picker), .ignore, "slot \(slot)")
+            }
+            XCTAssertEqual(saveAction(.slotDeleteRequest(2), picker: picker, statuses: []), .ignore)
+        }
+        XCTAssertEqual(saveAction(.slotDeleteRequest(2), picker: nil), .ignore, "closed picker")
+    }
+
+    func testDeleteRequestIgnoredWhilePendingOrConfirmationOpen() {
+        XCTAssertEqual(saveAction(.slotDeleteRequest(2), picker: .load, loadPending: true), .ignore)
+        XCTAssertEqual(saveAction(.slotDeleteRequest(2), picker: .save, savePending: true), .ignore)
+        XCTAssertEqual(saveAction(.slotDeleteRequest(2), confirmation: overwriteSlot2), .ignore)
+        XCTAssertEqual(saveAction(.slotDeleteRequest(2), confirmation: deleteSlot2), .ignore)
+        XCTAssertEqual(saveAction(.slotDeleteRequest(2), picker: .load, confirmation: deleteSlot2), .ignore)
+    }
+
+    func testDeleteConfirmDeletesOnlyOpenDeleteConfirmation() {
+        for picker in [SlotPickerMode.load, .save] {
+            XCTAssertEqual(
+                saveAction(.slotDeleteConfirm, picker: picker, confirmation: deleteSlot2),
+                .delete(slot: 2), "\(picker)"
+            )
+            XCTAssertEqual(saveAction(.slotDeleteConfirm, picker: picker), .ignore, "no dialog")
+            XCTAssertEqual(
+                saveAction(.slotDeleteConfirm, picker: picker, confirmation: overwriteSlot2),
+                .ignore, "overwrite dialog"
+            )
+            XCTAssertEqual(
+                saveAction(.slotDeleteConfirm, picker: picker, confirmation: deleteSlot2, loadPending: true),
+                .ignore, "load pending"
+            )
+            XCTAssertEqual(
+                saveAction(.slotDeleteConfirm, picker: picker, confirmation: deleteSlot2, savePending: true),
+                .ignore, "save pending"
+            )
+        }
+        XCTAssertEqual(saveAction(.slotDeleteConfirm, picker: nil, confirmation: deleteSlot2), .ignore, "no picker")
+    }
+
+    func testDeleteTagsNeverSaveOrAskToOverwriteInSaveMode() {
+        let confirmations: [SlotConfirmation?] = [nil, overwriteSlot2, deleteSlot2]
+        let statusVariants: [[SaveSlotStatus]] = [
+            [.occupied(meta(1)), .corrupted, .empty],
+            [.corrupted, .corrupted, .corrupted],
+            SaveSlotStatus.allEmpty,
+            [.occupied(meta(1)), .occupied(meta(2)), .occupied(meta(3))],
+        ]
+        let tags: [DisplayActionTag] = [.slotDeleteRequest(2), .slotDeleteConfirm, .slotDeleteCancel]
+        for tag in tags {
+            for confirmation in confirmations {
+                for statuses in statusVariants {
+                    let result = saveAction(tag, confirmation: confirmation, statuses: statuses)
+                    let label = "\(tag.jsonString) \(String(describing: confirmation)) \(statuses)"
+                    if case .save = result { XCTFail("saved: \(label)") }
+                    if case .confirm(let asked) = result {
+                        XCTAssertEqual(asked.kind, .delete, label)
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(saveAction(.slotOverwriteConfirm, confirmation: deleteSlot2), .ignore)
+    }
+
+    func testDeleteCancelAndCloseCloseOnlyTheDialog() {
+        for picker in [SlotPickerMode.load, .save] {
+            XCTAssertEqual(
+                saveAction(.slotDeleteCancel, picker: picker, confirmation: deleteSlot2),
+                .cancelConfirmation, "\(picker)"
+            )
+            XCTAssertEqual(
+                saveAction(.slotPickerClose, picker: picker, confirmation: deleteSlot2),
+                .cancelConfirmation, "\(picker)"
+            )
+            XCTAssertEqual(saveAction(.slotDeleteCancel, picker: picker), .ignore, "no dialog")
+        }
+    }
 }

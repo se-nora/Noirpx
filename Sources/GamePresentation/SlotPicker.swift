@@ -16,6 +16,8 @@ public struct SlotConfirmation: Equatable, Sendable {
     public enum Kind: Equatable, Sendable {
         /// Replace the run already stored in the slot.
         case overwrite
+        /// Delete the damaged save in the slot.
+        case delete
     }
 
     public let kind: Kind
@@ -36,6 +38,8 @@ public enum SlotPickerAction: Equatable, Sendable {
     case load(slot: Int)
     /// Save the current run into this 1-based slot, then quit to the title.
     case save(slot: Int)
+    /// Delete the damaged save in this 1-based slot; the picker stays open.
+    case delete(slot: Int)
     /// Show this question over the picker.
     case confirm(SlotConfirmation)
     /// Close the question and keep the picker open.
@@ -76,7 +80,7 @@ public enum SlotPickerFlow {
         case .slotPickerSelect(let slot):
             switch picker {
             case .load:
-                guard !loadPending,
+                guard !loadPending, confirmation == nil,
                       slot >= 1, slot <= statuses.count,
                       case .occupied = statuses[slot - 1] else { return .ignore }
                 return .load(slot: slot)
@@ -97,6 +101,17 @@ public enum SlotPickerFlow {
                   !savePending else { return .ignore }
             return .save(slot: confirmation.slot)
         case .slotOverwriteCancel:
+            return confirmation == nil ? .ignore : .cancelConfirmation
+        case .slotDeleteRequest(let slot):
+            guard picker != nil, confirmation == nil, !loadPending, !savePending,
+                  slot >= 1, slot <= statuses.count,
+                  case .corrupted = statuses[slot - 1] else { return .ignore }
+            return .confirm(SlotConfirmation(kind: .delete, slot: slot))
+        case .slotDeleteConfirm:
+            guard picker != nil, let confirmation, confirmation.kind == .delete,
+                  !loadPending, !savePending else { return .ignore }
+            return .delete(slot: confirmation.slot)
+        case .slotDeleteCancel:
             return confirmation == nil ? .ignore : .cancelConfirmation
         case .slotPickerClose:
             if confirmation != nil { return .cancelConfirmation }
@@ -120,6 +135,8 @@ enum SlotPickerStyle {
     static let dim = DisplayColor.rgba(120, 120, 120, 255)
     static let corruptedBadge = DisplayColor.rgba(200, 40, 40, 255)
     static let buttonBackground = DisplayColor.rgba(60, 60, 60, 255)
+    /// A corrupted card's Delete button.
+    static let deleteButton = DisplayColor.rgba(140, 40, 40, 255)
 
     /// "yyyy-MM-dd HH:mm" from Gregorian calendar components in `timeZone`
     /// (no locale-dependent formatter).
@@ -144,6 +161,17 @@ enum SlotPickerStyle {
     }
 }
 
+/// Where the slot picker's cards and Close button sit on one canvas.
+struct SlotPickerFrame: Equatable {
+    /// Top of the save-mode header (0 in load mode, which has none).
+    let blockTop: Int
+    /// Top of the first card row.
+    let top: Int
+    /// The three card rects, slot 1 to 3.
+    let cards: [DisplayRect]
+    let close: DisplayRect
+}
+
 extension HUDLayout {
     /// Padding between a card's edge and its text.
     private static let slotCardPadding = 4
@@ -165,24 +193,14 @@ extension HUDLayout {
         }
     }
 
-    /// Builds the slot picker: three cards (slot 1 to 3; empty, occupied, or
-    /// corrupted) and a Close button. Cards sit side by side when each can be
-    /// at least 170 px wide, else they stack full width.
-    ///
-    /// Load mode (title screen) sits below the title header; only occupied
-    /// cards and Close have hit regions. Save mode (pause menu) puts a
-    /// "Choose a slot to save" header above the cards, centres the block on a
-    /// dim scrim whose full-screen `.hudPanel` region swallows taps, and makes
-    /// every card selectable. While `state.slotConfirmation` is open the
-    /// picker draws but adds no hit regions of its own.
-    /// Returns an empty `DisplayList` unless `slotPickerVisible(state)`.
-    /// Pure: takes state in, returns a DisplayList out; never mutates state.
-    public static func slotPicker(width: Int, height: Int, state: DisplayListState) -> DisplayList {
-        var list = DisplayList(width: width, height: height)
-        guard slotPickerVisible(state), width > 0, height > 0 else { return list }
+    /// Where the picker's cards and Close button sit on a `width` x `height`
+    /// canvas in `state`: the geometry `slotPicker` draws and the confirmation
+    /// dialog reads. `nil` unless `slotPickerVisible(state)` and both sizes are
+    /// positive.
+    static func slotPickerFrame(width: Int, height: Int, state: DisplayListState) -> SlotPickerFrame? {
+        guard slotPickerVisible(state), width > 0, height > 0 else { return nil }
 
         let isSave = state.slotPicker == .save
-        let live = state.slotConfirmation == nil
         let fs = fontSize(forHeight: height)
         let lh = lineHeight(forFontSize: fs)
         let op = outerPadding(forHeight: height)
@@ -213,6 +231,65 @@ extension HUDLayout {
         let rowWidth = sideBySide ? slotCount * cardWidth + (slotCount - 1) * gap : cardWidth
         let left = max(0, (width - rowWidth) / 2)
 
+        let cards = (0..<slotCount).map { index in
+            DisplayRect(
+                x: sideBySide ? left + index * (cardWidth + gap) : left,
+                y: sideBySide ? top : top + index * (cardHeight + gap),
+                width: cardWidth,
+                height: cardHeight
+            )
+        }
+        let close = DisplayRect(
+            x: max(0, (width - closeWidth) / 2),
+            y: top + cardsHeight + slotCloseGap,
+            width: closeWidth,
+            height: closeHeight
+        )
+        return SlotPickerFrame(blockTop: blockTop, top: top, cards: cards, close: close)
+    }
+
+    /// The Delete button of a corrupted `card` on a canvas `height` px tall:
+    /// bottom-right, in the card's blank rows below the badge. At least
+    /// `minimumTouchTarget` tall and wide where the card has room; on tiny
+    /// canvases it may be smaller.
+    static func slotDeleteButtonRect(card: DisplayRect, height: Int, minimumTouchTarget: Int) -> DisplayRect {
+        let lh = lineHeight(forFontSize: fontSize(forHeight: height))
+        let pad = slotCardPadding
+        let buttonHeight = min(max(minimumTouchTarget, lh + 8), card.height - pad - lh - 2)
+        let buttonWidth = min(card.width - 2 * pad, max(minimumTouchTarget, BitmapFont.textWidth("Delete") + 16))
+        return DisplayRect(
+            x: card.x + card.width - pad - buttonWidth,
+            y: card.y + card.height - 1 - buttonHeight,
+            width: buttonWidth,
+            height: buttonHeight
+        )
+    }
+
+    /// Builds the slot picker: three cards (slot 1 to 3; empty, occupied, or
+    /// corrupted) and a Close button. Cards sit side by side when each can be
+    /// at least 170 px wide, else they stack full width. Corrupted cards also
+    /// carry a Delete button.
+    ///
+    /// Load mode (title screen) sits below the title header; only occupied
+    /// cards, corrupted cards' Delete buttons, and Close have hit regions. Save mode (pause menu) puts a
+    /// "Choose a slot to save" header above the cards, centres the block on a
+    /// dim scrim whose full-screen `.hudPanel` region swallows taps, and makes
+    /// every card selectable. While `state.slotConfirmation` is open the
+    /// picker draws but adds no hit regions of its own.
+    /// Returns an empty `DisplayList` unless `slotPickerVisible(state)`.
+    /// Pure: takes state in, returns a DisplayList out; never mutates state.
+    public static func slotPicker(width: Int, height: Int, state: DisplayListState) -> DisplayList {
+        var list = DisplayList(width: width, height: height)
+        guard let frame = slotPickerFrame(width: width, height: height, state: state) else { return list }
+
+        let isSave = state.slotPicker == .save
+        let live = state.slotConfirmation == nil
+        let fs = fontSize(forHeight: height)
+        let lh = lineHeight(forFontSize: fs)
+        let op = outerPadding(forHeight: height)
+        let pad = slotCardPadding
+        let slotCount = SaveStore.slotCount
+
         func addText(_ text: String, x: Int, y: Int, maxWidth: Int, color: DisplayColor) {
             let fitted = fittedLine(text, maxWidth: maxWidth)
             guard !fitted.isEmpty else { return }
@@ -235,15 +312,16 @@ extension HUDLayout {
                 ))
             }
             let header = fittedLine("Choose a slot to save", maxWidth: width - 2 * op)
-            addText(header, x: max(0, (width - BitmapFont.textWidth(header)) / 2), y: blockTop,
+            addText(header, x: max(0, (width - BitmapFont.textWidth(header)) / 2), y: frame.blockTop,
                     maxWidth: width - 2 * op, color: SlotPickerStyle.text)
         }
 
         for index in 0..<slotCount {
             let status = index < state.saveSlotStatuses.count ? state.saveSlotStatuses[index] : .empty
-            let cardX = sideBySide ? left + index * (cardWidth + gap) : left
-            let cardY = sideBySide ? top : top + index * (cardHeight + gap)
-            let card = DisplayRect(x: cardX, y: cardY, width: cardWidth, height: cardHeight)
+            let card = frame.cards[index]
+            let cardX = card.x
+            let cardY = card.y
+            let cardWidth = card.width
             let active = isSave || status.metadata != nil
             list.append(.roundRect(
                 rect: card,
@@ -303,14 +381,34 @@ extension HUDLayout {
             if live && (isSave || status.metadata != nil) {
                 list.append(.hitRegion(rect: card, actionTag: .slotPickerSelect(index + 1)))
             }
+
+            if case .corrupted = status {
+                let deleteRect = slotDeleteButtonRect(
+                    card: card, height: height, minimumTouchTarget: state.minimumTouchTarget
+                )
+                list.append(.fillRect(rect: deleteRect, color: SlotPickerStyle.deleteButton))
+                list.append(.strokeRect(rect: deleteRect, color: SlotPickerStyle.cardBorder, lineWidth: 1))
+                let deleteLabel = fittedLine("Delete", maxWidth: max(0, deleteRect.width - 8))
+                if !deleteLabel.isEmpty {
+                    let labelWidth = BitmapFont.textWidth(deleteLabel)
+                    list.append(.text(
+                        rect: DisplayRect(
+                            x: deleteRect.x + max(0, (deleteRect.width - labelWidth) / 2),
+                            y: deleteRect.y,
+                            width: min(labelWidth, deleteRect.width),
+                            height: deleteRect.height
+                        ),
+                        runs: [DisplayTextRun(text: deleteLabel, color: SlotPickerStyle.text)],
+                        baselineFromTop: BitmapFont.centeredBaseline(inHeight: deleteRect.height)
+                    ))
+                }
+                if live {
+                    list.append(.hitRegion(rect: deleteRect, actionTag: .slotDeleteRequest(index + 1)))
+                }
+            }
         }
 
-        let closeRect = DisplayRect(
-            x: max(0, (width - closeWidth) / 2),
-            y: top + cardsHeight + slotCloseGap,
-            width: closeWidth,
-            height: closeHeight
-        )
+        let closeRect = frame.close
         list.append(.roundRect(rect: closeRect, color: SlotPickerStyle.buttonBackground, cornerRadius: 6))
         list.append(.strokeRect(rect: closeRect, color: SlotPickerStyle.cardBorder, lineWidth: 1))
         let closeLabelWidth = BitmapFont.textWidth("Close")

@@ -6,7 +6,7 @@
 # Default mode: runs the fixed set of 8 default-tier seeded replay tests in
 # Release (-c release --parallel --filter) and exits non-zero on any failure.
 # Cross-check-only mode (--cross-check-only): parses
-# Tests/SimulationCoreTests/GoldenDigests.swift and cross-checks its four
+# Tests/SimulationCoreTests/GoldenDigests.swift and cross-checks its five
 # absolute digest entries against the hardcoded literals in the corresponding
 # test source files; exits 1 on mismatch or parse failure (fail-closed).
 #
@@ -106,11 +106,15 @@ cross_check_only() {
   # StreamedWorldPriorityReplayTests: named constant let expectedPriorityGolden: UInt64 = 0x...
   priority_val=$(extract_literal "Tests/SimulationCoreTests/StreamedWorldPriorityReplayTests.swift" \
     'let expectedPriorityGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' | grep -oE '0x[0-9a-fA-F_]+') || true
+  # StreamedRunReplayTests: named constant let expectedStreamedRunGolden: UInt64 = 0x...
+  run_val=$(extract_literal "Tests/SimulationCoreTests/StreamedRunReplayTests.swift" \
+    'let expectedStreamedRunGolden:\s*UInt64\s*=\s*0x[0-9a-fA-F_]+' | grep -oE '0x[0-9a-fA-F_]+') || true
 
   table_world=$(parse_table_entry "WorldTests/testFixtureReplayAndGoldenDigest") || true
   table_creature=$(parse_table_entry "CreatureDefensesTests/testDeterministicReplayGoldenDigest") || true
   table_streamed=$(parse_table_entry "StreamedWorldReplayTests/testTwoRunsMatchEveryTick") || true
   table_priority=$(parse_table_entry "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick") || true
+  table_run=$(parse_table_entry "StreamedRunReplayTests/testTwoRunsMatchFinalState") || true
 
   local rc=0
 
@@ -136,6 +140,7 @@ cross_check_only() {
   compare_entry "StreamedWorldReplayTests/testTwoRunsMatchEveryTick" "${streamed_val:-}" "${table_streamed:-}"
   compare_entry "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick" "${priority_val:-}" \
     "${table_priority:-}"
+  compare_entry "StreamedRunReplayTests/testTwoRunsMatchFinalState" "${run_val:-}" "${table_run:-}"
 
   return "$rc"
 }

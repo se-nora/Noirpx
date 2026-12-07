@@ -1,5 +1,6 @@
 import XCTest
 import MetalKit
+import SimulationCore
 @testable import Noirpx
 
 /// Fake graphics sink for testing `apply(on:)`.
@@ -210,5 +211,32 @@ final class SettingsStoreTests: XCTestCase {
         // Clamped on read: persisted out-of-range values must not leak through.
         XCTAssertEqual(store.fpsCap, 240)
         XCTAssertEqual(store.textScale, 3.0, accuracy: 0.001)
+    }
+
+    // MARK: - Streamed-run debug key
+
+    func testStreamedRunStartParsing() {
+        XCTAssertEqual(SettingsStore.parseStreamedRunStart("spawn"), .spawnPad)
+        XCTAssertEqual(SettingsStore.parseStreamedRunStart("corridor:80"), .corridor(depth: 80))
+        XCTAssertEqual(SettingsStore.parseStreamedRunStart("corridor:2048"), .corridor(depth: 2048))
+        XCTAssertEqual(SettingsStore.parseStreamedRunStart("corridor:32000"), .corridor(depth: 32_000))
+        XCTAssertEqual(SettingsStore.parseStreamedRunStart("gallery:0"), .gallery(band: 0))
+        XCTAssertEqual(SettingsStore.parseStreamedRunStart("gallery:\(StreamedWorldGenerator.bandCount - 1)"),
+                       .gallery(band: StreamedWorldGenerator.bandCount - 1))
+
+        // Unknown, malformed or out-of-range values keep the Cave Run.
+        for raw in [nil, "", "Spawn", "spawn:1", "corridor", "corridor:", "corridor:abc", "corridor:79",
+                    "corridor:32001", "corridor:-5", "gallery:-1", "gallery:\(StreamedWorldGenerator.bandCount)",
+                    "gallery:1:2", "cave"] as [String?] {
+            XCTAssertNil(SettingsStore.parseStreamedRunStart(raw), "\(raw ?? "nil")")
+        }
+
+        // Read once at init from storage; absent by default.
+        let audioRouter = AudioRouter(storage: InMemoryAudioSettingsStorage())
+        XCTAssertNil(SettingsStore(storage: InMemorySettingsStorage(), audioRouter: audioRouter).streamedRunStart)
+        let storage = InMemorySettingsStorage()
+        storage.set("gallery:0", forKey: "noirpx.settings.debug.streamedRun")
+        let store = SettingsStore(storage: storage, audioRouter: audioRouter)
+        XCTAssertEqual(store.streamedRunStart, .gallery(band: 0))
     }
 }

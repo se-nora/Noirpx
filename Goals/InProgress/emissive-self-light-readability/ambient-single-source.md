@@ -51,25 +51,29 @@ the unlit (1.0) HUD, title, and loading draws.
 ## Result
 
 The ambient value has one definition,
-`RenderLightSource.defaultAmbientLevel`. `RenderFrameBuilder` builds the
-frame's ambient source from it, `MetalRenderer` reads it back with the new
+`RenderLightSource.defaultAmbientLevel` (0.15). `RenderFrameBuilder` builds the
+frame's ambient source from it, `MetalRenderer` reads it back through the new
 `RenderFrame.ambientLevel`, `CaptureComparison` uses the constant, and
-`FixturePixels.applyLightMap` has no default. A frame without an ambient source
-has ambient 0. Output is unchanged: a pinned lit-fixture composite and the
-beacon and cave `CaptureComparison` captures are byte-identical to the base.
-No showcase scenario: pure refactor with nothing new to see.
-
-Checks before delivery: focused suites and `scripts/checks.sh --quick` passed.
+`FixturePixels.applyLightMap` no longer has a default. A frame without an
+ambient source has ambient 0, pinned by
+`testFrameWithoutAmbientSourceHasZeroAmbient` and documented in PLAN.md.
+Output is unchanged: a pinned lit-fixture composite and the seed-42 beacon and
+cave `CaptureComparison` captures are byte-identical to the base. No showcase
+scenario: pure refactor with nothing new to see.
 
 Other 0.15 hits in `Sources/` and `AppleHost/`, all unrelated:
 `CaveBiomeRoster.swift:279` (ice density), `CameraController.swift:57`
 (camera trauma), `RenderFrame.swift:316` (trauma comment). Tests that pass
 `ambient: 0.15` literally were left unchanged.
 
+Checks: focused suites (62 tests, 0 failures) and `scripts/checks.sh --quick`
+passed; `--full` runs in the delivery merge (`merge-goal.sh --checks full`).
+The macOS Release build launched from the goal worktree and showed the cave
+(New Run -> Random -> Start; `build/launch/cave-rendered.png`). An earlier
+launch the same day opened no window twice; the later launch did, and the
+cause of the earlier failure was not found.
+
 Unverified:
-- The macOS Release screenshot. The build succeeded, but the launched app
-  opened no window in two attempts; a control launch of `main` was denied by
-  permissions, so it is unknown whether `main` does the same. It may share the
-  cause of `full-gate-test-host-hang` (not confirmed).
-- The on-screen Metal composite and brightness were not looked at.
+- No before/after pixel comparison of the on-screen Metal composite; byte
+  identity is shown only for the headless captures.
 - Nothing was run on a physical iPhone.

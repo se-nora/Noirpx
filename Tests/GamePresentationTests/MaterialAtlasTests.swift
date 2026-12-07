@@ -9,8 +9,8 @@ final class MaterialAtlasTests: XCTestCase {
     func testAtlasDimensions() {
         let atlas = MaterialAtlas()
         XCTAssertEqual(atlas.width, 256)
-        XCTAssertEqual(atlas.height, 288)
-        XCTAssertEqual(atlas.pixels.count, 256 * 288 * 4)
+        XCTAssertEqual(atlas.height, 336)
+        XCTAssertEqual(atlas.pixels.count, 256 * 336 * 4)
     }
 
     func testMaterialRowsMatchRawValues() {

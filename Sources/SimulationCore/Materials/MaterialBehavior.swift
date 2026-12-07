@@ -18,6 +18,9 @@ class MaterialBehavior: @unchecked Sendable {
     static let gold = GoldBehavior()
     static let magicLiquid = MagicLiquidBehavior()
     static let sanctuaryWall = SanctuaryWallBehavior()
+    static let corpse = CorpseBehavior()
+    static let bone = BoneBehavior()
+    static let ash = AshBehavior()
 
     static func forMaterial(_ material: Material) -> MaterialBehavior {
         switch material {
@@ -39,6 +42,9 @@ class MaterialBehavior: @unchecked Sendable {
         case .magicLiquid: return magicLiquid
         case .sanctuaryWall: return sanctuaryWall
         case .crystal: return sanctuaryWall
+        case .corpse: return corpse
+        case .bone: return bone
+        case .ash: return ash
         }
     }
 
@@ -65,6 +71,9 @@ class MaterialBehavior: @unchecked Sendable {
         case .magicLiquid: return magicLiquid.acts
         case .sanctuaryWall: return sanctuaryWall.acts
         case .crystal: return sanctuaryWall.acts
+        case .corpse: return corpse.acts
+        case .bone: return bone.acts
+        case .ash: return ash.acts
         }
     }
 
@@ -89,6 +98,9 @@ class MaterialBehavior: @unchecked Sendable {
         case .magicLiquid: return magicLiquid.usesDirection
         case .sanctuaryWall: return sanctuaryWall.usesDirection
         case .crystal: return sanctuaryWall.usesDirection
+        case .corpse: return corpse.usesDirection
+        case .bone: return bone.usesDirection
+        case .ash: return ash.usesDirection
         }
     }
 
@@ -120,6 +132,9 @@ class MaterialBehavior: @unchecked Sendable {
         case .magicLiquid: return magicLiquid.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         case .sanctuaryWall: return sanctuaryWall.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         case .crystal: return sanctuaryWall.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .corpse: return corpse.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .bone: return bone.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .ash: return ash.destinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         }
     }
 
@@ -151,6 +166,9 @@ class MaterialBehavior: @unchecked Sendable {
         case .magicLiquid: return magicLiquid.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         case .sanctuaryWall: return sanctuaryWall.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         case .crystal: return sanctuaryWall.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .corpse: return corpse.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .bone: return bone.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
+        case .ash: return ash.secondaryDestinations(source: source, direction: direction, canVisit: canVisit, material: materialAt, rng: rng)
         }
     }
 
@@ -188,6 +206,9 @@ class MaterialBehavior: @unchecked Sendable {
         case .magicLiquid: return magicLiquid.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
         case .sanctuaryWall: return sanctuaryWall.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
         case .crystal: return sanctuaryWall.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .corpse: return corpse.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .bone: return bone.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
+        case .ash: return ash.resolve(source: source, current: current, destinations: destinations, direction: direction, maximumY: maximumY, canVisit: canVisit, material: materialAt, moved: moved, secondary: secondary, thermal: thermal, rng: rng)
         }
     }
 

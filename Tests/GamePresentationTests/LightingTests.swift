@@ -141,7 +141,8 @@ final class LightingTests: XCTestCase {
     // MARK: - Material table (criterion 6)
 
     func testLiquidsAttenuateLessThanSolidsGasesAreClear() throws {
-        let solids: [Material] = [.solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal]
+        let solids: [Material] = [.solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal,
+                                  .corpse, .bone, .ash]
         let liquids: [Material] = [.water, .oil, .lava, .acid, .blood, .slime, .magicLiquid]
         let clear: [Material] = [.empty, .fire, .steam]
         XCTAssertEqual(Set(solids + liquids + clear), Set(Material.allCases))

@@ -24,7 +24,7 @@ final class GunpowderBehavior: MovingBehavior, @unchecked Sendable {
             guard canVisit(t) else { continue }
             let m = material(t)
             if m == .fire || m == .lava { explodes = true; break }
-            if (m == .pitch || m == .oil || m == .blood) && thermal(t).isBurning {
+            if MaterialBehavior.forMaterial(m).ignitionThreshold != nil && thermal(t).isBurning {
                 explodes = true; break
             }
         }

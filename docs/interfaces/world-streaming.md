@@ -433,8 +433,8 @@ at init) takes `spawn`, `corridor:<depth>` or `gallery:<band>`; anything else,
 including an out-of-range number, is ignored. The title screen's Streamed Run
 button starts at that start, or at the spawn pad without one. With the key set
 (`-noirpx.settings.debug.streamedRun spawn` as a launch argument, or
-`defaults write`), New Run is streamed too. New Run and Restart keep the mode
-of the current run; the run sits behind the loading screen while the start
+`defaults write`), New Run is always streamed. Without it, New Run keeps the
+mode of the current run. Restart always does; the run sits behind the loading screen while the start
 recenters.
 
 **Known limits.**

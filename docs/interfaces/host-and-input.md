@@ -73,7 +73,7 @@ the running app cover is in that section's "Verification status" paragraph.
   `noirpx.settings.debug.streamedRun` key: `spawn`, `corridor:<depth>`,
   `gallery:<band>`; anything else is nil; no setter). The button uses that
   start if set, else the spawn pad. `GameModel` holds the active start so New
-  Run keeps the mode, and clears it on Cave Run's New Run, Daily Run, a loaded
+  Run keeps the mode, and clears it on the title's New Run, Daily Run, a loaded
   save and return to the title.
 - **Worker:** holds either a `CaveRun` or a `StreamedRun`, never both.
   `.newStreamedRun(seed:start:)` builds a `StreamedRun`, and `.restart` repeats

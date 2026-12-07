@@ -52,6 +52,7 @@ Checks: `RunLoadTransitionTests` (12) and `GameModelTitleScreenTests` (31) via `
 No showcase scenario: this is a host save/load screen flow with no simulation behaviour to show; the Release screenshots stand in.
 
 Unverified:
+- `scripts/checks.sh --full` did not complete. On two delivery attempts the Release `AppleHostTests/MetalRendererTests` step failed with "test runner hung before establishing connection", and no test executed. All other full-tier steps passed (xctest 1846 passed/36 skipped, swift-testing 31 passed, macOS Debug build succeeded), so the goal was delivered on the green quick tier per the 2026-11-24 owner direction. MetalRendererTests have therefore not run against this change in Release; the change only adds a defaulted field to `SnapshotBundle` and does not touch MetalRenderer. Suspected environmental cause, unconfirmed: a macOS privacy (TCC) prompt for ~/Documents when the test host launches, after the visual check created ~/Documents/noirpx/saves (follow-ups `full-gate-test-host-hang`, `save-store-test-folder`).
 - Sanctuary save refusal is tested at package level only (`RunSavePreparation`), not through the worker.
 - Play-time continuity after a load is test-only; the game has no on-screen play-time readout (visual check recorded UNVERIFIED for that reason).
 - The New Run / Restart play-time test asserts "at most the first frame's `totalSteps`", not exactly 0.

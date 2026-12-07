@@ -1,7 +1,7 @@
 ---
 id: save-slot-card-preview
 title: Health and wand preview on save slot cards
-status: todo
+status: inprogress
 priority: 11
 complexity: 4
 track: noita

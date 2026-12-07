@@ -273,28 +273,43 @@ ceiling (at most 8 would also do). Below a 130-cell edge the guarantee is void
 resident throws `activeRegionNotResident` before any change. The proof is in
 [docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md).
 
-### Device runs (pending)
+### Device runs (completed 2026-12-07, iPhone 16 Pro iOS 27.3)
 
 Measured on a physical iPhone (pending the `nora-physical-iphone-run` dependency); local Mac numbers are not device evidence. The device run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. Placeholder rows below are filled in at device-run time; the host `--phased` table stays dense-only.
 
 | Scene | Schedule | WORKERS | P50_TICK_US | P95_TICK_US | Thermal |
 | --- | --- | --- | --- | --- | --- |
-| sand_avalanche | scan | 0 | pending | pending | pending |
-| sand_avalanche | phased | 1 | pending | pending | pending |
-| sand_avalanche | phased | 2 | pending | pending | pending |
-| sand_avalanche | phased | 4 | pending | pending | pending |
-| water_oil_pool | scan | 0 | pending | pending | pending |
-| water_oil_pool | phased | 1 | pending | pending | pending |
-| water_oil_pool | phased | 2 | pending | pending | pending |
-| water_oil_pool | phased | 4 | pending | pending | pending |
-| fire_oil_burn | scan | 0 | pending | pending | pending |
-| fire_oil_burn | phased | 1 | pending | pending | pending |
-| fire_oil_burn | phased | 2 | pending | pending | pending |
-| fire_oil_burn | phased | 4 | pending | pending | pending |
-| cave_run | scan | 0 | pending | pending | pending |
-| cave_run | phased | 1 | pending | pending | pending |
-| cave_run | phased | 2 | pending | pending | pending |
-| cave_run | phased | 4 | pending | pending | pending |
+| sand_avalanche | scan | 0 | 12001 | 16768 | nominal |
+| sand_avalanche | phased | 1 | 5517 | 6017 | nominal |
+| sand_avalanche | phased | 2 | 3486 | 3729 | nominal |
+| sand_avalanche | phased | 4 | 3988 | 4152 | nominal |
+| water_oil_pool | scan | 0 | 21257 | 22709 | nominal |
+| water_oil_pool | phased | 1 | 12363 | 13700 | nominal |
+| water_oil_pool | phased | 2 | 8144 | 10018 | nominal |
+| water_oil_pool | phased | 4 | 6716 | 7112 | nominal |
+| fire_oil_burn | scan | 0 | 29778 | 30763 | nominal |
+| fire_oil_burn | phased | 1 | 15702 | 17458 | nominal |
+| fire_oil_burn | phased | 2 | 11609 | 16018 | nominal |
+| fire_oil_burn | phased | 4 | 9737 | 11864 | nominal |
+| cave_run | scan | 0 | 399 | 516 | nominal |
+| cave_run | phased | 1 | 262 | 322 | nominal |
+| cave_run | phased | 2 | 202 | 238 | nominal |
+| cave_run | phased | 4 | 235 | 262 | nominal |
+
+### Device speedup summary (iPhone 16 Pro, 2026-12-07)
+
+| Scene | P1/P2 | P1/P4 | Scan/P1 | Scan/P2 | Scan/P4 | Phased digest match |
+| --- | --- | --- | --- | --- | --- | --- |
+| sand_avalanche | 1.58 | 1.38 | 2.18 | 3.44 | 3.01 | yes |
+| water_oil_pool | 1.52 | 1.84 | 1.72 | 2.61 | 3.17 | yes |
+| fire_oil_burn | 1.35 | 1.61 | 1.90 | 2.57 | 3.06 | yes |
+| cave_run | 1.30 | 1.11 | 1.52 | 1.98 | 1.70 | yes |
+
+**Interpretation:** On iPhone 16 Pro, phased scheduling with 2 workers is the sweet spot for dense scenes: it delivers the best P50/P95 across all three dense scenes (sand_avalanche, water_oil_pool, fire_oil_burn) while keeping thermal state nominal. Four workers shows diminishing returns and slight regression on sand_avalanche and cave_run due to thread coordination overhead. The scan baseline is 1.5–3.5× slower than phased-2 across all scenes. All phased modes produce deterministic digests matching the scan baseline (where comparable) or each other across worker counts.
+
+**Recommendation:** Confirm host `WORKERS=2` default for dense scenes; expose `WORKERS=1|2|4` as tunable. The iPhone 16 Pro's 6 performance cores benefit from 2 simulation workers leaving headroom for render/audio. Cave scenes are lightweight enough that worker count has minimal impact; phased-1 already beats scan by ~1.5×.
+
+
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 

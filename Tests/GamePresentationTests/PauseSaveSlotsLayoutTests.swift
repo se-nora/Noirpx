@@ -427,6 +427,30 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         XCTAssertTrue(contains(try XCTUnwrap(badges.first), badgeText.rect))
     }
 
+    func testCorruptedBadgeIsCenteredOnItsGlyphs() throws {
+        let corrupted = state(picker: .save, confirmation: SlotConfirmation(kind: .overwrite, slot: 2))
+        let lists = [
+            ("picker", HUDLayout.slotPicker(width: 480, height: 270, state: state(picker: .save))),
+            ("dialog", HUDLayout.slotConfirmDialog(width: 480, height: 270, state: corrupted)),
+        ]
+        for (name, list) in lists {
+            let badge = try XCTUnwrap(list.items.compactMap { item -> DisplayRect? in
+                if case .fillRect(let rect, let color) = item, color == SlotPickerStyle.corruptedBadge { return rect }
+                return nil
+            }.first, name)
+            let label = try XCTUnwrap(list.items.compactMap { item -> (top: Int, rect: DisplayRect)? in
+                guard case .text(let rect, let runs, let baseline) = item,
+                      runs.map(\.text) == ["Corrupted"] else { return nil }
+                return (rect.y + baseline - (BitmapFont.glyphHeight - 1), rect)
+            }.first, name)
+            let above = label.top - badge.y
+            let below = badge.y + badge.height - (label.top + BitmapFont.glyphHeight)
+            XCTAssertEqual(above, below, name)
+            XCTAssertGreaterThan(above, 0, name)
+            XCTAssertTrue(contains(badge, label.rect), name)
+        }
+    }
+
     func testEmptyOrOutOfRangeSlotDialogShowsEmpty() {
         for slot in [3, 0, 9] {
             let list = HUDLayout.slotConfirmDialog(

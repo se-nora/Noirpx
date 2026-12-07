@@ -134,6 +134,22 @@ enum SlotPickerStyle {
     static let detail = DisplayColor.rgba(200, 200, 200, 255)
     static let dim = DisplayColor.rgba(120, 120, 120, 255)
     static let corruptedBadge = DisplayColor.rgba(200, 40, 40, 255)
+
+    /// The "Corrupted" badge for a line of text placed at `textY` with the
+    /// usual baseline of 6, so it stays level with its neighbours: the fill
+    /// leaves 2 px above and below the glyphs, which start at `textY - 1`.
+    static func corruptedBadgeItems(_ label: String, x: Int, textY: Int) -> [DisplayItem] {
+        let labelWidth = BitmapFont.textWidth(label)
+        let fill = DisplayRect(x: x, y: textY - 3, width: labelWidth + 8, height: BitmapFont.glyphHeight + 4)
+        return [
+            .fillRect(rect: fill, color: corruptedBadge),
+            .text(
+                rect: DisplayRect(x: x + 4, y: fill.y, width: labelWidth, height: fill.height),
+                runs: [DisplayTextRun(text: label, color: text)],
+                baselineFromTop: 9
+            ),
+        ]
+    }
     static let buttonBackground = DisplayColor.rgba(60, 60, 60, 255)
     /// A corrupted card's Delete button.
     static let deleteButton = DisplayColor.rgba(140, 40, 40, 255)
@@ -355,11 +371,9 @@ extension HUDLayout {
                 let badgeWidth = BitmapFont.textWidth(badgeText) + 8
                 if badgeWidth <= rightWidth {
                     let badgeX = innerX + innerWidth - badgeWidth
-                    list.append(.fillRect(
-                        rect: DisplayRect(x: badgeX, y: rowY(0), width: badgeWidth, height: lh),
-                        color: SlotPickerStyle.corruptedBadge
+                    list.append(contentsOf: SlotPickerStyle.corruptedBadgeItems(
+                        badgeText, x: badgeX, textY: rowY(0)
                     ))
-                    addText(badgeText, x: badgeX + 4, y: rowY(0), maxWidth: badgeWidth - 8, color: SlotPickerStyle.text)
                 }
             case .empty:
                 break

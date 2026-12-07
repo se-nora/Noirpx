@@ -56,3 +56,20 @@ Out of scope: closing Settings (`settings-dismiss`), the stray `MP` bar
 - Showcase: scenarios render the world, not app menus; unless one can show
   menus, state that in `## Result` and give the screenshot paths as QA
   evidence.
+
+## Result
+
+`HUDLayout.settingsScreen` lays the panel out inside the safe area, up to 580
+canvas pixels wide. Tab bar and colorblind choices wrap, control columns stack
+under their labels and rows compact when the canvas is narrow or short; slider
+rows share one control x and button labels are centered.
+`SettingsLayoutFitTests` loops every tab over six canvas and inset sets and
+three text scales.
+
+Showcase: none. Scenarios render the world, not app menus.
+
+QA evidence (Release macOS window, 2686x1534):
+`/Users/nora/Noirpx-worktrees/settings-panel-fit/.goal/window/title-{audio,graphics,controls,accessibility}.png`,
+`/Users/nora/Noirpx-worktrees/settings-panel-fit/.goal/window/max-{audio,graphics,controls,accessibility}.png` (text scale 2.00x),
+`/Users/nora/Noirpx-worktrees/settings-panel-fit/.goal/window/pause-{audio,graphics,controls,accessibility}.png`.
+Narrow canvas (headless 393x852): `/Users/nora/Noirpx-worktrees/settings-panel-fit/.goal/narrow/`.

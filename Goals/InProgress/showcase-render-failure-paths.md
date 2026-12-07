@@ -60,18 +60,29 @@ Showcase renders now fail loudly and leave nothing behind.
   is a file. A rejected call no longer leaves `<out-dir>` behind.
 - Tests: 5 new default-tier XCTests in `ScenarioCaptureTests` (16 in the
   suite, 0 failures) and `scripts/test-showcase-videos.sh` (9 cases), run by
-  `scripts/checks.sh --quick`, which exited 0.
+  `scripts/checks.sh --quick`, which exited 0 (1912 XCTests passed, 36
+  skipped; iOS Simulator build, replay gate and layout checks green).
+- Red on main: main's `showcase-videos.sh <wt> no-such-ref <dir>` printed
+  "unknown base ref", exited 2 and left `<dir>` behind; the branch's script
+  creates nothing.
 - No showcase scenario: tooling and tests only (exempt). No visual check
   required. QA skipped: area tooling, no AppleHost/GamePresentation/Metal
   paths, and reviewer APPROVE plus tester PASS cover every criterion.
+  PO accepted.
 
 Unverified:
-- Frame counts 300/120/53 come from the tool's own "wrote ... N frames"
-  lines for real ffmpeg renders; an independent `ffprobe` count was denied
-  by the permission system.
-- Red on main was not re-run (a detached main worktree could not be
-  created); the red-before-fix runs were recorded by the implementer in the
-  same worktree.
+- Frame counts: real ffmpeg renders gave 185/120/53/69 (lava-meets-water,
+  firebolt-oil-pool, creatures-lava-trench, lava-through-fire). The goal's
+  "300" was stale: lava-meets-water became 370 ticks on main (185 frames),
+  and lava-through-fire was added later. Counts come only from the tool's
+  own "wrote ... N frames" lines (`ffprobe` was denied); "unchanged" rests
+  on the diff touching no frame, encoder or caption code, not on a render
+  of main for comparison.
+- The ffmpeg-failure tests use the new API and cannot run on main; their
+  pre-fix failure (broken-pipe error instead of the ffmpeg status) was seen
+  by the implementer in this worktree, not reproduced on main.
+- Only ffmpeg exit status 1 is tested; a signal-killed ffmpeg or other
+  statuses are not.
 - `scripts/test-showcase-videos.sh` is not marked executable (chmod was
   denied); it is documented and run as `sh scripts/test-showcase-videos.sh`.
 - macOS app launch not run: no app, host or rendering sources changed.

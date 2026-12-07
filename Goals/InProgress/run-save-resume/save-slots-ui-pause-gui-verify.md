@@ -33,3 +33,26 @@ Out of scope: new picker or dialog features, corrupted-slot deletion (`save-corr
 - [ ] If the host tests or captures still cannot execute, `## Result` records the exact error and what was tried, and the goal is blocked on a GUI session instead of looping
 
 ## Result
+
+2026-12-07: BLOCKED, not delivered. The captures and relaunch check need a GUI session with the screen unlocked and the display awake.
+
+Host tests (acceptance 1 met), first attempt, no host hang:
+
+`xcodebuild test -project Noirpx.xcodeproj -scheme Noirpx -destination 'platform=macOS' -only-testing:AppleHostTests/RunLoadTransitionTests -only-testing:AppleHostTests/GameModelTitleScreenTests` with `TEST_RUNNER_CFFIXED_USER_HOME=<worktree>/.goal/testhome`: `** TEST SUCCEEDED **`, Executed 65 tests, with 0 failures (GameModelTitleScreenTests 40, RunLoadTransitionTests 25). Log: `.goal/hosttest-1.log`.
+
+Passed by name: testSaveQuitOpensSavePickerWritesNothing, testSaveQuitEmptySlotSavesAndReturnsToTitle, testOccupiedAndCorruptedSlotsAskFirst, testCancelAndEscapeLeaveSlotFilesByteIdentical, testConfirmOverwritesOnlyOccupiedSlot, testConfirmOverwritesCorruptedSlot, testSecondSelectionWhileSaveQuitPendingIgnored, testSaveQuitWriteFailureReturnsToPauseMenuWithError, testNewRunAndReturnToTitleClearSavePicker, testHardcoreSaveQuitIgnoredWorkerStillRefuses, testSlotFilledExternallyAfterPickerOpensAsksBeforeOverwriting, testSaveQuitSuccessGoesToTitle, testResumeBeforeSaveCallbackDoesNotQuit.
+
+GUI run:
+
+- Release build: `** BUILD SUCCEEDED **` (`.goal/build-release.log`).
+- App launched once (PID 82040) with `open -n --env CFFIXED_USER_HOME=<worktree>/.goal/fakehome`; redirect confirmed with `ps -E`; PID confirmed exited.
+- Capture failed 3 of 3 (plain, by window id 230382, by window id after 60 s): `Error Domain=com.apple.ScreenCaptureKit.SCStreamErrorDomain Code=-3811 "Failed to start stream due to audio/video capture failure"`, although `screenctl doctor` reported screen recording and accessibility granted.
+- Cause: a CoreGraphics session check shortly after 13:30 showed `CGSSessionScreenIsLocked=1`, `CGDisplayIsAsleep(main)=1`, display not active. This is likely, not proven, also the cause of the same error in the parent goal.
+
+Not verified: PNGs (a)-(f), the `shasum` cancel check, the relaunch check. No click or key was sent to the app, so nothing was saved.
+
+Save isolation: fake home under `.goal/fakehome`, holding only the prepared garbage `slot_2.nrsv`. The real `~/Documents/noirpx/saves` is unreadable from the unattended session ("Operation not permitted"), so no hash baseline or backup of it exists; the driver wrote nothing to it.
+
+No production or test code changed. No showcase scenario: this verifies a host UI flow with no behaviour change.
+
+Observation for `full-gate-test-host-hang` (one run, not proof): the host connected without hanging when `TEST_RUNNER_CFFIXED_USER_HOME` was set.

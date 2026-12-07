@@ -150,7 +150,8 @@ public struct HoverLabelComponent: UIComponent {
 /// a dash; the next-to-fire slot is marked with `>` (resolved the same way as
 /// `InventoryPanelComponent.firingSlot(of:from:)`); the active slot has a
 /// subtle highlight fill; and a cooldown bar appears at the bottom of cells
-/// whose spell is on cooldown. Display-only, no hit regions.
+/// whose spell is on cooldown. Display-only, no hit regions. Scenario playback
+/// draws no wand strip.
 public struct WandSlotStrip: UIComponent, Sendable {
     public let id: String = "wandSlotStrip"
     public var frame: ComponentFrame = ComponentFrame()
@@ -172,6 +173,7 @@ public struct WandSlotStrip: UIComponent, Sendable {
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         frame = ComponentFrame()
+        guard state.sandboxPlayback == nil else { return }
         guard state.outcome == .playing else { return }
         let wand = state.wand
         let capacity = wand.capacity

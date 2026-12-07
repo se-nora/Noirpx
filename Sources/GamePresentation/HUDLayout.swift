@@ -1,5 +1,6 @@
 /// Display-list layouts of the full-canvas screens: settings, pause overlay,
-/// title screen, seed entry, and death summary. Pure, deterministic, Int-only;
+/// title screen, seed entry, and death summary (the sandbox scenario list and
+/// playback panel are in `SandboxScreens.swift`). Pure, deterministic, Int-only;
 /// sized from the canvas height. The `GameUI.standard` screen components draw
 /// them; the in-game HUD lives in its own components (`HudBar`,
 /// `InGameComponents.swift`).
@@ -406,7 +407,8 @@ public enum HUDLayout {
 
     /// Builds the title screen display list: full-screen background, a large
     /// "NOIRPX" logo via `BitmapFont` at scale 3, the version string, and a
-    /// centered button panel (New Run, Continue, Settings, Quit on macOS).
+    /// centered button panel (New Run, Daily Run, Streamed Run, Continue,
+    /// Sandbox, Settings, Quit on macOS).
     /// While `state.slotPicker` is open the button panel is skipped (no
     /// drawing, no hit regions); the background, logo, version, and status
     /// error still draw.
@@ -486,10 +488,12 @@ public enum HUDLayout {
             return false
             #endif
         }()
-        // Buttons rendered: New Run, Daily Run, Streamed Run, Continue (always rendered, enabled/disabled), Settings, Quit (macOS only)
-        let buttonCount = isMacOS ? 6 : 5
-        // buttonHeight: clamp between lh+4 and lh+8, shrink to fit
-        let buttonHeight = max(lh + 4, min(lh + 8, (available - (buttonCount - 1) * minGap) / buttonCount))
+        // Buttons rendered: New Run, Daily Run, Streamed Run, Continue (always rendered, enabled/disabled), Sandbox, Settings, Quit (macOS only)
+        let buttonCount = isMacOS ? 7 : 6
+        // buttonHeight: lh+8 at most, shrunk to fit; below lh+4 only when the
+        // stack would otherwise run off a short canvas (7 buttons at 270 px),
+        // never below the label's own line height.
+        let buttonHeight = max(lh, min(lh + 8, (available - (buttonCount - 1) * minGap) / buttonCount))
         // buttonGap: clamp between minGap and maxGap, distribute remaining space
         let buttonGap = buttonCount > 1 ? min(maxGap, max(minGap, (available - buttonCount * buttonHeight) / (buttonCount - 1))) : 0
 
@@ -538,6 +542,11 @@ public enum HUDLayout {
             enabled: state.continueEnabled,
             textColor: state.continueEnabled ? .rgba(255, 255, 255, 255) : .rgba(120, 120, 120, 255)
         )
+        by += buttonHeight + buttonGap
+
+        // Sandbox (the showcase scenario list)
+        let sandboxRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
+        addButton(title: "Sandbox", rect: sandboxRect, tag: .titleSandbox)
         by += buttonHeight + buttonGap
 
         // Settings
@@ -970,7 +979,7 @@ public enum HUDLayout {
     static func outerPadding(forHeight height: Int) -> Int {
         min(16, max(3, height * 5 / 100))
     }
-    private static func innerPadding(forHeight height: Int) -> Int {
+    static func innerPadding(forHeight height: Int) -> Int {
         min(10, max(2, height * 35 / 1000))
     }
 }

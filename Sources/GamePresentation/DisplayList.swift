@@ -158,6 +158,14 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case titleSeedStart
     case titleModifierToggle(RunModifiers)
 
+    // Sandbox actions (title-screen scenario list and scenario playback)
+    case titleSandbox                 // opens the sandbox scenario list from the title screen
+    case sandboxScenario(Int)         // plays the catalog entry at this index
+    case sandboxPage(Int)             // shows this page of the scenario list
+    case sandboxBack                  // leaves the scenario list for the title screen
+    case sandboxRestart               // replays the current scenario from tick 0
+    case sandboxToTitle               // leaves scenario playback for the title screen
+
     // Death summary actions
     case deathToTitle
 
@@ -231,6 +239,12 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .titleSeedRandom: return "titleSeedRandom"
         case .titleSeedStart: return "titleSeedStart"
         case .titleModifierToggle(let m): return "titleModifierToggle:\(m.rawValue)"
+        case .titleSandbox: return "titleSandbox"
+        case .sandboxScenario(let i): return "sandboxScenario:\(i)"
+        case .sandboxPage(let p): return "sandboxPage:\(p)"
+        case .sandboxBack: return "sandboxBack"
+        case .sandboxRestart: return "sandboxRestart"
+        case .sandboxToTitle: return "sandboxToTitle"
         case .deathToTitle: return "deathToTitle"
         case .toggleWorldMap: return "toggleWorldMap"
         case .toggleInventory: return "toggleInventory"
@@ -277,6 +291,8 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
                 return Int(suffix).map { .slotPickerSelect($0) }
             case "slotDeleteRequest":
                 return Int(suffix).map { .slotDeleteRequest($0) }
+            case "sandboxScenario": return Int(suffix).map { .sandboxScenario($0) }
+            case "sandboxPage": return Int(suffix).map { .sandboxPage($0) }
             case "touchControl":
                 return GameplayControl(rawValue: suffix).map { .touchControl($0) }
             default: break
@@ -318,6 +334,10 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "titleSeedClear": return .titleSeedClear
         case "titleSeedRandom": return .titleSeedRandom
         case "titleSeedStart": return .titleSeedStart
+        case "titleSandbox": return .titleSandbox
+        case "sandboxBack": return .sandboxBack
+        case "sandboxRestart": return .sandboxRestart
+        case "sandboxToTitle": return .sandboxToTitle
         case "deathToTitle": return .deathToTitle
         case "toggleWorldMap": return .toggleWorldMap
         case "toggleInventory": return .toggleInventory

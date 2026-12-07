@@ -83,15 +83,16 @@ final class TitleScreenComponentTests: XCTestCase {
             if case .hitRegion(_, let tag) = item { return tag }
             return nil
         }
-        // With every save slot empty, we have New Run, Daily Run, Streamed Run, Settings, Quit (5 on macOS, 4 on iOS)
+        // With every save slot empty, we have New Run, Daily Run, Streamed Run, Sandbox, Settings, Quit (6 on macOS, 5 on iOS)
         #if os(macOS)
-        XCTAssertEqual(hitRegions.count, 5, "Five hit regions: New Run, Daily Run, Streamed Run, Settings, Quit")
+        XCTAssertEqual(hitRegions.count, 6, "Six hit regions: New Run, Daily Run, Streamed Run, Sandbox, Settings, Quit")
         #else
-        XCTAssertEqual(hitRegions.count, 4, "Four hit regions: New Run, Daily Run, Streamed Run, Settings")
+        XCTAssertEqual(hitRegions.count, 5, "Five hit regions: New Run, Daily Run, Streamed Run, Sandbox, Settings")
         #endif
         XCTAssertTrue(hitRegions.contains(.titleNewRun))
         XCTAssertTrue(hitRegions.contains(.titleDailyRun))
         XCTAssertTrue(hitRegions.contains(.titleStreamedRun))
+        XCTAssertTrue(hitRegions.contains(.titleSandbox))
         XCTAssertTrue(hitRegions.contains(.titleSettings))
         #if os(macOS)
         XCTAssertTrue(hitRegions.contains(.titleQuit))

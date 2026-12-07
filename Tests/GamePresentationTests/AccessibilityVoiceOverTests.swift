@@ -115,7 +115,62 @@ final class AccessibilityVoiceOverTests: XCTestCase {
             .slotDeleteRequest(2),
             .slotDeleteConfirm,
             .slotDeleteCancel,
+            .titleSandbox,
+            .sandboxScenario(0),
+            .sandboxPage(1),
+            .sandboxBack,
+            .sandboxRestart,
+            .sandboxToTitle,
         ]
+    }
+
+    // MARK: - Sandbox labels
+
+    func testSandboxTagsHaveMeaningfulLabelsAndHints() {
+        let expected: [(DisplayActionTag, String, String)] = [
+            (.titleSandbox, "Sandbox", "Lists the showcase scenarios"),
+            (.sandboxScenario(0), "Scenario 1", "Plays this scenario from the start"),
+            (.sandboxScenario(4), "Scenario 5", "Plays this scenario from the start"),
+            (.sandboxPage(0), "Scenario page 1", "Shows page 1 of the scenario list"),
+            (.sandboxPage(2), "Scenario page 3", "Shows page 3 of the scenario list"),
+            (.sandboxBack, "Back", "Returns to the title screen"),
+            (.sandboxRestart, "Restart scenario", "Plays the scenario again from the start"),
+            (.sandboxToTitle, "Return to Title", "Leaves the scenario for the title screen"),
+        ]
+        let state = makeTestState()
+        for (tag, label, hint) in expected {
+            XCTAssertEqual(HUDAccessibility.label(for: tag), label, tag.jsonString)
+            XCTAssertEqual(HUDAccessibility.hint(for: tag), hint, tag.jsonString)
+            XCTAssertNil(HUDAccessibility.value(for: tag, state: state), tag.jsonString)
+            XCTAssertEqual(HUDAccessibility.label(for: tag, state: state), label,
+                           "without a scenario list the state-aware label is the plain one: \(tag.jsonString)")
+        }
+    }
+
+    /// A scenario list entry is announced by its scenario title; an index the
+    /// list does not carry falls back to the numbered label.
+    func testScenarioEntryElementsAreNamedByTheirScenario() {
+        let titles = ["Lava meets water", "Firebolt into an oil pool", "Creatures at the lava trench"]
+        let state = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 0, worldWidth: 0, worldHeight: 0,
+                                     tick: 0, selectedMaterial: .sand, viewportWidth: 800, viewportHeight: 450,
+                                     sandboxList: SandboxListDisplay(titles: titles))
+        XCTAssertEqual(HUDAccessibility.label(for: .sandboxScenario(1), state: state), "Play Firebolt into an oil pool")
+        XCTAssertEqual(HUDAccessibility.label(for: .sandboxScenario(3), state: state), "Scenario 4")
+        XCTAssertEqual(HUDAccessibility.label(for: .sandboxBack, state: state), "Back")
+
+        let list = standardHUDList(width: 800, height: 450, state: state)
+        let regions = list.items.compactMap { item -> HitRegion? in
+            if case .hitRegion(let rect, let tag) = item { return HitRegion(rect: rect, tag: tag) }
+            return nil
+        }
+        let specs = HUDAccessibility.elementSpecs(for: regions, state: state)
+        for (index, title) in titles.enumerated() {
+            let entry = specs.filter { spec in regions.contains { $0.rect == spec.rect && $0.tag == .sandboxScenario(index) } }
+            XCTAssertEqual(entry.count, 1, "one element for scenario \(index)")
+            XCTAssertEqual(entry.first?.label, "Play \(title)")
+            XCTAssertEqual(entry.first?.hint, "Plays this scenario from the start")
+        }
+        XCTAssertTrue(specs.contains { $0.label == "Back" })
     }
 
     // MARK: - Test 1: Exhaustive mapping

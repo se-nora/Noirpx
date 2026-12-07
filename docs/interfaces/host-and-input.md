@@ -179,6 +179,80 @@ the running app cover is in that section's "Verification status" paragraph.
 - **Determinism**: Pure `Float` arithmetic (`hypotf`, division, clamp); no SIMD, transcendental functions, or RNG. Deterministic for identical inputs on a given platform; repeated calls produce identical results.
 - **Non-goals**: True 3D audio (AVAudioEnvironmentNode), Doppler, occlusion, reverb, elevation, y-panning, ambientBed spatialization.
 
+### Sandbox playback
+
+The title screen's Sandbox button plays a `SandboxScenario` (see PLAN.md
+"Sandbox scenarios") through the same worker, double buffer, and renderer as a
+run. `GameModel` has two extra screens: `AppScreen.sandboxList` and
+`AppScreen.sandbox`. `advancesSimulation` (true for `.playing` and `.sandbox`)
+decides whether the worker is unpaused.
+
+- **Commands.** `SimulationCommand.startSandbox(SandboxScenario)` is a run
+  start (enqueue it with `enqueueRunStart`, like `.restart` and `.newRun`): it
+  bumps the run generation, drops the cave run or streamed run and the wand
+  controller, builds
+  a `SandboxRunner`, resets the scheduler and step count, and publishes the
+  tick-0 bundle. `.endSandbox` is not a run start: it drops the runner and
+  any recorded failure and, if a scenario had been installed (even one whose
+  runner failed to build), publishes `.empty`; with nothing installed it does
+  nothing. `.restart`, `.newRun`, `.newStreamedRun`, and `.loadRun` call the
+  same end step first, so any run replaces a scenario.
+- **Stepping.** While a runner is installed, `pump(steps:)` drains commands and
+  then, unless paused, calls only `SandboxRunner.step()`, up to `steps` times
+  and never past `durationTicks`. A step that throws holds the run at that
+  tick and calls `onSandboxFailed(scenarioId, message)`; a runner that fails
+  to build publishes `.empty` and calls it too. Input, the viewport, active
+  chunks, and audio are not read. After `durationTicks` the last bundle stays
+  the front buffer and no more bundles are published (hold, not loop).
+  `GameModel` ignores gameplay input commands, paint, cast, flasks, wand and
+  crafting actions, save, load, and new run on the sandbox screens, so none
+  reaches the worker.
+- **`runGeneration` and `SnapshotBundle.sandbox`.** The worker bumps a
+  `UInt64` run counter at every run start (restart, new run, load, next level,
+  sanctuary exit, scenario start) and every bundle carries it as
+  `SnapshotBundle.runGeneration`, so the renderer can tell two runs with equal
+  seed and level apart. `SnapshotBundle.sandbox` is nil outside sandbox mode;
+  otherwise it holds `SandboxPlaybackState` (`scenarioId`, the scenario's
+  `cameraCenter` and `cameraLongEdgeCells`, `completedTicks`,
+  `durationTicks`, and `isFinished` once `completedTicks >= durationTicks`).
+  A sandbox bundle's `worldBounds` is the scenario's whole world
+  (`0...worldWidth - 1`, `0...worldHeight - 1`), as in the headless render.
+- **Leave window.** `GameModel` enqueues `.endSandbox` when it leaves for the
+  title (button, `Esc`) and pauses the worker. A pump already running reads
+  its paused flag before it drains commands, so it may take one more sandbox
+  tick after `.endSandbox` is enqueued; the next pump drains `.endSandbox`
+  and writes `.empty`. The `.playing` branch of `update(at:)` ignores any
+  bundle whose `sandbox` is non-nil (no publish, discovery, session best,
+  world map, or death screen), so that tick is not treated as a run.
+- **Invariant.** `.paused` and `.playing` are never entered while a runner is
+  installed: `pause()`, `resume()`, `togglePause()`, `newRun`, `saveRun`, and
+  `loadRun` return at once on the sandbox screens, `Esc` leaves instead of
+  pausing, and every path to a run first ends the sandbox on the worker.
+- **Framing.** `MetalRenderer.worldViewport(drawableSize:followCenter:sandbox:worldBounds:)`
+  builds the world `FixtureViewport`: with a sandbox state it uses the
+  scenario's `cameraCenter` and `cameraLongEdgeCells`, otherwise the follow
+  camera's center and `FixtureViewport.longEdgeCells`; both clamp to the world
+  bounds, and a test checks it equals the headless `ScenarioRender` viewport.
+  Playback does not run `CameraController` (no follow, shake, or zoom), and
+  the viewport is not delivered through `onViewport` (only a run's frame
+  records the drawable size and reports it). `RenderCamera.longEdgeCells` is
+  unread and `LightingPass.projectionCamera` hardcodes 509, so only the
+  `FixtureViewport` frames the scenario.
+- **Atlas.** `MetalRenderer.atlasAction(last:next:hasAtlas:hasIncremental:)`
+  compares an `AtlasSyncState` (run generation, seed, level, viewport columns
+  and rows, tick, `isSandbox`). Without an atlas or previous sync, or after a
+  change of generation, seed, level, viewport size, mode, or an earlier tick,
+  the atlas resets (new `ChunkAtlas`, visible chunks rasterized from the full
+  snapshot). On sandbox playback the same atlas is kept: an unchanged tick
+  does nothing and a new tick re-rasterizes every visible chunk of the full
+  snapshot (bundles skipped between draws carry no usable incremental
+  snapshot), assuming the scenario's chunk set is fixed within one
+  generation. A run applies its incremental snapshot, or resets without one.
+- **UI.** Sandbox actions are `DisplayActionTag` cases (see [hud.md](hud.md)),
+  and the playback panel ("Finished" once `isFinished` and the start request has
+  been applied) is the only HUD drawn over the world. A scenario cannot reach
+  a death summary, save slot, daily or session best, or material discovery.
+
 ### Chunk priority bands (not wired)
 
 `ViewportTracker` (GamePresentation) assigns a `ChunkPriority` (SimulationCore)

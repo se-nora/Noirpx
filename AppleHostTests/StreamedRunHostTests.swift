@@ -30,7 +30,8 @@ final class StreamedRunHostTests: XCTestCase {
             tickTimeUs: 11,
             publishTimeUs: 22,
             totalSteps: 3,
-            simulatedToWallRatio: 1.0
+            simulatedToWallRatio: 1.0,
+            runGeneration: 0
         )
 
         // Residency mask: the run's resident set, a superset of the published
@@ -120,7 +121,8 @@ final class StreamedRunHostTests: XCTestCase {
             totalSteps: 3,
             simulatedToWallRatio: 1.0,
             worldBounds: nil,
-            previousSnapshot: nil
+            previousSnapshot: nil,
+            runGeneration: 0
         )
         XCTAssertNil(baseline.residentChunks)
         XCTAssertNil(SnapshotBundle.empty.residentChunks)

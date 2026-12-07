@@ -1,5 +1,8 @@
 import XCTest
 import MetalKit
+import GamePresentation
+import SandboxScenarios
+import SimulationCore
 @testable import Noirpx
 
 /// Builds the real `MetalRenderer`, so its shader source is compiled and its
@@ -51,5 +54,296 @@ final class MetalRendererTests: XCTestCase {
         try await Task.sleep(nanoseconds: 1_000_000_000)
         XCTAssertEqual(litFrames, 1, "The frame did not reach the lighting pass")
         XCTAssertEqual(errors, [])
+    }
+
+    // MARK: - Sandbox playback
+
+    private typealias SyncState = MetalRenderer.AtlasSyncState
+
+    private func syncState(generation: UInt64 = 1, seed: UInt64 = 1, level: Int = 1,
+                           columns: Int = 509, rows: Int = 286, tick: UInt64 = 10,
+                           isSandbox: Bool = false) -> SyncState {
+        SyncState(runGeneration: generation, seed: seed, level: level, columns: columns, rows: rows,
+                  tick: tick, isSandbox: isSandbox)
+    }
+
+    func testAtlasActionRule() {
+        func action(_ last: SyncState?, _ next: SyncState, hasAtlas: Bool = true,
+                    hasIncremental: Bool = true) -> MetalRenderer.AtlasAction {
+            MetalRenderer.atlasAction(last: last, next: next, hasAtlas: hasAtlas, hasIncremental: hasIncremental)
+        }
+        let run = syncState()
+        let scenario = syncState(isSandbox: true)
+
+        // 1: nothing to build on.
+        XCTAssertEqual(action(nil, run), .reset)
+        XCTAssertEqual(action(nil, scenario), .reset)
+        XCTAssertEqual(action(run, run, hasAtlas: false), .reset)
+        XCTAssertEqual(action(scenario, scenario, hasAtlas: false), .reset)
+
+        // 2: a different run, framing or mode, or an earlier tick.
+        for base in [run, scenario] {
+            XCTAssertEqual(action(base, syncState(generation: 2, tick: 10, isSandbox: base.isSandbox)), .reset,
+                           "generation change at an equal tick")
+            XCTAssertEqual(action(base, syncState(generation: 2, tick: 11, isSandbox: base.isSandbox)), .reset,
+                           "generation change at a later tick")
+            XCTAssertEqual(action(base, syncState(seed: 2, tick: 11, isSandbox: base.isSandbox)), .reset)
+            XCTAssertEqual(action(base, syncState(level: 2, tick: 11, isSandbox: base.isSandbox)), .reset)
+            XCTAssertEqual(action(base, syncState(columns: 508, tick: 11, isSandbox: base.isSandbox)), .reset)
+            XCTAssertEqual(action(base, syncState(rows: 285, tick: 11, isSandbox: base.isSandbox)), .reset)
+            XCTAssertEqual(action(base, syncState(tick: 9, isSandbox: base.isSandbox)), .reset)
+            XCTAssertEqual(action(base, syncState(tick: 11, isSandbox: !base.isSandbox)), .reset)
+        }
+
+        // 3: scenario playback holds a tick and refreshes on any advance.
+        XCTAssertEqual(action(scenario, scenario), .keep)
+        XCTAssertEqual(action(scenario, scenario, hasIncremental: false), .keep)
+        XCTAssertEqual(action(scenario, syncState(tick: 11, isSandbox: true)), .refreshVisible)
+        XCTAssertEqual(action(scenario, syncState(tick: 14, isSandbox: true), hasIncremental: false), .refreshVisible)
+
+        // 4: a run applies its incremental snapshot; a tick advance never resets.
+        XCTAssertEqual(action(run, syncState(tick: 11)), .incremental)
+        XCTAssertEqual(action(run, syncState(tick: 14)), .incremental)
+        XCTAssertEqual(action(run, run), .incremental)
+        XCTAssertEqual(action(run, syncState(tick: 11), hasIncremental: false), .reset)
+    }
+
+    func testSandboxTicksReuseTheAtlas() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let index = try XCTUnwrap(model.sandboxCatalog.firstIndex { $0.durationTicks > 5 },
+                                  "catalog has a scenario longer than 5 ticks")
+
+        var errors: [String] = []
+        var viewportCalls = 0
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { errors.append($0) },
+            onViewport: { _ in viewportCalls += 1 },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+        let view = MTKView(frame: CGRect(x: 0, y: 0, width: 640, height: 400), device: device)
+        view.isPaused = true
+        view.enableSetNeedsDisplay = false
+        view.autoResizeDrawable = false
+        view.drawableSize = CGSize(width: 640, height: 400)
+
+        model.handleActionTag(.titleSandbox)
+        model.handleActionTag(.sandboxScenario(index))
+        XCTAssertEqual(model.appScreen, .sandbox)
+        model.simulationWorker.pump(steps: 0)
+        renderer.draw(in: view)
+        XCTAssertNil(model.loadingProgress, "The scenario never left the loading screen")
+        let atlas = try XCTUnwrap(renderer.atlasForTesting, "The first scenario frame built no atlas")
+        let first = try XCTUnwrap(renderer.atlasSyncForTesting)
+        XCTAssertTrue(first.isSandbox)
+
+        var lastTick = first.tick
+        for steps in [1, 4] {
+            model.simulationWorker.pump(steps: steps)
+            renderer.draw(in: view)
+            let sync = try XCTUnwrap(renderer.atlasSyncForTesting)
+            XCTAssertTrue(renderer.atlasForTesting === atlas, "A scenario tick replaced the atlas")
+            XCTAssertGreaterThan(sync.tick, lastTick)
+            XCTAssertEqual(sync.runGeneration, first.runGeneration)
+            lastTick = sync.tick
+        }
+        // A held tick keeps both the atlas and the sync state.
+        let held = renderer.atlasSyncForTesting
+        renderer.draw(in: view)
+        XCTAssertTrue(renderer.atlasForTesting === atlas)
+        XCTAssertEqual(renderer.atlasSyncForTesting, held)
+
+        model.handleActionTag(.sandboxRestart)
+        model.simulationWorker.pump(steps: 0)
+        renderer.draw(in: view)
+        let restarted = try XCTUnwrap(renderer.atlasSyncForTesting)
+        XCTAssertGreaterThan(restarted.runGeneration, first.runGeneration)
+        XCTAssertNotNil(renderer.atlasForTesting)
+        XCTAssertFalse(renderer.atlasForTesting === atlas, "Restart kept the previous run's atlas")
+
+        // Viewport and error callbacks arrive through the main queue.
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(viewportCalls, 0, "Scenario framing reached the viewport callback")
+        XCTAssertEqual(errors, [])
+    }
+
+    /// `.refreshVisible` re-rasterizes every visible chunk into the reused
+    /// atlas: after each tick the atlas CPU pixels equal a fresh rasterization
+    /// of the published snapshot, and a chunk whose cells changed has new pixels.
+    func testSandboxTicksRefreshChunkPixels() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let index = try XCTUnwrap(model.sandboxCatalog.firstIndex { $0.durationTicks > 40 },
+                                  "catalog has a scenario longer than 40 ticks")
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { _ in },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+        let view = MTKView(frame: CGRect(x: 0, y: 0, width: 640, height: 400), device: device)
+        view.isPaused = true
+        view.enableSetNeedsDisplay = false
+        view.autoResizeDrawable = false
+        view.drawableSize = CGSize(width: 640, height: 400)
+
+        model.handleActionTag(.titleSandbox)
+        model.handleActionTag(.sandboxScenario(index))
+        model.simulationWorker.pump(steps: 0)
+        renderer.draw(in: view)
+        let atlas = try XCTUnwrap(renderer.atlasForTesting)
+
+        /// Atlas pixels per chunk plus the cells they were drawn from.
+        func capture() throws -> [ChunkPosition: (pixels: [UInt8], cells: [Material])] {
+            let bundle = try XCTUnwrap(model.currentBundle)
+            let frame = try XCTUnwrap(bundle.renderFrame).tick
+            var captured: [ChunkPosition: (pixels: [UInt8], cells: [Material])] = [:]
+            for chunk in bundle.snapshot.fullChunks {
+                guard let pixels = atlas.pixelBuffer(for: chunk.position) else { continue }
+                XCTAssertEqual(pixels, FixturePixels.rasterizeChunk(chunk: chunk, frame: frame),
+                               "atlas pixels of \(chunk.position) at tick \(bundle.tick)")
+                captured[chunk.position] = (pixels, Array(chunk.cells))
+            }
+            return captured
+        }
+
+        var previous = try capture()
+        XCTAssertFalse(previous.isEmpty, "no visible chunk was uploaded")
+        var sawChangedCells = false
+        var lastTick = renderer.atlasSyncForTesting?.tick ?? 0
+        for _ in 0..<12 {
+            model.simulationWorker.pump(steps: 6)
+            renderer.draw(in: view)
+            XCTAssertTrue(renderer.atlasForTesting === atlas, "A scenario tick replaced the atlas")
+            let sync = try XCTUnwrap(renderer.atlasSyncForTesting)
+            XCTAssertGreaterThan(sync.tick, lastTick)
+            lastTick = sync.tick
+
+            let current = try capture()
+            XCTAssertEqual(Set(current.keys), Set(previous.keys), "the sandbox chunk set is fixed")
+            for (position, entry) in current {
+                guard let old = previous[position], old.cells != entry.cells else { continue }
+                sawChangedCells = true
+                XCTAssertNotEqual(old.pixels, entry.pixels, "chunk \(position) changed cells but kept pixels")
+            }
+            previous = current
+        }
+        XCTAssertTrue(sawChangedCells, "no visible chunk changed cells within 72 ticks")
+    }
+
+    /// A drawable-size change during scenario frames never reaches
+    /// `onViewport`; the first normal run frame afterwards does.
+    func testDrawableResizeDuringSandboxSkipsViewportCallbackUntilNormalFrame() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        var viewportCalls = 0
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { _ in },
+            onViewport: { _ in viewportCalls += 1 },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+        let view = MTKView(frame: CGRect(x: 0, y: 0, width: 640, height: 400), device: device)
+        view.isPaused = true
+        view.enableSetNeedsDisplay = false
+        view.autoResizeDrawable = false
+        view.drawableSize = CGSize(width: 640, height: 400)
+
+        model.handleActionTag(.titleSandbox)
+        model.handleActionTag(.sandboxScenario(0))
+        model.simulationWorker.pump(steps: 0)
+        for size in [CGSize(width: 640, height: 400), CGSize(width: 800, height: 500), CGSize(width: 500, height: 800)] {
+            view.drawableSize = size
+            model.simulationWorker.pump(steps: 1)
+            renderer.draw(in: view)
+            XCTAssertNotNil(model.currentBundle?.sandbox)
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(viewportCalls, 0, "Scenario frames reached the viewport callback")
+
+        // Leave the sandbox and start a normal run; its first drawn frame reports the size.
+        model.handleActionTag(.sandboxToTitle)
+        model.newRun(seed: 42)
+        let deadline = Date(timeIntervalSinceNow: 120)
+        while (model.loadingProgress != nil || model.currentBundle?.sandbox != nil
+               || model.currentBundle?.renderFrame == nil), Date() < deadline {
+            model.simulationWorker.pump(steps: 1)
+            renderer.draw(in: view)
+        }
+        XCTAssertNil(model.loadingProgress, "The run never left the loading screen")
+        renderer.draw(in: view)
+        try await Task.sleep(nanoseconds: 500_000_000)
+        XCTAssertEqual(viewportCalls, 1, "The first normal frame after the sandbox did not report the viewport")
+    }
+
+    private static let drawableSizes = [CGSize(width: 1280, height: 720),
+                                        CGSize(width: 1179, height: 2556),
+                                        CGSize(width: 2556, height: 1179)]
+
+    private func assertSameViewport(_ actual: FixtureViewport?, _ expected: FixtureViewport?,
+                                    _ message: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let actual, let expected else {
+            XCTFail("Missing viewport: \(message)", file: file, line: line)
+            return
+        }
+        XCTAssertEqual(actual.x, expected.x, message, file: file, line: line)
+        XCTAssertEqual(actual.y, expected.y, message, file: file, line: line)
+        XCTAssertEqual(actual.width, expected.width, message, file: file, line: line)
+        XCTAssertEqual(actual.height, expected.height, message, file: file, line: line)
+        XCTAssertEqual(actual.columns, expected.columns, message, file: file, line: line)
+        XCTAssertEqual(actual.rows, expected.rows, message, file: file, line: line)
+        XCTAssertEqual(actual.center, expected.center, message, file: file, line: line)
+    }
+
+    /// Matches the viewport `ScenarioRender.render` frames the showcase with
+    /// (CaptureComparison is an executable target, so it is rebuilt here).
+    func testWorldViewportMatchesScenarioRender() {
+        XCTAssertFalse(SandboxCatalog.all.isEmpty)
+        for scenario in SandboxCatalog.all {
+            let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1,
+                                                        y: 0...scenario.worldHeight - 1)
+            let sandbox = SandboxPlaybackState(scenarioId: scenario.id, cameraCenter: scenario.camera.center,
+                                               cameraLongEdgeCells: scenario.camera.longEdgeCells,
+                                               completedTicks: 0, durationTicks: scenario.durationTicks)
+            for size in Self.drawableSizes {
+                let expected = FixtureViewport(drawableWidth: Double(size.width), drawableHeight: Double(size.height),
+                                               center: scenario.camera.center,
+                                               longEdgeCells: scenario.camera.longEdgeCells,
+                                               worldBounds: worldBounds)
+                let actual = MetalRenderer.worldViewport(drawableSize: size, followCenter: CellPosition(x: 3, y: 4),
+                                                         sandbox: sandbox, worldBounds: worldBounds)
+                assertSameViewport(actual, expected, "\(scenario.id) at \(size)")
+            }
+        }
+    }
+
+    func testWorldViewportUsesFollowCenterOutsideSandbox() {
+        let follow = CellPosition(x: 700, y: 400)
+        let worldBounds = FixtureViewport.CellRange(x: 0...1_499, y: 0...999)
+        for size in Self.drawableSizes {
+            for bounds in [nil, worldBounds] {
+                let expected = FixtureViewport(drawableWidth: Double(size.width), drawableHeight: Double(size.height),
+                                               center: follow, longEdgeCells: FixtureViewport.longEdgeCells,
+                                               worldBounds: bounds)
+                let actual = MetalRenderer.worldViewport(drawableSize: size, followCenter: follow,
+                                                         sandbox: nil, worldBounds: bounds)
+                assertSameViewport(actual, expected, "\(size) bounds \(String(describing: bounds))")
+                XCTAssertEqual(actual?.center, follow)
+                XCTAssertEqual(actual.map { max($0.columns, $0.rows) }, FixtureViewport.longEdgeCells)
+            }
+        }
     }
 }

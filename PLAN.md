@@ -681,6 +681,67 @@ scenarios instead.
   scenarios whose files a commit range added or modified, at most three.
   `NOIRPX_FFMPEG` is the render's test seam for ffmpeg; the script's tests stub
   `swift` and `ffmpeg` on `PATH`, and the script has no binary override.
+- **In-app player.** The title screen's Sandbox button opens a scenario list
+  (`SandboxCatalog.all`, entry `i` plays catalog index `i`, paged to the
+  canvas: Prev/Next and a page label appear only when one page does not fit
+  the catalog). A scenario plays from tick 0 at the same 60 Hz tick rate as a
+  run, framed by the scenario's own camera (center and `longEdgeCells`), with
+  an opaque black control panel in the top-left corner of the safe area
+  holding the title, Restart, Title, and the runner error if there is one.
+  Decision: the panel is only as large as its rows plus padding (one row of
+  fitted title, Restart, Title, and "Finished" when they fit; at most 45% of
+  a landscape canvas's width), not a full-width band, so the world keeps the
+  headless render's framing and no scenario content sits under the panel (a
+  test checks every catalog scenario at 2556x1456 and 1280x720). It is opaque
+  because `DisplayListRaster.overlay` turns HUD fills below alpha 255 opaque
+  over the world today. A scenario script ends, so playback HOLDS on the
+  final tick once `durationTicks` have run: the panel shows "Finished" and
+  the world stays on screen until Restart (button or `R`) replays it from tick
+  0. Title (button) or `Esc` returns to the title screen; `Esc` on the list
+  does the same. The macOS `R` key restarts the scenario on playback and does
+  nothing on the list; iOS has the two buttons only.
+- **Worker sandbox mode.** `SimulationWorker` takes `.startSandbox(scenario)`
+  and `.endSandbox` commands. While a scenario is installed the worker is in
+  sandbox mode, exclusive with cave-run and streamed-run modes (`caveRun`,
+  `streamedRun`, and the wand controller are nil, and any run start, load, or `.endSandbox` drops the
+  runner). Only `SandboxRunner.step()` advances it, at most one step per
+  elapsed tick and never past `durationTicks`, and publishes a bundle after
+  each. Input commands, the viewport, and active chunks never reach it, so the
+  run's digest after N ticks equals the headless runner's after N ticks; a
+  test compares both for every catalog scenario. A runner that fails to build
+  publishes an empty bundle, and one whose step throws holds its last tick;
+  both report through `onSandboxFailed` and the playback panel shows the error.
+  Details are in [host-and-input](docs/interfaces/host-and-input.md).
+- **Isolation.** Scenario play is a side room, not a run: it has no save slots
+  (save, load, and Continue are untouched), no daily best, session best, or
+  material discovery, no world map, no pause, and no change to the title seed
+  or the pending run modifiers (opening the list only closes an open seed
+  entry). Pointer and keyboard
+  gameplay input (paint, cast, move, flasks, wand, crafting) is ignored on the
+  sandbox screens, and a sandbox scenario cannot die into a death summary.
+  The cave run that was in progress when the player left it for the title
+  screen is gone (as it already is after Quit to Menu), but the run session's
+  seed is kept, so New Run and Restart behave as before.
+- **Rendering.** The renderer frames playback from the scenario camera
+  (`MetalRenderer.worldViewport`, the same `FixtureViewport` the headless
+  render builds), with no follow, shake, or zoom, and never reports that
+  viewport to the model or worker. It keeps one chunk atlas for the whole
+  generation and, as sandbox ticks arrive, re-rasterizes every visible chunk
+  (no incremental snapshot is used, because bundles the renderer skips carry
+  dirty chunks it would never see); a held tick leaves the atlas alone.
+- **Decision: hold, not loop.** Playback stops on the final tick instead of
+  restarting by itself. A loop would hide the scenario's end (the state the
+  scenario was written to reach), make restart implicit, and replay a scripted
+  run indefinitely; holding costs an explicit Restart to see it again, which
+  the player controls. **Decision: worker mode, not a second worker or
+  main-thread stepping.** Reusing `SimulationWorker` keeps one thread that
+  owns simulation state and one double buffer for the renderer, and the
+  existing pause and command machinery; a second worker would duplicate
+  the thread, buffer, and ownership rules, and stepping on the main thread
+  would put scenario ticks on the frame path (and fall back to the same
+  catch-up issues). The cost is that the worker has two exclusive modes and
+  the leave and start sequences (`.endSandbox` before leaving, a run start
+  dropping the runner) must keep them from overlapping.
 - **Rule for goal passes.** AGENTS.md requires a showcase scenario for visible
   or behavioral changes, with the rendered MP4 in the QA evidence.
 - **Predecessor.** `TestAnimationRenderer`'s `Scenario` (seed, initial

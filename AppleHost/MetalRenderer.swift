@@ -78,11 +78,12 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
     // Resident chunk texture atlas
     private var atlas: ChunkAtlas?
-    private var lastAppliedTick: UInt64 = 0
-    private var lastSeed: UInt64?
-    private var lastLevel: Int?
-    private var lastViewportColumns: Int = 0
-    private var lastViewportRows: Int = 0
+    /// Atlas inputs of the bundle last applied to `atlas`; `nil` forces a reset.
+    private var atlasSync: AtlasSyncState?
+
+    /// Test seams: the resident atlas and the state it was last synced to.
+    var atlasForTesting: ChunkAtlas? { atlas }
+    var atlasSyncForTesting: AtlasSyncState? { atlasSync }
 
     // Weak reference to GameModel for renderFrame access
     private weak var gameModel: GameModel?
@@ -343,7 +344,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // loadingProgress on that run's first valid frame). Checked regardless of
         // bundle.renderFrame, which may still be the previous run's frame.
         // Renders through the GPU pipeline (DisplayList → Metal) instead of SwiftUI.
-        if gameModel.appScreen == .playing, let loadingProgress = gameModel.loadingProgress {
+        if gameModel.appScreen.advancesSimulation, let loadingProgress = gameModel.loadingProgress {
             drawLoadingScreen(
                 in: view,
                 loadingProgress: LoadingScreenInput(
@@ -381,36 +382,52 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
 
-        // Camera interpolation via GamePresentation CameraController
-        guard var cameraController = cameraController else { return }
-        let renderCamera = cameraController.advance(
-            newFrame: renderFrame,
-            displayTime: frameStart,
-            deltaTime: deltaTime
-        )
-        self.cameraController = cameraController
+        // Camera: a run follows the player through CameraController's interpolation;
+        // scenario playback keeps the scenario's fixed framing (no follow, shake or zoom).
+        let renderCamera: RenderCamera?
+        let renderViewportCenter: CellPosition
+        if let sandbox = bundle.sandbox {
+            renderCamera = nil
+            renderViewportCenter = sandbox.cameraCenter
+        } else {
+            guard var cameraController = cameraController else { return }
+            let followCamera = cameraController.advance(
+                newFrame: renderFrame,
+                displayTime: frameStart,
+                deltaTime: deltaTime
+            )
+            self.cameraController = cameraController
+            renderCamera = followCamera
+            renderViewportCenter = CellPosition(
+                x: Int(followCamera.position.x.rounded()),
+                y: Int(followCamera.position.y.rounded())
+            )
+        }
 
-        // Use the interpolated camera for both rendering and input, clamping it
-        // to the world bounds so edge cells stay aligned with the visible chunks.
-        let renderViewportCenter = CellPosition(
-            x: Int(renderCamera.position.x.rounded()),
-            y: Int(renderCamera.position.y.rounded())
-        )
+        // Use the camera for both rendering and input, clamping it to the world
+        // bounds so edge cells stay aligned with the visible chunks.
         let currentWorldBounds = bundle.worldBounds ?? worldBounds
-        guard let viewport = FixtureViewport(
-            drawableWidth: Double(view.drawableSize.width),
-            drawableHeight: Double(view.drawableSize.height),
-            center: renderViewportCenter,
-            longEdgeCells: FixtureViewport.longEdgeCells,
+        guard let viewport = Self.worldViewport(
+            drawableSize: view.drawableSize,
+            followCenter: renderViewportCenter,
+            sandbox: bundle.sandbox,
             worldBounds: currentWorldBounds
         ) else {
             if let interval = frameIntervalUs { onFrameTime(interval) }
             return
         }
-        let cameraPosition = SIMD2<Float>(
-            renderCamera.position.x + Float(viewport.center.x - renderViewportCenter.x),
-            renderCamera.position.y + Float(viewport.center.y - renderViewportCenter.y)
-        )
+        let cameraPosition: SIMD2<Float>
+        let cameraZoom: Float
+        if let renderCamera {
+            cameraPosition = SIMD2<Float>(
+                renderCamera.position.x + Float(viewport.center.x - renderViewportCenter.x),
+                renderCamera.position.y + Float(viewport.center.y - renderViewportCenter.y)
+            )
+            cameraZoom = renderCamera.zoom
+        } else {
+            cameraPosition = SIMD2<Float>(Float(viewport.center.x), Float(viewport.center.y))
+            cameraZoom = 1.0
+        }
         if let inputView = view as? InputMetalViewProtocol {
             inputView.renderViewport = viewport
         }
@@ -420,7 +437,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         //     NSLog("[MetalRenderer] light: id=%llu type=%@ pos=(%d,%d) color=(%.2f,%.2f,%.2f) int=%.2f r=%.1f", ls.id, ls.type.rawValue, ls.position.x, ls.position.y, ls.color.x, ls.color.y, ls.color.z, ls.intensity, ls.radius)
         // }
 
-        if lastDrawableSize != view.drawableSize {
+        // Scenario framing never reaches the model or worker viewport. Only a run's
+        // frame records the size, so the first run frame after playback republishes
+        // whenever the drawable changed meanwhile.
+        if bundle.sandbox == nil, lastDrawableSize != view.drawableSize {
             lastDrawableSize = view.drawableSize
             DispatchQueue.main.async { [onViewport] in onViewport(viewport) }
         }
@@ -438,14 +458,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         guard let queue, let pipeline, let target = frameTargetProvider(view) else { return }
         let descriptor = Self.renderPass(for: target, clearColor: view.clearColor)
-
-        // Atlas lifecycle: determine if we need a full resync
-        let needsFullResync = atlas == nil
-            || bundle.tick < lastAppliedTick  // revision gap / replay
-            || lastSeed != bundle.seed
-            || lastLevel != bundle.level
-            || lastViewportColumns != viewport.columns
-            || lastViewportRows != viewport.rows
 
         let textureWidth = viewport.columns
         let textureHeight = viewport.rows
@@ -467,10 +479,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
         let camera = RenderCamera(
             position: cameraPosition,
-            zoom: renderCamera.zoom,
+            zoom: cameraZoom,
             columns: viewport.columns,
             rows: viewport.rows,
-            longEdgeCells: FixtureViewport.longEdgeCells
+            longEdgeCells: max(viewport.columns, viewport.rows)
         )
 
         let rasterStart = ProcessInfo.processInfo.systemUptime
@@ -479,21 +491,30 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         let visibleRegion = viewport.visibleChunks
         // Streamed run residency mask; nil for a Cave Run.
         let residentChunks = bundle.residentChunks
+        let nextAtlasSync = AtlasSyncState(
+            runGeneration: bundle.runGeneration,
+            seed: bundle.seed,
+            level: bundle.level,
+            columns: viewport.columns,
+            rows: viewport.rows,
+            tick: bundle.tick,
+            isSandbox: bundle.sandbox != nil
+        )
 
-        if needsFullResync {
+        switch Self.atlasAction(last: atlasSync, next: nextAtlasSync,
+                                hasAtlas: atlas != nil, hasIncremental: bundle.incrementalSnapshot != nil) {
+        case .reset:
             // Full resync: new atlas, rasterize all visible chunks from full snapshot
             atlas = ChunkAtlas(device: device)
-            let visibleChunks = bundle.snapshot.fullChunks.filter { visibleRegion.contains($0.position) }
-            for chunk in visibleChunks {
-                let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
-                atlas?.uploadChunk(pixels: pixels, to: chunk.position)
-            }
-            lastAppliedTick = bundle.tick
-            lastSeed = bundle.seed
-            lastLevel = bundle.level
-            lastViewportColumns = viewport.columns
-            lastViewportRows = viewport.rows
-        } else if let incremental = bundle.incrementalSnapshot {
+            uploadVisibleChunks(of: bundle.snapshot, in: visibleRegion, frame: renderFrame.tick)
+        case .refreshVisible:
+            // Same atlas, every visible chunk re-rasterized: dirty chunks of skipped
+            // bundles are not lost. The sandbox chunk set is fixed per generation,
+            // so retainOnly keeps every chunk in visibleRegion.
+            let uploaded = uploadVisibleChunks(of: bundle.snapshot, in: visibleRegion, frame: renderFrame.tick)
+            atlas?.retainOnly(allKeys: uploaded, visibleRegion: visibleRegion)
+        case .incremental:
+            guard let incremental = bundle.incrementalSnapshot else { break }
             // Incremental update: evict removed and upload dirty via ChunkAtlas.update
             atlas?.update(incremental, frame: renderFrame.tick) { chunk, _ in
                 FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
@@ -526,25 +547,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             // residency mask, only held resident chunks (no visible safety net).
             atlas?.retainOnly(allKeys: incremental.allKeys, visibleRegion: visibleRegion,
                               residentChunks: residentChunks)
-            lastAppliedTick = bundle.tick
-            lastSeed = bundle.seed
-            lastLevel = bundle.level
-            lastViewportColumns = viewport.columns
-            lastViewportRows = viewport.rows
-        } else {
-            // incrementalSnapshot == nil but atlas exists: fallback full resync
-            atlas = ChunkAtlas(device: device)
-            let visibleChunks = bundle.snapshot.fullChunks.filter { visibleRegion.contains($0.position) }
-            for chunk in visibleChunks {
-                let pixels = FixturePixels.rasterizeChunk(chunk: chunk, frame: renderFrame.tick)
-                atlas?.uploadChunk(pixels: pixels, to: chunk.position)
-            }
-            lastAppliedTick = bundle.tick
-            lastSeed = bundle.seed
-            lastLevel = bundle.level
-            lastViewportColumns = viewport.columns
-            lastViewportRows = viewport.rows
+        case .keep:
+            break
         }
+        atlasSync = nextAtlasSync
 
         // --- Build material base (background + materials) from atlas CPU pixel buffers ---
         // Matches FixturePixels.rasterize math exactly: uses viewport.center (integer) for parity.
@@ -1137,6 +1143,81 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             NSLog("%@", message)
         }
         onError(message)
+    }
+
+    /// Rasterizes every chunk of `snapshot` inside `region` into the atlas and
+    /// returns the uploaded positions.
+    @discardableResult
+    private func uploadVisibleChunks(of snapshot: SimulationSnapshot, in region: ChunkRegion,
+                                     frame: UInt64) -> Set<ChunkPosition> {
+        var uploaded: Set<ChunkPosition> = []
+        for chunk in snapshot.fullChunks where region.contains(chunk.position) {
+            atlas?.uploadChunk(pixels: FixturePixels.rasterizeChunk(chunk: chunk, frame: frame),
+                               to: chunk.position)
+            uploaded.insert(chunk.position)
+        }
+        return uploaded
+    }
+
+    /// Inputs that decide how a bundle reaches the chunk atlas.
+    struct AtlasSyncState: Equatable {
+        var runGeneration: UInt64
+        var seed: UInt64
+        var level: Int
+        var columns: Int
+        var rows: Int
+        var tick: UInt64
+        var isSandbox: Bool
+    }
+
+    /// How `draw(in:)` brings the atlas up to date with a bundle.
+    enum AtlasAction: Equatable {
+        /// New atlas, every visible chunk rasterized from the full snapshot.
+        case reset
+        /// Same atlas, every visible chunk re-rasterized from the full snapshot.
+        case refreshVisible
+        /// Same atlas, the bundle's incremental snapshot applied.
+        case incremental
+        /// Nothing to apply.
+        case keep
+    }
+
+    /// First match wins: no atlas or no previous sync resets; a new run
+    /// generation, seed, level, viewport size, mode or an earlier tick resets;
+    /// scenario playback keeps a held tick and otherwise refreshes the visible
+    /// chunks (bundles skipped between draws carry no incremental snapshot);
+    /// a run applies its incremental snapshot, or resets without one. A normal
+    /// tick advance never resets.
+    static func atlasAction(last: AtlasSyncState?, next: AtlasSyncState,
+                            hasAtlas: Bool, hasIncremental: Bool) -> AtlasAction {
+        guard hasAtlas, let last else { return .reset }
+        if next.runGeneration != last.runGeneration || next.seed != last.seed || next.level != last.level
+            || next.columns != last.columns || next.rows != last.rows || next.isSandbox != last.isSandbox
+            || next.tick < last.tick {
+            return .reset
+        }
+        if next.isSandbox {
+            return next.tick == last.tick ? .keep : .refreshVisible
+        }
+        return hasIncremental ? .incremental : .reset
+    }
+
+    /// The world viewport for a drawable: scenario playback uses the scenario's
+    /// fixed center and long edge, matching the headless showcase render; a run
+    /// centers on `followCenter` with `FixtureViewport.longEdgeCells`. Both are
+    /// clamped to `worldBounds`. Only this viewport changes framing:
+    /// `RenderCamera.longEdgeCells` is unread and `LightingPass.projectionCamera`
+    /// hardcodes 509.
+    static func worldViewport(drawableSize: CGSize, followCenter: CellPosition,
+                              sandbox: SandboxPlaybackState?,
+                              worldBounds: FixtureViewport.CellRange?) -> FixtureViewport? {
+        FixtureViewport(
+            drawableWidth: Double(drawableSize.width),
+            drawableHeight: Double(drawableSize.height),
+            center: sandbox?.cameraCenter ?? followCenter,
+            longEdgeCells: sandbox?.cameraLongEdgeCells ?? FixtureViewport.longEdgeCells,
+            worldBounds: worldBounds
+        )
     }
 
     static func sourcePixelIndex(

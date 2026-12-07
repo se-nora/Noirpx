@@ -130,6 +130,14 @@ public struct SnapshotBundle: Sendable {
     /// a visible chunk outside the mask is not loaded. `nil` for a Cave Run.
     public let residentChunks: Set<ChunkPosition>?
 
+    /// Worker run counter, bumped on every run start (restart, new run, load,
+    /// next level, sanctuary exit, streamed run, scenario start). Lets the
+    /// renderer tell two runs with the same seed and level apart.
+    public let runGeneration: UInt64
+
+    /// Scenario playback state; `nil` outside sandbox mode.
+    public let sandbox: SandboxPlaybackState?
+
     public init(
         snapshot: SimulationSnapshot,
         character: FixtureCharacter,
@@ -168,7 +176,9 @@ public struct SnapshotBundle: Sendable {
         runModifiers: RunModifiers,
         renderFrame: RenderFrame?,
         incrementalSnapshot: IncrementalSnapshot? = nil,
-        residentChunks: Set<ChunkPosition>? = nil
+        residentChunks: Set<ChunkPosition>? = nil,
+        runGeneration: UInt64 = 0,
+        sandbox: SandboxPlaybackState? = nil
     ) {
         self.snapshot = snapshot
         self.character = character
@@ -208,6 +218,8 @@ public struct SnapshotBundle: Sendable {
         self.renderFrame = renderFrame
         self.incrementalSnapshot = incrementalSnapshot
         self.residentChunks = residentChunks
+        self.runGeneration = runGeneration
+        self.sandbox = sandbox
     }
 
     /// Creates an empty bundle for initialization (no active run).
@@ -275,7 +287,9 @@ public struct SnapshotBundle: Sendable {
         totalSteps: UInt64,
         simulatedToWallRatio: Double,
         worldBounds: FixtureViewport.CellRange?,
-        previousSnapshot: SimulationSnapshot?
+        previousSnapshot: SimulationSnapshot?,
+        runGeneration: UInt64,
+        sandbox: SandboxPlaybackState? = nil
     ) -> SnapshotBundle {
         let activeWand = wandController.wand
         let secondaryWand = run.wands[safe: 1]
@@ -341,7 +355,9 @@ public struct SnapshotBundle: Sendable {
             seed: run.seed,
             runModifiers: run.modifiers,
             renderFrame: renderFrame,
-            incrementalSnapshot: incremental
+            incrementalSnapshot: incremental,
+            runGeneration: runGeneration,
+            sandbox: sandbox
         )
     }
 
@@ -432,7 +448,8 @@ public struct SnapshotBundle: Sendable {
         tickTimeUs: UInt64,
         publishTimeUs: UInt64,
         totalSteps: UInt64,
-        simulatedToWallRatio: Double
+        simulatedToWallRatio: Double,
+        runGeneration: UInt64
     ) -> SnapshotBundle {
         let snapshot = run.snapshot
         let cells = StreamedWorld.worldCells
@@ -491,8 +508,33 @@ public struct SnapshotBundle: Sendable {
             runModifiers: .none,
             renderFrame: renderFrame,
             incrementalSnapshot: run.incrementalSnapshot,
-            residentChunks: run.residentChunks
+            residentChunks: run.residentChunks,
+            runGeneration: runGeneration
         )
+    }
+}
+
+/// Scripted scenario playback published with each sandbox bundle. The camera
+/// is the scenario's fixed framing; the renderer reads it instead of following
+/// the player.
+public struct SandboxPlaybackState: Equatable, Sendable {
+    public let scenarioId: String
+    public let cameraCenter: CellPosition
+    public let cameraLongEdgeCells: Int
+    /// Ticks the runner has completed, 0...durationTicks.
+    public let completedTicks: Int
+    public let durationTicks: Int
+
+    /// True once the time box is used up; the worker then holds the last frame.
+    public var isFinished: Bool { completedTicks >= durationTicks }
+
+    public init(scenarioId: String, cameraCenter: CellPosition, cameraLongEdgeCells: Int,
+                completedTicks: Int, durationTicks: Int) {
+        self.scenarioId = scenarioId
+        self.cameraCenter = cameraCenter
+        self.cameraLongEdgeCells = cameraLongEdgeCells
+        self.completedTicks = completedTicks
+        self.durationTicks = durationTicks
     }
 }
 

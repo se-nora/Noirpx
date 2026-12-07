@@ -119,6 +119,14 @@ public struct CaveRun {
     /// Next creature ID to assign. Starts at 1.
     internal private(set) var nextCreatureId: UInt64 = 1
 
+    /// Loot lying in the world, in spawn (id) order. Session state only: not
+    /// in the snapshot, its digest, `sessionDigest`, or saves.
+    public private(set) var pickups: [PickupEntity] = []
+    /// Next pickup ID to assign. Starts at 1.
+    internal private(set) var nextPickupId: UInt64 = 1
+    /// Most pickups alive at once; spawning past it evicts the oldest.
+    public static let maxLivePickups = 24
+
     /// Per-level alive creature cap: globalCap (20) scaled by budgetDepthScaling for the current level.
     /// Counts alive creatures only; dead creatures in the array are skipped.
     public var maxAliveCreatures: Int {
@@ -393,8 +401,7 @@ public struct CaveRun {
 
         let explosion = simulation.lastExplosionDamage
         var contactDamage = 0
-        var blood: [CellPosition] = []
-        var gold: [CellPosition] = []
+        var deathIndices: [Int] = []
         var pendingProjectiles: [Creature.ProjectileSpawn] = []
         var pendingExplosions: [Creature.ExplosionSpawn] = []
         // Excavation tracking for this tick (per worm) and persistent totals.
@@ -526,8 +533,7 @@ public struct CaveRun {
                         simulation.emitCreatureDeathAudio(creatureId: creature.id, position: creature.position, velocity: velocity, kind: creature.kind)
                     }
                     
-                    blood.append(contentsOf: creature.bloodCells())
-                    gold.append(contentsOf: creature.goldCells())
+                    deathIndices.append(index)
 
                     // Split-on-death: spawn children of this species' split profile.
                     let speciesProfile = species(for: creature.kind).splitProfile
@@ -587,12 +593,8 @@ public struct CaveRun {
                                                                power: explosion.power))
         }
 
-        if !blood.isEmpty {
-            enqueueBlood(at: blood)
-        }
-        if !gold.isEmpty {
-            enqueueGold(at: gold)
-        }
+        spawnDeathOutputs(deathIndices.sorted { creatures[$0].id < creatures[$1].id },
+                          deathTick: simulation.snapshot.tick)
 
         // Contact damage is applied once per tick regardless of how many creatures touch.
         if contactDamage > 0, damageProtectionTimer == 0 {
@@ -686,25 +688,115 @@ public struct CaveRun {
         return h
     }
 
-    /// Writes a creature's death blood through the ordinary material command path.
-    private mutating func enqueueBlood(at cells: [CellPosition]) {
-        let (tick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
-        guard !overflow else { return }
-        for cell in cells {
-            try? simulation.enqueue(SimulationCommand(tick: tick, position: cell, material: .blood))
+    /// Horizontal offsets from the dead creature's center for drop k of a death.
+    private static let dropOffsets = [0, 1, -1, 2]
+
+    /// Leaves remains and spawns loot pickups for the creatures at
+    /// `deathIndices`, which the caller orders by ascending creature id. A
+    /// per-call claimed set keeps same-tick deaths from painting the same cell.
+    private mutating func spawnDeathOutputs(_ deathIndices: [Int], deathTick: UInt64) {
+        guard !deathIndices.isEmpty else { return }
+        let extents = world.extents
+        let characterCells = character.bodyCells
+        var claimed: Set<CellPosition> = []
+        for index in deathIndices {
+            let dead = creatures[index]
+            let deadSpecies = species(for: dead.kind)
+            let remains = CreatureRemains.layout(species: deadSpecies, origin: dead.position) { cell in
+                guard cell.x >= extents.minX, cell.x <= extents.maxX,
+                      cell.y >= extents.minY, cell.y <= extents.maxY else { return false }
+                let material = simulation.materialForGameplay(at: cell)
+                guard material == .empty || Material.isPassThrough(material) else { return false }
+                guard !characterCells.contains(cell), !claimed.contains(cell) else { return false }
+                return !creatures.contains { $0.contains(cell) }
+            }
+            for cell in remains {
+                claimed.insert(cell.position)
+            }
+            enqueueRemains(remains)
+
+            let lootSeed = LootTable.seed(runSeed: seed, creatureId: dead.id, deathTick: deathTick)
+            let drops = LootTable.drops(for: deadSpecies, carriedFlask: dead.carriedFlask, seed: lootSeed)
+            creatures[index].carriedFlask = nil
+            for (k, drop) in drops.enumerated() {
+                let x = dead.center.x + CaveRun.dropOffsets[k % CaveRun.dropOffsets.count]
+                let y = dead.position.y + dead.height
+                let position = CellPosition(x: min(max(x, extents.minX), extents.maxX),
+                                            y: min(max(y, extents.minY), extents.maxY))
+                appendPickup(drop, at: position)
+            }
         }
     }
 
-    /// Writes a creature's dropped gold nuggets through the ordinary material command path.
-    private mutating func enqueueGold(at cells: [CellPosition]) {
+    /// Writes a death's remains through the ordinary material command path
+    /// (tick+1 paint commands, subject to the per-tick command truncation).
+    private mutating func enqueueRemains(_ cells: [RemainsCell]) {
+        guard !cells.isEmpty else { return }
         let (tick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
         guard !overflow else { return }
         for cell in cells {
-            try? simulation.enqueue(SimulationCommand(tick: tick, position: cell, material: .gold))
+            try? simulation.enqueue(SimulationCommand(tick: tick, position: cell.position, material: cell.material))
         }
     }
 
-    
+    /// Appends a pickup, evicting the oldest first when `maxLivePickups` are alive.
+    private mutating func appendPickup(_ drop: LootDrop, at position: CellPosition) {
+        if pickups.count >= CaveRun.maxLivePickups {
+            pickups.removeFirst()
+        }
+        pickups.append(PickupEntity(id: nextPickupId, drop: drop, position: position))
+        nextPickupId += 1
+    }
+
+    /// Moves, collects, and ages pickups, in id order. Fall: one cell down when
+    /// the cell below is inside the world and does not block the character.
+    /// Collect: within Chebyshev `goldCollectRadius` of the character's body
+    /// rect; gold credits `runGold`, a flask fills the player's flask (overflow
+    /// lost); either way the pickup is removed. Age: removed when its lifetime ends.
+    mutating func advancePickups() {
+        guard !pickups.isEmpty else { return }
+        let extents = world.extents
+        let radius = goldCollectRadius
+        let bodyMinX = character.position.x
+        let bodyMaxX = character.position.x + FixtureCharacter.width - 1
+        let bodyMinY = character.position.y
+        let bodyMaxY = character.position.y + FixtureCharacter.height - 1
+        var remaining: [PickupEntity] = []
+        remaining.reserveCapacity(pickups.count)
+        for var pickup in pickups {
+            let below = CellPosition(x: pickup.position.x, y: pickup.position.y - 1)
+            if below.y >= extents.minY, below.y <= extents.maxY,
+               below.x >= extents.minX, below.x <= extents.maxX,
+               !simulation.materialForGameplay(at: below).blocksCharacter {
+                pickup.position = below
+            }
+
+            let dx = max(bodyMinX - pickup.position.x, 0, pickup.position.x - bodyMaxX)
+            let dy = max(bodyMinY - pickup.position.y, 0, pickup.position.y - bodyMaxY)
+            if max(dx, dy) <= radius {
+                switch pickup.drop {
+                case .gold(let amount):
+                    runGold += max(0, amount)
+                case .flask(let fill):
+                    _ = flask.collect(material: fill.material, cells: fill.cells)
+                }
+                continue
+            }
+
+            pickup.remainingTicks -= 1
+            if pickup.remainingTicks > 0 {
+                remaining.append(pickup)
+            }
+        }
+        pickups = remaining
+    }
+
+    /// Chebyshev reach, in cells, for collecting gold cells and pickups; the
+    /// gold magnet perk widens it.
+    private var goldCollectRadius: Int {
+        Int((1.0 * character.perkGoldMagnetMultiplier).rounded())
+    }
+
     /// Collects gold cells touched by the character's body. Gold blocks the
     /// character, so contact means orthogonal adjacency between a character
     /// body cell and a gold cell. With gold magnet perk, radius is doubled.
@@ -717,7 +809,7 @@ public struct CaveRun {
         let body = character.bodyCells
         var goldToCollect: [CellPosition] = []
 
-        let magnetRadius = Int((1.0 * character.perkGoldMagnetMultiplier).rounded())
+        let magnetRadius = goldCollectRadius
         // Collect within Chebyshev distance `magnetRadius`
         for cell in body {
             for dx in -magnetRadius...magnetRadius {
@@ -747,10 +839,11 @@ public struct CaveRun {
 
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
     /// character advance (owns the landing event) → protection-timer decrement →
-    /// creature pass → material damage → fall damage → fall-limit check → level completion (band rule).
+    /// creature pass (death remains and loot) → pickups → material damage → fall damage →
+    /// fall-limit check → level completion (band rule).
     /// Terminal outcomes freeze further input and paint.
     /// When in sanctuary (sanctuaryState == .inSanctuary), biome hazards do not advance,
-    /// creature pass is skipped, and the exit-band completion check is not evaluated.
+    /// the creature pass and pickups are skipped, and the exit-band completion check is not evaluated.
     public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false, activeChunks: ChunkRegion? = nil) throws {
         guard outcome == .playing else { return }
 
@@ -816,8 +909,12 @@ public struct CaveRun {
             damageProtectionTimer -= 1
         }
 
-        // 5. Creature pass: AI, hazards, projectile/explosion/contact damage.
+        // 5. Creature pass: AI, hazards, projectile/explosion/contact damage,
+        //    death remains and loot.
         advanceCreatures()
+
+        // 5b. Pickups: fall, collection by the character, expiry.
+        advancePickups()
 
         // 6. Material damage (fire, lava, acid overlap on body cells)
         if damageProtectionTimer == 0 {
@@ -932,6 +1029,9 @@ public struct CaveRun {
 
         // Apply full heal.
         health = maxHealth + perkMaxHealthBonus
+
+        // Loot left in the cave does not follow the player.
+        pickups = []
 
         // Update world, simulation, character for sanctuary.
         world = sanctuaryWorld
@@ -1500,6 +1600,11 @@ public struct CaveRun {
         simulation.lastExplosionDamage = explosion
     }
 
+    /// Test-only: spawns a pickup through the same path death loot uses.
+    mutating func testAppendPickup(_ drop: LootDrop, at position: CellPosition) {
+        appendPickup(drop, at: position)
+    }
+
     /// Test-only: spawns a projectile from a specific origin toward a target.
     mutating func testSpawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition, target: CellPosition) {
         _ = simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
@@ -1966,6 +2071,8 @@ public struct CaveRun {
                 creature.segmentedBody = Creature.SegmentedBody(segments: segments, segmentContactDamage: segmentedBodyState.segmentContactDamage)
             }
             creature.velocity = SIMD2<Int32>(Int32(creatureState.velocityX), Int32(creatureState.velocityY))
+            // Not saved: a living creature carries its species flask again; a dead one already dropped it.
+            creature.carriedFlask = creatureState.state == .dead ? nil : species(for: creatureState.kind).carriedFlask
             return creature
         }
 

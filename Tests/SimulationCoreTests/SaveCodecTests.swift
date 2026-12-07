@@ -963,9 +963,9 @@ final class SaveCodecTests: XCTestCase {
         // flags = 0
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         XCTAssertEqual(flags, 0)
-        // rulesVersion = 16 (lava rule change)
+        // rulesVersion = 17 (creature corpse remains and loot)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 16)
+        XCTAssertEqual(rulesVersion, 17)
         // digestVersion = 20
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 20)

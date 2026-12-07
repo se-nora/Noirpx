@@ -119,16 +119,9 @@ final class GoldPickupTests: XCTestCase {
         }
         XCTAssertFalse(run.creatures[0].alive)
 
-        // Advance simulation to apply gold drops
-        try run.testAdvanceSimulation()
-
-        // Gold falls downward due to MovingBehavior. Search below spawn for dropped gold.
-        let hasGold = (spawn.y + 1...spawn.y + 50).contains { y in
-            (spawn.x - 10...spawn.x + 10).contains { x in
-                run.simulation.materialForGameplay(at: CellPosition(x: x, y: y)) == .gold
-            }
-        }
-        XCTAssertTrue(hasGold, "Crawler should drop gold nuggets on death")
+        // Gold drops as a pickup entity, not as gold cells.
+        XCTAssertTrue(run.pickups.contains { $0.drop == .gold(amount: 5) },
+                      "Crawler should drop a gold pickup on death")
     }
 
     func testCrawlerGoldDropCount() throws {
@@ -144,21 +137,10 @@ final class GoldPickupTests: XCTestCase {
         }
         XCTAssertFalse(run.creatures[0].alive)
 
-        try run.testAdvanceSimulation()
-
-        // Gold falls downward due to MovingBehavior. Count gold below spawn.
-        // Search wider area in case crawler moved or gold fell further.
-        var goldCount = 0
-        for y in spawn.y + 1...spawn.y + 50 {
-            for x in spawn.x - 10...spawn.x + 10 {
-                if run.simulation.materialForGameplay(at: CellPosition(x: x, y: y)) == .gold {
-                    goldCount += 1
-                }
-            }
-        }
-        // Note: Only 2/5 gold appear due to world geometry (some drop positions in solid rock).
-        // The important thing is that gold IS dropped and collectible.
-        XCTAssertGreaterThan(goldCount, 0, "Crawler should drop some gold nuggets")
+        // The guaranteed gold is one pickup worth the species' goldDropCount.
+        let guaranteedGold = run.pickups.filter { $0.drop == .gold(amount: species(for: .crawler).goldDropCount) }
+        XCTAssertEqual(guaranteedGold.count, 1, "Crawler should drop exactly one 5-gold pickup")
+        XCTAssertEqual(guaranteedGold.first?.drop, .gold(amount: 5))
     }
 
     func testGoldDropsDoNotOverwriteBlood() throws {
@@ -184,13 +166,9 @@ final class GoldPickupTests: XCTestCase {
         }
         XCTAssertTrue(hasBlood, "Blood should still be present at feet row")
 
-        // Gold falls downward due to MovingBehavior - verify it exists below blood area
-        let hasGold = (spawn.y + 1...spawn.y + 50).contains { y in
-            (spawn.x - 10...spawn.x + 10).contains { x in
-                run.simulation.materialForGameplay(at: CellPosition(x: x, y: y)) == .gold
-            }
-        }
-        XCTAssertTrue(hasGold, "Gold should be present below blood area")
+        // Gold is a pickup entity, so it never occupies a blood cell.
+        XCTAssertTrue(run.pickups.contains { $0.drop == .gold(amount: 5) },
+                      "Gold pickup should be dropped alongside the blood")
     }
 
     // MARK: - Replay determinism

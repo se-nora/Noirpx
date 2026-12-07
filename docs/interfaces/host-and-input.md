@@ -87,8 +87,11 @@ Opt-in; the contract of `StreamedRun` itself is in
 - **Tick:** `advanceStreamedRun` mirrors the Cave Run step: input, wand,
   commands, casts from the body center, held paint (no `activeChunks`
   restriction: the world drops non-resident writes), then
-  `StreamedRun.advance`. A throwing step leaves the run unchanged, is logged
-  once per run and publishes no bundle.
+  `StreamedRun.advance`. `StreamedRun.advance` itself is transactional, but the
+  worker has already ticked the wand, enqueued paints and spawned projectiles
+  before calling it, so those effects are not rolled back. A throw is treated
+  as an invariant violation: it is logged once per run and nothing is
+  published.
 - **Bundle:** `SnapshotBundle.from(streamed:)` fills the snapshot, character,
   incremental snapshot and `residentChunks` from the run, `worldBounds` with
   `StreamedWorld.worldCells` (negative y), `worldSize` 16,384 × 32,768,

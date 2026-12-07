@@ -382,9 +382,13 @@ clamps x to 254...16,129 and y to -32,513...-254, the center range that keeps a
 509 × 509-cell `FixtureViewport` (`StreamedRun.viewEdgeCells`, pinned equal to
 `FixtureViewport.longEdgeCells` by a test) inside `worldCells`. The host camera
 clamps the same way, so any view it draws (every shorter or narrower view lies
-inside the 509 view) is within `visibleRadius` (4) chunks of the focus, and the
-camera's smoothing lag behind the character (up to 16 cells) stays within 5,
-inside `wantedRadius`. The clamp is 1-Lipschitz, so the focus never moves faster than
+inside the 509 view) is within `visibleRadius` (4) chunks of the focus
+(verified by `StreamedViewportTests`). Separately, the design assumes the
+camera lags the character by up to 16 cells (it interpolates between two
+published frames, plus up to 8 cells of shake), which would stay within chunk
+distance 5, inside `wantedRadius`. That 16-cell figure is a modelled
+assumption, not an enforced bound: if the renderer misses ticks the lag grows
+with the tick gap. The clamp is 1-Lipschitz, so the focus never moves faster than
 the camera center, and the focus step stays within `maxFocusStepPerTick`.
 Using the unclamped camera center would be wrong at the world's top and sides:
 the camera clamp can put the view up to about 250 cells away from the
@@ -440,8 +444,10 @@ the loading screen while the start recenters.
   neutral values (full health, level 1) and the world map is not created
   (a 16,384 × 32,768 map would take about 36 MiB).
 - Visibility margin: the focus policy keeps every chunk within `visibleRadius`
-  resident, but a view lagging the character by the camera's smoothing can
-  reach chunk distance 5, which is inside `wantedRadius` yet outside `visibleRadius`. While
+  resident, but a view lagging the character by the camera's smoothing (modelled
+  as up to 16 cells: interpolation between two published frames plus up to 8
+  cells of shake; the lag grows with the tick gap if the renderer misses ticks)
+  can reach chunk distance 5, which is inside `wantedRadius` yet outside `visibleRadius`. While
   the install backlog drains (up to 6 ticks after a long move) such a chunk
   can be missing, and the renderer shows the unloaded fill at the view's edge
   for those ticks. Residency from the camera's priorities removes this
@@ -452,8 +458,10 @@ sequence and install budget (4) and build: the spawn search, start positions
 and focus clamp are integer and fixed-order, and nothing draws a random
 number. It makes no claim across install budgets or recenter timing, like the
 streamed world itself. `StreamedRunReplayTests/testTwoRunsMatchFinalState`
-runs a 400-tick scripted descent with a sand stroke and jumps twice and pins
-the final digest (`GoldenDigests`: `expectedStreamedRunGolden` =
+runs a 400-tick scripted descent (a 20-cell sand stroke at tick 10, jumps at
+ticks 30, 31, 90, 200 and 333) twice in one process, requires equal final
+digest, character, resident set and store, and pins the digest
+(`GoldenDigests`: `expectedStreamedRunGolden` =
 `0x9cf2cc7aa49291f1`; generator v1, radii 6/8/4, cap 4, scan schedule, digest
 v20, view 509 focus clamp); `scripts/replay-gate.sh` cross-checks it as a fifth
 absolute entry.

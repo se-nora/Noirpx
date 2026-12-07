@@ -1,7 +1,7 @@
 ---
 id: merge-goal-frontmatter-fix
 title: merge-goal.sh should update frontmatter status to 'done' when moving goal to Goals/Merged/
-status: todo
+status: planning
 priority: 24
 track: noita
 depends: []

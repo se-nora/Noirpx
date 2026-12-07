@@ -14,6 +14,10 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0x2e197167ec5bd37c,
+        // Streamed run: generator v1, wanted/keep/simulated radii 6/8/4,
+        // install cap 4, scan schedule, digest v20, focus clamped for a
+        // 509-cell view.
+        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0x9cf2cc7aa49291f1,
         // Priority-driven streamed world: generator v1, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), scan schedule, digest v20.
         "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0xc79720c253ae1a08,
         // Streamed world: generator v1, wanted/keep/simulated radii 6/8/4,

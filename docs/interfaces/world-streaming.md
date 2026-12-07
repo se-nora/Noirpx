@@ -7,8 +7,8 @@ cell. Chunks near the focus are generated first and simulated; far chunks are
 not simulated, and far chunks nobody wrote to are dropped and regenerate on
 return. It lives in `SimulationCore` (`Session/StreamedWorld.swift`) and is
 driven headless by `SimBenchmark --streaming` and
-`SimBenchmark --streaming-priority`; the app does not run it yet
-(`world-streaming-host-integration`).
+`SimBenchmark --streaming-priority`, and in the app by the opt-in
+`StreamedRun` session (see [Streamed run in the app](#streamed-run-in-the-app)).
 
 The design follows the shape of Noita's streaming in PLAN.md (512 × 512
 generation chunks loaded around the camera, about a dozen resident, 64 × 64
@@ -334,6 +334,146 @@ first-tenth peak plus 34 (`RESIDENT_GROWTH`; 34 is one row and one column of
 the 19 × 16 keep shell, because the view alternates between 8 and 9 columns
 and 5 and 6 rows). Times, RSS and load are local measurements of the
 development Mac, not iPhone results.
+
+## Streamed run in the app
+
+`StreamedRun` (`SimulationCore`, `Session/StreamedRun.swift`) is the session
+the app uses to walk the streamed world. It owns a `StreamedWorld` and a
+`FixtureCharacter` and nothing else: no health, gold, creatures, perks, flask,
+hazards, level exit or save. Cave Run stays the default; the streamed run is
+opt-in through the entry key below.
+
+```swift
+StreamedRun(seed: UInt64, start: StreamedRun.Start = .spawnPad) throws
+mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false) throws -> StreamedWorld.StepReport
+mutating func paint(_ material: Material, at position: CellPosition) throws -> Bool
+mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64
+static func focus(forCameraCenter center: CellPosition) -> CellPosition
+// state: seed, start, spawn, world, character, snapshot, lastReport,
+// currentTick, focus, residentChunks, incrementalSnapshot
+```
+
+**Start modes.** `StreamedRun.Start` is `.spawnPad` (default),
+`.corridor(depth:)` (80...32,000) or `.gallery(band:)` (0..<4); an out-of-range
+value throws `StreamedRunError.invalidStart`. Positions come from the
+generator alone. `.spawnPad` is the five-cell-wide floor stretch of the spawn
+room (floor row -73) with an empty 5 × 9 body above it nearest the room's
+center column (ties to the left), airborne at the center when none exists.
+`.corridor` centers the character on the guide corridor at that depth.
+`.gallery` starts at x = 9,214, 8 cells below the band's gallery center row.
+`init` builds the world with the default install budget (4), places the
+character and runs `recenter(on:)` on the focus, so every chunk within
+`wantedRadius` is resident before any tick. `recenter` is only ever called
+there, never mid-run.
+
+**Tick order: character, then world.** `advance` moves the character against
+the previous step's snapshot first, then calls `StreamedWorld.advance(focus:)`
+with the focus of the new camera center, and only then commits the character
+and the new snapshot. Cave Run does the opposite (it ticks the material world,
+then moves the character), because it has no focus. The streamed world needs
+the post-move camera center to pick the next focus, so the character must move
+first; the character still reads a complete snapshot, the one the last step
+published. The step is transactional: a throw leaves the run unchanged.
+Per-tick displacement is at most 1 cell across and 6 cells up or down (a
+3-cell step-up plus a 3-cell velocity step), within `maxFocusStepPerTick` (8).
+
+**Focus = camera center, clamped for a 509-cell view.** `focus(forCameraCenter:)`
+clamps x to 254...16,129 and y to -32,513...-254, the center range that keeps a
+509 × 509-cell `FixtureViewport` (`StreamedRun.viewEdgeCells`, pinned equal to
+`FixtureViewport.longEdgeCells` by a test) inside `worldCells`. The host camera
+clamps the same way, so any view it draws (every shorter or narrower view lies
+inside the 509 view) is within `visibleRadius` (4) chunks of the focus
+(verified by `StreamedViewportTests`). Separately, the design assumes the
+camera lags the character by up to 16 cells (it interpolates between two
+published frames, plus up to 8 cells of shake), which would stay within chunk
+distance 5, inside `wantedRadius`. That 16-cell figure is a modelled
+assumption, not an enforced bound: if the renderer misses ticks the lag grows
+with the tick gap. The clamp is 1-Lipschitz, so the focus never moves faster than
+the camera center, and the focus step stays within `maxFocusStepPerTick`.
+Using the unclamped camera center would be wrong at the world's top and sides:
+the camera clamp can put the view up to about 250 cells away from the
+character, so the 509-row view at spawn would reach chunk distance 7, outside
+`wantedRadius`. The character itself is always inside the view.
+
+**Writers.** `paint` and `castSpell` go through the world's writers. A write
+to a non-resident cell is dropped and never allocates: `paint` returns false
+(for a non-resident cell, or a blocking material that would land in the
+character's body, the Cave Run rule) and changes nothing; `castSpell` returns 0
+when the origin is not resident. A paint is enqueued for the next tick. The
+run never drains the dirty or removed sets: the next tick clears them, and the
+host reads `incrementalSnapshot` from the run after each step. `ownerBodyCells`
+stays empty: Cave Run sets it to the character's body each tick so a
+projectile's friendly-fire gating passes through its owner, and a streamed
+run's does not, so a projectile crossing the character's own body is gated
+differently from Cave Run.
+
+**Residency mask.** The host's `SnapshotBundle.residentChunks` is
+`Set<ChunkPosition>?`: the chunks the world holds as resident (at most 289),
+nil for Cave Run (host-only, never saved). A gated simulation allocates only
+non-empty chunks, so a resident chunk whose cells are all empty is absent from
+`snapshot.fullKeys`; the mask is what lets the renderer tell "resident and
+empty" from "not loaded". On the tick a chunk is evicted it leaves the mask
+and `fullKeys` together.
+
+**Renderer rules** (`ChunkAtlasPlanner.plan(..., residentChunks:)` and
+`ChunkAtlas.retainOnly(..., residentChunks:)`). With a nil mask the plan is the
+Cave Run plan. With a mask: a chunk is retained only if the snapshot holds it,
+it is in the mask and it was not removed this tick, so the visible-region
+safety net does not apply, and the chunk is evicted the same tick it is removed
+or leaves the mask or the snapshot, even inside the visible region. Only
+chunks the snapshot holds are uploaded. `unloaded` is the visible region minus
+the mask; `UnloadedChunkFill` paints those chunks dark magenta
+(`0x2b0d2bff`, distinct from the cave background, every material and an empty
+resident chunk) after the base layer and before the overlays. The shimmer
+re-upload and the material discovery scan are limited to the visible chunks
+under a mask.
+
+**Entry key.** `noirpx.settings.debug.streamedRun` (`SettingsStore`, read once
+at init) takes `spawn`, `corridor:<depth>` or `gallery:<band>`; anything else,
+including an out-of-range number, leaves Cave Run. There is no UI for it: pass
+it as a launch argument (`-noirpx.settings.debug.streamedRun spawn`) or with
+`defaults write`. The mode is fixed for the process; the title screen's New
+Run and the restart and new-run keys start the streamed run, which sits behind
+the loading screen while the start recenters.
+
+**Known limits.**
+- Streamed-mode Save & Quit reports a save error (`noActiveRun`): the streamed
+  run has no save, and this is expected. Loading a save in streamed mode
+  starts a Cave Run.
+- No health, damage, hazards, creatures, depth HUD or world map; the HUD shows
+  neutral values (full health, level 1) and the world map is not created
+  (a 16,384 × 32,768 map would take about 36 MiB).
+- Visibility margin: the focus policy keeps every chunk within `visibleRadius`
+  resident, but a view lagging the character by the camera's smoothing (modelled
+  as up to 16 cells: interpolation between two published frames plus up to 8
+  cells of shake; the lag grows with the tick gap if the renderer misses ticks)
+  can reach chunk distance 5, which is inside `wantedRadius` yet outside `visibleRadius`. While
+  the install backlog drains (up to 6 ticks after a long move) such a chunk
+  can be missing, and the renderer shows the unloaded fill at the view's edge
+  for those ticks. Residency from the camera's priorities removes this
+  (`world-streaming-host-priority-residency`).
+
+**Determinism.** A streamed run is reproducible for a given seed, start, input
+sequence and install budget (4) and build: the spawn search, start positions
+and focus clamp are integer and fixed-order, and nothing draws a random
+number. It makes no claim across install budgets or recenter timing, like the
+streamed world itself. `StreamedRunReplayTests/testTwoRunsMatchFinalState`
+runs a 400-tick scripted descent (a 20-cell sand stroke at tick 10, jumps at
+ticks 30, 31, 90, 200 and 333) twice in one process, requires equal final
+digest, character, resident set and store, and pins the digest
+(`GoldenDigests`: `expectedStreamedRunGolden` =
+`0x9cf2cc7aa49291f1`; generator v1, radii 6/8/4, cap 4, scan schedule, digest
+v20, view 509 focus clamp); `scripts/replay-gate.sh` cross-checks it as a fifth
+absolute entry.
+
+**Verification status.** Executed when this landed: the core (`StreamedRun`,
+the replay golden), the planner and `UnloadedChunkFill` pixel math, and the
+viewport tests. The AppleHost worker, `GameModel`, `SettingsStore`,
+`ChunkAtlas` and bundle tests compile but were not executed (the test runner
+could not connect), and no visual capture of the streamed run exists yet (the
+Release window was not visible to screenctl). The on-screen appearance of the
+unloaded fill, the cost of the visible-only `scanAndDiscover` scan and the
+transient distance-5 hole are untested in the running app.
 
 ## Modified chunks
 

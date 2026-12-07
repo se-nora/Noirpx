@@ -1,0 +1,190 @@
+/// A run in the streamed world: a `StreamedWorld` and a `FixtureCharacter`,
+/// nothing else (no health, gold, creatures, perks, flask or hazards).
+///
+/// Each tick the character moves against the previous step's snapshot, then
+/// the world ticks and streams around the new focus. The focus is the
+/// character's camera center clamped as `FixtureViewport` clamps a
+/// `viewEdgeCells` × `viewEdgeCells` view inside `StreamedWorld.worldCells`,
+/// so every view the host draws lies within `StreamedWorld.visibleRadius`
+/// chunks of the focus. The clamp never moves the focus faster than the
+/// camera center, and the character moves at most 1 cell across and 6 cells
+/// up or down per tick (a 3-cell step-up plus a 3-cell velocity step), within
+/// `StreamedWorld.maxFocusStepPerTick`.
+///
+/// Writes go through the world's writers: a write to a non-resident cell is
+/// dropped, never allocated. A run is reproducible for a given seed, start
+/// and input sequence (install budget `StreamedWorld.maxInstallsPerTick`).
+public struct StreamedRun {
+    /// Where the character starts.
+    public enum Start: Equatable, Sendable {
+        /// On the floor of the spawn room at the top of the world.
+        case spawnPad
+        /// In the guide corridor at `depth` (80...32,000) cells below the top.
+        case corridor(depth: Int)
+        /// In the gallery of `band` (0..<`StreamedWorldGenerator.bandCount`).
+        case gallery(band: Int)
+    }
+
+    /// Long edge, in cells, of the view the focus clamp models. Must equal
+    /// `FixtureViewport.longEdgeCells`.
+    public static let viewEdgeCells = 509
+    /// Depths a `.corridor` start accepts.
+    public static let corridorStartDepths = 80...32_000
+    /// Column of a `.gallery` start's left body cell.
+    public static let galleryStartX = 9_214
+
+    /// Floor row of the spawn room (-73: one below its deepest carved row).
+    static let spawnFloorY = -2 - StreamedWorldGenerator.spawnRoomDepth.upperBound
+    /// Row the generator takes the spawn room's center column at.
+    static let spawnCenterRowY = -41
+    static let spawnRoomHalfWidth = StreamedWorldGenerator.spawnRoomHalfWidth
+
+    public let seed: UInt64
+    public let start: Start
+    /// The character's start (bottom-left body cell).
+    public let spawn: CellPosition
+    public private(set) var world: StreamedWorld
+    public private(set) var character: FixtureCharacter
+    /// The state after the last step; the character's next move reads it.
+    public private(set) var snapshot: SimulationSnapshot
+    /// The report of the last step (the start's recenter before any tick).
+    public private(set) var lastReport: StreamedWorld.StepReport
+
+    public var currentTick: UInt64 { world.currentTick }
+
+    /// The world's focus: the clamped camera center of the last step.
+    public var focus: CellPosition {
+        guard let focus = world.focus else { preconditionFailure("a streamed run starts recentered") }
+        return focus
+    }
+
+    public var residentChunks: Set<ChunkPosition> { world.residentChunks }
+
+    /// The world's incremental snapshot of the last step, without draining it
+    /// (the next tick clears the dirty and removed sets).
+    public var incrementalSnapshot: IncrementalSnapshot { world.simulation.incrementalSnapshot }
+
+    /// Builds the world, places the character at `start` and makes every
+    /// chunk within `StreamedWorld.wantedRadius` of the focus resident. No
+    /// tick runs.
+    public init(seed: UInt64, start: Start = .spawnPad) throws {
+        var world = try StreamedWorld(seed: seed)
+        let spawn = try Self.startPosition(start, generator: world.generator)
+        let character = FixtureCharacter(position: spawn)
+        lastReport = try world.recenter(on: Self.focus(forCameraCenter: character.cameraCenter))
+        self.seed = seed
+        self.start = start
+        self.spawn = spawn
+        self.character = character
+        snapshot = world.snapshot
+        self.world = world
+    }
+
+    /// The character's start cell for `start`, from the generator alone.
+    ///
+    /// `.spawnPad`: the five-cell-wide floor stretch of the spawn room (row
+    /// -73) with an empty body above it nearest the room's center column,
+    /// ties to the left; airborne at the center when none exists.
+    /// `.corridor(depth:)`: centered on the guide corridor at that depth.
+    /// `.gallery(band:)`: at `galleryStartX`, 8 cells below the gallery's
+    /// center row.
+    public static func startPosition(_ start: Start, generator: StreamedWorldGenerator) throws -> CellPosition {
+        switch start {
+        case .spawnPad:
+            return spawnPadPosition(generator: generator)
+        case .corridor(let depth):
+            guard corridorStartDepths.contains(depth) else { throw StreamedRunError.invalidStart(start) }
+            let y = -1 - depth
+            return CellPosition(x: generator.corridorCenterX(atY: y) - FixtureCharacter.width / 2, y: y)
+        case .gallery(let band):
+            guard (0..<StreamedWorldGenerator.bandCount).contains(band) else {
+                throw StreamedRunError.invalidStart(start)
+            }
+            let centerY = generator.galleryCenterY(band: band, atX: galleryStartX + FixtureCharacter.width / 2)
+            return CellPosition(x: galleryStartX, y: centerY - 8)
+        }
+    }
+
+    private static func spawnPadPosition(generator: StreamedWorldGenerator) -> CellPosition {
+        let centerX = generator.corridorCenterX(atY: spawnCenterRowY)
+        let width = FixtureCharacter.width
+        let height = FixtureCharacter.height
+        let rect = CellRect(minX: centerX - spawnRoomHalfWidth, minY: spawnFloorY,
+                            maxX: centerX + spawnRoomHalfWidth, maxY: spawnFloorY + height)
+        let rectWidth = rect.maxX - rect.minX + 1
+        let cells = generator.materials(in: rect)
+        func material(_ x: Int, _ y: Int) -> Material {
+            cells[(y - rect.minY) * rectWidth + (x - rect.minX)]
+        }
+        var best: (key: (Int, Int), x: Int)?
+        for x in rect.minX...(rect.maxX - width + 1) {
+            let floorBlocks = (x..<x + width).allSatisfy { material($0, spawnFloorY).blocksCharacter }
+            let bodyEmpty = (x..<x + width).allSatisfy { column in
+                (spawnFloorY + 1...spawnFloorY + height).allSatisfy { material(column, $0) == .empty }
+            }
+            guard floorBlocks, bodyEmpty else { continue }
+            let key = (abs(x + width / 2 - centerX), x)
+            if best.map({ key < $0.key }) ?? true {
+                best = (key, x)
+            }
+        }
+        return CellPosition(x: best?.x ?? centerX - width / 2, y: spawnFloorY + 1)
+    }
+
+    /// The focus for a camera center: clamped so a `viewEdgeCells`-square
+    /// view centered on it, as `FixtureViewport` centers one, stays inside
+    /// `StreamedWorld.worldCells`. Moves at most as far as `center` does.
+    public static func focus(forCameraCenter center: CellPosition) -> CellPosition {
+        let cells = StreamedWorld.worldCells
+        // FixtureViewport shows x center - edge/2 ... center + edge - 1 - edge/2
+        // and y center + edge/2 - edge ... center + edge/2 - 1.
+        let minX = cells.minX + viewEdgeCells / 2
+        let maxX = cells.maxX - (viewEdgeCells - 1 - viewEdgeCells / 2)
+        let minY = cells.minY + (viewEdgeCells - viewEdgeCells / 2)
+        let maxY = cells.maxY - viewEdgeCells / 2 + 1
+        return CellPosition(x: min(max(center.x, minX), maxX), y: min(max(center.y, minY), maxY))
+    }
+
+    /// One tick: the character moves against the previous snapshot, then the
+    /// world ticks and streams around the focus of the new camera center.
+    /// Throws before any change.
+    @discardableResult
+    public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false) throws -> StreamedWorld.StepReport {
+        var next = character
+        try next.advance(snapshot: snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
+        let report = try world.advance(focus: Self.focus(forCameraCenter: next.cameraCenter))
+        character = next
+        snapshot = world.snapshot
+        lastReport = report
+        return report
+    }
+
+    /// Paints `material` at `position` for the next tick. Returns false and
+    /// changes nothing when `position` is not resident, or when a blocking
+    /// material would land in the character's body.
+    @discardableResult
+    public mutating func paint(_ material: Material, at position: CellPosition) throws -> Bool {
+        guard !(material.blocksCharacter && character.contains(position)) else { return false }
+        let (tick, overflow) = currentTick.addingReportingOverflow(1)
+        guard !overflow else { throw SimulationError.tickOverflow }
+        do {
+            try world.enqueue(SimulationCommand(tick: tick, position: position, material: material))
+        } catch StreamedWorldError.positionNotResident {
+            return false
+        }
+        return true
+    }
+
+    /// Casts a spell projectile owned by the character from `origin` toward
+    /// `toward`. Returns its id, or 0 when nothing was spawned (the origin is
+    /// not resident, or the blueprint cannot fly).
+    @discardableResult
+    public mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64 {
+        do {
+            return try world.spawnProjectile(blueprint: blueprint, origin: origin, target: toward,
+                                             ownerId: character.id)
+        } catch {
+            return 0
+        }
+    }
+}

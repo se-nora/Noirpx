@@ -62,6 +62,55 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 - **Snapshot:** Host publishes `run.simulation.snapshot` (immutable value) for
   renderer; `activeChunks` updated per tick from camera.
 
+#### Streamed run host wiring
+
+Opt-in; the contract of `StreamedRun` itself is in
+[World streaming](world-streaming.md#streamed-run-in-the-app). What was and was
+not verified by execution when this landed is in that section's "Verification
+status" paragraph.
+
+- **Entry:** `SettingsStore.streamedRunStart`, read once at init from the
+  `noirpx.settings.debug.streamedRun` key (`spawn`, `corridor:<depth>`,
+  `gallery:<band>`; anything else is nil). `GameModel` passes it to
+  `SimulationWorker(streamedRunStart:)`; the mode is fixed for the process.
+  No setter and no UI: use `-noirpx.settings.debug.streamedRun spawn` as a
+  launch argument or `defaults write`. A title-screen button is not wired.
+- **Worker:** holds either a `CaveRun` or a `StreamedRun`, never both. With a
+  start set, `.restart` and `.newRun` build a `StreamedRun` through the same
+  run-start path and loading screen as Cave Run (the recenter runs behind it),
+  with the seed rule of `CaveRunSession` (`.restart(newSeed: false)` reuses the
+  seed, otherwise the seed advances by the golden-ratio constant). A failed
+  start emits error progress and publishes `.empty`, as for Cave Run.
+  `.loadRun` still builds a Cave Run; `.saveRun` is refused with
+  `noActiveRun`, so Save & Quit shows a save error in streamed mode (expected);
+  `.nextLevel`, `.exitSanctuary` and `.purchaseSanctuaryOffer` do nothing.
+  The streamed run is mutated in place (never copied: its chunk table has
+  131,072 slots).
+- **Tick:** `advanceStreamedRun` mirrors the Cave Run step: input, wand,
+  commands, casts from the body center, held paint (no `activeChunks`
+  restriction: the world drops non-resident writes), then
+  `StreamedRun.advance`. `StreamedRun.advance` itself is transactional, but the
+  worker has already ticked the wand, enqueued paints and spawned projectiles
+  before calling it, so those effects are not rolled back. A throw is treated
+  as an invariant violation: it is logged once per run and nothing is
+  published.
+- **Bundle:** `SnapshotBundle.from(streamed:)` fills the snapshot, character,
+  incremental snapshot and `residentChunks` from the run, `worldBounds` with
+  `StreamedWorld.worldCells` (negative y), `worldSize` 16,384 × 32,768,
+  `worldSpawnY` -1, `worldSpawn` and `worldGoal` the character's start, and
+  neutral Cave Run-only values (full health, level 1, "Streamed world", no
+  creatures, perks, flask contents, gold or kills, outcome `.playing`).
+  `residentChunks` is nil for Cave Run.
+- **Camera and input:** `FixtureViewport` clamps against `worldBounds`
+  (negative y, floor division throughout); the clamp is the one the focus uses.
+- **Renderer:** `MetalRenderer` passes `bundle.residentChunks` to
+  `ChunkAtlas.retainOnly`, restricts the shimmer re-upload to the visible
+  chunks, and draws `UnloadedChunkFill` over `plan.unloaded` after the base
+  layer (rules in [World streaming](world-streaming.md#streamed-run-in-the-app)).
+- **Map and discovery:** `GameModel` creates no `WorldMap` when
+  `residentChunks` is non-nil, and `scanAndDiscover` scans only the chunks
+  within `visibleRadius` of the focus.
+
 #### Hold-to-draw input (this increment, v0.31.0)
 
 - **Held state model:** `HeldInput` (GamePresentation) tracks `paintHeld` +

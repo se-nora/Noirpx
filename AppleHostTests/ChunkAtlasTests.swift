@@ -216,6 +216,69 @@ final class ChunkAtlasTests: XCTestCase {
         XCTAssertNil(atlas.texture(at: pos5))
     }
 
+    func testRetainOnlyStreamedDropsVisibleChunkAbsentFromAllKeys() {
+        let atlas = ChunkAtlas(device: device)
+        let held = ChunkPosition(x: 0, y: -1)
+        let notResident = ChunkPosition(x: 1, y: -1)
+        let emptied = ChunkPosition(x: 2, y: -1)
+        atlas.update(
+            IncrementalSnapshot(
+                dirty: [
+                    makeChunk(at: held, material: .sand),
+                    makeChunk(at: notResident, material: .water),
+                    makeChunk(at: emptied, material: .solid)
+                ],
+                removed: [],
+                allKeys: [held, notResident, emptied]
+            ),
+            frame: 0
+        ) { chunk, _ in
+            FixturePixels.rasterizeChunk(chunk: chunk, frame: 0)
+        }
+        XCTAssertEqual(atlas.count, 3)
+
+        // All three are visible. `emptied` stays resident but the snapshot no
+        // longer holds it; `notResident` is held but outside the mask.
+        let visibleRegion = ChunkRegion(x: 0...2, y: -1...(-1))
+        atlas.retainOnly(
+            allKeys: [held, notResident],
+            visibleRegion: visibleRegion,
+            residentChunks: [held, emptied]
+        )
+        XCTAssertEqual(atlas.positions, [held])
+        XCTAssertNil(atlas.texture(at: notResident))
+        XCTAssertNil(atlas.pixelBuffer(for: emptied))
+    }
+
+    func testRetainOnlyNilMaskKeepsUnion() {
+        let atlas = ChunkAtlas(device: device)
+        let pos1 = ChunkPosition(x: 0, y: 0)
+        let pos2 = ChunkPosition(x: 1, y: 0)
+        let pos3 = ChunkPosition(x: 2, y: 0)
+        let pos4 = ChunkPosition(x: 3, y: 0)
+        atlas.update(
+            IncrementalSnapshot(
+                dirty: [
+                    makeChunk(at: pos1, material: .sand),
+                    makeChunk(at: pos2, material: .water),
+                    makeChunk(at: pos3, material: .solid),
+                    makeChunk(at: pos4, material: .sand)
+                ],
+                removed: [],
+                allKeys: [pos1, pos2, pos3, pos4]
+            ),
+            frame: 0
+        ) { chunk, _ in
+            FixturePixels.rasterizeChunk(chunk: chunk, frame: 0)
+        }
+
+        // A nil mask (Cave Run) keeps allKeys ∪ visible, as before the mask existed.
+        let visibleRegion = ChunkRegion(x: 2...2, y: 0...0)
+        atlas.retainOnly(allKeys: [pos1, pos2], visibleRegion: visibleRegion, residentChunks: nil)
+        XCTAssertEqual(atlas.positions, [pos1, pos2, pos3])
+        XCTAssertNil(atlas.texture(at: pos4))
+    }
+
     func testChunkTextureIs64x64() {
         let atlas = ChunkAtlas(device: device)
         for x in -2...2 {

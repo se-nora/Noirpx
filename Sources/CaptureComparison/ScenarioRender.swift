@@ -65,11 +65,63 @@ enum ScenarioRender {
     }
 }
 
+/// Chooses the ffmpeg executable for a scenario render: `explicit` first, then
+/// a non-empty `NOIRPX_FFMPEG`, then `ffmpeg` on PATH. A chosen override must
+/// be an existing executable file; an invalid one is an error, never a PATH
+/// fallback.
+enum FFmpegLocator {
+    static let environmentVariable = "NOIRPX_FFMPEG"
+
+    static func resolve(explicit: String?, environment: [String: String],
+                        pathLookup: (String) -> String?) throws -> String {
+        let override: (source: String, path: String)?
+        if let explicit {
+            override = ("ffmpegPath", explicit)
+        } else if let path = environment[environmentVariable], !path.isEmpty {
+            override = (environmentVariable, path)
+        } else {
+            override = nil
+        }
+        guard let override else {
+            guard let found = pathLookup("ffmpeg") else { throw FFmpegLocatorError.notFoundInPath }
+            return found
+        }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: override.path, isDirectory: &isDirectory) else {
+            throw FFmpegLocatorError.overrideMissing(source: override.source, path: override.path)
+        }
+        guard !isDirectory.boolValue, FileManager.default.isExecutableFile(atPath: override.path) else {
+            throw FFmpegLocatorError.overrideNotExecutable(source: override.source, path: override.path)
+        }
+        return override.path
+    }
+}
+
+enum FFmpegLocatorError: Error, Equatable, CustomStringConvertible {
+    case overrideMissing(source: String, path: String)
+    case overrideNotExecutable(source: String, path: String)
+    case notFoundInPath
+
+    var description: String {
+        switch self {
+        case .overrideMissing(let source, let path):
+            return "ffmpeg override \(source)=\(path) does not exist; no PATH fallback"
+        case .overrideNotExecutable(let source, let path):
+            return "ffmpeg override \(source)=\(path) is not an executable file; no PATH fallback"
+        case .notFoundInPath:
+            return "ffmpeg not found in PATH. Install ffmpeg to render scenarios."
+        }
+    }
+}
+
 extension ScenarioCommand {
     /// Runs a parsed scenario command. Everything that can fail on arguments
-    /// (catalog validity, the id, ffmpeg's presence) is checked before ffmpeg
-    /// starts, so those errors create no file.
-    func execute() throws {
+    /// (catalog validity, the id, the ffmpeg executable chosen by
+    /// `FFmpegLocator` from `ffmpegPath`, `environment`, and PATH) is checked
+    /// before ffmpeg starts, so those errors create no file. A render or
+    /// encode failure removes the partial output and the ffmpeg log.
+    func execute(ffmpegPath: String? = nil,
+                 environment: [String: String] = ProcessInfo.processInfo.environment) throws {
         try SandboxCatalog.validate()
         switch self {
         case .list:
@@ -82,10 +134,8 @@ extension ScenarioCommand {
             guard let scenario = SandboxCatalog.scenario(id: id) else {
                 throw ScenarioCommandError.unknownScenario(id)
             }
-            guard let ffmpeg = findExecutable("ffmpeg") else {
-                throw NSError(domain: "capture", code: 5,
-                              userInfo: [NSLocalizedDescriptionKey: "ffmpeg not found in PATH. Install ffmpeg to render scenarios."])
-            }
+            let ffmpeg = try FFmpegLocator.resolve(explicit: ffmpegPath, environment: environment,
+                                                   pathLookup: findExecutable)
             signal(SIGPIPE, SIG_IGN)
             let stream = try FFmpegStream(ffmpegPath: ffmpeg, width: width, height: height,
                                           framesPerSecond: ScenarioRender.framesPerSecond, outPath: outPath)
@@ -94,13 +144,21 @@ extension ScenarioCommand {
                 result = try ScenarioRender.render(scenario, width: width, height: height, sink: stream.write)
                 try stream.finish()
             } catch {
-                stream.abort()
-                throw error
+                throw stream.abort(after: error)
             }
             let summary = "wrote \(outPath): \(scenario.id), \(result.frameCount) frames at \(ScenarioRender.framesPerSecond) fps\n"
             FileHandle.standardError.write(Data(summary.utf8))
         }
     }
+}
+
+/// ffmpeg exited with a non-zero status; `log` is what it wrote to stderr.
+struct FFmpegFailure: Error, CustomStringConvertible, LocalizedError {
+    let status: Int32
+    let log: String
+
+    var description: String { "ffmpeg failed (status \(status)): \(log)" }
+    var errorDescription: String? { description }
 }
 
 /// Streams raw RGBA frames into an ffmpeg H.264 encoder one frame at a time.
@@ -114,6 +172,8 @@ final class FFmpegStream {
     private let partialPath: String
     private let errorLogPath: String
     private var interruptSources: [DispatchSourceSignal] = []
+    /// A write hit a closed pipe: ffmpeg has exited or is exiting on its own.
+    private var inputBroken = false
 
     init(ffmpegPath: String, width: Int, height: Int, framesPerSecond: Int, outPath: String) throws {
         let outURL = URL(fileURLWithPath: outPath)
@@ -152,7 +212,25 @@ final class FFmpegStream {
 
     /// Writes one frame; blocks while ffmpeg drains the pipe.
     func write(_ frame: [UInt8]) throws {
-        try frame.withUnsafeBytes { try input.fileHandleForWriting.write(contentsOf: $0) }
+        do {
+            try frame.withUnsafeBytes { try input.fileHandleForWriting.write(contentsOf: $0) }
+        } catch {
+            if Self.isBrokenPipe(error) { inputBroken = true }
+            throw error
+        }
+    }
+
+    /// True when `error`, or an error in its `NSUnderlyingErrorKey` chain, is
+    /// EPIPE. A write to an exited ffmpeg fails as NSCocoaErrorDomain 512
+    /// wrapping NSPOSIXErrorDomain 32 (SIGPIPE is ignored).
+    static func isBrokenPipe(_ error: Error) -> Bool {
+        if let posixError = error as? POSIXError, posixError.code == .EPIPE { return true }
+        var current: NSError? = error as NSError
+        while let nsError = current {
+            if nsError.domain == NSPOSIXErrorDomain && nsError.code == Int(EPIPE) { return true }
+            current = nsError.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return false
     }
 
     /// Closes the input, waits for ffmpeg, and moves the finished file into place.
@@ -160,8 +238,7 @@ final class FFmpegStream {
         try input.fileHandleForWriting.close()
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
-            throw NSError(domain: "capture", code: Int(process.terminationStatus),
-                          userInfo: [NSLocalizedDescriptionKey: "ffmpeg failed (status \(process.terminationStatus)): \(errorLog())"])
+            throw FFmpegFailure(status: process.terminationStatus, log: errorLog())
         }
         guard rename(partialPath, outPath) == 0 else {
             throw NSError(domain: "capture", code: 7,
@@ -170,13 +247,23 @@ final class FFmpegStream {
         cleanUp()
     }
 
-    /// Stops ffmpeg and deletes the partial output and the log.
-    func abort() {
+    /// Stops ffmpeg, deletes the partial output and the log, and returns the
+    /// error to report. After a broken pipe ffmpeg is waited for, not
+    /// terminated, and its own failure (status and log) replaces `error`;
+    /// otherwise `error` is returned as it is.
+    func abort(after error: Error) -> Error {
         try? input.fileHandleForWriting.close()
-        if process.isRunning { process.terminate() }
+        if !inputBroken && process.isRunning { process.terminate() }
         process.waitUntilExit()
         try? FileManager.default.removeItem(atPath: partialPath)
+        let reported: Error
+        if inputBroken && process.terminationStatus != 0 {
+            reported = FFmpegFailure(status: process.terminationStatus, log: errorLog())
+        } else {
+            reported = error
+        }
         cleanUp()
+        return reported
     }
 
     private func errorLog() -> String {

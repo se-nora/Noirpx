@@ -621,6 +621,8 @@ scenarios instead.
   debris drawn, frames streamed to ffmpeg one at a time and the output
   replaced only after a clean encode. `scripts/showcase-videos.sh` renders the
   scenarios whose files a commit range added or modified, at most three.
+  `NOIRPX_FFMPEG` is the render's test seam for ffmpeg; the script's tests stub
+  `swift` and `ffmpeg` on `PATH`, and the script has no binary override.
 - **Rule for goal passes.** AGENTS.md requires a showcase scenario for visible
   or behavioral changes, with the rendered MP4 in the QA evidence.
 - **Predecessor.** `TestAnimationRenderer`'s `Scenario` (seed, initial

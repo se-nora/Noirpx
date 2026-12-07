@@ -6,7 +6,7 @@ priority: 5
 complexity: 7
 track: infra
 depends: []
-blocked-by: [held by an attended interactive session in agent/headless-capture - do not dispatch]
+blocked-by: []
 areas: [app-host]
 group: ""
 runner: claude
@@ -32,3 +32,18 @@ audio device.
 - An unknown command or bad argument fails with a non-zero exit.
 - The manifest records per capture whether the screen was locked.
 - Launch without `--headless` is unchanged.
+
+## Result
+
+`Noirpx --headless` runs the app with no window on screen, driven by a script or
+a socket session (`scripts/noirpx-headless`); see README, "Headless mode".
+
+- Verified: `checks.sh --full` and `--ios`, the headless tests, Release build,
+  `scripts/headless-smoke.sh`, and an app check recorded for this change.
+  Title, seed entry and pause match the real window apart from the title-bar
+  separator row and the hover label.
+- Not verified: capture while the screen is locked. Run
+  `scripts/headless-smoke.sh --wait-for-lock` and lock the Mac.
+- `AppleHostTests/AudioEngineTests/testRapidTransitionsABC` fails; the merge
+  checks do not run it, and this goal changes nothing in the mode it tests.
+- No showcase scenario: tooling.

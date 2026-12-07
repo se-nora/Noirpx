@@ -906,16 +906,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         _drainTick &+= 1
         let batchTick = _drainTick
 
-        // Cooldown cleanup: remove entries older than currentTick - 64.
-        // If table exceeds 4096 entries, clear it entirely (fail-safe).
-        let currentTick = batchTick
-        if lastPlayTickByAssetBucket.count > 4096 {
-            lastPlayTickByAssetBucket.removeAll(keepingCapacity: true)
-        } else {
-            let expiryThreshold = currentTick >= 64 ? currentTick - 64 : 0
-            lastPlayTickByAssetBucket = lastPlayTickByAssetBucket.filter { $0.value > expiryThreshold }
-        }
-
         switch engineStartMode {
         case .disabled:
             return
@@ -946,14 +936,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 } else if item.soundID == .ambientStop {
                     allocation = nil
                 } else {
-                    // Retrigger cooldown check (per asset, per 16x16 bucket, by event tick)
-                    let assetName = item.resolvedAssetName ?? assetNameForSoundID(item.soundID)
-                    let bucket = bucketKey(for: item.position)
-                    let cooldownKey = "\(assetName)|\(bucket)"
-                    if let lastTick = lastPlayTickByAssetBucket[cooldownKey], item.tick < lastTick + 4 {
-                        continue // suppress this item
-                    }
-                    lastPlayTickByAssetBucket[cooldownKey] = item.tick
+                    guard passesRetriggerCooldown(item) else { continue }
 
                     // Allocate a voice via VoiceAllocator.
                     let request = VoiceAllocator.VoiceRequest(
@@ -1022,14 +1005,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     ambientVolume = item.volume
                     hasAmbientBed = true
                 default:
-                    // Retrigger cooldown check (per asset, per 16x16 bucket, by event tick)
-                    let assetName = item.resolvedAssetName ?? assetNameForSoundID(item.soundID)
-                    let bucket = bucketKey(for: item.position)
-                    let cooldownKey = "\(assetName)|\(bucket)"
-                    if let lastTick = lastPlayTickByAssetBucket[cooldownKey], item.tick < lastTick + 4 {
-                        continue // suppress this item
-                    }
-                    lastPlayTickByAssetBucket[cooldownKey] = item.tick
+                    guard passesRetriggerCooldown(item) else { continue }
 
                     // Non-ambient items: allocate voice and schedule via pool.
                     let request = VoiceAllocator.VoiceRequest(
@@ -1062,6 +1038,25 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// Retrigger cooldown per asset and 16x16 bucket, measured in event ticks:
+    /// records and accepts `item` unless the same key played less than 4 ticks
+    /// before it. A tick earlier than the recorded one means the ticks restarted
+    /// (a new run on this engine), so the item plays. The table is cleared when
+    /// it exceeds 4096 keys. Called ONLY on audioQueue.
+    private func passesRetriggerCooldown(_ item: PendingItem) -> Bool {
+        let assetName = item.resolvedAssetName ?? assetNameForSoundID(item.soundID)
+        let cooldownKey = "\(assetName)|\(bucketKey(for: item.position))"
+        if let lastTick = lastPlayTickByAssetBucket[cooldownKey],
+           item.tick >= lastTick, item.tick - lastTick < 4 {
+            return false
+        }
+        if lastPlayTickByAssetBucket.count > 4096 {
+            lastPlayTickByAssetBucket.removeAll(keepingCapacity: true)
+        }
+        lastPlayTickByAssetBucket[cooldownKey] = item.tick
+        return true
     }
 
     /// Get asset name for a soundID (for cooldown key)

@@ -4,10 +4,56 @@ import GamePersistence
 import SimulationCore
 @testable import Noirpx
 
+/// Encodes a run of `seed` advanced by `ticks` (so `runStartTick < tick`) and
+/// writes it into `slot` of `dir` through `SaveStore`, as the worker does.
+/// `mana` is the wand controller's mana at save time.
+@discardableResult
+private func writeValidSaveFile(
+    _ dir: URL, seed: UInt64, slot: Int = 1, ticks: Int = 10, modifiers: RunModifiers = .none
+) throws -> (run: CaveRun, mana: UInt8, metadata: SaveSlotMetadata) {
+    var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1, modifiers: modifiers)
+    for _ in 0..<ticks {
+        try run.advance(horizontal: 0, jump: false)
+    }
+    let wand = run.wands[0]
+    let wc = WandController(
+        wand: wand,
+        manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick, startingMana: wand.manaMax),
+        seed: run.seed,
+        wandIndex: 0
+    )
+    let saveState = try RunSavePreparation.saveState(run: run, wandController: wc)
+    let bytes = try SaveCodec().encodeRun(saveState)
+    let metadata = SaveSlotMetadataExtraction().metadata(
+        from: run, slot: slot, date: Date(), fileSize: bytes.count
+    )
+    try SaveStore(directory: dir).save(slot: slot, runBytes: bytes, metadata: metadata)
+    return (run, wc.manaPool.current, metadata)
+}
+
 /// Tests for GameModel title screen behavior: Continue button state,
-/// save slot metadata, viewport dimensions, and .titleContinue dispatch.
+/// save slot statuses, viewport dimensions, and the slot picker.
 @MainActor
 final class GameModelTitleScreenTests: XCTestCase {
+
+    private func makeTempDir() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir
+    }
+
+    /// Writes bytes that are not a save file (wrong magic) with a sidecar
+    /// into `slot`: `slotStatuses()` reports the slot as corrupted.
+    private func writeCorruptedSave(_ dir: URL, slot: Int) throws {
+        let metadata = SaveSlotMetadata(
+            slotIndex: slot, seed: 42,
+            level: 3, biomeName: "caverns", depthY: 150, runGold: 500, playTimeTicks: 36000,
+            saveDate: Date(),
+            formatVersion: 1, fileSize: 100
+        )
+        try SaveStore(directory: dir).save(slot: slot, runBytes: Array(repeating: 0x4E, count: 100), metadata: metadata)
+    }
 
     private func makeModel(savesDirectory: URL? = nil) -> GameModel {
         let storage = InMemorySettingsStorage()
@@ -27,7 +73,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         SaveStore.setSharedForTesting(nil)
     }
 
-    // MARK: - displayState.continueEnabled vs saveSlots
+    // MARK: - displayState.continueEnabled vs saveSlotStatuses
 
     func testTitleScreenContinueEnabledFalseWhenNoSaves() {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
@@ -41,47 +87,42 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertNotNil(state)
         XCTAssertTrue(state!.titleScreen)
         XCTAssertFalse(state!.continueEnabled)
-        XCTAssertTrue(state!.saveSlots.isEmpty)
+        XCTAssertEqual(state!.saveSlotStatuses, SaveSlotStatus.allEmpty)
+        XCTAssertNil(state!.slotPicker)
         XCTAssertEqual(state!.viewportWidth, 0) // Not set until MetalSurface provides it
         XCTAssertEqual(state!.viewportHeight, 0)
     }
 
-    func testTitleScreenContinueEnabledTrueWhenSavesExist() {
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
+    func testTitleScreenContinueEnabledTrueWhenSavesExist() throws {
+        let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
+        let saved = try writeValidSaveFile(tempDir, seed: 42)
 
-        // Create a fake save slot
-        let store = SaveStore(directory: tempDir)
-        let metadata = SaveSlotMetadata(
-            slotIndex: 1,
-            seed: 42,
-            level: 3,
-            biomeName: "caverns",
-            depthY: 150,
-            runGold: 500,
-            playTimeTicks: 36000,
-            saveDate: Date(),
-            formatVersion: 1,
-            fileSize: 100
-        )
-        try? store.save(slot: 1, runBytes: Array(repeating: 0x4E, count: 100), metadata: metadata)
-
-        // Refresh save slots
         model.refreshSaveSlots()
 
-        let state = model.displayState
-        XCTAssertNotNil(state)
-        XCTAssertTrue(state!.titleScreen)
-        XCTAssertTrue(state!.continueEnabled)
-        XCTAssertEqual(state!.saveSlots.count, 1)
-        XCTAssertEqual(state!.saveSlots.first?.slotIndex, 1)
-        XCTAssertEqual(state!.saveSlots.first?.level, 3)
-        XCTAssertEqual(state!.saveSlots.first?.biomeName, "caverns")
-        XCTAssertEqual(state!.saveSlots.first?.depthY, 150)
-        XCTAssertEqual(state!.saveSlots.first?.runGold, 500)
+        let state = try XCTUnwrap(model.displayState)
+        XCTAssertTrue(state.titleScreen)
+        XCTAssertTrue(state.continueEnabled)
+        XCTAssertEqual(state.saveSlotStatuses.count, SaveStore.slotCount)
+        let metadata = try XCTUnwrap(state.saveSlotStatuses[0].metadata)
+        XCTAssertEqual(metadata.slotIndex, 1)
+        XCTAssertEqual(metadata.seed, 42)
+        XCTAssertEqual(metadata.level, saved.metadata.level)
+        XCTAssertEqual(metadata.biomeName, saved.metadata.biomeName)
+        XCTAssertEqual(state.saveSlotStatuses[1], .empty)
+        XCTAssertEqual(state.saveSlotStatuses[2], .empty)
+    }
+
+    func testTitleScreenCorruptedSlotEnablesContinue() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+        try writeCorruptedSave(tempDir, slot: 2)
+
+        model.refreshSaveSlots()
+
+        let state = try XCTUnwrap(model.displayState)
+        XCTAssertTrue(state.continueEnabled)
+        XCTAssertEqual(state.saveSlotStatuses, [.empty, .corrupted, .empty])
     }
 
     func testTitleScreenViewportDimensionsCarried() {
@@ -100,185 +141,228 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertEqual(state!.viewportHeight, 90)
     }
 
-    // MARK: - .titleContinue dispatch to most recent slot
+    // MARK: - .titleContinue opens the slot picker
 
-    func testTitleContinueLoadsMostRecentSlotBySaveDate() {
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
+    private func assertContinueOpensPicker(saves: Int, file: StaticString = #filePath, line: UInt = #line) throws {
+        let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        let store = SaveStore(directory: tempDir)
+        for slot in 1...3 where slot <= saves {
+            try writeValidSaveFile(tempDir, seed: UInt64(70 + slot), slot: slot)
+        }
+        let enqueued = model.simulationWorker.runStartsEnqueuedCount()
 
-        // Create slot 1 (older)
-        let oldDate = Date().addingTimeInterval(-3600)
-        let meta1 = SaveSlotMetadata(
-            slotIndex: 1, seed: 111,
-            level: 1, biomeName: "surface", depthY: 10, runGold: 100, playTimeTicks: 1000,
-            saveDate: oldDate,
-            formatVersion: 1, fileSize: 100
-        )
-        try? store.save(slot: 1, runBytes: Array(repeating: 0x4E, count: 100), metadata: meta1)
-
-        // Create slot 2 (newer)
-        let newDate = Date()
-        let meta2 = SaveSlotMetadata(
-            slotIndex: 2, seed: 222,
-            level: 5, biomeName: "depths", depthY: 300, runGold: 1000, playTimeTicks: 50000,
-            saveDate: newDate,
-            formatVersion: 1, fileSize: 100
-        )
-        try? store.save(slot: 2, runBytes: Array(repeating: 0x4E, count: 100), metadata: meta2)
-
-        // Create slot 3 (middle)
-        let midDate = Date().addingTimeInterval(-1800)
-        let meta3 = SaveSlotMetadata(
-            slotIndex: 3, seed: 333,
-            level: 3, biomeName: "caverns", depthY: 150, runGold: 500, playTimeTicks: 18000,
-            saveDate: midDate,
-            formatVersion: 1, fileSize: 100
-        )
-        try? store.save(slot: 3, runBytes: Array(repeating: 0x4E, count: 100), metadata: meta3)
-
-        model.refreshSaveSlots()
-
-        // .titleContinue should pick slot 2 (most recent by saveDate)
         model.handleActionTag(.titleContinue)
 
-        // The loadRun call will fail because the run data is fake, but we can check
-        // that it attempted to load the correct slot by verifying saveError contains the slot index
-        XCTAssertNotNil(model.saveError)
-        XCTAssertTrue(model.saveError!.contains("slot 2"), "Expected error to mention slot 2, got: \(model.saveError!)")
+        XCTAssertEqual(model.slotPicker, .load, file: file, line: line)
+        XCTAssertEqual(model.appScreen, .title, file: file, line: line)
+        XCTAssertFalse(model.isRunLoadPending, file: file, line: line)
+        XCTAssertNil(model.saveError, file: file, line: line)
+        XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued, file: file, line: line)
+        let state = try XCTUnwrap(model.displayState, file: file, line: line)
+        XCTAssertEqual(state.slotPicker, .load, file: file, line: line)
+        XCTAssertEqual(state.saveSlotStatuses.count, SaveStore.slotCount, file: file, line: line)
+        XCTAssertEqual(state.saveSlotStatuses.filter { $0.metadata != nil }.count, saves, file: file, line: line)
     }
 
-    func testTitleContinueEqualSaveDatePicksLowestSlotIndex() {
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+    func testContinueWithNoSavesOpensPicker() throws {
+        try assertContinueOpensPicker(saves: 0)
+    }
 
+    func testContinueWithOneSaveOpensPicker() throws {
+        try assertContinueOpensPicker(saves: 1)
+    }
+
+    func testContinueWithTwoSavesOpensPicker() throws {
+        try assertContinueOpensPicker(saves: 2)
+    }
+
+    func testPickerOpenRefreshesStatusesFromDisk() throws {
+        let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        let store = SaveStore(directory: tempDir)
-        let sameDate = Date()
+        try writeValidSaveFile(tempDir, seed: 71, slot: 1)
+        try writeValidSaveFile(tempDir, seed: 72, slot: 2)
+        model.handleActionTag(.titleContinue)
+        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [71, 72, nil])
+        model.handleActionTag(.slotPickerClose)
+        XCTAssertNil(model.slotPicker)
 
-        let meta2 = SaveSlotMetadata(
-            slotIndex: 2, seed: 222,
-            level: 5, biomeName: "depths", depthY: 300, runGold: 1000, playTimeTicks: 50000,
-            saveDate: sameDate,
-            formatVersion: 1, fileSize: 100
-        )
-        try? store.save(slot: 2, runBytes: Array(repeating: 0x4E, count: 100), metadata: meta2)
-
-        let meta1 = SaveSlotMetadata(
-            slotIndex: 1, seed: 111,
-            level: 1, biomeName: "surface", depthY: 10, runGold: 100, playTimeTicks: 1000,
-            saveDate: sameDate,
-            formatVersion: 1, fileSize: 100
-        )
-        try? store.save(slot: 1, runBytes: Array(repeating: 0x4E, count: 100), metadata: meta1)
-
-        model.refreshSaveSlots()
+        try SaveStore(directory: tempDir).delete(slot: 1)
+        try writeCorruptedSave(tempDir, slot: 2)
         model.handleActionTag(.titleContinue)
 
-        // Should pick slot 1 (lowest slotIndex when saveDate equal)
-        XCTAssertNotNil(model.saveError)
-        XCTAssertTrue(model.saveError!.contains("Failed to load run"))
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.saveSlotStatuses, [.empty, .corrupted, .empty])
+    }
+
+    func testPickerCloseReturnsToPlainTitle() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+        try writeValidSaveFile(tempDir, seed: 71)
+        model.handleActionTag(.titleContinue)
+        XCTAssertEqual(model.slotPicker, .load)
+
+        model.handleActionTag(.slotPickerClose)
+
+        XCTAssertNil(model.slotPicker)
+        XCTAssertNil(model.displayState?.slotPicker)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.isRunLoadPending)
+        XCTAssertNil(model.saveError)
+    }
+
+    func testEscapeClosesPickerAndStaysOnTitle() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+        try writeValidSaveFile(tempDir, seed: 71)
+        model.handleActionTag(.titleContinue)
+        XCTAssertEqual(model.slotPicker, .load)
+
+        model.handleEscape()
+
+        XCTAssertNil(model.slotPicker)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.seedEntryOpen)
+    }
+
+    func testSelectEmptyOrCorruptedSlotIsIgnored() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+        try writeValidSaveFile(tempDir, seed: 71, slot: 1)
+        try writeCorruptedSave(tempDir, slot: 2)
+        model.handleActionTag(.titleContinue)
+        let enqueued = model.simulationWorker.runStartsEnqueuedCount()
+
+        model.handleActionTag(.slotPickerSelect(2))
+        model.handleActionTag(.slotPickerSelect(3))
+        model.handleActionTag(.slotPickerSelect(0))
+        model.handleActionTag(.slotPickerSelect(4))
+
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.isRunLoadPending)
+        XCTAssertNil(model.saveError)
+        XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued)
+    }
+
+    func testSelectWithoutOpenPickerIsIgnored() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+        try writeValidSaveFile(tempDir, seed: 71)
+        model.refreshSaveSlots()
+        let enqueued = model.simulationWorker.runStartsEnqueuedCount()
+
+        model.handleActionTag(.slotPickerSelect(1))
+
+        XCTAssertNil(model.slotPicker)
+        XCTAssertFalse(model.isRunLoadPending)
+        XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued)
+    }
+
+    func testSlotPickerOpenIgnoredOffTitle() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+        try writeValidSaveFile(tempDir, seed: 71)
+        model.startTitleRun(seed: 9)
+        pumpUntilLoaded(model, expectedSeed: 9)
+        XCTAssertEqual(model.appScreen, .playing)
+
+        model.handleActionTag(.titleContinue)
+
+        XCTAssertNil(model.slotPicker)
+        XCTAssertNil(model.displayState?.slotPicker)
+        XCTAssertEqual(model.appScreen, .playing)
+    }
+
+    func testTitleTagsClosePicker() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+        try writeValidSaveFile(tempDir, seed: 71)
+        model.handleActionTag(.titleContinue)
+        XCTAssertEqual(model.slotPicker, .load)
+
+        model.handleActionTag(.titleSeedEntry)
+
+        XCTAssertNil(model.slotPicker)
+        XCTAssertTrue(model.seedEntryOpen)
+
+        model.handleActionTag(.titleContinue)
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertFalse(model.seedEntryOpen)
+        model.handleActionTag(.titleNewRun)
+        XCTAssertNil(model.slotPicker)
+        XCTAssertTrue(model.seedEntryOpen)
     }
 
     // MARK: - Error path sets saveError
 
-    func testTitleContinueErrorSetsSaveError() {
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
+    func testSelectChangedSlotSetsSaveErrorAndKeepsPickerOpen() throws {
+        let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        let store = SaveStore(directory: tempDir)
-
-        // Create a valid-looking but corrupted save
-        let metadata = SaveSlotMetadata(
-            slotIndex: 1, seed: 42,
-            level: 3, biomeName: "caverns", depthY: 150, runGold: 500, playTimeTicks: 36000,
-            saveDate: Date(),
-            formatVersion: 1, fileSize: 100
-        )
-        // Write invalid data (wrong magic bytes)
-        try? store.save(slot: 1, runBytes: Array(repeating: 0x00, count: 100), metadata: metadata)
-
-        model.refreshSaveSlots()
+        try writeValidSaveFile(tempDir, seed: 71)
         model.handleActionTag(.titleContinue)
+        XCTAssertNotNil(model.saveSlotStatuses[0].metadata)
 
-        XCTAssertNotNil(model.saveError)
-        XCTAssertTrue(model.saveError!.contains("Failed to load run"))
+        // The slot changes on disk after the picker listed it as occupied.
+        try Data(repeating: 0x00, count: 100).write(to: tempDir.appendingPathComponent("slot_1.nrsv"))
+        let enqueued = model.simulationWorker.runStartsEnqueuedCount()
+        model.handleActionTag(.slotPickerSelect(1))
+
+        XCTAssertTrue(model.saveError?.contains("Failed to load run from slot 1") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.isRunLoadPending)
+        XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+        XCTAssertEqual(model.simulationWorker.runStartsEnqueuedCount(), enqueued)
     }
 
-    func testTitleContinueNoSavesSetsSaveError() {
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
+    func testSelectDeletedSlotSetsSaveErrorAndRefreshes() throws {
+        let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
+        try writeValidSaveFile(tempDir, seed: 71)
         model.handleActionTag(.titleContinue)
 
-        XCTAssertEqual(model.saveError, "No saved runs available")
+        try SaveStore(directory: tempDir).delete(slot: 1)
+        model.handleActionTag(.slotPickerSelect(1))
+
+        XCTAssertTrue(model.saveError?.contains("Failed to load run from slot 1") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.saveSlotStatuses, SaveSlotStatus.allEmpty)
     }
 
-    // MARK: - Title displayState carries saveSlots and viewport dims
+    // MARK: - Title displayState carries saveSlotStatuses and viewport dims
 
-    func testTitleDisplayStateCarriesSaveSlotsAndViewport() {
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
+    func testTitleDisplayStateCarriesSaveSlotsAndViewport() throws {
+        let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        let store = SaveStore(directory: tempDir)
-
-        let metadata = SaveSlotMetadata(
-            slotIndex: 1, seed: 42,
-            level: 3, biomeName: "caverns", depthY: 150, runGold: 500, playTimeTicks: 36000,
-            saveDate: Date(),
-            formatVersion: 1, fileSize: 100
-        )
-        try? store.save(slot: 1, runBytes: Array(repeating: 0x4E, count: 100), metadata: metadata)
+        try writeValidSaveFile(tempDir, seed: 42)
 
         model.refreshSaveSlots()
         model.updateHUDCanvas(width: 160, height: 90, safeAreaInsets: .zero)
 
-        let state = model.displayState
-        XCTAssertNotNil(state)
-        XCTAssertTrue(state!.titleScreen)
-        XCTAssertTrue(state!.continueEnabled)
-        XCTAssertEqual(state!.saveSlots.count, 1)
-        XCTAssertEqual(state!.viewportWidth, 160)
-        XCTAssertEqual(state!.viewportHeight, 90)
+        let state = try XCTUnwrap(model.displayState)
+        XCTAssertTrue(state.titleScreen)
+        XCTAssertTrue(state.continueEnabled)
+        XCTAssertEqual(state.saveSlotStatuses.map { $0.metadata != nil }, [true, false, false])
+        XCTAssertEqual(state.viewportWidth, 160)
+        XCTAssertEqual(state.viewportHeight, 90)
     }
 
-    // MARK: - Settings screen also gets continueEnabled/saveSlots
+    // MARK: - Settings screen also gets saveSlotStatuses
 
-    func testSettingsScreenDisplayStateCarriesSaveSlots() {
-        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent("noirpx_test_\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
-
+    func testSettingsScreenDisplayStateCarriesSaveSlots() throws {
+        let tempDir = try makeTempDir()
         let model = makeModel(savesDirectory: tempDir)
-        let store = SaveStore(directory: tempDir)
-
-        let metadata = SaveSlotMetadata(
-            slotIndex: 1, seed: 42,
-            level: 3, biomeName: "caverns", depthY: 150, runGold: 500, playTimeTicks: 36000,
-            saveDate: Date(),
-            formatVersion: 1, fileSize: 100
-        )
-        try? store.save(slot: 1, runBytes: Array(repeating: 0x4E, count: 100), metadata: metadata)
+        try writeValidSaveFile(tempDir, seed: 42)
 
         model.refreshSaveSlots()
         model.handleActionTag(.titleSettings)
 
-        let state = model.displayState
-        XCTAssertNotNil(state)
-        XCTAssertTrue(state!.settingsOpen)
-        XCTAssertFalse(state!.titleScreen)
-        XCTAssertTrue(state!.continueEnabled)
-        XCTAssertEqual(state!.saveSlots.count, 1)
+        let state = try XCTUnwrap(model.displayState)
+        XCTAssertTrue(state.settingsOpen)
+        XCTAssertFalse(state.titleScreen)
+        XCTAssertTrue(state.continueEnabled)
+        XCTAssertEqual(state.saveSlotStatuses.map { $0.metadata != nil }, [true, false, false])
+        XCTAssertNil(state.slotPicker)
     }
 
     // MARK: - Seed entry → newRun flow
@@ -476,16 +560,19 @@ final class GameModelTitleScreenTests: XCTestCase {
         model.refreshSaveSlots()
         
         // Verify save slot is detected
-        XCTAssertEqual(model.saveSlots.count, 1)
-        XCTAssertEqual(model.saveSlots.first?.slotIndex, 1)
-        XCTAssertEqual(model.saveSlots.first?.seed, seed)
+        XCTAssertEqual(model.saveSlotStatuses.count, SaveStore.slotCount)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.slotIndex, 1)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, seed)
 
         let state = model.displayState
         XCTAssertNotNil(state)
         XCTAssertTrue(state!.continueEnabled)
 
-        // Now call titleContinue - should load successfully and transition to .playing
+        // Continue opens the picker; selecting slot 1 loads and transitions to .playing
         model.handleActionTag(.titleContinue)
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.appScreen, .title)
+        model.handleActionTag(.slotPickerSelect(1))
 
         // Wait for load to complete (worker processes loadRun command)
         var loadCompleted = false
@@ -498,6 +585,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         }
         XCTAssertTrue(loadCompleted, "Load should complete and transition to .playing within 5 seconds")
         XCTAssertNil(model.saveError)
+        XCTAssertNil(model.slotPicker)
     }
 
     // MARK: - Pause→settings→pause round-trip
@@ -954,17 +1042,21 @@ final class GameModelTitleScreenTests: XCTestCase {
         model.handleActionTag(.titleSeedDigit(9))
         XCTAssertEqual(model.seedEntryValue, "99")
 
-        // Press Continue (titleContinue) from seed entry
+        // Press Continue (titleContinue) from seed entry, then pick slot 1
         let loaded = expectation(description: "load completed")
         model.onRunRequestSettled = { event in
             if event == .loadCompleted { loaded.fulfill() }
         }
         model.handleActionTag(.titleContinue)
 
-        // Seed entry closes at once; the screen changes only when the worker
-        // reports the load (no loading overlay is shown for a load).
+        // Seed entry closes when the picker opens
         XCTAssertFalse(model.seedEntryOpen)
         XCTAssertEqual(model.seedEntryValue, "")
+        XCTAssertEqual(model.slotPicker, .load)
+        model.handleActionTag(.slotPickerSelect(1))
+
+        // The screen changes only when the worker reports the load (no
+        // loading overlay is shown for a load).
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertNil(model.loadingProgress)
 
@@ -1026,6 +1118,11 @@ final class RunLoadTransitionTests: XCTestCase {
     private struct SavedRun {
         let tick: UInt64
         let runStartTick: UInt64
+        let level: Int
+        let runGold: Int
+        let health: Int
+        let mana: UInt8
+        let creatureCount: Int
         let metadata: SaveSlotMetadata
     }
 
@@ -1053,30 +1150,29 @@ final class RunLoadTransitionTests: XCTestCase {
         return model
     }
 
-    /// Encodes a run advanced by `ticks` (runStartTick < tick) into slot 1 of `dir`.
+    /// Encodes a run advanced by `ticks` (runStartTick < tick) into `slot` of `dir`.
+    /// Health, creature count and gold must stay put for the next 30 ticks, so a
+    /// test can compare them with the loaded run after the worker has stepped it.
     @discardableResult
     private func writeValidSave(
-        _ dir: URL, seed: UInt64, ticks: Int = 10, modifiers: RunModifiers = .none
+        _ dir: URL, seed: UInt64, slot: Int = 1, ticks: Int = 10, modifiers: RunModifiers = .none
     ) throws -> SavedRun {
-        var run = try CaveRun(seed: seed, width: 256, height: 128, level: 1, modifiers: modifiers)
-        for _ in 0..<ticks {
-            try run.advance(horizontal: 0, jump: false)
-        }
+        let written = try writeValidSaveFile(dir, seed: seed, slot: slot, ticks: ticks, modifiers: modifiers)
+        let run = written.run
         XCTAssertGreaterThan(run.currentTick, run.runStartTick)
-        let wand = run.wands[0]
-        let wc = WandController(
-            wand: wand,
-            manaPool: ManaPool(maximum: wand.manaMax, regenerationPerTick: wand.manaRegenPerTick, startingMana: wand.manaMax),
-            seed: run.seed,
-            wandIndex: 0
+        var later = run
+        for _ in 0..<30 {
+            try later.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertEqual(later.health, run.health, "seed \(seed) is not stable for 30 ticks")
+        XCTAssertEqual(later.creatures.count, run.creatures.count, "seed \(seed) is not stable for 30 ticks")
+        XCTAssertEqual(later.runGold, run.runGold, "seed \(seed) is not stable for 30 ticks")
+        return SavedRun(
+            tick: run.currentTick, runStartTick: run.runStartTick,
+            level: run.level, runGold: run.runGold, health: run.health,
+            mana: written.mana, creatureCount: run.creatures.count,
+            metadata: written.metadata
         )
-        let saveState = try RunSavePreparation.saveState(run: run, wandController: wc)
-        let bytes = try SaveCodec().encodeRun(saveState)
-        let metadata = SaveSlotMetadataExtraction().metadata(
-            from: run, slot: 1, date: Date(), fileSize: bytes.count
-        )
-        try SaveStore(directory: dir).save(slot: 1, runBytes: bytes, metadata: metadata)
-        return SavedRun(tick: run.currentTick, runStartTick: run.runStartTick, metadata: metadata)
     }
 
     /// A save whose header and sidecar are valid (`SaveStore.load` succeeds)
@@ -1138,6 +1234,20 @@ final class RunLoadTransitionTests: XCTestCase {
         return expectation
     }
 
+    /// Like `expectEvent(.loadCompleted)`, and captures the bundle published at
+    /// that moment (synchronously inside the callback, before the worker steps on).
+    private func expectLoadCompleted(_ model: GameModel) -> (XCTestExpectation, () -> SnapshotBundle?) {
+        let expectation = expectation(description: "run request loadCompleted")
+        var captured: SnapshotBundle?
+        model.onRunRequestSettled = { [unowned model] settled in
+            if settled == .loadCompleted {
+                captured = model.currentBundle
+                expectation.fulfill()
+            }
+        }
+        return (expectation, { captured })
+    }
+
     private func waitFor(_ expectation: XCTestExpectation, _ model: GameModel) async {
         await fulfillment(of: [expectation], timeout: 30)
         model.onRunRequestSettled = nil
@@ -1153,9 +1263,11 @@ final class RunLoadTransitionTests: XCTestCase {
 
         let failed = expectEvent(model, .loadFailed)
         model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotPickerSelect(1))
         await waitFor(failed, model)
 
         XCTAssertEqual(model.appScreen, .title)
+        XCTAssertEqual(model.slotPicker, .load)
         XCTAssertNil(model.loadingProgress)
         XCTAssertFalse(model.isRunLoadPending)
         XCTAssertTrue(model.saveError?.contains("Failed to load run from slot 1") ?? false, "got: \(String(describing: model.saveError))")
@@ -1207,6 +1319,7 @@ final class RunLoadTransitionTests: XCTestCase {
 
         try model.loadRun(slot: 1)
         model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotPickerSelect(1))
         model.handleActionTag(.titleNewRun)
         model.handleActionTag(.titleDailyRun)
         model.handleActionTag(.pauseRestart)
@@ -1272,6 +1385,42 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(bundle.seed, 52)
         XCTAssertEqual(bundle.runStartTick, saved.runStartTick)
         XCTAssertEqual(bundle.tick, saved.tick + bundle.totalSteps)
+    }
+
+    func testPickerLoadsChosenSlotNotNewest() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        let older = try writeValidSave(dir, seed: 61, slot: 1, ticks: 10)
+        try writeValidSave(dir, seed: 62, slot: 2, ticks: 30)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.titleContinue)
+        XCTAssertEqual(model.slotPicker, .load)
+        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [61, 62, nil])
+        let (loaded, capturedBundle) = expectLoadCompleted(model)
+        model.handleActionTag(.slotPickerSelect(1))
+        XCTAssertEqual(model.slotPicker, .load)
+        await waitFor(loaded, model)
+
+        XCTAssertEqual(model.appScreen, .playing)
+        XCTAssertNil(model.slotPicker)
+        XCTAssertNil(model.displayState?.slotPicker)
+        XCTAssertNil(model.saveError)
+        let bundle = try XCTUnwrap(capturedBundle())
+        XCTAssertEqual(bundle.seed, 61)
+        XCTAssertEqual(bundle.runStartTick, older.runStartTick)
+        XCTAssertEqual(bundle.tick, older.tick + bundle.totalSteps)
+        XCTAssertEqual(bundle.level, older.level)
+        XCTAssertEqual(bundle.runGold, older.runGold)
+        XCTAssertLessThanOrEqual(bundle.totalSteps, 30, "stability window exceeded")
+        XCTAssertEqual(bundle.health, older.health)
+        XCTAssertEqual(bundle.creatures.count, older.creatureCount)
+        XCTAssertEqual(bundle.mana, Int(older.mana))
+        XCTAssertEqual(try directoryContents(dir), before)
+
+        model.returnToTitle()
+        XCTAssertNil(model.slotPicker)
+        XCTAssertEqual(model.appScreen, .title)
     }
 
     // MARK: - Play time
@@ -1372,8 +1521,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertFalse(model.isPaused)
         XCTAssertNil(model.saveError)
-        XCTAssertEqual(model.saveSlots.count, 1)
-        XCTAssertEqual(model.saveSlots.first?.seed, 101)
+        XCTAssertEqual(model.saveSlotStatuses.map { $0.metadata?.seed }, [101, nil, nil])
     }
 
     func testSaveQuitFailureStaysPaused() async throws {
@@ -1406,6 +1554,6 @@ final class RunLoadTransitionTests: XCTestCase {
 
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertFalse(model.isPaused)
-        XCTAssertEqual(model.saveSlots.count, 1)
+        XCTAssertEqual(model.saveSlotStatuses.filter { $0.metadata != nil }.count, 1)
     }
 }

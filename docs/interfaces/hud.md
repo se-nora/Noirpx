@@ -22,8 +22,8 @@ without a window and identical on macOS and iOS.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
   in draw order: `HudBar`, `WandSlotStrip`, `HoverLabel`, `InventoryPanel`,
   `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
-  then the screens `TitleScreen`, `SeedEntry`, `DeathSummary`, `CraftingPanel`,
-  `PauseOverlay`, `SettingsScreen`. Later children draw over earlier ones, so a
+  then the screens `TitleScreen`, `SeedEntry`, `SlotPicker`, `DeathSummary`,
+  `CraftingPanel`, `PauseOverlay`, `SettingsScreen`. Later children draw over earlier ones, so a
   screen covers the in-game HUD. The crafting panel opens only after the run, so
   it sits above the death summary; pause and settings are modal and sit above
   all.
@@ -223,6 +223,37 @@ consumes the key down, so no `^` is left pending to compose with the next key.
   Biome, Spawn, Goal.
 - **Reset**: cleared on Restart, New Run, and level advance. Not persisted
   across app sessions.
+
+## Title slot picker
+
+Continue on the title screen opens a picker with three slot cards (`SlotPicker`
+in `Sources/GamePresentation/SlotPicker.swift`) instead of loading the newest
+save. Why: the newest save is not always the one the player wants, and a damaged
+slot used to vanish from the list without a word.
+
+- **State**: `DisplayListState.saveSlotStatuses` (always three
+  `SaveSlotStatus` values: `.empty`, `.occupied(metadata)`, `.corrupted`) and
+  `slotPicker: SlotPickerMode?` (`nil` closed, `.load` open). `continueEnabled`
+  is computed: false only when all three slots are `.empty`, so a corrupted slot
+  keeps Continue enabled and shows up in the picker.
+- **Cards**: each shows "Slot N" and, when occupied, the save date, seed, level,
+  biome, depth, gold and play time; empty cards read "Empty"; corrupted cards
+  carry a red "Corrupted" badge. Three cards sit side by side when the canvas is
+  wide enough, otherwise they stack. A Close button sits under them.
+- **Tags**: `.slotPickerSelect(n)` (`"slotPickerSelect:3"`) and `.slotPickerClose`
+  (`"slotPickerClose"`). Only occupied cards carry a select region; empty and
+  corrupted cards have none. `.titleContinue` opens the picker.
+- **No title regions while open**: the picker draws the title background, logo,
+  version and status-error line, but not the title buttons, so none of their hit
+  regions exist. It renders only on the title screen.
+- **Host**: `SlotPickerFlow.action(for:picker:statuses:loadPending:)` decides
+  what a tag does; `GameModel` applies it. Opening refreshes the statuses from
+  disk and closes seed entry; selecting an occupied slot goes through the usual
+  load gate. A failed read shows the error and keeps the picker open; a
+  successful load, Escape, Close, New Run, Seed Entry, Daily Run and returning
+  to the title close it. Select and Continue are ignored while a load is pending.
+  The slot list refreshes on events only (launch, picker open, save, delete,
+  load completion, return to title), never per frame.
 
 ## Sanctuary tags
 

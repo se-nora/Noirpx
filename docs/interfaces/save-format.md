@@ -71,9 +71,13 @@ Writing the bytes to disk belongs to a later host/store layer, named here as a
 future `GamePersistence` target with `Sources/GamePersistence/SaveStore.swift`
 and a `SaveStore` type. That layer owns atomic write (temporary file plus
 rename), failure reporting, backup/recovery policy, and choosing the application
-support location. Neither the target nor the file exists yet; adding them
-requires a `Package.swift` change and host coordination and is not part of this
-contract.
+support location. `GamePersistence` and `SaveStore` exist; `SaveStore.load(slot:)`
+and `SaveStore.slotStatuses()` share one header-and-sidecar validation, so a slot
+the picker lists as occupied passes the same checks as a load. `slotStatuses()`
+returns `.empty`, `.occupied(metadata)` or `.corrupted` for each of the three
+slots and reads only the 24-byte header, the file size, and the sidecar: no
+payload, no digest. A damaged payload behind a valid header and sidecar is still
+listed as occupied; the worker's decode rejects it on load.
 
 ### Wire format
 

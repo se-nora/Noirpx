@@ -1,4 +1,5 @@
 import XCTest
+import GamePersistence
 @testable import GamePresentation
 
 /// Component-level tests: TitleScreenComponent and DeathSummaryComponent
@@ -8,6 +9,8 @@ final class TitleScreenComponentTests: XCTestCase {
     private func baseState(
         titleScreen: Bool = true,
         outcome: DisplayOutcome? = nil,
+        saveSlotStatuses: [SaveSlotStatus] = SaveSlotStatus.allEmpty,
+        slotPicker: SlotPickerMode? = nil,
         viewportWidth: Int = 480,
         viewportHeight: Int = 270
     ) -> DisplayListState {
@@ -27,9 +30,9 @@ final class TitleScreenComponentTests: XCTestCase {
             sanctuaryState: .notInSanctuary,
             pauseOpen: false,
             titleScreen: titleScreen,
-            continueEnabled: false,
             versionString: "v0.69.0",
-            saveSlots: [],
+            saveSlotStatuses: saveSlotStatuses,
+            slotPicker: slotPicker,
             seedEntryOpen: false,
             seedEntryValue: "",
             pendingRunModifiers: .none,
@@ -80,7 +83,7 @@ final class TitleScreenComponentTests: XCTestCase {
             if case .hitRegion(_, let tag) = item { return tag }
             return nil
         }
-        // When continueEnabled=false, we have New Run, Daily Run, Settings, Quit (4 on macOS, 3 on iOS)
+        // With every save slot empty, we have New Run, Daily Run, Settings, Quit (4 on macOS, 3 on iOS)
         #if os(macOS)
         XCTAssertEqual(hitRegions.count, 4, "Four hit regions: New Run, Daily Run, Settings, Quit")
         #else
@@ -139,24 +142,15 @@ final class TitleScreenComponentTests: XCTestCase {
     func testTitleScreenComponentWithContinueEnabled() {
         var component = TitleScreenComponent()
         var list = DisplayList(width: 480, height: 270)
-        let state = baseState(titleScreen: true, viewportWidth: 480, viewportHeight: 270)
-        var stateWithContinue = state
-        stateWithContinue = DisplayListState(
-            version: state.version, worldKind: state.worldKind, seed: state.seed,
-            worldWidth: state.worldWidth, worldHeight: state.worldHeight, tick: state.tick,
-            selectedMaterial: state.selectedMaterial,
-            worldMap: state.worldMap,
-            worldMapOpen: state.worldMapOpen, hoverLabel: state.hoverLabel,
-            touchControls: state.touchControls, sanctuaryState: state.sanctuaryState,
-            pauseOpen: state.pauseOpen, titleScreen: state.titleScreen,
-            continueEnabled: true, versionString: state.versionString, saveSlots: state.saveSlots,
-            seedEntryOpen: state.seedEntryOpen, seedEntryValue: state.seedEntryValue,
-            pendingRunModifiers: state.pendingRunModifiers, settingsOpen: state.settingsOpen,
-            settingsTab: state.settingsTab, masterVolume: state.masterVolume,
-            sfxVolume: state.sfxVolume, musicVolume: state.musicVolume, isMuted: state.isMuted,
-            textScale: state.textScale, reducedMotion: state.reducedMotion,
-            highContrast: state.highContrast, colorblindMode: state.colorblindMode,
-            viewportWidth: state.viewportWidth, viewportHeight: state.viewportHeight
+        let meta = SaveSlotMetadata(
+            slotIndex: 1, seed: 42, level: 1, biomeName: "caverns", depthY: 0, runGold: 0,
+            playTimeTicks: 0, saveDate: Date(timeIntervalSince1970: 1_765_000_000),
+            formatVersion: 1, fileSize: 100
+        )
+        let stateWithContinue = baseState(
+            titleScreen: true,
+            saveSlotStatuses: [.occupied(meta), .empty, .empty],
+            viewportWidth: 480, viewportHeight: 270
         )
         let provider = ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14)
 
@@ -168,6 +162,24 @@ final class TitleScreenComponentTests: XCTestCase {
         }
         XCTAssertTrue(hitRegions.contains(.titleContinue), "Continue hit region present when enabled")
         XCTAssertTrue(hitRegions.contains(.titleDailyRun), "Daily Run hit region present when continue enabled")
+    }
+
+    func testTitleScreenComponentEmitsNoTitleTagsWhileSlotPickerOpen() {
+        var component = TitleScreenComponent()
+        var list = DisplayList(width: 480, height: 270)
+        let state = baseState(
+            titleScreen: true,
+            saveSlotStatuses: [.corrupted, .empty, .empty],
+            slotPicker: .load,
+            viewportWidth: 480, viewportHeight: 270
+        )
+        let provider = ScaledFrameProvider(scale: 1, outerPadding: 8, fontSize: 12, lineHeight: 14)
+
+        component.renderScaled(into: &list, state: state, provider: provider)
+
+        let tags = list.items.compactMap { $0.actionTag }
+        XCTAssertTrue(tags.isEmpty, "no title tags while the slot picker is open: \(tags)")
+        XCTAssertFalse(list.items.isEmpty, "background and logo still draw")
     }
 
     // MARK: - DeathSummaryComponent

@@ -161,10 +161,17 @@ public struct DisplayListState: Equatable, Sendable {
 
     // Title screen
     public let titleScreen: Bool
-    public let continueEnabled: Bool
     public let versionString: String
-    /// Save slot metadata for Continue button display (level, biome, depth, gold, playtime)
-    public let saveSlots: [SaveSlotMetadata]
+    /// Status of each save slot (index 0 is slot 1); the title screen enables
+    /// Continue from it and the slot picker draws one card per entry.
+    public let saveSlotStatuses: [SaveSlotStatus]
+    /// The open slot picker's mode, or nil when the picker is closed.
+    public let slotPicker: SlotPickerMode?
+    /// Continue is enabled unless every slot is empty (a corrupted slot still
+    /// opens the list so the player can see it).
+    public var continueEnabled: Bool {
+        saveSlotStatuses.contains { $0 != .empty }
+    }
 
     // Title seed entry
     public let seedEntryOpen: Bool
@@ -251,9 +258,9 @@ public struct DisplayListState: Equatable, Sendable {
         wandEditSourceSlot: Int? = nil,
         pauseOpen: Bool = false,
         titleScreen: Bool = false,
-        continueEnabled: Bool = false,
         versionString: String = "",
-        saveSlots: [SaveSlotMetadata] = [],
+        saveSlotStatuses: [SaveSlotStatus] = SaveSlotStatus.allEmpty,
+        slotPicker: SlotPickerMode? = nil,
         seedEntryOpen: Bool = false,
         seedEntryValue: String = "",
         pendingRunModifiers: RunModifiers = .none,
@@ -336,9 +343,9 @@ public struct DisplayListState: Equatable, Sendable {
         self.highContrast = highContrast
         self.colorblindMode = colorblindMode
         self.titleScreen = titleScreen
-        self.continueEnabled = continueEnabled
         self.versionString = versionString
-        self.saveSlots = saveSlots
+        self.saveSlotStatuses = saveSlotStatuses
+        self.slotPicker = slotPicker
         self.seedEntryOpen = seedEntryOpen
         self.seedEntryValue = seedEntryValue
         self.pendingRunModifiers = pendingRunModifiers

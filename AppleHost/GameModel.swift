@@ -53,13 +53,16 @@ final class GameModel: ObservableObject {
     /// Test-injectable date provider for daily runs. Defaults to current date.
     /// Internal so tests in the same module can override.
     var dailyDateProvider: () -> Date = { Date() }
-    /// Save slot metadata for all populated slots (1...3), refreshed from
-    /// `SaveStore.listSlots()` on launch and after save/delete.
-    @Published private(set) var saveSlots: [SaveSlotMetadata] = []
+    /// Status of each save slot (always `SaveStore.slotCount` entries),
+    /// refreshed from `SaveStore.slotStatuses()` on launch, picker open, save,
+    /// delete, load completion and return to title.
+    @Published private(set) var saveSlotStatuses: [SaveSlotStatus] = SaveSlotStatus.allEmpty
+    /// Slot picker overlay on the title screen; nil when closed.
+    @Published private(set) var slotPicker: SlotPickerMode?
     /// Request bookkeeping for loads and saves (pending ids, status error).
     @Published private var requestGate = RunRequestGate()
     /// Status line shown on the title screen and pause menu. Set by a failed
-    /// load or save, or a refused Continue. Cleared when a load begins or
+    /// load or save. Cleared when a load begins or
     /// succeeds, when a save begins, when the newest save succeeds (an older
     /// save finishing late does not clear it), and when a run starts.
     var saveError: String? { requestGate.statusError }
@@ -336,9 +339,9 @@ final class GameModel: ObservableObject {
                 sanctuaryState: .notInSanctuary,
                 pauseOpen: isPaused,
                 titleScreen: appScreen == .title,
-                continueEnabled: !saveSlots.isEmpty,
                 versionString: versionString,
-                saveSlots: saveSlots,
+                saveSlotStatuses: saveSlotStatuses,
+                slotPicker: slotPicker,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
                 pendingRunModifiers: pendingRunModifiers,
@@ -430,9 +433,9 @@ final class GameModel: ObservableObject {
                 wandEditSourceSlot: wandEditSourceSlot,
                 pauseOpen: isPaused,
                 titleScreen: false,
-                continueEnabled: !saveSlots.isEmpty,
                 versionString: versionString,
-                saveSlots: saveSlots,
+                saveSlotStatuses: saveSlotStatuses,
+                slotPicker: nil,
                 seedEntryOpen: seedEntryOpen,
                 seedEntryValue: seedEntryValue,
                 pendingRunModifiers: pendingRunModifiers,
@@ -794,6 +797,7 @@ final class GameModel: ObservableObject {
         gameplayInput = GameplayInput()
         isPaused = false
         settingsOrigin = nil
+        slotPicker = nil
         closeSeedEntry()
         showWorldMap = false
         inventoryOpen = false
@@ -846,10 +850,10 @@ final class GameModel: ObservableObject {
 
     // MARK: - Save / load / delete
 
-    /// Refreshes `saveSlots` from `SaveStore.listSlots()`. Called on launch
-    /// and after every save/delete/load.
+    /// Refreshes `saveSlotStatuses` from `SaveStore.slotStatuses()`. Called on
+    /// launch, picker open, and after every save/delete/load.
     func refreshSaveSlots() {
-        saveSlots = SaveStore.effectiveShared.listSlots()
+        saveSlotStatuses = SaveStore.effectiveShared.slotStatuses()
     }
 
     /// Requests a save of the current run to `slot` (1...3). Writes bytes
@@ -1384,29 +1388,22 @@ final class GameModel: ObservableObject {
             openSettings()
         case .titleQuit:
             quitApp()
-        case .titleContinue:
-            if let mostRecent = saveSlots.max(by: { lhs, rhs in
-                // Most recent by saveDate; if equal, lowest slotIndex wins
-                if lhs.saveDate == rhs.saveDate {
-                    return lhs.slotIndex < rhs.slotIndex
-                }
-                return lhs.saveDate < rhs.saveDate
-            }) {
-                do {
-                    try loadRun(slot: mostRecent.slotIndex)
-                } catch {
-                    requestGate.setError("Failed to load run from slot \(mostRecent.slotIndex): \(error.localizedDescription)")
-                }
-            } else {
-                requestGate.setError("No saved runs available")
-            }
+        case .titleContinue, .slotPickerSelect, .slotPickerClose:
+            applySlotPicker(SlotPickerFlow.action(
+                for: tag,
+                picker: slotPicker,
+                statuses: saveSlotStatuses,
+                loadPending: requestGate.isLoadPending
+            ))
         case .deathToTitle:
             returnToTitle()
         case .titleNewRun:
+            slotPicker = nil
             guard !requestGate.isLoadPending else { return }
             seedEntryOpen = true
             setAppScreen(.title)
         case .titleDailyRun:
+            slotPicker = nil
             dailyRun()
         case .pauseSaveQuit:
             saveRun(slot: 1, quitOnSuccess: true)
@@ -1433,6 +1430,7 @@ final class GameModel: ObservableObject {
         case .settingsClose:
             closeSettings()
         case .titleSeedEntry:
+            slotPicker = nil
             guard !requestGate.isLoadPending else { return }
             seedEntryOpen = true
         case .titleSeedDigit(let i):
@@ -1566,8 +1564,31 @@ final class GameModel: ObservableObject {
     func returnToTitle() {
         if loadingProgress != nil || pendingRunRequest != nil { endRunLoading() }
         isPaused = false
+        slotPicker = nil
         setAppScreen(.title)
         refreshSaveSlots()
+    }
+
+    /// Applies a slot picker decision from `SlotPickerFlow`.
+    private func applySlotPicker(_ action: SlotPickerAction) {
+        switch action {
+        case .open(let mode):
+            guard appScreen == .title else { return }
+            refreshSaveSlots()
+            closeSeedEntry()
+            slotPicker = mode
+        case .load(let slot):
+            do {
+                try loadRun(slot: slot)
+            } catch {
+                requestGate.setError("Failed to load run from slot \(slot): \(error.localizedDescription)")
+                refreshSaveSlots()
+            }
+        case .close:
+            slotPicker = nil
+        case .ignore:
+            break
+        }
     }
 
     /// Closes the seed entry overlay without changing screens.
@@ -1582,10 +1603,13 @@ final class GameModel: ObservableObject {
         returnToTitle()
     }
 
-    /// Handles Escape key press: dismisses seed entry if open, otherwise
-    /// toggles pause when in gameplay (playing or paused).
+    /// Handles Escape key press: closes the slot picker if open, else dismisses
+    /// seed entry if open, otherwise toggles pause when in gameplay (playing or
+    /// paused).
     func handleEscape() {
-        if seedEntryOpen {
+        if slotPicker != nil {
+            slotPicker = nil
+        } else if seedEntryOpen {
             dismissSeedEntry()
         } else if appScreen == .playing || appScreen == .paused {
             togglePause()

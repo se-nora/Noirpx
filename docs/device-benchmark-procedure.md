@@ -37,8 +37,7 @@ xcodebuild test -project Noirpx.xcodeproj -scheme iOSDeviceTests -destination 'i
 
 The scheme tests in Release. `pipefail` keeps a failed run visible through `tee`.
 
-This command is unverified on a physical device: the harness has only run from
-this target on the iOS Simulator. `xcodebuild build-for-testing` with
+A full run takes under two minutes of test time. `xcodebuild build-for-testing` with
 `-destination 'generic/platform=iOS'` stops with `Could not find test host`,
 in Debug and Release, while `xcodebuild build` with that destination succeeds.
 

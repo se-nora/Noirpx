@@ -305,9 +305,18 @@ Release build on a physical iPhone; local Mac numbers are not device evidence. T
 | fire_oil_burn | 1.35 | 1.61 | 1.90 | 2.57 | 3.06 | yes |
 | cave_run | 1.30 | 1.11 | 1.52 | 1.98 | 1.70 | yes |
 
-**Interpretation:** Phased with 2 workers is 2.0× to 3.4× faster than scan at P50 across the four scenes. Neither 2 nor 4 workers wins everywhere: 4 is faster than 2 on `water_oil_pool` and `fire_oil_burn`, and slower on `sand_avalanche` and `cave_run`. Thermal state stayed nominal in every run, which says nothing about sustained load. Phased runs end on the same digest at every worker count; scan digests differ from phased in all four scenes.
+A second run on the same phone and date, P50_TICK_US:
 
-Phased digests of that run (same at 1, 2 and 4 workers): `sand_avalanche` 596690AE648FBAAF, `water_oil_pool` 8AB9C497AEB91B40, `fire_oil_burn` 962CB9C7D70A9E7B, `cave_run` 5716F942E0A055C7. The harness on the iOS Simulator reproduces them.
+| Scene | scan | phased 1 | phased 2 | phased 4 |
+| --- | --- | --- | --- | --- |
+| sand_avalanche | 11980 | 5335 | 3230 | 4851 |
+| water_oil_pool | 20898 | 12140 | 7193 | 7512 |
+| fire_oil_burn | 29345 | 15436 | 10126 | 10226 |
+| cave_run | 349 | 228 | 190 | 241 |
+
+**Interpretation:** Across both runs, phased with 2 workers is 1.8× to 3.7× faster than scan at P50. Two workers beat 4 on `sand_avalanche` and `cave_run` in both runs. On `water_oil_pool` and `fire_oil_burn`, 4 won the first run and 2 was level or ahead in the second, so run-to-run variation is as large as the gap. Thermal state stayed nominal in every run, which says nothing about sustained load. Phased runs end on the same digest at every worker count; scan digests differ from phased in all four scenes.
+
+Phased digests of both runs (same at 1, 2 and 4 workers): `sand_avalanche` 596690AE648FBAAF, `water_oil_pool` 8AB9C497AEB91B40, `fire_oil_burn` 962CB9C7D70A9E7B, `cave_run` 5716F942E0A055C7. The harness on the iOS Simulator reproduces them.
 
 **Worker count:** open. No app code selects the phased schedule; `host-phased-schedule` chooses it, and these measurements narrow the choice to 2 or 4 workers without settling it.
 

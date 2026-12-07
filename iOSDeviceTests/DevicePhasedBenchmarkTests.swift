@@ -138,7 +138,7 @@ private func runCaveRun(
     )
 }
 
-/// Input for dense scenes (no input).
+/// One tick of the scripted cave_run input.
 private struct BenchmarkInput {
     let horizontal: Int
     let jump: Bool
@@ -251,7 +251,8 @@ final class DevicePhasedBenchmarkTests: XCTestCase {
 
         // --- cave_run ---
         // Host viewport follows character (longEdgeCells 200 ≈ 13 chunks wide).
-        // Character moves in 256x128 world (16x8 chunks); use central region.
+        // This harness keeps one fixed region over the 256x128 world instead:
+        // chunks x -2...13, y -2...5.
         let caveActiveChunks = ChunkRegion(x: -2...13, y: -2...5)
         for workers in [0, 1, 2, 4] {
             let schedule = try scheduleFor(workers: workers)
@@ -272,6 +273,7 @@ final class DevicePhasedBenchmarkTests: XCTestCase {
 
             let digestsMatch = p1.digest == p2.digest && p2.digest == p4.digest
             XCTAssertTrue(digestsMatch, "\(scene): phased digests differ between worker counts")
+            // Prints 0.00 for a zero denominator; the host `formattedRatio` divides by 1.
             func ratio(_ n: UInt64, _ d: UInt64) -> String {
                 guard d > 0 else { return "0.00" }
                 return String(format: "%.2f", Double(n) / Double(d))

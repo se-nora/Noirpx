@@ -307,6 +307,8 @@ Release build on a physical iPhone; local Mac numbers are not device evidence. T
 
 **Interpretation:** Phased with 2 workers is 2.0× to 3.4× faster than scan at P50 across the four scenes. Neither 2 nor 4 workers wins everywhere: 4 is faster than 2 on `water_oil_pool` and `fire_oil_burn`, and slower on `sand_avalanche` and `cave_run`. Thermal state stayed nominal in every run, which says nothing about sustained load. Phased runs end on the same digest at every worker count; scan digests differ from phased in all four scenes.
 
+Phased digests of that run (same at 1, 2 and 4 workers): `sand_avalanche` 596690AE648FBAAF, `water_oil_pool` 8AB9C497AEB91B40, `fire_oil_burn` 962CB9C7D70A9E7B, `cave_run` 5716F942E0A055C7. The harness on the iOS Simulator reproduces them.
+
 **Worker count:** open. No app code selects the phased schedule; `host-phased-schedule` chooses it, and these measurements narrow the choice to 2 or 4 workers without settling it.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)

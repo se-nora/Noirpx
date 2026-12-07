@@ -1,7 +1,7 @@
 ---
 id: restore-gitignore-entries
 title: Restore the .gitignore entries that keep scratch files out of commits
-status: todo
+status: inprogress
 priority: 5
 track: infra
 complexity: 1

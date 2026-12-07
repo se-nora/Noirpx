@@ -83,6 +83,9 @@ Unverified dimensions (environment, not defects):
   modelled camera lag of up to 16 cells) and the visible-only scan cost are
   untested in a running app. To verify by hand: launch Release with
   `-noirpx.settings.debug.streamedRun spawn` (or `corridor:2048`, `gallery:0`).
+- The follow-up goal `world-streaming-host-verification` (Planning) runs the
+  host tests and takes the screenshots once an environment allows; the title
+  entry depends on it.
 - Showcase scenario: none fits. `SandboxScenario` is an authored fixed-size
   `CaveRun` world and `SandboxRunner`/`CaptureComparison` cannot host a
   `StreamedWorld`; the screenshots above are the visual artifact once a session

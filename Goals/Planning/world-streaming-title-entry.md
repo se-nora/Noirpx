@@ -5,7 +5,7 @@ status: planning
 priority: 40
 complexity: 3
 track: noita
-depends: [world-streaming-host-integration, save-slots-ui-title]
+depends: [world-streaming-host-integration, world-streaming-host-verification, save-slots-ui-title]
 blocked-by: []
 areas: [app-host, ui]
 ---

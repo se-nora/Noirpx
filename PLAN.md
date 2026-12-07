@@ -522,8 +522,11 @@ shadows.
   of physics.
 - **Lighting model:** light falls on the world rather than glowing in the air.
   The composite multiplies the scene by `clamp(ambient + light, 0, 1)`
-  (ambient 0.15), so a full white light shows a material at its own base
-  colour, coloured light tints by multiplication, and nothing is pushed past
+  (ambient `RenderLightSource.defaultAmbientLevel`, 0.15, carried by the
+  frame's ambient light source and read with `RenderFrame.ambientLevel`; a
+  frame without one composites with ambient 0), so a full white light shows a
+  material at its own base colour, coloured light tints by multiplication, and
+  nothing is pushed past
   its base colour; the HUD is drawn unlit on top. Light enters materials: each
   material has a presentation-only penetration depth
   (`LightingPass.lightPenetrationDepth`: rock and other dense solids 1 cell,

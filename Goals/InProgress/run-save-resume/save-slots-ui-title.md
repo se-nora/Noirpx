@@ -51,3 +51,14 @@ A permadeath roguelite needs the player to see their saved runs and choose which
 - [ ] Manual macOS Debug run with a screenshot of the list showing occupied, corrupted and empty cards; selecting the occupied card resumes the run. The app writes to the real `~/Documents/noirpx/saves`: back that folder up first and restore it afterwards
 
 ## Result
+
+Continue on the title screen now always opens a 3-card slot picker (`SlotPicker.swift`, mode `.load`, tags `slotPickerSelect:<n>` / `slotPickerClose`). Occupied cards show slot, date, seed, level, biome, depth, gold and playtime and are the only selectable cards; empty cards read "Empty"; corrupted cards show a red "Corrupted" badge and no metadata. Continue is greyed only when all 3 slots are empty. While the picker is open the title registers no hit regions but keeps its error line; a failed load keeps the picker open with the error, a successful load (or return to title, Escape, Close, other title actions) clears it. `SaveStore.slotStatuses()` replaces `listSlots()` and shares one non-trapping header/sidecar validator with `load(slot:)` (reads 24 bytes + sidecar, never the payload); a slot file of 4 GiB + 24 bytes or more no longer traps `load`. Docs: `docs/interfaces/hud.md`, `docs/interfaces/save-format.md`, `INTERFACES.md`.
+
+Checks: focused `swift test --filter 'SaveStoreTests|SlotPicker|TitleScreen|SeedEntryFit|TitleSeedEntry|StatusErrorLayout|AccessibilityVoiceOver|AccessibilitySettings|StandardHUD' -c release` 159/159; `scripts/checks.sh --quick` exit 0 (1873 passed, 36 skipped); macOS Debug/Release and iOS Simulator builds succeeded; `--full` runs at the merge gate. Code review APPROVE (two rounds), QA conditional, PO ACCEPT.
+
+Unverified:
+- AppleHost runtime (AC5): `GameModelTitleScreenTests` / `RunLoadTransitionTests` picker tests are written and compile, but both `xcodebuild test` attempts ended "The test runner hung before establishing connection" with no test executed. Only the pure decision rules (`SlotPickerFlowTests`) ran.
+- Release visual check (AC6): recorded UNVERIFIED with 0 captures; `screenctl capture` failed 5/5 with SCStreamErrorDomain -3811 in the unattended night session. The app launched and exited cleanly with `CFFIXED_USER_HOME` on a worktree fake home, so the real save folder and any Documents privacy prompt were not exercised.
+- iOS narrow layout only fit-tested; no physical-device touch check.
+- QA was not skipped. Showcase: none — this is a title-screen host UI flow that a `SandboxScenario` simulation cannot show.
+- Follow-up `save-slots-ui-title-gui-verify` runs the host tests and the visual check in a GUI session.

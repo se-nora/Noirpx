@@ -43,7 +43,7 @@ Release app (screenctl, 16 recorded captures under `build/launch/`, visual check
 - `d-save-picker.png`: Delete on the corrupted card in the pause Save & Quit picker. `e-continue-grey.png`: Continue greyed after deleting the only non-empty (corrupted) slot.
 - `f-damaged-load.png`: a save with valid header and sidecar and an all-0xFF payload shows "Failed to load run from slot 3: ... (SimulationCore.SaveError error 19.)"; the app kept running.
 
-Isolation: the app ran with `CFFIXED_USER_HOME` set to `.goal/fakehome`; three sentinel files all listed as Corrupted (`iso-sentinels.png`) before anything was written. The launched PID 62708 exited.
+Isolation: not by `NOIRPX_SAVE_DIR` as the acceptance asks. The Release binary was built at 16:41, from source that predates that override (commit 3f507881, which also moved the Mac default to Application Support), so the app ran with `CFFIXED_USER_HOME` set to `.goal/fakehome` and saved under `fakehome/Documents/noirpx/saves`. Three sentinel files placed there all listed as Corrupted (`iso-sentinels.png`) before anything was written, which shows the app read only the redirected folder. Processes: the app PID 62708 was stopped by `.goal/stop.sh`; the exit was not logged at the time. In a later pass `ps -p 62708` found no process, and `pgrep` found no Noirpx app or AppleHostTests host still running.
 
 Byte check (`shasum -a 256` of every file in the fake save folder). After Cancel and after Escape the list was identical to the one before the dialog; in save mode, open dialog, Escape and Quit to Menu left it identical too. Before:
 
@@ -67,7 +67,10 @@ Unverified:
 - A failed delete's on-screen error and a confirmed delete in save mode: host tests only.
 - The confirmation for slots 1 and 3, keyboard focus, VoiceOver, double-click timing, other window sizes, iOS and touch.
 - Damaged payloads other than all-0xFF.
+- A confirmed GUI delete on a Release build that includes 3f507881 (`NOIRPX_SAVE_DIR` and the Application Support default). The captures here ran on the earlier build. The delete host tests passed on 0.230.0, which includes 3f507881, in `save-slots-ui-pause-gui-verify`. The gap is now an acceptance line in `slot-picker-visual-polish`.
+
+QA: ACCEPT WITH LIMITS (isolation mechanism, unlogged PID exit; both stated above). PO: ACCEPT.
 - That the host-test phase never read the real save folder: inferred from the redirect and the tests' temporary save folders; the real folder was deliberately not listed.
 
-Seen, not fixed (outside this goal's scope): the load error shows a raw error code and a "?" for the apostrophe (`save-error-player-messages`); the "Corrupted" badge text sits at the top edge of its red box; in the save-mode picker, pause-menu outlines show between the cards and the header crowds the Settings border (`slot-picker-visual-polish`).
+Seen, not fixed (outside this goal's scope): the load error shows a raw error code and a "?" for the apostrophe (`save-error-player-messages`); the "Corrupted" badge text sits at the top edge of its red box (since fixed on main by b4d73544); in the save-mode picker, pause-menu outlines show between the cards and the header crowds the Settings border (`slot-picker-visual-polish`).
 

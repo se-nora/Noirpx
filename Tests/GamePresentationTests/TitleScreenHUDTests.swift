@@ -131,7 +131,10 @@ final class TitleScreenHUDTests: XCTestCase {
     func testContinueDisabledWhenContinueEnabledFalse() {
         let width = 480
         let height = 270
-        let list = HUDLayout.titleScreen(width: width, height: height, state: baseState(continueEnabled: false))
+        let disabled = baseState(continueEnabled: false)
+        XCTAssertEqual(disabled.saveSlotStatuses, [.empty, .empty, .empty], "every slot empty, as after deleting the last save")
+        XCTAssertFalse(disabled.continueEnabled)
+        let list = HUDLayout.titleScreen(width: width, height: height, state: disabled)
 
         // No hit region with .titleContinue
         let continueHitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in

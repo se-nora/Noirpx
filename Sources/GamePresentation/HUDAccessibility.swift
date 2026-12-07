@@ -76,6 +76,8 @@ public enum HUDAccessibility {
         case .titleSettings: return "Settings"
         case .titleQuit: return "Quit"
         case .titleSeedEntry: return "Seed entry"
+        case .slotPickerSelect(let n): return "Slot \(n)"
+        case .slotPickerClose: return "Close"
         case .titleSeedDigit(let d): return "Seed digit \(d)"
         case .titleSeedBackspace: return "Backspace"
         case .titleSeedClear: return "Clear seed"
@@ -132,10 +134,12 @@ public enum HUDAccessibility {
         case .settingsClose: return "Closes settings"
         case .titleNewRun: return "Starts a new run"
         case .titleDailyRun: return "Starts today's daily challenge run"
-        case .titleContinue: return "Continues the last run"
+        case .titleContinue: return "Opens the saved run list"
         case .titleSettings: return "Opens settings"
         case .titleQuit: return "Quits the game"
         case .titleSeedEntry: return "Enters a custom seed"
+        case .slotPickerSelect(let n): return "Selects slot \(n)"
+        case .slotPickerClose: return "Closes the slot list"
         case .titleSeedDigit(_): return "Appends a digit to the seed"
         case .titleSeedBackspace: return "Removes the last digit"
         case .titleSeedClear: return "Clears the seed entry"
@@ -182,6 +186,10 @@ public enum HUDAccessibility {
             return state.isMuted ? "On" : "Off"
         case .wandSlot(let i):
             return i == state.wand.activeSlotIndex ? "Active" : nil
+        case .slotPickerSelect(let n):
+            guard n >= 1, n <= state.saveSlotStatuses.count,
+                  case .occupied(let metadata) = state.saveSlotStatuses[n - 1] else { return nil }
+            return "Seed \(metadata.seed), level \(metadata.level), saved \(SlotPickerStyle.dateText(metadata.saveDate))"
         case .restart, .newRun,
              .toggleCrafting, .closeCrafting, .craft,
              .craftingSlot(_), .clearCraftingSlot(_),
@@ -199,6 +207,7 @@ public enum HUDAccessibility {
              .deathToTitle,
              .buySanctuarySpell(_), .buySanctuaryWand,
              .exitSanctuary,
+             .slotPickerClose,
              .cycleMaterial, .pauseGame, .touchControl(_):
             return nil
         case .toggleWorldMap:

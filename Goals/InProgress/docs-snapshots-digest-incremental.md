@@ -1,7 +1,7 @@
 ---
 id: docs-snapshots-digest-incremental
 title: Document the incremental snapshot contract in the snapshot interface doc
-status: todo
+status: inprogress
 priority: 45
 complexity: 2
 track: cleanup

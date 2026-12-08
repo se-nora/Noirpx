@@ -1,7 +1,7 @@
 ---
 id: showcase-legacy-scenario-merge
 title: Move TestAnimationRenderer scenarios onto SandboxScenario
-status: todo
+status: inprogress
 priority: 40
 track: feature
 runner: claude

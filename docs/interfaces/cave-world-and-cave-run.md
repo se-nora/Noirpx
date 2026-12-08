@@ -193,8 +193,8 @@ may yield fewer children than configured. Placement rejects out-of-world coordin
 overlap, and overlap with any alive creature.
 
 **Digest.** `sessionDigest` folds all creatures by ascending id — children are
-auto-included. `digestVersion` stays 16; the save format is untouched (creatures are
-not persisted). Runs containing splitter species diverge from pre-split golden
+auto-included. `digestVersion` is 20; creatures are saved in `RunSaveState`
+(`CreatureSaveState`), while pickups and `carriedFlask` are not. Runs containing splitter species diverge from pre-split golden
 `sessionDigest` values (expected rule change); non-splitter replays are unaffected
 because appended catalog entries keep `species(for:)` indices 0-16 stable.
 
@@ -274,9 +274,10 @@ with gold or magic liquid, more than 16 cells from spawn and goal. They are list
 
 ### Digest version
 
-`SimulationSnapshot.digestVersion` bumped from 6 → 7 (biome bands), 7 → 8 (digging/explosive spells), 8 → 9 (debris particles), 9 → 10 (chamber placement), 10 → 11 (vertical shaft placement), and later 18 → 19 (cavern-first layout).
-Worlds for a given seed differ from version 18, so saves and replays written with digest
-version 18 are rejected (`SaveError.unsupportedDigestVersion`). Same seed + size + config →
+`SimulationSnapshot.digestVersion` is 20; what each version covers is documented in
+[snapshots and digest](snapshots-digest.md). `SaveCodec` accepts only a save or replay
+whose stored digest version equals the current one and rejects any other, older or
+newer, with `SaveError.unsupportedDigestVersion`. Same seed + size + config →
 identical digest; changing config → different digest (intentional).
 
 No host features are claimed.

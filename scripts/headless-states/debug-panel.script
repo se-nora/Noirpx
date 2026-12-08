@@ -1,0 +1,10 @@
+# screen: playing
+# shows: panel bottom right with version, CAVE RUN, seed, position, tick, depth, FPS
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded timeout=120000
+wait 1500
+key ^
+capture debug-panel

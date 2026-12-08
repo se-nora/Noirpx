@@ -67,11 +67,12 @@ case "$mode" in
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the renderer test runs against
     # a Release build (ENABLE_TESTABILITY for @testable import).
-    run_step "MetalRendererTests macOS Release" \
+    run_step "MetalRendererTests + headless state routes macOS Release" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
         ENABLE_TESTABILITY=YES test -only-testing:AppleHostTests/MetalRendererTests \
+        -only-testing:AppleHostTests/HeadlessStateRouteTests \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 1800
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh

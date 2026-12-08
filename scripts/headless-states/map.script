@@ -1,0 +1,10 @@
+# screen: playing
+# shows: world map overlay with a legend (Gold, Sanctuary, Spawn, Goal)
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded timeout=120000
+wait 1500
+key m
+capture map

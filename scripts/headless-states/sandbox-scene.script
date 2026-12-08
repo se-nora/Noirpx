@@ -1,0 +1,6 @@
+# screen: sandbox
+# shows: the first scenario playing, its name with Restart and Title buttons top left
+click-tag titleSandbox
+click-tag sandboxScenario:0
+wait 1500
+capture sandbox-scene

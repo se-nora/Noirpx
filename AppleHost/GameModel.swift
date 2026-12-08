@@ -431,7 +431,7 @@ final class GameModel: ObservableObject {
 
             return DisplayListState(
                 version: versionString,
-                worldKind: bundle.residentChunks == nil ? .cave : .streamed,
+                worldKind: bundle.runWorldKind,
                 seed: bundle.seed,
                 runModifiers: bundle.runModifiers,
                 worldWidth: bundle.worldSize.width,
@@ -2028,4 +2028,9 @@ private struct RingBuffer<Element> {
 
     var isEmpty: Bool { count == 0 }
     var currentCount: Int { count }
+}
+
+extension SnapshotBundle {
+    /// The kind of world a run is being played in.
+    var runWorldKind: DisplayWorldKind { residentChunks == nil ? .cave : .streamed }
 }

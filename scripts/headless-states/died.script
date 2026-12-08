@@ -1,0 +1,12 @@
+# screen: died
+# shows: RUN ENDED - DIED summary with Return to Title and New Run
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded timeout=120000
+wait 1500
+keydown d
+until screen=died timeout=120000
+keyup d
+capture died

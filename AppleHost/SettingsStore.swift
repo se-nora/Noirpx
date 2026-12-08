@@ -43,6 +43,10 @@ public final class SettingsStore: @unchecked Sendable {
 
     // MARK: - Keys & Defaults
 
+    /// Defaults key of the streamed-run start; headless mode sets it from
+    /// `--streamed-run`.
+    static let streamedRunKey = "noirpx.settings.debug.streamedRun"
+
     private enum Keys {
         static let vsync        = "noirpx.settings.graphics.vsync"
         static let fpsCap       = "noirpx.settings.graphics.fpsCap"
@@ -52,7 +56,7 @@ public final class SettingsStore: @unchecked Sendable {
         static let reducedMotion = "noirpx.settings.accessibility.reducedMotion"
         static let highContrast = "noirpx.settings.accessibility.highContrast"
         static let colorblind   = "noirpx.settings.accessibility.colorblindMode"
-        static let streamedRun  = "noirpx.settings.debug.streamedRun"
+        static let streamedRun  = SettingsStore.streamedRunKey
     }
 
     private enum Defaults {

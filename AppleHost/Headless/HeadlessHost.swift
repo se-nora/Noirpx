@@ -71,7 +71,9 @@ final class HeadlessHost {
 
         audioEngine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
                                   engineStartMode: .disabled)
-        model = GameModel(settingsStorage: InMemorySettingsStorage(), audioEngine: audioEngine)
+        let settings = InMemorySettingsStorage()
+        settings.set(options.streamedRun, forKey: SettingsStore.streamedRunKey)
+        model = GameModel(settingsStorage: settings, audioEngine: audioEngine)
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: options.width, height: options.height),
                           styleMask: Self.windowStyle, backing: .buffered, defer: false)

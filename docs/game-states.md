@@ -1,0 +1,76 @@
+# Game states: getting there and knowing where you are
+
+For anyone checking the running app. A capture is evidence only if it shows the
+state under test, so never infer the state from the command you ran: read
+`appScreen`, then open the PNG.
+
+## The game in short
+
+A 2D side-view cave game in which every pixel is a material. The character is a
+small pale blue block. The app opens on the title menu; launch options and
+settings never start a run by themselves.
+
+- **Cave Run** (New Run, then a seed; or Daily Run): the real game, with
+  health, creatures, wands and a map. Falling far kills.
+- **Streamed Run**: an experimental, much larger world. Walking and looking
+  only: no creatures or map.
+- **Sandbox**: scripted showcase scenes that play by themselves; input does not
+  affect them.
+
+Controls are listed in the [README](../README.md#playing-cave-run).
+
+## Reach a state
+
+Build the Release app first ([README](../README.md#headless-mode)). If the
+app exits with `Library not loaded`, a test run left a test build in that
+folder: build Release again.
+
+```sh
+scripts/noirpx-headless states
+scripts/noirpx-headless goto streamed-run --out build/launch/<new-name>
+scripts/noirpx-headless send --out build/launch/<new-name> "key d hold=2000"
+scripts/noirpx-headless send --out build/launch/<new-name> "capture walked"
+scripts/noirpx-headless stop --out build/launch/<new-name>
+```
+
+`goto` leaves the session running, so continue from the state it reached. Each
+route is a headless script in `scripts/headless-states/`, with the screen it
+ends on and what its capture must show. A new screen or mode adds a route
+there; `HeadlessStateRouteTests` fails if a route stops working or an
+`AppScreen` has none.
+
+## Know where you are
+
+- `send ... state` gives `screen`: `title`, `playing`, `paused`, `settings`,
+  `died`, `sandboxList` or `sandbox`. In a run (`playing`, `paused`, `died`) it
+  also gives `world` (`cave` or `streamed`) and `position` (`x`, `y`; falling
+  lowers `y`). Take numbers from here, not from pixels in a capture.
+- The seed keypad also reports `title`; its `seedEntry` is not null.
+- `playing` covers cave, daily and streamed runs, and the map, inventory and
+  material overlays. `key ^` opens the debug panel, which names the mode
+  (`CAVE RUN`, `STREAMED RUN`), position and depth.
+- `send ... ui` lists what can be clicked now, for `click-tag`. In a run with no
+  overlay open the list is empty; use keys.
+- A failed command prints why. Stop and read it; later commands act on whatever
+  screen you are really on.
+
+## Judging whether an input did something
+
+A changed picture does not show that your input changed it: the character
+falls, materials flow and creatures move on their own.
+
+- Name the one value the claim is about, read it before and after the input,
+  and write both down. Walking left or right changes `position.x` in `state`; a
+  changed `y` alone is falling, not walking.
+- If that value did not change, the claim is not shown, whatever else changed.
+  Report it as such. A wall may be in the way: look, and try from a place with
+  room.
+- A Streamed Run picks a new seed on every start, so the surroundings differ
+  from run to run.
+
+## Other states
+
+Start from the nearest route and continue with `ui`, `click-tag` and keys: for
+example `goto sandbox-list`, then `click-tag sandboxScenario:<n>` for the scene
+you need. A deeper streamed start is `goto streamed-run --streamed-run
+corridor:<depth>` (80...32000) or `gallery:<band>` (0...3).

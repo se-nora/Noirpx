@@ -334,7 +334,14 @@ scripts/noirpx-headless stop --out .goal/run2
 ```
 
 `--size WxH` (points, default 1343x767) and `--scale` (default 2) set the
-capture size. Commands, one per line (`#` starts a comment line):
+capture size. `--streamed-run spawn|corridor:<depth>|gallery:<band>` makes
+every run start that streamed run; the app still opens on the title screen, so
+start one (`click-tag titleStreamedRun`, `until loaded`).
+
+`scripts/noirpx-headless states` lists the game states and `goto <state> --out
+<dir>` drives the menus to one and captures it; see
+[docs/game-states.md](docs/game-states.md).
+Commands, one per line (`#` starts a comment line):
 
 ```text
 size W H | frames N | wait MS | until screen=<name>|loaded [timeout=MS]

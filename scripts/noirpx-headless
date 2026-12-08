@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
 """Drive a headless Noirpx session (see README, "Headless mode").
 
-  noirpx-headless start --out DIR [--size WxH] [--scale S] [--idle-timeout S] [--app BINARY]
+  noirpx-headless start --out DIR [--size WxH] [--scale S] [--streamed-run START] [--idle-timeout S] [--app BINARY]
   noirpx-headless send  --out DIR COMMAND...
   noirpx-headless stop  --out DIR
+  noirpx-headless states
+  noirpx-headless goto STATE --out DIR [start options]
+
+`states` lists the game states with what each must look like. `goto` starts a
+session, drives the menus to that state, captures STATE.png and leaves the
+session running. Open the PNG and compare it with "must show"; see
+docs/game-states.md.
 """
 import argparse
 import json
@@ -18,6 +25,7 @@ DEFAULT_BINARY = os.path.join(
     os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
     "DerivedData/mac-release/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx")
 START_TIMEOUT_SECONDS = 60
+ROUTES = os.path.join(os.path.dirname(os.path.realpath(__file__)), "headless-states")
 
 
 def fail(message, status=1):
@@ -64,6 +72,7 @@ def start(options):
     os.makedirs(out, exist_ok=True)
     command = [options.app, "--headless", "--out", out, "--serve"]
     for flag, value in (("--size", options.size), ("--scale", options.scale),
+                        ("--streamed-run", options.streamed_run),
                         ("--idle-timeout", options.idle_timeout)):
         if value is not None:
             command += [flag, value]
@@ -100,6 +109,49 @@ def send(options):
         fail(f"cannot reach the session: {error}")
     print(reply)
     sys.exit(0 if json.loads(reply).get("ok") else 1)
+
+
+def route(name):
+    """A state's `# key: value` header and its command lines."""
+    path = os.path.join(ROUTES, name + ".script")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        fail(f"unknown state {name} (see `noirpx-headless states`)", 64)
+    header = dict(line[2:].split(": ", 1) for line in lines if line.startswith("# "))
+    return header, [line for line in lines if line and not line.startswith("#")]
+
+
+def states(_options):
+    for file in sorted(os.listdir(ROUTES)):
+        name = file.removesuffix(".script")
+        header, _ = route(name)
+        print(f"{name} (screen={header['screen']}): {header['shows']}")
+
+
+def goto(options):
+    header, commands = route(options.state)
+    if "args" in header:
+        flag, value = header["args"].split()
+        if flag != "--streamed-run":
+            fail(f"unknown route argument: {flag}")
+        options.streamed_run = options.streamed_run or value
+    start(options)
+    session = session_of(options.out)
+    for command in commands:
+        try:
+            reply = json.loads(request(session, command))
+        except OSError as error:
+            fail(f"{options.state}: cannot reach the session at `{command}`: {error}")
+        if not reply.get("ok"):
+            stop(options)
+            fail(f"{options.state}: `{command}` failed: {reply.get('error')}")
+    if reply.get("appScreen") != header["screen"]:
+        stop(options)
+        fail(f"{options.state}: ended on screen {reply.get('appScreen')}, not {header['screen']}")
+    print(json.dumps({"state": options.state, "capture": reply["path"], "appScreen": reply["appScreen"],
+                      "mustShow": header["shows"]}, sort_keys=True))
 
 
 def headless_command(pid):
@@ -164,12 +216,18 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     verbs = parser.add_subparsers(dest="verb", required=True)
     starter = verbs.add_parser("start")
-    starter.add_argument("--out", required=True)
-    starter.add_argument("--size")
-    starter.add_argument("--scale")
-    starter.add_argument("--idle-timeout")
-    starter.add_argument("--app", default=DEFAULT_BINARY)
     starter.set_defaults(run=start)
+    goer = verbs.add_parser("goto")
+    goer.add_argument("state")
+    goer.set_defaults(run=goto)
+    for launcher in (starter, goer):
+        launcher.add_argument("--out", required=True)
+        launcher.add_argument("--size")
+        launcher.add_argument("--scale")
+        launcher.add_argument("--streamed-run")
+        launcher.add_argument("--idle-timeout")
+        launcher.add_argument("--app", default=DEFAULT_BINARY)
+    verbs.add_parser("states").set_defaults(run=states)
     sender = verbs.add_parser("send")
     sender.add_argument("--out", required=True)
     sender.add_argument("command", nargs=argparse.REMAINDER)

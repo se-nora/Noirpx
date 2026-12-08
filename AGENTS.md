@@ -59,6 +59,15 @@
 - No dependency, platform requirement, generated asset, or new architecture on
   speculation; record consequential decisions and tradeoffs in PLAN.md.
 
+## Knowing what is on screen
+
+Before launching, capturing or judging the app, read
+[docs/game-states.md](docs/game-states.md). Reach a state with
+`scripts/noirpx-headless goto <state> --out <new dir>` (`states` lists them),
+open the PNG, and say what it shows before using it as evidence. The app opens
+on the title screen; no launch setting starts a run. A new screen or mode adds
+a route in `scripts/headless-states/` and a line in that document.
+
 ## Build warnings
 
 Warnings stay at zero: never add one. `scripts/warning-gate.py` (every

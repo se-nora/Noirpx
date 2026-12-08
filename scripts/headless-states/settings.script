@@ -1,0 +1,4 @@
+# screen: settings
+# shows: SETTINGS panel with Audio, Graphics, Controls, Accessibility tabs
+click-tag titleSettings
+capture settings

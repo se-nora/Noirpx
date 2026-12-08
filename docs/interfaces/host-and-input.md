@@ -337,7 +337,9 @@ advances every chunk in `activeChunks`.
 
 ## Headless mode (macOS)
 
-`Noirpx --headless --out <dir> [--size WxH] [--scale 1-4]` plus exactly one of
+`Noirpx --headless --out <dir> [--size WxH] [--scale 1-4]
+[--streamed-run <start>]` (the `noirpx.settings.debug.streamedRun` value;
+headless settings are in memory, so the launch argument does not apply) plus exactly one of
 `--script <file>` or `--serve [--idle-timeout <seconds>]` (default 600). Usage
 errors exit 64 and a missing GUI session or GPU exits 69, before the run starts.
 

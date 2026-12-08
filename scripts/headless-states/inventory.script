@@ -1,0 +1,10 @@
+# screen: playing
+# shows: WAND 1 and WAND 2 spell slots panel top left
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded timeout=120000
+wait 1500
+key tab
+capture inventory

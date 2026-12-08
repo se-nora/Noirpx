@@ -1,0 +1,3 @@
+# screen: title
+# shows: NOIRPX logo and menu buttons New Run, Daily Run, Streamed Run, Continue, Sandbox, Settings, Quit; no HP bars
+capture title

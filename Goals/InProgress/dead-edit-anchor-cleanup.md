@@ -51,3 +51,14 @@ This keeps the repository's tooling truthful; there is no player-visible change.
 - `scripts/checks.sh <worktree> --quick` passes
 - `python3 ~/.config/opencode/skills/noirpx-loop-v2/scripts/goalq.py validate --ref agent/dead-edit-anchor-cleanup`
   passes
+
+## Result
+
+Deleted 12 stale files: 8 goal-runbooks in `docs/goal-runbooks/` and 4 verify scripts in `scripts/`. All acceptance criteria verified:
+- `git ls-files` shows no remaining files in those paths
+- `git grep` finds no external references outside Goals/
+- `git diff main...HEAD` shows only the 12 deletions, no changes to Sources/, Tests/, or protected scripts
+- `scripts/checks.sh --quick` passes (warning gate, unit tests, simcore-layout, edit-convention, replay-gate, showcase-videos self-test all green)
+- `goalq.py validate` passes
+
+No unverified dimensions — pure cleanup with no gameplay, rendering, or simulation changes.

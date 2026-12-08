@@ -1,7 +1,7 @@
 ---
 id: priority-banded-simulation
 title: Priority-gated simulation tick for chunk bands
-status: todo
+status: planning
 priority: 30
 complexity: 7
 track: perf

@@ -1141,10 +1141,14 @@ final class GameModelTitleScreenTests: XCTestCase {
         let beforeScreen = model.appScreen
         let beforePaused = model.isPaused
         let beforeState = model.displayState
+        let beforeSeedEntry = model.seedEntryOpen
+        let beforeSlotPicker = model.slotPicker
         model.handleEscape()
         XCTAssertEqual(model.appScreen, beforeScreen)
         XCTAssertEqual(model.isPaused, beforePaused)
         XCTAssertEqual(model.displayState?.pauseOpen, beforeState?.pauseOpen)
+        XCTAssertEqual(model.seedEntryOpen, beforeSeedEntry, "Escape on title must not open seed entry")
+        XCTAssertEqual(model.slotPicker, beforeSlotPicker, "Escape on title must not open slot picker")
     }
 }
 

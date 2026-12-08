@@ -1,7 +1,7 @@
 ---
 id: creature-corpse-loot-carry
 title: Corpses, loot tables, and carried wands
-status: inprogress
+status: todo
 priority: 42
 complexity: 8
 runner: claude

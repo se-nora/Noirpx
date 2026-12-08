@@ -1,7 +1,7 @@
 ---
 id: dead-edit-anchor-cleanup
 title: Remove the one-off edit-anchor runbooks and their verify scripts
-status: todo
+status: inprogress
 priority: 35
 complexity: 1
 track: infra

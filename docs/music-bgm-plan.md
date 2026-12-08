@@ -1,6 +1,6 @@
 # Music: first-pass AI BGM plan
 
-A first pass at background music, made with local MusicGen to get a feel for
+A first pass at background music, made with local ACE-Step 1.5 to get a feel for
 the game's sound. It does not replace composed music. The exact prompts, lengths
 and seeds are in [`scripts/generate-music-bgm.ps1`](../scripts/generate-music-bgm.ps1)
 (one `Gen` line per track); this page covers the design behind them. The goal
@@ -18,9 +18,8 @@ stems in `AppleHost/Resources/Audio/music-*.caf` are 10 s each. So:
 - Menus and safe spaces get two or three tracks each.
 - Loops are long: 120-180 s for exploration and safe spaces, 90 s for combat
   and boss (fights are shorter and busier, so repetition is less noticeable),
-  60 s for overlay states. MusicGen is trained on 30 s windows;
-  `generate_audio.py` builds longer tracks with a sliding window, so each loop
-  is one continuous piece.
+  60 s for overlay states. ACE-Step generates each track at full length in one
+  pass, so each loop is one continuous piece.
 - Every looped track goes through `--loop` (4 s end-to-start blend, cut point
   picked within 2 s of the target length to match the rhythm).
 
@@ -29,7 +28,7 @@ stems in `AppleHost/Resources/Audio/music-*.caf` are 10 s each. So:
 The common thread is "noir lo-fi underground": warm analog pads, tape and vinyl
 texture, sparse melodies, low drones. Each biome adds its own instruments on
 top. All tracks of one scene share one **key and tempo**, so crossfades and
-layered stems stay in tune and in time as far as MusicGen follows the prompt
+layered stems stay in tune and in time as far as the model follows them
 (it follows them loosely; listen before shipping).
 
 | Scene | Key | BPM | Character | Tracks |
@@ -72,18 +71,24 @@ the descent.
 Biome slugs match `AudioEngine.biomeSlug(for:)`: surface, mine, coal,
 flooded, frozen, fungal, ember, crystallab.
 
-## Known limits of this approach
+## Generator and known limits
 
-- **Layering.** The engine plays base and layer1 together, in sync. Two
-  separate MusicGen generations share key and tempo only approximately, so
-  `combat` stacked on `explore_a` may clash. If it does, crossfade between
-  them (base fades out as the intensity rises) rather than adding the layer.
-  That is a change to `audio-music-layer-intensity`'s mixing rule.
-- **Format.** `generate_audio.py` writes 32 kHz mono 16-bit WAV. The bundled
-  stems are 48 kHz stereo CAF; convert on the Mac with
+The tracks are made with ACE-Step 1.5 (`D:\Noirpx\generate-music-ace.ps1`,
+turbo model). Key and tempo go in as `--key` / `--bpm`. ACE-Step only knows
+major and minor keys, so dorian and phrygian biomes are passed as their minor
+key and keep the mode word in the prompt.
+
+- **Layering.** The engine plays base and layer1 together, in sync. Each
+  `combat` track is a cover of its biome's `explore_a` take
+  (`--source explore_a.raw.wav`, strength 0.7, noise 0.2). It reuses the
+  explore_a loop point, so both tracks have the same length and beat grid. If
+  they still clash when layered, crossfade between them instead (a change to
+  `audio-music-layer-intensity`'s mixing rule).
+- **Length.** Because combat reuses explore_a's loop point, it is as long as
+  explore_a (about 120 s), not the 90 s the table lists.
+- **Format.** Output is 48 kHz stereo WAV, the same rate and channels as the
+  bundled stems; convert on the Mac with
   `afconvert -f caff -d LEI16@48000 -c 2 in.wav out.caf`.
-- **Licence.** MusicGen weights are CC-BY-NC 4.0: fine for prototyping and a
-  free game, not for a commercial release.
-- **Cost.** About 78 minutes of audio. With `musicgen-medium` on an RTX
-  2080 Ti, plan on a few hours; `-Model facebook/musicgen-small` is a faster,
-  rougher pass.
+- **Stingers.** ACE-Step's minimum length is 10 s; trim and fade by ear.
+- **Licence.** ACE-Step 1.5 is MIT licensed, so commercial use is allowed.
+- **Cost.** About 80 minutes of audio, one model load per track.

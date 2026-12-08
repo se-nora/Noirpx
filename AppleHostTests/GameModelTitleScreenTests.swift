@@ -1104,6 +1104,52 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertFalse(model.isPaused)
     }
+
+    /// Regression: pauseQuitMenu must clear the pause overlay when returning to title.
+    /// The bug was that isPaused was not reset, leaving displayState.pauseOpen == true
+    /// on the title screen where the pause overlay must never show.
+    func testPauseQuitMenuClearsPauseOverlayOnTitle() throws {
+        let tempDir = try makeTempDir()
+        let model = makeModel(savesDirectory: tempDir)
+
+        // Start a run
+        model.handleActionTag(.titleNewRun)
+        model.handleActionTag(.titleSeedDigit(4))
+        model.handleActionTag(.titleSeedDigit(2))
+        model.handleActionTag(.titleSeedStart)
+
+        // Wait for run to load
+        pumpUntilLoaded(model, expectedSeed: 42)
+
+        // Pause the run
+        model.handleActionTag(.pauseGame)
+        XCTAssertEqual(model.appScreen, .paused)
+        XCTAssertTrue(model.isPaused)
+        XCTAssertTrue(model.displayState?.pauseOpen ?? false)
+
+        // Quit to menu
+        model.handleActionTag(.pauseQuitMenu)
+
+        // Verify title screen with no pause overlay
+        XCTAssertEqual(model.appScreen, .title)
+        XCTAssertFalse(model.isPaused)
+        let state = try XCTUnwrap(model.displayState)
+        XCTAssertTrue(state.titleScreen)
+        XCTAssertFalse(state.pauseOpen, "pause overlay must not show on title screen")
+
+        // Escape on title does nothing
+        let beforeScreen = model.appScreen
+        let beforePaused = model.isPaused
+        let beforeState = model.displayState
+        let beforeSeedEntry = model.seedEntryOpen
+        let beforeSlotPicker = model.slotPicker
+        model.handleEscape()
+        XCTAssertEqual(model.appScreen, beforeScreen)
+        XCTAssertEqual(model.isPaused, beforePaused)
+        XCTAssertEqual(model.displayState?.pauseOpen, beforeState?.pauseOpen)
+        XCTAssertEqual(model.seedEntryOpen, beforeSeedEntry, "Escape on title must not open seed entry")
+        XCTAssertEqual(model.slotPicker, beforeSlotPicker, "Escape on title must not open slot picker")
+    }
 }
 
 /// Tests for completion-driven run load/save: the screen changes only after

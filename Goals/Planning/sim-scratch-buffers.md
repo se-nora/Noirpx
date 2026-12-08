@@ -1,7 +1,7 @@
 ---
 id: sim-scratch-buffers
 title: Pre-allocated ChunkScratch buffers per worker
-status: todo
+status: planning
 priority: 40
 complexity: 8
 runner: claude

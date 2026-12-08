@@ -2,7 +2,7 @@
 id: creature-pathfinding-unblock
 title: Creature pathfinding (unblocked approach)
 status: todo
-priority: 45
+priority: 34
 complexity: 4
 track: noita
 depends: [creature-species-framework, creature-mobility-archetypes, host-sim-thread-infra, creature-pathfinding-core, creature-pathfinding-waypoints]

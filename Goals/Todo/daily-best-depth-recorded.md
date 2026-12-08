@@ -2,7 +2,7 @@
 id: daily-best-depth-recorded
 title: Record and show the daily run's best depth
 status: todo
-priority: 5
+priority: 20
 complexity: 3
 track: feature
 depends: []

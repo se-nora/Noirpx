@@ -5,7 +5,7 @@ status: todo
 priority: 2
 complexity: 7
 track: infra
-depends: [slow-tier-failures]
+depends: [slow-tier-failures, full-gate-test-host-hang, save-store-test-folder]
 blocked-by: []
 areas: [tooling, tests-infra]
 runner: claude

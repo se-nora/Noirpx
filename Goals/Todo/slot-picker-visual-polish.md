@@ -2,7 +2,7 @@
 id: slot-picker-visual-polish
 title: Save-mode slot picker chrome (pause outlines between cards, header spacing)
 status: todo
-priority: 4
+priority: 35
 track: noita
 depends: [save-slots-ui-pause-gui-verify]
 blocked-by: []

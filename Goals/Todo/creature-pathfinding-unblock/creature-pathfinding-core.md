@@ -2,7 +2,7 @@
 id: creature-pathfinding-core
 title: Capped, deterministic A* over a coarse navigation grid
 status: todo
-priority: 45
+priority: 31
 complexity: 7
 track: noita
 depends: [host-sim-thread-infra]

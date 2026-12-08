@@ -2,7 +2,7 @@
 id: player-status-visual-flags
 title: Player status visual state flags for renderer
 status: todo
-priority: 32
+priority: 26
 complexity: 3
 track: noita
 depends: [player-status-effect-slots]

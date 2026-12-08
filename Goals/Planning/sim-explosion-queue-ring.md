@@ -27,4 +27,8 @@ areas: [sim-engine]
 - `ExplosionRingBufferTests`: wrap, depth cap, FIFO order.
 - P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
 
+## Rewrite before dispatch
+It refers to `maxExplosionsPerCell`, which does not exist in `Sources/`.
+Fix this, then remove this section, before moving the goal to Todo.
+
 ## Result

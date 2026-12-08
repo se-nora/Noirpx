@@ -47,3 +47,7 @@ Loud SFX bursts (explosions, spell impacts) mask music, ambient, and voice. Tick
 - Wall-clock-based ducking (tick-driven only).
 - Bit-identical buffer rendering (`audio-deterministic-scheduler`).
 - Adaptive music layering or crossfades.
+
+## Rewrite before dispatch
+The ducker is advanced in `drainPending`, which runs only when the queue becomes non-empty, and `duckGain` is hardcoded to 1.0 (`AudioEngine.swift`).
+Fix this, then remove this section, before moving the goal to Todo.

@@ -106,6 +106,10 @@ App, build and cleanup:
   in-app diagnostics "Rasterize p50" is recorded before and after in a Release
   build. PLAN.md Baselines records both as local Mac numbers.
 
+## Rewrite before dispatch
+It orders deletion of `ChunkAtlasPlanner`, which the streamed unloaded fill still uses (`MetalRenderer.swift`), and its grep acceptance forbids that use. Keep the 17-tick gap acceptance.
+Fix this, then remove this section, before moving the goal to Todo.
+
 ## Result
 
 Written at delivery.

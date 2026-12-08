@@ -25,4 +25,8 @@ areas: [sim-engine]
 - All `SimulationCoreTests` pass determinism replay.
 - `RowBandsReuseTests`: buffer cleared each tick, no stale entries.
 
+## Rewrite before dispatch
+The 3.5 us P95 acceptance bar is unrealistic. Settle it after `sim-retire-scan-schedule`.
+Fix this, then remove this section, before moving the goal to Todo.
+
 ## Result

@@ -1294,8 +1294,9 @@ public struct Simulation {
 
     /// Marks `position`'s cell dirty (changed or may change next tick), expanding
     /// by one cell in all directions and clamping to chunk bounds. If the expanded
-    /// rect touches a chunk edge, the neighbor chunk across that edge is also
-    /// marked dirty so boundary-crossing activity is simulated next tick. Chunks
+    /// rect touches a chunk edge, the neighbor chunk across that edge is woken
+    /// so boundary-crossing activity is simulated next tick; it is published as
+    /// dirty only when this write is next to that edge. Chunks
     /// created here are lazy — same allocation discipline as `set()`.
     private mutating func markDirty(at position: CellPosition) {
         let (chunkPos, index) = SimulationGrid.locate(position)

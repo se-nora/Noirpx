@@ -235,8 +235,8 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
 - A spawn shaft that opens into a cavern has a rock landing floor a body height
   below the opening, as wide as the template footprint (none when the world floor
   is closer). Fall damage kills from a 74-cell drop, so landing on it costs
-  health but not the run, and the character can walk away. Hazards between the
-  opening and the floor turn to rock; vaults keep their cells
+  health but not the run, and the character can walk away. Every material
+  between the opening and the floor turns to rock; vaults keep their cells
 - Hazard containment walls are built only beside lava that survives the template
   pass, so a removed pool leaves nothing inside the spawn room
 - Band config validated at init: contiguous, full coverage, multiplier > 0

@@ -88,3 +88,7 @@ a craft. Scenario fingerprints are unchanged.
 
 Left open: iOS has no control that opens crafting; no sanctuary is reachable in
 the app yet; a save made with the flag keeps the perk.
+In one frame after a delivery the published wand can still lack the spell, so a
+wand edit opened then would drop it on commit (needs a sanctuary). A committed
+slot reorder reaches `wands[0]` only when a craft follows, so a level change or
+sanctuary purchase can still lose it, as before this goal.

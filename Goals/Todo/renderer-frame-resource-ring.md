@@ -8,6 +8,7 @@ track: perf
 depends: [lighting-tile-light-culling]
 blocked-by: []
 areas: [renderer]
+runner: claude
 group: ""
 ---
 

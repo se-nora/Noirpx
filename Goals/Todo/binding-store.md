@@ -8,6 +8,7 @@ track: feature
 depends: [input-snapshot-contract]
 blocked-by: []
 areas: [input-adapters]
+runner: claude
 group: input-controls-core
 ---
 

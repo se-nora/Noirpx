@@ -8,6 +8,7 @@ track: core
 depends: [input-adapters-module]
 blocked-by: []
 areas: [input-adapters]
+runner: claude
 group: input-controls-core
 ---
 

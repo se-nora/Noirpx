@@ -8,6 +8,7 @@ track: perf
 depends: [sim-scratch-buffers, sim-destinations-in-scratch, sim-thermal-transfers-inline, sim-explosion-queue-ring, sim-chunk-row-bands-prealloc]
 blocked-by: []
 areas: [sim-engine, sim-rules]
+runner: claude
 ---
 
 ## Why

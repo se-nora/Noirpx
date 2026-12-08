@@ -8,6 +8,7 @@ track: noita
 depends: [audio-spatial-3d-doppler]
 blocked-by: []
 areas: [audio, host, camera]
+runner: claude
 group: audio-engine
 ---
 

@@ -7,6 +7,7 @@ complexity: 6
 track: perf
 depends: [host-phased-schedule]
 areas: [sim-engine, tests-infra]
+runner: claude
 ---
 
 ## Why

@@ -8,6 +8,7 @@ track: platform
 depends: [keyboard-mouse-adapter, touch-adapter, gamepad-adapter-stub, simulation-worker-input, input-slot-migration, replay-recorder]
 blocked-by: []
 areas: [app-host]
+runner: claude
 group: input-controls-core
 ---
 

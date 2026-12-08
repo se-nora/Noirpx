@@ -8,6 +8,7 @@ track: test
 depends: [gamemodel-adapter, replay-player]
 blocked-by: []
 areas: [test]
+runner: claude
 group: input-controls-core
 ---
 

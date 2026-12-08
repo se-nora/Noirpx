@@ -8,6 +8,7 @@ track: noita
 depends: [creature-spawner-nests-entity]
 blocked-by: []
 areas: [entities, world-gen]
+runner: claude
 group: creature-spawner-nests
 ---
 

@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [character]
+runner: claude
 group: character-controller
 ---
 

@@ -8,6 +8,7 @@ track: noita
 depends: [phase-change-expander, material-thermal-model]
 blocked-by: []
 areas: [sim-rules]
+runner: claude
 group: gas-liquid-phase-change
 ---
 

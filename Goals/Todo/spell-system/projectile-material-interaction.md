@@ -8,6 +8,7 @@ track: noita
 depends: [projectile-physics, material-property-catalog]
 blocked-by: []
 areas: [sim-rules, spells]
+runner: claude
 group: spell-system
 ---
 

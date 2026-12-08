@@ -8,6 +8,7 @@ track: noita
 depends: [wand-part-save-codec]
 blocked-by: []
 areas: [spell-system, sim-engine]
+runner: claude
 group: wand-component-assembly
 ---
 

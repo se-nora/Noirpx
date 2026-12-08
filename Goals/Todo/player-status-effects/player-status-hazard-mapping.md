@@ -8,6 +8,7 @@ track: noita
 depends: [player-status-effect-slots]
 blocked-by: []
 areas: [sim-rules, character]
+runner: claude
 group: player-status-effects
 ---
 

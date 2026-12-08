@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [sim-rules]
+runner: claude
 group: health-damage-system
 ---
 

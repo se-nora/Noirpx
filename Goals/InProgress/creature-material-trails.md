@@ -8,6 +8,7 @@ track: noita
 depends: [creature-species-framework, creature-defenses-and-status, material-reactions]
 blocked-by: []
 areas: [sim-rules]
+runner: claude
 ---
 
 ## Why

@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [audio, host]
+runner: claude
 group: audio-engine
 ---
 

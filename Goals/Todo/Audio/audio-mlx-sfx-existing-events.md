@@ -8,6 +8,7 @@ track: noita
 depends: [audio-material-sound-assets, audio-sfx-pcm-encoding-fix, audio-material-contact-host]
 blocked-by: []
 areas: [audio, assets]
+runner: claude
 group: audio
 ---
 

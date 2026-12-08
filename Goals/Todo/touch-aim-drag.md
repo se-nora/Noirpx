@@ -8,6 +8,7 @@ track: platform
 depends: [input-adapters-module, input-snapshot-contract]
 blocked-by: []
 areas: [input-adapters-ios]
+runner: claude
 group: touch-wand-casting
 ---
 

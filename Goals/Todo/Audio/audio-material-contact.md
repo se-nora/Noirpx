@@ -8,6 +8,7 @@ track: noita
 depends: [audio-core, material-reactions, audio-material-contact-host, audio-sfx-pcm-encoding-fix]
 blocked-by: []
 areas: [audio, sim-engine, sim-rules]
+runner: claude
 group: audio
 ---
 

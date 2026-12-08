@@ -8,6 +8,7 @@ track: test
 depends: [replay-player, caverun-advance-signature, gamemodel-adapter]
 blocked-by: []
 areas: [test]
+runner: claude
 group: input-controls-core
 ---
 

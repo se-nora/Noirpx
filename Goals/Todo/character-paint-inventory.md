@@ -8,6 +8,7 @@ track: noita
 depends: [sanctuary, flasks]
 blocked-by: [sanctuary, flasks]
 areas: [character, sim-rules]
+runner: claude
 group: character-controller
 ---
 

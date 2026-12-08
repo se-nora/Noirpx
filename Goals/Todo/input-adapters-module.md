@@ -8,6 +8,7 @@ track: infra
 depends: []
 blocked-by: []
 areas: [input-adapters]
+runner: claude
 group: input-controls-core
 ---
 

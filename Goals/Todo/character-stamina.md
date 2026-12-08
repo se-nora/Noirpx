@@ -8,6 +8,7 @@ track: noita
 depends: [character-wall-climb]
 blocked-by: []
 areas: [character, sim-rules]
+runner: claude
 group: character-controller
 ---
 

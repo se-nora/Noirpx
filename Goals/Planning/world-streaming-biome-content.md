@@ -8,6 +8,7 @@ track: noita
 depends: [world-streaming, world-biome-registry]
 blocked-by: []
 areas: [worldgen]
+runner: claude
 ---
 
 ## Why

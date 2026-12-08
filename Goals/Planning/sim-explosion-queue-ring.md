@@ -8,6 +8,7 @@ track: perf
 depends: []
 blocked-by: []
 areas: [sim-engine]
+runner: claude
 ---
 
 ## Why

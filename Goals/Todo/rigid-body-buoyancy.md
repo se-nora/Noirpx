@@ -8,6 +8,7 @@ track: noita
 depends: [material-liquid-roster]
 blocked-by: []
 areas: [entities, sim-rules]
+runner: claude
 runner: opencode
 ---
 

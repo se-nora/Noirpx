@@ -8,6 +8,7 @@ track: noita
 depends: [wand-part-types-and-stats, wand-part-loot-drops, wand-sanctuary-assemble-ui]
 blocked-by: []
 areas: [persistence-core]
+runner: claude
 group: wand-component-assembly
 ---
 

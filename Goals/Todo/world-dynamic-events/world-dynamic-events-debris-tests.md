@@ -8,6 +8,7 @@ track: noita
 depends: [world-dynamic-events-debris]
 blocked-by: []
 areas: [sim-engine]
+runner: claude
 group: world-dynamic-events
 ---
 

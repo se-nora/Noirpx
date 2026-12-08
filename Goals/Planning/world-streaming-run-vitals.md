@@ -8,6 +8,7 @@ track: noita
 depends: [world-streaming-host-integration]
 blocked-by: []
 areas: [player, sim-rules]
+runner: claude
 ---
 
 ## Why

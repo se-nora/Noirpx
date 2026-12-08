@@ -8,6 +8,7 @@ track: perf
 depends: [chunk-priority-tracker, priority-banded-simulation]
 blocked-by: []
 areas: [host, streaming]
+runner: claude
 group: demand-driven-chunk-streaming
 ---
 

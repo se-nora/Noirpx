@@ -8,6 +8,7 @@ track: noita
 depends: [character-input-buffer]
 blocked-by: []
 areas: [character, sim-rules]
+runner: claude
 group: character-controller
 ---
 

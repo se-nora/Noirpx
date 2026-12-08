@@ -8,6 +8,7 @@ track: noita
 depends: [creature-species-framework, creature-pathfinding-unblock]
 blocked-by: []
 areas: [entities]
+runner: claude
 ---
 
 ## Why

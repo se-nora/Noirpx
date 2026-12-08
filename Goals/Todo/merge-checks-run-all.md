@@ -8,6 +8,7 @@ track: infra
 depends: [slow-tier-failures]
 blocked-by: []
 areas: [tooling, tests-infra]
+runner: claude
 ---
 
 ## Why

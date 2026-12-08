@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [sim-rules, entities]
+runner: claude
 ---
 
 ## Why

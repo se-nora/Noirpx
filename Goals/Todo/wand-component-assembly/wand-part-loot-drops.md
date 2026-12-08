@@ -8,6 +8,7 @@ track: noita
 depends: [creature-corpse-loot-carry, wand-part-types-and-stats]
 blocked-by: []
 areas: [entities]
+runner: claude
 group: wand-component-assembly
 ---
 

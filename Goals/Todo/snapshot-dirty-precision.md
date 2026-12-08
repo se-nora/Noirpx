@@ -7,6 +7,7 @@ track: perf
 depends: [snapshot-incremental-6-perf-tests]
 blocked-by: []
 areas: [sim-engine]
+runner: claude
 complexity: 4
 ---
 

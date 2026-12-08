@@ -8,6 +8,7 @@ track: core
 depends: [input-snapshot-contract]
 blocked-by: []
 areas: [simulation-core, sim-engine]
+runner: claude
 group: input-controls-core
 ---
 

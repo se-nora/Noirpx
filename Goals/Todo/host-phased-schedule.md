@@ -8,6 +8,7 @@ track: perf
 depends: [phased-replay-suite-verification]
 blocked-by: []
 areas: [host, simulation-worker]
+runner: claude
 ---
 
 ## Why

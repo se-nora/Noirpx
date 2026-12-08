@@ -8,6 +8,7 @@ track: noita
 depends: [audio-mlx-sfx-existing-events]
 blocked-by: []
 areas: [audio, assets, sim-rules]
+runner: claude
 group: audio
 ---
 

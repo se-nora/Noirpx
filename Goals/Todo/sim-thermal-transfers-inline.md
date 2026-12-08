@@ -8,6 +8,7 @@ track: perf
 depends: [sim-scratch-buffers, sim-destinations-in-scratch]
 blocked-by: []
 areas: [sim-engine]
+runner: claude
 ---
 
 ## Why

@@ -8,6 +8,7 @@ track: noita
 depends: [material-property-catalog]
 blocked-by: []
 areas: [sim-rules]
+runner: claude
 group: gas-liquid-phase-change
 ---
 

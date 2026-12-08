@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [survival-kit]
+runner: claude
 ---
 
 ## Why

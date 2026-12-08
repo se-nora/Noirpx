@@ -8,6 +8,7 @@ track: core
 depends: [input-slot-migration, caverun-advance-signature]
 blocked-by: []
 areas: [simulation-worker]
+runner: claude
 group: input-controls-core
 ---
 

@@ -8,6 +8,7 @@ track: noita
 depends: [audio-spatial, audio-event-velocity]
 blocked-by: []
 areas: [audio, host]
+runner: claude
 group: audio-engine
 ---
 

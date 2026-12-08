@@ -7,6 +7,7 @@ track: perf
 depends: [snapshot-incremental-5-renderer-atlas, render-material-color-exhaustive]
 blocked-by: []
 areas: [renderer, rendering, app-host, tests-infra]
+runner: claude
 complexity: 7
 ---
 

@@ -8,6 +8,7 @@ track: noita
 depends: [creature-wand-casting-core, creature-projectile-player-damage]
 blocked-by: []
 areas: [entities, spells, sim-rules]
+runner: claude
 group: creature-spell-casters
 ---
 

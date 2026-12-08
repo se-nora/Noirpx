@@ -8,6 +8,7 @@ track: infra
 depends: [audio-deterministic-scheduler]
 blocked-by: []
 areas: [audio, test, ci]
+runner: claude
 group: audio-engine
 ---
 

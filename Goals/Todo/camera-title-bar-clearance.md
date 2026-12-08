@@ -7,6 +7,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [renderer, app-host]
+runner: claude
 complexity: 4
 ---
 

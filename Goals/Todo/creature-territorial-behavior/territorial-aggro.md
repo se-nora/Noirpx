@@ -8,6 +8,7 @@ track: noita
 depends: [territory-component]
 blocked-by: []
 areas: [creature-ai, entities]
+runner: claude
 group: creature-territorial-behavior
 ---
 

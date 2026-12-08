@@ -8,6 +8,7 @@ track: noita
 depends: [input-adapters-module, input-snapshot-contract, keyboard-mouse-adapter, touch-adapter, gamepad-adapter-stub, binding-store, replay-recorder, replay-player, input-slot-migration, simulation-worker-input, caverun-advance-signature, gamemodel-adapter, deprecate-gameplayinput, manual-verification, integration-tests]
 blocked-by: []
 areas: [platform, input]
+runner: claude
 group: input-controls-core
 ---
 

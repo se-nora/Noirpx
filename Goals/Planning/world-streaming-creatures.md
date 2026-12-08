@@ -8,6 +8,7 @@ track: noita
 depends: [world-streaming-host-integration, world-streaming-biome-content]
 blocked-by: []
 areas: [creature-ai, entities]
+runner: claude
 ---
 
 ## Why

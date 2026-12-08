@@ -8,6 +8,7 @@ track: noita
 depends: [biome-material-behavior-registry, material-electricity]
 blocked-by: []
 areas: [sim-rules, world]
+runner: claude
 group: biome-material-behaviors
 ---
 

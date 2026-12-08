@@ -8,6 +8,7 @@ track: feature
 depends: [input-snapshot-contract]
 blocked-by: []
 areas: [replay]
+runner: claude
 group: input-controls-core
 ---
 

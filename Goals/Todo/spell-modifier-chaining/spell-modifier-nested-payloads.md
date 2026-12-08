@@ -8,6 +8,7 @@ track: noita
 depends: [spell-modifier-payloads]
 blocked-by: []
 areas: [spell-system]
+runner: claude
 group: spell-modifier-chaining
 ---
 

@@ -8,6 +8,7 @@ track: noita
 depends: [creature-pathfinding-unblock, health-damage-system]
 blocked-by: []
 areas: [entities, spells]
+runner: claude
 group: creature-spell-casters
 ---
 

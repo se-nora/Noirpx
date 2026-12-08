@@ -7,6 +7,7 @@ track: feature
 depends: []
 blocked-by: []
 areas: [app-host, ui]
+runner: claude
 complexity: 4
 ---
 

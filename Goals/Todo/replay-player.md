@@ -8,6 +8,7 @@ track: feature
 depends: [replay-recorder]
 blocked-by: []
 areas: [replay]
+runner: claude
 group: input-controls-core
 ---
 

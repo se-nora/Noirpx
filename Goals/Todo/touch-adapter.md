@@ -8,6 +8,7 @@ track: platform
 depends: [input-snapshot-contract, binding-store]
 blocked-by: []
 areas: [input-adapters-ios]
+runner: claude
 group: input-controls-core
 ---
 

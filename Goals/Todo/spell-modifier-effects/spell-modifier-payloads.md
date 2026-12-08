@@ -8,6 +8,7 @@ track: noita
 depends: [spell-modifier-core-effects]
 blocked-by: []
 areas: [spell-system]
+runner: claude
 group: spell-modifier-effects
 ---
 

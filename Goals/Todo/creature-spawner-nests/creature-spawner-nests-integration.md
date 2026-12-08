@@ -8,6 +8,7 @@ track: noita
 depends: [creature-spawner-nests-entity, creature-spawner-nests-placement, creature-spawner-nests-spawn-logic, creature-spawner-nests-destruction]
 blocked-by: []
 areas: [entities, sim-rules, persistence]
+runner: claude
 group: creature-spawner-nests
 ---
 

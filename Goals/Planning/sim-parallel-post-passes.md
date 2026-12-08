@@ -8,6 +8,7 @@ track: perf
 depends: [host-phased-schedule]
 blocked-by: []
 areas: [sim-engine]
+runner: claude
 ---
 
 ## Why

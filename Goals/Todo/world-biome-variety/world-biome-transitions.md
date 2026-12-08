@@ -8,6 +8,7 @@ track: noita
 depends: [world-biome-registry]
 blocked-by: []
 areas: [worldgen]
+runner: claude
 group: world-biome-variety
 ---
 

@@ -8,6 +8,7 @@ track: infra
 depends: []
 blocked-by: []
 areas: [worldgen, sim-engine, test]
+runner: claude
 ---
 
 ## Why

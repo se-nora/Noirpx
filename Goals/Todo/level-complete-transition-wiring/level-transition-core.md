@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [sim-engine]
+runner: claude
 group: level-complete-transition-wiring
 ---
 

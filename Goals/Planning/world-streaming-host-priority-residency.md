@@ -8,6 +8,7 @@ track: perf
 depends: [world-streaming-host-integration]
 blocked-by: []
 areas: [sim-engine, host]
+runner: claude
 ---
 
 ## Why

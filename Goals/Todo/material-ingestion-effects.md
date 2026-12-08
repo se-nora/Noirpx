@@ -8,6 +8,7 @@ track: noita
 depends: [flasks, material-stains-and-coatings, material-liquid-roster]
 blocked-by: []
 areas: [player]
+runner: claude
 ---
 
 ## Why

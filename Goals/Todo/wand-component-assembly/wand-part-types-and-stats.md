@@ -8,6 +8,7 @@ track: noita
 depends: [wand-casting-core]
 blocked-by: []
 areas: [spell-system]
+runner: claude
 group: wand-component-assembly
 ---
 

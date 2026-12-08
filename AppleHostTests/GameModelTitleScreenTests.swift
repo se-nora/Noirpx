@@ -1426,8 +1426,6 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(bundle.tick, saved.tick + bundle.totalSteps)
     }
 
-
-
     func testPickerLoadsChosenSlotNotNewest() async throws {
         let dir = try makeTempDir()
         let model = makeModel(dir)

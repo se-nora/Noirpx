@@ -77,7 +77,12 @@ same checks as a load. `slotStatuses()` returns `.empty`, `.occupied(metadata)`
 or `.corrupted` for each of the three slots and reads only the 24-byte header,
 the file size, and the sidecar: no payload, no digest. A damaged payload behind
 a valid header and sidecar is still listed as occupied; the worker's decode
-rejects it on load. A slot file of 4 GiB + 24 bytes or more used to trap in
+rejects it on load. After such a failed content load the host lists that slot as
+corrupted while its content is unchanged ([hud.md](hud.md), "Failed content").
+Adding a raw code to any saved enum other than creature kind, biome hazard kind
+or material requires a `rulesVersion` bump, so the load-failure classification
+stays valid.
+A slot file of 4 GiB + 24 bytes or more used to trap in
 `load(slot:)` and now returns `.corrupted(.corruptedSave)`; `slotStatuses()`
 lists it as corrupted.
 

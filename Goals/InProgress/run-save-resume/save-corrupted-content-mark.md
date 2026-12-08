@@ -36,3 +36,13 @@ A save with a valid header and sidecar but damaged content lists as healthy and 
 
 ## Result
 
+A slot whose content the worker rejects on load lists as Corrupted with Delete until it is deleted, saved to, or the app relaunches. Nothing is persisted. The mark holds the bytes that failed: it also ends when the slot's content changes or cannot be read, and Delete removes a healthy-header slot only while its content still equals those bytes.
+
+Narrower than "decode or restore failure": version and flag refusals, sanctuary, non-`SaveError` failures, and unknown creature, hazard, blueprint or material identifiers mark nothing, because such a save can be intact for a newer build that shares the save folder. Adding a code to any other saved enum needs a `rulesVersion` bump (`docs/interfaces/save-format.md`).
+
+Checks: `CorruptedSlotMarksTests` 9/9, `AppleHostTests` 348/348, `scripts/checks.sh --quick` passed. Headless macOS Release run (save folder `build/launch/run1/saves`, not `.goal/`): the damaged slot showed Corrupted with Delete, and deleting it emptied the slot.
+
+No showcase scenario: the change is host save-slot state, which `CaptureComparison` does not render.
+
+Unverified: physical iPhone, touch and iOS layout; the marked card in the save-mode picker; the mark ending on relaunch (follows from it being memory only); no check enforces the `rulesVersion` rule above.
+

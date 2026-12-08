@@ -1,4 +1,5 @@
 import Foundation
+import GamePersistence
 import SimulationCore
 
 /// Why a save request was refused before anything was written. The messages
@@ -54,6 +55,96 @@ public enum RunSavePreparation {
         } catch SaveError.sanctuaryActive {
             throw RunSaveRefusal.sanctuary
         }
+    }
+}
+
+/// What a failed load says about the slot file it came from.
+public enum RunLoadFailureKind: Equatable, Sendable {
+    /// The bytes themselves cannot be restored into a run.
+    case damagedContent
+    /// Anything else, including version refusals and unknown creature, biome
+    /// hazard, material or blueprint identifiers, which an intact newer save can carry.
+    case notContent
+
+    public init(_ error: any Error) {
+        guard let saveError = error as? SaveError else {
+            self = .notContent
+            return
+        }
+        // No `default`: a new `SaveError` case must be classified here.
+        switch saveError {
+        case .unknownFormatVersion, .unsupportedRulesVersion, .unsupportedDigestVersion,
+             .unsupportedFlags, .sanctuaryActive:
+            self = .notContent
+        // New kinds and materials ship without a version bump (`Material.crystal` did), so an older build
+        // sharing the save folder sees them in an intact save.
+        case .creatureKindUnknown, .biomeHazardKindUnknown, .invalidBlueprintId, .unknownMaterial:
+            self = .notContent
+        case .truncatedInput, .badMagic, .payloadSizeMismatch, .oversizedPayload, .oversizedCount,
+             .chunkCountMismatch, .duplicateChunk, .nonCanonicalChunkOrder, .nonCanonicalCommandOrder,
+             .outOfRangeChunk, .outOfRangeCell, .invalidCellEntry, .invalidMotionState,
+             .commandTickNotInFuture, .invalidCommandFlag, .invalidGameplayField, .digestMismatch,
+             .unsupportedWandCount, .worldMetadataMismatch, .malformedChunk, .wandCountOutOfRange, .levelOutOfRange,
+             .worldHeightOutOfRange, .worldWidthOutOfRange, .worldDimensionProductOutOfRange,
+             .duplicateCreatureIds, .flaskCountOutOfRange, .flaskEntryCountOutOfRange,
+             .flaskTotalCountOutOfRange, .wandNextSlotIndexOutOfRange, .wandActiveSlotIndexOutOfRange,
+             .biomeHazardSizeOutOfRange, .excessiveEmptyChunks:
+            self = .damagedContent
+        }
+    }
+}
+
+/// In-memory record of slots whose content failed to load although the file
+/// header reads healthy; such a slot is listed as corrupted. A mark holds the
+/// failed bytes, so a good save written over them is never offered for deletion.
+public struct CorruptedSlotMarks: Equatable, Sendable {
+    /// Slot to the bytes whose load failed.
+    private var content: [Int: Data] = [:]
+
+    public init() {}
+
+    /// Marks `slot` only if it still holds the bytes that failed to load.
+    @discardableResult
+    public mutating func markFailedLoad(slot: Int, loadedContent: Data, currentContent: Data?) -> Bool {
+        guard currentContent == loadedContent else { return false }
+        content[slot] = loadedContent
+        return true
+    }
+
+    public mutating func clear(slot: Int) {
+        content[slot] = nil
+    }
+
+    public func isMarked(slot: Int) -> Bool {
+        content[slot] != nil
+    }
+
+    /// True when `slot` is marked and `currentContent` is the marked bytes.
+    public func matches(slot: Int, currentContent: Data?) -> Bool {
+        guard let marked = content[slot] else { return false }
+        return marked == currentContent
+    }
+
+    /// Overlays the marks on the statuses read from disk (index i is slot
+    /// i + 1): an occupied slot that still holds its marked bytes becomes
+    /// `.corrupted`, otherwise the disk status stands and the mark is dropped.
+    /// The mark also ends when the slot's content changes or cannot be read,
+    /// which is the safe direction. `currentContent` is called only for marked
+    /// occupied slots.
+    public mutating func apply(
+        to statuses: [SaveSlotStatus], currentContent: (Int) -> Data?
+    ) -> [SaveSlotStatus] {
+        var result = statuses
+        for index in result.indices {
+            let slot = index + 1
+            guard isMarked(slot: slot) else { continue }
+            if case .occupied = result[index], matches(slot: slot, currentContent: currentContent(slot)) {
+                result[index] = .corrupted
+            } else {
+                clear(slot: slot)
+            }
+        }
+        return result
     }
 }
 

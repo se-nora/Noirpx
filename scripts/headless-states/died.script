@@ -6,7 +6,9 @@ click-tag titleSeedDigit:2
 click-tag titleSeedStart
 until loaded timeout=120000
 wait 1500
-keydown d
-until screen=died timeout=120000
-keyup d
+# how: pours lava on the spawn point, so dying needs no particular terrain or fall damage
+key 8
+drag 70 80 140 80 1500
+drag 140 80 70 80 1500
+until screen=died timeout=60000
 capture died

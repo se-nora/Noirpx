@@ -68,11 +68,21 @@ music: no generation runs in it.
    `scripts/generate-music-bgm.ps1`: one `Gen` line per sound with name,
    seconds, base seed, take count and prompt; `-Only`, `-Force`, `-DryRun`,
    `-SeedOffset`; skips existing files; logs prompt and seed per take.
-   Output `<category>/<sound>_<n>.wav` under `D:\Noirpx\output\sfx`. Loops
+   Output `<category>/<sound>_<n>.wav` under `.audio-out\sfx` (like the music). Loops
    use the same `--loop` crossfade as the music, or a documented equivalent.
-   Write the generator CLI it calls (`D:\Noirpx\generate_sfx.py` or similar,
-   outside the repo, like `generate_music_ace.py`) only as far as the
-   script needs; a dry run must print every command.
+   Write the generator CLI it calls (`scripts/audio-gen/generate_sfx.py`, next to
+   `generate_music_ace.py`, with its own setup like `setup-ace.ps1`) only as far as the script needs; a dry run must
+   print every job.
+   **Models load once per run.** There are hundreds of short takes, and model
+   loading takes far longer than rendering one (the music run lost most of its
+   time to a reload per track). The CLI takes `--jobs <file>` with one JSON
+   argument list per line, the same format as `generate_music_ace.py --jobs`,
+   loads the model on the first job and keeps it for the rest; a failing job
+   is reported and the run goes on. The takes of one sound render in one
+   pipeline call (`num_waveforms_per_prompt`, seeds `base..base+n-1`) where
+   that keeps them reproducible. `generate-sfx.ps1` writes all selected takes
+   to one jobs file and makes a single generator call; a take counts as made
+   only if its file is newer than the run's start.
 5. **Hand-off**: `## Result` lists the take count and total seconds, and the
    command to run. Generating, auditioning and committing the takes (AAC `.m4a` in
    Git LFS under `Assets/audio/sfx/`, with a `manifest.json`, like
@@ -91,6 +101,9 @@ as they are. This goal does not touch those files.
   the goal that adds its hook, its take count, length and prompt.
 - `.\scripts\generate-sfx.ps1 -DryRun` prints one command per take and the
   total take count and seconds; the same seed gives the same command.
+- A real run of two sounds (a short check, not the full set) starts one
+  generator process and loads the model once: the log shows one model load
+  and the per-take render times.
 - The generator decision and licence are recorded in PLAN.md.
 - No generated audio, no app or bundle change; no showcase scenario (docs and
   tooling only). Say so in `## Result`.

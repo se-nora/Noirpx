@@ -13,7 +13,7 @@ group: audio
 
 ## Why
 
-`Assets/audio/music/` now holds 47 first-pass tracks generated with ACE-Step
+`Assets/audio/music/` now holds 46 first-pass tracks generated with ACE-Step
 (see `docs/music-bgm-plan.md` and `Assets/audio/music/manifest.json`): per biome
 two exploration loops and one combat loop, plus title, loading, sanctuary,
 sandbox, run-summary, boss, overlay-state loops and seven stingers. None of

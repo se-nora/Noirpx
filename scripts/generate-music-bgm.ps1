@@ -3,14 +3,21 @@
 # Design notes, track roles and where each track plays: docs/music-bgm-plan.md.
 # Goal that runs this: Goals/Planning/music-bgm-generate.md.
 #
-# Each Gen line is one call to D:\Noirpx\generate-music-ace.ps1 (one track per
-# call, run one after another). ACE-Step makes the whole track in one pass at
-# 48 kHz stereo, and --loop blends the end into the start.
+# The Gen lines are collected into one jobs file (<OutDir>\jobs.jsonl) and
+# rendered by a single `generate-music-ace.ps1 --jobs` call, so the models load
+# once for the whole run; -OneByOne starts one process per track instead.
+# ACE-Step makes the whole track in one pass at 48 kHz stereo, and --loop
+# blends the end into the start.
 #
 # Each biome's combat track is a *cover* of that biome's explore_a take
 # (--source explore_a.raw.wav). It reuses the explore_a loop point, so the two
 # have the same length and line up beat for beat and can layer or crossfade.
 # If explore_a is missing, combat falls back to a fresh text2music track.
+#
+# Setup (once): scripts\audio-gen\setup-ace.ps1; see docs/audio-generation.md.
+# Output goes to <repo>\.audio-out\music (gitignored) unless $env:NOIRPX_AUDIO_OUT
+# or -OutDir says otherwise; scripts\audio-gen\export-music.ps1 then encodes the
+# kept takes into Assets/audio/music.
 #
 # Usage (PowerShell 7, from anywhere):
 #   .\scripts\generate-music-bgm.ps1                          # everything, skips files that exist
@@ -21,22 +28,25 @@
 # A seed reproduces a take; for another take of the same track pass -SeedOffset 1000.
 
 param(
-    [string]   $Generator     = "D:\Noirpx\generate-music-ace.ps1",
-    [string]   $OutDir        = "D:\Noirpx\output\music",
+    [string]   $Generator     = (Join-Path $PSScriptRoot "audio-gen\generate-music-ace.ps1"),
+    [string]   $OutDir        = $(if ($env:NOIRPX_AUDIO_OUT) { Join-Path $env:NOIRPX_AUDIO_OUT "music" } else { Join-Path $PSScriptRoot "..\.audio-out\music" }),
     [string]   $Model         = "acestep-v15-turbo",
     [double]   $CoverStrength = 0.3,   # how long explore_a's structure guides combat (higher = calmer, closer to explore_a)
     [double]   $CoverNoise    = 0.0,   # 0 = new performance; higher keeps explore_a's actual sound
     [string[]] $Only          = @(),
     [int]      $SeedOffset    = 0,
     [switch]   $Force,
-    [switch]   $DryRun
+    [switch]   $DryRun,
+    [switch]   $OneByOne       # one generator process per track (models reload every time)
 )
 
 $ErrorActionPreference = "Stop"
+$OutDir = [System.IO.Path]::GetFullPath($OutDir)
 $LoopSuffix  = ", instrumental video game soundtrack"
 $StingSuffix = ", instrumental, short video game music sting, clear ending"
 $Log = Join-Path $OutDir "prompts.tsv"
 $script:Failed = @()
+$script:Jobs = @()       # tracks for the single batch call (unless -OneByOne)
 
 function Gen {
     param(
@@ -63,7 +73,9 @@ function Gen {
     if (-not $Sting) { $cmd += @("--loop", "--loop-crossfade", "4", "--loop-search", "2") }
     if ($CoverOf) {
         $src = Join-Path $OutDir ($CoverOf.Replace('/', '\') + ".raw.wav")
-        if ((Test-Path $src) -or $DryRun) {
+        $srcWav = Join-Path $OutDir ($CoverOf.Replace('/', '\') + ".wav")
+        $madeEarlier = @($script:Jobs | Where-Object { $_.Out -eq $srcWav }).Count -gt 0
+        if ((Test-Path $src) -or $DryRun -or $madeEarlier) {
             $cmd += @("--source", $src, "--strength", "$CoverStrength", "--noise-strength", "$CoverNoise")
         } else {
             Write-Warning "$Name`: $CoverOf not generated yet, making combat from text only"
@@ -73,11 +85,25 @@ function Gen {
     if ($DryRun) { Write-Host ("generate-music-ace.ps1 " + (($cmd | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join ' ')); return }
 
     New-Item -ItemType Directory -Force (Split-Path $out) | Out-Null
+    $job = [pscustomobject]@{ Name = $Name; Out = $out; Cmd = $cmd
+        Row = "$Name`t$Seconds`t$seed`t$Model`t$Key`t$Bpm`t$CoverOf`t$full" }
+    if (-not $OneByOne) { $script:Jobs += $job; return }
+
     Write-Host "==> $Name ($Seconds s, seed $seed) $(Get-Date -Format HH:mm:ss)" -ForegroundColor Cyan
+    $started = Get-Date
     & $Generator @cmd
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) { Write-Warning "FAILED: $Name"; $script:Failed += $Name; return }
+    Complete-Job $job $started
+}
+
+function Complete-Job($job, [datetime] $started) {
+    # Made by this run = the file exists and is newer than the start
+    # (with -Force a failed job leaves the old take in place).
+    $item = Get-Item -LiteralPath $job.Out -ErrorAction SilentlyContinue
+    if (-not $item -or $item.LastWriteTime -lt $started) {
+        Write-Warning "FAILED: $($job.Name)"; $script:Failed += $job.Name; return
+    }
     if (-not (Test-Path $Log)) { "name`tseconds`tseed`tmodel`tkey`tbpm`tcover_of`tprompt" | Set-Content $Log }
-    "$Name`t$Seconds`t$seed`t$Model`t$Key`t$Bpm`t$CoverOf`t$full" | Add-Content $Log
+    $job.Row | Add-Content $Log
 }
 
 # ============================================================== BIOMES
@@ -161,12 +187,23 @@ Gen run_summary/aftermath 120 3202 -Key "D minor" -Bpm 66 "quiet aftermath, musi
 # ============================================================== STINGERS (one-shots)
 # ACE-Step's minimum length is 10 s; trim and fade each sting by ear afterwards.
 Gen sting/run_start      10 4001 -Sting -Key "D minor" "short ominous opening sting, low drum hit, rising synth swell, descent begins"
-Gen sting/level_complete 10 4002 -Sting -Key "F major" "short triumphant sting, bright bells, warm brass chord, relief"
+Gen sting/level_complete 10 4002 -Sting -Key "D minor" "short heroic victory sting, slow low brass fanfare rising to a held major chord, timpani roll, low strings swelling underneath, hard-won triumph, solemn and glorious, cinematic"
 Gen sting/perk_taken     10 4003 -Sting "short magical power-up sting, sparkling arpeggio, shimmering chime"
 Gen sting/new_best       10 4004 -Sting "short victorious fanfare sting, bright synth brass, rising arpeggio, celebration"
-Gen sting/boss_appears   10 4005 -Sting -Key "D minor" "short menacing sting, huge low brass hit, deep impact, dread"
-Gen sting/boss_defeated  12 4006 -Sting -Key "D major" "short heroic victory sting, full orchestra chord, timpani roll, triumphant resolve"
+Gen sting/boss_appears   10 4005 -Sting -Key "D minor" "short terrifying horror sting, dissonant low brass cluster swelling out of silence, sub-bass boom, screeching high string tremolo, tolling funeral bell, pounding heartbeat drum, dark and sinister, overwhelming dread, facing death"
+Gen sting/boss_defeated  14 4006 -Sting -Key "D major" "epic orchestral victory fanfare, bold trumpet melody soaring upward, full brass and strings in unison, cymbal crash, booming timpani, final huge sustained major chord, legendary achievement, exultant and glorious, heroic film score climax"
 Gen sting/death          10 4007 -Sting -Key "D minor" "short tragic sting, descending piano notes, low string swell, fading"
+
+if ($script:Jobs.Count -gt 0) {
+    $jobsFile = Join-Path $OutDir "jobs.jsonl"
+    $script:Jobs | ForEach-Object { ConvertTo-Json -Compress -InputObject @($_.Cmd) } |
+        Set-Content -Encoding utf8 $jobsFile
+    Write-Host ("==> batch of $($script:Jobs.Count) track(s) $(Get-Date -Format HH:mm:ss): " +
+                (($script:Jobs | ForEach-Object Name) -join ', ')) -ForegroundColor Cyan
+    $started = Get-Date
+    & $Generator --jobs $jobsFile
+    foreach ($job in $script:Jobs) { Complete-Job $job $started }
+}
 
 if ($script:Failed.Count -gt 0) { Write-Warning ("Failed: " + ($script:Failed -join ', ')) }
 Write-Host "Done. Outputs in $OutDir, prompts logged to $Log" -ForegroundColor Green

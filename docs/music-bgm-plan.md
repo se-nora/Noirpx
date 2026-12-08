@@ -73,8 +73,8 @@ flooded, frozen, fungal, ember, crystallab.
 
 ## Generator and known limits
 
-The tracks are made with ACE-Step 1.5 (`D:\Noirpx\generate-music-ace.ps1`,
-turbo model). Key and tempo go in as `--key` / `--bpm`. ACE-Step only knows
+The tracks are made with ACE-Step 1.5 (`scripts/audio-gen/`, turbo model;
+setup and workflow in [audio-generation.md](audio-generation.md)). Key and tempo go in as `--key` / `--bpm`. ACE-Step only knows
 major and minor keys, so dorian and phrygian biomes are passed as their minor
 key and keep the mode word in the prompt.
 

@@ -16,3 +16,7 @@ __pycache__/
 
 # Per-worktree note for the next agent on the same goal; never committed.
 /HANDOFF.md
+
+# Generated audio (scripts/generate-music-bgm.ps1 default output); only the
+# exported takes in Assets/audio are committed.
+/.audio-out/

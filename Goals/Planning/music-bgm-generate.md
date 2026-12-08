@@ -6,7 +6,7 @@ priority: 40
 complexity: 4
 track: noita
 depends: []
-blocked-by: [needs the Windows RTX 2080 Ti machine with generate_audio.py and a person to listen to the takes]
+blocked-by: [needs the Windows RTX 2080 Ti machine with ACE-Step (generate-music-ace.ps1 in D:/Noirpx) and a person to listen to the takes]
 areas: [audio, assets]
 group: audio
 ---
@@ -34,7 +34,7 @@ state and run-summary tracks and seven stingers. 47 files, all loops 60-180 s.
    <n>`. Record keepers and rejected seeds in `## Result`.
 3. **Integrate what the engine already supports**: convert each biome's
    `explore_a` to `music-<slug>-base.caf` and `combat` to
-   `music-<slug>-layer1.caf` (`afconvert -f caff -d LEI16@48000 -c 2`), and
+   `music-<slug>-layer1.caf` (`afconvert -f caff -d LEI16@48000 -c 2`; the WAVs are already 48 kHz stereo), and
    replace the 10 s stems. File names do not change, so
    `AudioManifest.json` does not change.
 4. **Keep the rest** (explore_b, menus, sanctuary, boss, states, stingers) out

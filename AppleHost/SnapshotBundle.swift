@@ -312,7 +312,8 @@ public struct SnapshotBundle: Sendable {
             projectileSnapshots: fullSnapshot.projectiles,
             debrisSnapshots: fullSnapshot.debris,
             rigidBodySnapshots: fullSnapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            deadCreatureTracking: &deadTracking,
+            pickups: run.pickups
         )
 
         return SnapshotBundle(
@@ -390,7 +391,8 @@ public struct SnapshotBundle: Sendable {
             projectileSnapshots: snapshot.projectiles,
             debrisSnapshots: snapshot.debris,
             rigidBodySnapshots: snapshot.rigidBodies,
-            deadCreatureTracking: &deadTracking
+            deadCreatureTracking: &deadTracking,
+            pickups: run.pickups
         )
 
         return SnapshotBundle(

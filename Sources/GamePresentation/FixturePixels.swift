@@ -323,7 +323,8 @@ public enum FixturePixels {
     /// Counts chunks with at least one nonempty cell in the camera.
     public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
                                  character: FixtureCharacter? = nil,
-                                 creatures: [Creature] = [], frame: UInt64 = 0)
+                                 creatures: [Creature] = [], pickups: [PickupEntity] = [],
+                                 frame: UInt64 = 0)
         -> (pixels: [UInt8], renderedChunks: Int) {
         let width = viewport.columns
         let height = viewport.rows
@@ -449,6 +450,10 @@ public enum FixturePixels {
                 }
             }
         }
+
+        // Draw loot pickup glyphs on top of creatures, ascending id.
+        drawPickups(RenderPickup.make(pickups), into: &pixels, width: width, height: height,
+                    camX: viewport.center.x, camY: viewport.center.y)
 
         // Blast flash overlay (presentation only): age-based fade + shockwave
         // ring, CPU alpha-composited over existing pixels because MetalRenderer
@@ -608,6 +613,21 @@ public enum FixturePixels {
         case .splitling:    return 0xffcc6633  // RGB (51, 102, 204)
         @unknown default:
             fatalError("Unknown creature kind: \(kind)")
+        }
+    }
+
+    /// Draws pickup glyphs in array order as opaque pixels. Shared by
+    /// `rasterize` and `rasterizeFromRenderFrame`; `CreaturePass` writes the
+    /// same colors as bytes so the RenderGraph composite stays identical.
+    static func drawPickups(_ pickups: [RenderPickup], into pixels: inout [UInt32],
+                            width: Int, height: Int, camX: Int, camY: Int) {
+        for pickup in pickups {
+            for cell in pickup.glyph {
+                let x = pickup.position.x + cell.dx - camX + width / 2
+                let y = height / 2 - 1 - pickup.position.y - cell.dy + camY
+                guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
+                pixels[y * width + x] = cell.color.littleEndian
+            }
         }
     }
 
@@ -850,6 +870,9 @@ public enum FixturePixels {
             }
             // Note: Old rasterize does NOT add hitFlash hazard marks for creatures.
         }
+
+        // Draw loot pickup glyphs on top of creatures - matches rasterize.
+        drawPickups(renderFrame.pickups, into: &pixels, width: width, height: height, camX: camX, camY: camY)
 
         // Blast flash overlay (presentation only): age-based fade + shockwave
         // ring, CPU alpha-composited over existing pixels because MetalRenderer

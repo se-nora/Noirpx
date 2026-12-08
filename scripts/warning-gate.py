@@ -15,6 +15,10 @@ A new warning fails the gate: fix it. A fixed warning fails it too, until
 --update lowers the baseline, so it cannot come back. --update never adds an
 entry. --print writes what the build reports in baseline format. --logs reads
 saved build logs instead of building.
+
+The gate also fails when the baseline has entries that the branch's fork point
+on main lacks. Only the project owner re-records a larger one (a toolchain
+update, say), with WARNING_GATE_ALLOW_GROWTH=1.
 """
 import argparse
 import collections
@@ -49,6 +53,8 @@ EXCERPT = re.compile(r"^\s*\d*\s*\|")
 LOCATED = re.compile(r"^(/[^:]+|[\w.][^:]*):(\d+):(\d+): warning: (.*)$")
 UNLOCATED = re.compile(r"(?:^|: |\] )warning: (.*)$")
 GROUP = re.compile(r" \[#[^\]]*\]*$")
+# Some tool messages name a place in their own text.
+POSITION = re.compile(r"(\.swift):\d+:\d+")
 
 
 def warnings_in(text, root):
@@ -69,7 +75,7 @@ def warnings_in(text, root):
             path, row, column, message = "-", 0, 0, unlocated.group(1)
         if path.startswith(prefix):
             path = path[len(prefix):]
-        message = GROUP.sub("", message.replace(prefix, ""))
+        message = POSITION.sub(r"\1", GROUP.sub("", message.replace(prefix, "")))
         found.add((path, int(row), int(column), message))
     return found
 
@@ -82,17 +88,44 @@ def render(counts):
     return "".join("%d\t%s\t%s\n" % (counts[key], key[0], key[1]) for key in sorted(counts))
 
 
+def parse_baseline(text, name):
+    counts = collections.Counter()
+    for number, line in enumerate(text.splitlines(), 1):
+        fields = line.split("\t")
+        if len(fields) != 3 or not fields[0].isdigit():
+            sys.exit("error: %s:%d is not 'count<TAB>file<TAB>message'" % (name, number))
+        counts[(fields[1], fields[2])] = int(fields[0])
+    return counts
+
+
 def read_baseline(path):
     if not os.path.isfile(path):
         sys.exit("error: %s is missing" % path)
-    counts = collections.Counter()
     with open(path, encoding="utf-8") as handle:
-        for number, line in enumerate(handle, 1):
-            fields = line.rstrip("\n").split("\t")
-            if len(fields) != 3 or not fields[0].isdigit():
-                sys.exit("error: %s:%d is not 'count<TAB>file<TAB>message'" % (path, number))
-            counts[(fields[1], fields[2])] = int(fields[0])
-    return counts
+        return parse_baseline(handle.read(), path)
+
+
+def git(*args):
+    """The command's output, or None when git cannot answer."""
+    result = subprocess.run(("git",) + args, capture_output=True, text=True)
+    return result.stdout if result.returncode == 0 else None
+
+
+def check_not_grown(baseline):
+    """Exit when the branch added to the baseline it forked from main with."""
+    if os.environ.get("WARNING_GATE_ALLOW_GROWTH") == "1":
+        return
+    fork = git("merge-base", "HEAD", "main")
+    committed = fork and git("show", "%s:%s" % (fork.strip(), BASELINE))
+    if committed is None:
+        return
+    grown = baseline - parse_baseline(committed, "main:" + BASELINE)
+    if grown:
+        print("warning-gate: FAIL, %s has entries main does not; fix those "
+              "warnings instead:" % BASELINE)
+        for path, message in sorted(grown):
+            print("  %s: %s" % (path, message))
+        sys.exit(1)
 
 
 def build(root):
@@ -101,7 +134,8 @@ def build(root):
     found = set()
     for name, command in BUILDS:
         log_path = "%s/%s.log" % (SCRATCH, name)
-        print("warning-gate: clean build %s (log %s)" % (name, log_path), flush=True)
+        print("warning-gate: clean build %s (log %s)" % (name, log_path),
+              file=sys.stderr, flush=True)
         with open(log_path, "wb") as log:
             status = subprocess.call(command, stdout=log, stderr=subprocess.STDOUT)
         with open(log_path, encoding="utf-8", errors="replace") as log:
@@ -124,6 +158,9 @@ def main():
     if not os.path.isfile("Package.swift"):
         sys.exit("error: run from the package root")
 
+    if not options.show:
+        # Both fail before the slow builds.
+        check_not_grown(read_baseline(BASELINE))
     if options.logs:
         found = set()
         for path in options.logs:

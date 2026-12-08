@@ -1,5 +1,5 @@
 1	-	Metadata extraction skipped, no AppIntents.framework dependency found
-1	-	Sources/SimulationCore/Persistence/SaveSlotMetadataExtraction.swift:3:8 file 'SaveSlotMetadataExtraction.swift' is part of module 'SimulationCore'; ignoring import
+1	-	Sources/SimulationCore/Persistence/SaveSlotMetadataExtraction.swift file 'SaveSlotMetadataExtraction.swift' is part of module 'SimulationCore'; ignoring import
 1	-	Target 'AppleHostTests' does not support any of the imposed platforms 'macosx' and a single platform could not be chosen from its own supported platforms ''. For backwards compatibility, it will be built for macOS.
 1	AppleHost/GameModel.swift	initialization of immutable value 'spell' was never used; consider replacing with assignment to '_' or removing it
 1	AppleHost/InputMetalView_macOS.swift	main actor-isolated property 'onInputReset' can not be referenced from a Sendable closure

@@ -36,4 +36,18 @@ python3 "$gate" --logs one.log > out 2>&1 && fail "a stale baseline passed"
 python3 "$gate" --update --logs one.log > out 2>&1 || fail "--update did not lower"
 python3 "$gate" --logs one.log > out 2>&1 || fail "lowered baseline failed"
 python3 "$gate" --logs two.log > out 2>&1 && fail "a fixed warning came back unnoticed"
+# A tool message that names a line must not depend on it.
+printf 'note: warning: %s/C.swift:3:8 ignoring import\n' "$root" > tool.log
+python3 "$gate" --print --logs tool.log > out
+printf '1\t-\tC.swift ignoring import\n' | cmp -s - out || fail "position kept in a message"
+
+# A branch cannot add entries to the baseline it took from main.
+git init -q -b main
+git add Tests/WarningBaseline.txt
+git -c user.name=test -c user.email=test@test.invalid commit -qm base
+git checkout -q -b topic
+python3 "$gate" --print --logs more.log > Tests/WarningBaseline.txt
+python3 "$gate" --logs more.log > out 2>&1 && fail "a grown baseline passed"
+WARNING_GATE_ALLOW_GROWTH=1 python3 "$gate" --logs more.log > out 2>&1 \
+    || fail "the owner override did not work"
 echo "test-warning-gate: PASS"

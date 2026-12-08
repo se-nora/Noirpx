@@ -7,7 +7,7 @@ complexity: 6
 track: infra
 depends: []
 blocked-by: []
-areas: [tooling, tests-infra, sim-engine]
+areas: [tooling, tests-infra, sim-engine, rendering, ui, app-host]
 ---
 
 ## Why

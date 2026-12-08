@@ -161,7 +161,10 @@ builds of the package with its tests, the macOS app with `AppleHostTests`, and
 the iOS Simulator app, in `.build/warning-gate`. It fails when their warnings
 differ from `Tests/WarningBaseline.txt` (file and message, with a count, so
 moving lines changes nothing). A new warning must be fixed. After fixing a
-baselined one, `--update` lowers the file; it never adds an entry. The builds
+baselined one, `--update` lowers the file; it never adds an entry, and a branch
+whose file has entries `main` lacks fails. Only the project owner re-records a
+larger file, for example after a toolchain update:
+`WARNING_GATE_ALLOW_GROWTH=1`, with `--print` giving the new content. The builds
 are clean because an incremental build does not repeat the warnings of files it
 does not recompile.
 

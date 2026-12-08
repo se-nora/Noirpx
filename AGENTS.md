@@ -65,7 +65,8 @@ Warnings stay at zero: never add one. `scripts/warning-gate.py` (every
 `scripts/checks.sh` mode) fails on any warning not in
 `Tests/WarningBaseline.txt`, which lists the ones still to be removed. After
 fixing a baselined warning, run `python3 scripts/warning-gate.py --update` and
-commit the file. Never add entries to it by hand. After updating from `main`,
+commit the file. Never add entries to it; the gate refuses a branch that does
+(a renamed file with warnings: fix them). After updating from `main`,
 resolve a conflict there by taking `main`'s file and running `--update`.
 
 ## Showcase scenarios

@@ -1,7 +1,7 @@
 ---
 id: save-corrupted-content-mark
 title: Mark a slot corrupted when its content fails to decode
-status: todo
+status: inprogress
 priority: 11
 complexity: 3
 track: noita

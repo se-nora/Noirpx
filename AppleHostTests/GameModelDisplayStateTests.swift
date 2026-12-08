@@ -160,7 +160,9 @@ final class GameModelDisplayStateTests: XCTestCase {
 
     func testWandSlotStripRendersEmptyDuringSandboxPlayback() throws {
         let model = makeModel()
+        model.openSandboxList()
         model.startSandbox(index: 0)
+        XCTAssertEqual(model.appScreen, .sandbox)
         let deadline = Date().addingTimeInterval(30)
         while model.loadingProgress != nil, Date() < deadline {
             model.simulationWorker.pump(steps: 1)

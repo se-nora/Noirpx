@@ -65,14 +65,15 @@ case "$mode" in
     run_step "warning gate" python3 scripts/warning-gate.py
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     # The app's Metal shaders compile only at run time, and a Release-only
-    # break is the one a Debug build misses, so the renderer test runs against
+    # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
-    run_step "MetalRendererTests + headless state routes macOS Release" \
+    run_step "hosted tests macOS Release" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
         ENABLE_TESTABILITY=YES test -only-testing:AppleHostTests/MetalRendererTests \
         -only-testing:AppleHostTests/HeadlessStateRouteTests \
+        -only-testing:AppleHostTests/GameModelDisplayStateTests \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 1800
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh

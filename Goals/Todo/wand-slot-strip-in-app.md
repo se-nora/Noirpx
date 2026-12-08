@@ -1,7 +1,7 @@
 ---
 id: wand-slot-strip-in-app
 title: Show the wand slot strip during normal play in the app
-status: inprogress
+status: todo
 priority: 4
 track: feature
 depends: []

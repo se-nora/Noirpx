@@ -1,7 +1,7 @@
 ---
 id: fall-damage-accumulation
 title: Soften fall damage and reset it when the fall is braked
-status: todo
+status: inprogress
 priority: 1
 complexity: 3
 track: noita

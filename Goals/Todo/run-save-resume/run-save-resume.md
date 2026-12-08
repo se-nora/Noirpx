@@ -1,7 +1,7 @@
 ---
 id: run-save-resume
 title: Full run save and resume (session meta + save slots UI)
-status: inprogress
+status: todo
 priority: 1
 complexity: 3
 track: noita

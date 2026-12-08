@@ -34,12 +34,16 @@ Matching is also too loose. A `nil` cell in `Recipe.pattern` is a wildcard,
 so extra material still yields a spell, and `damage_plus` shadows
 `divide_by` (found by reading code, not run). The owner's rule: "crafting
 should not yield results just because the thing is filled, it should only
-yield result for an exct match".
+yield result for an exct match". And: "if a pattern is smaller it should be
+able to be shifted around in the crafting area, but all other things should
+then be empty".
 
 ## Scope
 
-- A recipe matches only an exact grid: every named cell holds its material,
-  every other cell is empty, and the shape is not shifted. Update the comments,
+- A recipe matches only its exact shape, translated (not rotated or mirrored)
+  to any offset where it fits the 3x3, with every other cell empty.
+  Consumption follows the matched offset (`CraftingGrid.consumeInputs` indexes
+  the unshifted pattern today). Update the comments,
   `docs/interfaces/spells-crafting.md` and tests that rely on wildcards or
   priority order, and the stale "15 recipes" comment (there are 18).
 - Make crafting available where the owner decides.
@@ -53,8 +57,9 @@ yield result for an exct match".
 - Tests: a successful craft shows the spell in the published wand; a failed
   craft leaves the grid and the wand unchanged; full wand replaces the active
   slot.
-- Tests: each recipe's exact grid yields that recipe, `divide_by` included;
-  an extra filled cell yields nothing and consumes nothing.
+- Tests: every valid offset of every recipe (43 across the 18) yields that
+  recipe and consumes the cells at that offset; an extra filled cell yields
+  nothing and consumes nothing.
 - The macOS app shows the crafted spell in a wand.
 - A showcase scenario, or the reason none fits in `## Result`.
 

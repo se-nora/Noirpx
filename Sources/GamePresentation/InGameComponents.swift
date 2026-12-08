@@ -222,24 +222,26 @@ public struct WandSlotStrip: UIComponent, Sendable {
         // Total cell width (cells + gaps between them)
         let totalCellWidth = capacity * sCellSize + (capacity - 1) * sCellGap
 
-        // Compute spell-name widths for filled slots
-        var spellNameWidths: [Int] = []
-        var maxNameWidth = 0
-        for index in 0..<capacity {
-            if let spell = wand.slots[index] {
-                let w = BitmapFont.textWidth(spell.blueprint.name)
-                spellNameWidths.append(w)
-                if w > maxNameWidth { maxNameWidth = w }
+        // Name column: the selected slot only (one line of text, so one slot;
+        // `[` / `]` reads the others). No column for a wand with no spells.
+        var nameRuns: [DisplayTextRun] = []
+        if wand.slots.contains(where: { $0 != nil }) {
+            let selected = wand.slots.indices.contains(wand.activeSlotIndex) ? wand.slots[wand.activeSlotIndex] : nil
+            if let spell = selected {
+                nameRuns.append(DisplayTextRun(text: spell.blueprint.name, color: HUDPanelStyle.text))
+                if spell.blueprint.manaCost > 0 {
+                    nameRuns.append(DisplayTextRun(text: " \(spell.blueprint.manaCost)mp", color: HUDPanelStyle.next))
+                }
+                if spell.cooldownRemaining > 0 {
+                    nameRuns.append(DisplayTextRun(text: " cd\(spell.cooldownRemaining)", color: HUDPanelStyle.selected))
+                }
             } else {
-                spellNameWidths.append(0)
+                nameRuns.append(DisplayTextRun(text: "-", color: HUDPanelStyle.dim))
             }
         }
-
-        // Name column: only if at least one slot has a spell
-        let hasAnySpell = maxNameWidth > 0
         let nameColumnX = safeLeft + sHPad + totalCellWidth + sLabelGap
         let availableForNames = max(0, list.width - safeRight - nameColumnX)
-        let actualNameWidth = hasAnySpell ? min(maxNameWidth, availableForNames) : 0
+        let actualNameWidth = min(BitmapFont.textWidth(nameRuns.map(\.text).joined()), availableForNames)
 
         // Frame: starts at safeLeft, height = cell + 2*vPad
         let frameWidth = totalCellWidth + (actualNameWidth > 0 ? sLabelGap + actualNameWidth : 0) + sHPad
@@ -312,39 +314,13 @@ public struct WandSlotStrip: UIComponent, Sendable {
             }
         }
 
-        // 7. Shared spell-name column (to the right of all cells)
+        // 7. Name column (to the right of all cells)
         if actualNameWidth > 0 {
-            let nameX = nameColumnX
-            for index in 0..<capacity {
-                let cellY = originY + sVPad
-                if let spell = wand.slots[index] {
-                    var runs: [DisplayTextRun] = []
-                    // Spell name
-                    runs.append(DisplayTextRun(text: spell.blueprint.name, color: HUDPanelStyle.text))
-                    // Mana cost
-                    if spell.blueprint.manaCost > 0 {
-                        runs.append(DisplayTextRun(text: " \(spell.blueprint.manaCost)mp", color: HUDPanelStyle.next))
-                    }
-                    // Cooldown
-                    if spell.cooldownRemaining > 0 {
-                        runs.append(DisplayTextRun(text: " cd\(spell.cooldownRemaining)", color: HUDPanelStyle.selected))
-                    }
-                    let textRect = DisplayRect(x: nameX, y: cellY, width: actualNameWidth, height: sCellSize)
-                    items.append(.text(
-                        rect: textRect,
-                        runs: runs,
-                        baselineFromTop: baseline
-                    ))
-                } else {
-                    // Empty slot: "-"
-                    let textRect = DisplayRect(x: nameX, y: cellY, width: actualNameWidth, height: sCellSize)
-                    items.append(.text(
-                        rect: textRect,
-                        runs: [DisplayTextRun(text: "-", color: HUDPanelStyle.dim)],
-                        baselineFromTop: baseline
-                    ))
-                }
-            }
+            items.append(.text(
+                rect: DisplayRect(x: nameColumnX, y: originY + sVPad, width: actualNameWidth, height: sCellSize),
+                runs: nameRuns,
+                baselineFromTop: baseline
+            ))
         }
 
         _ = append(items, to: &list)

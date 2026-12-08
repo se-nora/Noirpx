@@ -1,7 +1,7 @@
 ---
 id: craft-delivers-spell
 title: A successful craft puts the spell in a wand the player can use
-status: blocked
+status: todo
 priority: 4
 complexity: 6
 track: noita

@@ -276,12 +276,21 @@ swift build -c release --product CaptureComparison
 .build/release/CaptureComparison --scenario lava-meets-water --out .goal/showcase/lava-meets-water.mp4
 ```
 
-`scripts/showcase-videos.sh <worktree> <base-ref> <out-dir>` renders the
-scenarios whose files were added or modified between the merge base of
-`<base-ref>` and `HEAD`, in catalog order, and prints `id<TAB>title<TAB>path`
-per video once all renders succeed. It renders at most three
+`Tests/ScenarioFingerprints/<id>.txt` holds the fingerprint of each
+scenario's end state; the unit tests fail when one is stale. Record them after
+an intended change:
+
+```sh
+swift run -c release CaptureComparison --record-fingerprints Tests/ScenarioFingerprints
+```
+
+`scripts/showcase-videos.sh <worktree> <base-ref> <out-dir>` renders, between
+the merge base of `<base-ref>` and `HEAD`, the scenarios whose files were added
+or modified and those whose fingerprint was modified, in catalog order, and
+prints `id<TAB>title<TAB>path<TAB>kind` per video once all renders succeed
+(`kind` is `state-changed` or `source`). It renders at most three
 (`SHOWCASE_VIDEO_CAP` overrides) and names skipped ids on standard error. A
-range without scenario changes exits 0 with empty output and builds nothing,
+range that selects no scenario exits 0 with empty output and builds nothing,
 but still creates `<out-dir>`. It checks every argument before its first
 write: a rejected call (bad argument count or cap, a missing directory or one
 that is not a git worktree, an unknown base ref, a base with no history shared

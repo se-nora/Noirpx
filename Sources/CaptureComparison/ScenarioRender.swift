@@ -130,6 +130,10 @@ extension ScenarioCommand {
                 lines += "\(scenario.id)\t\(scenario.title)\t\(scenario.sourceFile)\n"
             }
             FileHandle.standardOutput.write(Data(lines.utf8))
+        case .recordFingerprints(let directory):
+            let changed = try FingerprintRecorder.record(into: directory)
+            let summary = changed.isEmpty ? "fingerprints unchanged\n" : changed.map { "recorded \($0)\n" }.joined()
+            FileHandle.standardOutput.write(Data(summary.utf8))
         case .render(let id, let outPath, let width, let height):
             guard let scenario = SandboxCatalog.scenario(id: id) else {
                 throw ScenarioCommandError.unknownScenario(id)

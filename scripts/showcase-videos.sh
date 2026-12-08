@@ -1,17 +1,20 @@
 #!/bin/sh
-# Render the showcase scenarios a change added or modified.
+# Render the showcase scenarios a change touched or whose end state it moved.
 #
 # usage: scripts/showcase-videos.sh <worktree> <base-ref> <out-dir>
 #
-# Finds files under Sources/SandboxScenarios/Scenarios/ added or modified
-# between merge-base(<base-ref>, HEAD) and HEAD, maps each to its catalog
-# scenario through `CaptureComparison --list-scenarios` (third field: the
-# scenario's source file), and renders those scenarios with the current
-# checkout's build to <out-dir>/<id>.mp4, in catalog order.
+# Between merge-base(<base-ref>, HEAD) and HEAD, selects the catalog scenarios
+# whose file under Sources/SandboxScenarios/Scenarios/ was added or modified
+# (mapped through `CaptureComparison --list-scenarios`, third field: the
+# scenario's source file) and those whose end-state fingerprint
+# Tests/ScenarioFingerprints/<id>.txt was modified, and renders them with the
+# current checkout's build to <out-dir>/<id>.mp4, in catalog order. A
+# fingerprint that was only added selects nothing: there is no earlier state.
 #
-# stdout: one line per video, `id<TAB>title<TAB>absolute-path`, printed only
-# after every render succeeded. No scenario change: exit 0, empty stdout, no
-# build. At most SHOWCASE_VIDEO_CAP videos (default 3, integer >= 1); the ids
+# stdout: one line per video, `id<TAB>title<TAB>absolute-path<TAB>kind`,
+# printed only after every render succeeded; kind is `state-changed` (the
+# fingerprint moved, so the caller should compare with the base version) or
+# `source`. Nothing selected: exit 0, empty stdout, no build. At most SHOWCASE_VIDEO_CAP videos (default 3, integer >= 1); the ids
 # over the cap are named on stderr. Build and render output goes to stderr.
 #
 # Exit status: 0 success; 1 build, listing, mapping, or render failure; 2 bad
@@ -48,7 +51,9 @@ out_abs="$(cd "$out" && pwd)"
 cd "$wt"
 
 changed="$(git diff --name-only --no-renames --diff-filter=AM "$merge_base" HEAD -- Sources/SandboxScenarios/Scenarios/)"
-[ -n "$changed" ] || exit 0
+moved="$(git diff --name-only --no-renames --diff-filter=M "$merge_base" HEAD -- Tests/ScenarioFingerprints/ \
+  | sed -n 's#^Tests/ScenarioFingerprints/\(.*\)\.txt$#\1#p')"
+[ -n "$changed$moved" ] || exit 0
 
 if [ -n "$(git status --porcelain)" ]; then
   echo "showcase-videos: warning: the worktree has uncommitted changes; rendering the working tree, not HEAD" >&2
@@ -78,14 +83,27 @@ for file in $changed; do
 "
 done
 
+for id in $moved; do
+  if ! printf '%s\n' "$list" | cut -f1 | grep -Fqx "$id"; then
+    echo "error: Tests/ScenarioFingerprints/$id.txt belongs to no catalog scenario" >&2
+    exit 1
+  fi
+done
+
 selected=""
 skipped=""
 count=0
 while IFS="$tab" read -r id title source; do
   [ -n "$id" ] || continue
-  printf '%s' "$changed_names" | grep -Fqx "${source##*/}" || continue
+  if printf '%s\n' "$moved" | grep -Fqx "$id"; then
+    kind=state-changed
+  elif printf '%s' "$changed_names" | grep -Fqx "${source##*/}"; then
+    kind=source
+  else
+    continue
+  fi
   if [ "$count" -lt "$cap" ]; then
-    selected="$selected$id$tab$title
+    selected="$selected$id$tab$title$tab$kind
 "
     count=$((count + 1))
   else
@@ -98,7 +116,7 @@ EOF
 [ -z "$skipped" ] || echo "showcase-videos: skipped (cap $cap):$skipped" >&2
 
 results=""
-while IFS="$tab" read -r id title; do
+while IFS="$tab" read -r id title kind; do
   [ -n "$id" ] || continue
   path="$out_abs/$id.mp4"
   if ! reason="$("$capture" --scenario "$id" --out "$path" 2>&1)"; then
@@ -106,7 +124,7 @@ while IFS="$tab" read -r id title; do
     exit 1
   fi
   [ -z "$reason" ] || printf '%s\n' "$reason" >&2
-  results="$results$id$tab$title$tab$path
+  results="$results$id$tab$title$tab$path$tab$kind
 "
 done <<EOF
 $selected

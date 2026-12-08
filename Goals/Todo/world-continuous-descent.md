@@ -2,11 +2,11 @@
 id: world-continuous-descent
 title: One continuous world per run
 status: todo
-priority: 59
+priority: 42
 complexity: 10
 runner: claude
 track: noita
-depends: [world-streaming, world-scale-baseline, biome-roster-expansion]
+depends: [world-streaming, world-scale-baseline, biome-roster-expansion, world-streaming-run-vitals, world-streaming-creatures, world-streaming-biome-content, world-streaming-modified-chunk-persistence]
 blocked-by: []
 areas: [sim-engine, worldgen]
 ---

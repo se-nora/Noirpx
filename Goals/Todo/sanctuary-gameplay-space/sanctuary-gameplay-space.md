@@ -37,7 +37,8 @@ interaction prompt), `Sources/HUDRender/UICatalog.swift`,
    stations on a flat floor with indestructible walls: heal pedestal, shop
    stand, wand bench, perk altar, and an exit at the far side from the spawn.
    Station positions are part of the generated world and deterministic per seed
-   and level.
+   and level. The room is a self-contained piece that can be written into any
+   world at any position, so the continuous world can reuse it.
 2. **Walking.** In the sanctuary the character moves, jumps and levitates
    normally. Wand fire works; the room's walls, floor and stations cannot be
    destroyed, moved or covered permanently (cells written inside the room by
@@ -85,6 +86,8 @@ Assumptions:
 
 ## Acceptance
 
+- SimulationCore test: the room written at a non-zero offset into a larger
+  world has the same cells and station positions, shifted by that offset.
 - `swift test` green; sub-goal tests pass unmodified except where a panel moved
   to a station.
 - SimulationCore test: the generated room contains the four stations and the

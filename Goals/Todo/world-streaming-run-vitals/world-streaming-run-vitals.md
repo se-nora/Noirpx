@@ -2,7 +2,7 @@
 id: world-streaming-run-vitals
 title: Player health, hazards and death in the streamed run
 status: todo
-priority: 43
+priority: 17
 complexity: 2
 track: noita
 depends: [streamed-showcase-capture, streamed-run-vitals-core, streamed-run-vitals-host]

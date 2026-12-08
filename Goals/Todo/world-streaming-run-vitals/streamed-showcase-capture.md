@@ -2,7 +2,7 @@
 id: streamed-showcase-capture
 title: Showcase scenarios and capture for the streamed run
 status: todo
-priority: 27
+priority: 15
 complexity: 6
 track: noita
 depends: [world-streaming-host-integration]

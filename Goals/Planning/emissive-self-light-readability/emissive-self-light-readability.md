@@ -6,7 +6,7 @@ priority: 30
 complexity: 4
 track: noita
 depends: [surface-light-penetration-soft-shadows, ambient-single-source]
-blocked-by: [nora-decision-emissive-glow-and-ambient]
+blocked-by: []
 areas: [rendering]
 group: emissive-self-light-readability
 runner: claude
@@ -32,26 +32,18 @@ is small (fire 0.08, lava 0.05). Estimated from the code, not measured:
 
 ## Scope
 
-### Waiting for the project owner
+### Owner decisions
 
-This goal cannot be specified until Nora answers. Answers arrive in the loop's
-feedback log as, for example, `G1 a, G2 b`, or `defaults` for the
-recommended ones. Without an answer the refinement pass blocks again; it does
-not apply the defaults on its own.
-
-- **G1, glow.** The brightness that fire, lava, burning pitch and oil, and magic
-  liquid always show, even in the dark: a) full colour (recommended; a lone fire
-  cell shows (255,105,50)), b) 70% (217,89,43), c) 50% (166,68,33), d) as now.
-- **G2, cave darkness** where no light reaches: a) as now, ambient 0.15,
-  b) ambient 0.20, rock (22,24,28) (recommended), c) ambient 0.25, rock
-  (28,30,35).
+- Glow: fire, lava, burning pitch and oil, and magic liquid have a self-light
+  floor of 0.5 (a lone fire cell shows (166,68,33) even in the dark).
+- Cave darkness: ambient stays 0.15.
 
 Creature colours are not part of this goal: `creature-color-fix` owns the
 palette, including species that draw grey.
 
-### Design once answered
+### Design
 
-- G1: a self-light floor in the light map shared by the CPU path and the Metal
+- A self-light floor in the light map shared by the CPU path and the Metal
   kernel: an emitting cell's texel is `max(clamp(light, 0, 1), floor)`. The
   classifier is `FixturePixels.emissiveLight`, so a cell has a floor exactly
   when it emits (cold pitch and oil have none). Empty air gets no floor, so
@@ -60,8 +52,6 @@ palette, including species that draw grey.
   `LightingPass.lightAttenuationMask` and `lightMap(packedLights:...)`,
   `LightingShaderSource`, and the texture upload in `AppleHost/MetalRenderer.swift`.
   Debris, projectile, and flash pixels are not grid cells and get no floor.
-- G2: a change of the single ambient value from `ambient-single-source`, plus
-  PLAN.md's lighting rule and the tests that pin 0.15.
 
 ### Decided
 
@@ -74,11 +64,13 @@ palette, including species that draw grey.
 
 ## Acceptance
 
-- To be specified at refinement after G1 and G2 are answered. Expected shape: a
-  lone fire cell displays at `min(1, ambient + floor)` or higher; cold pitch is
-  unchanged; a scene without emitters has a byte-identical light map; CPU and
-  Metal light maps differ by at most 2/255; GPU lighting p50 for the cave and
-  lava scenes of PLAN.md "Lighting pass baseline" is measured before and after
-  in one session.
+- A lone fire cell in an otherwise dark scene displays at (166,68,33) or
+  brighter; every emitting material has the floor; cold pitch and oil and empty
+  air are unchanged.
+- A scene without emitters has a byte-identical light map; ambient stays 0.15.
+- CPU and Metal light maps differ by at most 2/255.
+- GPU lighting p50 for the cave and lava scenes of PLAN.md "Lighting pass
+  baseline" is measured before and after in one session.
+- A showcase scenario shows lone fire and lava cells in a dark cave.
 
 ## Result

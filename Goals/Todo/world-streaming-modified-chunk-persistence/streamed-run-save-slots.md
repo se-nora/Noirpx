@@ -2,7 +2,7 @@
 id: streamed-run-save-slots
 title: Save & Quit and Continue for a streamed run
 status: todo
-priority: 31
+priority: 19
 complexity: 5
 track: noita
 depends: [streamed-world-save-codec, save-load-game-model, save-slots-ui-pause, save-slots-ui-title, world-streaming-title-entry]

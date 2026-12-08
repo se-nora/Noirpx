@@ -2,7 +2,7 @@
 id: streamed-run-vitals-host
 title: Show streamed-run health and death in the app
 status: todo
-priority: 41
+priority: 16
 complexity: 4
 track: noita
 depends: [streamed-run-vitals-core, streamed-showcase-capture, world-streaming-title-entry]

@@ -8,6 +8,7 @@ track: noita
 depends: [gas-ignition-sweep-kind]
 blocked-by: []
 areas: [sim-rules]
+runner: claude
 group: world-dynamic-events-gas
 ---
 

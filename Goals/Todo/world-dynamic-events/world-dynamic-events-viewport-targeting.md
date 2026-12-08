@@ -8,6 +8,7 @@ track: noita
 depends: [world-dynamic-events-scheduler, world-dynamic-events-biome-registry]
 blocked-by: []
 areas: [sim-rules, sim-engine]
+runner: claude
 group: world-dynamic-events-biome
 ---
 

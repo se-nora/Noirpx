@@ -8,6 +8,7 @@ track: noita
 depends: [world-continuous-descent, world-dynamic-events-biome-registry, world-dynamic-events-viewport-targeting]
 blocked-by: []
 areas: [sim-engine, sim-rules]
+runner: claude
 group: world-dynamic-events-biome
 ---
 

@@ -8,6 +8,7 @@ track: noita
 depends: [world-dynamic-events-scheduler, world-dynamic-events-viewport-targeting, gas-ignition-sweep-kind]
 blocked-by: []
 areas: [sim-rules, worldgen]
+runner: claude
 group: world-dynamic-events-gas
 ---
 

@@ -8,7 +8,7 @@ depends: []
 blocked-by: []
 areas: [persistence-io, app-host]
 complexity: 2
-runner: claude
+runner: opencode, claude
 ---
 
 ## Why

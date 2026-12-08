@@ -8,7 +8,7 @@ track: noita
 depends: [host-sim-thread-infra]
 blocked-by: []
 areas: [entities, ai]
-runner: claude, opencode
+runner: claude
 group: creature-pathfinding-unblock
 ---
 

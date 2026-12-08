@@ -4,7 +4,7 @@ title: Explosion shockwave propagation, debris, and material transformation
 status: planning
 priority: 18
 track: noita
-depends: [projectile-entities, material-reaction-engine, sim-explosion-queue-ring]
+depends: [projectile-entities, sim-explosion-queue-ring]
 areas: [sim-engine, sim-rules, entities, rendering]
 ---
 
@@ -18,7 +18,7 @@ PLAN.md pillar 1 lists "explosions" as missing. `explosions` (p15, done) added b
 - **Shockwave propagation** (BFS from origin, per-tick budget):
   - Pressure falls off as `1 / (dist^2)`; stops at `pressure < 0.1`
   - Each cell: apply pressure → if > material.breakPressure → transform (rock→sand, sand→empty, liquids vaporize)
-  - Heat pulse: add thermal energy in radius (triggers `material-reaction-engine`)
+  - Heat pulse: add thermal energy in radius (triggers material reactions)
   - Stops at sanctuary wall, unbreakable borders
 - **Debris entities** (extends `ProjectileEntity` / `DebrisParticle`):
   - Spawn `debrisCount` particles with random velocity in hemisphere

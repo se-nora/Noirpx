@@ -38,3 +38,4 @@ creatures, perks, gold, saves.
   digest on purpose.
 - A visual check of a death by fall and of a hazard hit, recorded with
   `goalq.py visual`.
+- A `StreamedRunDescent` showcase scenario shows a scripted streamed descent with a hazard hit and the resulting health loss.

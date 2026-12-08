@@ -32,6 +32,8 @@ Maps into `InputSnapshot` cast fields (`castHeld`, `castAim`) so the core simula
 - iOS Simulator: left-half stick moves/jumps, right-half drag aims, cast button hold-to-cast spawns projectile toward aim
 - No change to deterministic core: CaveRunTests replay unchanged
 - Layout mirror toggle works (right-handed default, left-handed mirror)
+- A host test shows that HUD hit regions, the cast button included, receive touches before world input.
+- Cast cooldown, mana cost and recharge behave on iOS as on macOS.
 
 ## Evidence Required
 

@@ -29,3 +29,4 @@ it to disk) belongs here too.
   uninterrupted run.
 - A save from another generator terrain version is rejected explicitly.
 - Corrupt or truncated saves are rejected without partial state.
+- In the app, Save & Quit in a streamed run followed by load restores the same run (host test).

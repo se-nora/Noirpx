@@ -5,7 +5,7 @@ status: todo
 priority: 33
 complexity: 6
 track: noita
-depends: [creature-pathfinding-unblock, projectile-creature-interaction, health-damage-system]
+depends: [creature-pathfinding-unblock, health-damage-system]
 blocked-by: []
 areas: [entities, spells]
 group: creature-spell-casters
@@ -28,7 +28,7 @@ Hostile casters need the same Wand/mana/cooldown pipeline the player uses. The W
 ### Out of scope
 
 - CaveRun integration (spawning projectiles, damage routing) — `creature-wand-casting-integration`.
-- Player damage from enemy projectiles — `projectile-creature-interaction` handles this.
+- Player damage from enemy projectiles — `creature-projectile-player-damage` handles this.
 - Creature death/split, pathfinding movement — depends on `creature-pathfinding-unblock` for navigation; caster uses simple LOS + keep-distance for this slice.
 
 ## Acceptance

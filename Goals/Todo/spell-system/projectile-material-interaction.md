@@ -24,7 +24,7 @@ On projectile impact with the material grid:
 - Respect material-property-catalog (diggability, flammability, etc.).
 - Deterministic: same seed + inputs = bit-identical world changes.
 
-Out of scope: creature damage (projectile-creature-interaction), status effects on materials (follow-up), rendering/particles.
+Out of scope: creature damage (already on `main`), status effects on materials (follow-up), rendering/particles.
 
 ## Acceptance
 

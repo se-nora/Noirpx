@@ -47,6 +47,7 @@ no slow tier and at most one `AppleHostTests` class.
   fail.
 - A merge started with `--checks quick` runs the full suite.
 - README and PLAN.md describe the gate.
+- `docs/interfaces/core-grid-commands.md` states which changes require the TSan gate (`sh scripts/phased-replay-gate.sh <worktree> --tsan`).
 
 ## Result
 

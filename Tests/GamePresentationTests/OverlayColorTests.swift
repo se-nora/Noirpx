@@ -28,6 +28,9 @@ final class OverlayColorTests: XCTestCase {
         case .magicLiquid:   return [153, 51, 204]
         case .sanctuaryWall: return [128, 128, 128]
         case .crystal:       return [153, 102, 255]
+        case .corpse:        return [140, 58, 58]
+        case .bone:          return [236, 228, 216]
+        case .ash:           return [128, 125, 122]
         }
     }
 

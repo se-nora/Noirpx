@@ -365,7 +365,7 @@ public struct RenderFrameBuilder {
         // Creature death blood emitters, tinted by the species' death fluid
         for creature in creatures where creature.diedThisTick {
             let creatureSpecies = species(for: creature.kind)
-            let fluidColor = FixturePixels.materialColor(creatureSpecies.deathFluid)
+            let fluidColor = FixturePixels.decodeMaterialColor(FixturePixels.materialColor(creatureSpecies.deathFluid))
             emitters.append(RenderParticleEmitter(
                 id: emitterIdCounter,
                 type: .blood,
@@ -373,11 +373,7 @@ public struct RenderFrameBuilder {
                 params: RenderParticleEmitter.EmitterParams(
                     radius: 2.0,
                     intensity: 1.0,
-                    color: SIMD3<Float>(
-                        Float(fluidColor & 0xff) / 255,
-                        Float((fluidColor >> 8) & 0xff) / 255,
-                        Float((fluidColor >> 16) & 0xff) / 255
-                    ),
+                    color: fluidColor,
                     particleCount: creatureSpecies.bloodCellCount,
                     spread: 4.0,
                     spellId: nil,

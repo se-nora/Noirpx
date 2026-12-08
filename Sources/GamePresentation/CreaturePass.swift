@@ -36,12 +36,7 @@ public struct CreaturePass: RenderPass {
                 let x = pickup.position.x + cell.dx - camX + width / 2
                 let y = height / 2 - 1 - pickup.position.y - cell.dy + camY
                 guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-                let base = (y * width + x) * 4
-                // Byte order of color.littleEndian, as ProjectilePass writes it.
-                pixels[base]     = UInt8(cell.color & 0xff)
-                pixels[base + 1] = UInt8((cell.color >> 8) & 0xff)
-                pixels[base + 2] = UInt8((cell.color >> 16) & 0xff)
-                pixels[base + 3] = UInt8((cell.color >> 24) & 0xff)
+                FixturePixels.storeRGBA(cell.color, into: &pixels, pixel: y * width + x)
             }
         }
 

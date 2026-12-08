@@ -219,12 +219,13 @@ the `Noirpx` scheme's Test action:
 xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 ```
 
-`scripts/checks.sh --full` runs `AppleHostTests/MetalRendererTests` from that
-target against a Release build (`ENABLE_TESTABILITY=YES`, into
-`DerivedData/mac-release`): the app's Metal shaders compile only at run time,
-so this test is what catches a broken shader or pipeline, and a Release-only
-break is the one a Debug run misses. The rest of the target is not part of the
-routine checks.
+`scripts/checks.sh --full` runs `AppleHostTests/MetalRendererTests` and
+`AppleHostTests/GameModelDisplayStateTests` from that target against a Release
+build (`ENABLE_TESTABILITY=YES`, into `DerivedData/mac-release`). The app's
+Metal shaders compile only at run time, so the renderer test is what catches a
+broken shader or pipeline, and a Release-only break is the one a Debug run
+misses. The display state test covers which screens the HUD sees as playing.
+The rest of the target is not part of the routine checks.
 
 ### Save folder
 

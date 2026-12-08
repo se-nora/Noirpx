@@ -1,0 +1,166 @@
+1	-	Metadata extraction skipped, no AppIntents.framework dependency found
+1	-	Sources/SimulationCore/Persistence/SaveSlotMetadataExtraction.swift:3:8 file 'SaveSlotMetadataExtraction.swift' is part of module 'SimulationCore'; ignoring import
+1	-	Target 'AppleHostTests' does not support any of the imposed platforms 'macosx' and a single platform could not be chosen from its own supported platforms ''. For backwards compatibility, it will be built for macOS.
+1	AppleHost/GameModel.swift	initialization of immutable value 'spell' was never used; consider replacing with assignment to '_' or removing it
+1	AppleHost/InputMetalView_macOS.swift	main actor-isolated property 'onInputReset' can not be referenced from a Sendable closure
+1	AppleHost/InputMetalView_macOS.swift	main actor-isolated property 'onKeyboard' can not be referenced from a Sendable closure
+1	AppleHost/SimulationWorker.swift	immutable value 'cell' was never used; consider replacing with '_' or removing it
+1	AppleHost/SimulationWorker.swift	immutable value 'direction' was never used; consider replacing with '_' or removing it
+1	AppleHost/SimulationWorker.swift	immutable value 'held' was never used; consider replacing with '_' or removing it
+2	AppleHost/SimulationWorker.swift	immutable value 'index' was never used; consider replacing with '_' or removing it
+1	AppleHost/SimulationWorker.swift	immutable value 'material' was never used; consider replacing with '_' or removing it
+1	AppleHost/SimulationWorker.swift	initialization of immutable value 'result' was never used; consider replacing with assignment to '_' or removing it
+3	AppleHost/SimulationWorker.swift	initialization of immutable value 'viewport' was never used; consider replacing with assignment to '_' or removing it
+1	AppleHost/SnapshotBundle.swift	result of call to 'takeDirtyChunks()' is unused
+1	AppleHost/SnapshotBundle.swift	result of call to 'takeRemovedChunks()' is unused
+13	AppleHostTests/AudioEngineTests.swift	'expectation' mutated after capture by sendable closure
+1	AppleHostTests/AudioEngineTests.swift	initialization of immutable value 'basePlayer1' was never used; consider replacing with assignment to '_' or removing it
+3	AppleHostTests/AudioEngineTests.swift	left side of nil coalescing operator '??' has non-optional type 'Float', so the right side is never used
+1	AppleHostTests/AudioEngineTests.swift	variable 'expectation' was never mutated; consider changing to 'let' constant
+3	AppleHostTests/ChunkAtlasTests.swift	variable 'incremental' was never mutated; consider changing to 'let' constant
+1	AppleHostTests/ChunkAtlasTests.swift	variable 'thermalStates' was never mutated; consider changing to 'let' constant
+1	AppleHostTests/HeadlessHostTests.swift	instance method 'waitUntilCompleted' is unavailable from asynchronous contexts; Use 'await completed()' instead.; this is an error in the Swift 6 language mode
+1	Sources/GamePresentation/HUDLayout.swift	initialization of immutable value 'white' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/GamePresentation/HUDLayout.swift	variable 'newRunRect' was never mutated; consider changing to 'let' constant
+1	Sources/GamePresentation/InGameComponents.swift	initialization of immutable value 'rowWidth' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/GamePresentation/InGameComponents.swift	initialization of immutable value 'scaledFlaskSpacing' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/GamePresentation/LoadingScreen.swift	initialization of immutable value 'glyphW' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/GamePresentation/LoadingScreen.swift	initialization of immutable value 'textAreaWidth' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/GamePresentation/MaterialPass.swift	initialization of immutable value 'pixelCount' was never used; consider replacing with assignment to '_' or removing it
+3	Sources/HUDRender/main.swift	immutable value 'frame' was never used; consider replacing with '_' or removing it
+1	Sources/SimulationCore/Entities/RigidBodyEntity.swift	immutable value 'material' was never used; consider replacing with '_' or removing it
+1	Sources/SimulationCore/Entities/RigidBodyEntity.swift	variable 'flashCells' was never mutated; consider changing to 'let' constant
+1	Sources/SimulationCore/Persistence/SaveCodec.swift	initialization of immutable value 'chunkWorldHeight' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/SimulationCore/Persistence/SaveCodec.swift	initialization of immutable value 'chunkWorldWidth' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/SimulationCore/Persistence/SaveCodec.swift	initialization of immutable value 'manaMaximum' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/SimulationCore/Persistence/SaveCodec.swift	initialization of immutable value 'manaRegenPerTickRuntime' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/SimulationCore/Persistence/SaveSlotMetadataExtraction.swift	File 'SaveSlotMetadataExtraction.swift' is part of module 'SimulationCore'; ignoring import (in target 'SimulationCore' from project 'Noirpx' at path 'Package.swift')
+1	Sources/SimulationCore/Persistence/SaveSlotMetadataExtraction.swift	file 'SaveSlotMetadataExtraction.swift' is part of module 'SimulationCore'; ignoring import
+1	Sources/SimulationCore/Session/Creature.swift	initialization of immutable value 'dmg' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/SimulationCore/Session/RunModifiers.swift	static property 'none' produces an empty option set
+1	Sources/SimulationCore/Session/Simulation.swift	immutable value '_worldPoint' was never used; consider replacing with '_' or removing it
+1	Sources/SimulationCore/Session/Simulation.swift	immutable value 'material' was never used; consider replacing with '_' or removing it
+1	Sources/SimulationCore/Session/Simulation.swift	initialization of 'UnsafeMutablePointer<[ChunkPosition : Simulation.SimulationChunk]>' results in a dangling pointer
+1	Sources/SimulationCore/Session/Simulation.swift	initialization of 'UnsafeMutablePointer<[Simulation.SimulationChunk?]>' results in a dangling pointer
+3	Sources/SimulationCore/Session/Simulation.swift	variable 'c' was never mutated; consider changing to 'let' constant
+1	Sources/SimulationCore/Session/Simulation.swift	variable 'chunk' was never mutated; consider changing to 'let' constant
+1	Sources/SimulationCore/Session/Simulation.swift	variable 'contents' was never mutated; consider changing to 'let' constant
+1	Sources/SimulationCore/Session/Simulation.swift	variable 'contents' was never mutated; consider removing 'var' to make it constant
+1	Sources/SimulationCore/Session/Simulation.swift	variable 'didCollide' was written to, but never read
+1	Sources/SimulationCore/Session/Simulation.swift	variable 'restored' was never mutated; consider changing to 'let' constant
+1	Sources/SimulationCore/Session/Simulation.swift	variable 'tickEntityCommands' was never mutated; consider changing to 'let' constant
+1	Sources/SimulationCore/Spells/WandController.swift	variable 'spellIndex' was never mutated; consider changing to 'let' constant
+2	Sources/SimulationCore/World/CaveWorldGenerator.swift	initialization of immutable value 'key' was never used; consider replacing with assignment to '_' or removing it
+2	Sources/SimulationCore/World/CaveWorldGenerator.swift	initialization of immutable value 'key1' was never used; consider replacing with assignment to '_' or removing it
+2	Sources/SimulationCore/World/CaveWorldGenerator.swift	initialization of immutable value 'key2' was never used; consider replacing with assignment to '_' or removing it
+1	Sources/SimulationCore/World/CaveWorldGenerator.swift	variable 'blocked' was never mutated; consider changing to 'let' constant
+1	Sources/SimulationCore/World/CaveWorldGenerator.swift	variable 'currentIdx' was never mutated; consider changing to 'let' constant
+1	Sources/SimulationCore/World/PlacementBudget.swift	variable 'quotas' was never mutated; consider changing to 'let' constant
+1	Tests/GamePresentationTests/AccessibilitySettingsTests.swift	immutable value 'rect' was never used; consider replacing with '_' or removing it
+1	Tests/GamePresentationTests/CameraInterpolationTests.swift	immutable value 'i' was never used; consider replacing with '_' or removing it
+1	Tests/GamePresentationTests/CameraInterpolationTests.swift	variable 'traumaFrame' was never mutated; consider changing to 'let' constant
+1	Tests/GamePresentationTests/CreatureRenderingTests.swift	variable 'run' was never mutated; consider changing to 'let' constant
+1	Tests/GamePresentationTests/GamePresentationTests.swift	immutable value 'checker' was never used; consider replacing with '_' or removing it
+1	Tests/GamePresentationTests/GamePresentationTests.swift	initialization of immutable value 'pixelCount' was never used; consider replacing with assignment to '_' or removing it
+2	Tests/GamePresentationTests/GamePresentationTests.swift	variable 'character' was never mutated; consider changing to 'let' constant
+2	Tests/GamePresentationTests/HoldToDrawTests.swift	result of call to 'tick()' is unused
+1	Tests/GamePresentationTests/RenderFrameContractTests.swift	immutable value 'tick' was never used; consider replacing with '_' or removing it
+7	Tests/GamePresentationTests/RenderFrameContractTests.swift	initialization of immutable value 'character' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/GamePresentationTests/StandardHUDTests.swift	variable 'frame' was never mutated; consider changing to 'let' constant
+3	Tests/GamePresentationTests/StandardHUDTests.swift	variable 'wand' was never mutated; consider changing to 'let' constant
+1	Tests/GamePresentationTests/StandardHUDTests.swift	variable 'wand1' was never mutated; consider changing to 'let' constant
+1	Tests/GamePresentationTests/StandardHUDTests.swift	variable 'wand2' was never mutated; consider changing to 'let' constant
+1	Tests/GamePresentationTests/TitleScreenComponentTests.swift	immutable value 'rect' was never used; consider replacing with '_' or removing it
+2	Tests/GamePresentationTests/TitleScreenHUDTests.swift	immutable value 'rect' was never used; consider replacing with '_' or removing it
+1	Tests/GamePresentationTests/TitleSeedEntryTests.swift	immutable value 'i' was never used; consider replacing with '_' or removing it
+4	Tests/GamePresentationTests/TitleSeedEntryTests.swift	immutable value 'rect' was never used; consider replacing with '_' or removing it
+5	Tests/GamePresentationTests/WandEditLayoutTests.swift	'let' pattern has no effect; sub-pattern didn't bind any variables
+3	Tests/GamePresentationTests/WandEditLayoutTests.swift	immutable value 'i' was never used; consider replacing with '_' or removing it
+1	Tests/GamePresentationTests/WorkerInputDeterminismTests.swift	immutable value 'spellBlueprint' was never used; consider replacing with '_' or removing it
+1	Tests/GamePresentationTests/WorldMapTests.swift	immutable value 'rect' was never used; consider replacing with '_' or removing it
+1	Tests/GamePresentationTests/WorldMapTests.swift	variable 'emptyCells' was never mutated; consider changing to 'let' constant
+1	Tests/GamePresentationTests/WorldMapTests.swift	variable 'map' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/AudioEventTests.swift	initialization of immutable value 'velocity' was never used; consider replacing with assignment to '_' or removing it
+4	Tests/SimulationCoreTests/AudioPlaybackHookTests.swift	immutable value 'velocity' was never used; consider replacing with '_' or removing it
+19	Tests/SimulationCoreTests/AudioPlaybackHookTests.swift	no calls to throwing functions occur within 'try' expression
+1	Tests/SimulationCoreTests/BeaconLegacyAPITests.swift	'beaconPositions' is deprecated: Legacy fixed-course positions; use run.course.beacons
+1	Tests/SimulationCoreTests/BeaconLegacyAPITests.swift	'goalPosition' is deprecated: Legacy fixed-course position; use run.course.goal
+1	Tests/SimulationCoreTests/BeaconLegacyAPITests.swift	'ventX' is deprecated: Legacy fixed-course range; use run.course.ventX
+1	Tests/SimulationCoreTests/BiomeHazardTests.swift	initialization of immutable value 'result' was never used; consider replacing with assignment to '_' or removing it
+3	Tests/SimulationCoreTests/BiomeHazardTests.swift	result of call to 'advanceBiomeHazards(hazards:materialAt:characterBody:worldBounds:)' is unused
+1	Tests/SimulationCoreTests/CaveRunLevitationIntegrationTests.swift	immutable value 'i' was never used; consider replacing with '_' or removing it
+1	Tests/SimulationCoreTests/CaveRunLevitationIntegrationTests.swift	variable 'lastGrounded' was written to, but never read
+2	Tests/SimulationCoreTests/CaveRunTests.swift	'makeSaveState()' is deprecated: Use CaveRun.makeSaveState(wandRuntime:) for full run state
+1	Tests/SimulationCoreTests/CaveRunTests.swift	immutable value 'positionsC' was never used; consider replacing with '_' or removing it
+1	Tests/SimulationCoreTests/CaveRunTests.swift	initialization of immutable value 'originalSnapshot' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/CaveRunTests.swift	initialization of immutable value 'termination' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'character' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'characterAboveLimit' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'characterAtLimit' was never mutated; consider changing to 'let' constant
+4	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'run' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'run1' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'run2' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'runDefault' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'runNoCB' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'runNone' was never mutated; consider changing to 'let' constant
+2	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'runNormal' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'runPacifist' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CaveRunTests.swift	variable 'runWithCB' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CopyOnWriteSnapshotTests.swift	initialization of immutable value 'snap1' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/CraftingTests.swift	initialization of immutable value 'blueprint' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/CreatureAttackTests.swift	immutable value 'i' was never used; consider replacing with '_' or removing it
+1	Tests/SimulationCoreTests/CreatureAttackTests.swift	immutable value 'tick' was never used; consider replacing with '_' or removing it
+1	Tests/SimulationCoreTests/CreatureAttackTests.swift	initialization of immutable value 'body' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/CreatureAttackTests.swift	initialization of immutable value 'lastResult' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/CreatureAttackTests.swift	initialization of immutable value 'result' was never used; consider replacing with assignment to '_' or removing it
+2	Tests/SimulationCoreTests/CreatureAttackTests.swift	no calls to throwing functions occur within 'try' expression
+1	Tests/SimulationCoreTests/CreatureDefensesTests.swift	result of call to 'applyDamage(_:type:source:statusSource:)' is unused
+1	Tests/SimulationCoreTests/CreatureSpeciesTests.swift	variable 'crawler' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/CreatureSplitTests.swift	immutable value 'i' was never used; consider replacing with '_' or removing it
+1	Tests/SimulationCoreTests/CreatureSplitTests.swift	initialization of immutable value 'childPositions' was never used; consider replacing with assignment to '_' or removing it
+23	Tests/SimulationCoreTests/DebrisParticleTests.swift	no calls to throwing functions occur within 'try' expression
+1	Tests/SimulationCoreTests/DebugInit2.swift	no calls to throwing functions occur within 'try' expression
+1	Tests/SimulationCoreTests/DebugInit2.swift	variable 'run' was never mutated; consider changing to 'let' constant
+8	Tests/SimulationCoreTests/DeterministicReplayTests.swift	result of call to 'setSlot(_:material:count:)' is unused
+2	Tests/SimulationCoreTests/DeterministicReplayTests.swift	result of call to 'tick()' is unused
+1	Tests/SimulationCoreTests/DeterministicReplayTests.swift	variable 'drawsPerTick' was never used; consider replacing with '_' or removing it
+14	Tests/SimulationCoreTests/DiggingSpellsTests.swift	result of call to 'setSlot(_:material:count:)' is unused
+8	Tests/SimulationCoreTests/ExplosionPrimitiveTests.swift	no calls to throwing functions occur within 'try' expression
+1	Tests/SimulationCoreTests/FireContactTests.swift	variable 'session' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/GoldPickupTests.swift	immutable value 'goldC' was never used; consider replacing with '_' or removing it
+1	Tests/SimulationCoreTests/LiquidDensityTests.swift	immutable value 'idx' was never used; consider replacing with '_' or removing it
+1	Tests/SimulationCoreTests/LiquidDensityTests.swift	immutable value 'tick' was never used; consider replacing with '_' or removing it
+1	Tests/SimulationCoreTests/MaterialExpansionTests.swift	initialization of immutable value 'm64' was never used; consider replacing with assignment to '_' or removing it
+2	Tests/SimulationCoreTests/MaterialMovementTests.swift	no calls to throwing functions occur within 'try' expression
+1	Tests/SimulationCoreTests/MaterialVelocitySaveTests.swift	'loadCaveRun(from:)' is deprecated: Use CaveRun.makeSaveState(wandRuntime:) and CaveRun.restore(from:) for full run state
+1	Tests/SimulationCoreTests/MaterialVelocitySaveTests.swift	'makeSaveState()' is deprecated: Use CaveRun.makeSaveState(wandRuntime:) for full run state
+1	Tests/SimulationCoreTests/ModifierSpellTests.swift	initialization of immutable value 'firebolt' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/ModifierSpellTests.swift	variable 'wand' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/ModifierSpellTests.swift	variable 'wand2' was never mutated; consider changing to 'let' constant
+16	Tests/SimulationCoreTests/PerkTests.swift	result of call to 'selectPerk' is unused
+1	Tests/SimulationCoreTests/PerkTests.swift	variable 'sanctuary' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/ProjectileEntityTests.swift	initialization of immutable value 'finalSnapshot2' was never used; consider replacing with assignment to '_' or removing it
+2	Tests/SimulationCoreTests/ProjectileEntityTests.swift	no calls to throwing functions occur within 'try' expression
+1	Tests/SimulationCoreTests/SanctuaryTests.swift	expression implicitly coerced from 'Spell??' to 'Any?'
+1	Tests/SimulationCoreTests/SanctuaryTests.swift	no calls to throwing functions occur within 'try' expression
+2	Tests/SimulationCoreTests/SanctuaryTests.swift	variable 'sanctuary' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/SanctuaryTests.swift	variable 'sim' was never mutated; consider changing to 'let' constant
+7	Tests/SimulationCoreTests/SaveCodecTests.swift	'encodedCaveRun()' is deprecated: Use CaveRun.makeSaveState(wandRuntime:) for full run state
+5	Tests/SimulationCoreTests/SaveCodecTests.swift	'loadCaveRun(from:)' is deprecated: Use CaveRun.makeSaveState(wandRuntime:) and CaveRun.restore(from:) for full run state
+2	Tests/SimulationCoreTests/SaveCodecTests.swift	'makeSaveState()' is deprecated: Use CaveRun.makeSaveState(wandRuntime:) for full run state
+1	Tests/SimulationCoreTests/SaveCodecTests.swift	immutable value 'i' was never used; consider replacing with '_' or removing it
+4	Tests/SimulationCoreTests/SaveCodecTests.swift	no calls to throwing functions occur within 'try' expression
+5	Tests/SimulationCoreTests/SaveCodecTests.swift	result of call to 'collect(material:cells:)' is unused
+1	Tests/SimulationCoreTests/SaveCodecTests.swift	variable 'run' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/SaveCodecTests.swift	variable 'testWand' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/SaveCodecTests.swift	variable 'wand' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/SaveCodecTests.swift	variable 'wand2' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/SaveResumeTests.swift	variable 'controllers' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/SimulationDebrisTests.swift	initialization of immutable value 'destroyedToEmpty' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/SimulationDebrisTests.swift	initialization of immutable value 'digestWithDebris' was never used; consider replacing with assignment to '_' or removing it
+15	Tests/SimulationCoreTests/SimulationDebrisTests.swift	no calls to throwing functions occur within 'try' expression
+1	Tests/SimulationCoreTests/WandControllerTests.swift	initialization of immutable value 'pending' was never used; consider replacing with assignment to '_' or removing it
+1	Tests/SimulationCoreTests/WandControllerTests.swift	result of call to 'tick()' is unused
+3	Tests/SimulationCoreTests/WandControllerTests.swift	variable 'wand' was never mutated; consider changing to 'let' constant
+5	Tests/SimulationCoreTests/WandTests.swift	variable 'wand' was never mutated; consider changing to 'let' constant
+1	Tests/SimulationCoreTests/WandTests.swift	variable 'wand2' was never mutated; consider changing to 'let' constant

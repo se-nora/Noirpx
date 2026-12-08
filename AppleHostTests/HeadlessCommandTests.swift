@@ -85,5 +85,16 @@ final class HeadlessCommandTests: XCTestCase {
             XCTAssertThrowsError(try HeadlessOptions.parse(base + extra), "\(extra)")
         }
     }
+
+    func testStreamedRunStartIsParsedStrictly() throws {
+        let base = ["Noirpx", "--headless", "--out", "/tmp/out", "--serve"]
+        XCTAssertNil(try HeadlessOptions.parse(base).streamedRun)
+        XCTAssertEqual(try HeadlessOptions.parse(base + ["--streamed-run", "gallery:0"]).streamedRun,
+                       "gallery:0")
+        for extra in [["--streamed-run"], ["--streamed-run", "gallery:99"], ["--streamed-run", "cave"],
+                      ["--streamed-run", "spawn", "--streamed-run", "spawn"]] {
+            XCTAssertThrowsError(try HeadlessOptions.parse(base + extra), "\(extra)")
+        }
+    }
 }
 #endif

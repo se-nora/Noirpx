@@ -1,0 +1,8 @@
+# screen: playing
+# shows: streamed world in a horizontal gallery, debug panel bottom right
+# args: --streamed-run gallery:0
+click-tag titleStreamedRun
+until loaded timeout=120000
+wait 1500
+key ^
+capture streamed-gallery

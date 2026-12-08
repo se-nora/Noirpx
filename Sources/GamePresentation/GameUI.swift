@@ -187,7 +187,8 @@ public struct TitleScreenComponent: UIComponent {
     public init() {}
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
-        guard state.titleScreen else { return }
+        // The seed keypad replaces the title screen; its buttons must not stay clickable underneath.
+        guard state.titleScreen && !state.seedEntryOpen else { return }
         let width = provider.scaled(state.viewportWidth)
         let height = provider.scaled(state.viewportHeight)
         frame = ComponentFrame(

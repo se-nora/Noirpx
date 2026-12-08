@@ -22,6 +22,9 @@ struct HeadlessOptions: Equatable {
     var height: Int = HeadlessOptions.defaultHeight
     /// Pixels per point of the captured frames (the window's backing scale).
     var scale: Int = HeadlessOptions.defaultScale
+    /// Start of the streamed run every run start uses (`spawn`,
+    /// `corridor:<depth>`, `gallery:<band>`); nil keeps the Cave Run.
+    var streamedRun: String?
 
     /// The windowed game's default content size and a Retina backing scale.
     static let defaultWidth = 1343
@@ -46,6 +49,7 @@ struct HeadlessOptions: Equatable {
 
     static let usage = """
         usage: Noirpx --headless --out <dir> [--size <width>x<height>] [--scale <1-4>] \
+               [--streamed-run <start>] \
                (--script <file> | --serve [--idle-timeout <seconds>])
         """
 
@@ -64,6 +68,7 @@ struct HeadlessOptions: Equatable {
         var script: URL?
         var serve = false
         var idleTimeout: Int?
+        var streamedRun: String?
         var index = 0
         func value(for name: String) throws -> String {
             index += 1
@@ -95,6 +100,13 @@ struct HeadlessOptions: Equatable {
                     throw HeadlessError.usage("--scale must be an integer in \(scaleRange): \(text)")
                 }
                 scale = parsed
+            case "--streamed-run":
+                guard streamedRun == nil else { throw HeadlessError.usage("--streamed-run given twice") }
+                let text = try value(for: argument)
+                guard SettingsStore.parseStreamedRunStart(text) != nil else {
+                    throw HeadlessError.usage("--streamed-run must be spawn, corridor:<depth> or gallery:<band>: \(text)")
+                }
+                streamedRun = text
             case "--script":
                 guard script == nil else { throw HeadlessError.usage("--script given twice") }
                 let path = try value(for: argument)
@@ -129,6 +141,7 @@ struct HeadlessOptions: Equatable {
         var options = HeadlessOptions(outputDirectory: output, mode: mode)
         if let size { (options.width, options.height) = size }
         if let scale { options.scale = scale }
+        options.streamedRun = streamedRun
         return options
     }
 }

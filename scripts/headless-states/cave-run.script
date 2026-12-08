@@ -1,0 +1,9 @@
+# screen: playing
+# shows: cave world, the character (pale blue block), HP MP LV FL bars top right, selected material bottom left
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded timeout=120000
+wait 1500
+capture cave-run

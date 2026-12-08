@@ -1,0 +1,7 @@
+# screen: playing
+# shows: streamed world with HP bars and the debug panel bottom right, at the spawn pad
+click-tag titleStreamedRun
+until loaded timeout=120000
+wait 1500
+key ^
+capture streamed-run

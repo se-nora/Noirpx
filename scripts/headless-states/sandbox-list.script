@@ -1,0 +1,4 @@
+# screen: sandboxList
+# shows: heading Sandbox, a button per scenario, Back
+click-tag titleSandbox
+capture sandbox-list

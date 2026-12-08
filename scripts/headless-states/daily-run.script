@@ -1,0 +1,6 @@
+# screen: playing
+# shows: cave world with HP bars; the seed is today's daily seed
+click-tag titleDailyRun
+until loaded timeout=120000
+wait 1500
+capture daily-run

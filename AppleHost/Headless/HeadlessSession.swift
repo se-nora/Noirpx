@@ -370,8 +370,14 @@ final class HeadlessSession {
 
     private func state() -> [String: Any] {
         let model = host.model
+        let inRun = [AppScreen.playing, .paused, .died].contains(model.appScreen)
+        let run = inRun ? model.currentBundle : nil
         return [
             "screen": model.appScreen.rawValue,
+            "world": run.map { String(describing: $0.runWorldKind) as Any } ?? NSNull(),
+            "position": run.map {
+                ["x": $0.character.position.x, "y": $0.character.position.y] as Any
+            } ?? NSNull(),
             "loading": model.loadingProgress.map { $0.stage.rawValue as Any } ?? NSNull(),
             "errorMessage": model.errorMessage ?? NSNull(),
             "seed": model.currentBundle.map { String($0.seed) as Any } ?? NSNull(),

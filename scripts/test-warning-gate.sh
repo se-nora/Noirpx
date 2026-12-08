@@ -36,6 +36,11 @@ python3 "$gate" --logs one.log > out 2>&1 && fail "a stale baseline passed"
 python3 "$gate" --update --logs one.log > out 2>&1 || fail "--update did not lower"
 python3 "$gate" --logs one.log > out 2>&1 || fail "lowered baseline failed"
 python3 "$gate" --logs two.log > out 2>&1 && fail "a fixed warning came back unnoticed"
+# Progress output that overwrites the end of the group link stays out.
+printf '%s/D.swift:1:1: warning: unused y [#\033]8;;https://x.invalid\033\\NoUsage\033]8;;[2 / 3] D\n' \
+    "$root" > cut.log
+python3 "$gate" --print --logs cut.log > out
+printf '1\tD.swift\tunused y\n' | cmp -s - out || fail "progress text kept in a message"
 # A tool message that names a line must not depend on it.
 printf 'note: warning: %s/C.swift:3:8 ignoring import\n' "$root" > tool.log
 python3 "$gate" --print --logs tool.log > out

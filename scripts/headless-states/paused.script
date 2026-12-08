@@ -1,0 +1,10 @@
+# screen: paused
+# shows: PAUSED panel with Resume, Settings, Save & Quit, Restart, New Run, Quit to Menu over the dimmed run
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded timeout=120000
+wait 1500
+key escape
+capture paused

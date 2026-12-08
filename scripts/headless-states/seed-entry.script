@@ -1,0 +1,4 @@
+# screen: title
+# shows: heading Seed, three modifier boxes, digit keypad, Random and Start (screen still reads title; key escape goes back)
+click-tag titleNewRun
+capture seed-entry

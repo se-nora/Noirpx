@@ -1,7 +1,7 @@
 ---
 id: sim-explosion-queue-ring
 title: Ring buffer for pending explosions
-status: todo
+status: planning
 priority: 30
 complexity: 4
 track: perf

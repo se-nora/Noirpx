@@ -82,7 +82,9 @@ at tick 9, fade finished inside durationTicks 21 (8-tick lead-in, labelled).
 Evidence: focused tests 102/0; checks.sh --quick exit 0 (2042 passed, 36
 skipped; swift-testing 31 passed); macOS Debug and Release builds succeeded;
 MetalRendererTests 7/7; the Release app launched headless to the title screen;
-an explosion frame at tick 16 shows a red-orange tint and ring, no blue.
+a headless capture of the running Release app (Metal path, explosion-flash
+scenario, tick 16 = flash age 7) shows a faint red-orange tint and ring, no
+blue.
 
 Deviations and limits:
 - ProjectilePass cannot draw sand: no blueprint has sand as its main material.
@@ -99,7 +101,8 @@ Unverified: checks.sh --full in this pass (run by the merge gate); the fix was
 not shown failing on main first (the sandbox blocked that run; main's own test
 pinned the flash as blue [61,77,233,255]); the Metal flash path has no pixel
 test (it calls the same shared function as the pinned CPU path); the flash was
-seen by eye only, at age 7, mixed with fire and debris, no RGB sample;
+seen in the app by eye only, in one headless capture at age 7, mixed with fire
+and debris, no RGB sample; no earlier-age app capture;
 showcase MP4 frames not inspected; no iPhone check; frame rate not measured.
 
 Edited pre-existing tests:

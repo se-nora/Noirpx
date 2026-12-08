@@ -33,7 +33,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$LoopSuffix  = ", instrumental video game soundtrack, seamless loop"
+$LoopSuffix  = ", instrumental video game soundtrack"
 $StingSuffix = ", instrumental, short video game music sting, clear ending"
 $Log = Join-Path $OutDir "prompts.tsv"
 $script:Failed = @()

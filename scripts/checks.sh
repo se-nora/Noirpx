@@ -13,7 +13,8 @@
 # The unit tests run through scripts/run-unit-tests.py, which runs the XCTest
 # cases in batches on one process per worker slot (scheduled from the
 # per-test durations it records in .build/noirpx-test-timings.tsv) instead of
-# `swift test --parallel`'s one process per test.
+# `swift test --parallel`'s one process per test. It stops a hung test (see
+# its --test-cpu-limit); the one xcodebuild test step has a per-test allowance.
 #
 # --quick also runs scripts/test-showcase-videos.sh against the release
 # CaptureComparison that the unit-test step built; --full and --ios do not.
@@ -70,7 +71,8 @@ case "$mode" in
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
-        ENABLE_TESTABILITY=YES test -only-testing:AppleHostTests/MetalRendererTests
+        ENABLE_TESTABILITY=YES test -only-testing:AppleHostTests/MetalRendererTests \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 1800
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;

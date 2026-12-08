@@ -4,7 +4,7 @@
 # usage: scripts/checks.sh <worktree-path> [--quick|--full|--ios]
 #
 # Builds reuse this worktree's own .build directory (SwiftPM's default scratch
-# path) and DerivedData/{mac,mac-release,ios-simulator}, so a second run with
+# path) and DerivedData/mac-release, so a second run with
 # no source change is incremental. .build/ and DerivedData/ are git-ignored and unique
 # per worktree, so separate worktrees can run checks concurrently; never run
 # two checks at once in one worktree (they would contend on the shared .build
@@ -15,6 +15,10 @@
 # per-test durations it records in .build/noirpx-test-timings.tsv) instead of
 # `swift test --parallel`'s one process per test. It stops a hung test (see
 # its --test-cpu-limit); the one xcodebuild test step has a per-test allowance.
+#
+# Every mode runs scripts/warning-gate.py first: clean builds of the package
+# with its tests, the macOS app and the iOS app, failing when their warnings
+# differ from Tests/WarningBaseline.txt.
 #
 # --quick also runs scripts/test-showcase-videos.sh against the release
 # CaptureComparison that the unit-test step built; --full and --ios do not.
@@ -48,22 +52,18 @@ overall_start="$(now)"
 
 case "$mode" in
   --quick)
+    run_step "warning gate self-test" sh scripts/test-warning-gate.sh
+    run_step "warning gate" python3 scripts/warning-gate.py
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
-    run_step "xcodebuild iOS Simulator Debug" \
-        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
-        -configuration Debug -destination 'generic/platform=iOS Simulator' \
-        -derivedDataPath DerivedData/ios-simulator CODE_SIGNING_ALLOWED=NO build
     run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;
   --full)
+    run_step "warning gate self-test" sh scripts/test-warning-gate.sh
+    run_step "warning gate" python3 scripts/warning-gate.py
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
-    run_step "xcodebuild macOS Debug" \
-        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
-        -configuration Debug -destination 'platform=macOS,arch=arm64' \
-        -derivedDataPath DerivedData/mac CODE_SIGNING_ALLOWED=NO build
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the renderer test runs against
     # a Release build (ENABLE_TESTABILITY for @testable import).
@@ -77,11 +77,9 @@ case "$mode" in
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;
   --ios)
+    run_step "warning gate self-test" sh scripts/test-warning-gate.sh
+    run_step "warning gate" python3 scripts/warning-gate.py
     run_step "unit tests" python3 scripts/run-unit-tests.py -c debug --scratch-path "$SCRATCH"
-    run_step "xcodebuild iOS Simulator Debug" \
-        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
-        -configuration Debug -destination 'generic/platform=iOS Simulator' \
-        -derivedDataPath DerivedData/ios-simulator CODE_SIGNING_ALLOWED=NO build
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;

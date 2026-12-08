@@ -145,8 +145,7 @@ wall time for either tier:
 
 `scripts/checks.sh <worktree> --quick|--full|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
-scratch path) and `DerivedData/mac`, `DerivedData/mac-release`, or
-`DerivedData/ios-simulator`, so a second run with no source change is
+scratch path) and, for `--full`, `DerivedData/mac-release`, so a second run with no source change is
 incremental. Each step prints its start time and
 elapsed seconds. Concurrent runs in one worktree are not supported (they would
 share the `.build` lock); different worktrees build independently. The first
@@ -156,6 +155,18 @@ copied or symlinked from another worktree is rebuilt in full. The full
 suite currently takes several minutes, dominated by a few exhaustive seed/size
 matrices; see PLAN.md "Performance" for the measured baseline and the
 `test-suite-speed` goal.
+
+Every mode first runs the warning gate, `python3 scripts/warning-gate.py`: clean
+builds of the package with its tests, the macOS app with `AppleHostTests`, and
+the iOS Simulator app, in `.build/warning-gate`. It fails when their warnings
+differ from `Tests/WarningBaseline.txt` (file and message, with a count, so
+moving lines changes nothing). A new warning must be fixed. After fixing a
+baselined one, `--update` lowers the file; it never adds an entry, and a branch
+whose file has entries `main` lacks fails. Only the project owner re-records a
+larger file, for example after a toolchain update:
+`WARNING_GATE_ALLOW_GROWTH=1`, with `--print` giving the new content. The builds
+are clean because an incremental build does not repeat the warnings of files it
+does not recompile.
 
 Agent editing conventions (mandatory for all goal passes) are documented in
 `docs/agent-editing-conventions.md` and enforced as a `scripts/checks.sh`

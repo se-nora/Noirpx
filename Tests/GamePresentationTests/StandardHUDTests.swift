@@ -620,6 +620,26 @@ final class StandardHUDTests: XCTestCase {
         }
     }
 
+    /// Crafting opens during play, so the panel and the strip are on screen together.
+    func testCraftingPanelClearsTheWandSlotStrip() {
+        let states = [
+            state(width: 800, height: 450, outcome: .playing, crafting: true),
+            state(width: 893, height: 511, outcome: .playing, crafting: true),
+            state(width: 844, height: 390, outcome: .playing, crafting: true, touchControls: true,
+                  safeAreaInsets: HUDInsets(top: 0, left: 47, bottom: 21, right: 47)),
+            state(width: 390, height: 844, outcome: .playing, crafting: true, touchControls: true,
+                  safeAreaInsets: HUDInsets(top: 47, left: 0, bottom: 34, right: 0)),
+        ]
+        for s in states {
+            let strip = items(of: "wandSlotStrip", state: s).compactMap(\.frame)
+            let panel = items(of: "craftingPanel", state: s).compactMap(\.frame)
+            XCTAssertFalse(strip.isEmpty)
+            XCTAssertFalse(panel.isEmpty)
+            XCTAssertFalse(strip.contains { a in panel.contains { overlaps(a, $0) } },
+                           "\(s.viewportWidth)x\(s.viewportHeight)")
+        }
+    }
+
     func testWandSlotStripShowsNextSlotMarker() {
         let s = state(width: 800, height: 450, outcome: .playing)
         // wand has slots [0: spell, 1: nil, 2: spell, 3: nil], activeSlotIndex: 1, nextWandSlot: 1

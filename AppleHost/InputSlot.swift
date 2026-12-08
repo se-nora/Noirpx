@@ -140,8 +140,9 @@ enum SimulationCommand: Sendable, Equatable {
     case purchaseSanctuaryOffer(offerId: String)
     /// Reset the simulation clock / telemetry baseline.
     case resetClock
-    /// Try to craft a spell from the crafting grid.
-    case tryCraft
+    /// Put a crafted spell in the wand. `request` is echoed to the worker's
+    /// `onCraftSettled`.
+    case tryCraft(spell: Spell, request: UInt64)
     /// Place material in crafting grid slot.
     case placeInGrid(index: Int, material: Material)
     /// Clear crafting grid slot.

@@ -27,33 +27,20 @@ public struct CraftingGrid: Equatable, Sendable {
         slots[index] = CraftingSlot.empty
     }
 
-    /// Attempts to match a recipe. Returns (recipe, outputBlueprint) on success, consuming inputs if recipe.consumesInput.
-    /// Deterministic: first matching recipe in registry order wins.
+    /// Attempts to match a recipe. Returns (recipe, outputBlueprint) on success, consuming one
+    /// unit from each cell of the matched placement if `recipe.consumesInput`.
     public mutating func tryCraft(registry: RecipeRegistry) -> (Recipe, ProjectileBlueprint)? {
-        guard let recipe = registry.match(self) else { return nil }
+        guard let placement = registry.placement(in: self) else { return nil }
+        let recipe = placement.recipe
 
         if recipe.consumesInput {
-            consumeInputs(for: recipe)
+            for i in placement.cells {
+                slots[i] = slots[i].count == 1
+                    ? CraftingSlot.empty
+                    : CraftingSlot(material: slots[i].material, count: slots[i].count - 1)
+            }
         }
 
         return (recipe, recipe.output)
-    }
-
-    private mutating func consumeInputs(for recipe: Recipe) {
-        for i in 0..<9 {
-            let patternMaterial = recipe.pattern[i]
-            // Only consume non-wildcard slots that matched
-            if let requiredMaterial = patternMaterial {
-                // Slot must have this material and count > 0 (match already verified)
-                if slots[i].material == requiredMaterial && slots[i].count > 0 {
-                    if slots[i].count == 1 {
-                        slots[i] = CraftingSlot.empty
-                    } else {
-                        slots[i] = CraftingSlot(material: slots[i].material, count: slots[i].count - 1)
-                    }
-                }
-            }
-            // Wildcard-matched slots are NOT consumed
-        }
     }
 }

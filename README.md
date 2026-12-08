@@ -31,7 +31,7 @@ the same seed, New Run advances the seed deterministically.
 | 1–9, 0 | Select one of the first ten discovered materials |
 | F | Cycle the selected material |
 | [ / ] | Cycle wand slot |
-| C | Toggle the spell crafting grid (only outside active play) |
+| C | Toggle the spell crafting grid (in a sanctuary, or during play with the craft-anywhere perk) |
 | M | Toggle the explored-world map overlay |
 | R / N | Restart (same seed) / New Run |
 | Tab | Open or close the inventory (closes the map first) |
@@ -99,6 +99,16 @@ shows the bare app name:
 
 ```sh
 open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args --instance-label profiler-A
+```
+
+Crafting: click a grid cell to place one unit of the selected material (click a
+filled cell to clear it), then click the green result slot. A recipe matches its
+exact shape at any offset in the 3×3; the spell goes into the first empty wand
+slot, else replaces the selected one. No sanctuary is reachable in the app yet,
+so `--craft-anywhere` grants every run of that launch the perk:
+
+```sh
+open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args --craft-anywhere
 ```
 
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the

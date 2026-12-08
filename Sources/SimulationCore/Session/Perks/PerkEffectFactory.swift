@@ -9,6 +9,7 @@ public struct PerkEffectFactory: Sendable {
         case .fasterManaRegen: return FasterManaRegenEffect()
         case .explosionImmunity: return ExplosionImmunityEffect()
         case .goldMagnet: return GoldMagnetEffect()
+        case .craftAnywhere: return CraftAnywhereEffect()
         }
     }
 }

@@ -47,8 +47,8 @@ public struct SnapshotBundle: Sendable {
 
     /// The active wand as the worker's `WandController` fires it: its slots,
     /// selected slot (`activeSlotIndex`, cycled by `[` / `]`), and committed
-    /// wand edits. (`run.wands[0]` is the run's starting copy, which the
-    /// controller does not write back.)
+    /// wand edits. (`run.wands[0]` is the run's copy of the loadout; the
+    /// worker writes the slots back to it only when it delivers a craft.)
     public let activeWand: Wand
 
     /// Slot of `activeWand` that fires next in the cast sequence
@@ -440,11 +440,13 @@ public struct SnapshotBundle: Sendable {
     /// Builds a bundle from a `StreamedRun`: its snapshot, character,
     /// incremental snapshot and residency mask, the streamed world's bounds,
     /// and neutral values for the Cave Run-only fields (full health, level 1,
-    /// no creatures, perks, flask contents, gold or kills). Does not drain the
+    /// no creatures, flask contents, gold or kills). `activePerks` are the
+    /// launch-granted ones. Does not drain the
     /// run's dirty/removed sets; the next tick clears them.
     public static func from(
         streamed run: StreamedRun,
         wandController: WandController,
+        activePerks: Set<PerkType> = [],
         tickTimeUs: UInt64,
         publishTimeUs: UInt64,
         totalSteps: UInt64,
@@ -480,7 +482,7 @@ public struct SnapshotBundle: Sendable {
             level: 1,
             biomeName: "Streamed world",
             sanctuaryState: .notInSanctuary,
-            activePerks: [],
+            activePerks: activePerks,
             activeWand: wandController.wand,
             nextWandSlotIndex: wandController.nextSlotIndex,
             secondaryWand: nil,

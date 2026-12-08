@@ -73,3 +73,18 @@ then be empty".
 - A showcase scenario, or the reason none fits in `## Result`.
 
 ## Result
+
+A craft now puts the spell in the wand: the first empty slot, else the selected
+one, in Cave Run and streamed runs. The worker applies the gating rule itself
+and answers each craft; ingredients leave the grid only on a delivery, and the
+grid takes no input while a craft is unanswered. Recipes match their exact shape
+at any offset (18 recipes, 43 placements). Crafting is allowed in a sanctuary or
+with the `craftAnywhere` perk (`--craft-anywhere`), which is never offered and
+leaves offers for a seed unchanged. Leaving the allowed state closes the panel.
+
+No showcase scenario: a sandbox script has only move, jump, levitate, cast and
+paint inputs and runs without a crafting grid or the app host, so it cannot show
+a craft. Scenario fingerprints are unchanged.
+
+Left open: iOS has no control that opens crafting; no sanctuary is reachable in
+the app yet; a save made with the flag keeps the perk.

@@ -26,10 +26,10 @@ without a window and identical on macOS and iOS.
   `SandboxList`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
   `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. Later children draw over
   earlier ones, so a screen covers the in-game HUD. The crafting panel opens
-  only after the run, so it sits above the death summary; the slot picker and
-  its confirmation dialog sit above the pause overlay they open from (on the
-  title nothing draws between seed entry and the picker); settings is modal
-  and sits above all.
+  during play, centered and clear of the wand slot strip, which shows where the
+  crafted spell lands; the slot picker and its confirmation dialog sit above
+  the pause overlay they open from (on the title nothing draws between seed
+  entry and the picker); settings is modal and sits above all.
 - **Raster**: the list is rasterized at canvas resolution
   (`DisplayListRaster.overlay`, alpha 255 wherever anything draws), scaled by
   `pixelScale` with nearest-neighbour sampling, and blended over the world by

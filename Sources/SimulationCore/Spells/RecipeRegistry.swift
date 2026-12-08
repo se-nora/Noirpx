@@ -1,6 +1,6 @@
 /// Ordered, deterministic recipe registry. Built once at app start.
 public struct RecipeRegistry: Sendable {
-    public let recipes: [Recipe]           // order = priority (first match wins)
+    public let recipes: [Recipe]           // order decides between overlapping shapes
     public static let blueprintById: [String: ProjectileBlueprint] = {
         var dict: [String: ProjectileBlueprint] = [:]
         for recipe in RecipeRegistry.standard.recipes {
@@ -13,34 +13,37 @@ public struct RecipeRegistry: Sendable {
         self.recipes = recipes
     }
 
-    /// Finds first recipe matching the grid pattern.
+    /// The recipe whose shape the grid's filled cells form, if any.
     public func match(_ grid: CraftingGrid) -> Recipe? {
+        placement(in: grid)?.recipe
+    }
+
+    /// Finds the first recipe whose shape, translated (never rotated or
+    /// mirrored) within the 3×3, covers exactly the grid's filled cells with
+    /// matching materials.
+    public func placement(in grid: CraftingGrid) -> RecipePlacement? {
+        let filled = grid.slots.indices.filter { !grid.slots[$0].isEmpty && grid.slots[$0].count > 0 }
+        guard let anchor = filled.first else { return nil }
         for recipe in recipes {
-            if matches(grid: grid, recipe: recipe) {
-                return recipe
+            let shape = recipe.pattern.indices.filter { recipe.pattern[$0] != nil }
+            guard shape.count == filled.count, let first = shape.first else { continue }
+            // Translation keeps row-major order, so the cells pair up in order
+            // and share the offset of the first pair.
+            let columnOffset = anchor % 3 - first % 3
+            let rowOffset = anchor / 3 - first / 3
+            let fits = zip(shape, filled).allSatisfy { patternIndex, gridIndex in
+                gridIndex % 3 - patternIndex % 3 == columnOffset
+                    && gridIndex / 3 - patternIndex / 3 == rowOffset
+                    && grid.slots[gridIndex].material == recipe.pattern[patternIndex]
             }
+            if fits { return RecipePlacement(recipe: recipe, cells: filled) }
         }
         return nil
     }
-
-    private func matches(grid: CraftingGrid, recipe: Recipe) -> Bool {
-        for i in 0..<9 {
-            let patternMaterial = recipe.pattern[i]
-            let slot = grid.slots[i]
-
-            if let required = patternMaterial {
-                // Exact material match required
-                if slot.material != required || slot.count == 0 {
-                    return false
-                }
-            }
-            // nil pattern = wildcard, matches anything including .empty
-        }
-        return true
-    }
 }
 
-/// Global recipe registry with the 15 deterministic recipes from the spec.
+
+/// Global recipe registry with the deterministic recipes from the spec.
 public extension RecipeRegistry {
     static let standard: RecipeRegistry = {
         let recipes = [

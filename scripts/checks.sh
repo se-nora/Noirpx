@@ -74,6 +74,7 @@ case "$mode" in
         ENABLE_TESTABILITY=YES test -only-testing:AppleHostTests/MetalRendererTests \
         -only-testing:AppleHostTests/HeadlessStateRouteTests \
         -only-testing:AppleHostTests/GameModelDisplayStateTests \
+        -only-testing:AppleHostTests/CraftingDeliveryTests \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 1800
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh

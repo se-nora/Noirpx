@@ -1,5 +1,5 @@
 // CraftingGatingTests.swift
-// Unit tests for safe-zone crafting gating logic
+// Unit tests for the crafting gating rule
 
 import XCTest
 import SimulationCore
@@ -7,41 +7,37 @@ import GamePresentation
 
 final class CraftingGatingTests: XCTestCase {
 
-    func testIsAllowed_duringPlay_returnsFalse() {
-        // Given an active run with .playing outcome
-        let outcome: CaveRun.Outcome = .playing
-        // When checking gating
-        let allowed = CraftingGating.isAllowed(outcome)
-        // Then crafting is not allowed
-        XCTAssertFalse(allowed, "Crafting must be disabled during active play")
+    private let sanctuary = SanctuaryState.inSanctuary(
+        level: 2,
+        shopInventory: SanctuaryShopInventory(
+            spellOffers: [],
+            wandOffer: SanctuaryShopOffer(id: "wand:0", spell: nil, wand: Wand(), price: 50),
+            generationSeed: 42
+        ),
+        enteredAtTick: 100
+    )
+
+    func testAllowedInSanctuaryWithoutThePerk() {
+        XCTAssertTrue(CraftingGating.isAllowed(outcome: .playing, sanctuaryState: sanctuary, perks: []))
     }
 
-    func testIsAllowed_afterDied_returnsTrue() {
-        // Given a run that ended with .died
-        let outcome: CaveRun.Outcome = .died
-        // When checking gating
-        let allowed = CraftingGating.isAllowed(outcome)
-        // Then crafting is allowed
-        XCTAssertTrue(allowed, "Crafting must be enabled after .died outcome")
+    func testAllowedDuringPlayOnlyWithCraftAnywhere() {
+        XCTAssertTrue(CraftingGating.isAllowed(
+            outcome: .playing, sanctuaryState: .notInSanctuary, perks: [.craftAnywhere]))
+        XCTAssertFalse(CraftingGating.isAllowed(
+            outcome: .playing, sanctuaryState: .notInSanctuary, perks: []))
+        for perk in PerkType.allCases where perk != .craftAnywhere {
+            XCTAssertFalse(CraftingGating.isAllowed(
+                outcome: .playing, sanctuaryState: .notInSanctuary, perks: [perk]), "\(perk)")
+        }
     }
 
-    func testIsAllowed_noRun_returnsFalse() {
-        // Given no active run (nil)
-        let outcome: CaveRun.Outcome? = nil
-        // When checking gating
-        let allowed = CraftingGating.isAllowed(outcome)
-        // Then crafting is not allowed (no safe zone without a run context)
-        XCTAssertFalse(allowed, "Crafting must be disabled when no run exists")
-    }
-
-    func testIsAllowed_futureTerminalStates_returnsTrue() {
-        // This test documents that any future non-.playing outcome enables crafting
-        // without requiring code changes. It uses reflection to verify the logic.
-        let playing: CaveRun.Outcome = .playing
-        let died: CaveRun.Outcome = .died
-        // Simulate a hypothetical future outcome by using .died as proxy
-        XCTAssertFalse(CraftingGating.isAllowed(playing))
-        XCTAssertTrue(CraftingGating.isAllowed(died))
-        // The gate is simply `outcome != nil && outcome != .playing`, so any non-.playing passes
+    func testRefusedAfterDeathAndWithoutARun() {
+        for outcome in [CaveRun.Outcome.died, nil] {
+            XCTAssertFalse(CraftingGating.isAllowed(
+                outcome: outcome, sanctuaryState: .notInSanctuary, perks: [.craftAnywhere]))
+            XCTAssertFalse(CraftingGating.isAllowed(
+                outcome: outcome, sanctuaryState: sanctuary, perks: []))
+        }
     }
 }

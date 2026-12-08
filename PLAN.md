@@ -41,7 +41,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   with a spawn pad and a descent shaft, a following camera, character
   movement and jumping, material painting (hold to paint), wand casting
   toward the cursor (hold right mouse on macOS), mana and cooldown, a spell
-  crafting grid available only outside active play, material discovery that
+  crafting grid that puts the crafted spell in the wand (in a sanctuary, or
+  during play with the `craftAnywhere` perk), material discovery that
   grows the selectable materials, an always-on health bar with inventory,
   material picker, debug, and map panels that each open on their own key, and restart / new-run. The outcomes
   are playing and died (contact, explosion, fire, lava, acid, fall damage, or

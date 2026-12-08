@@ -1,7 +1,7 @@
 ---
 id: audio-bus-ducking
 title: SFX-triggered ducking on music/ambient/voice
-status: todo
+status: planning
 priority: 30
 complexity: 5
 track: noita

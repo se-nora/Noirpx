@@ -6,14 +6,20 @@ import SimulationCore
 ///
 /// Lighting model, shared operation for operation with the Metal
 /// `lightingCompute` kernel in `LightingShaderSource`:
-/// - Each material has a presentation-only `lightPenetrationDepth`. Along a ray
-///   from the light to a texel centre the effective depth is
-///   `D = sum(pathLengthInCell / lightPenetrationDepth)`, including the target
-///   cell and excluding the light's own cell; transmission is `1 / (1 + D^2)`
-///   and drops to 0 once it would fall below `transmissionCutoff`.
+/// - Each material has presentation-only `MaterialOptics`: a penetration depth
+///   and a per-cell RGB transmission `T`, stored in the attenuation mask as
+///   `1 / penetrationDepth` and the absorption `-ln T` per channel
+///   (`LightAttenuationMask`). Along a ray from the light to a texel centre,
+///   including the target cell and excluding the light's own cell, the walk
+///   accumulates the effective depth `D = sum(pathLengthInCell / penetrationDepth)`
+///   and the optical depth `tau = sum(pathLengthInCell * absorption)` per
+///   channel. Transmission is `1 / (1 + D^2) * exp(-tau)` per channel and drops
+///   to 0 in every channel once `1 / (1 + D^2)` would fall below
+///   `transmissionCutoff`.
 /// - A light with `shadowSoftness > 0` is a disc of that radius; transmission
-///   is the average over `shadowSampleCount` fixed Vogel-disc ray origins, so
-///   penumbrae widen with softness and with distance from the occluder.
+///   is the per-channel average over `shadowSampleCount` fixed Vogel-disc ray
+///   origins, so penumbrae widen with softness and with distance from the
+///   occluder.
 /// - Point lights stay at full intensity through their radius, then fade with a
 ///   smoothstep to zero at twice that radius, measured from the light centre.
 /// - The light map holds light only; the composite multiplies the base colour
@@ -65,36 +71,6 @@ public struct LightingPass: RenderPass {
     /// Rows per parallel attenuation-mask band.
     private static let bandRows = 8
 
-    // MARK: - Materials
-
-    /// Presentation-only distance in cells over which a material dims light by
-    /// one effective-depth unit; nil means the material does not attenuate.
-    public static func lightPenetrationDepth(_ material: Material) -> Float? {
-        switch material {
-        case .solid: return 1            // rock: light dies a few cells past the face
-        case .sanctuaryWall: return 1    // built stone, as dense as rock
-        case .gold: return 1             // dense metal ore
-        case .pitch: return 1            // black tar absorbs like rock
-        case .sand: return 1.5           // loose grains leave small gaps
-        case .gunpowder: return 1.5      // loose powder, like sand
-        case .corpse: return 1.5         // packed remains, like sand
-        case .bone: return 1.5           // loose gibs, like sand
-        case .ash: return 2              // light flakes leave wider gaps
-        case .ice: return 3              // translucent solid
-        case .crystal: return 3          // translucent mineral
-        case .lava: return 4             // thick glowing melt
-        case .oil: return 4              // dark liquid
-        case .blood: return 4            // dark liquid
-        case .slime: return 5            // murky gel
-        case .acid: return 6             // thin chemical liquid
-        case .magicLiquid: return 6      // luminous liquid
-        case .water: return 8            // clearest liquid
-        case .empty: return nil          // air
-        case .fire: return nil           // flame emits light; it does not block it
-        case .steam: return nil          // thin vapour
-        }
-    }
-
     /// Camera convention shared by the CPU light map, attenuation mask, and Metal inputs.
     public static func projectionCamera(
         for camera: RenderCamera?,
@@ -116,22 +92,23 @@ public struct LightingPass: RenderPass {
         )
     }
 
-    /// Per-texel attenuation `1 / lightPenetrationDepth`, or 0 for clear
-    /// materials. Cells outside the simulation bounds or not loaded in the
-    /// snapshot are clear; so is everything outside the viewport, which the
-    /// mask does not cover.
+    /// Per-texel `MaterialOptics.maskTexel` of each cell (layout in
+    /// `LightAttenuationMask`). Cells outside the simulation bounds or not
+    /// loaded in the snapshot get the zero texel (clear, untinted); so does
+    /// everything outside the viewport, which the mask does not cover.
     public static func lightAttenuationMask(
         snapshot: SimulationSnapshot,
         viewport: FixtureViewport,
         camera: RenderCamera? = nil
-    ) -> [Float] {
+    ) -> [LightAttenuationMask.Texel] {
         let width = viewport.columns
         let height = viewport.rows
         let projection = projectionCamera(for: camera, viewport: viewport)
         let cameraX = Int(projection.position.x)
         let cameraY = Int(projection.position.y)
-        var attenuation = [Float](repeating: 0, count: width * height)
+        var attenuation = [LightAttenuationMask.Texel](repeating: .zero, count: width * height)
         let bandCount = (height + bandRows - 1) / bandRows
+        let texels = MaterialOptics.maskTexels
 
         // Rows are independent reads of the immutable snapshot; bands write
         // disjoint rows, so the parallel result equals a serial pass.
@@ -144,11 +121,10 @@ public struct LightingPass: RenderPass {
                         let worldX = cameraX + x - width / 2
                         guard Simulation.coordinateBounds.contains(worldX),
                               Simulation.coordinateBounds.contains(worldY),
-                              let material = try? snapshot.material(at: CellPosition(x: worldX, y: worldY)),
-                              let depth = lightPenetrationDepth(material) else {
+                              let material = try? snapshot.material(at: CellPosition(x: worldX, y: worldY)) else {
                             continue
                         }
-                        output[y * width + x] = 1 / depth
+                        output[y * width + x] = texels[Int(material.rawValue)]
                     }
                 }
             }
@@ -202,7 +178,7 @@ public struct LightingPass: RenderPass {
         let projection = projectionCamera(for: camera, viewport: viewport)
         let attenuationMask = snapshot.map {
             lightAttenuationMask(snapshot: $0, viewport: viewport, camera: camera)
-        } ?? [Float](repeating: 0, count: width * height)
+        } ?? [LightAttenuationMask.Texel](repeating: .zero, count: width * height)
         return lightMap(
             packedLights: packedLights(from: lightSources, camera: projection, width: width, height: height),
             attenuationMask: attenuationMask,
@@ -218,7 +194,7 @@ public struct LightingPass: RenderPass {
     /// a serial pass over every light.
     public static func lightMap(
         packedLights lights: [GPULight],
-        attenuationMask: [Float],
+        attenuationMask: [LightAttenuationMask.Texel],
         width: Int,
         height: Int
     ) -> [UInt8] {
@@ -237,7 +213,7 @@ public struct LightingPass: RenderPass {
     static func lightMap(
         packedLights lights: [GPULight],
         tileLists: LightTileLists,
-        attenuationMask: [Float],
+        attenuationMask: [LightAttenuationMask.Texel],
         width: Int,
         height: Int
     ) -> [UInt8] {
@@ -313,9 +289,10 @@ public struct LightingPass: RenderPass {
         return remaining * remaining * (3 - 2 * remaining)
     }
 
-    /// Transmission of one ray from `origin` (texel space) to the centre of the
-    /// target texel. The light's own cell never attenuates; every other cell in
-    /// the grid adds `pathLength * attenuation`, the target cell up to its centre.
+    /// RGB transmission of one ray from `origin` (texel space) to the centre of
+    /// the target texel. The light's own cell never attenuates; every other cell
+    /// in the grid adds `pathLength * texel` to the accumulated depth and
+    /// absorption, the target cell up to its centre.
     @inline(__always)
     public static func rayTransmission(
         origin: SIMD2<Float>,
@@ -323,10 +300,10 @@ public struct LightingPass: RenderPass {
         targetY: Int,
         lightCellX: Int,
         lightCellY: Int,
-        attenuationMask: [Float],
+        attenuationMask: [LightAttenuationMask.Texel],
         width: Int,
         height: Int
-    ) -> Float {
+    ) -> SIMD3<Float> {
         precondition(attenuationMask.count >= width * height)
         return attenuationMask.withUnsafeBufferPointer { mask in
             rayTransmission(
@@ -343,18 +320,18 @@ public struct LightingPass: RenderPass {
         }
     }
 
-    /// Soft-shadow transmission of a packed light at a texel: one centre ray for
-    /// `shadowSoftness <= 0`, otherwise the mean over `shadowSampleCount` disc
-    /// origins.
+    /// Soft-shadow RGB transmission of a packed light at a texel: one centre ray
+    /// for `shadowSoftness <= 0`, otherwise the per-channel mean over
+    /// `shadowSampleCount` disc origins.
     @inline(__always)
     public static func shadowTransmission(
         light: GPULight,
         targetX: Int,
         targetY: Int,
-        attenuationMask: [Float],
+        attenuationMask: [LightAttenuationMask.Texel],
         width: Int,
         height: Int
-    ) -> Float {
+    ) -> SIMD3<Float> {
         precondition(attenuationMask.count >= width * height)
         return attenuationMask.withUnsafeBufferPointer { mask in
             shadowDiscOffsets.withUnsafeBufferPointer { disc in
@@ -376,7 +353,7 @@ public struct LightingPass: RenderPass {
         offsets: UnsafeBufferPointer<UInt32>,
         lightIndices: UnsafeBufferPointer<UInt32>,
         lights: UnsafeBufferPointer<GPULight>,
-        mask: UnsafeBufferPointer<Float>,
+        mask: UnsafeBufferPointer<LightAttenuationMask.Texel>,
         disc: UnsafeBufferPointer<SIMD2<Float>>,
         width: Int,
         height: Int,
@@ -408,16 +385,19 @@ public struct LightingPass: RenderPass {
                     let deltaY = Float(y) - lightY
                     let distanceSquared = deltaX * deltaX + deltaY * deltaY
                     guard distanceSquared < outerRadius * outerRadius else { continue }
-                    var transmission: Float = 1
+                    var transmission = SIMD3<Float>(repeating: 1)
                     if castsOcclusion {
                         transmission = shadowTransmission(
                             light: light, targetX: x, targetY: y,
                             mask: mask, disc: disc, width: width, height: height
                         )
-                        guard transmission > 0 else { continue }
+                        guard transmission.max() > 0 else { continue }
                     }
                     let falloff = pointLightFalloff(distanceSquared: distanceSquared, radius: radius)
-                    accumulated[y * width + x] += color * (intensity * falloff * transmission)
+                    // Per channel the same products, in the same order, as
+                    // `color * (intensity * falloff * transmission)` with a
+                    // scalar transmission.
+                    accumulated[y * width + x] += color * ((intensity * falloff) * transmission)
                 }
             }
         }
@@ -428,11 +408,11 @@ public struct LightingPass: RenderPass {
         light: GPULight,
         targetX: Int,
         targetY: Int,
-        mask: UnsafeBufferPointer<Float>,
+        mask: UnsafeBufferPointer<LightAttenuationMask.Texel>,
         disc: UnsafeBufferPointer<SIMD2<Float>>,
         width: Int,
         height: Int
-    ) -> Float {
+    ) -> SIMD3<Float> {
         let lightCellX = Int(light.positionRadius.x)
         let lightCellY = Int(light.positionRadius.y)
         let centreX = light.positionRadius.x + 0.5
@@ -446,7 +426,7 @@ public struct LightingPass: RenderPass {
                 mask: mask, width: width, height: height
             )
         }
-        var transmissionSum: Float = 0
+        var transmissionSum = SIMD3<Float>.zero
         for offset in disc {
             transmissionSum += rayTransmission(
                 originX: centreX + offset.x * softness,
@@ -469,10 +449,10 @@ public struct LightingPass: RenderPass {
         targetY: Int,
         lightCellX: Int,
         lightCellY: Int,
-        mask: UnsafeBufferPointer<Float>,
+        mask: UnsafeBufferPointer<LightAttenuationMask.Texel>,
         width: Int,
         height: Int
-    ) -> Float {
+    ) -> SIMD3<Float> {
         let endX = Float(targetX) + 0.5
         let endY = Float(targetY) + 0.5
         let deltaX = endX - originX
@@ -491,13 +471,14 @@ public struct LightingPass: RenderPass {
         let maxSteps = abs(targetX - cellX) + abs(targetY - cellY) + 2
         let depthLimit = maxEffectiveDepth
         var travelled: Float = 0
-        var depth: Float = 0
+        // x: effective depth D; y, z, w: optical depth tau for R, G, B.
+        var optical = LightAttenuationMask.Texel.zero
         for _ in 0...maxSteps {
             let tExit = min(min(tMaxX, tMaxY), rayLength)
             let isLightCell = cellX == lightCellX && cellY == lightCellY
             if !isLightCell, cellX >= 0, cellY >= 0, cellX < width, cellY < height {
-                depth += (tExit - travelled) * mask[cellY * width + cellX]
-                if depth >= depthLimit { return 0 }
+                optical += (tExit - travelled) * mask[cellY * width + cellX]
+                if optical.x >= depthLimit { return .zero }
             }
             if tExit >= rayLength { break }
             // Step into the next cell along the nearer boundary, or along both
@@ -511,7 +492,17 @@ public struct LightingPass: RenderPass {
             tMaxX += moveX ? tDeltaX : 0
             tMaxY += moveY ? tDeltaY : 0
         }
-        return transmission(effectiveDepth: depth)
+        let depthTransmission = transmission(effectiveDepth: optical.x)
+        // An untinted ray returns the depth transmission itself, not a product
+        // with exp(0).
+        if optical.y == 0, optical.z == 0, optical.w == 0 {
+            return SIMD3(repeating: depthTransmission)
+        }
+        return SIMD3(
+            depthTransmission * exp(-optical.y),
+            depthTransmission * exp(-optical.z),
+            depthTransmission * exp(-optical.w)
+        )
     }
 
     private static func byte(_ value: Float) -> UInt8 {

@@ -176,49 +176,22 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             atlasDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
             self.materialPipeline = try device.makeRenderPipelineState(descriptor: atlasDescriptor)
 
-            // First, create a temporary pipeline to query the device's max threads per threadgroup.
-            // We use the maximum threadgroup height (16) for this initial compilation.
-            var threadgroupHeight = LightTileLists.tileSize
-            var lightingPipeline: MTLComputePipelineState?
-            var threadgroup: (width: Int, height: Int)?
-
-            // Helper to compile the lighting kernel with a given threadgroup height.
-            // Shipping renderer uses useSharedAttenuation: false (Lever B measured as regression).
-            func makeLightingPipeline(threadgroupHeight: Int) throws -> MTLComputePipelineState? {
-                let msl = LightingShaderSource.metalSource(threadgroupHeight: threadgroupHeight, useSharedAttenuation: false)
-                let library = try device.makeLibrary(source: msl, options: nil)
-                guard let lightingFunction = library.makeFunction(name: LightingShaderSource.kernelFunctionName) else {
-                    return nil
-                }
-                return try device.makeComputePipelineState(function: lightingFunction)
-            }
-
+            // Lighting compute pipeline; the threadgroup nests in one light tile.
             do {
-                // Create initial pipeline to determine max threads per threadgroup.
-                let initialPipeline = try makeLightingPipeline(threadgroupHeight: threadgroupHeight)
-                guard let initialPipeline else {
+                let lightingLibrary = try device.makeLibrary(source: LightingShaderSource.metal, options: nil)
+                guard let lightingFunction = lightingLibrary.makeFunction(name: LightingShaderSource.kernelFunctionName) else {
                     throw NSError(domain: "MetalRenderer", code: 1, userInfo: [NSLocalizedDescriptionKey: "Metal lightingCompute function is missing"])
                 }
-                let maxThreads = initialPipeline.maxTotalThreadsPerThreadgroup
-                if let tg = LightingShaderSource.threadgroupSize(maxTotalThreadsPerThreadgroup: maxThreads) {
-                    threadgroup = tg
-                    threadgroupHeight = tg.height
+                let lightingPipeline = try device.makeComputePipelineState(function: lightingFunction)
+                if let threadgroup = LightingShaderSource.threadgroupSize(
+                    maxTotalThreadsPerThreadgroup: lightingPipeline.maxTotalThreadsPerThreadgroup
+                ) {
+                    self.lightingPipeline = lightingPipeline
+                    self.lightingThreadgroup = MTLSize(width: threadgroup.width, height: threadgroup.height, depth: 1)
                 } else {
                     let message = "Metal lighting pipeline allows fewer than \(LightTileLists.tileSize) threads per threadgroup; using CPU lighting fallback."
                     self.lightingPipelineFailure = message
                     reportLightingFailureOnce(message)
-                }
-
-                // Recompile with the correct threadgroup height if it differs from the initial guess.
-                if threadgroupHeight != LightTileLists.tileSize {
-                    lightingPipeline = try makeLightingPipeline(threadgroupHeight: threadgroupHeight)
-                } else {
-                    lightingPipeline = initialPipeline
-                }
-
-                if let pipeline = lightingPipeline, let tg = threadgroup {
-                    self.lightingPipeline = pipeline
-                    self.lightingThreadgroup = MTLSize(width: tg.width, height: tg.height, depth: 1)
                 }
             } catch {
                 let message = "Could not create Metal lighting pipeline; using CPU lighting fallback: \(error.localizedDescription)"
@@ -849,24 +822,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             viewport: viewport,
             camera: lightingCamera
         )
-        let attenuationDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .r32Float,
-            width: textureWidth,
-            height: textureHeight,
-            mipmapped: false
-        )
-        attenuationDescriptor.usage = [.shaderRead]
         var gpuLightingEncoded = false
         if let lightingPipeline, let lightingThreadgroup {
-            if let attenuationTexture = device.makeTexture(descriptor: attenuationDescriptor) {
-                attenuation.withUnsafeBytes { bytes in
-                    attenuationTexture.replace(
-                        region: MTLRegionMake2D(0, 0, textureWidth, textureHeight),
-                        mipmapLevel: 0,
-                        withBytes: bytes.baseAddress!,
-                        bytesPerRow: textureWidth * MemoryLayout<Float>.size
-                    )
-                }
+            if let attenuationTexture = LightAttenuationMask.makeTexture(
+                device: device,
+                texels: attenuation,
+                width: textureWidth,
+                height: textureHeight
+            ) {
                 let packedLights = LightingPass.packedLights(
                     from: renderFrame.lightSources,
                     camera: lightingCamera,

@@ -194,7 +194,7 @@ final class LightTileListsTests: XCTestCase {
         XCTAssertEqual(
             LightingPass.lightMap(
                 packedLights: [],
-                attenuationMask: [Float](repeating: 0, count: 40 * 20),
+                attenuationMask: [LightAttenuationMask.Texel](repeating: .zero, count: 40 * 20),
                 width: 40,
                 height: 20
             ),
@@ -344,7 +344,7 @@ final class LightTileListsTests: XCTestCase {
     private func assertCulledLightMapMatchesUnculled(
         name: String,
         lights: [GPULight],
-        mask: [Float],
+        mask: [LightAttenuationMask.Texel],
         width: Int,
         height: Int,
         endToEnd: [UInt8]?

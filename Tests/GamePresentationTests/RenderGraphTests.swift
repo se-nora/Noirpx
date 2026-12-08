@@ -469,16 +469,16 @@ final class RenderGraphTests: XCTestCase {
 
         let index = screenY * viewport.columns + screenX
         // At age=0, alpha = 255 * ttl / ttl = 255 (fully opaque fire color)
-        // Fire color is materialColor(.fire) = 0xffff4400 (RGBA)
-        // Blend: fire + base * 0 (inv=0) = fire
+        // Fire color is materialColor(.fire) = 0xff3c4ce7 (0xAABBGGRR, RGB = 231, 76, 60)
+        // Blend: fire * 255 + base * 0 = fire
         let fireColor = FixturePixels.materialColor(.fire)
-        // Composite is BGRA little-endian: byte[0]=B, byte[1]=G, byte[2]=R, byte[3]=A
-        let expectedB = UInt8(fireColor & 0xff)
+        // Composite is RGBA: byte[0]=R, byte[1]=G, byte[2]=B, byte[3]=A
+        let expectedR = UInt8(fireColor & 0xff)
         let expectedG = UInt8((fireColor >> 8) & 0xff)
-        let expectedR = UInt8((fireColor >> 16) & 0xff)
-        XCTAssertEqual(composite[index * 4], expectedB, "Flash center should be fire blue")
+        let expectedB = UInt8((fireColor >> 16) & 0xff)
+        XCTAssertEqual(composite[index * 4], expectedR, "Flash center should be fire red")
         XCTAssertEqual(composite[index * 4 + 1], expectedG, "Flash center should be fire green")
-        XCTAssertEqual(composite[index * 4 + 2], expectedR, "Flash center should be fire red")
+        XCTAssertEqual(composite[index * 4 + 2], expectedB, "Flash center should be fire blue")
         XCTAssertEqual(composite[index * 4 + 3], 0xff, "Flash center should be opaque")
     }
 

@@ -34,12 +34,7 @@ public struct ParticlePass: Sendable, RenderPass {
             let x = cell.x - camX + width / 2
             let y = height / 2 - 1 - cell.y + camY
             guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
-            let color = FixturePixels.materialColor(debris.material)
-            let idx = (y * width + x) * 4
-            pixels[idx]     = UInt8((color >> 16) & 0xFF)
-            pixels[idx + 1] = UInt8((color >> 8) & 0xFF)
-            pixels[idx + 2] = UInt8(color & 0xFF)
-            pixels[idx + 3] = 0xFF
+            FixturePixels.storeRGBA(FixturePixels.materialColor(debris.material), into: &pixels, pixel: y * width + x)
         }
 
         // 2. Prepare and render new emitter-based particles

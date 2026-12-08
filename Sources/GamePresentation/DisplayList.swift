@@ -28,7 +28,7 @@ public struct DisplayColor: Equatable, Sendable {
         DisplayColor(r: UInt8(clamping: r), g: UInt8(clamping: g), b: UInt8(clamping: b), a: UInt8(clamping: a))
     }
 
-    /// Material palette colors (matching FixturePixels/materialColor).
+    /// HUD swatch colours; independent of FixturePixels.materialColor.
     public static let materialPalette: [Material: DisplayColor] = [
         .solid: .init(r: 112, g: 121, b: 139),
         .sand:  .init(r: 235, g: 202, b: 109),

@@ -23,13 +23,7 @@ public struct ProjectilePass: RenderPass {
             let y = height / 2 - 1 - cell.y + camY
             guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
             let material = RecipeRegistry.blueprintById[projectile.blueprintId]?.primaryMaterial ?? .empty
-            let color = FixturePixels.materialColor(material)
-            let base = y * width + x
-            // Little-endian BGRA to match FixturePixels.rasterizeFromRenderFrame (color.littleEndian).
-            pixels[base * 4]     = UInt8(color & 0xff)           // B
-            pixels[base * 4 + 1] = UInt8((color >> 8) & 0xff)    // G
-            pixels[base * 4 + 2] = UInt8((color >> 16) & 0xff)   // R
-            pixels[base * 4 + 3] = UInt8((color >> 24) & 0xff)   // A
+            FixturePixels.storeRGBA(FixturePixels.materialColor(material), into: &pixels, pixel: y * width + x)
         }
 
         return LayerOutput(pixels: pixels, renderedChunks: 0, drawCalls: frame.projectiles.count)

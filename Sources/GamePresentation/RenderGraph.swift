@@ -161,7 +161,8 @@ public final class RenderGraph: Sendable {
     ///    - Index 3 (particles): source-over alpha blend using pixel alpha.
     ///    - Others (projectiles index 2, creatures index 4): opaque overwrite.
     ///    This preserves FixturePixels parity for debris/projectiles/creatures.
-    /// 4. Blast flash overlay: alpha-blended fire color over existing pixels at
+    /// 4. Blast flash overlay: age-faded source-over of
+    ///    `FixturePixels.blastFlashColor` onto the existing pixels at
     ///    `frame.blastFlash.cells`, projected using `camera`. Matches the blast flash
     ///    block in FixturePixels.rasterizeFromRenderFrame. Skipped when camera is nil
     ///    or no flash is active.
@@ -218,19 +219,12 @@ public final class RenderGraph: Sendable {
                 }
             }
         }
-        // Step 3: blast flash overlay (alpha-blended over existing pixels).
+        // Step 3: blast flash overlay (age-faded source-over of existing pixels).
         // Matches FixturePixels.rasterizeFromRenderFrame blast flash block.
-        let flashColor = FixturePixels.materialColor(.fire)
-        let flashAge = Int(frame.tick) - Int(frame.blastFlash.tick)
-        let flashTtl = Int(BlastFlash.maxLifetimeTicks)
-        if flashAge >= 0, flashAge < flashTtl, !frame.blastFlash.cells.isEmpty,
+        if let fade = FixturePixels.blastFlashFade(frameTick: frame.tick, flashTick: frame.blastFlash.tick),
+           !frame.blastFlash.cells.isEmpty,
            let cam = camera {
-            let alpha: UInt8 = UInt8(255 * (flashTtl - flashAge) / flashTtl)
-            let inv = 255 - Int(alpha)
-            let fr = Int(flashColor & 0xFF)
-            let fg = Int((flashColor >> 8) & 0xFF)
-            let fb = Int((flashColor >> 16) & 0xFF)
-            let shockwaveRadius = Float(flashAge) * 8.0
+            let shockwaveRadius = Float(fade.age) * 8.0
             let camX = Int(cam.position.x.rounded())
             let camY = Int(cam.position.y.rounded())
             for cell in frame.blastFlash.cells {
@@ -238,13 +232,7 @@ public final class RenderGraph: Sendable {
                 let cy = viewport.rows / 2 - 1 - cell.y + camY
                 guard (0..<viewport.columns).contains(cx), (0..<viewport.rows).contains(cy) else { continue }
                 let index = cy * viewport.columns + cx
-                let existingR = Int(composite[index * 4])
-                let existingG = Int(composite[index * 4 + 1])
-                let existingB = Int(composite[index * 4 + 2])
-                composite[index * 4]     = UInt8(min(255, fr + existingR * inv / 255))
-                composite[index * 4 + 1] = UInt8(min(255, fg + existingG * inv / 255))
-                composite[index * 4 + 2] = UInt8(min(255, fb + existingB * inv / 255))
-                composite[index * 4 + 3] = 0xff
+                FixturePixels.blendBlastFlash(rgba: &composite, pixel: index, alpha: fade.alpha)
                 // Shockwave ring
                 let rInt = Int(shockwaveRadius.rounded())
                 if rInt > 0 {
@@ -255,13 +243,7 @@ public final class RenderGraph: Sendable {
                             let rx = cx + dx, ry = cy + dy
                             guard (0..<viewport.columns).contains(rx), (0..<viewport.rows).contains(ry) else { continue }
                             let rindex = ry * viewport.columns + rx
-                            let reR = Int(composite[rindex * 4])
-                            let reG = Int(composite[rindex * 4 + 1])
-                            let reB = Int(composite[rindex * 4 + 2])
-                            composite[rindex * 4]     = UInt8(min(255, fr + reR * inv / 255))
-                            composite[rindex * 4 + 1] = UInt8(min(255, fg + reG * inv / 255))
-                            composite[rindex * 4 + 2] = UInt8(min(255, fb + reB * inv / 255))
-                            composite[rindex * 4 + 3] = 0xff
+                            FixturePixels.blendBlastFlash(rgba: &composite, pixel: rindex, alpha: fade.alpha)
                         }
                     }
                 }

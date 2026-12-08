@@ -699,33 +699,17 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
         }
         // Blast flash overlay (matches RenderGraph.composite: uses camera.position for projection).
-        let flashColor = FixturePixels.materialColor(.fire)
-        let flashAge = Int(renderFrame.tick) - Int(renderFrame.blastFlash.tick)
-        let flashTtl = Int(BlastFlash.maxLifetimeTicks)
-        if flashAge >= 0, flashAge < flashTtl, !renderFrame.blastFlash.cells.isEmpty {
-            let alpha: UInt8 = UInt8(255 * (flashTtl - flashAge) / flashTtl)
-            let inv = 255 - Int(alpha)
-            let fr = Int(flashColor & 0xFF)
-            let fg = Int((flashColor >> 8) & 0xFF)
-            let fb = Int((flashColor >> 16) & 0xFF)
-            let shockwaveRadius = Float(flashAge) * 8.0
+        if let fade = FixturePixels.blastFlashFade(frameTick: renderFrame.tick, flashTick: renderFrame.blastFlash.tick),
+           !renderFrame.blastFlash.cells.isEmpty {
+            let shockwaveRadius = Float(fade.age) * 8.0
             let camX = Int(camera.position.x.rounded())
             let camY = Int(camera.position.y.rounded())
-            func applyFlash(at x: Int, y: Int) {
-                let index = (y * textureWidth + x) * 4
-                let existingR = Int(composite[index])
-                let existingG = Int(composite[index + 1])
-                let existingB = Int(composite[index + 2])
-                composite[index]     = UInt8(min(255, fr + existingR * inv / 255))
-                composite[index + 1] = UInt8(min(255, fg + existingG * inv / 255))
-                composite[index + 2] = UInt8(min(255, fb + existingB * inv / 255))
-                composite[index + 3] = 0xff
-            }
             for cell in renderFrame.blastFlash.cells {
                 let cx = cell.x - camX + viewport.columns / 2
                 let cy = viewport.rows / 2 - 1 - cell.y + camY
                 guard (0..<viewport.columns).contains(cx), (0..<viewport.rows).contains(cy) else { continue }
-                applyFlash(at: cx, y: cy)
+                let index = cy * textureWidth + cx
+                FixturePixels.blendBlastFlash(rgba: &composite, pixel: index, alpha: fade.alpha)
                 // Shockwave ring
                 let rInt = Int(shockwaveRadius.rounded())
                 if rInt > 0 {
@@ -735,7 +719,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                             guard dist <= Float(rInt), dist > Float(rInt - 1) else { continue }
                             let rx = cx + dx, ry = cy + dy
                             guard (0..<viewport.columns).contains(rx), (0..<viewport.rows).contains(ry) else { continue }
-                            applyFlash(at: rx, y: ry)
+                            let rindex = ry * textureWidth + rx
+                            FixturePixels.blendBlastFlash(rgba: &composite, pixel: rindex, alpha: fade.alpha)
                         }
                     }
                 }

@@ -79,8 +79,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   verified by tests, but the app-side behaviour (host tests, screenshots of the
   running app) was not yet verified by execution when this landed.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
-  that draws the world, rebuilt as a viewport texture from a full snapshot
-  every frame, and every screen and the in-game HUD from one display-list
+  that draws the world via an incremental chunk atlas updated from `IncrementalSnapshot.dirty`/`removed`/`allKeys` each frame, with the full `SimulationSnapshot` as the digest authority and fallback, and every screen and the in-game HUD from one display-list
   tree (`GameUI.standard`, shared with the headless capture tools); macOS
   keyboard/mouse and iOS multi-touch input, with HUD hit regions taking
   presses before the world.

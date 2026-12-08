@@ -2,7 +2,7 @@
 id: world-streaming-biome-content
 title: Stack the biome roster in the streamed world
 status: todo
-priority: 42
+priority: 18
 complexity: 7
 track: noita
 depends: [world-streaming, biome-roster-expansion, persistent-lava-budget-and-balance, streamed-showcase-capture]

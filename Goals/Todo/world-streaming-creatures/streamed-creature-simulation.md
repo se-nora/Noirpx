@@ -2,7 +2,7 @@
 id: streamed-creature-simulation
 title: Simulate and show creatures in the streamed run
 status: todo
-priority: 46
+priority: 18
 complexity: 8
 track: noita
 depends: [streamed-creature-spawn-plan, streamed-run-vitals-core, streamed-showcase-capture]

@@ -2,7 +2,7 @@
 id: streamed-creature-spawn-plan
 title: Per-chunk creature spawn plan for the streamed world
 status: todo
-priority: 45
+priority: 18
 complexity: 5
 track: noita
 depends: [world-streaming-biome-content, biome-creature-rosters]

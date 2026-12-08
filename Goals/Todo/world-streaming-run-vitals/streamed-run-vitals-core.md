@@ -2,7 +2,7 @@
 id: streamed-run-vitals-core
 title: Health, hazard damage and death in StreamedRun
 status: todo
-priority: 40
+priority: 16
 complexity: 6
 track: noita
 depends: [world-streaming-host-integration, player-hp-100-fall-damage]

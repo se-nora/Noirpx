@@ -2,7 +2,7 @@
 id: streamed-world-save-codec
 title: Versioned save encoding for a streamed run
 status: todo
-priority: 30
+priority: 19
 complexity: 7
 track: noita
 depends: [world-streaming, world-streaming-host-integration]

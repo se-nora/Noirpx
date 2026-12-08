@@ -2,7 +2,7 @@
 id: world-streaming-modified-chunk-persistence
 title: Save and resume a streamed run
 status: todo
-priority: 32
+priority: 20
 complexity: 2
 track: noita
 depends: [streamed-world-save-codec, streamed-run-save-slots]

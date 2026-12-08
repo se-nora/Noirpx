@@ -1,11 +1,11 @@
 ---
 id: run-save-permadeath
-title: A run that ends in death clears its save slot
+title: A run that ends in death deletes its saves
 status: planning
-priority: 34
+priority: 20
 track: noita
 depends: [run-save-resume]
-blocked-by: [nora-decision-permadeath-slot-wipe]
+blocked-by: []
 areas: [app-host, persistence-io]
 ---
 
@@ -19,25 +19,26 @@ corrupted-slot Delete button.
 
 ## Scope
 
-A draft for the refinement pass, once the decision below is made:
+Owner decision: dying deletes the run's save, at the moment of death. Loading
+does not delete it, so a crash or quit keeps the run.
 
-- The host remembers which slot the current run was loaded from or last saved
-  to, and deletes that slot when the run's outcome becomes a death
-  (`GameModel`, `SaveStore.delete(slot:)`).
+- When the run's outcome becomes a death, the host deletes every slot that
+  holds that run (`GameModel`, `SaveStore.delete(slot:)`), including a run saved
+  to more than one slot and across an app restart.
 - Out of scope: the death summary screen (`run-death-summary-screen`), hardcore
   runs (never saved), sandbox scenarios.
 
+Assumption: "the run's save" means all copies of the run, since an older copy
+would allow the retry the rule removes.
+
 ## Acceptance
 
-- A draft: load a slot, die, return to the title: the slot is empty and
-  Continue is greyed when no other slot is occupied; a run that is saved and
-  quit without dying keeps its slot.
-
-## Decision needed
-
-Should loading a save and then dying delete that save (Noita-style permadeath,
-no retry from a save), yes or no? If yes: delete at the moment of death, or
-already when the slot is loaded (so quitting the app mid-run also loses it)?
+- Load a slot, die, return to the title: the slot is empty and Continue is
+  greyed when no other slot is occupied.
+- Save to two slots, quit, load one, die: both are empty; a slot holding a
+  different run is untouched.
+- A run that is saved and quit without dying keeps its slot.
+- PLAN.md pillar 4 matches the behaviour.
 
 ## Result
 

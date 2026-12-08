@@ -2,7 +2,7 @@
 id: world-streaming-creatures
 title: Creatures in the streamed world
 status: todo
-priority: 46
+priority: 19
 complexity: 2
 track: noita
 depends: [streamed-creature-spawn-plan, streamed-creature-simulation]

@@ -2,7 +2,7 @@
 id: persistent-lava-budget-and-balance
 title: Measure persistent lava's acting-cell growth in the streamed world
 status: todo
-priority: 30
+priority: 16
 complexity: 4
 track: noita
 depends: [world-streaming, lava-flow-through-fire-high-heat]

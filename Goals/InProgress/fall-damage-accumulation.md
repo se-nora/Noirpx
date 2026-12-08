@@ -40,3 +40,17 @@ Out of scope: creature fall damage, HUD indicator, levitation tuning.
 - `scripts/checks.sh <worktree> --full` passes.
 
 ## Result
+
+Fall damage is a tenth of before: 1 HP per 5 cells beyond 24, plus 1 HP per
+cell beyond 200 so that a very high fall (254 accumulated cells) kills from
+100 HP. Only distance fallen faster than `safeLandingSpeed` (4 quarter-cells
+per tick) accumulates; braking to that speed resets it. Save format unchanged.
+One phased replay digest re-pinned for the new health values.
+
+Showcase: `braked-fall`, rendered to
+`/Users/nora/Noirpx-worktrees/fall-damage-accumulation/.goal/showcase/braked-fall.mp4`.
+
+Unchanged and open: a landing during the post-hit damage protection window does
+no fall damage, even from a lethal height.
+
+Unverified: how the new numbers feel in live play; iPhone.

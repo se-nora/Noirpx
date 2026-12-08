@@ -42,9 +42,10 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// under the character). This is the single landing event consumers read.
     /// Runtime-only, not saved.
     public private(set) var landedThisTick = false
-    /// Cells fallen from `fallStartY` to the landing cell, accumulated over the
-    /// fall since it last exceeded `safeLandingSpeed`; 0 for a braked landing.
-    /// recorded on the most recent landing event. Runtime-only, not saved.
+    /// Cells from `fallStartY` down to the landing cell on the most recent
+    /// landing: the distance fallen since the character was last airborne at or
+    /// below `safeLandingSpeed` (at most about a cell for a braked landing).
+    /// Runtime-only, not saved.
     public private(set) var lastLandingFallDistance = 0
 
     /// Current levitation energy in ticks (0...maxLevitationEnergy). Drains

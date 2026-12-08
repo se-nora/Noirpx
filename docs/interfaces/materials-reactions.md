@@ -54,6 +54,39 @@ added.
   pitch->fire->steam->empty. Consumed (becomes empty) after 8 transformations,
   counted in the heat field.
 
+## Remains materials (18-20)
+
+Creature deaths leave remains cells (see
+[Cave world and Cave Run](cave-world-and-cave-run.md#creature-death-outputs)).
+All three are powders that block the character and settle like sand. These
+rules belong to `SaveCodec.rulesVersion` 17.
+
+- `corpse` (18): `CorpseBehavior` is a `FlammableBehavior` (hardness 20,
+  ignition threshold 60, burnout age 40) that moves through a private
+  `SandBehavior` mover, so it falls, slides diagonally and sinks through
+  liquids exactly like sand; its flammable reaction runs first and a reaction
+  that moves or quenches the cell consumes the turn. Ignition is
+  threshold-driven like the other flammables: adjacent fire, lava or burning
+  cells raise its heat, and lava and gunpowder treat it as flammable because
+  they test `ignitionThreshold != nil`, not a material list. On burnout the
+  cell becomes cold `ash` and, when the cell above is empty, fresh `fire`
+  appears there. Acid dissolves corpse (with solid and sand), and an explosion
+  that destroys a corpse cell may turn it into fire like the other flammables
+  and organics.
+- `bone` (19): `BoneBehavior`, hardness 50, an inert powder that falls like
+  sand and displaces water and oil. It does not ignite, acid does not dissolve
+  it, and an explosion that destroys it leaves empty space.
+- `ash` (20): `AshBehavior`, hardness 5, a light powder that falls and slides
+  like sand but never displaces another material, so it rests on top of
+  liquids. It does not ignite, acid does not dissolve it, and an explosion
+  that destroys it leaves empty space.
+
+A species' `deathFluid` is any cell material (crawlers bleed `blood`, the
+emberwing bleeds `oil`, the slimeskimmer bleeds `slime`); it is not limited to
+`Flask.collectibleLiquids`. Only a `FlaskFill` (a carried or dropped flask)
+must hold a collectible liquid. `LootTableTests.testCatalogInvariants` pins
+the allowed death fluids.
+
 ## Blood + slime mixing
 
 - Trigger: a `.blood` cell with a cardinal-adjacent `.slime` cell (up, down, left, right).

@@ -554,6 +554,22 @@ shadows.
 - World generation, entities, spells, and tools act on the world only through
   explicit simulation commands or documented core APIs. Prefer data
   definitions over renderer-specific material behavior.
+- **Creature remains are cells; loot is session entities.** A death leaves
+  its species' death fluid, `corpse` and `bone` as ordinary material cells
+  (at most 24 per death), so remains settle, burn to `ash`, dissolve and
+  explode through the existing material rules, persist in saves, and reach
+  the digest with no corpse entity, body physics or remains budget of their
+  own. Loot is rolled from a per-species table with a local seed (run seed,
+  creature id, death tick), at most 4 drops per death and 24 live pickups
+  (oldest evicted); pickups are `CaveRun` session state, outside the
+  snapshot, digests and saves, because loot is player-facing reward rather
+  than world physics. Remains are queued as tick+1 paint commands and share
+  the 148-command per-tick cap: past it, spell commands are kept and plain
+  paint commands, remains included, are cut from the tail, so on a mass-death
+  tick the highest-id deaths lose remains first, deterministically, while
+  their pickups and gold are unaffected. Contract:
+  [Cave Run death outputs](docs/interfaces/cave-world-and-cave-run.md#creature-death-outputs),
+  [remains materials](docs/interfaces/materials-reactions.md#remains-materials-18-20).
 
 ### Rendering and scheduling
 
@@ -877,6 +893,12 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   `SimBenchmark --phased` compares final digests.
 - Thermal throttling, touch ergonomics, and suspension can change
   feasibility on iPhone. iOS currently lacks wand casting in Cave Run.
+- Creature remains: pickups are session-only, so loot lying in the world is
+  lost on save and load. Remains have no budget of their own: corpse cells
+  last until burned, dissolved or blasted, and a mass-death tick (about six
+  full 24-cell deaths, fewer alongside worm excavation or spell paint) loses
+  the highest-id deaths' remains to the 148-command cap. Both are accepted
+  until saved pickups, corpse decay or a remains cell budget is needed.
 - **iOS audio session category:** `.ambient` with `.mixWithOthers`: the game
   plays alongside the player's own music or podcast and the silent switch
   mutes it.

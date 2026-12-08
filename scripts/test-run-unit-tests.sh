@@ -3,7 +3,10 @@
 # and checks that it passes a clean suite, and fails closed on a failing test,
 # a crashing test (rerunning the batch's unstarted tests), a test process that
 # exits nonzero with no failed test, and a failing Swift Testing test, and that
-# a passing test printing thousands of lines is not misread as a crash.
+# a passing test printing thousands of lines is not misread as a crash. A hung
+# test (looping XCTest, class setUp or Swift Testing test: CPU limit; blocked
+# test: wall limit) must be stopped and named with exit 124, and neither that nor a SIGTERM of the runner may leave a process behind,
+# a test's own child process included. --filter runs only the matching tests.
 #
 # usage: scripts/test-run-unit-tests.sh
 set -eu
@@ -49,39 +52,111 @@ final class BetaTests: XCTestCase {
     func testZAfterCrash() { XCTAssertEqual(answer(), 42) }
 }
 
+// Calls itself: Release compiles this to a jump-to-self that burns a core.
+private func spin() { spin() }
+
+final class DeltaTests: XCTestCase {
+    func testBlocks() {
+        if mode == "blocked" { sleep(600) }
+        if mode == "slow-wait" { sleep(8) }
+    }
+
+    override class func setUp() { if mode == "hang-setup" { spin() } }
+    func testHangs() {
+        guard mode == "hang" || mode == "signal" else { return }
+        var pid = pid_t()
+        var arguments = [strdup("sleep"), strdup("3217"), nil]
+        posix_spawn(&pid, "/bin/sleep", nil, nil, &arguments, nil)
+        spin()
+    }
+}
+
 final class GammaTests: XCTestCase {
     func testChatty() { if mode == "chatty" { for i in 0..<5000 { print("chatty line \(i)") } } }
     func testExitsNonzero() { if mode == "exit" { atexit { _exit(3) } } }
 }
 
-@Test func swiftTestingCase() { #expect(mode != "swift-testing-fail") }
+@Test func swiftTestingCase() {
+    if mode == "swift-testing-hang" { spin() }
+    #expect(mode != "swift-testing-fail")
+}
 EOF
+
+run() {  # run <mode> [runner args]...; the runner replaces the subshell
+    name="$1"; shift
+    cd "$pkg" && FIXTURE_MODE="$name" exec python3 "$runner" --jobs 2 \
+        --timings "$work/timings-$name.tsv" --report "$work/report-$name.tsv" "$@"
+}
+
+# Every process the fixture starts names the work directory in its command
+# line, except the test's own `sleep 3217` child.
+no_survivors() {
+    sleep 1
+    if pgrep -fl "$work|sleep 3217"; then
+        echo "FAIL $1: processes survived"; pkill -9 -f "$work|sleep 3217"; exit 1
+    fi
+}
 
 expect() {  # expect <name> <exit code> <grep pattern>...
     name="$1"; want="$2"; shift 2
     rc=0
-    (cd "$pkg" && FIXTURE_MODE="$name" python3 "$runner" --jobs 2 \
-        --timings "$work/timings-$name.tsv" --report "$work/report-$name.tsv") \
-        > "$work/out-$name.txt" 2>&1 || rc=$?
+    # shellcheck disable=SC2086
+    (run "$name" ${args:-}) > "$work/out-$name.txt" 2>&1 || rc=$?
     if [ "$rc" != "$want" ]; then
         echo "FAIL $name: exit $rc, expected $want"; cat "$work/out-$name.txt"; exit 1
     fi
     for pattern in "$@"; do
-        if ! grep -Eq "$pattern" "$work/out-$name.txt" "$work/report-$name.tsv"; then
+        if ! cat "$work/out-$name.txt" "$work/report-$name.tsv" 2>/dev/null | grep -Eq "$pattern"; then
             echo "FAIL $name: no match for '$pattern'"; cat "$work/out-$name.txt"; exit 1
         fi
     done
     echo "ok   $name"
 }
 
-expect pass 0 "7 passed, 1 skipped" "swift-testing: 1 tests passed"
-expect chatty 0 "7 passed, 1 skipped"
+expect pass 0 "9 passed, 1 skipped" "swift-testing: 1 tests passed"
+expect chatty 0 "9 passed, 1 skipped"
 expect fail 1 "failed	FixtureTests.AlphaTests/testFails" "failed: FixtureTests.AlphaTests/testFails"
 # Pin a crash test and its neighbour into one batch so the rerun path runs.
-printf '0.010\tFixtureTests.BetaTests/testCrashes\n0.010\tFixtureTests.BetaTests/testZAfterCrash\n' \
+printf '1.500\tFixtureTests.BetaTests/testCrashes\n1.500\tFixtureTests.BetaTests/testZAfterCrash\n' \
     > "$work/timings-crash.tsv"
 expect crash 1 "crashed	FixtureTests.BetaTests/testCrashes" \
     "passed	FixtureTests.BetaTests/testZAfterCrash" "rerunning 1 unstarted"
 expect exit 1 "exited 3 with no failed test"
 expect swift-testing-fail 1 "swift-testing: 1 tests FAILED"
+args="--test-cpu-limit 5"
+expect hang 124 "TIMEOUT \(CPU limit of 5s\): test FixtureTests.DeltaTests/testHangs"
+no_survivors hang
+expect hang-setup 124 "TIMEOUT \(CPU limit of 5s\): no test running in the FixtureTests batch.*DeltaTests/testHangs"
+no_survivors hang-setup
+expect swift-testing-hang 124 "TIMEOUT \(CPU limit of 5s\): Swift Testing pass, unfinished: swiftTestingCase"
+no_survivors swift-testing-hang
+
+# A test that is blocked uses no CPU; only the wall limit stops it.
+args="--test-cpu-limit 5 --test-wall-limit 20"
+expect blocked 124 "TIMEOUT \(wall-clock limit of 20s\): test FixtureTests.DeltaTests/testBlocks"
+no_survivors blocked
+# Waiting longer than the CPU limit is not a hang while no CPU is used.
+args="--test-cpu-limit 2"
+expect slow-wait 0 "9 passed, 1 skipped"
+args=""
+
+(run signal) > "$work/out-signal.txt" 2>&1 &
+pid=$!
+waited=0
+until pgrep -f "sleep 3217" > /dev/null; do
+    [ "$waited" -lt 600 ] || { echo "FAIL signal: the hang never started"; exit 1; }
+    sleep 1; waited=$((waited + 1))
+done
+kill -TERM "$pid"
+rc=0; wait "$pid" || rc=$?
+[ "$rc" = 143 ] || { echo "FAIL signal: exit $rc, expected 143"; cat "$work/out-signal.txt"; exit 1; }
+no_survivors signal
+echo "ok   signal"
+
+args="--filter AlphaTests"
+expect filter 0 "3 passed, 1 skipped in" "swift-testing: 0 tests passed"
+args="--filter swiftTestingCase"
+expect filter-swift 0 "swift-testing: 1 tests passed"
+args="--filter NoSuchTest"
+expect filter-none 1 "matches no test"
 echo "all run-unit-tests self-tests passed"

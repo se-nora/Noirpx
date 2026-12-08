@@ -183,6 +183,20 @@ listed test. A test in a nested XCTestCase class cannot be selected by
 top-level. The slowest single test still bounds the wall time. `scripts/test-run-unit-tests.sh` checks these failure paths against a
 throwaway package.
 
+A hung test stops the run: the runner kills every test process it started,
+including the ones SwiftPM puts in their own process groups, prints `TIMEOUT`
+with the test (or batch, or build) that was running, and exits 124. The main
+limit is CPU time one test has used (`--test-cpu-limit`, 900 s), because load
+from parallel builds stretches wall time several times over but CPU time far
+less: with 48 of the heaviest tests on 8 cores at once, the slowest one took
+147 CPU seconds (84 alone) and 554 s of wall time (131 s alone). A test that
+waits without using CPU is caught by a loose wall-clock backstop
+(`--test-wall-limit`, 3600 s); the build and listing step has its own limit
+(`--build-limit`, 3600 s). Both test limits restart at each XCTest case.
+A timeout is a bug to find, not a run to repeat unchanged. For focused runs use
+`python3 scripts/run-unit-tests.py --filter <regex over Module.Class/test>`,
+which carries the same limits; a bare `swift test` has none.
+
 `swift build --build-tests` does not build this package's tests (it fails to
 resolve `GamePersistence` for `GamePersistenceTests`); build them through
 `swift test` or `swift test list`, which the runner uses.

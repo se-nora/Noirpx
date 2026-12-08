@@ -3,6 +3,9 @@
 
 usage: scripts/run-unit-tests.py [-c release|debug] [--scratch-path DIR]
                                  [--jobs N] [--timings PATH] [--report PATH]
+                                 [--filter REGEX] [--test-cpu-limit SECONDS]
+                                 [--test-wall-limit SECONDS]
+                                 [--build-limit SECONDS]
 
 `swift test --parallel` starts one `xctest` process per test; loading the test
 bundle costs about 0.1 s of CPU each time, which across ~1600 tests is a third
@@ -24,6 +27,19 @@ Swift Testing pass that does not report the expected test count all fail the
 run. When a test crashes its process, the tests of that batch that had not
 started run again in a new batch, so one crash hides no other result.
 
+A hung test stops the run, and a slow machine must not: parallel runs slow each
+other by an order of magnitude in wall-clock time. The test limit is therefore
+CPU time (--test-cpu-limit), which a looping test keeps piling up and load
+barely changes. --test-wall-limit is a loose backstop for a test that is
+blocked and uses no CPU. Both count since the last `Test Case` line of an
+`xctest` batch, so they bound each test and also a hang outside a test (bundle
+load, class setUp); they bound the Swift Testing pass as a whole. A build step
+has only a wall-clock limit (--build-limit). On a limit the runner kills every
+child with all its descendants, names the test or batch that was running, and
+exits 124; on SIGINT, SIGTERM or SIGHUP it kills them too. A SIGKILL of the
+runner cannot be handled and leaves them. --filter runs only the tests whose id
+matches the regular expression.
+
 XCTest prints its `Test Case` lines on unbuffered stderr; a test's own output
 goes to block-buffered stdout, which can split a merged line, so results are
 parsed from stderr alone. A test in a nested XCTestCase class
@@ -40,14 +56,23 @@ import argparse
 import concurrent.futures
 import os
 import re
+import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
 BATCH_TARGET = 3.0        # seconds of estimated test time per batch
 UNKNOWN_ESTIMATE = 0.5    # estimate for a test with no recorded duration
 MAX_BATCH_TESTS = 200     # keeps the -XCTest argument a reasonable length
+# Limits in seconds; see "A hung test stops the run" above.
+TEST_CPU_LIMIT = 900
+TEST_WALL_LIMIT = 3600
+BUILD_LIMIT = 3600
+TIMEOUT_EXIT = 124
+POLL_SECONDS = 0.5
+CPU_SAMPLE_SECONDS = 5    # most batches end before the first sample
 
 XCTEST_ID = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\.([A-Za-z_][A-Za-z0-9_.]*)/([A-Za-z_][A-Za-z0-9_]*)$")
 # Swift Testing ids end in a parameter list; a global @Test function has no
@@ -60,7 +85,12 @@ CASE_LINE = re.compile(
     r"(?: \((\d+(?:\.\d+)?) seconds\))?")
 SWIFT_TESTING_SUMMARY = re.compile(r"Test run with (\d+) tests?\b.*\b(passed|failed)")
 
-print_lock = threading.Lock()
+# Reentrant: a signal handler runs on the main thread, which may hold either.
+print_lock = threading.RLock()
+# Held while a child starts or is forgotten. abort() never releases it, so no
+# child can start behind its back.
+children_lock = threading.RLock()
+children = set()
 
 
 def log(message=""):
@@ -68,15 +98,144 @@ def log(message=""):
         print(message, flush=True)
 
 
-def run_capture(args, cwd, env=None):
-    return subprocess.run(args, cwd=cwd, env=env, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, text=True, errors="replace")
+def send(pid, number):
+    try:
+        os.kill(pid, number)
+    except (ProcessLookupError, PermissionError):
+        pass  # already gone
 
 
-def list_tests(root, configuration, scratch):
+def cpu_seconds(text):
+    """Parse the `time` column of ps ([[hours:]minutes:]seconds)."""
+    seconds = 0.0
+    for part in text.split(":"):
+        seconds = seconds * 60 + float(part)
+    return seconds
+
+
+def process_tree(roots):
+    """{pid: CPU seconds} for the roots' process groups and all descendants."""
+    table = subprocess.run(["ps", "-axo", "pid=,ppid=,pgid=,time="], stdout=subprocess.PIPE,
+                           text=True, check=True).stdout
+    rows = []
+    for line in table.splitlines():
+        pid, parent, group, used = line.split()
+        rows.append((int(pid), int(parent), int(group), cpu_seconds(used)))
+    found = {pid for pid, _, group, _ in rows if pid in roots or group in roots}
+    while True:
+        more = {pid for pid, parent, _, _ in rows if parent in found} - found
+        if not more:
+            return {pid: used for pid, _, _, used in rows if pid in found}
+        found |= more
+
+
+def kill_trees(roots):
+    """SIGKILL every process under the roots. Killing the roots' process groups
+    is not enough: `swift test` starts its test processes in groups of their
+    own. Each process is stopped first, so none forks or reparents unseen."""
+    stopped = set()
+    while True:
+        found = set(process_tree(roots)) - stopped
+        if not found:
+            break
+        for pid in found:
+            send(pid, signal.SIGSTOP)
+        stopped |= found
+    for pid in stopped:
+        send(pid, signal.SIGKILL)
+
+
+def abort(code, message):
+    """Kill every child and its descendants, report why, and exit the runner."""
+    children_lock.acquire()
+    kill_trees({child.pid for child in children})
+    for child in children:
+        child.wait()
+    print_lock.acquire()
+    os.write(sys.stdout.fileno(), (message + "\n").encode(errors="replace"))
+    os._exit(code)
+
+
+def on_signal(number, _frame):
+    abort(128 + number, "error: stopped by signal %d; test processes killed" % number)
+
+
+def read_back(handle):
+    handle.seek(0)
+    return handle.read().decode(errors="replace")
+
+
+def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
+                merge_stderr=True):
+    """Run args in a new process group and return a CompletedProcess.
+
+    The runner aborts when the run passes wall_limit seconds, or its process
+    tree uses cpu_limit CPU seconds. With `progress` (a pattern), both restart
+    at every stderr line that matches it. describe(stderr, stdout) names what
+    was running, for the report."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        def written(handle, offset=0):
+            # pread leaves the offset the child writes at alone.
+            return os.pread(handle.fileno(), os.fstat(handle.fileno()).st_size - offset, offset)
+
+        with children_lock:
+            child = subprocess.Popen(args, cwd=cwd, stdout=out,
+                                     stderr=subprocess.STDOUT if merge_stderr else err,
+                                     start_new_session=True)
+            children.add(child)
+        since = time.monotonic()
+        next_sample = since + CPU_SAMPLE_SECONDS
+        cpu_before, cpu_used = None, 0.0
+        offset, partial = 0, b""
+        while True:
+            try:
+                child.wait(timeout=POLL_SECONDS)
+                break
+            except subprocess.TimeoutExpired:
+                pass
+            now = time.monotonic()
+            if progress:
+                data = written(err, offset)
+                offset += len(data)
+                lines = (partial + data).split(b"\n")
+                partial = lines.pop()
+                if any(progress.match(line.decode(errors="replace")) for line in lines):
+                    since, next_sample = now, now + CPU_SAMPLE_SECONDS
+                    cpu_before, cpu_used = None, 0.0
+            if cpu_limit and now >= next_sample:
+                next_sample = now + min(CPU_SAMPLE_SECONDS, cpu_limit)
+                total = sum(process_tree({child.pid}).values())
+                if cpu_before is None:
+                    cpu_before = total
+                cpu_used = total - cpu_before
+            if cpu_limit and cpu_used >= cpu_limit:
+                reason = "CPU limit of %ds" % cpu_limit
+            elif now - since >= wall_limit:
+                reason = "wall-clock limit of %ds" % wall_limit
+            else:
+                continue
+            stdout = written(out).decode(errors="replace")
+            stderr = written(err).decode(errors="replace")
+            tail = "\n".join((stdout + stderr).splitlines()[-20:])
+            used = ", %.0fs CPU" % cpu_used if cpu_limit else ""
+            abort(TIMEOUT_EXIT, "--- last output\n%s\nTIMEOUT (%s): %s\n"
+                  "error: %.0fs wall%s without progress; all test processes killed and the "
+                  "run is incomplete. Find the loop or the wait before running it again."
+                  % (tail, reason, describe(stderr, stdout), now - since, used))
+        with children_lock:
+            children.discard(child)
+        return subprocess.CompletedProcess(args, child.returncode, read_back(out),
+                                           None if merge_stderr else read_back(err))
+
+
+def run_capture(args, cwd, limit=BUILD_LIMIT):
+    return run_limited(args, cwd, lambda *_: " ".join(args), limit)
+
+
+def list_tests(root, configuration, scratch, limit):
     """Build the test bundles and list every test id; exit on failure."""
     result = run_capture(["swift", "test", "list", "-c", configuration,
-                          "--scratch-path", scratch], root)
+                          "--scratch-path", scratch], root, limit)
     if result.returncode != 0:
         sys.stdout.write(result.stdout)
         sys.exit("error: swift test list failed (exit %d)" % result.returncode)
@@ -95,9 +254,9 @@ def list_tests(root, configuration, scratch):
     return xctests, swift_testing
 
 
-def bin_path(root, configuration, scratch):
+def bin_path(root, configuration, scratch, limit):
     result = run_capture(["swift", "build", "-c", configuration,
-                          "--scratch-path", scratch, "--show-bin-path"], root)
+                          "--scratch-path", scratch, "--show-bin-path"], root, limit)
     if result.returncode != 0:
         sys.stdout.write(result.stdout)
         sys.exit("error: swift build --show-bin-path failed")
@@ -156,11 +315,28 @@ def make_batches(tests, estimate):
     return batches
 
 
-def run_batch(xctest, bundles, root, module, tests):
+def running_in_batch(module, tests, stderr):
+    """Name the XCTest case a batch was in, or the batch when it was in none."""
+    open_tests = []
+    for line in stderr.splitlines():
+        match = CASE_LINE.match(line)
+        if not match:
+            continue
+        test = "%s/%s" % match.groups()[:2]
+        if match.group(3) == "started":
+            open_tests.append(test)
+        elif test in open_tests:
+            open_tests.remove(test)
+    if open_tests:
+        return "test %s" % ", ".join(open_tests)
+    return "no test running in the %s batch of %d: %s" % (module, len(tests), ", ".join(tests))
+
+
+def run_batch(xctest, bundles, root, module, tests, limits):
     """Run one batch; return ({test: (status, seconds)}, output, exit code)."""
-    result = subprocess.run([xctest, "-XCTest", ",".join(tests), bundles[module]],
-                            cwd=root, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                            text=True, errors="replace")
+    result = run_limited([xctest, "-XCTest", ",".join(tests), bundles[module]], root,
+                         lambda stderr, _: running_in_batch(module, tests, stderr),
+                         *limits, progress=CASE_LINE, merge_stderr=False)
     outcomes, started = {}, set()
     for line in result.stderr.splitlines():
         match = CASE_LINE.match(line)
@@ -179,9 +355,20 @@ def run_batch(xctest, bundles, root, module, tests):
     return outcomes, output, result.returncode
 
 
-def run_swift_testing(root, configuration, scratch, expected):
-    result = run_capture(["swift", "test", "--skip-build", "--disable-xctest",
-                          "-c", configuration, "--scratch-path", scratch], root)
+def running_in_swift_testing(output):
+    started = re.findall(r"^\S+ Test (.+?) started\.$", output, re.MULTILINE)
+    ended = set(re.findall(r"^\S+ Test (.+?) (?:passed|failed|skipped)\b", output, re.MULTILINE))
+    unfinished = [name for name in started if name != "run" and name not in ended]
+    return "Swift Testing pass, unfinished: %s" % (", ".join(unfinished) or "unknown")
+
+
+def run_swift_testing(root, configuration, scratch, expected, name_filter, limits):
+    args = ["swift", "test", "--skip-build", "--disable-xctest",
+            "-c", configuration, "--scratch-path", scratch]
+    if name_filter:
+        args += ["--filter", name_filter]
+    result = run_limited(args, root, lambda _, stdout: running_in_swift_testing(stdout),
+                         *limits)
     # SwiftPM runs the pass once per test bundle and prints one summary each.
     summaries = SWIFT_TESTING_SUMMARY.findall(result.stdout)
     counted = sum(int(count) for count, _ in summaries) if summaries else -1
@@ -199,9 +386,23 @@ def main():
     parser.add_argument("--timings", help="per-test duration file "
                         "(default <scratch>/noirpx-test-timings.tsv)")
     parser.add_argument("--report", help="write seconds/status/test TSV here")
+    parser.add_argument("--filter", help="run only tests whose id matches this regex")
+    parser.add_argument("--test-cpu-limit", type=int, default=TEST_CPU_LIMIT,
+                        help="CPU seconds without test progress (default %(default)s)")
+    parser.add_argument("--test-wall-limit", type=int, default=TEST_WALL_LIMIT,
+                        help="wall seconds without test progress (default %(default)s)")
+    parser.add_argument("--build-limit", type=int, default=BUILD_LIMIT,
+                        help="wall seconds per build step (default %(default)s)")
     options = parser.parse_args()
     if options.jobs < 1:
         parser.error("--jobs must be at least 1")
+    limits = (options.test_wall_limit, options.test_cpu_limit)
+    if min(limits + (options.build_limit,)) < 1:
+        parser.error("limits must be at least 1 second")
+    # The Swift Testing "started" lines must be on disk when a pass is killed.
+    os.environ["NSUnbufferedIO"] = "YES"
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, on_signal)
 
     root = os.getcwd()
     if not os.path.isfile(os.path.join(root, "Package.swift")):
@@ -210,12 +411,23 @@ def main():
     timings_path = options.timings or os.path.join(scratch, "noirpx-test-timings.tsv")
 
     started_at = time.monotonic()
-    xctests, swift_testing = list_tests(root, options.configuration, scratch)
+    xctests, swift_testing = list_tests(root, options.configuration, scratch,
+                                        options.build_limit)
+    listed = set(xctests)
+    if options.filter:
+        try:
+            pattern = re.compile(options.filter)
+        except re.error as error:
+            sys.exit("error: bad --filter: %s" % error)
+        xctests = [t for t in xctests if pattern.search(t)]
+        swift_testing = [t for t in swift_testing if pattern.search(t)]
+        if not xctests and not swift_testing:
+            sys.exit("error: --filter %r matches no test" % options.filter)
     build_seconds = time.monotonic() - started_at
     log("built and listed %d XCTest and %d Swift Testing tests in %.0fs"
         % (len(xctests), len(swift_testing), build_seconds))
 
-    products = bin_path(root, options.configuration, scratch)
+    products = bin_path(root, options.configuration, scratch, options.build_limit)
     bundles = {}
     for module in sorted({t.split(".", 1)[0] for t in xctests}):
         bundle = os.path.join(products, module + ".xctest")
@@ -240,7 +452,8 @@ def main():
 
     def execute(module, tests, retry_allowed):
         nonlocal processes
-        batch_outcomes, output, code = run_batch(xctest, bundles, root, module, tests)
+        batch_outcomes, output, code = run_batch(xctest, bundles, root, module, tests,
+                                                 limits)
         rerun = []
         with state_lock:
             processes += 1
@@ -266,14 +479,20 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=options.jobs) as pool:
         # The Swift Testing pass always runs, so tests the listing missed
         # still show up as a count mismatch.
-        swift_testing_future = pool.submit(run_swift_testing, root, options.configuration,
-                                           scratch, len(swift_testing))
-        futures = [swift_testing_future]
+        # A filter that matches no Swift Testing test leaves nothing to run.
+        futures = []
+        swift_testing_future = None
+        if swift_testing or not options.filter:
+            swift_testing_future = pool.submit(
+                run_swift_testing, root, options.configuration, scratch,
+                len(swift_testing), options.filter, limits)
+            futures.append(swift_testing_future)
         for _, module, tests in batches:
             futures.append(pool.submit(execute, module, tests, True))
         for future in concurrent.futures.as_completed(futures):
             future.result()
-        swift_testing_result = swift_testing_future.result()
+        swift_testing_result = (swift_testing_future.result() if swift_testing_future
+                                else (True, 0, ""))
     test_seconds = time.monotonic() - test_start
 
     for output in failure_outputs:
@@ -293,7 +512,6 @@ def main():
     merged = dict(recorded)
     merged.update({t: s for t, (status, s) in outcomes.items()
                    if status in ("passed", "failed", "skipped")})
-    listed = set(xctests)
     write_tsv(timings_path, sorted((("%.3f" % s), t) for t, s in merged.items() if t in listed))
     if options.report:
         rows = [("%.3f" % outcomes.get(t, ("", 0.0))[1],

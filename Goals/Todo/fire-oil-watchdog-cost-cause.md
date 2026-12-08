@@ -1,0 +1,80 @@
+---
+id: fire-oil-watchdog-cost-cause
+title: Explain the variance of the 10 000-tick watchdog CPU times and state a bound that holds
+status: todo
+priority: 12
+complexity: 4
+track: perf
+depends: [slow-tier-failures]
+blocked-by: []
+areas: [tests-infra]
+runner: claude
+---
+
+## Why
+
+`testTenThousandTicksFireOverOilCompletes`
+(`Tests/SimulationCoreTests/HeadlessWatchdogTests.swift`, slow tier) asserts
+that 10 000 ticks cost under 45 000 ms of thread CPU time. The same test
+measures about 16 s when run alone, about 45 s inside a parallel slow-tier
+run, 67 to 69 s when the process runs at background priority, and 54 to 102 s
+in `docs/fire-oil-watchdog-baseline.md`, whose verdict is "cause not found".
+Thread CPU time should not grow with load the way wall time does, so either
+the work differs between runs or the thread runs on efficiency cores, where
+the same work costs several times more CPU time. The idle-cave 10 000-tick
+test in the same file shows the same pattern (about 8 s alone, over 60 s under
+load).
+
+This matters for the merge gate: `merge-checks-run-all` makes every merge run
+the slow tier, and a CPU budget that fails by scheduling class makes that gate
+red without a code defect. The bound can only be set correctly once the cause
+is measured.
+
+## Scope
+
+Measurement and documentation only.
+
+- For the fire-over-oil scene and the idle-cave scene, measure thread CPU time
+  of the 10 000-tick run under: default priority alone, default priority with
+  the other suites running in parallel, and background priority (for example
+  `taskpolicy -b`). At most three slow runs per scene and condition.
+- Establish whether the work is the same in each condition: tick count,
+  digest at the end, active-chunk count and count of oil cells acting at tick
+  1000 and tick 10 000. Equal work with different CPU time points to core
+  placement; different work is a simulation finding.
+- Name the dominant steady-state cost of the fire-over-oil scene (which pass,
+  how many active chunks) from a time profile or the existing phase timers.
+- Record conditions, numbers and conclusion in
+  `docs/fire-oil-watchdog-baseline.md`, rewritten as a present-tense statement
+  of the cause, the measured ranges per condition and how to reproduce them
+  with `scripts/measure-fire-oil-watchdog.sh` (extend the script if it lacks a
+  condition).
+- State whether a fixed 45 000 ms CPU bound can hold on efficiency cores, and
+  file the resulting change as a new Planning goal: a bound in a
+  load-independent unit (ticks completed, work counters) or a pinned
+  scheduling class for the test.
+- Files: `docs/fire-oil-watchdog-baseline.md`,
+  `scripts/measure-fire-oil-watchdog.sh`.
+
+Non-goals: changing any test, bound or tier; engine optimisation; the two
+streamed-descent wall-clock budgets (reported by `slow-tier-failures`).
+
+Showcase: exempt (measurement and docs only).
+
+## Acceptance
+
+- `docs/fire-oil-watchdog-baseline.md` states one cause for the spread with
+  the numbers that support it (CPU time per condition for both scenes, and the
+  equal-work evidence), or states which hypotheses the measurements exclude
+  and what single measurement is still missing.
+- The doc states the highest CPU time observed per condition and whether the
+  45 000 ms bound holds in each.
+- `sh scripts/measure-fire-oil-watchdog.sh` reproduces each condition named in
+  the doc.
+- A Planning goal for the bound change exists and cites the doc, or `## Result`
+  states with numbers why no change is needed.
+- No file under `Sources/` or `Tests/` changes.
+
+## Result
+
+Written at delivery.

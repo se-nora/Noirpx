@@ -5,7 +5,7 @@ status: todo
 priority: 50
 complexity: 7
 track: perf
-depends: [sim-scratch-buffers, sim-destinations-in-scratch, sim-thermal-transfers-inline, sim-explosion-queue-ring, sim-chunk-row-bands-prealloc]
+depends: [sim-scratch-buffers, sim-destinations-in-scratch, sim-thermal-transfers-inline, sim-explosion-queue-ring]
 blocked-by: []
 areas: [sim-engine, sim-rules]
 runner: claude
@@ -19,7 +19,6 @@ PO: *"Optimizations to remove blockers are okay."* Hot loop allocates arrays, cl
 - Destination arrays written into scratch (→ `sim-destinations-in-scratch`)
 - Inline thermal transfer buffers eliminating per-cell Dictionary (→ `sim-thermal-transfers-inline`)
 - Ring buffer for pending explosions (→ `sim-explosion-queue-ring`)
-- Pre-allocated chunk row-band structures (→ `sim-chunk-row-bands-prealloc`)
 - `UnsafeMutableBufferPointer` for cell arrays (handled in `sim-scratch-buffers`)
 - `CommandQueue` ring buffer (separate goal, not in this decomposition)
 - Profile with `SimBenchmark` Release
@@ -37,4 +36,3 @@ Refined into 5 dispatchable sub-goals:
 2. `sim-destinations-in-scratch` — Destination arrays into scratch (sim-rules)
 3. `sim-thermal-transfers-inline` — Inline thermal transfer buffers (sim-engine)
 4. `sim-explosion-queue-ring` — Ring buffer for explosions (sim-engine)
-4. `sim-chunk-row-bands-prealloc` — Pre-allocated row-band structures (sim-engine)

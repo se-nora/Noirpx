@@ -135,6 +135,21 @@ final class CraftingDeliveryTests: XCTestCase {
         XCTAssertEqual(model.activeWand.slots, wand.slots)
     }
 
+    func testDoesNotCraftWhileTheWandIsBeingEdited() {
+        let model = makeModel()
+        model.newRun(seed: 12345)
+        pumpUntilLoaded(model)
+        let wand = model.activeWand
+        model.craftingGrid = goldenTouchGrid()
+        model.wandEditMode = true
+
+        model.tryCraft()
+        pump(model)
+
+        XCTAssertEqual(model.craftingGrid, goldenTouchGrid())
+        XCTAssertEqual(model.activeWand.slots, wand.slots)
+    }
+
     // MARK: - Gating
 
     func testCraftingIsRefusedDuringPlayWithoutThePerk() {

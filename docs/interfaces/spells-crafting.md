@@ -262,7 +262,7 @@ Modifier spells (no footprint, no mana cost, no cooldown):
 
 ## Crafting Delivery
 
-`GameModel.tryCraft()` matches the grid and sends the crafted `Spell` with the worker command `.tryCraft(spell:request:)`. The worker's `WandController` is authoritative: the spell goes into its first empty slot, else replaces the active slot, and a Cave Run mirrors the slots into `wands[0]`, which level changes, the sanctuary and saves read. The worker answers whether it delivered; ingredients leave the grid only then. It refuses when no run is loaded or [gating](#crafting-gating) fails. The grid takes no edits while a craft is waiting for its answer.
+`GameModel.tryCraft()` matches the grid and sends the crafted `Spell` with the worker command `.tryCraft(spell:request:)`. The worker's `WandController` is authoritative: the spell goes into its first empty slot, else replaces the active slot, and a Cave Run mirrors the slots into `wands[0]`, which level changes, the sanctuary and saves read. The worker answers whether it delivered; ingredients leave the grid only then. It refuses when no run is loaded or [gating](#crafting-gating) fails. The grid takes no edits while a craft is waiting for its answer. Crafting and wand editing exclude each other: no craft starts during a wand edit, and no wand edit starts while a craft is waiting, since committing an edit replaces the wand's slots.
 
 ## Save Codec Impact
 

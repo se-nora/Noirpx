@@ -1278,7 +1278,8 @@ final class GameModel: ObservableObject {
     /// Sends the grid's spell to the worker, which puts it in the wand. The
     /// ingredients leave the grid only when it reports the delivery.
     func tryCraft() {
-        guard pendingCraft == nil, isCraftingAllowed else { return }
+        // Not during a wand edit: committing it would overwrite the delivered spell.
+        guard pendingCraft == nil, !wandEditMode, isCraftingAllowed else { return }
         var gridAfter = craftingGrid
         guard let (_, blueprint) = gridAfter.tryCraft(registry: .standard) else { return }
         craftRequestCount += 1
@@ -1320,7 +1321,8 @@ final class GameModel: ObservableObject {
 
     /// Enter wand edit mode: capture current wand slots into the edit buffer.
     func enterWandEdit() {
-        guard isSanctuaryWandEditAllowed else { return }
+        // Not while a craft is unanswered: the buffer would miss its spell.
+        guard pendingCraft == nil, isSanctuaryWandEditAllowed else { return }
         wandEditMode = true
         wandEditBuffer = activeWand.slots
         wandEditSourceSlot = nil

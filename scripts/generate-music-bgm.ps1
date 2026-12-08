@@ -24,8 +24,8 @@ param(
     [string]   $Generator     = "D:\Noirpx\generate-music-ace.ps1",
     [string]   $OutDir        = "D:\Noirpx\output\music",
     [string]   $Model         = "acestep-v15-turbo",
-    [double]   $CoverStrength = 0.7,   # how much of explore_a's structure combat keeps
-    [double]   $CoverNoise    = 0.2,   # how close combat's sound stays to explore_a
+    [double]   $CoverStrength = 0.3,   # how long explore_a's structure guides combat (higher = calmer, closer to explore_a)
+    [double]   $CoverNoise    = 0.0,   # 0 = new performance; higher keeps explore_a's actual sound
     [string[]] $Only          = @(),
     [int]      $SeedOffset    = 0,
     [switch]   $Force,

@@ -80,7 +80,7 @@ key and keep the mode word in the prompt.
 
 - **Layering.** The engine plays base and layer1 together, in sync. Each
   `combat` track is a cover of its biome's `explore_a` take
-  (`--source explore_a.raw.wav`, strength 0.7, noise 0.2). It reuses the
+  (`--source explore_a.raw.wav`, strength 0.3, noise 0; at 0.7 the combat take stayed as calm as explore_a, and doubling the bpm made no audible difference). It reuses the
   explore_a loop point, so both tracks have the same length and beat grid. If
   they still clash when layered, crossfade between them instead (a change to
   `audio-music-layer-intensity`'s mixing rule).

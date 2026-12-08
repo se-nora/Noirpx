@@ -89,8 +89,9 @@ catch clicks through it.
   `-` in the name column and a dim border; cooldown bar (orange,
   `HUDPanelStyle.cooldown`) fills the cell bottom proportional to remaining
   cooldown. Draws only while a run is playing
-  (`DisplayListState.outcome == .playing`). Display-only: no hit regions,
-  clicks pass through to the world.
+  (`DisplayListState.outcome == .playing`) and neither the inventory nor the
+  wand edit panel is open: those cover the strip's place and list the same
+  slots. Display-only: no hit regions, clicks pass through to the world.
 - **`HoverLabel`**: the name of the material under the cursor or touch, in a
   pill at the bottom left inside the safe area. It sits above the touch
   controls when they are shown. Display-only, and no other component

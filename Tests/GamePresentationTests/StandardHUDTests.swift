@@ -767,6 +767,13 @@ final class StandardHUDTests: XCTestCase {
         XCTAssertTrue(items.isEmpty, "wandSlotStrip draws nothing when run ended")
     }
 
+    func testWandSlotStripHiddenWhileAWandPanelIsOpen() {
+        let inventory = state(width: 800, height: 450, inventory: true, outcome: .playing)
+        XCTAssertTrue(items(of: "wandSlotStrip", state: inventory).isEmpty)
+        let wandEdit = state(width: 800, height: 450, outcome: .playing, wandEdit: true)
+        XCTAssertTrue(items(of: "wandSlotStrip", state: wandEdit).isEmpty)
+    }
+
     func testWandSlotStripVisibleInHeadlessComposite() {
         let s = state(width: 800, height: 450, outcome: .playing)
         let canvas = HUDCanvas(destinationWidth: 800, destinationHeight: 450, designHeight: 450)!

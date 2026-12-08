@@ -166,14 +166,61 @@ enum SlotPickerStyle {
         )
     }
 
-    /// The three run-summary lines of an occupied slot: seed, level with biome
-    /// and depth, gold with play time.
-    static func summaryLines(_ metadata: SaveSlotMetadata) -> [String] {
-        [
+    /// The run-summary lines of an occupied slot: seed, level with biome and
+    /// depth, gold with play time, then `previewLine` when the sidecar has one.
+    static func summaryLines(_ metadata: SaveSlotMetadata, maxWidth: Int) -> [String] {
+        let lines = [
             "Seed \(metadata.seed)",
             "Level \(metadata.level)  \(metadata.biomeName)  Depth \(metadata.depthY)",
             "Gold \(metadata.runGold)  Time \(HUDLayout.formatPlayTime(metadata.playTimeTicks))",
         ]
+        return lines + [previewLine(metadata, maxWidth: maxWidth)].compactMap { $0 }
+    }
+
+    /// Health ("HP 73/100") and active wand, each only when the sidecar has it,
+    /// normalized to the bitmap font.
+    static func previewParts(_ metadata: SaveSlotMetadata) -> [String] {
+        [healthText(metadata), wandText(metadata)].compactMap { $0 }
+    }
+
+    /// `previewParts` on one line of at most `maxWidth` pixels. Only the spell
+    /// name is shortened: the HP figures and the " +N" stay whole, and when
+    /// even a shortened name does not fit, the wand is left out. `nil` when the
+    /// sidecar has no preview, empty when nothing fits.
+    static func previewLine(_ metadata: SaveSlotMetadata, maxWidth: Int) -> String? {
+        let health = healthText(metadata)
+        let wand = wandText(metadata)
+        guard health != nil || wand != nil else { return nil }
+        let maxChars = maxWidth / BitmapFont.glyphWidth
+        let healthOnly = health.flatMap { $0.count <= maxChars ? $0 : nil } ?? ""
+        guard let wand else { return healthOnly }
+        let lead = health.map { $0 + "  " } ?? ""
+        if lead.count + wand.count <= maxChars { return lead + wand }
+
+        var name = wand[...]
+        var suffix = ""
+        if let plus = wand.range(of: " +", options: .backwards) {
+            let digits = wand[plus.upperBound...]
+            if !digits.isEmpty && digits.allSatisfy({ $0.isASCII && $0.isNumber }) {
+                name = wand[..<plus.lowerBound]
+                suffix = String(wand[plus.lowerBound...])
+            }
+        }
+        let budget = maxChars - lead.count - suffix.count
+        guard budget >= 4 else { return healthOnly }
+        var cut = name.prefix(budget - 3)
+        while cut.last == " " { cut.removeLast() }
+        return lead + cut + "..." + suffix
+    }
+
+    private static func healthText(_ metadata: SaveSlotMetadata) -> String? {
+        guard let health = metadata.health, let maxHealth = metadata.maxHealth else { return nil }
+        return BitmapFont.normalize("HP \(health)/\(maxHealth)")
+    }
+
+    private static func wandText(_ metadata: SaveSlotMetadata) -> String? {
+        guard let summary = metadata.wandSummary, !summary.isEmpty else { return nil }
+        return BitmapFont.normalize(summary)
     }
 }
 
@@ -197,6 +244,15 @@ extension HUDLayout {
     private static let slotCloseGap = 6
     /// Narrowest card that still lets all three sit side by side.
     private static let slotCardMinColumnWidth = 170
+    /// Text rows on a card.
+    private static let slotCardRows = 5
+    /// Tallest row pitch of a card.
+    private static let slotCardRowPitch = 12
+
+    /// Height of one card text row for a canvas line height of `lh`.
+    static func slotCardRowHeight(lineHeight lh: Int) -> Int {
+        min(lh, slotCardRowPitch)
+    }
 
     /// Whether the slot picker shows in `state`: the load picker over the title
     /// screen, the save picker over the pause overlay (not over the title or
@@ -224,7 +280,7 @@ extension HUDLayout {
         let gap = slotCardGap
         let slotCount = SaveStore.slotCount
 
-        let cardHeight = 4 * lh + 2 * pad
+        let cardHeight = slotCardRows * slotCardRowHeight(lineHeight: lh) + 2 * pad
         let closeHeight = lh + 8
         let closeWidth = max(80, BitmapFont.textWidth("Close") + 24)
         let columnWidth = (width - 2 * op - 2 * gap) / slotCount
@@ -305,12 +361,13 @@ extension HUDLayout {
         let op = outerPadding(forHeight: height)
         let pad = slotCardPadding
         let slotCount = SaveStore.slotCount
+        let rowHeight = slotCardRowHeight(lineHeight: lh)
 
-        func addText(_ text: String, x: Int, y: Int, maxWidth: Int, color: DisplayColor) {
+        func addText(_ text: String, x: Int, y: Int, height: Int, maxWidth: Int, color: DisplayColor) {
             let fitted = fittedLine(text, maxWidth: maxWidth)
             guard !fitted.isEmpty else { return }
             list.append(.text(
-                rect: DisplayRect(x: x, y: y, width: BitmapFont.textWidth(fitted), height: lh),
+                rect: DisplayRect(x: x, y: y, width: BitmapFont.textWidth(fitted), height: height),
                 runs: [DisplayTextRun(text: fitted, color: color)],
                 baselineFromTop: 6
             ))
@@ -329,7 +386,7 @@ extension HUDLayout {
             }
             let header = fittedLine("Choose a slot to save", maxWidth: width - 2 * op)
             addText(header, x: max(0, (width - BitmapFont.textWidth(header)) / 2), y: frame.blockTop,
-                    maxWidth: width - 2 * op, color: SlotPickerStyle.text)
+                    height: lh, maxWidth: width - 2 * op, color: SlotPickerStyle.text)
         }
 
         for index in 0..<slotCount {
@@ -352,11 +409,12 @@ extension HUDLayout {
 
             let innerX = cardX + pad
             let innerWidth = cardWidth - 2 * pad
-            let rowY = { (row: Int) in cardY + pad + row * lh }
+            let rowY = { (row: Int) in cardY + pad + row * rowHeight }
 
             // Row 1: "Slot N" left; the save date, or the corrupted badge, right.
             let slotLabel = "Slot \(index + 1)"
-            addText(slotLabel, x: innerX, y: rowY(0), maxWidth: innerWidth, color: SlotPickerStyle.text)
+            addText(slotLabel, x: innerX, y: rowY(0), height: rowHeight, maxWidth: innerWidth,
+                    color: SlotPickerStyle.text)
             let slotLabelWidth = BitmapFont.textWidth(slotLabel)
             let rightWidth = innerWidth - slotLabelWidth - 6
             switch status {
@@ -364,7 +422,7 @@ extension HUDLayout {
                 let date = fittedLine(SlotPickerStyle.dateText(metadata.saveDate), maxWidth: rightWidth)
                 if !date.isEmpty {
                     addText(date, x: innerX + innerWidth - BitmapFont.textWidth(date), y: rowY(0),
-                            maxWidth: rightWidth, color: SlotPickerStyle.detail)
+                            height: rowHeight, maxWidth: rightWidth, color: SlotPickerStyle.detail)
                 }
             case .corrupted:
                 let badgeText = "Corrupted"
@@ -379,15 +437,15 @@ extension HUDLayout {
                 break
             }
 
-            // Rows 2-4: run summary (occupied), "Empty" (empty), blank (corrupted).
+            // Rows 2-5: run summary and preview (occupied), "Empty" (empty), blank (corrupted).
             switch status {
             case .occupied(let metadata):
-                for (offset, line) in SlotPickerStyle.summaryLines(metadata).enumerated() {
-                    addText(line, x: innerX, y: rowY(offset + 1), maxWidth: innerWidth,
+                for (offset, line) in SlotPickerStyle.summaryLines(metadata, maxWidth: innerWidth).enumerated() {
+                    addText(line, x: innerX, y: rowY(offset + 1), height: rowHeight, maxWidth: innerWidth,
                             color: offset == 0 ? SlotPickerStyle.text : SlotPickerStyle.detail)
                 }
             case .empty:
-                addText("Empty", x: innerX, y: rowY(1), maxWidth: innerWidth,
+                addText("Empty", x: innerX, y: rowY(1), height: rowHeight, maxWidth: innerWidth,
                         color: isSave ? SlotPickerStyle.detail : SlotPickerStyle.dim)
             case .corrupted:
                 break

@@ -245,14 +245,21 @@ opens the same picker in save mode, so the player chooses the slot to write.
   keeps Continue enabled and shows up in the picker. `saveAllowed` is computed:
   false in the sanctuary and in hardcore runs.
 - **Cards**: each shows "Slot N" and, when occupied, the save date, seed, level,
-  biome, depth, gold and play time; empty cards read "Empty"; corrupted cards
-  carry a red "Corrupted" badge and a red Delete button in the card's bottom
-  right corner (`HUDLayout.slotDeleteButtonRect`, at least the touch target
-  tall on the app canvases; it never covers the card centre, and its hit region
-  is appended after the card's select region, so it wins the tap in save
-  mode). Three cards sit side by side when the canvas is wide enough,
-  otherwise they stack. A Close button sits under them. `HUDLayout.slotPickerFrame`
-  holds the card and Close rectangles shared by the picker and the dialog.
+  biome, depth, gold and play time, and on a fifth row health and the active
+  wand (`HP 73/100  Firebolt +2`: the first spell in slot order plus `+N`
+  others, or `No spells`). When that row is too wide only the spell name is
+  shortened with "..."; HP and `+N` stay whole. A save whose sidecar has no
+  preview fields leaves row five blank. Empty cards read "Empty"; corrupted
+  cards carry a red "Corrupted" badge and a red Delete button in the card's
+  bottom right corner (`HUDLayout.slotDeleteButtonRect`, at least the touch
+  target tall on the app canvases; it never covers the card centre, and its hit
+  region is appended after the card's select region, so it wins the tap in save
+  mode). Every card has the same height (five rows, at most 12 px each). Three
+  cards sit side by side when the canvas is wide enough, otherwise they stack.
+  A Close button sits under them. `HUDLayout.slotPickerFrame` holds the card
+  and Close rectangles shared by the picker and the dialog. The overwrite dialog
+  repeats the summary and preview lines, and VoiceOver reads the preview facts
+  too.
 - **Tags**: `.slotPickerSelect(n)` (`"slotPickerSelect:3"`) and `.slotPickerClose`
   (`"slotPickerClose"`). In load mode only occupied cards carry a select region;
   empty and corrupted cards have none. `.titleContinue` opens the load picker;

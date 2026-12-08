@@ -50,15 +50,18 @@ extension HUDLayout {
         let gap = confirmGap
         let texts = confirmTexts(for: confirmation)
 
+        let panelW = max(0, min(360, width - 2 * op))
+        let innerWidth = max(0, panelW - 2 * pad)
+
         let index = confirmation.slot - 1
         let status = index >= 0 && index < state.saveSlotStatuses.count ? state.saveSlotStatuses[index] : .empty
         let bodyLineCount: Int
         switch status {
-        case .occupied(let metadata): bodyLineCount = 1 + SlotPickerStyle.summaryLines(metadata).count
+        case .occupied(let metadata):
+            bodyLineCount = 1 + SlotPickerStyle.summaryLines(metadata, maxWidth: innerWidth).count
         case .corrupted, .empty: bodyLineCount = 1
         }
 
-        let panelW = max(0, min(360, width - 2 * op))
         var buttonH = max(state.minimumTouchTarget, lh + 8)
         func panelHeight(_ buttonHeight: Int) -> Int {
             2 * pad + lh + gap + bodyLineCount * lh + gap + buttonHeight
@@ -88,7 +91,6 @@ extension HUDLayout {
         list.append(.strokeRect(rect: panelRect, color: SlotPickerStyle.cardBorder, lineWidth: 1))
 
         let innerX = panelX + pad
-        let innerWidth = max(0, panelW - 2 * pad)
         var y = panelY + pad
 
         addText(texts.title, x: innerX, y: y, maxWidth: innerWidth, color: SlotPickerStyle.text, bold: true)
@@ -98,7 +100,7 @@ extension HUDLayout {
         case .occupied(let metadata):
             addText("Saved \(SlotPickerStyle.dateText(metadata.saveDate))", x: innerX, y: y,
                     maxWidth: innerWidth, color: SlotPickerStyle.detail)
-            for (offset, line) in SlotPickerStyle.summaryLines(metadata).enumerated() {
+            for (offset, line) in SlotPickerStyle.summaryLines(metadata, maxWidth: innerWidth).enumerated() {
                 addText(line, x: innerX, y: y + (offset + 1) * lh, maxWidth: innerWidth, color: SlotPickerStyle.detail)
             }
         case .corrupted:

@@ -34,6 +34,14 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         )
     }
 
+    private var previewed: SaveSlotMetadata {
+        var metadata = occupied
+        metadata.health = 73
+        metadata.maxHealth = 100
+        metadata.wandSummary = "Firebolt +2"
+        return metadata
+    }
+
     private func state(
         width: Int = 480,
         height: Int = 270,
@@ -383,6 +391,94 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         XCTAssertTrue(names.contains { $0.contains(SlotPickerStyle.dateText(Self.fixedDate)) }, "\(names)")
         XCTAssertTrue(names.contains("Cancel"))
         XCTAssertTrue(names.contains("Overwrite"))
+        XCTAssertFalse(names.contains { $0.hasPrefix("HP ") }, "no preview without sidecar fields: \(names)")
+    }
+
+    func testOverwriteDialogShowsPreviewOnEveryCanvas() throws {
+        let confirmation = SlotConfirmation(kind: .overwrite, slot: 1)
+        for spec in Self.canvases {
+            var (ui, canvas) = try standardUI(spec)
+            let label = "\(spec.name) \(canvas.width)x\(canvas.height)"
+            let canvasState = state(width: canvas.width, height: canvas.height, picker: .save,
+                                    confirmation: confirmation,
+                                    statuses: [.occupied(previewed), .corrupted, .empty])
+            let list = ui.displayList(state: canvasState)
+            let onCanvas = DisplayRect(x: 0, y: 0, width: canvas.width, height: canvas.height)
+            for item in list.items {
+                guard let itemRect = rect(of: item) else { continue }
+                XCTAssertTrue(contains(onCanvas, itemRect), "\(label): \(item) leaves the canvas")
+            }
+
+            let dialog = HUDLayout.slotConfirmDialog(width: canvas.width, height: canvas.height, state: canvasState)
+            XCTAssertTrue(texts(dialog).contains { $0.text == "HP 73/100  Firebolt +2" }, label)
+            let panel = try XCTUnwrap(roundRects(dialog).max { $0.width * $0.height < $1.width * $1.height }, label)
+            for item in texts(dialog) {
+                XCTAssertTrue(contains(panel, item.rect), "\(label): \(item.text) leaves the dialog panel")
+            }
+            let buttons = dialogRegions(dialog).filter { $0.tag != .hudPanel }
+            XCTAssertEqual(buttons.map(\.tag), [.slotOverwriteCancel, .slotOverwriteConfirm], label)
+            XCTAssertFalse(overlaps(buttons[0].rect, buttons[1].rect), label)
+            for button in buttons {
+                XCTAssertEqual(ui.hitTest(x: button.rect.x + button.rect.width / 2,
+                                          y: button.rect.y + button.rect.height / 2),
+                               button.tag, label)
+            }
+        }
+
+        var worstCase = occupied
+        worstCase.health = 125
+        worstCase.maxHealth = 125
+        worstCase.wandSummary = "Gunpowder Blast +7"
+        let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: 1320, destinationHeight: 2868))
+        XCTAssertEqual([canvas.width, canvas.height], [220, 478])
+        let dialog = HUDLayout.slotConfirmDialog(
+            width: canvas.width, height: canvas.height,
+            state: state(width: canvas.width, height: canvas.height, picker: .save,
+                         confirmation: confirmation, statuses: [.occupied(worstCase)])
+        )
+        XCTAssertEqual(texts(dialog).map(\.text).filter { $0.hasPrefix("HP ") }, ["HP 125/125  Gunpowder... +7"])
+    }
+
+    func testPreviewCardsFitEveryCanvasInSaveMode() throws {
+        for spec in Self.canvases {
+            var (ui, canvas) = try standardUI(spec)
+            let label = "\(spec.name) \(canvas.width)x\(canvas.height)"
+            let canvasState = state(width: canvas.width, height: canvas.height, picker: .save,
+                                    statuses: [.occupied(previewed), .corrupted, .empty])
+            let list = ui.displayList(state: canvasState)
+            let onCanvas = DisplayRect(x: 0, y: 0, width: canvas.width, height: canvas.height)
+            for item in list.items {
+                guard let itemRect = rect(of: item) else { continue }
+                XCTAssertTrue(contains(onCanvas, itemRect), "\(label): \(item) leaves the canvas")
+            }
+
+            let picker = HUDLayout.slotPicker(width: canvas.width, height: canvas.height, state: canvasState)
+            let cards = cardRects(picker)
+            XCTAssertEqual(cards.count, 3, label)
+            XCTAssertEqual(Set(cards.map(\.height)).count, 1, label)
+
+            let cardTexts = texts(picker).filter { contains(cards[0], $0.rect) }
+            let preview = try XCTUnwrap(cardTexts.first { $0.text.hasPrefix("HP 73/100") }, label)
+            for other in cardTexts where other.text != preview.text {
+                XCTAssertFalse(overlaps(preview.rect, other.rect), "\(label): preview overlaps \(other.text)")
+            }
+
+            let regions = dialogRegions(picker)
+            let delete = try XCTUnwrap(regions.first { $0.tag == .slotDeleteRequest(2) }, label).rect
+            let close = try XCTUnwrap(regions.first { $0.tag == .slotPickerClose }, label).rect
+            XCTAssertTrue(contains(onCanvas, delete) && contains(onCanvas, close), label)
+            XCTAssertTrue(contains(cards[1], delete), "\(label): Delete leaves its card")
+            let boxes = cards + [close]
+            for (index, first) in boxes.enumerated() {
+                XCTAssertTrue(contains(onCanvas, first), label)
+                for second in boxes[(index + 1)...] {
+                    XCTAssertFalse(overlaps(first, second), "\(label): cards and Close overlap")
+                }
+            }
+            for box in [cards[0], cards[2], close] {
+                XCTAssertFalse(overlaps(delete, box), "\(label): Delete overlaps")
+            }
+        }
     }
 
     func testDialogButtonsCancelLeftOverwriteRight() throws {

@@ -48,6 +48,26 @@ final class SaveSlotMetadataExtractionTests: XCTestCase {
         XCTAssertEqual(metadata.saveDate, date)
         XCTAssertEqual(metadata.formatVersion, SaveCodec.v5FormatVersion)
         XCTAssertEqual(metadata.fileSize, fileSize)
+        XCTAssertEqual(metadata.health, run.health)
+        XCTAssertEqual(metadata.maxHealth, run.maxHealth + run.perkMaxHealthBonus)
+        XCTAssertEqual(metadata.wandSummary, SaveSlotMetadataExtraction.wandSummary(run.wands[0]))
+    }
+
+    func testWandSummaryWording() throws {
+        func spell(_ id: String) throws -> Spell {
+            Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById[id], id))
+        }
+        let firebolt = try spell("firebolt")
+        let waterjet = try spell("waterjet")
+        let iceShard = try spell("ice_shard")
+        let cases: [(slots: [Spell?], expected: String)] = [
+            ([firebolt, nil, nil, nil], "Firebolt"),
+            ([nil, firebolt, waterjet, iceShard], "Firebolt +2"),
+            ([nil, nil, nil, nil], "No spells"),
+        ]
+        for item in cases {
+            XCTAssertEqual(SaveSlotMetadataExtraction.wandSummary(Wand(slots: item.slots)), item.expected)
+        }
     }
 
     /// Verify extraction works for different seeds.

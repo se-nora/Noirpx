@@ -1,6 +1,7 @@
 import XCTest
+import GamePersistence
 @testable import GamePresentation
-import SimulationCore
+@testable import SimulationCore
 
 /// Request bookkeeping for loading and saving a run (`RunRequestGate`) and the
 /// save-state preparation that refuses hardcore and sanctuary runs.
@@ -216,6 +217,37 @@ final class RunPersistenceFlowTests: XCTestCase {
         let state = try RunSavePreparation.saveState(run: run, wandController: controller)
         XCTAssertEqual(state.wandRuntimes.count, run.wands.count)
         XCTAssertEqual(state.seed, run.seed)
+    }
+
+    /// The save worker's path: save state, encode, sidecar from the live run.
+    func testSaveSidecarCarriesRunPreview() throws {
+        func spell(_ id: String) throws -> Spell {
+            Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById[id], id))
+        }
+        var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
+        XCTAssertTrue(run.selectPerk(.maxHealth))
+        run.health = 73
+        run.wands[0] = Wand(slots: [nil, try spell("firebolt"), try spell("waterjet"), try spell("ice_shard")])
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("noirpx-preview-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SaveStore(directory: directory)
+
+        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
+        let state = try RunSavePreparation.saveState(run: run, wandController: controller)
+        let bytes = try SaveCodec().encodeRun(state)
+        let metadata = SaveSlotMetadataExtraction().metadata(from: run, slot: 1, date: Date(), fileSize: bytes.count)
+        try store.save(slot: 1, runBytes: bytes, metadata: metadata)
+
+        let listed = try XCTUnwrap(store.slotStatuses()[0].metadata)
+        guard case .success(_, let loaded) = try store.load(slot: 1) else {
+            return XCTFail("expected .success from load")
+        }
+        for sidecar in [listed, loaded] {
+            XCTAssertEqual(sidecar.health, 73)
+            XCTAssertEqual(sidecar.maxHealth, CaveRun.baseMaxHealth + CaveRun.playerHitPointsPerDamageUnit)
+            XCTAssertEqual(sidecar.wandSummary, "Firebolt +2")
+        }
     }
 
     func testRefusalMessagesNonEmpty() {

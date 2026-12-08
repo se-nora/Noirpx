@@ -337,6 +337,22 @@ final class AccessibilityVoiceOverTests: XCTestCase {
         XCTAssertEqual(specs[1].value, "Empty")
     }
 
+    func testSlotPickerSelectValueReadsPreview() throws {
+        let meta = SaveSlotMetadata(
+            slotIndex: 1, seed: 12345, level: 3, biomeName: "caverns", depthY: 150, runGold: 500,
+            playTimeTicks: 36000, saveDate: Date(timeIntervalSince1970: 1_765_000_000),
+            formatVersion: 1, fileSize: 100, health: 73, maxHealth: 100, wandSummary: "Firebolt +2"
+        )
+        let state = DisplayListState(
+            version: "v0", worldKind: .cave, seed: 42, worldWidth: 256, worldHeight: 128,
+            tick: 0, selectedMaterial: .sand, titleScreen: true,
+            saveSlotStatuses: [.occupied(meta)], slotPicker: .load
+        )
+        let value = try XCTUnwrap(HUDAccessibility.value(for: .slotPickerSelect(1), state: state))
+        XCTAssertTrue(value.contains("Seed 12345"), value)
+        XCTAssertTrue(value.hasSuffix(", HP 73/100, Firebolt +2"), value)
+    }
+
     func testSlotPickerSelectValueDescribesOccupiedSlotOnly() {
         let meta = SaveSlotMetadata(
             slotIndex: 1, seed: 12345, level: 3, biomeName: "caverns", depthY: 150, runGold: 500,

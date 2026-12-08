@@ -11,6 +11,12 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
     public var saveDate: Date
     public var formatVersion: UInt16
     public var fileSize: Int
+    /// Player hit points at save time, for the slot preview. `nil` writes no sidecar key.
+    public var health: Int?
+    /// Hit-point ceiling at save time, perk bonus included.
+    public var maxHealth: Int?
+    /// Active wand in a few words, e.g. "Firebolt +2".
+    public var wandSummary: String?
 
     public init(
         slotIndex: Int,
@@ -22,7 +28,10 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         playTimeTicks: UInt64,
         saveDate: Date,
         formatVersion: UInt16,
-        fileSize: Int
+        fileSize: Int,
+        health: Int? = nil,
+        maxHealth: Int? = nil,
+        wandSummary: String? = nil
     ) {
         self.slotIndex = slotIndex
         self.seed = seed
@@ -34,10 +43,14 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         self.saveDate = saveDate
         self.formatVersion = formatVersion
         self.fileSize = fileSize
+        self.health = health
+        self.maxHealth = maxHealth
+        self.wandSummary = wandSummary
     }
 
     private enum CodingKeys: String, CodingKey {
         case slotIndex, seed, level, biomeName, depthY, runGold, playTimeTicks, saveDate, formatVersion, fileSize
+        case health, maxHealth, wandSummary
     }
 
     public init(from decoder: Decoder) throws {
@@ -56,6 +69,9 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         saveDate = try container.decode(Date.self, forKey: .saveDate)
         formatVersion = try container.decode(UInt16.self, forKey: .formatVersion)
         fileSize = try container.decode(Int.self, forKey: .fileSize)
+        health = try container.decodeIfPresent(Int.self, forKey: .health)
+        maxHealth = try container.decodeIfPresent(Int.self, forKey: .maxHealth)
+        wandSummary = try container.decodeIfPresent(String.self, forKey: .wandSummary)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -70,5 +86,8 @@ public struct SaveSlotMetadata: Codable, Equatable, Sendable {
         try container.encode(saveDate, forKey: .saveDate)
         try container.encode(formatVersion, forKey: .formatVersion)
         try container.encode(fileSize, forKey: .fileSize)
+        try container.encodeIfPresent(health, forKey: .health)
+        try container.encodeIfPresent(maxHealth, forKey: .maxHealth)
+        try container.encodeIfPresent(wandSummary, forKey: .wandSummary)
     }
 }

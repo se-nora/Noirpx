@@ -660,11 +660,11 @@ scene started).
 Two other GPU mask layouts were measured, each in its own session against the
 same base, and rejected:
 
-| GPU mask layout | Cave median / lowest | Lava median |
-| --- | --- | --- |
-| one `rgba16Float` texture, 8 B/texel (shipping) | +26.3 % / +13.3 % | +0.0 % |
-| one `rgba32Float` texture, 16 B/texel | +23.3 % / +29.8 % | +11.4 % |
-| `rg16Float` depth plane, `rgba16Float` tint plane read only in tinted cells | +17.8 % / +34.8 % | +34.9 % |
+| GPU mask layout | Cave median / lowest | Lava median | Rejected on |
+| --- | --- | --- | --- |
+| one `rgba16Float` texture, 8 B/texel (shipping) | +26.3 % / +13.3 % | +0.0 % | shipping |
+| one `rgba32Float` texture, 16 B/texel | +23.3 % / +29.8 % | +11.4 % | cave lowest-to-lowest, +29.8 % (base spread over 25 %) |
+| `rg16Float` depth plane, `rgba16Float` tint plane read only in tinted cells | +17.8 % / +34.8 % | +34.9 % | cave lowest-to-lowest, +34.8 %, and lava median, +34.9 % |
 
 ## Architecture and invariants
 
@@ -761,11 +761,12 @@ same base, and rejected:
   its base colour; the HUD is drawn unlit on top. Light enters materials, and
   translucent ones colour it. `MaterialOptics` holds every per-material optical
   value, all presentation-only: a penetration depth (rock and other dense
-  solids 1 cell, loose powders 1.5, ice and crystal 3, liquids 4 to 8; air,
-  fire, and steam do not dim) and a per-cell RGB transmission `T`. `T` is hue
-  only, with its largest channel exactly 1, so all dimming stays in the depth;
-  air, fire, rock, sanctuary wall, gold, pitch, sand, and gunpowder have
-  `T = (1, 1, 1)`, and every other material tints. A ray accumulates the
+  solids 1 cell, loose powders 1.5 and ash 2, ice and crystal 3, liquids 4 to
+  8; air, fire, and steam do not dim) and a per-cell RGB transmission `T`. `T`
+  is hue only, with its largest channel exactly 1, so all dimming stays in the
+  depth; air, fire, rock, sanctuary wall, gold, pitch, sand, gunpowder,
+  corpse, bone, and ash have `T = (1, 1, 1)`, and every other material tints.
+  A ray accumulates the
   effective depth `D = sum(path / depth)` and, per channel, the optical depth
   `τ = sum(path × σ)` with absorption `σ = -ln T`, over the cells it crosses
   (the lit cell included, the light's own cell not), and transmits

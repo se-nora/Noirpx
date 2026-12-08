@@ -635,7 +635,7 @@ final class SandboxShowcaseTests: XCTestCase {
         let playerReceiver = channelSums(playerMap, x: receiver, y: receiverRow)
         let lavaPlayerBlueOverRed = playerReceiver.z / playerReceiver.x
 
-        print("LIGHT_TINT_M3 s=0 T_stable=\(stableTick) gain=\(gain) raw_gain=\(rawGain) lava_player_BR=\(lavaPlayerBlueOverRed)")
+        print("LIGHT_TINT_M3 T_stable=\(stableTick) gain=\(gain) raw_gain=\(rawGain) lava_player_BR=\(lavaPlayerBlueOverRed)")
         for (name, sums) in [("dry", baseDry), ("submerged", baseSubmerged), ("receiver", baseReceiver)] {
             print("LIGHT_TINT_BASE rect=\(name) R=\(Int(sums.x)) G=\(Int(sums.y)) B=\(Int(sums.z))")
         }

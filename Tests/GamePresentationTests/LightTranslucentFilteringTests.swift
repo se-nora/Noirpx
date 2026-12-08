@@ -144,10 +144,14 @@ final class LightTranslucentFilteringTests: XCTestCase {
             .gold: (1, SIMD3(1, 1, 1)),
             .magicLiquid: (6, SIMD3(1.000, 0.980, 1.000)),
             .sanctuaryWall: (1, SIMD3(1, 1, 1)),
-            .crystal: (3, SIMD3(1.000, 0.980, 0.995))
+            .crystal: (3, SIMD3(1.000, 0.980, 0.995)),
+            .corpse: (1.5, SIMD3(1, 1, 1)),
+            .bone: (1.5, SIMD3(1, 1, 1)),
+            .ash: (2, SIMD3(1, 1, 1))
         ]
         XCTAssertEqual(Set(expected.keys), Set(Material.allCases))
-        let untinted: Set<Material> = [.empty, .fire, .solid, .sand, .pitch, .gunpowder, .gold, .sanctuaryWall]
+        let untinted: Set<Material> = [.empty, .fire, .solid, .sand, .pitch, .gunpowder, .gold, .sanctuaryWall,
+                                       .corpse, .bone, .ash]
         let strongTints: Set<Material> = [.blood, .lava]
 
         for material in Material.allCases {
@@ -261,6 +265,8 @@ final class LightTranslucentFilteringTests: XCTestCase {
             [0x3C00, 0x3800, 0x3400, 0x3000, 0x4000, 0, 0, 0, 0, 0x3000, 0x3800, 0x3C00]
         )
         XCTAssertNil(LightAttenuationMask.makeTexture(device: device, texels: texels, width: 4, height: 1))
+        XCTAssertNil(LightAttenuationMask.makeTexture(device: device, texels: texels, width: 0, height: 1))
+        XCTAssertNil(LightAttenuationMask.makeTexture(device: device, texels: texels, width: 3, height: 0))
     }
     #endif
 

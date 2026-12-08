@@ -104,9 +104,32 @@ Tests live in `Tests/GamePresentationTests/LightTranslucentFilteringTests.swift`
   scene and of the lava scene each rise by at most 25%; both results are
   recorded in `PLAN.md`. The lava scene was already over the 16.67 ms frame
   budget when measured, and this goal records that rather than fixing it.
+
+  Ruling (PO, 2026-12-08): The GPU kernel p50 limit is met for lava (+0.0%
+  median, 15.55 ms) and NOT met for the cave (+26.3% median of five consecutive
+  p50s; base spread 14.0%, so the median rule decides; lowest-to-lowest +13.3%,
+  interleaved +9.4%). The branch runs 5.35-12.36 ms against a 4.72-5.38 ms
+  base, on a loaded Mac (1-min load 10-65). These readings fall in the known
+  ~6 / ~11 ms cave clustering (`lighting-cave-gpu-timing-bimodality`). The
+  three-run cap is used up and two other mask layouts were measured and
+  rejected (PLAN.md). The goal is delivered with the cave GPU-cost criterion
+  UNVERIFIED. It is gated again by `lighting-tint-cave-regate`. Local Mac
+  numbers only, not iPhone evidence.
+
 - A headless capture of a sand-floored water pool under a white light shows the
   submerged sand shifted toward blue compared with dry sand.
 - `scripts/checks.sh <worktree> --quick` passes, and the macOS app builds and
   launches.
 
 ## Result
+
+Ruling (PO, 2026-12-08): The GPU kernel p50 limit is met for lava (+0.0%
+median, 15.55 ms) and NOT met for the cave (+26.3% median of five consecutive
+p50s; base spread 14.0%, so the median rule decides; lowest-to-lowest +13.3%,
+interleaved +9.4%). The branch runs 5.35-12.36 ms against a 4.72-5.38 ms base,
+on a loaded Mac (1-min load 10-65). These readings fall in the known
+~6 / ~11 ms cave clustering (`lighting-cave-gpu-timing-bimodality`). The
+three-run cap is used up and two other mask layouts were measured and rejected
+(PLAN.md). The goal is delivered with the cave GPU-cost criterion UNVERIFIED.
+It is gated again by `lighting-tint-cave-regate`. Local Mac numbers only, not
+iPhone evidence.

@@ -52,7 +52,9 @@ ANSI = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;]*m")
 EXCERPT = re.compile(r"^\s*\d*\s*\|")
 LOCATED = re.compile(r"^(/[^:]+|[\w.][^:]*):(\d+):(\d+): warning: (.*)$")
 UNLOCATED = re.compile(r"(?:^|: |\] )warning: (.*)$")
-GROUP = re.compile(r" \[#[^\]]*\]*$")
+# The diagnostic group ends the message. SwiftPM's progress output can cut into
+# the link around the group name, so drop all that follows its opening.
+GROUP = re.compile(r" \[#.*$")
 # Some tool messages name a place in their own text.
 POSITION = re.compile(r"(\.swift):\d+:\d+")
 

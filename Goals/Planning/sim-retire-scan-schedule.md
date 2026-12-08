@@ -6,7 +6,6 @@ priority: 45
 complexity: 6
 track: perf
 depends: [host-phased-schedule]
-blocked-by: [nora-decide-scan-retirement]
 areas: [sim-engine, tests-infra]
 ---
 

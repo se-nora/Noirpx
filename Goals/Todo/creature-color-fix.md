@@ -1,7 +1,7 @@
 ---
 id: creature-color-fix
 title: Creature palette colours draw as intended (no red/blue swap, no grey species)
-status: inprogress
+status: todo
 priority: 9
 complexity: 3
 track: noita

@@ -323,18 +323,31 @@ opens the same picker in save mode, so the player chooses the slot to write.
   Resume, New Run, Restart and returning to the title close everything.
 - **Delete flow**: a delete request re-reads the statuses first (when a picker
   is open, no dialog is open and no Save & Quit is pending), so a slot that
-  changed on disk is judged on its current state. Confirm calls
-  `SaveStore.deleteCorrupted(slot:)`, which re-reads the slot and deletes it
-  only if it is still corrupted. The dialog closes, the picker stays open in
-  its mode, and the statuses are re-read; nothing is saved or loaded, and the
-  save-mode pause menu stays. A failed removal sets the status error "Failed
-  to delete slot N: ..." and leaves the slot corrupted. Known limitation: when
-  the slot is no longer corrupted at Confirm (`deleteCorrupted` returns
-  `false`), nothing is deleted and no message is shown; the list only
-  refreshes. In save mode the error line is drawn under the dim scrim.
+  changed on disk is judged on its current state. Confirm on a marked slot
+  (below) re-reads it: if its content still equals the failed bytes,
+  `SaveStore.delete(slot:)` removes it although the header reads healthy,
+  otherwise the mark is dropped and Confirm falls through to
+  `SaveStore.deleteCorrupted(slot:)`. That call, which also serves every
+  unmarked slot, re-reads the slot and deletes it only if it is still
+  corrupted. The dialog closes, the picker stays open in its mode, and the
+  statuses are re-read; nothing is saved or loaded, and the save-mode pause
+  menu stays. A failed removal sets the status error "Failed to delete slot
+  N: ..." and leaves the slot corrupted; a failed removal of a marked slot
+  keeps the mark, and so does Cancel. Known limitation: when the slot is no
+  longer corrupted at Confirm (`deleteCorrupted` returns `false`), nothing is
+  deleted and no message is shown; the list only refreshes. In save mode the
+  error line is drawn under the dim scrim.
+- **Failed content**: when the worker rejects a slot's content
+  (`RunLoadFailureKind.damagedContent`), the host marks the slot in memory
+  (`CorruptedSlotMarks`). A marked slot reads Corrupted, with its Delete
+  button, only while its content equals the failed bytes. The mark ends on
+  delete, a successful save to the slot, a content change (including content
+  that cannot be read), or relaunch. A save made for another version of the
+  game, a save naming an unknown creature kind, biome hazard kind, material or
+  blueprint identifier, and a read failure mark nothing.
 - The slot list refreshes on events only (launch, picker open, save-mode
   select, delete request, delete, load completion, load that fails to start,
-  save completion, return to title), never per frame.
+  load failure, save completion, return to title), never per frame.
 
 ## Sandbox screens
 

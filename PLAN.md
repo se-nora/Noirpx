@@ -628,9 +628,10 @@ shadows.
   mouse precision on touch.
 - Saves are versioned representations of authoritative state, seed, and
   progression, written atomically with explicit failure handling.
-- GamePresentation hosts `RunRequestGate` and `RunSavePreparation` (the host's
-  save/load request flow) solely so that logic is reachable from `swift test`,
-  not because it is HUD logic.
+- GamePresentation hosts `RunRequestGate`, `RunSavePreparation`,
+  `RunLoadFailureKind` and `CorruptedSlotMarks` (the host's save/load request
+  flow) solely so that logic is reachable from `swift test`, not because it is
+  HUD logic.
 - Keep renderer resources, world memory, and background behavior bounded for
   iOS, and measure on physical devices before claiming device performance.
 - **Headless mode is the real app without a screen.** Unattended agents need

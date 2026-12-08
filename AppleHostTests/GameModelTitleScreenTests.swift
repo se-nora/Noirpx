@@ -2070,4 +2070,316 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertFalse(title.items.contains { $0.actionTag == .titleContinue })
         XCTAssertTrue(title.items.contains { $0.actionTag == .titleNewRun })
     }
+
+    // MARK: - Slot marked after a failed content load
+
+    /// Flips one payload byte of a valid slot file: header and sidecar stay
+    /// valid (`SaveStore.load` succeeds) but the worker's decode rejects it.
+    private func flipPayloadByte(_ dir: URL, slot: Int) throws {
+        let url = dir.appendingPathComponent("slot_\(slot).nrsv")
+        let original = try Data(contentsOf: url)
+        let sidecar = try fileData(dir, "slot_\(slot).meta.json")
+        var data = original
+        data[24] ^= 0xFF
+        try data.write(to: url)
+
+        let written = try Data(contentsOf: url)
+        XCTAssertEqual(written.count, original.count)
+        XCTAssertEqual(written.prefix(24), original.prefix(24))
+        XCTAssertEqual(try fileData(dir, "slot_\(slot).meta.json"), sidecar)
+        guard case .success(let loaded, _) = try SaveStore(directory: dir).load(slot: slot) else {
+            return XCTFail("SaveStore.load must succeed for the flipped save")
+        }
+        XCTAssertThrowsError(try SaveCodec().decodeRun([UInt8](loaded))) { error in
+            XCTAssertEqual(RunLoadFailureKind(error), .damagedContent, "\(error)")
+        }
+    }
+
+    /// Loads `slot` and waits for the worker to reject it.
+    private func failLoad(_ model: GameModel, slot: Int) async throws {
+        let failed = expectEvent(model, .loadFailed)
+        try model.loadRun(slot: slot)
+        await waitFor(failed, model)
+    }
+
+    /// Title screen after the load of the flipped slot 1 (seed 31) failed.
+    private func makeMarkedModel(_ dir: URL) async throws -> GameModel {
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 31)
+        try flipPayloadByte(dir, slot: 1)
+        model.refreshSaveSlots()
+        try await failLoad(model, slot: 1)
+        XCTAssertTrue(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+        return model
+    }
+
+    func testFailedContentLoadListsOnlyThatSlotCorrupted() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 31)
+        try writeValidSave(dir, seed: 201, slot: 2)
+        try flipPayloadByte(dir, slot: 1)
+        model.refreshSaveSlots()
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        let slot2 = model.saveSlotStatuses[1]
+        XCTAssertEqual(slot2.metadata?.seed, 201)
+
+        try await failLoad(model, slot: 1)
+
+        let expected: [SaveSlotStatus] = [.corrupted, slot2, .empty]
+        XCTAssertEqual(model.saveSlotStatuses, expected)
+        let error = try XCTUnwrap(model.saveError)
+        XCTAssertTrue(error.hasPrefix("Failed to load run from slot 1"), "got: \(error)")
+        model.refreshSaveSlots()
+        XCTAssertEqual(model.saveSlotStatuses, expected)
+        model.returnToTitle()
+        XCTAssertEqual(model.saveSlotStatuses, expected)
+    }
+
+    func testConfirmedDeleteRemovesMarkedSlotAndItCanBeSavedAgain() async throws {
+        let dir = try makeTempDir()
+        let model = try await makeMarkedModel(dir)
+
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotDeleteRequest(1))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 1))
+        model.handleActionTag(.slotDeleteConfirm)
+
+        let files = try directoryContents(dir)
+        XCTAssertNil(files["slot_1.nrsv"])
+        XCTAssertNil(files["slot_1.meta.json"])
+        XCTAssertEqual(model.saveSlotStatuses[0], .empty)
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
+
+        startRun(model, seed: 202)
+        model.pause()
+        let saved = expectEvent(model, .saveCompleted)
+        model.saveRun(slot: 1)
+        await waitFor(saved, model)
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 202)
+    }
+
+    func testSuccessfulSaveToMarkedSlotEndsTheMark() async throws {
+        let dir = try makeTempDir()
+        let model = try await makeMarkedModel(dir)
+        startRun(model, seed: 202)
+        model.pause()
+
+        let saved = expectEvent(model, .saveCompleted)
+        model.saveRun(slot: 1)
+        await waitFor(saved, model)
+
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 202)
+    }
+
+    func testFailedSaveToMarkedSlotKeepsTheMark() async throws {
+        try XCTSkipIf(geteuid() == 0, "a read-only folder does not stop root")
+        let dir = try makeTempDir()
+        let model = try await makeMarkedModel(dir)
+        startRun(model, seed: 202)
+        model.pause()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+
+        let failed = expectEvent(model, .saveFailed)
+        model.saveRun(slot: 1)
+        await waitFor(failed, model)
+        model.refreshSaveSlots()
+
+        XCTAssertTrue(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+    }
+
+    func testUnsupportedFormatVersionDoesNotMarkTheSlot() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 31)
+        let dataURL = dir.appendingPathComponent("slot_1.nrsv")
+        var data = try Data(contentsOf: dataURL)
+        data[4] = 99
+        data[5] = 0
+        try data.write(to: dataURL)
+        var sidecar = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: fileData(dir, "slot_1.meta.json")) as? [String: Any])
+        sidecar["formatVersion"] = 99
+        try JSONSerialization.data(withJSONObject: sidecar)
+            .write(to: dir.appendingPathComponent("slot_1.meta.json"))
+        guard case .success(let loaded, _) = try SaveStore(directory: dir).load(slot: 1) else {
+            return XCTFail("SaveStore.load must succeed for the other-version save")
+        }
+        XCTAssertThrowsError(try SaveCodec().decodeRun([UInt8](loaded))) { error in
+            XCTAssertEqual(error as? SaveError, .unknownFormatVersion(99))
+        }
+        model.refreshSaveSlots()
+
+        try await failLoad(model, slot: 1)
+
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        model.refreshSaveSlots()
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+    }
+
+    func testUnknownCreatureKindDoesNotMarkTheSlot() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        let run = try writeValidSaveFile(dir, seed: 31).run
+        let kind = try XCTUnwrap(run.creatures.first).kind.rawValue
+        let unknown = String(repeating: "?", count: kind.utf8.count)
+        // Same length, and the header digest covers material cells only.
+        let dataURL = dir.appendingPathComponent("slot_1.nrsv")
+        var data = try Data(contentsOf: dataURL)
+        data.replaceSubrange(try XCTUnwrap(data.range(of: Data(kind.utf8))), with: Data(unknown.utf8))
+        try data.write(to: dataURL)
+        guard case .success(let loaded, _) = try SaveStore(directory: dir).load(slot: 1) else {
+            return XCTFail("SaveStore.load must succeed for the unknown-kind save")
+        }
+        XCTAssertThrowsError(try SaveCodec().decodeRun([UInt8](loaded))) { error in
+            XCTAssertEqual(error as? SaveError, .creatureKindUnknown(unknown))
+        }
+        model.refreshSaveSlots()
+
+        try await failLoad(model, slot: 1)
+
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+        model.refreshSaveSlots()
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+    }
+
+    func testUnreadableSlotIsNotMarked() throws {
+        try XCTSkipIf(geteuid() == 0, "permissions do not stop root")
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 31)
+        let path = dir.appendingPathComponent("slot_1.nrsv").path
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path) }
+
+        XCTAssertThrowsError(try model.loadRun(slot: 1))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        model.refreshSaveSlots()
+
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 31)
+    }
+
+    func testLoadIgnoredWhileAnotherIsPendingMarksOnlyTheFirstSlot() async throws {
+        let dir = try makeTempDir()
+        let model = makeModel(dir)
+        try writeValidSave(dir, seed: 31)
+        try writeValidSave(dir, seed: 201, slot: 2)
+        try flipPayloadByte(dir, slot: 1)
+        try flipPayloadByte(dir, slot: 2)
+        model.refreshSaveSlots()
+
+        let failed = expectEvent(model, .loadFailed)
+        try model.loadRun(slot: 1)
+        XCTAssertTrue(model.isRunLoadPending)
+        try model.loadRun(slot: 2)
+        await waitFor(failed, model)
+
+        XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+        XCTAssertEqual(model.saveSlotStatuses[1].metadata?.seed, 201)
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 2))
+    }
+
+    func testSaveQueuedBeforeDamagedLoadLeavesTheSlotUnmarked() async throws {
+        let dir = try makeTempDir()
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        SaveStore.setSharedForTesting(SaveStore(directory: dir))
+        model.startTitleRun(seed: 202)
+        let deadline = Date().addingTimeInterval(30)
+        while model.loadingProgress != nil, Date() < deadline {
+            model.simulationWorker.pump(steps: 1)
+            pumpFrames(model, 1)
+        }
+        XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
+        try writeDamagedSave(dir, seed: 31)
+        model.refreshSaveSlots()
+        let damaged = try fileData(dir, "slot_1.nrsv")
+
+        let saved = expectation(description: "run request saveCompleted")
+        let failed = expectation(description: "run request loadFailed")
+        model.onRunRequestSettled = { settled in
+            if settled == .saveCompleted { saved.fulfill() }
+            if settled == .loadFailed { failed.fulfill() }
+        }
+        // The load reads the damaged bytes now; the worker writes the save first.
+        model.saveRun(slot: 1)
+        try model.loadRun(slot: 1)
+        model.simulationWorker.pump(steps: 0)
+        model.simulationWorker.pump(steps: 0)
+        await fulfillment(of: [saved, failed], timeout: 30)
+        model.onRunRequestSettled = nil
+
+        XCTAssertNotEqual(try fileData(dir, "slot_1.nrsv"), damaged)
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 202)
+    }
+
+    func testDeleteRequestAfterMarkedSlotIsRewrittenIsRefused() async throws {
+        let dir = try makeTempDir()
+        let model = try await makeMarkedModel(dir)
+        model.handleActionTag(.titleContinue)
+        try writeValidSave(dir, seed: 201)
+
+        model.handleActionTag(.slotDeleteRequest(1))
+
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 201)
+    }
+
+    func testDeleteConfirmSparesASlotRewrittenWhileTheDialogWasOpen() async throws {
+        let dir = try makeTempDir()
+        let model = try await makeMarkedModel(dir)
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotDeleteRequest(1))
+        XCTAssertEqual(model.slotConfirmation, SlotConfirmation(kind: .delete, slot: 1))
+        try writeValidSave(dir, seed: 201)
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.slotDeleteConfirm)
+
+        XCTAssertEqual(try directoryContents(dir), before)
+        XCTAssertFalse(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0].metadata?.seed, 201)
+    }
+
+    func testFailedDeleteOfMarkedSlotKeepsTheMark() async throws {
+        try XCTSkipIf(geteuid() == 0, "a read-only folder does not stop root")
+        let dir = try makeTempDir()
+        let model = try await makeMarkedModel(dir)
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotDeleteRequest(1))
+        let before = try directoryContents(dir)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+
+        model.handleActionTag(.slotDeleteConfirm)
+
+        let error = try XCTUnwrap(model.saveError)
+        XCTAssertTrue(error.contains("Failed to delete slot 1"), "got: \(error)")
+        XCTAssertTrue(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
+
+    func testDeleteCancelKeepsMarkAndFiles() async throws {
+        let dir = try makeTempDir()
+        let model = try await makeMarkedModel(dir)
+        model.handleActionTag(.titleContinue)
+        model.handleActionTag(.slotDeleteRequest(1))
+        let before = try directoryContents(dir)
+
+        model.handleActionTag(.slotDeleteCancel)
+
+        XCTAssertNil(model.slotConfirmation)
+        XCTAssertTrue(model.corruptedSlotMarks.isMarked(slot: 1))
+        XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
+        XCTAssertEqual(try directoryContents(dir), before)
+    }
 }

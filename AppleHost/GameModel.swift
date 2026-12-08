@@ -65,10 +65,15 @@ final class GameModel: ObservableObject {
     /// Test-injectable date provider for daily runs. Defaults to current date.
     /// Internal so tests in the same module can override.
     var dailyDateProvider: () -> Date = { Date() }
-    /// Status of each save slot (always `SaveStore.slotCount` entries),
-    /// refreshed from `SaveStore.slotStatuses()` on launch, picker open, save,
-    /// delete, load completion and return to title.
+    /// Status of each save slot (always `SaveStore.slotCount` entries):
+    /// `SaveStore.slotStatuses()` with `corruptedSlotMarks` applied, refreshed
+    /// on launch, picker open, save, delete, load completion, load failure and
+    /// return to title.
     @Published private(set) var saveSlotStatuses: [SaveSlotStatus] = SaveSlotStatus.allEmpty
+    /// Slots whose content the worker rejected. In memory only.
+    private(set) var corruptedSlotMarks = CorruptedSlotMarks()
+    /// Slot bytes of the load in flight, kept to mark the slot if it fails.
+    private var pendingLoadContent: (request: UInt64, slot: Int, content: Data)?
     /// Slot picker overlay (load on the title screen, save in the pause
     /// menu); nil when closed.
     @Published private(set) var slotPicker: SlotPickerMode?
@@ -722,9 +727,9 @@ final class GameModel: ObservableObject {
         }
         // Worker callbacks run on the worker thread: turn the Error into a
         // String there, then hop to the main actor where all request state lives.
-        simulationWorker.onSaveCompleted = { [weak self] request, _, _ in
+        simulationWorker.onSaveCompleted = { [weak self] request, slot, _ in
             Task { @MainActor in
-                self?.handleSaveCompleted(request: request)
+                self?.handleSaveCompleted(request: request, slot: slot)
             }
         }
         simulationWorker.onSaveFailed = { [weak self] request, _, error in
@@ -740,8 +745,9 @@ final class GameModel: ObservableObject {
         }
         simulationWorker.onLoadFailed = { [weak self] request, slot, error in
             let message = error.localizedDescription
+            let kind = RunLoadFailureKind(error)
             Task { @MainActor in
-                self?.handleLoadFailed(request: request, slot: slot, message: message)
+                self?.handleLoadFailed(request: request, slot: slot, message: message, kind: kind)
             }
         }
         simulationWorker.onSandboxFailed = { [weak self] id, message in
@@ -1015,10 +1021,19 @@ final class GameModel: ObservableObject {
 
     // MARK: - Save / load / delete
 
-    /// Refreshes `saveSlotStatuses` from `SaveStore.slotStatuses()`. Called on
-    /// launch, picker open, and after every save/delete/load.
+    /// Refreshes `saveSlotStatuses` from `SaveStore.slotStatuses()`, listing
+    /// marked slots as corrupted. Called on launch, picker open, and after
+    /// every save/delete/load.
     func refreshSaveSlots() {
-        saveSlotStatuses = SaveStore.effectiveShared.slotStatuses()
+        saveSlotStatuses = corruptedSlotMarks.apply(
+            to: SaveStore.effectiveShared.slotStatuses(), currentContent: currentSlotContent
+        )
+    }
+
+    /// The bytes of `slot` as a load would read them; nil when it cannot load.
+    private func currentSlotContent(_ slot: Int) -> Data? {
+        guard case .success(let data, _)? = try? SaveStore.effectiveShared.load(slot: slot) else { return nil }
+        return data
     }
 
     /// Requests a save of the current run to `slot` (1...3). Writes bytes
@@ -1041,10 +1056,10 @@ final class GameModel: ObservableObject {
     func loadRun(slot: Int) throws {
         guard !appScreen.isSandbox, !requestGate.isLoadPending else { return }
         heldInput.reset()
-        let bytes: [UInt8]
+        let content: Data
         switch try SaveStore.effectiveShared.load(slot: slot) {
         case .success(let data, _):
-            bytes = [UInt8](data)
+            content = data
         case .empty:
             throw SaveStoreError.missingFile("slot_\(slot).nrsv")
         case .corrupted(let error):
@@ -1052,15 +1067,19 @@ final class GameModel: ObservableObject {
         }
         closeSeedEntry()
         guard let id = requestGate.beginLoad() else { return }
+        pendingLoadContent = (request: id, slot: slot, content: content)
         // Must go through enqueueRunStart: the worker marks a load as a run
         // start. The gate's ids and the worker's run-start counter are separate.
-        loadRunStartRequest = simulationWorker.enqueueRunStart(.loadRun(slot: slot, bytes: bytes, request: id))
+        loadRunStartRequest = simulationWorker.enqueueRunStart(
+            .loadRun(slot: slot, bytes: [UInt8](content), request: id)
+        )
     }
 
     /// The worker loaded the run: switch to the loaded run's frames.
     @MainActor
     private func handleLoadCompleted(request: UInt64) {
         guard requestGate.completeLoad(request) else { return }
+        pendingLoadContent = nil
         activeStreamedStart = nil
         beginRunReset()
         progressReducer.dismiss()
@@ -1075,16 +1094,26 @@ final class GameModel: ObservableObject {
 
     /// The worker could not load the run: stay on the current screen with the
     /// error shown. The worker stays paused, so an earlier run is not advanced.
+    /// Damaged content marks the slot as corrupted.
     @MainActor
-    private func handleLoadFailed(request: UInt64, slot: Int, message: String) {
+    private func handleLoadFailed(request: UInt64, slot: Int, message: String, kind: RunLoadFailureKind) {
         guard requestGate.failLoad(request, message: "Failed to load run from slot \(slot): \(message)") else { return }
+        let loaded = pendingLoadContent
+        pendingLoadContent = nil
+        if kind == .damagedContent, let loaded, loaded.request == request, loaded.slot == slot {
+            corruptedSlotMarks.markFailedLoad(
+                slot: slot, loadedContent: loaded.content, currentContent: currentSlotContent(slot)
+            )
+        }
         loadRunStartRequest = nil
+        refreshSaveSlots()
         onRunRequestSettled?(.loadFailed)
     }
 
     /// The worker saved the run. A matching Save & Quit returns to the title.
     @MainActor
-    private func handleSaveCompleted(request: UInt64) {
+    private func handleSaveCompleted(request: UInt64, slot: Int) {
+        corruptedSlotMarks.clear(slot: slot)
         let quit = requestGate.completeSave(request)
         refreshSaveSlots()
         if quit { returnToTitle() }
@@ -1109,6 +1138,7 @@ final class GameModel: ObservableObject {
     /// Deletes slot `slot` (1...3) and refreshes the slot list.
     func deleteSlot(slot: Int) throws {
         try SaveStore.effectiveShared.delete(slot: slot)
+        corruptedSlotMarks.clear(slot: slot)
         refreshSaveSlots()
     }
 
@@ -1877,12 +1907,19 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Deletes `slot` only if it is still corrupted on disk, then re-reads the
-    /// statuses. A failed removal shows the error on the status line; a slot
-    /// that is no longer corrupted is left alone without a message.
+    /// Deletes `slot` only if it still holds its marked bytes or is corrupted
+    /// on disk, then re-reads the statuses. A failed removal shows the error on
+    /// the status line; a slot that is no longer corrupted is left alone
+    /// without a message.
     private func deleteCorruptedSlot(slot: Int) {
         do {
-            _ = try SaveStore.effectiveShared.deleteCorrupted(slot: slot)
+            if corruptedSlotMarks.matches(slot: slot, currentContent: currentSlotContent(slot)) {
+                try SaveStore.effectiveShared.delete(slot: slot)
+                corruptedSlotMarks.clear(slot: slot)
+            } else {
+                corruptedSlotMarks.clear(slot: slot)
+                _ = try SaveStore.effectiveShared.deleteCorrupted(slot: slot)
+            }
         } catch {
             requestGate.setError("Failed to delete slot \(slot): \(error.localizedDescription)")
         }

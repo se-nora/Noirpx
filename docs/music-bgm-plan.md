@@ -87,8 +87,9 @@ key and keep the mode word in the prompt.
 - **Length.** Because combat reuses explore_a's loop point, it is as long as
   explore_a (about 120 s), not the 90 s the table lists.
 - **Format.** Output is 48 kHz stereo WAV, the same rate and channels as the
-  bundled stems; convert on the Mac with
-  `afconvert -f caff -d LEI16@48000 -c 2 in.wav out.caf`.
+  bundled stems. The repo keeps them as AAC `.m4a` (`Assets/audio/music/`, Git
+  LFS), the format the game ships; loops carry 1 s of wrapped padding and
+  `manifest.json` gives the loop region to play (`music-bgm-integrate`).
 - **Stingers.** ACE-Step's minimum length is 10 s; trim and fade by ear.
 - **Licence.** ACE-Step 1.5 is MIT licensed, so commercial use is allowed.
 - **Cost.** About 80 minutes of audio, one model load per track.

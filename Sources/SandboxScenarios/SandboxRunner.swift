@@ -3,7 +3,8 @@ import SimulationCore
 /// Plays a validated scenario one fixed tick at a time.
 ///
 /// Per tick, in declaration order, the tick's actions apply: `move` sets the
-/// held direction, `jump` jumps this tick, `paint` enqueues cells (y then x),
+/// held direction, `jump` jumps this tick, `levitate` sets the held jump,
+/// `paint` enqueues cells (y then x),
 /// `cast` spawns a projectile while the run is playing. Then the cave run
 /// advances once over the whole world (no active-chunk restriction). The
 /// runner has no randomness of its own; the simulation RNG is the only source.
@@ -17,6 +18,7 @@ public struct SandboxRunner {
     /// Completed ticks, 0...scenario.durationTicks.
     public private(set) var tick: Int = 0
     private var heldMove: Int = 0
+    private var heldJump = false
     private let actionsByTick: [Int: [SandboxAction]]
 
     public var isFinished: Bool { tick >= scenario.durationTicks }
@@ -79,6 +81,8 @@ public struct SandboxRunner {
                 heldMove = direction
             case .jump:
                 jump = true
+            case .levitate(let held):
+                heldJump = held
             case .paint(let material, let rect):
                 for cell in rect.cells {
                     try run.paint(material, at: cell)
@@ -92,7 +96,7 @@ public struct SandboxRunner {
                 guard id != 0 else { throw SandboxError.castFailed(tick: tick, spell: spell) }
             }
         }
-        try run.advance(horizontal: heldMove, jump: jump, heldJump: false, activeChunks: nil)
+        try run.advance(horizontal: heldMove, jump: jump, heldJump: heldJump, activeChunks: nil)
         tick += 1
     }
 }

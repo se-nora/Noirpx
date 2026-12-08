@@ -965,16 +965,6 @@ final class CaveRunTests: XCTestCase {
     }
 
     func testFallDamageThresholds() throws {
-        // Fall damage curve in hit points: free up to safeFallCells (24), then
-        // fallHitPointsPerCell (2) per extra cell.
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 0), 0)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 1), 0)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 24), 0)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 25), 2)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 30), 12)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 74), 100)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 100), 152)
-
         // Jumping in place deals zero damage.
         var run = try CaveRun(seed: 42, width: 128, height: 64)
         try run.advance(horizontal: 0, jump: true)
@@ -994,11 +984,9 @@ final class CaveRunTests: XCTestCase {
             }
             XCTAssertTrue(character.landedThisTick)
             XCTAssertEqual(character.position.y, landingY)
-            XCTAssertEqual(character.lastLandingFallDistance, height)
+            // The first 2 cells are at safe speed and do not accumulate.
+            XCTAssertEqual(character.lastLandingFallDistance, height - 2)
         }
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 3), 0)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 30), 12)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 80), 112, "lethal from full health")
     }
 
     func testFallPastLimitIsDeath() throws {

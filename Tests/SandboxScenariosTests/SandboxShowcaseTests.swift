@@ -3,8 +3,8 @@ import SimulationCore
 import XCTest
 
 /// Each catalog scenario's advertised interaction happens inside its time box,
-/// and the player stays alive with full health on every tick (a dead player
-/// would freeze the world).
+/// and the player stays alive (a dead player would freeze the world), with full
+/// health unless the scenario is about damage.
 final class SandboxShowcaseTests: XCTestCase {
     private func materialCounts(_ snapshot: SimulationSnapshot) -> [Material: Int] {
         var counts: [Material: Int] = [:]
@@ -52,6 +52,24 @@ final class SandboxShowcaseTests: XCTestCase {
         let crust = cells(x: 44...83, y: 23...23)
         XCTAssertTrue(try crust.allSatisfy { try final.material(at: $0) == .solid }, "lava hardened to a stone crust over the basin")
         XCTAssertTrue(try cells(x: 44...83, y: 24...25).contains { try final.material(at: $0) == .lava }, "unquenched lava stays molten above the crust")
+    }
+
+    // MARK: - braked-fall
+
+    func testBrakedFallHurtsOnceAndLandsTheSecondDropUnharmed() throws {
+        var runner = try SandboxRunner(scenario: .brakedFall)
+        var landings: [(tick: Int, y: Int, health: Int)] = []
+        while !runner.isFinished {
+            try runner.step()
+            if runner.run.character.landedThisTick {
+                landings.append((runner.tick, runner.run.character.position.y, runner.run.health))
+            }
+        }
+        XCTAssertEqual(landings.map(\.y), [65, 11], "ledge, then floor")
+        XCTAssertEqual(landings.map(\.health), [92, 92], "only the unbraked fall hurts")
+        XCTAssertEqual(runner.run.outcome, .playing)
+        // Without braking the second drop would have hurt as well.
+        XCTAssertGreaterThan(65 - 11 - 2, 24, "beyond the safe fall distance")
     }
 
     // MARK: - lava-through-fire

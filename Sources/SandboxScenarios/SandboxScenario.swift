@@ -158,6 +158,8 @@ public enum SandboxAction: Equatable, Sendable {
     case move(Int)
     /// Jump on this tick only.
     case jump
+    /// Held jump (levitation) from this tick until the next `levitate`.
+    case levitate(Bool)
     /// Cast a loaded spell from the player's body center toward `aim`.
     case cast(spell: String, aim: CellPosition)
     /// Paint `material` into every cell of the rect for the next material tick.

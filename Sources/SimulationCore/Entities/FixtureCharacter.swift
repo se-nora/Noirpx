@@ -17,6 +17,11 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// i.e. 0.25 cell/tick climb after the impulse counters gravity).
     public static let levitationClimbCap = 1
 
+    /// Fastest downward speed, in quarter-cells/tick, that is safe to land at.
+    /// A fall no faster than this has not accumulated anything, so braking to it
+    /// (levitation) discards the fall so far. A third of the terminal speed 12.
+    public static let safeLandingSpeed = 4
+
     /// Unique entity ID for the character (1 = player, >1 = other entities if used).
     public var id: UInt64 = 1
 
@@ -25,9 +30,9 @@ public struct FixtureCharacter: Equatable, Sendable {
     internal var verticalVelocity = 0
     public private(set) var lastLandingImpactVelocity = 0
     internal var verticalRemainder = 0
-    /// Y cell of the apex of the current free fall: the highest point since the
-    /// character was last moving up or holding level (rising, levitation thrust,
-    /// hover, or a ceiling bump), or the takeoff cell when it walked off a ledge.
+    /// Y cell where the current dangerous fall is measured from: the lowest point
+    /// at which the character was still rising, hovering, or falling no faster
+    /// than `safeLandingSpeed`, or the takeoff cell when it walked off a ledge.
     /// `nil` while grounded. Saved (`RunSaveState.characterFallStartY`) so a run
     /// restored mid-fall charges the whole fall.
     internal var fallStartY: Int? = nil
@@ -37,7 +42,8 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// under the character). This is the single landing event consumers read.
     /// Runtime-only, not saved.
     public private(set) var landedThisTick = false
-    /// Cells fallen from the free-fall apex (`fallStartY`) to the landing cell,
+    /// Cells fallen from `fallStartY` to the landing cell, accumulated over the
+    /// fall since it last exceeded `safeLandingSpeed`; 0 for a braked landing.
     /// recorded on the most recent landing event. Runtime-only, not saved.
     public private(set) var lastLandingFallDistance = 0
 
@@ -94,7 +100,7 @@ public struct FixtureCharacter: Equatable, Sendable {
     }
 
     /// Internal restoring initializer for save decoding.
-    /// fallStartY is the saved free-fall apex; nil while grounded.
+    /// fallStartY is the saved fall origin; nil while grounded.
     init(position: CellPosition, grounded: Bool, verticalVelocity: Int, verticalRemainder: Int, lastLandingImpactVelocity: Int = 0,
          levitationEnergy: Int = FixtureCharacter.maxLevitationEnergy, fallStartY: Int? = nil) {
         self.position = position
@@ -109,7 +115,7 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// Advances after the material tick. Jump is a one-tick press, not a held state.
     ///
     /// Owns the one landing event: `landedThisTick` and `lastLandingFallDistance`
-    /// (measured from the free-fall apex) are set here and nowhere else.
+    /// (measured from `fallStartY`) are set here and nowhere else.
     public mutating func advance(snapshot: SimulationSnapshot, horizontal: Int, jump: Bool, heldJump: Bool = false) throws {
         // The stored state from the previous tick is the reference for both the
         // takeoff and the landing transition, so a sideways move or material that
@@ -148,6 +154,13 @@ public struct FixtureCharacter: Equatable, Sendable {
                 verticalVelocity = min(verticalVelocity + Self.levitationImpulsePerTick, Self.levitationClimbCap)
             }
             impactVelocity = verticalVelocity
+            // A safe speed this tick discards the fall before the move, so a
+            // braked touchdown on this very tick is charged nothing. Only while
+            // airborne: a sideways move onto a ledge zeroes the velocity above
+            // and must still charge the fall that led there.
+            if verticalVelocity >= -Self.safeLandingSpeed {
+                fallStartY = position.y
+            }
         }
         // Recharge while grounded (after landing / while standing).
         if grounded && levitationEnergy < Self.maxLevitationEnergy {
@@ -187,9 +200,9 @@ public struct FixtureCharacter: Equatable, Sendable {
                 landedThisTick = true
             }
             fallStartY = nil
-        } else if verticalVelocity >= 0 {
-            // Apex tracking: while rising, levitating, hovering, or stopped by a
-            // ceiling, the fall has not started yet, so its origin moves here.
+        } else if verticalVelocity >= -Self.safeLandingSpeed {
+            // While rising, hovering, stopped by a ceiling, or falling slowly
+            // enough to land, nothing has accumulated, so the origin moves here.
             // y grows upward.
             fallStartY = position.y
         }

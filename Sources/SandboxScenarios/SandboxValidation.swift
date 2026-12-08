@@ -72,7 +72,7 @@ extension SandboxScenario {
             switch input.action {
             case .move(let value):
                 guard (-1...1).contains(value) else { throw SandboxError.invalidMove(tick: input.tick, value: value) }
-            case .jump:
+            case .jump, .levitate:
                 break
             case .cast(let spell, let aim):
                 guard contains(aim) else { throw SandboxError.aimOutsideWorld(tick: input.tick) }

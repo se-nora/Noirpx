@@ -56,7 +56,7 @@ final class SandboxPlaybackCoverageTests: XCTestCase {
             switch input.action {
             case .paint(_, let rect): cells += rect.cells
             case .cast(_, let aim): cells.append(aim)
-            case .move, .jump: break
+            case .move, .jump, .levitate: break
             }
         }
         return cells

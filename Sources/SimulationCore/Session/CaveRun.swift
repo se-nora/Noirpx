@@ -813,8 +813,8 @@ public struct CaveRun {
             }
         }
 
-        // 7. Fall damage on the character's landing event, measured from the
-        //    free-fall apex. Gated on the protection timer so one tick cannot stack
+        // 7. Fall damage on the character's landing event, for the distance
+        //    accumulated above the safe landing speed. Gated on the protection timer so one tick cannot stack
         //    material and fall damage.
         if damageProtectionTimer == 0 && character.landedThisTick {
             let fallDamage = CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)
@@ -1093,15 +1093,20 @@ public struct CaveRun {
     /// landing from a jump on flat ground stays below this; the margin also
     /// covers short drops off ledges.
     static let safeFallCells = 24
-    /// Hit points per cell fallen beyond `safeFallCells`. At 2 HP/cell a free fall
-    /// of 24 + 100 / 2 = 74 cells kills from a full `baseMaxHealth` pool.
-    static let fallHitPointsPerCell = 2
+    /// Cells fallen beyond `safeFallCells` per hit point.
+    static let fallCellsPerHitPoint = 5
+    /// Falls longer than this are very high: every further cell also costs
+    /// `veryHighFallHitPointsPerCell`, so a fall that fits in a 512-cell level
+    /// can still kill (a full `baseMaxHealth` pool at 254 cells).
+    static let veryHighFallCells = 200
+    static let veryHighFallHitPointsPerCell = 1
 
-    /// Fall damage in hit points for a fall of `fallDistanceCells` cells
-    /// (free-fall apex Y minus landing Y): linear beyond `safeFallCells`.
-    /// Pure so the curve is unit-testable. Impact velocity is not used.
+    /// Fall damage in hit points for `fallDistanceCells` accumulated cells
+    /// (`FixtureCharacter.lastLandingFallDistance`). Pure so the curve is
+    /// unit-testable. Impact velocity is not used.
     static func fallDamage(fallDistanceCells: Int) -> Int {
-        max(0, fallDistanceCells - safeFallCells) * fallHitPointsPerCell
+        max(0, fallDistanceCells - safeFallCells) / fallCellsPerHitPoint
+            + max(0, fallDistanceCells - veryHighFallCells) * veryHighFallHitPointsPerCell
     }
 
     /// Returns the hazardous material (fire, lava, acid) at the character body's cells, if any.

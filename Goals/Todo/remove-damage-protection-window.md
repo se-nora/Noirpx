@@ -1,14 +1,14 @@
 ---
 id: remove-damage-protection-window
-title: Remove the damage protection window; Noita-like damage rates
+title: Remove the damage protection window; Noita-like damage and bites
 status: todo
 priority: 1
-complexity: 4
+complexity: 5
 track: noita
 runner: claude
 depends: [creature-projectile-player-damage]
 blocked-by: []
-areas: [sim-rules, character, persistence-core]
+areas: [sim-rules, character, persistence-core, entities]
 ---
 
 ## Why
@@ -19,6 +19,10 @@ any hit, so a hit just before landing cancels even a lethal fall.
 
 Owner direction (2026-12-09): this is meant to be a cruel game; "adjust those
 damages to be similar to noita".
+
+Owner decision (2026-12-09): creature contact becomes separate bites with a
+pause per creature; "creature damage should be defined by the creatures. some
+creatures may even be harmless in melee".
 
 ## Scope
 
@@ -33,9 +37,23 @@ damages to be similar to noita".
   materials, and ignored when fewer than 2 damaging cells touch the body.
   Per cell per tick: lava 0.142 HP, acid 0.236 HP. Fire is not per cell: any
   contact costs 0.033 HP per tick.
-- Creature and worm contact: 0.25 HP per damage unit per tick (the strongest
-  overlapping creature, as now).
-- Creature projectile hit: 7 HP per damage unit.
+- Each species defines its own attack values in HP, in the species catalog:
+  melee bite damage, bite pause in ticks, and projectile damage. Zero melee
+  damage means harmless to touch. This replaces damage units for hits on the
+  player.
+- Melee is a bite: on contact a creature bites at once, then cannot bite again
+  for its pause. The pause belongs to that creature, never to the player, and
+  is saved. Different creatures bite independently and their damage adds up. A
+  worm is one creature: one bite per pause however many segments overlap.
+  Berserk doubles the bite; a blocked attack still does nothing.
+- Starting values (bite HP / pause ticks / projectile HP; 0 = none):
+  crawler 6/20/7, basher 14/30/14, scuttler 6/20/7, bounder 6/20/7,
+  skitter 6/20/7, emberwing 6/20/7, slimeskimmer 6/20/7,
+  crystalstalker 14/30/7, spitling 0/0/14, chargeshade 14/30/0,
+  burstback 0/0/7, turretmoth 0/0/14, healmender 0/0/0, cowardmite 0/0/0,
+  suicidegrub 0/0/0, smallworm 6/20/0, largeworm 17/30/0, broodmaw 14/30/0,
+  broodmite 6/20/0, splitwing 6/20/0, splitling 0/0/0. A species' zero follows
+  its current zero damage units.
 - Explosion: 6 HP per cell of blast radius, at most 45 HP, to a body within
   the radius; nothing outside it. Replaces `(power - distance)` units.
 - Falling ice: 10 HP per damage unit.
@@ -57,7 +75,7 @@ touching cells, about 380 and 640 HP per second when submerged
 (<https://noita.wiki.gg/wiki/Min%C3%A4>); the per-cell rates above give the
 same submerged totals for a 5 x 9 body. Burning costs 2% of max HP per second
 (<https://noita.wiki.gg/wiki/On_Fire>). Early melee hits are 5 to 10 HP at
-least 20 frames apart and early shots about 6 to 7 HP (enemy data files).
+least 20 frames apart (up to 17.5 HP for stronger ones) and early shots about 6 to 7 HP (enemy data files).
 Thrown TNT, dynamite and bombs cost the player about 18, 22 and 44 HP. The
 explosion formula, its radius cutoff, the 2-cell minimum and the falling-ice
 value are our own choices fitted to those, not Noita rules.
@@ -67,8 +85,10 @@ value are our own choices fitted to those, not Noita rules.
 - Submerged in lava a 100 HP player dies on tick 16, in acid on tick 10.
 - Touching fire costs 1 HP about every 30 ticks and never nothing over a
   second.
-- One creature of contact damage 1 touching continuously costs 15 HP per 60
-  ticks.
+- A crawler touching continuously costs 6 HP at once and again every 20 ticks.
+- Two crawlers touching on the same tick cost 12 HP.
+- A species with 0 bite damage never lowers health by touching.
+- Save and restore during a bite pause gives the same next bite tick.
 - A radius-3 explosion costs 18 HP.
 - A lethal fall kills even when the player was hurt on the tick before landing.
 - No `damageProtectionTimer` left outside history and save migration notes.

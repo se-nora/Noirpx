@@ -32,39 +32,22 @@ state and run-summary tracks and seven stingers. 47 files, all loops 60-180 s.
    the mood fits the scene, `combat` sits in the same key and tempo as its
    `explore_a`. Regenerate failures with `-Only <name> -Force -SeedOffset
    <n>`. Record keepers and rejected seeds in `## Result`.
-3. **Integrate what the engine already supports**: convert each biome's
-   `explore_a` to `music-<slug>-base.caf` and `combat` to
-   `music-<slug>-layer1.caf` (`afconvert -f caff -d LEI16@48000 -c 2`; the WAVs are already 48 kHz stereo), and
-   replace the 10 s stems. File names do not change, so
-   `AudioManifest.json` does not change.
-4. **Keep the rest** (explore_b, menus, sanctuary, boss, states, stingers) out
-   of the bundle and note them in `## Result`. Each needs engine support that
-   is its own goal (see "Follow-up goals").
+3. **Commit the takes as assets**: the final loops and stingers as AAC in
+   `Assets/audio/music/<group>/<name>.m4a` (192 kbps, 48 kHz stereo, stored
+   with Git LFS through `Assets/audio/music/.gitattributes`), with
+   `Assets/audio/music/manifest.json` recording prompt, seed, key, bpm, cover
+   source and, for loops, the loop region (`loop_start_frame`,
+   `loop_frames`). Each loop is padded with 1 s of wrapped audio on both
+   sides so AAC priming and tail padding never fall inside the loop. Raw tracks and test takes stay out.
+4. Playing them in the game is `music-bgm-integrate` (AAC `.m4a` in the
+   bundle, streamed music, biome stems, screen music).
 
 ## Acceptance
 
-- All eight biomes' base and layer1 stems are replaced by tracks of at least
-  90 s that loop without an audible click.
-- Existing tests pass unmodified, including
-  `AppleHostTests/AudioEngineMusicLayersTests`, and `scripts/checks.sh
-  <worktree> --full` passes.
-- Bundle size growth is reported (48 kHz stereo 16-bit is ~11.5 MB per minute;
-  consider AAC in CAF if the growth is too large, and record the decision in
-  PLAN.md).
-- macOS app launch: the new music plays in the first two biomes and crossfades
-  between them; report it as unverified if no output device is available.
-- No showcase scenario: audio only, and scenario MP4s carry no sound.
-
-## Follow-up goals (not in this goal)
-
-- Rotate `explore_a` / `explore_b` per biome (manifest variants, random but
-  seeded pick on level entry).
-- Menu, sanctuary, sandbox and run-summary music (a music source that is not
-  a biome).
-- Stinger playback on run start, level exit, perk, new best, death.
-- Boss phase music, once `creature-boss-encounters` exists.
-- If layering `combat` over `explore_a` clashes in practice, switch
-  `audio-music-layer-intensity` to a crossfade between the two.
+- 47 tracks in `Assets/audio/music/`, every loop at least 60 s and looping
+  without an audible click, each listed in `manifest.json`.
+- `*.m4a` there is stored in LFS (`git lfs ls-files` lists them).
+- No app code or bundle change; no showcase scenario (assets only).
 
 ## Non-goals
 

@@ -421,7 +421,7 @@ final class GameModel: ObservableObject {
             // Map CaveRun.Outcome → DisplayOutcome for the HUD status line.
             let displayOutcome: DisplayOutcome? = {
                 switch bundle.outcome {
-                case .playing: return nil  // nil means "playing" for HUD
+                case .playing: return .playing
                 case .died: return .died
                 }
             }()

@@ -1489,4 +1489,38 @@ extension CaveRunTests {
         XCTAssertEqual(enteredAtTick, sanctuaryRun?.currentTick)
         XCTAssertEqual(sanctuaryRun?.biomeName, "sanctuary", "Biome should be sanctuary")
     }
+
+    // MARK: - Exit-band completion rule (public API exposure and latch behavior)
+
+    /// cellsToExitBand is publicly exposed and reflects distance to exit band.
+    func testCellsToExitBandExposed() throws {
+        let run = try CaveRun(seed: 1, width: 128, height: 64)
+        // cellsToExitBand should be accessible and positive at start
+        XCTAssertGreaterThan(run.cellsToExitBand, 0)
+        // Verify it's computed from exitBandY
+        let expectedBandY = run.world.extents.minY + run.size.height / CaveRun.completionBandFraction
+        XCTAssertEqual(run.exitBandY, expectedBandY)
+        XCTAssertEqual(run.cellsToExitBand, run.character.position.y - run.exitBandY)
+    }
+
+    /// Latch: no damage or death after levelComplete becomes true.
+    func testLevelCompleteLatchNoDamageAfter() throws {
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        let bandY = run.character.position.y - run.cellsToExitBand
+        run.character = FixtureCharacter(position: CellPosition(x: run.world.spawn.x, y: bandY))
+        // First tick: completion latches
+        try run.advance(horizontal: 0, jump: false)
+        XCTAssertTrue(run.isLevelComplete)
+        let healthAfterLatch = run.health
+        // Paint fire under character
+        for y in bandY..<(bandY + FixtureCharacter.height) {
+            for x in run.world.spawn.x..<(run.world.spawn.x + FixtureCharacter.width) {
+                try run.paint(.fire, at: CellPosition(x: x, y: y))
+            }
+        }
+        // Second tick: should no-op due to latch, no damage
+        try run.advance(horizontal: 0, jump: false)
+        XCTAssertEqual(run.health, healthAfterLatch, "No damage after completion latch")
+        XCTAssertEqual(run.outcome, .playing)
+    }
 }

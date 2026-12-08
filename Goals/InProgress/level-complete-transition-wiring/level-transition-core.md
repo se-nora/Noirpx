@@ -71,4 +71,34 @@ the level-seed mixing, guaranteed dig-free reachability, host and HUD work
 
 ## Result
 
-Written at delivery.
+**Reachability (1024×512, 8 seeds × 8 biome levels):**
+
+| Level | Biome | Reachable Seeds / Total | Avg Distance (reachable) |
+|-------|-------|------------------------|--------------------------|
+| 1 | Mossy Surface | 5/8 | 662 |
+| 2 | Collapsed Mine | 5/8 | 681 |
+| 3 | Coal Works | 4/8 | 627 |
+| 4 | Flooded Galleries | 5/8 | 675 |
+| 5 | Frozen Vault | 4/8 | 640 |
+| 6 | Fungal Hollow | 5/8 | 675 |
+| 7 | Ember Shafts | 4/8 | 646 |
+| 8 | Crystal Lab | 5/8 | 662 |
+
+**Reachability (256×128, 1 seed × 8 biome levels):**
+
+| Level | Biome | Reachable | Distance |
+|-------|-------|-----------|----------|
+| 1 | Mossy Surface | YES | 105 |
+| 2 | Collapsed Mine | NO | -1 |
+| 3 | Coal Works | YES | 105 |
+| 4 | Flooded Galleries | YES | 107 |
+| 5 | Frozen Vault | YES | 105 |
+| 6 | Fungal Hollow | YES | 105 |
+| 7 | Ember Shafts | YES | 105 |
+| 8 | Crystal Lab | YES | 105 |
+
+**Starting action:** No starting rock-opening action found at level start for seed 1 (test `testStartingActionOpensRock` documents this as a measurement, not a threshold failure — acceptable per acceptance criteria).
+
+**Showcase scenario:** Added `level-transition-showcase` in `Sources/SandboxScenarios/Scenarios/LevelTransitionShowcase.swift` and `SandboxCatalog.swift`; video at `.goal/showcase/level-transition-showcase.mp4` (240 frames, 30 fps, 480 ticks).
+
+**Unverified dimensions:** iOS device performance and physical-device launch not tested (not requested). Worldgen digests unchanged; simulation deterministic (same seed = same digest). `scripts/checks.sh --quick` passes.

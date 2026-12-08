@@ -10,6 +10,7 @@ public enum SandboxCatalog {
         .explosionFlash,
         .brakedFall,
         .creaturePaletteLineup,
+        .levelTransitionShowcase,
     ]
 
     /// The catalog scenario with `id`, or nil.

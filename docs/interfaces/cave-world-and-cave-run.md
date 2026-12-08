@@ -297,13 +297,45 @@ public struct CaveWorldSize: Sendable, Hashable {
 }
 
 public struct CaveRun {
+    // Core identity
     public let seed: UInt64
     public let size: CaveWorldSize
     public let world: CaveWorld
+
+    // Session state (persisted in save)
     public private(set) var character: FixtureCharacter
     public private(set) var outcome: Outcome
     public private(set) var simulation: Simulation
 
+    // Level transition state
+    public private(set) var levelComplete: Bool = false
+    public static let completionBandFraction: Int = 16
+    internal var exitBandY: Int { world.extents.minY + size.height / Self.completionBandFraction }
+    public var cellsToExitBand: Int { character.position.y - exitBandY }
+
+    // Cross-level persistent state (carried through sanctuary and .noSanctuary)
+    public private(set) var runGold: Int = 0
+    public private(set) var runKills: Int = 0
+    public private(set) var runStartTick: UInt64 = 0
+    public private(set) var causeOfDeath: DamageCause? = nil
+    public private(set) var lastDamageCause: DamageCause? = nil
+    public var flask: Flask = Flask()
+
+    // Sanctuary state
+    public private(set) var sanctuaryState: SanctuaryState = .notInSanctuary
+    public private(set) var level: Int = 1
+    public private(set) var biomeName: String = "Mossy Surface"
+
+    // Per-level state (cleared on sanctuary entry)
+    public internal(set) var creatures: [Creature] = []
+    internal var biomeHazards: [BiomeHazard] = []
+    private var wormExcavationTotals: [UInt64: Int] = [:]
+    internal var globalExcavatedCells: Int = 0
+    let maxGlobalExcavations: Int
+    internal private(set) var nextCreatureId: UInt64 = 1
+    internal private(set) var nextHazardId: UInt64 = 1
+
+    // Internal (not in snapshot/digest)
     internal private(set) var termination: CaveSpawnTemplate.Termination
     internal private(set) var fallLimit: Int
     public private(set) var health: Int
@@ -311,23 +343,44 @@ public struct CaveRun {
     public private(set) var damageProtectionTimer: Int
     public private(set) var lastLandingImpactVelocity: Int
 
+    // Initialization
     public init(seed: UInt64, width: Int = 1024, height: Int = 512) throws
+    public init(seed: UInt64, width: Int, height: Int, level: Int, biomeConfig: CaveBiomeConfig? = nil, modifiers: RunModifiers = .none, schedule: MaterialPassSchedule = .scan) throws
+
+    // Authored run (sandbox)
+    public static func authored(seed: UInt64, width: Int, height: Int,
+                                cells: [CellPosition: Material],
+                                playerPosition: CellPosition) throws -> CaveRun
 
     public enum Outcome: Equatable, Sendable {
         case playing
         case died
     }
 
-    /// Advances one tick. Order:
-    /// 1. Material tick: `simulation.advance(activeChunks:)`
-    /// 2. Character advance: `character.advance(snapshot: horizontal: jump:)` (owns the single landing event)
-    /// 3. Protection timer decrement
-    /// 4. Creature pass: AI, hazards, projectile/explosion/contact damage (`advanceCreatures()`).
-    /// 4b. Player damage from creature projectiles crossing the character body this tick
-    ///     (gated on `damageProtectionTimer == 0`; 2 damage, sets `damageProtectionTimer = 30`).
-    /// 5. Fall damage (on `character.landedThisTick`; gated on `damageProtectionTimer == 0`)
-    /// 6. Fall-limit check (`character.position.y <= fallLimit` → `.died`)
-    /// Terminal outcomes freeze further input and paint.
+    // Snapshot helpers (internal)
+    internal struct CarriedRunState: Equatable, Sendable { ... }
+    internal func captureCarriedState() -> CarriedRunState
+    internal mutating func applyCarriedState(_ state: CarriedRunState)
+
+    // Level transition API
+    /// Host-callable: requests completion when playing and not in sanctuary.
+    /// Returns true if the request was accepted (levelComplete becomes true).
+    public mutating func requestLevelComplete() -> Bool
+
+    /// When levelComplete is true and not in sanctuary:
+    /// - If .noSanctuary: directly creates next level run, carries state.
+    /// - Otherwise: generates sanctuary world, heals, clears per-level state,
+    ///   returns sanctuary run (level unchanged, biome = "sanctuary").
+    /// Returns nil if levelComplete is false or already in sanctuary.
+    public mutating func nextLevel(unlockedSpellIds: [String]) -> CaveRun?
+
+    /// Exits sanctuary: creates next level run (level + 1, new biome),
+    /// carries cross-level state. Returns nil if not in sanctuary.
+    public mutating func exitSanctuary(purchase: ShopPurchase?) -> CaveRun?
+
+    // Gameplay advance
+    /// Advances one tick. See "Tick order and outcome checks" for step-by-step order.
+    /// Latch guard: if levelComplete is true, returns immediately (no damage, no death).
     public mutating func advance(horizontal: Int, jump: Bool, activeChunks: ChunkRegion? = nil) throws
 
     /// Paints a material at the next simulation tick.
@@ -375,7 +428,9 @@ showcase scenarios (`SandboxRunner`) use it.
   so `currentTick == runStartTick == 1` (tick 1 also runs material physics).
 - No creatures, biome hazards, vaults, or spawn template; one empty `Wand()`;
   `world.spawn == playerPosition`; `world.goal` is `(-1, -1)`, outside the
-  world, so the level never completes; `fallLimit` is `-4`.
+  world. **The exit-band completion rule still applies**: `exitBandY = extents.minY + height / 16`,
+  so a character whose bottom row (`character.position.y`) is at or below
+  `exitBandY` will complete the level (y grows upward; the band is at the bottom). `fallLimit` is `-4`.
 - Fail-closed: width or height outside 8...1024 throws
   `SimulationError.worldGenerationFailed` (never clamped); a non-empty cell
   outside the world, or a player body (5 × 9 from `playerPosition`) that does
@@ -388,11 +443,14 @@ showcase scenarios (`SandboxRunner`) use it.
 
 ### Tick order and outcome checks
 
-Each `advance(horizontal:jump:)` call executes in this exact 6-step order:
+Each `advance(horizontal:jump:)` call executes in this exact order (steps
+2b/2c are skipped when `sanctuaryState != .notInSanctuary`):
 
-1. **Material tick**: `simulation.advance(activeChunks:)` processes one full
+1. **Latch guard**: if `levelComplete == true` (band rule latched), return
+   immediately — no damage, no death, no further processing.
+2. **Material tick**: `simulation.advance(activeChunks:)` processes one full
    deterministic physics tick on the active region (default: all chunks).
-2. **Character advance**: `character.advance(snapshot: horizontal: jump:)` on
+3. **Character advance**: `character.advance(snapshot: horizontal: jump:)` on
    the completed snapshot. `FixtureCharacter.advance` emits one landing event
    per landing: `landedThisTick` is true on the tick whose stored `grounded`
    was false at the start and true at the end (vertical collision, a sideways
@@ -403,11 +461,18 @@ Each `advance(horizontal:jump:)` call executes in this exact 6-step order:
    per tick), so the distance accumulates only while the fall is too fast to
    land, and braking to that speed (for example by levitating) resets it.
    It is also set at takeoff for walking off a ledge.
-3. **Protection timer decrement**: `damageProtectionTimer = max(0, damageProtectionTimer - 1)`.
-4. **Material damage**: If `touchesHazard` and `damageProtectionTimer == 0`,
+4. **Protection timer decrement**: `damageProtectionTimer = max(0, damageProtectionTimer - 1)`.
+5. **Biome hazard advance (2b)**: biome hazards (e.g., falling ice) advance on
+   the post-material snapshot — only when `sanctuaryState == .notInSanctuary`.
+6. **Creature pass (2c)**: AI, projectile/explosion/contact damage via
+   `advanceCreatures()` — only when `sanctuaryState == .notInSanctuary`.
+7. **Player damage from creature projectiles**: if projectiles cross the
+   character body this tick and `damageProtectionTimer == 0`, apply 2 damage
+   and set `damageProtectionTimer = 30`.
+8. **Material damage**: If `touchesHazard` and `damageProtectionTimer == 0`,
    apply one damage unit (`playerHitPointsPerDamageUnit` = 30 HP).
    Hazard materials: `.fire`, `.lava`, `.acid`.
-5. **Fall damage**: If `damageProtectionTimer == 0` and `character.landedThisTick`,
+9. **Fall damage**: If `damageProtectionTimer == 0` and `character.landedThisTick`,
    apply `CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)`
    hit points:
    `max(0, distance - safeFallCells) / fallCellsPerHitPoint +
@@ -417,7 +482,15 @@ Each `advance(horizontal:jump:)` call executes in this exact 6-step order:
    `veryHighFallHitPointsPerCell = 1`. Ordinary falls cost little; the steeper
    part makes a very high fall lethal within a 512-cell level (254 cells of
    accumulated distance kill from 100 HP).
-6. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
+10. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
+    `fallLimit = world.extents.minY - 4` (four-cell safety margin below the
+    world's lowest non-empty cell).
+11. **Level completion (band rule)**: if `outcome == .playing &&
+    sanctuaryState == .notInSanctuary`, then `character.position.y <= exitBandY`
+    → `levelComplete = true`. The exit band is at `exitBandY = extents.minY +
+    size.height / completionBandFraction` (default fraction = 16). Death on the
+    same tick takes precedence because damage/fall-limit steps run first and
+    return early on `.died`.
 
 Once `outcome != .playing`, further `advance` calls are no-ops (input frozen,
 paint disabled by host). Insufficient descent (grounded mid-shaft) is detected
@@ -493,19 +566,28 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
 
 - **`sanctuaryState: SanctuaryState`** — attached to `CaveRun`. When `.inSanctuary`,
   normal level play is paused; the character cannot move, cast, or dig.
+  Biome hazards and creature passes are skipped during `advance()`.
 
 - **`nextLevel(unlockedSpellIds:)`** — after level complete, generates sanctuary
-  world + shop inventory, applies full heal (`health = maxHealth`), sets
+  world + shop inventory, applies full heal (`health = maxHealth`), clears
+  per-level state (`creatures`, `biomeHazards`, `wormExcavationTotals`,
+  `globalExcavatedCells`, `nextCreatureId`, `nextHazardId`), captures cross-level
+  state via `CarriedRunState` (`runGold`, `runKills`, `runStartTick`,
+  `causeOfDeath`, `lastDamageCause`, `flask`), sets
   `sanctuaryState = .inSanctuary(...)`, and returns the sanctuary run (NOT the
-  next level).
+  next level). Returns `nil` if `levelComplete == false` or already in sanctuary.
 
-- **`enterSanctuary(unlockedSpellIds:)`** (internal) — creates the sanctuary
-  `CaveWorld` via `SanctuaryWorldGenerator`, applies full heal, builds shop
-  inventory via `SanctuaryShopGenerator.generate(seed:level:unlockedSpellIds:)`.
+- **`enterSanctuary(unlockedSpellIds:)`** (internal) — generates the sanctuary
+  `CaveWorld` via `SanctuaryWorldGenerator` **first**, then clears per-level
+  state (`creatures`, `biomeHazards`, excavation totals, ID counters),
+  recomputes `maxGlobalExcavations` for the sanctuary world, applies full heal,
+  builds shop inventory via `SanctuaryShopGenerator.generate(seed:level:unlockedSpellIds:)`.
 
 - **`exitSanctuary(purchase: SanctuaryShopOffer?)`** — consumes purchase (if any),
-  deducts gold, grants spell/wand to active wand, generates the *actual* next
-  level world via `CaveWorldGenerator`, clears `sanctuaryState`.
+  deducts gold, grants spell/wand to active wand, captures cross-level state via
+  `CarriedRunState`, generates the *actual* next level world via
+  `CaveWorldGenerator`, applies carried state, clears `sanctuaryState`. Returns
+  `nil` if not in sanctuary.
 
 - **`buySanctuarySpell(index:)`** — purchases spell offer at index; validates
   `runGold >= price`; on success deducts gold, grants spell to first empty wand
@@ -513,6 +595,11 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
 
 - **`buySanctuaryWand()`** — purchases the wand offer; validates gold; on success
   deducts gold, replaces active wand.
+
+- **Carried state helper**: `CarriedRunState` captures/restores cross-level
+  session state (`runGold`, `runKills`, `runStartTick`, `causeOfDeath`,
+  `lastDamageCause`, `flask`). Used by both sanctuary path (via `enterSanctuary`
+  → `exitSanctuary`) and `.noSanctuary` path (via `nextLevel`).
 
 #### Indestructible Sanctuary Walls
 

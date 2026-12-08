@@ -251,6 +251,25 @@ final class CaveSpawnReplayTests: XCTestCase {
         assertRepresentativeReplay(seed: 64, width: 256, height: 128)
     }
 
+    /// A lava pool placed where the template later carves the room must not
+    /// leave containment walls inside the spawn body.
+    func testLiveReplayRep_9_128x64() {
+        assertRepresentativeReplay(seed: 9, width: 128, height: 64)
+    }
+
+    /// Seeds whose spawn shaft opens into a cavern more than a lethal fall deep.
+    func testWalkingOffTheSpawnPadIsSurvivable() throws {
+        for seed: UInt64 in [24, 123] {
+            var run = try CaveRun(seed: seed, width: 256, height: 128)
+            let spawnY = run.character.position.y
+            for _ in 0..<60 {
+                try run.advance(horizontal: -1, jump: false)
+            }
+            XCTAssertLessThan(run.character.position.y, spawnY - 32, "seed \(seed) did not take the shaft")
+            XCTAssertEqual(run.outcome, .playing, "seed \(seed) died walking off the spawn pad")
+        }
+    }
+
     func testLiveReplayRep_1_128x64() {
         assertRepresentativeReplay(seed: 1, width: 128, height: 64)
     }

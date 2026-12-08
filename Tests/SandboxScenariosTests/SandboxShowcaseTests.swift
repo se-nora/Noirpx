@@ -204,4 +204,49 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertLessThanOrEqual(lastDeath, SandboxScenario.creaturesLavaTrench.durationTicks - 30,
                                  "time box leaves about half a second after the last death")
     }
+
+    // MARK: - explosion-flash
+
+    func testExplosionFlashBurstFadesWithinTimeBox() throws {
+        let scenario = SandboxScenario.explosionFlash
+        var runner = try SandboxRunner(scenario: scenario)
+        // Ticks are time-box ticks (`runner.tick` after each step): the run's
+        // simulation starts one tick ahead, and flash ages are differences of
+        // simulation ticks, so the offset cancels.
+        var presentTicks: [Int] = []
+        var creationTicks: [Int] = []
+        var ageByTick: [Int: UInt64] = [:]
+
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let snapshot = runner.run.simulation.snapshot
+            guard !snapshot.blastFlash.cells.isEmpty else { continue }
+            presentTicks.append(runner.tick)
+            ageByTick[runner.tick] = snapshot.tick - snapshot.blastFlash.tick
+            if snapshot.blastFlash.tick == snapshot.tick { creationTicks.append(runner.tick) }
+        }
+
+        let firstPresent = try XCTUnwrap(presentTicks.first, "a blast flash appeared")
+        let lastPresent = try XCTUnwrap(presentTicks.last)
+        XCTAssertEqual(presentTicks, Array(firstPresent...lastPresent), "the flash shows over one contiguous interval")
+        let firstCreation = try XCTUnwrap(creationTicks.first)
+        let lastCreation = try XCTUnwrap(creationTicks.last)
+        // Measured: the fire painted at tick 8 ignites the strip in that same
+        // advance, so the first flash is created at tick 9.
+        XCTAssertLessThanOrEqual(firstCreation, 10, "the strip ignites right after the fire is painted")
+        // Measured: all eight cells blast in that one tick, so the last
+        // creation is also tick 9 (0 ticks after the first).
+        XCTAssertEqual(lastCreation - firstCreation, 0, "the burst lasts as measured")
+        let lifetime = Int(BlastFlash.maxLifetimeTicks)
+        for tick in lastCreation...lastCreation + lifetime - 1 {
+            XCTAssertEqual(ageByTick[tick], UInt64(tick - lastCreation), "flash fades from the last creation at tick \(tick)")
+        }
+
+        let final = runner.run.simulation.snapshot
+        XCTAssertTrue(final.blastFlash.cells.isEmpty, "the flash is gone at the end of the time box")
+        XCTAssertEqual(lastPresent, runner.tick - 1, "the flash showed on the step before the end")
+        XCTAssertEqual(scenario.durationTicks, lastCreation + lifetime, "the time box ends on the first flash-free tick")
+        XCTAssertNil(materialCounts(final)[.gunpowder], "the whole strip exploded")
+    }
 }

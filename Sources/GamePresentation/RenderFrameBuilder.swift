@@ -248,45 +248,39 @@ public struct RenderFrameBuilder {
         var emitterIdCounter: UInt64 = 0
 
         // Blast flash → explosion emitter
-        if let blastFlash = blastFlash, !blastFlash.cells.isEmpty {
-            let flashAge = Int(snapshot.tick) - Int(blastFlash.tick)
+        if let blastFlash = blastFlash, !blastFlash.cells.isEmpty,
+           let fade = FixturePixels.blastFlashFade(frameTick: snapshot.tick, flashTick: blastFlash.tick) {
+            let flashAge = fade.age
             let flashTtl = Int(BlastFlash.maxLifetimeTicks)
-            if flashAge >= 0 && flashAge < flashTtl {
-                // Compute centroid of flash cells
-                var sumX = 0, sumY = 0
-                for cell in blastFlash.cells {
-                    sumX += cell.x
-                    sumY += cell.y
-                }
-                let center = CellPosition(x: sumX / blastFlash.cells.count, y: sumY / blastFlash.cells.count)
-                // Use exact fire color from FixturePixels: 0xffe74c3c (ABGR = 0xff e7 4c 3c -> RGB = 0x3c 0x4c 0xe7)
-                let fireColor = SIMD3<Float>(
-                    Float(0x3c) / 255.0,  // R
-                    Float(0x4c) / 255.0,  // G
-                    Float(0xe7) / 255.0   // B
-                )
-                emitters.append(RenderParticleEmitter(
-                    id: emitterIdCounter,
-                    type: .explosion,
-                    position: center,
-                    params: RenderParticleEmitter.EmitterParams(
-                        radius: Float(flashAge) * 8.0, // shockwaveRadius
-                        intensity: Float(flashTtl - flashAge) / Float(flashTtl), // alpha fade
-                        color: fireColor,
-                        particleCount: blastFlash.cells.count,
-                        spread: 0.0,
-                        spellId: nil,
-                        initialVelocity: .zero, // radial from CPU
-                        gravity: 0.0,
-                        drag: 0.98,
-                        size: 0.5,
-                        emitterType: 0 // explosion
-                    ),
-                    lifetime: Int(max(0, flashTtl - flashAge)),
-                    spawnTick: blastFlash.tick
-                ))
-                emitterIdCounter += 1
+            // Compute centroid of flash cells
+            var sumX = 0, sumY = 0
+            for cell in blastFlash.cells {
+                sumX += cell.x
+                sumY += cell.y
             }
+            let center = CellPosition(x: sumX / blastFlash.cells.count, y: sumY / blastFlash.cells.count)
+            let fireColor = FixturePixels.decodeMaterialColor(FixturePixels.blastFlashColor)
+            emitters.append(RenderParticleEmitter(
+                id: emitterIdCounter,
+                type: .explosion,
+                position: center,
+                params: RenderParticleEmitter.EmitterParams(
+                    radius: Float(flashAge) * 8.0, // shockwaveRadius
+                    intensity: Float(flashTtl - flashAge) / Float(flashTtl), // alpha fade
+                    color: fireColor,
+                    particleCount: blastFlash.cells.count,
+                    spread: 0.0,
+                    spellId: nil,
+                    initialVelocity: .zero, // radial from CPU
+                    gravity: 0.0,
+                    drag: 0.98,
+                    size: 0.5,
+                    emitterType: 0 // explosion
+                ),
+                lifetime: Int(max(0, flashTtl - flashAge)),
+                spawnTick: blastFlash.tick
+            ))
+            emitterIdCounter += 1
         }
 
         // Impacted projectiles → explosion/magic emitters
@@ -326,10 +320,10 @@ public struct RenderFrameBuilder {
 
         // Debris particles → debris emitters
         for debris in debrisSnapshots {
-            let materialColor = FixturePixels.materialColor(debris.material)
-            let r = Float((materialColor >> 16) & 0xFF) / 255.0
-            let g = Float((materialColor >> 8) & 0xFF) / 255.0
-            let b = Float(materialColor & 0xFF) / 255.0
+            let materialColor = FixturePixels.decodeMaterialColor(FixturePixels.materialColor(debris.material))
+            let r = materialColor.x
+            let g = materialColor.y
+            let b = materialColor.z
             let age = Int(debris.age)
             let remainingLifetime = max(0, Int(debris.lifetimeTicks) - age)
             if remainingLifetime > 0 {

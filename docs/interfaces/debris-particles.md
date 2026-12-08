@@ -166,6 +166,9 @@ explosion carving already applied.
 - After projectiles, before blast flash (flash draws on top).
 - Each particle draws a single pixel at its cell, tinted by
   `FixturePixels.materialColor(particle.material)` (single source of truth).
+- `materialColor` is 0xAABBGGRR (memory R, G, B, A), the cell palettes'
+  byte order; consumers decode it only through `FixturePixels`
+  (`decodeMaterialColor`, `storeRGBA`).
 - Clipped to viewport.
 - No animation/shimmer — static single-pixel overlay.
 

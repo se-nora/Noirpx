@@ -972,9 +972,13 @@ final class GamePresentationTests: XCTestCase {
         let offset = (y * viewport.columns + x) * 4
         let pixel = Array(frame.pixels[offset..<offset + 4])
 
-        let expected = FixturePixels.materialColor(.fire).littleEndian
-        // Age=1 flash alpha=233 over dark background 0xff1f140f -> alpha-composited:
-        let expectedBytes = [UInt8(61), UInt8(77), UInt8(233), UInt8(255)]
+        // Source-over of the fire flash (231, 76, 60) onto the background (15, 20, 31):
+        // channel = (flash * alpha + background * (255 - alpha)) / 255, truncating.
+        // Age 1: alpha = 255 * 11 / 12 = 233, 255 - alpha = 22.
+        // R = (231 * 233 + 15 * 22) / 255 = 212
+        // G = (76 * 233 + 20 * 22) / 255 = 71
+        // B = (60 * 233 + 31 * 22) / 255 = 57
+        let expectedBytes = [UInt8(212), UInt8(71), UInt8(57), UInt8(255)]
         XCTAssertEqual(pixel, expectedBytes, "Flash cell should tint with flash color")
     }
 

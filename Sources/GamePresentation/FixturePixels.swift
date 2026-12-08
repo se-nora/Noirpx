@@ -143,29 +143,98 @@ public enum FixturePixels {
         }
     }
 
-    /// Single authoritative Material -> UInt32 RGBA palette for the projectile overlay.
-    /// Source of truth for all projectile tint colors; AppleHost has no duplicate palette.
+    /// Overlay colour for projectiles, debris and the blast flash, 0xAABBGGRR
+    /// (memory R, G, B, A; byte 0 = R), the same byte order as the cell
+    /// palettes. Read it only through `decodeMaterialColor`, `storeRGBA` or
+    /// `.littleEndian` into a `[UInt32]` pixel buffer.
     public static func materialColor(_ material: Material) -> UInt32 {
         switch material {
-        case .empty:    return 0xffffffff
-        case .solid:    return 0xff808080
-        case .sand:     return 0xfff4d03f
-        case .water:    return 0xff3498db
-        case .fire:     return 0xffe74c3c
-        case .pitch:    return 0xff2c2c2c
-        case .oil:      return 0xff438c9b
-        case .steam:    return 0xffe8e8ff
-        case .lava:     return 0xff3344ff
-        case .acid:     return 0xff33cc55
-        case .blood:    return 0xff332288
-        case .slime:    return 0xff55dd88
-        case .ice:      return 0xffeeddaa
-        case .gunpowder: return 0xff555555
-        case .gold:     return 0xff33ccff
-        case .magicLiquid: return 0xffcc3399
-        case .sanctuaryWall: return 0xff808080
-        case .crystal: return 0xff9966ff
+        case .empty:         return 0xffffffff  // RGB (255, 255, 255)
+        case .solid:         return 0xff808080  // RGB (128, 128, 128)
+        case .sand:          return 0xff3fd0f4  // RGB (244, 208, 63)
+        case .water:         return 0xffdb9834  // RGB (52, 152, 219)
+        case .fire:          return 0xff3c4ce7  // RGB (231, 76, 60)
+        case .pitch:         return 0xff2c2c2c  // RGB (44, 44, 44)
+        case .oil:           return 0xff438c9b  // RGB (155, 140, 67)
+        case .steam:         return 0xffe8e8ff  // RGB (255, 232, 232)
+        case .lava:          return 0xff3344ff  // RGB (255, 68, 51)
+        case .acid:          return 0xff33cc55  // RGB (85, 204, 51)
+        case .blood:         return 0xff332288  // RGB (136, 34, 51)
+        case .slime:         return 0xff55dd88  // RGB (136, 221, 85)
+        case .ice:           return 0xffeeddaa  // RGB (170, 221, 238)
+        case .gunpowder:     return 0xff555555  // RGB (85, 85, 85)
+        case .gold:          return 0xff33ccff  // RGB (255, 204, 51)
+        case .magicLiquid:   return 0xffcc3399  // RGB (153, 51, 204)
+        case .sanctuaryWall: return 0xff808080  // RGB (128, 128, 128)
+        case .crystal:       return 0xffff6699  // RGB (153, 102, 255)
         }
+    }
+
+    /// Decodes a 0xAABBGGRR colour to normalized RGB (0...1); r is the low byte.
+    @inline(__always)
+    public static func decodeMaterialColor(_ color: UInt32) -> SIMD3<Float> {
+        let r = Float(color & 0xFF) / 255.0
+        let g = Float((color >> 8) & 0xFF) / 255.0
+        let b = Float((color >> 16) & 0xFF) / 255.0
+        return SIMD3<Float>(r, g, b)
+    }
+
+    /// Reads pixel `pixel` of an RGBA byte buffer (4 bytes per pixel, byte 0 = R)
+    /// as a 0xAABBGGRR colour.
+    @inline(__always)
+    public static func loadRGBA(_ buffer: [UInt8], pixel: Int) -> UInt32 {
+        let offset = pixel * 4
+        return UInt32(buffer[offset])
+            | (UInt32(buffer[offset + 1]) << 8)
+            | (UInt32(buffer[offset + 2]) << 16)
+            | (UInt32(buffer[offset + 3]) << 24)
+    }
+
+    /// Writes a 0xAABBGGRR colour to pixel `pixel` of an RGBA byte buffer
+    /// (4 bytes per pixel, byte 0 = R).
+    @inline(__always)
+    public static func storeRGBA(_ color: UInt32, into buffer: inout [UInt8], pixel: Int) {
+        let offset = pixel * 4
+        buffer[offset]     = UInt8(truncatingIfNeeded: color)
+        buffer[offset + 1] = UInt8(truncatingIfNeeded: color >> 8)
+        buffer[offset + 2] = UInt8(truncatingIfNeeded: color >> 16)
+        buffer[offset + 3] = UInt8(truncatingIfNeeded: color >> 24)
+    }
+
+    /// Blast flash colour: the fire overlay colour.
+    public static let blastFlashColor: UInt32 = materialColor(.fire)
+
+    /// Age and alpha of a blast flash created at `flashTick`, seen at `frameTick`,
+    /// or nil when `frameTick < flashTick` or the age reached
+    /// `BlastFlash.maxLifetimeTicks`. alpha = 255 * (ttl - age) / ttl, truncating.
+    public static func blastFlashFade(frameTick: UInt64, flashTick: UInt64) -> (age: Int, alpha: UInt8)? {
+        guard frameTick >= flashTick else { return nil }
+        let ttl = BlastFlash.maxLifetimeTicks
+        let age = frameTick - flashTick
+        guard age < ttl else { return nil }
+        return (age: Int(age), alpha: UInt8(255 * (ttl - age) / ttl))
+    }
+
+    /// Source-over of `blastFlashColor` onto `destination` (both 0xAABBGGRR),
+    /// per RGB channel: (flash * alpha + destination * (255 - alpha)) / 255,
+    /// truncating; the result is opaque. The only per-channel blast flash
+    /// arithmetic: every flash renderer calls it.
+    public static func blendBlastFlash(onto destination: UInt32, alpha: UInt8) -> UInt32 {
+        let flashWeight = UInt32(alpha)
+        let destinationWeight = 255 - flashWeight
+        func channel(_ shift: UInt32) -> UInt32 {
+            let flash = (blastFlashColor >> shift) & 0xff
+            let existing = (destination >> shift) & 0xff
+            return ((flash * flashWeight + existing * destinationWeight) / 255) << shift
+        }
+        return 0xff00_0000 | channel(0) | channel(8) | channel(16)
+    }
+
+    /// Blends the blast flash onto pixel `pixel` of an RGBA byte buffer:
+    /// `loadRGBA`, then `blendBlastFlash(onto:alpha:)`, then `storeRGBA`.
+    @inline(__always)
+    public static func blendBlastFlash(rgba buffer: inout [UInt8], pixel: Int, alpha: UInt8) {
+        storeRGBA(blendBlastFlash(onto: loadRGBA(buffer, pixel: pixel), alpha: alpha), into: &buffer, pixel: pixel)
     }
 
     /// Single authoritative per-cell color for a material at a world position,
@@ -364,29 +433,15 @@ public enum FixturePixels {
         // ring, CPU alpha-composited over existing pixels because MetalRenderer
         // discards alpha (fragmentMain returns float4(..., 1.0)).
         // Excluded from the snapshot digest and save format.
-        let flashColor = materialColor(.fire)
-        let flashAge = Int(snapshot.tick) - Int(snapshot.blastFlash.tick)
-        let flashTtl = Int(BlastFlash.maxLifetimeTicks)
-        if flashAge >= 0, flashAge < flashTtl, !snapshot.blastFlash.cells.isEmpty {
-            let alpha: UInt8 = UInt8(255 * (flashTtl - flashAge) / flashTtl)
-            let inv = 255 - Int(alpha)
-            let fr = Int(flashColor & 0xFF)
-            let fg = Int((flashColor >> 8) & 0xFF)
-            let fb = Int((flashColor >> 16) & 0xFF)
-            let shockwaveRadius = Float(flashAge) * 8.0
+        if let fade = blastFlashFade(frameTick: snapshot.tick, flashTick: snapshot.blastFlash.tick),
+           !snapshot.blastFlash.cells.isEmpty {
+            let shockwaveRadius = Float(fade.age) * 8.0
             for cell in snapshot.blastFlash.cells {
                 let cx = cell.x - viewport.center.x + width / 2
                 let cy = height / 2 - 1 - cell.y + viewport.center.y
                 guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
-                // CPU alpha-blend flash over existing pixel.
                 let index = cy * width + cx
-                let existing = pixels[index]
-                pixels[index] = UInt32(
-                    min(255, fr + Int(existing & 0xFF) * inv / 255) |
-                    (min(255, fg + Int((existing >> 8) & 0xFF) * inv / 255) << 8) |
-                    (min(255, fb + Int((existing >> 16) & 0xFF) * inv / 255) << 16) |
-                    (255 << 24)
-                )
+                pixels[index] = blendBlastFlash(onto: UInt32(littleEndian: pixels[index]), alpha: fade.alpha).littleEndian
                 // Shockwave ring: outline at shockwaveRadius around flash cell.
                 let rInt = Int(shockwaveRadius.rounded())
                 if rInt > 0 {
@@ -397,13 +452,7 @@ public enum FixturePixels {
                             let rx = cx + dx, ry = cy + dy
                             guard (0..<width).contains(rx), (0..<height).contains(ry) else { continue }
                             let rindex = ry * width + rx
-                            let re = pixels[rindex]
-                            pixels[rindex] = UInt32(
-                                min(255, fr + Int(re & 0xFF) * inv / 255) |
-                                (min(255, fg + Int((re >> 8) & 0xFF) * inv / 255) << 8) |
-                                (min(255, fb + Int((re >> 16) & 0xFF) * inv / 255) << 16) |
-                                (255 << 24)
-                            )
+                            pixels[rindex] = blendBlastFlash(onto: UInt32(littleEndian: pixels[rindex]), alpha: fade.alpha).littleEndian
                         }
                     }
                 }
@@ -772,29 +821,15 @@ public enum FixturePixels {
         // ring, CPU alpha-composited over existing pixels because MetalRenderer
         // discards alpha (fragmentMain returns float4(..., 1.0)).
         // Excluded from the snapshot digest and save format.
-        let flashColor = materialColor(.fire)
-        let flashAge = Int(renderFrame.tick) - Int(renderFrame.blastFlash.tick)
-        let flashTtl = Int(BlastFlash.maxLifetimeTicks)
-        if flashAge >= 0, flashAge < flashTtl, !renderFrame.blastFlash.cells.isEmpty {
-            let alpha: UInt8 = UInt8(255 * (flashTtl - flashAge) / flashTtl)
-            let inv = 255 - Int(alpha)
-            let fr = Int(flashColor & 0xFF)
-            let fg = Int((flashColor >> 8) & 0xFF)
-            let fb = Int((flashColor >> 16) & 0xFF)
-            let shockwaveRadius = Float(flashAge) * 8.0
+        if let fade = blastFlashFade(frameTick: renderFrame.tick, flashTick: renderFrame.blastFlash.tick),
+           !renderFrame.blastFlash.cells.isEmpty {
+            let shockwaveRadius = Float(fade.age) * 8.0
             for cell in renderFrame.blastFlash.cells {
                 let cx = cell.x - camX + width / 2
                 let cy = height / 2 - 1 - cell.y + camY
                 guard (0..<width).contains(cx), (0..<height).contains(cy) else { continue }
-                // CPU alpha-blend flash over existing pixel.
                 let index = cy * width + cx
-                let existing = pixels[index]
-                pixels[index] = UInt32(
-                    min(255, fr + Int(existing & 0xFF) * inv / 255) |
-                    (min(255, fg + Int((existing >> 8) & 0xFF) * inv / 255) << 8) |
-                    (min(255, fb + Int((existing >> 16) & 0xFF) * inv / 255) << 16) |
-                    (255 << 24)
-                )
+                pixels[index] = blendBlastFlash(onto: UInt32(littleEndian: pixels[index]), alpha: fade.alpha).littleEndian
                 // Shockwave ring: outline at shockwaveRadius around flash cell.
                 let rInt = Int(shockwaveRadius.rounded())
                 if rInt > 0 {
@@ -805,13 +840,7 @@ public enum FixturePixels {
                             let rx = cx + dx, ry = cy + dy
                             guard (0..<width).contains(rx), (0..<height).contains(ry) else { continue }
                             let rindex = ry * width + rx
-                            let re = pixels[rindex]
-                            pixels[rindex] = UInt32(
-                                min(255, fr + Int(re & 0xFF) * inv / 255) |
-                                (min(255, fg + Int((re >> 8) & 0xFF) * inv / 255) << 8) |
-                                (min(255, fb + Int((re >> 16) & 0xFF) * inv / 255) << 16) |
-                                (255 << 24)
-                            )
+                            pixels[rindex] = blendBlastFlash(onto: UInt32(littleEndian: pixels[rindex]), alpha: fade.alpha).littleEndian
                         }
                     }
                 }

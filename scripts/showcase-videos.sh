@@ -14,8 +14,9 @@
 # stdout: one line per video, `id<TAB>title<TAB>absolute-path<TAB>kind`,
 # printed only after every render succeeded; kind is `state-changed` (the
 # fingerprint moved, so the caller should compare with the base version) or
-# `source`. Nothing selected: exit 0, empty stdout, no build. At most SHOWCASE_VIDEO_CAP videos (default 3, integer >= 1); the ids
-# over the cap are named on stderr. Build and render output goes to stderr.
+# `source`. Nothing selected: exit 0, empty stdout, no build. At most
+# SHOWCASE_VIDEO_CAP videos (default 3, integer >= 1); the ids over the cap are
+# named on stderr. Build and render output goes to stderr.
 #
 # Exit status: 0 success; 1 build, listing, mapping, or render failure; 2 bad
 # arguments: wrong argument count, bad SHOWCASE_VIDEO_CAP, missing worktree, a

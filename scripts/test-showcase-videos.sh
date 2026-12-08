@@ -95,6 +95,11 @@ added="$(commit_fingerprint "$first_id" 1111111111111111)"
 moved="$(commit_fingerprint "$first_id" 2222222222222222)"
 stray_added="$(commit_fingerprint no-such-scenario 1111111111111111)"
 stray_moved="$(commit_fingerprint no-such-scenario 2222222222222222)"
+# From $moved: one commit changing the first scenario's source and fingerprint.
+fgit checkout -q "$moved"
+echo "// edited" >> "$repo/Sources/SandboxScenarios/Scenarios/$(head -n 1 "$work/names")"
+fgit add Sources
+both="$(commit_fingerprint "$first_id" 3333333333333333)"
 fgit checkout -q "$scenarios"
 
 # swift stub: records its arguments; `--show-bin-path` prints a directory whose
@@ -258,6 +263,13 @@ run_case moved-fingerprint PATH="$work/okbin:$work/swiftbin:$PATH" -- "$repo" "$
 expect_rc 0
 [ "$(cut -f1,4 "$work/moved-fingerprint.out")" = "$first_id$(printf '\t')state-changed" ] \
   || problem "unexpected stdout: $(cat "$work/moved-fingerprint.out")"
+report
+
+fgit checkout -q "$both"
+run_case source-and-fingerprint PATH="$work/okbin:$work/swiftbin:$PATH" -- "$repo" "$moved" "$work/c13/out"
+expect_rc 0
+[ "$(cut -f1,4 "$work/source-and-fingerprint.out")" = "$first_id$(printf '\t')state-changed" ] \
+  || problem "unexpected stdout: $(cat "$work/source-and-fingerprint.out")"
 report
 
 fgit checkout -q "$stray_moved"

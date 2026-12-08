@@ -20,13 +20,19 @@ extension SandboxRunner {
         append(signed: run.character.position.x)
         append(signed: run.character.position.y)
         append(signed: run.health)
-        append(run.outcome == .playing ? 0 : 1)
+        switch run.outcome {
+        case .playing: append(0)
+        case .died: append(1)
+        }
         append(signed: Int(run.runGold))
         append(signed: Int(run.runKills))
         let projectiles = run.simulation.snapshot.projectiles
         append(UInt64(projectiles.count))
         for projectile in projectiles {
             append(projectile.id)
+            append(UInt64(projectile.blueprintId.utf8.count))
+            for byte in projectile.blueprintId.utf8 { append(UInt64(byte)) }
+            append(projectile.hasImpacted ? 1 : 0)
             append(signed: Int(projectile.position.x))
             append(signed: Int(projectile.position.y))
             append(signed: Int(projectile.velocity.x))

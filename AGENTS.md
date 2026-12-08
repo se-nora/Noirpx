@@ -79,7 +79,8 @@ pure refactor/performance passes are exempt.
   record with
   `swift run -c release CaptureComparison --record-fingerprints Tests/ScenarioFingerprints`
   and commit the files; the merge report then compares before and after. After
-  a rebase conflict in these files, record again instead of picking a side.
+  updating from `main`, record again if the fingerprint test fails or these
+  files conflict; never pick a side.
 - If no scenario fits, say why in the goal's `## Result`.
 
 ## UI screen catalog

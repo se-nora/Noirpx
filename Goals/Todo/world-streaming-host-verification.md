@@ -1,13 +1,14 @@
 ---
 id: world-streaming-host-verification
 title: Verify the streamed run in the running app
-status: inprogress
+status: todo
 priority: 12
 complexity: 3
 track: noita
 depends: [world-streaming-host-integration]
 blocked-by: []
 areas: [host, simulation-worker, streaming]
+runner: claude
 ---
 
 ## Why

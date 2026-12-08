@@ -7,7 +7,7 @@ complexity: 4
 track: noita
 depends: [zero-build-warnings]
 blocked-by: [owner decision - where crafting is allowed, since today it opens only after death]
-areas: [app-host, ui]
+areas: [app-host, ui, sim-rules]
 runner: claude
 ---
 
@@ -30,8 +30,18 @@ death, and the next run builds a new `WandController`. The sanctuary keeps
 the outcome `.playing`, and nothing in the app reaches it yet
 (`level-complete-transition-wiring`).
 
+Matching is also too loose. A `nil` cell in `Recipe.pattern` is a wildcard,
+so extra material still yields a spell, and `damage_plus` shadows
+`divide_by` (found by reading code, not run). The owner's rule: "crafting
+should not yield results just because the thing is filled, it should only
+yield result for an exct match".
+
 ## Scope
 
+- A recipe matches only an exact grid: every named cell holds its material,
+  every other cell is empty, and the shape is not shifted. Update the comments,
+  `docs/interfaces/spells-crafting.md` and tests that rely on wildcards or
+  priority order, and the stale "15 recipes" comment (there are 18).
 - Make crafting available where the owner decides.
 - The crafted `Spell` travels with the worker command and goes into the first
   empty wand slot, else replaces the active slot, for Cave Run and streamed
@@ -43,6 +53,8 @@ the outcome `.playing`, and nothing in the app reaches it yet
 - Tests: a successful craft shows the spell in the published wand; a failed
   craft leaves the grid and the wand unchanged; full wand replaces the active
   slot.
+- Tests: each recipe's exact grid yields that recipe, `divide_by` included;
+  an extra filled cell yields nothing and consumes nothing.
 - The macOS app shows the crafted spell in a wand.
 - A showcase scenario, or the reason none fits in `## Result`.
 

@@ -192,6 +192,19 @@ internal enum CaveSpawnTemplate {
         )
     }
 
+    /// Rows and columns of the landing floor below an open-cave shaft, and of
+    /// the fall above it: the only cells outside the footprint the template may
+    /// turn to rock. The floor is the lowest row. It lies a body height below the
+    /// opening, so a landed character stands clear of the flank walls, and it is
+    /// as wide as the room's footprint because the character can steer while
+    /// falling. Nil for a capped shaft, or when the world floor is closer.
+    static func landingZone(layout: Layout, termination: Termination) -> (rows: Range<Int>, cols: ClosedRange<Int>)? {
+        let floorRow = termination.carveBottomRow - FixtureCharacter.height - 1
+        guard termination.kind == .openCave, floorRow >= 1 else { return nil }
+        return (floorRow..<termination.carveBottomRow,
+                1...min(layout.roomRightCol + clearanceRadius, layout.width - 2))
+    }
+
     /// Scans the unmodified grid for a full-width two-row opening in the shaft band.
     /// - Parameters:
     ///   - layout: The precomputed layout (must have valid capRow, minBottomRow, shaft band columns).

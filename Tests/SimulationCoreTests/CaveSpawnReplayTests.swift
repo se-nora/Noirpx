@@ -251,6 +251,44 @@ final class CaveSpawnReplayTests: XCTestCase {
         assertRepresentativeReplay(seed: 64, width: 256, height: 128)
     }
 
+    /// A lava pool placed where the template later carves the room must not
+    /// leave containment walls inside the spawn body.
+    func testLiveReplayRep_9_128x64() {
+        assertRepresentativeReplay(seed: 9, width: 128, height: 64)
+    }
+
+    /// Seeds whose spawn shaft opens into a cavern more than a lethal fall deep.
+    /// The character lands, survives, and can walk out from under the shaft.
+    func testWalkingOffTheSpawnPadIsSurvivable() throws {
+        for seed: UInt64 in [24, 123] {
+            var run = try CaveRun(seed: seed, width: 256, height: 128)
+            let spawn = run.character.position
+            var ticks = 0
+            while ticks < 180, !(run.character.grounded && run.character.position.y < spawn.y - 32) {
+                try run.advance(horizontal: -1, jump: false)
+                ticks += 1
+            }
+            XCTAssertLessThan(ticks, 180, "seed \(seed) did not land below the shaft")
+            XCTAssertEqual(run.outcome, .playing, "seed \(seed) died walking off the spawn pad")
+            XCTAssertLessThan(run.health, run.maxHealth, "seed \(seed) took no fall damage")
+
+            let landed = run.character.position
+            for _ in 0..<120 {
+                try run.advance(horizontal: 1, jump: false)
+            }
+            XCTAssertGreaterThan(run.character.position.x, landed.x + 8, "seed \(seed) is stuck where it landed")
+        }
+    }
+
+    /// The narrowest world the spawn template accepts generates without error.
+    func testNarrowestTemplateWorldsGenerate() {
+        for width in [30, 31] {
+            for seed: UInt64 in 1...32 {
+                _ = CaveWorldGenerator(seed: seed, width: width, height: 128).generate()
+            }
+        }
+    }
+
     func testLiveReplayRep_1_128x64() {
         assertRepresentativeReplay(seed: 1, width: 128, height: 64)
     }

@@ -232,6 +232,13 @@ CaveRun.init(seed: UInt64, width: Int = 1024, height: Int = 512, biomeConfig: Ca
 
 - Spawn pad/shaft contract unchanged: clearance radius 6, descent ≥ 32 at 256×128
 - Hazard materials never placed within Chebyshev distance 6 of spawn/goal
+- A spawn shaft that opens into a cavern has a rock landing floor a body height
+  below the opening, as wide as the template footprint (none when the world floor
+  is closer). Fall damage kills from a 74-cell drop, so landing on it costs
+  health but not the run, and the character can walk away. Every material
+  between the opening and the floor turns to rock; vaults keep their cells
+- Hazard containment walls are built only beside lava that survives the template
+  pass, so a removed pool leaves nothing inside the spawn room
 - Band config validated at init: contiguous, full coverage, multiplier > 0
 
 ### Cavern layout

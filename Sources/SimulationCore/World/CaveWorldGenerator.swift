@@ -434,6 +434,23 @@ public struct CaveWorldGenerator: Sendable {
                 }
             }
 
+            // A shaft that opens into a cavern gets a landing floor, so the fall
+            // from the pad stays survivable; hazards above the floor are removed.
+            // Vaults keep their cells.
+            var landingCells = Set<Int>()
+            if let zone = CaveSpawnTemplate.landingZone(layout: layout, termination: term) {
+                for gy in zone.rows {
+                    for gx in zone.cols where !vaultCells.contains(gy * w + gx) {
+                        if gy == zone.rows.lowerBound {
+                            grid[gy][gx] = .solid
+                            landingCells.insert(gy * w + gx)
+                        } else if grid[gy][gx] != .empty {
+                            grid[gy][gx] = .solid
+                        }
+                    }
+                }
+            }
+
             // Template spawn overrides natural spawn.
             finalSpawnCell2 = layout.spawnCell
             // Goal was already chosen outside footprint; keep it.
@@ -456,7 +473,7 @@ public struct CaveWorldGenerator: Sendable {
                     // (cols 6,7,15,16 from capRow-1 to padFloorRow-1) and the support cells
                     // under the body (padFloorRow, bodyLeftCol...bodyRightCol) which must
                     // stay solid for the spawn contract.
-                    var netProtectedCells = vaultCells
+                    var netProtectedCells = vaultCells.union(landingCells)
                     if stampSpawnTemplate {
                         let flankCols = [layout.leftFlankLeft, layout.leftFlankRight,
                                          layout.rightFlankLeft, layout.rightFlankRight]
@@ -1703,8 +1720,10 @@ public struct CaveWorldGenerator: Sendable {
     private func sealHazards(grid: inout [[Material]], width: Int, height: Int,
                              lavaCells: [(Int, Int)], gunpowderCells: [(Int, Int)],
                              shaftCells: Set<Int>) {
-        // Lava pools keep solid rock on both sides (protect shaft cells).
-        for (cx, cy) in lavaCells {
+        // Lava pools keep solid rock on both sides (protect shaft cells). The
+        // template pass may have removed a placed pool, so only cells that still
+        // hold lava are walled.
+        for (cx, cy) in lavaCells where grid[cy][cx] == .lava {
             let leftKey = cy * width + (cx - 1)
             let rightKey = cy * width + (cx + 1)
             if cx - 1 >= 0 && grid[cy][cx - 1] == .empty && !shaftCells.contains(leftKey) { grid[cy][cx - 1] = .solid }

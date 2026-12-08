@@ -84,13 +84,15 @@ catch clicks through it.
   heal=pink, shield=light blue, default=purple) as a filled square with a
   thin border; active slot highlighted with `HUDPanelStyle.selectedRow`; next-
   to-fire slot marked with a `>` glyph (`BitmapFont` ">") in
-  `HUDPanelStyle.next` at the cell's leading edge; spell name in a capped-
-  width column with mana cost (`Nmp`) and cooldown (`cdN`); empty slots show
-  `-` in the name column and a dim border; cooldown bar (orange,
+  `HUDPanelStyle.next` at the cell's leading edge; one capped-width
+  column right of the cells names the selected slot only, with mana cost
+  (`Nmp`) and cooldown (`cdN`), or `-` when it is empty (one line of text holds
+  one name; `[`/`]` reads the others); empty slots have a dim border; cooldown bar (orange,
   `HUDPanelStyle.cooldown`) fills the cell bottom proportional to remaining
   cooldown. Draws only while a run is playing
-  (`DisplayListState.outcome == .playing`). Display-only: no hit regions,
-  clicks pass through to the world.
+  (`DisplayListState.outcome == .playing`) and neither the inventory nor the
+  wand edit panel is open: those cover the strip's place and list the same
+  slots. Display-only: no hit regions, clicks pass through to the world.
 - **`HoverLabel`**: the name of the material under the cursor or touch, in a
   pill at the bottom left inside the safe area. It sits above the touch
   controls when they are shown. Display-only, and no other component

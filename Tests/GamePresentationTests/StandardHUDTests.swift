@@ -692,7 +692,7 @@ final class StandardHUDTests: XCTestCase {
     func testWandSlotStripEmptySlotsDashed() {
         let s = state(width: 800, height: 450, outcome: .playing)
         let items = items(of: "wandSlotStrip", state: s)
-        // Empty slots (indices 1 and 3) should show "-" in dim color
+        // The selected slot (1) is empty: the name column shows "-" in dim color
         let dashTexts = items.compactMap { item -> (String, DisplayColor)? in
             if case .text(_, let runs, _) = item {
                 for run in runs where run.text == "-" {
@@ -701,8 +701,19 @@ final class StandardHUDTests: XCTestCase {
             }
             return nil
         }
-        XCTAssertEqual(dashTexts.count, 2, "two empty slots show dash")
+        XCTAssertEqual(dashTexts.count, 1, "the selected empty slot shows one dash")
         XCTAssertTrue(dashTexts.allSatisfy { $0.1 == HUDPanelStyle.dim }, "dash uses dim color")
+    }
+
+    func testWandSlotStripNamesOnlyTheSelectedSlot() {
+        let wand = Wand(slots: [Spell(blueprint: .placeholder), Spell(blueprint: .placeholder), nil, nil],
+                        activeSlotIndex: 1)
+        let s = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand], wand: wand, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
+        let names = items(of: "wandSlotStrip", state: s).compactMap { item -> String? in
+            guard case .text(_, let runs, _) = item, !runs.contains(where: { $0.text == ">" }) else { return nil }
+            return runs.map(\.text).joined()
+        }
+        XCTAssertEqual(names.count, 1, "names never draw on top of each other")
     }
 
     func testWandSlotStripActiveSlotHighlighted() {
@@ -765,6 +776,13 @@ final class StandardHUDTests: XCTestCase {
         let s = state(width: 800, height: 450, outcome: .died)
         let items = items(of: "wandSlotStrip", state: s)
         XCTAssertTrue(items.isEmpty, "wandSlotStrip draws nothing when run ended")
+    }
+
+    func testWandSlotStripHiddenWhileAWandPanelIsOpen() {
+        let inventory = state(width: 800, height: 450, inventory: true, outcome: .playing)
+        XCTAssertTrue(items(of: "wandSlotStrip", state: inventory).isEmpty)
+        let wandEdit = state(width: 800, height: 450, outcome: .playing, wandEdit: true)
+        XCTAssertTrue(items(of: "wandSlotStrip", state: wandEdit).isEmpty)
     }
 
     func testWandSlotStripVisibleInHeadlessComposite() {

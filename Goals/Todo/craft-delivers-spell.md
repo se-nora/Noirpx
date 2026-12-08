@@ -5,7 +5,7 @@ status: todo
 priority: 4
 complexity: 6
 track: noita
-depends: [zero-build-warnings, wand-slot-strip-in-app]
+depends: [wand-slot-strip-in-app]
 blocked-by: []
 areas: [app-host, ui, sim-rules, sim-engine]
 runner: claude

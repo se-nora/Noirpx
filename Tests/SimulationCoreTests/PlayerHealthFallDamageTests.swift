@@ -116,13 +116,10 @@ final class PlayerHealthFallDamageTests: XCTestCase {
     // MARK: - Fall curve
 
     func testFallDamageCurveTable() {
-        XCTAssertEqual(CaveRun.safeFallCells, 24)
-        XCTAssertEqual(CaveRun.fallHitPointsPerCell, 2)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 0), 0)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 24), 0)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 25), 2)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: 74), 100)
-        XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: -3), 0)
+        let table = [-3: 0, 0: 0, 24: 0, 28: 0, 29: 1, 74: 10, 200: 35, 201: 36, 253: 98, 254: 100]
+        for (cells, hitPoints) in table {
+            XCTAssertEqual(CaveRun.fallDamage(fallDistanceCells: cells), hitPoints, "\(cells) cells")
+        }
     }
 
     // MARK: - Integration through CaveRun.advance
@@ -137,8 +134,9 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         XCTAssertFalse(run.character.grounded)
         try advanceUntilLanding(&run)
         XCTAssertEqual(run.character.position.y, -1)
-        // A flat jump rises 19 cells (sum(12...1) / 4 = 19.5), below safeFallCells.
-        XCTAssertEqual(run.character.lastLandingFallDistance, 19)
+        // A flat jump rises 19 cells (sum(12...1) / 4 = 19.5); the first 2 cells of
+        // the way down are no faster than the safe landing speed.
+        XCTAssertEqual(run.character.lastLandingFallDistance, 17)
         XCTAssertEqual(run.health, 100)
         XCTAssertNil(run.lastDamageCause)
     }
@@ -148,9 +146,9 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 60)))
         try advanceUntilLanding(&run)
         XCTAssertEqual(run.character.position.y, -1)
-        XCTAssertEqual(run.character.lastLandingFallDistance, 61)
-        let expected = CaveRun.fallDamage(fallDistanceCells: 61)
-        XCTAssertEqual(expected, 74)
+        XCTAssertEqual(run.character.lastLandingFallDistance, 59, "61 cells, 2 of them at safe speed")
+        let expected = CaveRun.fallDamage(fallDistanceCells: 59)
+        XCTAssertEqual(expected, 7)
         XCTAssertEqual(run.health, 100 - expected)
         XCTAssertEqual(run.lastDamageCause, .fallDamage)
         XCTAssertEqual(run.outcome, .playing)
@@ -163,16 +161,16 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         run.wands = try CaveRun(seed: 42, width: 128, height: 64).wands // restore requires a wand
         for _ in 0..<20 { try run.advance(horizontal: 0, jump: false) }
         XCTAssertFalse(run.character.grounded)
-        XCTAssertEqual(run.character.fallStartY, 60)
-        XCTAssertLessThan(run.character.position.y, 60)
+        XCTAssertEqual(run.character.fallStartY, 58)
+        XCTAssertLessThan(run.character.position.y, 58)
 
         let codec = SaveCodec()
         var restored = try CaveRun.restore(from: try codec.decodeRun(try codec.encodeRun(run)))
-        XCTAssertEqual(restored.character.fallStartY, 60)
+        XCTAssertEqual(restored.character.fallStartY, 58)
 
         try advanceUntilLanding(&restored)
-        XCTAssertEqual(restored.character.lastLandingFallDistance, 61)
-        XCTAssertEqual(restored.health, 100 - CaveRun.fallDamage(fallDistanceCells: 61))
+        XCTAssertEqual(restored.character.lastLandingFallDistance, 59)
+        XCTAssertEqual(restored.health, 100 - CaveRun.fallDamage(fallDistanceCells: 59))
     }
 
     func testWalkingOffHighLedgeDealsCurveDamage() throws {
@@ -187,8 +185,8 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         }
         XCTAssertEqual(run.character.fallStartY, 60)
         try advanceUntilLanding(&run)
-        XCTAssertEqual(run.character.lastLandingFallDistance, 61)
-        XCTAssertEqual(run.health, 100 - CaveRun.fallDamage(fallDistanceCells: 61))
+        XCTAssertEqual(run.character.lastLandingFallDistance, 59)
+        XCTAssertEqual(run.health, 100 - CaveRun.fallDamage(fallDistanceCells: 59))
     }
 
     func testLevitationResetsFallApexSoOnlyFinalDropCounts() throws {
@@ -211,12 +209,53 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         // Release and drop to the floor.
         try advanceUntilLanding(&run)
         XCTAssertEqual(run.character.position.y, -1)
-        let finalDrop = apexY - run.character.position.y
+        // The first cell of the drop is slower than the safe speed: not counted.
+        let finalDrop = apexY - run.character.position.y - 1
         XCTAssertEqual(run.character.lastLandingFallDistance, finalDrop)
         XCTAssertEqual(run.health, 100 - CaveRun.fallDamage(fallDistanceCells: finalDrop))
         XCTAssertEqual(run.outcome, .playing)
-        // Measured from the takeoff instead (91 cells), the fall would have killed.
-        XCTAssertGreaterThanOrEqual(CaveRun.fallDamage(fallDistanceCells: 90 - (-1)), 100)
+    }
+
+    // MARK: - Braking
+
+    func testBrakingToSafeSpeedResetsTheAccumulatedFall() throws {
+        var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 300)))
+        while run.character.position.y > 40 {
+            try run.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertEqual(run.character.verticalVelocity, -12)
+        // Brake only until the safe speed is reached, then let go.
+        while run.character.verticalVelocity < -FixtureCharacter.safeLandingSpeed {
+            try run.advance(horizontal: 0, jump: false, heldJump: true)
+            XCTAssertFalse(run.character.landedThisTick)
+        }
+        XCTAssertEqual(run.character.fallStartY, run.character.position.y)
+        let remaining = run.character.position.y - (-1)
+        XCTAssertLessThan(remaining, CaveRun.safeFallCells + 8)
+        try advanceUntilLanding(&run)
+        XCTAssertLessThanOrEqual(run.character.lastLandingFallDistance, remaining)
+        XCTAssertEqual(run.health, 100, "a braked 300-cell fall costs nothing")
+    }
+
+    func testBrakeThatStaysTooFastDoesNotResetTheFall() throws {
+        var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 150)))
+        while run.character.position.y > 80 {
+            try run.advance(horizontal: 0, jump: false)
+        }
+        for _ in 0..<4 { try run.advance(horizontal: 0, jump: false, heldJump: true) }
+        XCTAssertLessThan(run.character.verticalVelocity, -FixtureCharacter.safeLandingSpeed)
+        XCTAssertEqual(run.character.fallStartY, 148)
+        try advanceUntilLanding(&run)
+        XCTAssertEqual(run.character.lastLandingFallDistance, 149)
+        XCTAssertEqual(run.health, 100 - CaveRun.fallDamage(fallDistanceCells: 149))
+    }
+
+    func testVeryHighFallKills() throws {
+        var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 260)))
+        try advanceUntilLanding(&run)
+        XCTAssertEqual(run.health, 0)
+        XCTAssertEqual(run.outcome, .died)
+        XCTAssertEqual(run.causeOfDeath, .fallDamage)
     }
 
     func testSidewaysMoveOntoLedgeIsOneLandingMeasuredFromApex() throws {

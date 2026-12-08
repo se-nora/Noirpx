@@ -659,8 +659,8 @@ scenarios instead.
   caption title, one-line summary, `durationTicks` (1...18000, required by
   type, never clamped) with a one-line rationale beside it, world size, seed,
   an authored layout (material rectangles, player, creatures, wand spells),
-  tick-indexed scripted inputs (move, jump, cast toward an aim cell, paint a
-  rectangle), and a fixed camera. `SandboxCatalog.all` lists every scenario;
+  tick-indexed scripted inputs (move, jump, hold or release levitation, cast
+  toward an aim cell, paint a rectangle), and a fixed camera. `SandboxCatalog.all` lists every scenario;
   each lives in its own file in `Sources/SandboxScenarios/Scenarios/`, so a
   new scenario is one file and one catalog line.
 - **Validation is fail-closed.** `validate()` reports the first violation in

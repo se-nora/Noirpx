@@ -54,7 +54,7 @@ public struct RunSaveState: Equatable, Sendable {
     public let characterVerticalVelocity: Int
     public let characterVerticalRemainder: Int
     public let characterLastLandingImpactVelocity: Int
-    /// Y cell of the current free-fall apex (`FixtureCharacter.fallStartY`);
+    /// Y cell the current fall is measured from (`FixtureCharacter.fallStartY`);
     /// nil while grounded. Saved so a run restored mid-fall charges the whole fall.
     public let characterFallStartY: Int?
 

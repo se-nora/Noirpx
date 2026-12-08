@@ -232,9 +232,11 @@ final class FixtureCharacterTests: XCTestCase {
             highest = max(highest, character.position.y)
             if character.grounded { break }
         }
-        // Descending now: the origin stays at the apex.
-        try character.advance(snapshot: snapshot, horizontal: 0, jump: false)
-        XCTAssertEqual(character.fallStartY, highest)
+        // Once faster than the safe landing speed the origin stays put, 2 cells
+        // below the apex.
+        for _ in 0..<8 { try character.advance(snapshot: snapshot, horizontal: 0, jump: false) }
+        XCTAssertLessThan(character.verticalVelocity, -FixtureCharacter.safeLandingSpeed)
+        XCTAssertEqual(character.fallStartY, highest - 2)
         XCTAssertEqual(highest, -1 + 19, "a flat jump rises sum(12...1) / 4 = 19 cells")
     }
 
@@ -303,6 +305,6 @@ final class FixtureCharacterTests: XCTestCase {
         XCTAssertEqual(landings, 1)
         XCTAssertTrue(character.grounded)
         XCTAssertEqual(character.position.y, takeoffY)
-        XCTAssertEqual(character.lastLandingFallDistance, 19)
+        XCTAssertEqual(character.lastLandingFallDistance, 17)
     }
 }

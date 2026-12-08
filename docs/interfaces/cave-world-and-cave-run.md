@@ -397,18 +397,26 @@ Each `advance(horizontal:jump:)` call executes in this exact 6-step order:
    per landing: `landedThisTick` is true on the tick whose stored `grounded`
    was false at the start and true at the end (vertical collision, a sideways
    move onto a surface, or material under the character), with
-   `lastLandingFallDistance` measured from the free-fall apex `fallStartY`
-   (updated every airborne tick with `verticalVelocity >= 0`, so rising,
-   levitation, and hover reset it; set at takeoff for walking off a ledge).
+   `lastLandingFallDistance` measured from `fallStartY`. The origin follows
+   the character on every airborne tick with
+   `verticalVelocity >= -FixtureCharacter.safeLandingSpeed` (4 quarter-cells
+   per tick), so the distance accumulates only while the fall is too fast to
+   land, and braking to that speed (for example by levitating) resets it.
+   It is also set at takeoff for walking off a ledge.
 3. **Protection timer decrement**: `damageProtectionTimer = max(0, damageProtectionTimer - 1)`.
 4. **Material damage**: If `touchesHazard` and `damageProtectionTimer == 0`,
    apply one damage unit (`playerHitPointsPerDamageUnit` = 30 HP).
    Hazard materials: `.fire`, `.lava`, `.acid`.
 5. **Fall damage**: If `damageProtectionTimer == 0` and `character.landedThisTick`,
    apply `CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)`
-   hit points: `max(0, distance - safeFallCells) * fallHitPointsPerCell` with
-   `safeFallCells = 24` (a flat jump rises 19.5 cells) and
-   `fallHitPointsPerCell = 2` (a 74-cell free fall kills from 100 HP).
+   hit points:
+   `max(0, distance - safeFallCells) / fallCellsPerHitPoint +
+   max(0, distance - veryHighFallCells) * veryHighFallHitPointsPerCell` with
+   `safeFallCells = 24` (a flat jump rises 19.5 cells),
+   `fallCellsPerHitPoint = 5`, `veryHighFallCells = 200` and
+   `veryHighFallHitPointsPerCell = 1`. Ordinary falls cost little; the steeper
+   part makes a very high fall lethal within a 512-cell level (254 cells of
+   accumulated distance kill from 100 HP).
 6. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
 
 Once `outcome != .playing`, further `advance` calls are no-ops (input frozen,

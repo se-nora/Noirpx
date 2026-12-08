@@ -38,3 +38,10 @@ through (death summary, crafting panel, touch controls).
 - Existing StandardHUDTests and GameModel tests pass.
 
 ## Result
+
+An active run now reaches the HUD as `.playing`, so the wand slot strip draws
+during normal play; menus and sandbox playback stay without it.
+`GameModelDisplayStateTests` covers this and is part of `checks.sh --full`.
+No showcase scenario: scenarios play without the in-run HUD, so none can show
+the strip; the visual check captures are the evidence.
+Not verified: iOS device or simulator layout.

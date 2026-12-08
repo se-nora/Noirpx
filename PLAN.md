@@ -679,9 +679,19 @@ scenarios instead.
   ticks at 30 fps, the title as a caption band, creatures, projectiles, and
   debris drawn, frames streamed to ffmpeg one at a time and the output
   replaced only after a clean encode. `scripts/showcase-videos.sh` renders the
-  scenarios whose files a commit range added or modified, at most three.
+  scenarios a commit range touched or whose fingerprint it moved, at most
+  three.
   `NOIRPX_FFMPEG` is the render's test seam for ffmpeg; the script's tests stub
   `swift` and `ffmpeg` on `PATH`, and the script has no binary override.
+- **End-state fingerprints.** `SandboxRunner.fingerprint` is 16 hex digits
+  over `CaveRun.sessionDigest` plus the player, run counters, and projectiles.
+  `Tests/ScenarioFingerprints/<id>.txt` commits each scenario's value after its
+  last tick, and a test fails when one is stale, so a diff of those files names
+  the scenarios whose outcome a change moved without running the old version.
+  Only then is the old version built and rendered, for a before/after video.
+  One file per scenario keeps goals that move different scenarios from
+  conflicting. Tradeoff: only the end state is compared, so a change that
+  affects intermediate ticks or drawing alone moves no fingerprint.
 - **In-app player.** The title screen's Sandbox button opens a scenario list
   (`SandboxCatalog.all`, entry `i` plays catalog index `i`, paged to the
   canvas: Prev/Next and a page label appear only when one page does not fit

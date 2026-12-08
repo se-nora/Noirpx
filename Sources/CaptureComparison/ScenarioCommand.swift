@@ -5,19 +5,27 @@ import Foundation
 ///
 ///     CaptureComparison --list-scenarios
 ///     CaptureComparison --scenario <id> --out <path.mp4> [--width <even>] [--height <even>]
+///     CaptureComparison --record-fingerprints <directory>
 enum ScenarioCommand: Equatable {
     case list
+    case recordFingerprints(directory: String)
     case render(id: String, outPath: String, width: Int, height: Int)
 
     static let defaultWidth = 800
     static let defaultHeight = 450
 
     /// Parses `arguments` (without the executable path). Returns nil when
-    /// neither `--scenario` nor `--list-scenarios` is present, so the legacy
+    /// no scenario mode is present, so the legacy
     /// `--ref` capture path handles the invocation unchanged.
     static func parse(_ arguments: [String]) throws -> ScenarioCommand? {
         let wantsScenario = arguments.contains("--scenario")
         let wantsList = arguments.contains("--list-scenarios")
+        if arguments.contains("--record-fingerprints") {
+            guard arguments.count == 2, arguments[0] == "--record-fingerprints", !arguments[1].hasPrefix("--") else {
+                throw ScenarioCommandError.recordTakesOneDirectory
+            }
+            return .recordFingerprints(directory: arguments[1])
+        }
         guard wantsScenario || wantsList else { return nil }
         guard !(wantsScenario && wantsList) else { throw ScenarioCommandError.conflictingModes }
         if wantsList {
@@ -76,6 +84,7 @@ enum ScenarioCommandError: Error, Equatable, CustomStringConvertible {
     case scenarioWithRef
     case conflictingModes
     case listTakesNoArguments
+    case recordTakesOneDirectory
     case missingOut
     case outNotMP4(String)
     case outDirectoryMissing(String)
@@ -94,6 +103,8 @@ enum ScenarioCommandError: Error, Equatable, CustomStringConvertible {
             return "--scenario and --list-scenarios cannot be combined"
         case .listTakesNoArguments:
             return "--list-scenarios takes no other arguments"
+        case .recordTakesOneDirectory:
+            return "usage: --record-fingerprints <directory>, with no other arguments"
         case .missingOut:
             return "--scenario needs --out <path.mp4>"
         case .outNotMP4(let path):

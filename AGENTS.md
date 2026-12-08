@@ -74,6 +74,13 @@ pure refactor/performance passes are exempt.
 - Render with
   `.build/release/CaptureComparison --scenario <id> --out .goal/showcase/<id>.mp4`
   and put the absolute MP4 path in the QA evidence.
+- `Tests/ScenarioFingerprints/<id>.txt` holds each scenario's end-state
+  fingerprint, and a test fails when it is stale. When the move is intended,
+  record with
+  `swift run -c release CaptureComparison --record-fingerprints Tests/ScenarioFingerprints`
+  and commit the files; the merge report then compares before and after. After
+  updating from `main`, record again if the fingerprint test fails or these
+  files conflict; never pick a side.
 - If no scenario fits, say why in the goal's `## Result`.
 
 ## UI screen catalog

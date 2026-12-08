@@ -6,7 +6,9 @@
 # an out-dir that is a file), that a range without scenario changes exits 0
 # silently without calling swift, and that a render whose ffmpeg exits 1 fails
 # with the scenario id and ffmpeg's status, prints no TSV line, and leaves no
-# video, partial file, log, or ffmpeg process behind.
+# video, partial file, log, or ffmpeg process behind. It also checks that a
+# modified fingerprint selects its scenario as `state-changed`, that an added
+# one selects nothing, and that an unknown fingerprint id is an error.
 #
 # usage: sh scripts/test-showcase-videos.sh [<CaptureComparison>]
 # Run it with sh; the file is not marked executable.
@@ -78,6 +80,27 @@ done < "$work/names"
 fgit add Sources
 fgit commit -q -m scenarios
 orphan="$(fgit commit-tree "$(fgit mktree < /dev/null)" -m orphan)"
+scenarios="$(fgit rev-parse HEAD)"
+
+# Commits adding a fingerprint for the first scenario, then moving it, then
+# adding and moving a fingerprint no scenario has.
+mkdir -p "$repo/Tests/ScenarioFingerprints"
+commit_fingerprint() {
+  echo "$2" > "$repo/Tests/ScenarioFingerprints/$1.txt"
+  fgit add Tests
+  fgit commit -q -m "fingerprint $1 $2"
+  fgit rev-parse HEAD
+}
+added="$(commit_fingerprint "$first_id" 1111111111111111)"
+moved="$(commit_fingerprint "$first_id" 2222222222222222)"
+stray_added="$(commit_fingerprint no-such-scenario 1111111111111111)"
+stray_moved="$(commit_fingerprint no-such-scenario 2222222222222222)"
+# From $moved: one commit changing the first scenario's source and fingerprint.
+fgit checkout -q "$moved"
+echo "// edited" >> "$repo/Sources/SandboxScenarios/Scenarios/$(head -n 1 "$work/names")"
+fgit add Sources
+both="$(commit_fingerprint "$first_id" 3333333333333333)"
+fgit checkout -q "$scenarios"
 
 # swift stub: records its arguments; `--show-bin-path` prints a directory whose
 # CaptureComparison is the binary under test.
@@ -218,6 +241,40 @@ if [ -f "$work/ffmpeg-pids" ]; then
     ! kill -0 "$pid" 2>/dev/null || problem "ffmpeg stub $pid still running"
   done < "$work/ffmpeg-pids"
 fi
+report
+
+# ffmpeg stub that succeeds, for the selection cases.
+mkdir -p "$work/okbin"
+cat > "$work/okbin/ffmpeg" <<'EOF'
+#!/bin/sh
+for last in "$@"; do :; done
+cat > /dev/null
+echo video > "$last"
+EOF
+chmod 755 "$work/okbin/ffmpeg"
+
+fgit checkout -q "$added"
+run_case added-fingerprint-only PATH="$work/swiftbin:$PATH" -- "$repo" "$scenarios" "$work/c10/out"
+expect_rc 0; expect_no_stdout
+report
+
+fgit checkout -q "$moved"
+run_case moved-fingerprint PATH="$work/okbin:$work/swiftbin:$PATH" -- "$repo" "$added" "$work/c11/out"
+expect_rc 0
+[ "$(cut -f1,4 "$work/moved-fingerprint.out")" = "$first_id$(printf '\t')state-changed" ] \
+  || problem "unexpected stdout: $(cat "$work/moved-fingerprint.out")"
+report
+
+fgit checkout -q "$both"
+run_case source-and-fingerprint PATH="$work/okbin:$work/swiftbin:$PATH" -- "$repo" "$moved" "$work/c13/out"
+expect_rc 0
+[ "$(cut -f1,4 "$work/source-and-fingerprint.out")" = "$first_id$(printf '\t')state-changed" ] \
+  || problem "unexpected stdout: $(cat "$work/source-and-fingerprint.out")"
+report
+
+fgit checkout -q "$stray_moved"
+run_case unknown-fingerprint PATH="$work/okbin:$work/swiftbin:$PATH" -- "$repo" "$stray_added" "$work/c12/out"
+expect_rc 1; expect_err "belongs to no catalog scenario"; expect_no_stdout
 report
 
 if [ "$failures" -ne 0 ]; then

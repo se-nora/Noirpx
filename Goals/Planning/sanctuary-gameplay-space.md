@@ -23,7 +23,8 @@ PLAN.md pillar 4 (descent and run structure) lists "safe zone and shop (`sanctua
 **Simulation (SimulationCore/Session):**
 - `SanctuarySession` or `CaveRun` sanctuary mode — pauses normal simulation hazards
   - Heal pedestal: restores health to max, clears burning/status over 3 seconds
-  - Shop keeper: offers 3–5 items (wands, spells, flasks, perks) for gold; deterministic inventory per seed + level
+  - Shop keeper: offers 3 wands (50-200 gold), 2 flasks (30-100 gold) and 3 perks (100-300 gold); deterministic inventory per seed + level; one reroll per sanctuary for 10 gold
+  - Sanctuary state machine: approaching, inSanctuary, shopping, editing, perks, descending
   - Perk altar: presents 3 perk choices (from `perk-expansion`); picking one applies permanently
   - Wand editing: enables `wand-sanctuary-assemble-ui` panel
   - Gold spending: deducts from player gold (from `gold-pickups`)
@@ -45,7 +46,8 @@ PLAN.md pillar 4 (descent and run structure) lists "safe zone and shop (`sanctua
 
 - Descent through `world-continuous-descent` places a sanctuary every 2 biome bands (configurable)
 - Entering sanctuary: hazards stop, health regenerates to full, status effects clear
-- Shop offers 3–5 items priced in gold; buying deducts gold, adds to inventory/wand
+- Shop offers 3 wands, 2 flasks and 3 perks at the stated price ranges; buying deducts gold, adds to inventory/wand
+- Reroll costs 10 gold, replaces the offers and works once per sanctuary
 - Perk altar offers 3 choices from `perk-expansion`; selection applies `Perk` to player
 - Wand editing panel accessible (requires `wand-sanctuary-assemble-ui`)
 - Save & Quit works in sanctuary (requires `sanctuary-run-save`)

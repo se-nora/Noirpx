@@ -16,7 +16,7 @@ group: creature-pathfinding-unblock
 
 Hostile caves need mobile threats. Current creatures are turrets — they spawn but don't navigate. The blocked `creature-ai-pathfinding` attempted a cell-level BFS/flow field that stalled three passes. This replaces it with a simpler, shippable first step: A* on the existing 64×64 chunk grid (1 node per chunk) with material-aware traversal costs, deterministic tie-breaking, and a per-tick search cap so no creature can scan the world.
 
-Dependent goals waiting: `territory-component` (patrol waypoints), `territorial-patrol` (waypoint following), `territorial-aggro` (aggro chase), `creature-infighting` (creature-vs-creature chase), `creature-boss-encounters` (boss movement), `creature-factions-and-packs` (pack movement).
+Dependent goals waiting: `territory-component` (patrol waypoints), `territorial-patrol` (waypoint following), `territorial-aggro` (aggro chase), `creature-boss-encounters` (boss movement), `creature-factions-and-packs` (pack movement and creature-vs-creature chase).
 
 ## Scope
 

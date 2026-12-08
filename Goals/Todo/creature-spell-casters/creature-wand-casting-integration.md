@@ -5,7 +5,7 @@ status: todo
 priority: 33
 complexity: 5
 track: noita
-depends: [creature-wand-casting-core, projectile-creature-interaction]
+depends: [creature-wand-casting-core, creature-projectile-player-damage]
 blocked-by: []
 areas: [entities, spells, sim-rules]
 group: creature-spell-casters
@@ -28,7 +28,7 @@ A caster creature that can't actually spawn projectiles into the world is just a
 
 - Wand editing UI for enemies — enemies get hardcoded wand loadouts from species catalog.
 - Boss spellbooks, multiple spell types per creature — single species, single wand loadout for this slice.
-- Knockback, status effects on hit — `projectile-creature-interaction` stretch goal.
+- Knockback, status effects on hit (follow-up).
 
 ## Acceptance
 

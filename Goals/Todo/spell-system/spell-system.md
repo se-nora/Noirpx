@@ -5,7 +5,7 @@ status: todo
 priority: 46
 complexity: 3
 track: noita
-depends: [character-controller, health-damage-system, material-property-catalog, spell-modifier-effects, spell-modifier-chaining, wand-casting-core, projectile-physics, recoil-application, projectile-material-interaction, projectile-creature-interaction]
+depends: [character-controller, health-damage-system, material-property-catalog, spell-modifier-effects, spell-modifier-chaining, wand-casting-core, projectile-physics, recoil-application, projectile-material-interaction]
 blocked-by: []
 areas: [sim-rules, spells]
 group: spell-system
@@ -17,13 +17,13 @@ PLAN.md pillar 2 (Spellcraft) makes spells a core pillar: wands, spells, mana, c
 
 ## Scope
 
-Orchestrates five independently deliverable sub-goals in dependency order. No code changes live in this parent goal; delivery is the merge of the sub-goals.
+Orchestrates four independently deliverable sub-goals in dependency order. No code changes live in this parent goal; delivery is the merge of the sub-goals.
 
 - **wand-casting-core** — wand evaluation: cast input → projectile spawn with per-wand SplitMix64 RNG; wand stats (cast delay, recharge, spread, mana, capacity) govern casting.
 - **projectile-physics** — projectile simulation: position, velocity, gravity, homing, bounce, pierce; adds `bounce` and `friendlyFire` flags to `ProjectileBlueprint.Flags`.
 - **recoil-application** — applies `ProjectileBlueprint.recoil` as an impulse to the character on cast (M4 priority).
 - **projectile-material-interaction** — projectile collision with the material grid: destruction, explosions, footprint placement.
-- **projectile-creature-interaction** — hit → damage → die (core M4 required); status/knockback deferred to a follow-up after `creatures` and `health-damage-system`.
+- Hit, damage and death of creatures hit by player projectiles is already on `main`; status/knockback is a follow-up.
 
 Out of scope: spell mixing/crafting (removed from this goal), wand UI, spell book UI, specific spell roster (data-driven later), creature status/knockback (stretch), audio/visuals.
 
@@ -33,7 +33,6 @@ Out of scope: spell mixing/crafting (removed from this goal), wand UI, spell boo
 - [ ] `projectile-physics` merged (bounce + friendlyFire flags; deterministic paths)
 - [ ] `recoil-application` merged (recoil moves character on cast)
 - [ ] `projectile-material-interaction` merged (material collision, footprint, explosions)
-- [ ] `projectile-creature-interaction` merged (hit → damage → die)
 - [ ] Deterministic replay: same seed + inputs = bit-identical projectile behavior
 - [ ] No presentation-layer mutation of simulation state
 - [ ] `swift test --parallel -c release` passes on final integration

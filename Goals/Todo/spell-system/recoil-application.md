@@ -23,7 +23,7 @@ On each cast event from wand-casting-core, apply `ProjectileBlueprint.recoil` as
 - Keep it deterministic and fixed-tick; no wall-clock or frame dependence.
 - No presentation-layer mutation of simulation state.
 
-Out of scope: recoil tuning/feel (data-driven later), screen shake, audio, knockback on creatures (belongs to projectile-creature-interaction stretch).
+Out of scope: recoil tuning/feel (data-driven later), screen shake, audio, knockback on creatures (follow-up).
 
 ## Acceptance
 

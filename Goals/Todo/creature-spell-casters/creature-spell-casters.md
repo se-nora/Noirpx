@@ -5,7 +5,7 @@ status: todo
 priority: 33
 complexity: 3
 track: noita
-depends: [creature-pathfinding-unblock, projectile-creature-interaction, health-damage-system]
+depends: [creature-pathfinding-unblock, health-damage-system]
 blocked-by: []
 areas: [entities, spells, sim-rules]
 group: creature-spell-casters
@@ -22,7 +22,7 @@ In SimulationCore, let Creature species carry a small Wand + mana pool and cast 
 ### Sub-goals (must all merge before this parent dispatches)
 
 - `creature-wand-casting-core` — Wand + ManaPool + WandController on CreatureSpecies/Creature; caster attack mode (keeps distance, triggers tryStartCast() on LOS); wandController.tick() emits PendingCasts as ProjectileSpawn entries in TickResult.
-- `creature-wand-casting-integration` — CaveRun processes creature wand casts each tick, spawns projectiles via Simulation.spawnProjectile, routes player damage through the projectile-creature-interaction hit path.
+- `creature-wand-casting-integration` — CaveRun processes creature wand casts each tick, spawns projectiles via Simulation.spawnProjectile, routes player damage through the `creature-projectile-player-damage` hit path.
 
 ## Acceptance
 

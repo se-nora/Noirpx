@@ -24,7 +24,7 @@ Creatures patrol their territory when the player is more than 2 chunks away, mak
 - Player proximity check: if player enters 2 chunks, interrupt patrol and switch to chase/aggro (see territorial-aggro)
 - Reads published snapshot; never mutates terrain
 
-Out of scope: aggro chase logic (see territorial-aggro), infighting (see creature-infighting).
+Out of scope: aggro chase logic (see territorial-aggro), infighting (see creature-factions-and-packs).
 
 ## Acceptance
 

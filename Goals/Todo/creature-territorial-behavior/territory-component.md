@@ -24,7 +24,7 @@ TerritoryComponent is the foundation for patrol, aggro, and infighting. Territor
 - No territory overlaps the spawn pad or sanctuary
 - Reads published snapshot; never mutates terrain
 
-Out of scope: patrol movement logic (see territorial-patrol), aggro chase (see territorial-aggro), infighting (see creature-infighting).
+Out of scope: patrol movement logic (see territorial-patrol), aggro chase (see territorial-aggro), infighting (see creature-factions-and-packs).
 
 ## Acceptance
 

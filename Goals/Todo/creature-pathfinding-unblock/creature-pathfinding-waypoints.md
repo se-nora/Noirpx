@@ -14,7 +14,7 @@ group: creature-pathfinding-unblock
 
 ## Why
 
-A pathfinder alone doesn't move creatures. This second slice integrates the pathfinder with `Creature.advance()` so ground walkers (and hoppers/flyers via deferred stepper modes) follow waypoints, replan every N ticks, and chase the player through tunnels around liquids avoiding solid terrain. This unblocks `territory-component`, `territorial-patrol`, `territorial-aggro`, `creature-infighting`, `creature-boss-encounters`, and `creature-factions-and-packs`.
+A pathfinder alone doesn't move creatures. This second slice integrates the pathfinder with `Creature.advance()` so ground walkers (and hoppers/flyers via deferred stepper modes) follow waypoints, replan every N ticks, and chase the player through tunnels around liquids avoiding solid terrain. This unblocks `territory-component`, `territorial-patrol`, `territorial-aggro`, `creature-boss-encounters`, and `creature-factions-and-packs`.
 
 ## Scope
 
@@ -49,7 +49,7 @@ A pathfinder alone doesn't move creatures. This second slice integrates the path
 
 - Territory waypoint generation (see `territory-component`).
 - Aggro radius logic (see `territorial-aggro`).
-- Infighting (see `creature-infighting`).
+- Infighting (see `creature-factions-and-packs`).
 - Dynamic obstacle avoidance within a path (replan handles changes).
 - Swimmer/flyer/climber movement modes (see `creature-mobility-*` goals).
 

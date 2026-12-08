@@ -23,7 +23,7 @@ Creatures defend their territory by chasing the player when they enter it, creat
 - Integrated into `Creature.advance()` state machine via `updateState`
 - Reads published snapshot; never mutates terrain
 
-Out of scope: infighting between creatures (see creature-infighting), full faction system.
+Out of scope: infighting between creatures (see creature-factions-and-packs), full faction system.
 
 ## Acceptance
 

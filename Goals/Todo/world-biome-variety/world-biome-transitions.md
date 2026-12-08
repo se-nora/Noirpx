@@ -23,15 +23,21 @@ Extend `CaveWorldGenerator` interpolation logic for transition rows:
 - Hazard passes: allow both biomes' hazards at reduced density in transition rows
 - Add transition-specific motifs: `iceToStonePillar`, `lavaToWaterFall`, `fungalToStoneWall` (data-driven via registry)
 - Transition logic uses existing `transitionRows` (1 or 2) from `CaveBiomeConfig`
-- No new types; extends existing interpolation pattern
+- Blend band of 128 cells (configurable); reconcile it with `transitionRows`, reshaping the interpolation if rows cannot express it
+- Material densities interpolate across the band (about 50/50 at the middle)
+- Creature spawn tables mix: upper creatures fade out, lower ones fade in
+- Hazards of both biomes run at reduced rate inside the band
+- Ambient light and color interpolate between the two biomes' registry values
 
 Out of scope: audio crossfade (audio goals), material reaction blending (belongs to `biome-material-behaviors`), continuous-descent stitching (belongs to `world-continuous-descent`).
 
 ## Acceptance
 
-- [ ] Visual inspection: band boundaries show gradual structural/hazard change over 1–2 rows
+- [ ] Visual inspection: band boundaries show gradual structural/hazard change over the blend band
 - [ ] No hard cutoff: pillars don't stop exactly at band edge; gas pockets thin out
 - [ ] Transition-specific motifs appear only in transition rows
 - [ ] Deterministic: same seed = identical transition cells
 - [ ] Regression test: transition row material/structure counts match golden masters
 - [ ] `swift test --parallel -c release` passes; transition blend tests added
+- [ ] Unit tests: material densities at the top, middle and bottom of the band, and creature spawn weights across it
+- [ ] A `BiomeTransition` showcase scenario descends through a band and shows mixed materials, creatures and light

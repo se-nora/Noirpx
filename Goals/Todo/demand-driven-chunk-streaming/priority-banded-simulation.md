@@ -25,7 +25,7 @@ PO direction: *"Update fat chunks only on demand."* `Simulation.advance(activeCh
 - Deterministic replay: critical-path chunks produce identical results to full-sim baseline for the same seed and inputs.
 - Unit tests: band gating, determinism, boundary chunks at distance transitions.
 
-Out of scope: parallel band processing (see `parallel-priority-bands`), chunk loading (see `on-demand-chunk-loading`).
+Out of scope: parallel band processing (the phased schedule already parallelizes the tick), chunk loading (see `on-demand-chunk-loading`).
 
 ## Acceptance
 

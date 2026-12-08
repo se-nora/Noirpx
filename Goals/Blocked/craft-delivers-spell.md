@@ -1,0 +1,49 @@
+---
+id: craft-delivers-spell
+title: A successful craft puts the spell in a wand the player can use
+status: blocked
+priority: 4
+complexity: 4
+track: noita
+depends: [zero-build-warnings]
+blocked-by: [owner decision - where crafting is allowed, since today it opens only after death]
+areas: [app-host, ui]
+runner: claude
+---
+
+## Why
+
+Crafting consumes the grid ingredients and delivers nothing. Confirmed by
+tracing the only craft path, not reproduced at runtime:
+
+- The result slot's `.craft` hit region (`CraftingLayout`) reaches
+  `GameModel.handleActionTag`, then `GameModel.tryCraft()`, the only caller.
+- `tryCraft()` consumes through `CraftingGrid.tryCraft`, builds a `Spell` and
+  drops it, then enqueues `.tryCraft`, which carries no payload.
+- `SimulationWorker.applyCommand` ignores `.tryCraft`; `applyStreamedCommand`
+  drops it in `default`.
+- A failed match already consumes nothing.
+
+Delivery alone does not make the spell usable. `CraftingGating.isAllowed`
+opens crafting only when the outcome is not `.playing`, which means after
+death, and the next run builds a new `WandController`. The sanctuary keeps
+the outcome `.playing`, and nothing in the app reaches it yet
+(`level-complete-transition-wiring`).
+
+## Scope
+
+- Make crafting available where the owner decides.
+- The crafted `Spell` travels with the worker command and goes into the first
+  empty wand slot, else replaces the active slot, for Cave Run and streamed
+  runs. The worker's wand is authoritative.
+- Ingredients are consumed only when the spell is delivered.
+
+## Acceptance
+
+- Tests: a successful craft shows the spell in the published wand; a failed
+  craft leaves the grid and the wand unchanged; full wand replaces the active
+  slot.
+- The macOS app shows the crafted spell in a wand.
+- A showcase scenario, or the reason none fits in `## Result`.
+
+## Result

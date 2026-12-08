@@ -59,3 +59,49 @@ This is a parent goal tracking the sub-goals listed in `depends`. They deliver i
 - [ ] Xcode macOS Debug build succeeds, manual save/load flows work
 
 ## Result
+
+Parent close-out of run save and resume. All 14 sub-goals are merged. This pass
+re-verified every criterion on current main and made one cleanup: it deleted
+the dead private `SaveCodec.decodeCaveRunAsRunSaveState` (109 lines, unreachable
+since `decodeRun` became v5-only in c203c7e2) and renamed
+`SaveResumeTests.testV3FallbackReplay` to `testV5SaveRestoreReplayIsDeterministic`
+(the test only ever ran a v5 round-trip). No format, rules, digest, golden or
+fingerprint change. No showcase scenario: verification plus a dead-code
+deletion, nothing visible or behavioural changed.
+
+Superseded wording above: the format is v5 (not v4), `rulesVersion` is 16 (not
+12), and older saves (v1, v3, v4) are rejected with
+`SaveError.unknownFormatVersion`, never migrated. That matches
+`docs/interfaces/save-format.md`: nothing has shipped, so there is no migration.
+Scope item 4's "v3 fallback test" is now the v5 replay test named above.
+
+| Criterion | Status | Evidence |
+|---|---|---|
+| Sub-goals merged | met | 14 files in `Goals/Merged/run-save-resume/` |
+| Format v5, rulesVersion 16, digestVersion 20 | met | `SaveCodec.swift:15,17`; `SimulationSnapshot.swift:98` |
+| Full CaveRun round-trip; sanctuary refused | met | SaveResumeTests, SaveCodecTests (incl. `testV4SanctuaryThrows`), MaterialVelocitySaveTests, SaveStoreTests, SaveSlotMetadataExtractionTests, SaveDecodeHardeningTests: 142 passed, 0 failed |
+| Older formats rejected, not migrated | met | `testV1Rejected`, `testV3RejectedByCanonicalRunDecoder`; v4 rejected by the strict version check only (no test, see follow-up) |
+| Deterministic replay after resume | met | `testFullRunResumeDeterministic`, `testResumeWithWandCooldowns`, `testResumeWithCreaturesAndHazards`, `testLevelTwoSaveRestoresSameWorld` |
+| 3 slots, `slot_N.nrsv` + `slot_N.meta.json` | met | headless save folder: `slot_1.nrsv` 3554977 B, `slot_1.meta.json` 235 B; picker lists 3 slots |
+| Pause Save & Quit, picker, overwrite confirm, title | met | headless captures pause, save-picker, overwrite-dialog (cancelled), title-after-save (empty slot); confirming an overwrite is covered by host tests `testConfirmOverwritesOnlyOccupiedSlot`, `testSaveQuitSuccessGoesToTitle` |
+| Continue: 3-slot list with metadata, load | met | continue-picker (date, seed, level, biome, depth, gold, time, HP, wand), resumed-run |
+| Corrupted badge, delete, no crash | met | save-picker, delete-confirm, slot2-deleted (slot 1 sha256 unchanged), damaged-load-error (digest-covered byte flipped: error line, slot marked Corrupted, app stays on title) |
+| Full release suite | met | run by the merge gate (`merge-goal.sh --checks full`) |
+| macOS Debug build, flows driven | met | Debug and Release xcodebuild BUILD SUCCEEDED; flows driven through the headless Release app (visual check PASS, 10 captures) |
+| Cleanup changes no behaviour | met | `checks.sh --quick`: warning-gate PASS (none new), xctest 2064 passed / 36 skipped, swift-testing 31 passed, 5 replay goldens OK; reviewer APPROVE |
+
+Unverified:
+- No test feeds the decoder a v4 header.
+- Some single-byte damage loads as a valid run: a byte flipped in per-cell
+  `steamDragPhase` sits outside the v5 digest and was not detected. This is the
+  documented format limit (no whole-file checksum).
+- Confirming an overwrite of a healthy slot was not re-driven visually at this
+  version (host tests and the 0.231.0 captures cover it).
+- Delete was driven on slot 2 only. HP was seen only at 100/100.
+- Load errors still show raw text ("SaveError error 20").
+- No iPhone build or check; headless runs are not tick-deterministic.
+
+Follow-ups: `save-rules-version-guard` (Todo), `save-payload-checksum`
+(Planning). Already open: `run-save-permadeath`, `sanctuary-run-save`,
+`slot-picker-visual-polish`, `save-error-player-messages`,
+`save-load-error-line-lifetime`.

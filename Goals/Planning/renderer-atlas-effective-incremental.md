@@ -1,7 +1,7 @@
 ---
 id: renderer-atlas-effective-incremental
 title: Render materials from a cache of visible chunk pixels
-status: todo
+status: planning
 priority: 35
 track: perf
 depends: [snapshot-incremental-5-renderer-atlas, render-material-color-exhaustive]

@@ -37,7 +37,7 @@ final class SaveCodecTests: XCTestCase {
     private func compare(_ decoded: BeaconRun, _ original: BeaconRun) throws {
         XCTAssertEqual(decoded.seed, original.seed)
         XCTAssertEqual(decoded.course, original.course)
-        // Compare the character field by field.
+        // Beacon saves do not persist fallStartY; compare the other fields.
         XCTAssertEqual(decoded.character.position, original.character.position)
         XCTAssertEqual(decoded.character.grounded, original.character.grounded)
         XCTAssertEqual(decoded.character.verticalVelocity, original.character.verticalVelocity)

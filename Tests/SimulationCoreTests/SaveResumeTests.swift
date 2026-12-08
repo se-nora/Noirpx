@@ -27,7 +27,7 @@ final class SaveResumeTests: XCTestCase {
                        persistedState(control.simulation.snapshot), file: file, line: line)
         XCTAssertEqual(decoded.simulation.snapshot.digest, control.simulation.snapshot.digest,
                        file: file, line: line)
-        // Compare the character field by field.
+        // Beacon saves do not persist fallStartY; compare the other fields.
         XCTAssertEqual(decoded.character.position, control.character.position, file: file, line: line)
         XCTAssertEqual(decoded.character.grounded, control.character.grounded, file: file, line: line)
         XCTAssertEqual(decoded.character.verticalVelocity, control.character.verticalVelocity, file: file, line: line)

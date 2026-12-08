@@ -34,6 +34,10 @@ Out of scope: parallel band processing (the phased schedule already parallelizes
 - [ ] High band effective rate 30 Hz, low band 10 Hz, frozen band 0 Hz under steady camera.
 - [ ] `goalq.py validate` passes.
 
+## Rewrite before dispatch
+The premise is weak now that the phased schedule parallelizes the tick. Decide the `demand-driven-chunk-streaming` group first.
+Fix this, then remove this section, before moving the goal to Todo.
+
 ## Result
 
 Written at delivery: merge summary and unverified dimensions.

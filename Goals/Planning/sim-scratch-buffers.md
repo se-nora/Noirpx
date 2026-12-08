@@ -28,4 +28,8 @@ areas: [sim-engine]
 - P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
 - One-time local Instruments Allocations run of SimBenchmark `cave_run` (Release): 0 `MaterialAction` allocations attributed to `Simulation.advance()`; recorded in Result.
 
+## Rewrite before dispatch
+The 3.5 us P95 acceptance bar is unrealistic.
+Fix this, then remove this section, before moving the goal to Todo.
+
 ## Result

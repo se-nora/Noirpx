@@ -66,4 +66,8 @@ Replay verification requires that identical event sequences produce identical au
 - Doppler shift (handled by `audio-deterministic-doppler`)
 - Occlusion gain (handled by `audio-deterministic-occlusion`)
 
+## Rewrite before dispatch
+The goal names a wrong source path and test target, and asks for both stereo and mono. Its worktree holds uncommitted work: resume it.
+Fix this, then remove this section, before moving the goal to Todo.
+
 ## Result

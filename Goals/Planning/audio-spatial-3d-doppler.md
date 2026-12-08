@@ -68,4 +68,8 @@ reuses it.
 - Deterministic sample-accurate rendering
 - Multi-bus mixer changes
 
+## Rewrite before dispatch
+The scope contradicts its own risk note. An implementation exists on `agent/audio-spatial-3d-doppler` (3888352e): start from it.
+Fix this, then remove this section, before moving the goal to Todo.
+
 ## Result

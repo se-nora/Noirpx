@@ -81,3 +81,7 @@ Dependent goals waiting: `territory-component` (patrol waypoints), `territorial-
 ## Blocked Items
 
 None. Dependency `host-sim-thread-infra` merged at 0.84.0. `creature-roster-breadth` is external dep of parent but not required for core pathfinder.
+
+## Rewrite before dispatch
+Chunk cost as the maximum material cost, with solid at 1000, makes any chunk holding one solid cell nearly impassable.
+Fix this, then remove this section, before moving the goal to Todo.

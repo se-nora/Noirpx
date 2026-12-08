@@ -91,4 +91,8 @@ Only compute occlusion when spatial gain > 0 (bounds ray length to `maxDistance 
 - Per-material tunable attenuation (fixed 0.5 constant)
 - Chunk-local DDA optimization (future `audio-occlusion-optimization`)
 
+## Rewrite before dispatch
+It asks for a `weak var` of a provider that `Simulation` conforms to, but `Simulation` is a struct.
+Fix this, then remove this section, before moving the goal to Todo.
+
 ## Result

@@ -65,4 +65,46 @@ lifetime or shockwave shape, new art.
 
 ## Result
 
-Written at delivery.
+Overlay colours now use one byte order, 0xAABBGGRR, the same as the cell
+palettes (documented on FixturePixels.materialColor and in
+docs/interfaces/debris-particles.md). Every consumer decodes it through the
+shared FixturePixels accessors: ProjectilePass, ParticlePass, both
+FixturePixels rasterize paths, and the RenderFrameBuilder debris and explosion
+emitters. Only four literals were byte-swapped: sand, water, fire, and crystal
+(violet 153,102,255). The blast flash is now one age-faded source-over blend,
+FixturePixels.blendBlastFlash, called by FixturePixels, RenderGraph, and
+MetalRenderer. It fades from (231,76,60) at age 0 to nothing at age 12; before
+this the flash drew blue and never faded. New OverlayColorTests pin all 18
+overlay colours with literals, check that the consumers agree, and pin the
+per-age fade table. New showcase `explosion-flash`: one ignition, burst pinned
+at tick 9, fade finished inside durationTicks 21 (8-tick lead-in, labelled).
+
+Evidence: focused tests 102/0; checks.sh --quick exit 0 (2042 passed, 36
+skipped; swift-testing 31 passed); macOS Debug and Release builds succeeded;
+MetalRendererTests 7/7; the Release app launched headless to the title screen;
+an explosion frame at tick 16 shows a red-orange tint and ring, no blue.
+
+Deviations and limits:
+- ProjectilePass cannot draw sand: no blueprint has sand as its main material.
+  The test pins that absence instead of a colour.
+- HUD swatches (DisplayList.materialPalette) still differ from the overlay
+  colours (non-goal); only their incorrect comment was fixed.
+- The steam overlay (255,232,232) is faint pink because that is its cell
+  palette colour.
+- Ring pixels covered by more than one flash cell are blended once per cell
+  (pre-existing). "Strictly weaker each tick" is pinned for a single-cell
+  fixture only.
+
+Unverified: checks.sh --full in this pass (run by the merge gate); the fix was
+not shown failing on main first (the sandbox blocked that run; main's own test
+pinned the flash as blue [61,77,233,255]); the Metal flash path has no pixel
+test (it calls the same shared function as the pinned CPU path); the flash was
+seen by eye only, at age 7, mixed with fire and debris, no RGB sample;
+showcase MP4 frames not inspected; no iPhone check; frame rate not measured.
+
+Edited pre-existing tests:
+- GamePresentationTests.testBlastFlashOverlayRendersFlashCells:
+  [61,77,233,255] -> [212,71,57,255]. The old value encoded the fire colour
+  written as ARGB but read as ABGR (blue), blended additively with no fade.
+- RenderGraphTests.testActiveBlastFlash: comments, assertion messages, and
+  local variable names only (byte 0 = R); assertion values unchanged.

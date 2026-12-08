@@ -745,11 +745,8 @@ scenarios instead.
   dropping the runner) must keep them from overlapping.
 - **Rule for goal passes.** AGENTS.md requires a showcase scenario for visible
   or behavioral changes, with the rendered MP4 in the QA evidence.
-- **Predecessor.** `TestAnimationRenderer`'s `Scenario` (seed, initial
-  commands, auto policy, viewport) was not extended: it lives in an executable
-  target, is tied to Beacon Run, drives input through closures, and has no time
-  box. `SandboxScenario` is its successor; the legacy scenarios move onto it or
-  are removed in showcase-legacy-scenario-merge.
+- **One scenario model.** `SandboxScenario` is the only scenario abstraction:
+  scenarios are data, so they can be validated, listed and time-boxed.
 
 ### Toolchain
 

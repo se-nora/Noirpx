@@ -521,7 +521,7 @@ private func encodeMP4(frames: [[UInt8]], width: Int, height: Int, fps: Int, out
     try runProcess(ffmpeg, args)
 }
 
-/// Locate an executable on PATH (mirrors TestAnimationRenderer.VideoEncoder).
+/// Locate an executable on PATH via /usr/bin/which.
 func findExecutable(_ name: String) -> String? {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/which")

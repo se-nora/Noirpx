@@ -105,7 +105,7 @@ not raise the ratchet or redefine spurious.
   criterion. Its text needs amending (spurious ≤ 10%, digest invariance 100%,
   active ratio reported and ratcheted); its 2 ms publish and draw criteria are
   also unverified. Repeat this note in this goal's `## Result`.
-- `snapshot-incremental-large-world-gate` and `benchmark-sand-avalanche-cost`
+- `snapshot-incremental-large-world-gate`
   should choose thresholds from numbers measured after this goal.
 
 ## Result

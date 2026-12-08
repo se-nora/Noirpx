@@ -6,7 +6,7 @@ priority: 30
 complexity: 4
 track: noita
 depends: [surface-light-penetration-soft-shadows, ambient-single-source]
-blocked-by: []
+blocked-by: [nora-decision-emissive-glow-and-ambient]
 areas: [rendering]
 group: emissive-self-light-readability
 runner: claude
@@ -35,7 +35,7 @@ is small (fire 0.08, lava 0.05). Estimated from the code, not measured:
 ### Waiting for the project owner
 
 This goal cannot be specified until Nora answers. Answers arrive in the loop's
-feedback log as, for example, `G1 a, G2 b, G3 yes`, or `defaults` for the
+feedback log as, for example, `G1 a, G2 b`, or `defaults` for the
 recommended ones. Without an answer the refinement pass blocks again; it does
 not apply the defaults on its own.
 
@@ -45,9 +45,9 @@ not apply the defaults on its own.
 - **G2, cave darkness** where no light reaches: a) as now, ambient 0.15,
   b) ambient 0.20, rock (22,24,28) (recommended), c) ambient 0.25, rock
   (28,30,35).
-- **G3, creature colours.** `creatureColorsByPaletteKey` appears to be written
-  with red and blue swapped (emberwing draws blue, its light is orange). Fix all
-  creature colours (recommended), no, or emberwing only.
+
+Creature colours are not part of this goal: `creature-color-fix` owns the
+palette, including species that draw grey.
 
 ### Design once answered
 
@@ -62,8 +62,6 @@ not apply the defaults on its own.
   Debris, projectile, and flash pixels are not grid cells and get no floor.
 - G2: a change of the single ambient value from `ambient-single-source`, plus
   PLAN.md's lighting rule and the tests that pin 0.15.
-- G3: a separate goal (areas `rendering`, `creature-rendering`). Newer creature
-  species without a palette entry draw grey; decide there whether to cover them.
 
 ### Decided
 

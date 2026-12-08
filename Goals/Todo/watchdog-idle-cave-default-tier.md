@@ -1,0 +1,63 @@
+---
+id: watchdog-idle-cave-default-tier
+title: Bring the idle-cave watchdog within the default-tier time budget
+status: todo
+priority: 25
+complexity: 2
+track: test
+depends: [watchdog-load-robust-guard]
+blocked-by: []
+areas: [tests-infra]
+---
+
+## Why
+
+PLAN.md limits a default-tier test to 3 s in Release, because the default
+tier is the quick check agents run between edits.
+`testTenThousandTicksIdleCaveCompletes`
+(`Tests/SimulationCoreTests/HeadlessWatchdogTests.swift`) runs 10 000
+whole-world ticks of a 256x128 idle cave in the default tier and takes about
+8 s alone and over 60 s under load. The fire-over-oil watchdog in the same
+file already has the intended shape: a 100-tick default-tier run with a
+per-tick CPU bound, and the 10 000-tick run in the slow tier.
+
+## Scope
+
+Test-only, in `Tests/SimulationCoreTests/HeadlessWatchdogTests.swift`.
+
+- A short default-tier idle-cave run with whole-world advance: N ticks chosen
+  from measurement so the test stays under 3 s in Release, asserting the run
+  is still playing, the tick count reached N, and a per-tick thread-CPU
+  maximum that catches a runaway tick (same pattern and reasoning as the
+  250 ms bound of `testFireOverOilShortRunKeepsOilAndTickCost`; the bound and
+  its measured basis are stated next to it).
+- The 10 000-tick run moves behind `skipUnlessSlowTier()` with its assertions
+  unchanged.
+- Both runs share one scene helper, as the fire-over-oil pair does.
+- The code comment that names this goal id is replaced by a description of
+  the tier split.
+- PLAN.md and README are updated only where they list this test's tier.
+
+`IdleCaveBenchTests.testIdleCavePerformance` is the neighbouring default-tier
+test: it limits simulation to the viewport's active chunks and gates P95; the
+watchdog covers whole-world advance and the worst single tick.
+
+Non-goals: whether the 45 000 ms bound holds under load or on efficiency
+cores (`fire-oil-watchdog-cost-cause`); engine changes.
+
+Showcase: exempt (tests only).
+
+## Acceptance
+
+- `python3 scripts/run-unit-tests.py` passes, and `.build/noirpx-test-timings.tsv`
+  shows every `HeadlessWatchdogTests` default-tier test under 3 s in Release.
+- `NOIRPX_SLOW_TESTS=1 python3 scripts/run-unit-tests.py` executes the 10 000-tick
+  idle-cave run; without the variable it is reported as skipped.
+- The short run fails when its per-tick bound is set below the measured
+  maximum locally (not committed).
+- `grep -rn "watchdog-idle-cave-default-tier" Sources Tests scripts` returns
+  nothing.
+
+## Result
+
+Written at delivery.

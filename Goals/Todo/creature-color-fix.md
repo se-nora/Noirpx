@@ -2,7 +2,7 @@
 id: creature-color-fix
 title: Creature palette colours draw as intended (no red/blue swap, no grey species)
 status: todo
-priority: 16
+priority: 9
 complexity: 3
 track: noita
 depends: [biome-creature-rosters, overlay-color-channel-order]

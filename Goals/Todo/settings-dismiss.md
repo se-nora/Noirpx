@@ -2,7 +2,7 @@
 id: settings-dismiss
 title: Close Settings with a visible button or Escape, not a click inside it
 status: todo
-priority: 24
+priority: 15
 track: noita
 depends: []
 blocked-by: []

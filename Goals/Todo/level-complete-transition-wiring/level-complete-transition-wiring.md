@@ -2,7 +2,7 @@
 id: level-complete-transition-wiring
 title: Descending to the bottom leads to the sanctuary and the next level
 status: todo
-priority: 25
+priority: 4
 complexity: 7
 track: noita
 depends: [level-transition-core, one-metal-hud, render-material-color-exhaustive]

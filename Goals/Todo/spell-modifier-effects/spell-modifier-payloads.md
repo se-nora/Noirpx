@@ -2,7 +2,7 @@
 id: spell-modifier-payloads
 title: Trigger, timer, and death payload modifiers
 status: todo
-priority: 30
+priority: 10
 complexity: 7
 track: noita
 depends: [spell-modifier-core-effects]

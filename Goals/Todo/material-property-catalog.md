@@ -2,7 +2,7 @@
 id: material-property-catalog
 title: Data-driven material properties replace per-material switches
 status: todo
-priority: 47
+priority: 44
 complexity: 8
 runner: claude
 track: noita

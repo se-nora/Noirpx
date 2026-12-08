@@ -2,7 +2,7 @@
 id: input-snapshot-contract
 title: Define InputSnapshot and related types
 status: todo
-priority: 44
+priority: 40
 complexity: 4
 track: core
 depends: [input-adapters-module]

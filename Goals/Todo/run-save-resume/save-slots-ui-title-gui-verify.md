@@ -2,7 +2,7 @@
 id: save-slots-ui-title-gui-verify
 title: Run slot-picker host tests and Release visual check in a GUI session
 status: todo
-priority: 8
+priority: 20
 complexity: 3
 track: noita
 depends: [save-slots-ui-title]

@@ -2,7 +2,7 @@
 id: wand-sanctuary-assemble-ui
 title: Sanctuary UI to assemble/swap wand parts onto carried wand
 status: todo
-priority: 38
+priority: 26
 complexity: 6
 track: noita
 depends: [sanctuary, wand-part-types-and-stats]

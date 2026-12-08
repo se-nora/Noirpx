@@ -82,4 +82,82 @@ Showcase: exempt (tooling only).
 
 ## Result
 
-Written at delivery.
+The hosted step in `scripts/checks.sh --full` now runs as two steps. First
+`build-for-testing`, then `test-without-building` under the new
+`scripts/hosted-test-watchdog.py`, so the build never counts against the
+bound.
+
+What the watchdog does:
+- If no `Test Suite/Case ... started` line appears within
+  `FIRST_TEST_BOUND_SECONDS = 120`, it gathers evidence, sends xcodebuild
+  SIGINT, waits a 15 s grace, then kills xcodebuild's process tree and this
+  worktree's test host. The host is matched by its exact executable path.
+- It then prints `error: test host never connected: ...` followed by these
+  lines: `last output`, `host:`, `session:`, `result bundle`, `survivors`,
+  likely cause and what to do. It exits 124.
+- Before, this hang ran about 350 s and exited 65. Now it costs about 146 s
+  when `ps` answers promptly. README lists the per-step limits for when it
+  does not.
+
+The bound comes from three measured healthy runs: 22.207 s for the first
+launch after a cold build, 9.692 s warm, and 13.716 s with the unit tests
+running alongside. The rule is max(120, 5 x slowest). The `Test Suite`
+timestamps agree with the measured start within 0.016 s.
+
+`scripts/test-hosted-test-watchdog.sh` has 11 cases, among them never-starts,
+late start, pass-through, closed stdout, failing or slow `ps`, signal, and
+wiring with a negative control. It runs in `--quick` and `--full`.
+
+Checks:
+- Self-test: 11 ok.
+- `checks.sh --full`: exit 0, MetalRendererTests "Executed 7 tests, with 0
+  failures", the same count as main.
+- `checks.sh --quick`: rc 0, with 2055 unit tests passing and 36 skipped.
+- `edit-convention`: PASS.
+- Red on main: this self-test run against main's `checks.sh` fails with
+  `FAIL wiring: scripts/checks.sh runs a hosted test outside the watchdog`.
+
+Cause: likely, not proven.
+- Seven deliveries on 2026-12-07 hung with "The test runner hung before
+  establishing connection" after about 351 s. One hung `.xcresult` survives;
+  `xcresulttool` reports it Failed after 371 s. 0.229.0 also hung on its
+  retry with fresh DerivedData and parallel testing off.
+- Every hang came before commit 3f507881 (0.230.0, 16:39 that day). That
+  commit moved Mac saves out of `~/Documents`. Until then the app listed
+  `~/Documents/noirpx/saves` at every test-host launch, which is consistent
+  with a privacy (TCC) prompt blocking the host.
+- No hang has been recorded since then. `--full` passed in 0.232.0, 0.241.0,
+  0.245.0 and this pass.
+- The hang was not reproduced, and no reproduction was tried: it would mean
+  bringing back `~/Documents` access and putting a privacy prompt in front of
+  the owner.
+- The `tccd` system-log query was refused by the agent permission policy.
+- Session state (locked screen, no GUI login) is neither evidenced nor ruled
+  out. So no preflight was added, under the rule that a preflight needs an
+  evidenced condition.
+- If the hang happens again, the watchdog's `host:` line shows whether the
+  host never launched or launched and blocked. The `session:` line gives the
+  console user and the watchdog user, and the message names the result bundle
+  path and the last xcodebuild output line.
+
+QA skipped: tooling-only goal with no QA area and no path under AppleHost/,
+Noirpx.xcodeproj/ or Sources/GamePresentation/. The reviewer's APPROVE and the
+tester's PASS carry command evidence for every criterion. Showcase exempt
+(tooling).
+
+Unverified:
+- A real never-connect with a real test host. The timeout path is proven only
+  with fake xcodebuild, fake host and fake `ps`.
+- The TCC cause, as above.
+- That `NOIRPX_SAVE_DIR` reaches the host (goal `save-store-test-folder`).
+
+Known residuals, not fixed:
+- If the process-tree `ps` fails, a child of xcodebuild in another process
+  group is neither killed nor reported. Only the host gets a "not checked"
+  line.
+- The kill path does not reuse the host pids the evidence probe found.
+- If the self-test's own `expect_rc` fails in the never-ps-fails case, a fake
+  `sleep 3600` can be left behind.
+- Once, under load, `ScenarioCaptureTests/testRenderWithFFmpegThatExitsBeforeReadingFailsCleanly`
+  crashed with "render still blocked" while unit tests ran alongside the
+  hosted measurement. It passed in both gate runs.

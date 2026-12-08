@@ -25,6 +25,8 @@ cutover. On iPhone 16 Pro phased is 1.52x to 3.7x faster (PLAN.md table).
   helpers and `ResidentSimulation`.
 - Move the tests that name `.scan` to phased and re-record all golden digests
   with `scripts/regenerate-golden-digests.sh`.
+- Re-record the scenario fingerprints in `Tests/ScenarioFingerprints` where
+  they move.
 - Bump `SaveCodec.rulesVersion`; saves made under scan no longer replay.
 - PLAN.md, README and INTERFACES.md describe one schedule.
 

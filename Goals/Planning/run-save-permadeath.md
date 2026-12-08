@@ -3,6 +3,7 @@ id: run-save-permadeath
 title: A run that ends in death deletes its saves
 status: planning
 priority: 20
+complexity: 4
 track: noita
 depends: [run-save-resume]
 blocked-by: []
@@ -25,6 +26,10 @@ does not delete it, so a crash or quit keeps the run.
 - When the run's outcome becomes a death, the host deletes every slot that
   holds that run (`GameModel`, `SaveStore.delete(slot:)`), including a run saved
   to more than one slot and across an app restart.
+- Recognising copies of a run needs a run identity stored with each save (the
+  seed is not enough: different runs can share it). A save made without one is
+  treated as its own run, so only the slot the run was loaded from or saved to
+  is deleted.
 - Out of scope: the death summary screen (`run-death-summary-screen`), hardcore
   runs (never saved), sandbox scenarios.
 

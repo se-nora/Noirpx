@@ -42,8 +42,7 @@ anyway, so it takes that check too.
   `slot-picker-save` and `overwrite-dialog`.
 
 Non-goals: behaviour changes, hit regions and action tags, the load picker's
-layout, error message wording (`save-error-player-messages`), findings of
-`save-slots-ui-title-gui-verify` (that goal fixes what it finds).
+layout, error message wording (`save-error-player-messages`).
 
 ## Acceptance
 

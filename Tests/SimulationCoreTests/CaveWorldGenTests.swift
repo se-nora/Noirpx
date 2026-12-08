@@ -233,12 +233,18 @@ final class CaveWorldGenTests: XCTestCase {
         }
         if y >= 0 && y < h && x >= 0 && x < w { allowedModifications.insert(y * w + x) }
 
-        // Interior cells outside footprint equal prePass (except allowed modifications)
+        // Interior cells outside footprint equal prePass (except allowed modifications).
+        // Below an open-cave shaft the landing zone may only turn cells to rock.
+        let landing = CaveSpawnTemplate.landingZone(layout: layout, termination: term)
         for gy in 1..<(h - 1) {
             for gx in 1..<(w - 1) {
                 let key = gy * w + gx
                 if !layout.maximalFootprint.contains(key) && !allowedModifications.contains(key) {
                     let pos = CellPosition(x: originX + gx, y: originY + gy)
+                    if let landing, landing.rows.contains(gy), landing.cols.contains(gx),
+                       world.material(at: pos) == .solid {
+                        continue
+                    }
                     XCTAssertEqual(world.material(at: pos), prePass[gy][gx],
                                    "Cell outside footprint changed: (\(gx),\(gy))")
                 }

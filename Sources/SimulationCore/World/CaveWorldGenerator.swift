@@ -434,16 +434,20 @@ public struct CaveWorldGenerator: Sendable {
                 }
             }
 
-            // A shaft that opens into a cavern gets a landing floor under the
-            // opening, so the fall from the pad stays survivable and ends above
-            // the unpurged hazards. It spans the template footprint's width
-            // because the character can steer while falling.
+            // A shaft that opens into a cavern gets a landing floor, so the fall
+            // from the pad stays survivable; hazards above the floor are removed.
+            // Vaults keep their cells.
             var landingCells = Set<Int>()
-            if term.kind == .openCave {
-                let floorRow = max(layout.capRow - 2, 0)
-                for gx in 1...(layout.roomRightCol + CaveSpawnTemplate.clearanceRadius) {
-                    grid[floorRow][gx] = .solid
-                    landingCells.insert(floorRow * w + gx)
+            if let zone = CaveSpawnTemplate.landingZone(layout: layout, termination: term) {
+                for gy in zone.rows {
+                    for gx in zone.cols where !vaultCells.contains(gy * w + gx) {
+                        if gy == zone.rows.lowerBound {
+                            grid[gy][gx] = .solid
+                            landingCells.insert(gy * w + gx)
+                        } else if grid[gy][gx] != .empty {
+                            grid[gy][gx] = .solid
+                        }
+                    }
                 }
             }
 

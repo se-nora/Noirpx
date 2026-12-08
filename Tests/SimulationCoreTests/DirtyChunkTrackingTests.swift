@@ -119,6 +119,25 @@ final class DirtyChunkTrackingTests: XCTestCase {
         XCTAssertTrue(dirty.contains(ChunkPosition(x: 0, y: 0)), "Expected chunk (0,0) to be dirty")
     }
 
+    /// A chunk's dirty rect accumulates, so it can still reach the edge when a
+    /// later write is far from it; that write must not publish the neighbor.
+    func testWriteAwayFromTheEdgeDoesNotPublishTheNeighbor() throws {
+        var sim = Simulation(seed: 42)
+        // Oil sealed in rock keeps the neighbor awake without ever changing it.
+        for y in 31...33 {
+            for x in -21 ... -19 {
+                let material: Material = x == -20 && y == 32 ? .oil : .solid
+                try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: y), material: material))
+            }
+        }
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 0, y: 32), material: .solid))
+        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 32, y: 32), material: .solid))
+        try sim.advance()
+        _ = sim.takeDirtyChunks()
+        try sim.advance()
+        XCTAssertEqual(sim.takeDirtyChunks(), [ChunkPosition(x: 0, y: 0)])
+    }
+
     func testDirtyChunksDeterministicAcrossSeeds() throws {
         // Same seed + same commands should produce identical dirtyChunks sequence tick by tick
         var first = Simulation(seed: 98765)

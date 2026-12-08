@@ -1318,44 +1318,53 @@ public struct Simulation {
         c.dirtyRect = rect
         insertDirty(c, at: chunkPos)
 
-        // Edge wake: if rect touches a chunk boundary, mark the neighbor dirty too.
+        // Edge wake: if rect touches a chunk boundary, wake the neighbor too.
+        // The neighbor's cells did not change, so it is published as dirty only
+        // when this write is next to that boundary, not when the accumulated
+        // rect reached it through an earlier one.
+        let nearMinX = localX <= 1
+        let nearMaxX = localX >= Self.chunkWidth - 2
+        let nearMinY = localY <= 1
+        let nearMaxY = localY >= Self.chunkWidth - 2
         if rect.minX == 0 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y), localX: Self.chunkWidth - 1, localY: localY)
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y), localX: Self.chunkWidth - 1, localY: localY, publishes: nearMinX)
         }
         if rect.maxX == Self.chunkWidth - 1 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y), localX: 0, localY: localY)
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y), localX: 0, localY: localY, publishes: nearMaxX)
         }
         if rect.minY == 0 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x, y: chunkPos.y - 1), localX: localX, localY: Self.chunkWidth - 1)
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x, y: chunkPos.y - 1), localX: localX, localY: Self.chunkWidth - 1, publishes: nearMinY)
         }
         if rect.maxY == Self.chunkWidth - 1 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x, y: chunkPos.y + 1), localX: localX, localY: 0)
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x, y: chunkPos.y + 1), localX: localX, localY: 0, publishes: nearMaxY)
         }
         // Diagonal neighbors: wake corner cells of diagonal chunks when the
         // rect touches a corner of this chunk.
         if rect.minX == 0 && rect.minY == 0 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y - 1), localX: Self.chunkWidth - 1, localY: Self.chunkWidth - 1)
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y - 1), localX: Self.chunkWidth - 1, localY: Self.chunkWidth - 1, publishes: nearMinX && nearMinY)
         }
         if rect.maxX == Self.chunkWidth - 1 && rect.minY == 0 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y - 1), localX: 0, localY: Self.chunkWidth - 1)
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y - 1), localX: 0, localY: Self.chunkWidth - 1, publishes: nearMaxX && nearMinY)
         }
         if rect.minX == 0 && rect.maxY == Self.chunkWidth - 1 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y + 1), localX: Self.chunkWidth - 1, localY: 0)
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x - 1, y: chunkPos.y + 1), localX: Self.chunkWidth - 1, localY: 0, publishes: nearMinX && nearMaxY)
         }
         if rect.maxX == Self.chunkWidth - 1 && rect.maxY == Self.chunkWidth - 1 {
-            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y + 1), localX: 0, localY: 0)
+            markDirtyEdgeNeighbor(chunk: ChunkPosition(x: chunkPos.x + 1, y: chunkPos.y + 1), localX: 0, localY: 0, publishes: nearMaxX && nearMaxY)
         }
     }
 
-    /// Marks a single cell in a neighbor chunk dirty (used for edge wake).
-    /// Does NOT recursively wake further neighbors.
     private mutating func insertDirty(_ chunk: SimulationChunk, at position: ChunkPosition) {
         guard chunk.dirtyGeneration != dirtyGeneration else { return }
         chunk.dirtyGeneration = dirtyGeneration
         dirtyChunks.insert(position)
     }
 
-    private mutating func markDirtyEdgeNeighbor(chunk: ChunkPosition, localX: Int, localY: Int) {
+    /// Widens a neighbor chunk's dirty rect at one cell (used for edge wake),
+    /// publishing the neighbor only when `publishes` is set.
+    /// Does NOT recursively wake further neighbors.
+    private mutating func markDirtyEdgeNeighbor(chunk: ChunkPosition, localX: Int, localY: Int,
+                                                publishes: Bool) {
         guard var c = chunkMutating(at: chunk, create: false) else { return }
         var rect = c.dirtyRect ?? ChunkRect(
             minX: localX, maxX: localX, minY: localY, maxY: localY)
@@ -1368,7 +1377,9 @@ public struct Simulation {
         rect.minY = max(rect.minY, 0)
         rect.maxY = min(rect.maxY, Self.chunkWidth - 1)
         c.dirtyRect = rect
-        insertDirty(c, at: chunk)
+        if publishes {
+            insertDirty(c, at: chunk)
+        }
     }
 
     /// Spawns a new projectile from the given blueprint at the origin toward the target.

@@ -258,15 +258,34 @@ final class CaveSpawnReplayTests: XCTestCase {
     }
 
     /// Seeds whose spawn shaft opens into a cavern more than a lethal fall deep.
+    /// The character lands, survives, and can walk out from under the shaft.
     func testWalkingOffTheSpawnPadIsSurvivable() throws {
         for seed: UInt64 in [24, 123] {
             var run = try CaveRun(seed: seed, width: 256, height: 128)
-            let spawnY = run.character.position.y
-            for _ in 0..<60 {
+            let spawn = run.character.position
+            var ticks = 0
+            while ticks < 180, !(run.character.grounded && run.character.position.y < spawn.y - 32) {
                 try run.advance(horizontal: -1, jump: false)
+                ticks += 1
             }
-            XCTAssertLessThan(run.character.position.y, spawnY - 32, "seed \(seed) did not take the shaft")
+            XCTAssertLessThan(ticks, 180, "seed \(seed) did not land below the shaft")
             XCTAssertEqual(run.outcome, .playing, "seed \(seed) died walking off the spawn pad")
+            XCTAssertLessThan(run.health, run.maxHealth, "seed \(seed) took no fall damage")
+
+            let landed = run.character.position
+            for _ in 0..<120 {
+                try run.advance(horizontal: 1, jump: false)
+            }
+            XCTAssertGreaterThan(run.character.position.x, landed.x + 8, "seed \(seed) is stuck where it landed")
+        }
+    }
+
+    /// The narrowest world the spawn template accepts generates without error.
+    func testNarrowestTemplateWorldsGenerate() {
+        for width in [30, 31] {
+            for seed: UInt64 in 1...32 {
+                _ = CaveWorldGenerator(seed: seed, width: width, height: 128).generate()
+            }
         }
     }
 

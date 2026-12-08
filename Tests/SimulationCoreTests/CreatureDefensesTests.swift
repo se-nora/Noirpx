@@ -399,7 +399,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after powder-prefer-down fix (powder movement priority: down first)
         // Updated after the cavern-first layout, digest version 19 (was 0x631b925b47256d4b)
         // Updated after material motion state, digest version 20 (was 0xfcf2f310863b8723)
-        let expectedGolden: UInt64 = 0x2e197167ec5bd37c
+        // Updated after the spawn landing floor and lava wall fix (was 0x2e197167ec5bd37c)
+        let expectedGolden: UInt64 = 0x0701b53c10ec0728
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
     }
 

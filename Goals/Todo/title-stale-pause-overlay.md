@@ -1,7 +1,7 @@
 ---
 id: title-stale-pause-overlay
 title: Clear the pause state when returning to the title screen
-status: inprogress
+status: todo
 priority: 4
 track: feature
 depends: []

@@ -3,11 +3,11 @@ id: craft-delivers-spell
 title: A successful craft puts the spell in a wand the player can use
 status: blocked
 priority: 4
-complexity: 4
+complexity: 6
 track: noita
-depends: [zero-build-warnings]
-blocked-by: [owner decision - where crafting is allowed, since today it opens only after death]
-areas: [app-host, ui, sim-rules]
+depends: [zero-build-warnings, wand-slot-strip-in-app]
+blocked-by: []
+areas: [app-host, ui, sim-rules, sim-engine]
 runner: claude
 ---
 
@@ -28,7 +28,9 @@ Delivery alone does not make the spell usable. `CraftingGating.isAllowed`
 opens crafting only when the outcome is not `.playing`, which means after
 death, and the next run builds a new `WandController`. The sanctuary keeps
 the outcome `.playing`, and nothing in the app reaches it yet
-(`level-complete-transition-wiring`).
+(`level-complete-transition-wiring`). The owner's decision: "it should work
+in the sanctuary or with a \"craft anywhere\" perk, and the perk should be a
+launch option".
 
 Matching is also too loose. A `nil` cell in `Recipe.pattern` is a wildcard,
 so extra material still yields a spell, and `damage_plus` shadows
@@ -46,7 +48,12 @@ then be empty".
   the unshifted pattern today). Update the comments,
   `docs/interfaces/spells-crafting.md` and tests that rely on wildcards or
   priority order, and the stale "15 recipes" comment (there are 18).
-- Make crafting available where the owner decides.
+- Crafting is allowed in the sanctuary, or during play with a new
+  `craftAnywhere` perk. This replaces the death-screen rule in
+  `CraftingGating`.
+- The app launch argument `--craft-anywhere` grants the perk to every run of
+  that launch (assumed meaning of "launch option"). Sanctuary perk offers do
+  not include it, and offers for a given seed stay unchanged.
 - The crafted `Spell` travels with the worker command and goes into the first
   empty wand slot, else replaces the active slot, for Cave Run and streamed
   runs. The worker's wand is authoritative.
@@ -60,7 +67,9 @@ then be empty".
 - Tests: every valid offset of every recipe (43 across the 18) yields that
   recipe and consumes the cells at that offset; an extra filled cell yields
   nothing and consumes nothing.
-- The macOS app shows the crafted spell in a wand.
+- Tests: allowed in the sanctuary and with the perk, refused otherwise,
+  death screen included.
+- The macOS app, launched with `--craft-anywhere`, shows the crafted spell in a wand.
 - A showcase scenario, or the reason none fits in `## Result`.
 
 ## Result

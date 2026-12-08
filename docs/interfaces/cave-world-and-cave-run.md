@@ -429,7 +429,7 @@ public struct CaveRun {
   `nextLevel`, the sanctuary and `exitSanctuary` carry it into the runs they
   build; a host restarting a run passes the old run's `schedule` to the new
   one, and `restore(from:schedule:)` takes it because saves do not store it.
-  The app host builds every run with `.scan`.
+  The app host builds every run with `.phased(workers: N)` where N = 2 on machines with 2+ active cores, otherwise 1.
 - The `CaveWorld` contains the stamped pad, room, shaft, and termination
   (open cave or cap). The `spawn` position is the lower-left of the character
   body on the pad floor. The `goal` field is an empty cell outside the maximal

@@ -392,7 +392,31 @@ A second run on the same phone and date, P50_TICK_US:
 
 Phased digests of both runs (same at 1, 2 and 4 workers): `sand_avalanche` 596690AE648FBAAF, `water_oil_pool` 8AB9C497AEB91B40, `fire_oil_burn` 962CB9C7D70A9E7B, `cave_run` 5716F942E0A055C7. The harness on the iOS Simulator reproduces them.
 
-**Worker count:** open. No app code selects the phased schedule; `host-phased-schedule` chooses it, and these measurements narrow the choice to 2 or 4 workers without settling it.
+**Worker count:** 2 on machines with 2+ active cores, otherwise 1 (device data: 2 wins on `cave_run` and `sand_avalanche` in both iPhone runs; 2 and 4 trade wins on dense liquids). Local Release results recorded below.
+
+### Local Release results (M4 MacBook Air, macOS 15.2, Xcode 16.2, measured 2026-12-08)
+
+Release build on macOS; these are local Mac numbers, not iPhone evidence. The run covers five scenes (three dense plus `idle_cave` 256×128 and `cave_run_512x256` 512×256) under scan and phased on 1 and 2 workers, recording P50/P95 tick time. Note: host world size is 1024×512, so sparse-scene sizes differ from the host.
+
+| Scene | Schedule | Workers | P50_TICK_US | P95_TICK_US |
+| --- | --- | --- | --- | --- |
+| sand_avalanche | scan | 0 | 18969 | 27312 |
+| sand_avalanche | phased | 1 | 11901 | 26328 |
+| sand_avalanche | phased | 2 | 5587 | 8472 |
+| water_oil_pool | scan | 0 | 239048 | 281138 |
+| water_oil_pool | phased | 1 | 136781 | 207496 |
+| water_oil_pool | phased | 2 | 94257 | 114066 |
+| fire_oil_burn | scan | 0 | 261858 | 571832 |
+| fire_oil_burn | phased | 1 | 197785 | 316929 |
+| fire_oil_burn | phased | 2 | 113647 | 169193 |
+| idle_cave | scan | 0 | 424 | 668 |
+| idle_cave | phased | 1 | 313 | 513 |
+| idle_cave | phased | 2 | 425 | 547 |
+| cave_run_512x256 | scan | 0 | 1697 | 2602 |
+| cave_run_512x256 | phased | 1 | 1042 | 1795 |
+| cave_run_512x256 | phased | 2 | 1234 | 1537 |
+
+Sparse regression gate: phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`. If gate fails, fallback to N=1 or revert to scan, noted here.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 
@@ -680,7 +704,8 @@ same base, and rejected:
   collisions, and competing reactions are explicit, and a moved cell cannot
   advance twice in a tick.
 - **Material pass schedule.** `SimulationSchedule.scan`, the default, is the
-  serial reference: the golden digests, replays and the host run on it.
+  serial reference: the golden digests and replays run on it; the app host runs
+  the phased schedule with the host worker count (2 on 2+ core, 1 otherwise).
   `SimulationSchedule.phased(workers:)` (1...64 workers) runs the material
   pass in four checkerboard phases of 32 × 32 tiles; tiles of a phase are at
   least 32 cells apart and a cell reaches at most four cells, so the workers

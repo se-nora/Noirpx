@@ -1,7 +1,7 @@
 ---
 id: merge-checks-run-all
 title: Every merge runs every test, so main stays stable
-status: todo
+status: inprogress
 priority: 2
 complexity: 7
 track: infra

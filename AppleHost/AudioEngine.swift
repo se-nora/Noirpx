@@ -63,6 +63,24 @@ extension AudioEvent {
         case .spellHit(let position, _): return position
         }
     }
+    var velocity: CellVelocity? {
+        switch self {
+        case .explosion(_, _, let velocity, _): return velocity
+        case .spellCast(_, _, let velocity, _): return velocity
+        case .creatureHurt(_, _, _, let velocity, _, _): return velocity
+        case .creatureDeath(_, _, let velocity, _, _): return velocity
+        case .materialContact: return nil
+        case .ambientBed: return nil
+        case .ambientStop: return nil
+        case .playerHurt: return nil
+        case .playerDeath: return nil
+        case .goldPickup: return nil
+        case .flaskCollect: return nil
+        case .flaskPour: return nil
+        case .flaskThrow: return nil
+        case .spellHit: return nil
+        }
+    }
     var tick: UInt64 {
         switch self {
         case .explosion(_, _, _, let tick): return tick
@@ -114,6 +132,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let soundKey: String?
         let position: CellPosition?
         let tick: UInt64
+        /// Doppler pitch multiplier (1.0 = no shift). Computed at play time.
+        let rate: Float
     }
 
     /// Trace record emitted by .skipped mode for each drained event.
@@ -166,15 +186,22 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     // Serial queue owning every AVAudioEngine mutation.
     let audioQueue = DispatchQueue(label: "noirpx.audio.engine", qos: .userInitiated)
 
-    // Listener position (character body center). Updated from GameModel on the
+    // Listener position and velocity (character body center). Updated from GameModel on the
     // main thread; read from play() on the tick thread. Protected by listenerLock.
     private let listenerLock = NSLock()
     private var _listenerPosition: CellPosition?
+    private var _listenerVelocity: CellVelocity = .zero
 
     /// Current listener position (character center). Thread-safe accessor.
     var listenerPosition: CellPosition? {
         get { listenerLock.withLock { _listenerPosition } }
         set { listenerLock.withLock { _listenerPosition = newValue } }
+    }
+
+    /// Current listener velocity in cells per tick. Thread-safe accessor.
+    var listenerVelocity: CellVelocity {
+        get { listenerLock.withLock { _listenerVelocity } }
+        set { listenerLock.withLock { _listenerVelocity = newValue } }
     }
 
     // World read seam for occlusion; read once per play(). Protected by
@@ -484,21 +511,27 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // .skipped: enqueue anyway (no sound) so sink fires with soundID/volume.
         }
 
-        // Compute spatial parameters (pan, gain). The listener and the world
-        // provider are each taken once under their own lock; no engine lock is
-        // held while the provider is called.
-        // ambientBed is positionless → pan 0, gain 1.
+        // Compute spatial parameters (pan, gain, rate). The listener (position
+        // and velocity together) and the world provider are each taken once
+        // under their own lock; no engine lock is held while the provider is
+        // called.
+        // Positionless events, and any event with no listener set (heard at
+        // the listener) → pan 0, gain 1, rate 1.
         var pan: Float = 0
         var gain: Float = 1
+        var rate: Float = 1
         if soundID != .ambientBed, let eventPos = event.position {
-            let listener = listenerPosition
-            let listenerPos = listener ?? eventPos // no listener → at-listener
-            let mix = SpatialAudio.mix(eventPos: eventPos, listenerPos: listenerPos)
-            pan = mix.pan
-            gain = mix.gain
-            if gain > 0, listener != nil, let provider = worldProvider {
-                gain *= SpatialAudio.occlusionGain(eventPos: eventPos, listenerPos: listenerPos) {
-                    provider.material(at: $0)
+            let (listener, listenerVel) = listenerLock.withLock { (_listenerPosition, _listenerVelocity) }
+            if let listenerPos = listener {
+                let mix = SpatialAudio.mix3D(eventPos: eventPos, eventVel: event.velocity ?? .zero,
+                                             listenerPos: listenerPos, listenerVel: listenerVel)
+                pan = mix.pan
+                gain = mix.gain
+                rate = mix.dopplerShift
+                if gain > 0, let provider = worldProvider {
+                    gain *= SpatialAudio.occlusionGain(eventPos: eventPos, listenerPos: listenerPos) {
+                        provider.material(at: $0)
+                    }
                 }
             }
         }
@@ -513,7 +546,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
         pendingLock.lock()
         let wasEmpty = pending.isEmpty
-        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, sound: sound, soundKey: key, position: event.position, tick: event.tick))
+        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, sound: sound, soundKey: key, position: event.position, tick: event.tick, rate: rate))
         // .deterministic skips the overflow drop: which items survive it depends
         // on how fast the async drain runs, which would break byte identity.
         if pending.count > Self.pendingCap && engineStartMode != .deterministic {
@@ -608,9 +641,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         pendingLock.withLock { pending.count }
     }
 
-    /// Snapshot of pending items (soundID, volume, pan) under lock — used by tests.
-    var pendingItems: [(soundID: AudioRouter.SoundID, volume: Float, pan: Float)] {
-        pendingLock.withLock { pending.map { ($0.soundID, $0.volume, $0.pan) } }
+    /// Snapshot of pending items (soundID, volume, pan, rate) under lock — used by tests.
+    var pendingItems: [(soundID: AudioRouter.SoundID, volume: Float, pan: Float, rate: Float)] {
+        pendingLock.withLock { pending.map { ($0.soundID, $0.volume, $0.pan, $0.rate) } }
     }
 
     /// Enables/disables drain pending execution. Tests disable drain to

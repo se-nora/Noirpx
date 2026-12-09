@@ -2,7 +2,7 @@
 id: audio-material-sound-assets
 title: Distinct sounds for acid dissolving and lava meeting water
 status: todo
-priority: 60
+priority: 1
 complexity: 2
 track: noita
 depends: [sfx-integrate, audio-material-contact, audio-material-contact-host]

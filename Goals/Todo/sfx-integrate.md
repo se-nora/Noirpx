@@ -2,7 +2,7 @@
 id: sfx-integrate
 title: Play the generated sound effects in the game (variants, creature vocals, ambience beds)
 status: todo
-priority: 41
+priority: 1
 complexity: 7
 track: noita
 depends: [music-bgm-integrate]

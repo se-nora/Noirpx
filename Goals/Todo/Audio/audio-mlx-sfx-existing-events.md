@@ -29,6 +29,15 @@ its old name.
 
 ## Scope
 
+**Before you start: Git LFS.** The `.m4a` files under `Assets/audio/sfx/` are stored
+in Git LFS. Without it a checkout holds ~130-byte pointer files and nothing
+decodes. Once per machine: `brew install git-lfs`, then `git lfs install`. In
+this goal's worktree: `git lfs pull`. Check: every line of
+`git lfs ls-files -I 'Assets/audio/sfx/**'` shows `*` (file present), not `-` (pointer
+only), and `head -c 40` of any of the files does not print
+`version https://git-lfs`. If the files stay pointers (no network, no LFS),
+block the goal instead of working around it.
+
 - `AppleHost/Resources/Audio/AudioManifest.json`, in the key-to-takes form
   `sfx-integrate` introduces:
 

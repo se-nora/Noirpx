@@ -42,6 +42,16 @@ format with uneven iOS support.
 
 ## Scope
 
+**Before you start: Git LFS.** The `.m4a` files under `Assets/audio/music/` are stored
+in Git LFS. Without it a checkout holds ~130-byte pointer files and nothing
+decodes. Once per machine: `brew install git-lfs`, then `git lfs install`. In
+this goal's worktree: `git lfs pull`. Check: every line of
+`git lfs ls-files -I 'Assets/audio/music/**'` shows `*` (file present), not `-` (pointer
+only), and `head -c 40` of any of the files does not print
+`version https://git-lfs`. If the files stay pointers (no network, no LFS),
+block the goal instead of working around it. `scripts/bundle-music-assets.sh` must refuse an LFS
+pointer file with a clear message rather than bundle it.
+
 1. **Asset copy** (`scripts/bundle-music-assets.sh`, new): copy
    `Assets/audio/music/**/*.m4a` into `AppleHost/Resources/Audio/` under the
    engine's keys: `biome/<slug>/explore_a` -> `music-<slug>-base.m4a`,

@@ -64,6 +64,8 @@ protocol BenchmarkScene: AnyObject {
     func validate() throws
     /// Input for the given measured-tick index.
     func input(for index: Int) -> BenchmarkInput
+    /// Attaches the audio sink that counts events, before `prepare()`.
+    func setAudioPlayback(_ playback: AudioPlayback?)
 }
 
 extension BenchmarkScene {
@@ -137,6 +139,9 @@ final class SandAvalancheScene: BenchmarkScene {
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        simulation.audioPlayback = playback
+    }
 }
 
 extension SandAvalancheScene: IncrementalPublishingScene {
@@ -201,6 +206,9 @@ final class WaterOilPoolScene: BenchmarkScene {
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        simulation.audioPlayback = playback
+    }
 }
 
 // MARK: - Scene 3: fire/oil burn
@@ -254,6 +262,9 @@ final class FireOilBurnScene: BenchmarkScene {
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        simulation.audioPlayback = playback
+    }
 }
 
 // MARK: - Scene 4: idle cave
@@ -292,6 +303,9 @@ final class IdleCaveScene: BenchmarkScene {
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        run.setAudioPlayback(playback)
+    }
 }
 
 // MARK: - Scene 5: cave run
@@ -355,6 +369,9 @@ final class CaveRunScene: BenchmarkScene {
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        run.setAudioPlayback(playback)
+    }
 }
 
 extension CaveRunScene: IncrementalPublishingScene {
@@ -401,6 +418,9 @@ final class IdleCave512x256Scene: BenchmarkScene {
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        run.setAudioPlayback(playback)
+    }
 }
 
 // MARK: - Scene 7: cave run 512x256
@@ -454,6 +474,9 @@ final class CaveRun512x256Scene: BenchmarkScene {
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        run.setAudioPlayback(playback)
+    }
 }
 
 // MARK: - Scene 8: idle cave 1024x512
@@ -491,6 +514,9 @@ final class IdleCave1024x512Scene: BenchmarkScene {
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        run.setAudioPlayback(playback)
+    }
 }
 
 // MARK: - Scene 9: cave run 1024x512
@@ -549,6 +575,9 @@ final class CaveRun1024x512Scene: BenchmarkScene {
     var character: FixtureCharacter? { run.character }
     var finalDigest: UInt64 { run.simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        run.setAudioPlayback(playback)
+    }
 }
 
 /// Ten thousand isolated sand cells falling concurrently in independent columns.
@@ -622,5 +651,8 @@ final class MaterialMotion10KScene: BenchmarkScene {
         guard sandCount == 10_000, movingSandCount == 10_000 else {
             throw BenchmarkError.sceneNotPlaying(scene: name, tick: snapshot.tick)
         }
+    }
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        simulation.audioPlayback = playback
     }
 }

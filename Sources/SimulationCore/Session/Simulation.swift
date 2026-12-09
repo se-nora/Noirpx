@@ -239,7 +239,13 @@ public struct Simulation {
     var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)] = []
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
-    var audioPlayback: AudioPlayback? = nil
+    public var audioPlayback: AudioPlayback? = nil
+    /// Material-contact candidates of the running scan pass, in rank order; empty
+    /// between ticks. Reserved to `MaterialContact.eventCap` on the first reset.
+    /// Not saved, digested or published.
+    var contactCandidates: [ContactCandidate] = []
+    /// Tick of the last played burning event per bucket. Not saved, digested or published.
+    var fireCadence: [ContactBucket: UInt64] = [:]
     /// Owner body cells for friendly fire gating. Set by the host (e.g., CaveRun) each tick.
     /// Contains the character's occupied cells. Empty by default (no friendly fire checks).
     public var ownerBodyCells: Set<CellPosition> = []
@@ -685,7 +691,9 @@ public struct Simulation {
     }
 
     /// Advances one tick, restricting physics to the optional chunk region.
-    public mutating func advance(activeChunks: ChunkRegion? = nil) throws {
+    /// `characterPosition` only ranks material-contact audio; it is not stored,
+    /// digested, saved or replayed.
+    public mutating func advance(activeChunks: ChunkRegion? = nil, characterPosition: CellPosition? = nil) throws {
         try validateResidentActiveRegion(activeChunks)
         let (nextTick, overflow) = tick.addingReportingOverflow(1)
         guard !overflow else {
@@ -814,6 +822,11 @@ public struct Simulation {
         // The material pass. The scan visits active cells in one global
         // y-then-x order on this thread; the phased schedule runs four
         // checkerboard phases of tiles on its workers.
+        // Material-contact audio is detected on the scan only, and only with a sink.
+        let collectsContacts = audioPlayback != nil
+        if collectsContacts { resetContactCandidates() }
+        let characterBucket = characterPosition.map(ContactBucket.init(containing:))
+        var lastBurningBucket: ContactBucket? = nil
         isRunningMaterialPass = true
         if let workerCount = schedule.phasedWorkerCount {
             advancePhasedMaterialPass(workerCount: workerCount, activeChunks: activeChunks, nextTick: nextTick)
@@ -1071,6 +1084,30 @@ public struct Simulation {
                                 continue
                             }
 
+                            // Classify before any write applies, so `materialAt` reads pre-write materials.
+                            if collectsContacts, MaterialContact.isActor(cellMaterial) {
+                                let sourceIsBurning = MaterialContact.canBurn(cellMaterial)
+                                    && contents.thermalStates.storage[index].isBurning
+                                switch MaterialContact.classify(actor: cellMaterial, source: position,
+                                                                sourceIsBurning: sourceIsBurning,
+                                                                writes: action.writes, materialAt: materialAt) {
+                                case .none:
+                                    break
+                                case .reaction(let other, let at, let intensity):
+                                    offerContact(ContactCandidate(reaction: cellMaterial, other: other, position: at,
+                                                                  intensity: intensity, characterBucket: characterBucket))
+                                case .burning:
+                                    let bucket = ContactBucket(containing: position)
+                                    if bucket != lastBurningBucket {
+                                        lastBurningBucket = bucket
+                                        if isFireDue(bucket, nextTick: nextTick) {
+                                            offerContact(ContactCandidate(burning: cellMaterial, position: position,
+                                                                          characterBucket: characterBucket))
+                                        }
+                                    }
+                                }
+                            }
+
                             let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
                                 ($0.destination, thermalUnchecked(at: $0.source))
                             })
@@ -1101,6 +1138,7 @@ public struct Simulation {
             }
         }
         isRunningMaterialPass = false
+        if collectsContacts { drainContactCandidates(nextTick: nextTick) }
 
         // Process pending explosions FIFO after material pass, before tick publish.
         // Bounded by maxChainDepth: requests beyond the depth cap are dropped,
@@ -1475,12 +1513,6 @@ public struct Simulation {
     /// `kind` is the creature's species kind for per-species vocal resolution.
     public mutating func emitCreatureDeathAudio(creatureId: UInt64, position: CellPosition, velocity: CellVelocity, kind: Creature.Kind) {
         audioPlayback?.play(.creatureDeath(creatureId: creatureId, position: position, velocity: velocity, kind: kind, tick: self.tick))
-    }
-
-    /// Placeholder hook: emits a material contact audio event.
-    /// Will be called from material behavior resolution (wired by `audio-material-contact`).
-    public mutating func emitMaterialContactAudio(material: Material, secondaryMaterial: Material? = nil, position: CellPosition, intensity: UInt8) {
-        audioPlayback?.play(.materialContact(material: material, secondaryMaterial: secondaryMaterial, position: position, intensity: intensity, tick: self.tick))
     }
 
     /// Emits an ambient biome bed audio event.

@@ -4,17 +4,30 @@ import XCTest
 
 final class SimBenchmarkCommandLineModeTests: XCTestCase {
     func testSceneFlagsCombineIntoSceneModes() {
-        let cases: [(arguments: [String], motionOnly: Bool, printsDigests: Bool)] = [
-            ([], false, false),
-            (["--digest"], false, true),
-            (["--motion-10k"], true, false),
-            (["--digest", "--motion-10k"], true, true),
-            (["--motion-10k", "--digest"], true, true),
+        let cases: [(arguments: [String], motionOnly: Bool, printsDigests: Bool, audioSink: Bool)] = [
+            ([], false, false, false),
+            (["--digest"], false, true, false),
+            (["--motion-10k"], true, false, false),
+            (["--digest", "--motion-10k"], true, true, false),
+            (["--motion-10k", "--digest"], true, true, false),
+            (["--audio-sink"], false, false, true),
+            (["--audio-sink", "--digest", "--motion-10k"], true, true, true),
+            (["--motion-10k", "--audio-sink"], true, false, true),
         ]
         for testCase in cases {
             XCTAssertEqual(CommandLineMode.parse(arguments: testCase.arguments),
-                           .success(.scenes(motionOnly: testCase.motionOnly, printsDigests: testCase.printsDigests)),
+                           .success(.scenes(motionOnly: testCase.motionOnly, printsDigests: testCase.printsDigests,
+                                            audioSink: testCase.audioSink)),
                            "arguments \(testCase.arguments)")
+        }
+    }
+
+    func testAudioSinkOutsideSceneModesIsRejected() {
+        for other in ["--phased", "--incremental", "--streaming", "--streaming-priority"] {
+            for arguments in [["--audio-sink", other], [other, "--audio-sink"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.audioSinkRequiresSceneMode),
+                               "arguments \(arguments)")
+            }
         }
     }
 

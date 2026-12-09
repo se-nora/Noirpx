@@ -479,7 +479,16 @@ swift build -c release --product SimBenchmark
 .build/release/SimBenchmark
 .build/release/SimBenchmark --digest
 .build/release/SimBenchmark --motion-10k
+.build/release/SimBenchmark --audio-sink
 ```
+
+`--audio-sink` attaches a counting audio sink to each scene before it is
+prepared and appends `AUDIO_EVENTS=<count>` (the events the scene played over
+warm-up and measured ticks) to its `SCENE` line, so the cost of material
+contact detection shows in the tick percentiles. It combines with `--digest`
+and `--motion-10k`, and only the scan scenes emit contact events; with
+`--phased`, `--incremental`, `--streaming` or `--streaming-priority` it prints
+a message and the usage and exits 1.
 
 `--incremental` is an exclusive mode: combined with another flag it prints
 usage and exits 1. It runs `sand_avalanche` and `cave_run` for 1000 measured

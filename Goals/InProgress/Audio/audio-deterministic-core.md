@@ -121,3 +121,47 @@ identical output across CPU architectures or Swift versions, changes to
   `scripts/checks.sh <worktree> --full` passes.
 - No showcase scenario: a test-only render mode with no visible or audible
   change in the app. Say so in `## Result`.
+
+## Result
+
+`AudioEngine(engineStartMode: .deterministic)` mixes drained events into one
+mono float32 44.1 kHz buffer at `(tick - firstTick) * deterministicSamplesPerTick`;
+`renderDeterministicBuffer()` returns a copy and `AudioRouter.deterministicSink`
+traces every mixed and ambient event with Doppler shift `1.0`. The four draft
+defects are corrected (tick offset, retrigger cooldown, no associated value,
+Doppler `1.0`).
+
+Decisions beyond the spec:
+
+- The pending cap (256) is not applied in this mode: which events survive the
+  overflow drop depends on how fast the async drain on `audioQueue` runs, so
+  applying it would break byte identity. Pinned by
+  `testPendingCapIsNotAppliedInDeterministicMode`.
+- Fail-closed preconditions: an event tick before `firstTick`, a mixed event
+  without a buffer, or a source that is not float32 at 44.1 kHz.
+
+Acceptance, each covered by `AppleHostTests/AudioEngineDeterministicTests`
+(12 tests): engine never running; 1000 events over 250 ticks give
+`memcmp`-identical buffers and identical traces in two engines; drain after
+every event equals one drain at the end; moving one event changes the buffer;
+offsets `10 * 735` and `8000` with zeros before; growth keeps earlier samples;
+cooldown mixes once with one trace entry; `nil` in `.skipped` and `.disabled`.
+
+Evidence:
+
+- Focused xcodebuild run of the eight audio suites (the four named in
+  Acceptance plus MusicLayers, Router, SpatialAudioEngine, CreatureVocal):
+  87 tests, 0 failures. Existing tests are unmodified.
+- `scripts/checks.sh <worktree> --full`: exit 0 (xctest 2078 passed,
+  36 skipped; AppleHostTests passed; swift-testing 31 passed; warning gate
+  none new).
+- Code review: APPROVE, then APPROVE again after the sample-rate fix.
+- Release app launched with `scripts/noirpx-headless goto cave-run`: the
+  capture shows the cave world, HUD bars and wand slots; no audio errors.
+
+No showcase scenario: this is a test-only render mode with no visible or
+audible change in the app.
+
+Unverified: under heavy machine load, wall-clock assertions in
+`AudioEngineTests` (`.skipped` mode, untouched here) failed in two earlier
+runs and passed on quiet runs.

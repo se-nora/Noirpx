@@ -96,3 +96,34 @@ and the selected slot move to the run.
   wand staying what the player set.
 
 ## Result
+
+`CaveRun.wands[0]` is now the single owner of the active wand's slots and
+selected slot. New checked `CaveRun` methods (`commitActiveWandSlots`,
+`selectActiveWandSlot`, `cycleActiveWandSlot`, `placeSpellInActiveWand`) return
+a typed `ActiveWandEditResult` and change nothing on refusal. The worker's
+`.commitWandEdit`, `.cycleWandSlot`, `.discardWandEdit` (payload ignored) and
+cave-run craft delivery change the run first and copy only the changed fields
+into the `WandController` (cycle: the index; craft: the one slot), so live
+cooldowns survive. `Wand.slotIndexForNewSpell` is the one "first empty, else
+selected" rule for craft delivery and the sanctuary purchase. Docs:
+`AppleHost/SnapshotBundle.swift` (the file's real path), `docs/interfaces/hud.md`,
+`docs/interfaces/spells-crafting.md`. New suites: `CaveRunActiveWandTests` (11),
+`WorkerWandOwnershipTests` (5, in the `checks.sh --full` hosted step), plus
+`RunPersistenceFlowTests.testSaveSummaryNamesCommittedWandEdit`. Red on main:
+a cycled slot came back as 0 instead of 2 after save and restore.
+
+QA: ACCEPT WITH LIMITS. PO: ACCEPT. Visual check PASS (Release build; headless
+title and cave run with the wand HUD).
+
+Unverified:
+- No live in-app input: slot cycle, edit/discard and save/load were proven by
+  worker-level and SimulationCore tests, not driven in the running app.
+- The sanctuary cannot be entered from the UI; carry-over through
+  `exitSanctuary`, `nextLevel` and purchase is proven only by SimulationCore tests.
+- Live-cooldown preservation is checked over one pump (seed 500, at least 498).
+- No iOS build or physical device; streamed runs unchanged and covered only by
+  the existing suites.
+- Showcase: none fits. The sandbox ignores wand input and has no sanctuary,
+  level change or save, so it cannot show an edit surviving any of them.
+- `AppleHost/InputSlot.swift:154` doc comment on `.discardWandEdit` is stale for
+  cave runs; deferred to `wand-command-doc-comments`.

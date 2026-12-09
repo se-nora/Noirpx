@@ -45,8 +45,8 @@
 # ios-simulator run xcodebuild clean on their DerivedData directory. The marker
 # goes when that build passes the gate.
 #
-# --quick also runs scripts/test-showcase-videos.sh against the release
-# CaptureComparison that the unit-test step built; --full and --ios do not.
+# --full runs every automated test and is the merge gate. --quick is the
+# faster check for work in progress: no slow tier, no app host tests.
 set -eu
 
 wt="${1:?usage: $0 <worktree-path> [--quick|--full|--ios]}"
@@ -70,8 +70,12 @@ run_step() {
     printf '=== %s ===\n' "$step_name"
     printf '    start   %s\n' "$step_ts"
     printf '    run     %s\n' "$*"
-    step_rc=0
-    "$@" || step_rc=$?
+    # The output also goes to a per-step log, so a summary step can count
+    # tests; the exit code travels in a file because a pipe would hide it.
+    step_log="$LOGS/$(printf '%s' "$step_name" | tr -cs 'A-Za-z0-9' '-').log"
+    rm -f "$step_log.rc"
+    { rc=0; "$@" || rc=$?; echo "$rc" > "$step_log.rc"; } 2>&1 | tee "$step_log"
+    step_rc="$(cat "$step_log.rc" 2>/dev/null || echo 1)"
     printf '    elapsed %ss\n' "$(( $(now) - step_start ))"
     return "$step_rc"
 }
@@ -185,17 +189,30 @@ case "$mode" in
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    run_step "test inventory" python3 scripts/check-test-inventory.py
     run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;
   --full)
+    # The merge gate: every automated test in the repository except
+    # iOSDeviceTests (it needs a physical iPhone).
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
     build_and_gate mac-debug xcodebuild_mac build-for-testing
     build_and_gate ios-simulator xcodebuild_ios build
     build_and_gate package-release swift_test_list release
-    run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
+    # Tests/skip-list.tsv names every file that may skip; the env-gated ones
+    # (slow tier, benchmarks) are switched on here.
+    run_step "test inventory self-test" sh scripts/test-check-test-inventory.sh
+    run_step "test inventory" python3 scripts/check-test-inventory.py
+    run_step "unit tests, default and slow tier" \
+        env NOIRPX_SLOW_TESTS=1 NOIRPX_BENCHMARK=1 \
+        python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
+    run_step "run-unit-tests self-test" sh scripts/test-run-unit-tests.sh
+    run_step "diagnose-goal-queue self-test" sh scripts/test-diagnose-goal-queue.sh
+    run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    run_step "audio assets" python3 scripts/verify_audio_assets.py
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
@@ -204,23 +221,31 @@ case "$mode" in
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
         ENABLE_TESTABILITY=YES build-for-testing
-    run_step "hosted tests macOS Release" \
+    run_step "hosted tests macOS Release (all AppleHostTests)" \
         python3 scripts/hosted-test-watchdog.py --host-executable \
         "$PWD/DerivedData/mac-release/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx" -- \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
         ENABLE_TESTABILITY=YES test-without-building \
-        -only-testing:AppleHostTests/MetalRendererTests \
-        -only-testing:AppleHostTests/HeadlessStateRouteTests \
-        -only-testing:AppleHostTests/GameModelDisplayStateTests \
-        -only-testing:AppleHostTests/CraftingDeliveryTests \
-        -only-testing:AppleHostTests/SaveFolderIsolationTests \
-        -only-testing:AppleHostTests/WorkerWandOwnershipTests \
+        -only-testing:AppleHostTests \
         -parallel-testing-enabled NO \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 1800
+    run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only
+    # The phased schedule runs units on several threads: the replay gate under
+    # ThreadSanitizer (its own scratch path .build/tsan).
+    run_step "phased replay gate, ThreadSanitizer" sh scripts/phased-replay-gate.sh "$wt" --tsan
+    # The smoke test drives the Release app through its headless mode. The
+    # test-host build above cannot be launched on its own (no rpath to the
+    # embedded frameworks), so it gets a plain Release build.
+    run_step "headless smoke app build" \
+        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
+        -configuration Release -destination 'platform=macOS,arch=arm64' \
+        -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO build
+    run_step "headless smoke" sh scripts/headless-smoke.sh
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
+    run_step "test counts" python3 scripts/summarize-test-logs.py "$LOGS"
     ;;
   --ios)
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh

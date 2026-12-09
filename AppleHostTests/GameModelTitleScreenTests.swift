@@ -1556,7 +1556,7 @@ final class RunLoadTransitionTests: XCTestCase {
         startRun(model, seed: 101)
         model.pause()
 
-        // An earlier failed save leaves an error that a new save clears.
+        // An earlier failed save leaves an error that opening the save picker clears.
         let failed = expectEvent(model, .saveFailed)
         model.saveRun(slot: 4)
         await waitFor(failed, model)
@@ -1564,7 +1564,7 @@ final class RunLoadTransitionTests: XCTestCase {
 
         model.handleActionTag(.pauseSaveQuit)
         XCTAssertEqual(model.slotPicker, .save)
-        XCTAssertNotNil(model.saveError, "opening the picker does not begin a save")
+        XCTAssertNil(model.saveError, "opening the save picker clears the old status error")
 
         let saved = expectEvent(model, .saveCompleted)
         model.handleActionTag(.slotPickerSelect(1))

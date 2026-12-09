@@ -36,10 +36,16 @@ final class HeadlessStateRouteTests: XCTestCase {
     }
 
     func testEveryRouteReachesItsScreen() async throws {
+        let previousSaveDirectory = ProcessInfo.processInfo.environment[SaveStore.directoryEnvironmentKey]
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("headless-routes-\(UUID().uuidString)", isDirectory: true)
         SaveStore.setSharedForTesting(SaveStore(directory: root.appendingPathComponent("test-saves")))
         defer {
+            if let previousSaveDirectory {
+                setenv(SaveStore.directoryEnvironmentKey, previousSaveDirectory, 1)
+            } else {
+                unsetenv(SaveStore.directoryEnvironmentKey)
+            }
             SaveStore.setSharedForTesting(nil)
             try? FileManager.default.removeItem(at: root)
         }

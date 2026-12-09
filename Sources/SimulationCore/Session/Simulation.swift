@@ -1168,7 +1168,7 @@ public struct Simulation {
         }
         let blastFlashCells = processPendingExplosions(tick: nextTick, explodedCells: &explodedCells, blastCellCount: &blastCellCount, activeChunks: activeChunks)
         allFlashCells.append(contentsOf: blastFlashCells)
-        pendingExplosions.removeAll()
+        // pendingExplosions is drained inside processPendingExplosions via drainPendingExplosions
 
         // Mark the destroyed and crumbled (claimed) cells as moved this tick.
         moved.formUnion(Array(explodedCells))
@@ -1774,21 +1774,20 @@ public struct Simulation {
         // Process projectile-triggered explosions from pendingExplosions (same tick, chained).
         var localExplodedCells: Set<CellPosition> = []
         var localBlastCellCount = 0
-        var depth = 0
-        var allProjectileFlashCells: [CellPosition] = []
-        while !pendingExplosions.isEmpty && depth < maxChainDepth {
-            let input = pendingExplosions.removeFirst()
-            let result = applyExplosion(
-                input: input, tick: tick,
-                explodedCells: &localExplodedCells,
-                blastCellCount: &localBlastCellCount,
-                activeChunks: activeChunks
-            )
-            allProjectileFlashCells.append(contentsOf: result.blastFlash)
-            depth += 1
+        let (flashCells, processedCount) = drainPendingExplosions(
+            tick: tick,
+            explodedCells: &localExplodedCells,
+            blastCellCount: &localBlastCellCount,
+            activeChunks: activeChunks
+        )
+        let localFlash = flashCells  // Array preserves per-explosion order and duplicates
+        // Projectile phase: remove ONLY processed elements; leftovers stay for next tick.
+        if processedCount > 0 {
+            pendingExplosions.removeFirst(processedCount)
         }
         moved.formUnion(Array(localExplodedCells))
-        return allProjectileFlashCells.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+        // Projectile flash: sorted for digest stability (was already sorted in old code).
+        return localFlash.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
     /// Advances all debris particles for the current tick.
@@ -2530,18 +2529,49 @@ extension Simulation {
     /// Returns the combined blast flash cells from all explosions in this pass.
     mutating func processPendingExplosions(tick: UInt64, explodedCells: inout Set<CellPosition>, blastCellCount: inout Int, activeChunks: ChunkRegion? = nil) -> [CellPosition] {
         var flash: Set<CellPosition> = []
+        let (flashCells, processedCount) = drainPendingExplosions(
+            tick: tick,
+            explodedCells: &explodedCells,
+            blastCellCount: &blastCellCount,
+            activeChunks: activeChunks
+        )
+        flash.formUnion(flashCells)
+        // Material phase: clear ALL leftovers (not carried to next tick).
+        if processedCount > 0 {
+            pendingExplosions.removeAll(keepingCapacity: true)
+        }
+        return Array(flash).sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+    }
+
+    /// Drains up to `maxDepth` explosions from `pendingExplosions` using a head cursor (O(1) per pop).
+    /// Returns (flashCells: [CellPosition], processedCount: Int).
+    /// Does NOT modify `pendingExplosions` - caller must remove processed elements.
+    /// Flash cells are returned as a flat array in processing order (preserves per-explosion order and duplicates within an explosion).
+    internal mutating func drainPendingExplosions(
+        tick: UInt64,
+        explodedCells: inout Set<CellPosition>,
+        blastCellCount: inout Int,
+        activeChunks: ChunkRegion? = nil,
+        maxDepth: Int = maxChainDepth
+    ) -> (flashCells: [CellPosition], processedCount: Int) {
         var depth = 0
-
-        while !pendingExplosions.isEmpty && depth < maxChainDepth {
-            let input = pendingExplosions.removeFirst()
-            let result = applyExplosion(input: input, tick: tick, explodedCells: &explodedCells, blastCellCount: &blastCellCount, activeChunks: activeChunks)
-            flash.formUnion(result.blastFlash)
-
+        var head = 0
+        var flashCells: [CellPosition] = []
+        while head < pendingExplosions.count && depth < maxDepth {
+            let input = pendingExplosions[head]
+            head += 1
+            let result = applyExplosion(
+                input: input, tick: tick,
+                explodedCells: &explodedCells,
+                blastCellCount: &blastCellCount,
+                activeChunks: activeChunks
+            )
+            flashCells.append(contentsOf: result.blastFlash)
             depth += 1
         }
-
-        return Array(flash)
+        return (flashCells, depth)
     }
+
 }
 
 // MARK: - Phased material pass

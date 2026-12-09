@@ -237,14 +237,61 @@ xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 ```
 
 `scripts/checks.sh --full` runs `MetalRendererTests`,
-`HeadlessStateRouteTests`, `GameModelDisplayStateTests` and
-`CraftingDeliveryTests` from that target against a Release build
+`HeadlessStateRouteTests`, `GameModelDisplayStateTests`, `CraftingDeliveryTests` and
+`SaveFolderIsolationTests` from that target against a Release build
 (`ENABLE_TESTABILITY=YES`, into `DerivedData/mac-release`). The app's Metal
 shaders compile only at run time, so the renderer test is what catches a broken
 shader or pipeline, and a Release-only break is the one a Debug run misses. The
 route test drives each game state, the display state test covers which screens
 the HUD sees as playing, and the crafting test covers delivery into the wand.
 The rest of the target is not part of the routine checks.
+
+The step runs in two parts: `build-for-testing` builds the app and the test
+bundle, then `test-without-building` runs the tests under
+`scripts/hosted-test-watchdog.py`, so the watchdog's clock never covers
+compilation. The watchdog passes xcodebuild's output and exit code through
+unchanged and disarms at the first `Test Suite '…' started at` or
+`Test Case '…' started.` line. When no test has started within 120 s
+(`FIRST_TEST_BOUND_SECONDS`: five times the slowest measured healthy start,
+22 s, raised to a 120 s floor), it records the test host's state, sends
+xcodebuild SIGINT so it can finish its result bundle, kills xcodebuild's
+process tree 15 s later together with the test host (found by its executable
+path in this worktree's `DerivedData/mac-release`, because testmanagerd, not
+xcodebuild, launches it), and exits 124 with a message that starts:
+
+```text
+error: test host never connected: no test started within 120s (elapsed <seconds>s); stopped xcodebuild and its test host
+  last output: <last non-empty output line>
+  host: pid <pid> stat <state> etime <elapsed>
+  session: console user <user>, watchdog user <user>
+  result bundle: <path to the .xcresult>
+```
+
+The `host:` line reads `no host process launched` when no test host process
+was found, and a probe that fails reads `unavailable (<reason>)`. Without the
+watchdog this hang ("The test runner hung before establishing connection")
+ends after about 350 s with xcodebuild's exit 65; with it, a hang costs about
+146 s when `ps` answers promptly (the 120 s bound, up to 6 s of probes, the 15 s
+grace and 5 s for the kill), and longer when it does not: each process-tree
+`ps` pass may take up to 5 s, the host lookup up to 7 s (a 2 s attempt, then a
+5 s retry), and draining xcodebuild's output up to 5 s more.
+
+The likely cause, not proven, is a modal macOS privacy (TCC) prompt that
+blocks the test host at launch because app code touches a protected folder
+(Documents, Desktop, Downloads) on start. That is why Mac saves live in
+Application Support and the scheme's Test action sets `NOIRPX_SAVE_DIR`;
+whether that variable reaches the test host is unverified (goal
+`save-store-test-folder`). A missing or locked GUI login session is suspected,
+not confirmed. There is no session preflight: no session-state cause is
+established, which is not proof that one is ruled out.
+
+After exit 124, look on the console for a pending privacy prompt, compare the
+console user and watchdog user in the `session:` line, and open the result
+bundle. Exit 124 is a bug to find, not a run to repeat unchanged.
+`scripts/test-hosted-test-watchdog.sh` (a step of `--quick` and `--full`)
+drives the watchdog with a fake `xcodebuild` (passing, late, failing and
+never-connecting runs, a SIGTERM, a closed stdout) and checks that every
+hosted `xcodebuild test` in `scripts/checks.sh` runs under it.
 
 ### Save folder
 

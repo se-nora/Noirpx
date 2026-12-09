@@ -1,0 +1,293 @@
+#!/bin/sh
+# Self-test for scripts/hosted-test-watchdog.py: drives it with a fake
+# xcodebuild and checks that it passes a run through byte for byte with its
+# exit code (also when its stdout is closed early), lets a test start late
+# but within the bound, and stops a run whose test host never connects with
+# exit 124 and the named message, leaving no process behind (the fake's
+# child, grandchild and detached fake test host included); a SIGTERM of the
+# watchdog cleans up the same way. It also checks that every hosted
+# `xcodebuild test` in scripts/checks.sh runs under the watchdog.
+#
+# usage: scripts/test-hosted-test-watchdog.sh
+set -eu
+
+here="$(cd "$(dirname "$0")" && pwd)"
+helper="$here/hosted-test-watchdog.py"
+work="$(mktemp -d "${TMPDIR:-/tmp}/hosted-test-watchdog-selftest.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/Fake.app/Contents/MacOS" "$work/dd"
+host="$work/Fake.app/Contents/MacOS/Noirpx"
+ln -s /bin/sleep "$work/bin/sleeper"
+ln -s /bin/sleep "$host"
+
+printf 'Command line invocation:\n    xcodebuild test-without-building\n\377 raw byte\n' > "$work/out-a"
+printf "Test Case '-[F.T testA]' started.\nwarning: on stderr\n" > "$work/err-expected"
+printf "Test Case '-[F.T testA]' passed (0.001 seconds).\n** TEST SUCCEEDED **" > "$work/out-b"
+cat "$work/out-a" "$work/out-b" > "$work/out-expected"
+
+# Every process the fake starts names the work directory in its command line.
+cat > "$work/bin/xcodebuild" <<'EOF'
+#!/bin/sh
+work="$FAKE_WORK"
+case "$FAKE_MODE" in
+  pass)
+    cat "$work/out-a"; cat "$work/err-expected" >&2; cat "$work/out-b"
+    ;;
+  chatty-pass)
+    echo "Test Case '-[F.T testA]' started."
+    i=0
+    while [ "$i" -lt 5000 ]; do
+        echo "chatty line $i of the passing fake test run"; i=$((i + 1))
+    done
+    ;;
+  fail-after-start)
+    echo "Test Case '-[F.T testA]' started."
+    exit 65
+    ;;
+  late)
+    sleep 2
+    echo "Test Suite 'Selected tests' started at 2026-12-08 10:00:00.000."
+    sleep 4
+    ;;
+  never|never-ps-fails|never-ps-slow)
+    trap '' INT TERM
+    mkdir -p "$work/dd/Logs/Test/Test-Fake.xcresult"
+    echo "fake: waiting for the test runner"
+    "$work/bin/sleeper" 3600 &
+    sh -c '"$0" 3600 & wait' "$work/bin/sleeper" &
+    python3 -c '
+import os, sys
+host, pid_file = sys.argv[1], sys.argv[2]
+first = os.fork()
+if first == 0:
+    os.setsid()
+    if os.fork() == 0:
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        with open(pid_file + ".tmp", "w") as out:
+            out.write(str(os.getpid()))
+        os.rename(pid_file + ".tmp", pid_file)
+        os.execv(host, [host, "3600"])
+    os._exit(0)
+os.waitpid(first, 0)
+' "$work/Fake.app/Contents/MacOS/Noirpx" "$work/host.pid"
+    wait
+    ;;
+esac
+EOF
+chmod +x "$work/bin/xcodebuild"
+
+run() {  # run <mode> [watchdog args]...; the watchdog replaces the subshell
+    mode="$1"; shift
+    exec env FAKE_MODE="$mode" FAKE_WORK="$work" PATH="$work/bin:$PATH" python3 "$helper" \
+        --host-executable "$host" --report "$work/report-$mode" "$@" \
+        -- xcodebuild -derivedDataPath "$work/dd" test-without-building
+}
+
+no_survivors() {
+    sleep 1
+    if pgrep -fl "$work"; then
+        echo "FAIL $1: processes survived"; pkill -9 -f "$work"; exit 1
+    fi
+}
+
+fail() {  # fail <case> <reason>; prints the case's output files
+    echo "FAIL $1: $2"
+    for file in "$work/stdout-$1" "$work/stderr-$1" "$work/report-$1"; do
+        [ -f "$file" ] && { echo "--- $file"; cat "$file"; echo; }
+    done
+    exit 1
+}
+
+expect_rc() {  # expect_rc <case> <exit code> [watchdog args]...
+    name="$1"; want="$2"; shift 2
+    rc=0
+    (run "$name" "$@") > "$work/stdout-$name" 2> "$work/stderr-$name" || rc=$?
+    [ "$rc" = "$want" ] || fail "$name" "exit $rc, expected $want"
+    if grep -q "never connected" "$work/stdout-$name" "$work/stderr-$name"; then
+        [ "$want" = 124 ] || fail "$name" "unexpected never-connected message"
+    fi
+}
+
+# Joins backslash continuations and checks that every statement running
+# `xcodebuild test` (or test-without-building) is wrapped by the watchdog and
+# that a wrapped one runs test-without-building, so the bound never covers a
+# build. Returns 1 and prints the statement when not.
+check_wiring() {
+    statements="$(grep -v '^[[:space:]]*#' "$1" | sed -e ':a' -e '/\\$/N' -e 's/\\\n/ /' -e 'ta')"
+    hosted=0
+    while IFS= read -r statement; do
+        case "$statement" in *xcodebuild*) ;; *) continue ;; esac
+        printf '%s\n' "$statement" \
+            | grep -Eq '(^|[[:space:]])(test|test-without-building)([[:space:]]|$)' || continue
+        hosted=1
+        if ! printf '%s\n' "$statement" | grep -q 'hosted-test-watchdog.py --host-executable'; then
+            echo "not under the watchdog: $statement"; return 1
+        fi
+        if printf '%s\n' "$statement" | grep -Eq '(^|[[:space:]])test([[:space:]]|$)' \
+            || ! printf '%s\n' "$statement" | grep -Eq '(^|[[:space:]])test-without-building([[:space:]]|$)'; then
+            echo "watchdog run is not test-without-building: $statement"; return 1
+        fi
+    done <<EOF
+$statements
+EOF
+    [ "$hosted" = 1 ] || { echo "no hosted xcodebuild test statement in $1"; return 1; }
+}
+
+rc=0
+python3 "$helper" -- xcodebuild > /dev/null 2> "$work/stderr-usage" || rc=$?
+[ "$rc" = 2 ] || fail usage "exit $rc, expected 2"
+grep -q "usage:" "$work/stderr-usage" || fail usage "no usage text"
+echo "ok   usage"
+
+expect_rc pass 0 --first-test-bound 4
+cmp -s "$work/stdout-pass" "$work/out-expected" || fail pass "stdout differs from the fake's"
+cmp -s "$work/stderr-pass" "$work/err-expected" || fail pass "stderr differs from the fake's"
+grep -q '^outcome=passed-through$' "$work/report-pass" || fail pass "report outcome"
+echo "ok   pass"
+
+{ (run chatty-pass --first-test-bound 4) 2> "$work/stderr-closed-stdout"; echo $? > "$work/rc-closed"; } \
+    | head -c 1 > /dev/null
+[ "$(cat "$work/rc-closed")" = 0 ] || fail closed-stdout "exit $(cat "$work/rc-closed"), expected 0"
+grep -q '^outcome=passed-through$' "$work/report-chatty-pass" || fail closed-stdout "report outcome"
+grep -Eq '^first_test_seconds=[0-9]+\.[0-9]+$' "$work/report-chatty-pass" \
+    || fail closed-stdout "no first test time in the report"
+if grep -q "never connected" "$work/stderr-closed-stdout"; then
+    fail closed-stdout "unexpected never-connected message"
+fi
+echo "ok   closed-stdout"
+
+expect_rc fail-after-start 65 --first-test-bound 4
+echo "ok   fail-after-start"
+
+expect_rc late 0 --first-test-bound 4
+awk -F= '$1 == "first_test_seconds" { found = 1; if (!($2 + 0 >= 2)) exit 1 } END { exit !found }' \
+    "$work/report-late" || fail late "first test reported before 2 s"
+echo "ok   late"
+
+bound=4
+grace=1
+kill_wait="$(python3 -c 'import importlib.util as u, sys
+spec = u.spec_from_file_location("watchdog", sys.argv[1]); module = u.module_from_spec(spec)
+spec.loader.exec_module(module); print(module.KILL_WAIT_SECONDS)' "$helper")"
+upper=$((bound + grace + kill_wait + 3))
+started="$(date +%s)"
+expect_rc never 124 --first-test-bound "$bound" --grace "$grace"
+elapsed=$(($(date +%s) - started))
+[ "$elapsed" -ge "$bound" ] && [ "$elapsed" -le "$upper" ] \
+    || fail never "took ${elapsed}s, expected ${bound}s to ${upper}s"
+[ -f "$work/host.pid" ] || fail never "the fake test host never started"
+host_pid="$(cat "$work/host.pid")"
+for pattern in "^error: test host never connected: no test started within ${bound}s \(elapsed [0-9]+s\)" \
+    "^  last output: fake: waiting for the test runner$" \
+    "^  host: pid $host_pid " \
+    "^  session: console user [^,]+, watchdog user " \
+    "^  result bundle: .*/dd/Logs/Test/Test-Fake.xcresult$" \
+    "^  likely cause \(not proven\): a modal macOS privacy \(TCC\) prompt"; do
+    grep -Eq "$pattern" "$work/stderr-never" || fail never "no match for '$pattern'"
+done
+grep -q "^host=pid $host_pid " "$work/report-never" || fail never "report has no host pid"
+grep -q '^outcome=never-connected$' "$work/report-never" || fail never "report outcome"
+no_survivors never
+echo "ok   never"
+
+# A fake `ps` first on PATH: FAKE_PS=fail makes every call fail, FAKE_PS=hang-twice
+# makes the first two `ps -axww` calls hang; everything else is the real ps.
+cat > "$work/bin/ps" <<'EOF'
+#!/bin/sh
+case "${FAKE_PS:-}" in
+  fail)
+    echo "fake ps: failing" >&2; exit 1
+    ;;
+  hang-twice)
+    if [ "$1" = -axww ]; then
+        n="$(cat "$FAKE_WORK/ps-count" 2>/dev/null || echo 0)"; n=$((n + 1))
+        echo "$n" > "$FAKE_WORK/ps-count"
+        [ "$n" -le 2 ] && exec sleep 30
+    fi
+    ;;
+esac
+exec /bin/ps "$@"
+EOF
+chmod +x "$work/bin/ps"
+
+# Every ps call fails: the process group fallback still stops xcodebuild and
+# its children; the detached fake host is in another session, so the message
+# must say it was not checked, and the test stops it by its pid.
+rm -f "$work/host.pid"
+FAKE_PS=fail; export FAKE_PS
+expect_rc never-ps-fails 124 --first-test-bound 3 --grace 1
+unset FAKE_PS
+[ -f "$work/host.pid" ] || fail never-ps-fails "the fake test host never started"
+host_pid="$(cat "$work/host.pid")"
+kill -9 "$host_pid" 2> /dev/null || true
+for pattern in "^error: test host never connected: no test started within 3s" \
+    "^  host: unavailable \(" \
+    "^  survivors: host not checked \(ps failed: " \
+    "^  likely cause \(not proven\)"; do
+    grep -Eq "$pattern" "$work/stderr-never-ps-fails" || fail never-ps-fails "no match for '$pattern'"
+done
+sleep 1
+if pgrep -fl "$work/bin/sleeper"; then
+    echo "FAIL never-ps-fails: the xcodebuild tree survived"; pkill -9 -f "$work"; exit 1
+fi
+no_survivors never-ps-fails
+echo "ok   never-ps-fails"
+
+# The first two host probes time out (2 s): the evidence line says so, the kill
+# path retries with the longer timeout, and the host is found and killed.
+rm -f "$work/host.pid" "$work/ps-count"
+FAKE_PS=hang-twice; export FAKE_PS
+expect_rc never-ps-slow 124 --first-test-bound 3 --grace 1
+unset FAKE_PS
+[ -f "$work/host.pid" ] || fail never-ps-slow "the fake test host never started"
+[ "$(cat "$work/ps-count" 2> /dev/null || echo 0)" = 3 ] \
+    || fail never-ps-slow "expected 3 host lookups (probe, 2 s attempt, 5 s retry), saw $(cat "$work/ps-count" 2> /dev/null || echo 0)"
+for pattern in "^  host: unavailable \(ps timed out after 2s\)$" "^error: test host never connected"; do
+    grep -Eq "$pattern" "$work/stderr-never-ps-slow" || fail never-ps-slow "no match for '$pattern'"
+done
+if grep -q "host not checked\|survivors:" "$work/stderr-never-ps-slow"; then
+    fail never-ps-slow "the retry should have checked the host"
+fi
+no_survivors never-ps-slow
+echo "ok   never-ps-slow"
+
+rm -f "$work/host.pid"
+(run never --first-test-bound 600) > "$work/stdout-signal" 2> "$work/stderr-signal" &
+pid=$!
+waited=0
+until [ -f "$work/host.pid" ]; do
+    [ "$waited" -lt 100 ] || { kill -TERM "$pid"; fail signal "the fake test host never started"; }
+    sleep 0.1; waited=$((waited + 1))
+done
+kill -TERM "$pid"
+rc=0; wait "$pid" || rc=$?
+[ "$rc" = 143 ] || fail signal "exit $rc, expected 143"
+no_survivors signal
+echo "ok   signal"
+
+check_wiring "$here/checks.sh" || fail wiring "scripts/checks.sh runs a hosted test outside the watchdog"
+echo "ok   wiring"
+
+cat > "$work/unwrapped.sh" <<'EOF'
+run_step "x" \
+    xcodebuild -scheme Noirpx \
+    ENABLE_TESTABILITY=YES test -only-testing:A/B
+EOF
+cat > "$work/wrapped-test.sh" <<'EOF'
+run_step "x" \
+    python3 scripts/hosted-test-watchdog.py --host-executable "$PWD/x" -- \
+    xcodebuild -scheme Noirpx \
+    ENABLE_TESTABILITY=YES test -only-testing:A/B
+EOF
+for fixture in unwrapped:"not under the watchdog" wrapped-test:"not test-without-building"; do
+    name="${fixture%%:*}"
+    reason="${fixture#*:}"
+    if check_wiring "$work/$name.sh" > "$work/wiring-$name"; then
+        fail wiring-negative "$name fixture passed the wiring check"
+    fi
+    grep -q "$reason" "$work/wiring-$name" || fail wiring-negative "$name fixture failed for another reason"
+done
+echo "ok   wiring-negative"
+echo "all hosted-test-watchdog self-tests passed"

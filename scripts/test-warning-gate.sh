@@ -77,6 +77,21 @@ printf 'note: warning: %s/C.swift:3:8 ignoring import\n' "$root" > tool.log
 python3 "$gate" --print --logs tool.log > out
 printf '1\t-\tC.swift ignoring import\n' | cmp -s - out || fail "position kept in a message"
 
+# exits <code> <log> <what>: the gate's exit code on one log. 1 is a warning in
+# the log, 3 a fault of the baseline alone.
+exits() {
+    rc=0
+    python3 "$gate" --logs "$2" > out 2>&1 || rc=$?
+    [ "$rc" -eq "$1" ] || fail "$3: exit $rc, not $1"
+}
+exits 1 more.log "a new warning"
+mv Tests/WarningBaseline.txt kept-baseline
+exits 1 two.log "warnings with no baseline anywhere"
+printf 'not a baseline\n' > Tests/WarningBaseline.txt
+exits 3 quiet.log "a malformed baseline and a quiet log"
+exits 1 two.log "a malformed baseline and warnings"
+mv kept-baseline Tests/WarningBaseline.txt
+
 # A branch cannot add entries to the baseline it took from main.
 git init -q -b main
 git add Tests/WarningBaseline.txt
@@ -86,4 +101,17 @@ python3 "$gate" --print --logs more.log > Tests/WarningBaseline.txt
 python3 "$gate" --logs more.log > out 2>&1 && fail "a grown baseline passed"
 WARNING_GATE_ALLOW_GROWTH=1 python3 "$gate" --logs more.log > out 2>&1 \
     || fail "the owner override did not work"
+# A grown or malformed baseline hides no warning the fork point's lacks.
+git checkout -q Tests/WarningBaseline.txt
+printf '1\t-\tbranch only\n' >> Tests/WarningBaseline.txt
+exits 3 two.log "a grown baseline and baselined warnings"
+grep -q 'FAIL, Tests/WarningBaseline.txt has entries main does not' out \
+    || fail "the growth is not named"
+exits 1 more.log "a grown baseline and a new warning"
+grep -q 'B.swift:1:1: new one' out || fail "the new warning is not named beside the growth"
+WARNING_GATE_ALLOW_GROWTH=1 python3 "$gate" --logs two.log > out 2>&1 \
+    || fail "the owner override did not accept a grown baseline"
+printf 'not a baseline\n' > Tests/WarningBaseline.txt
+exits 3 two.log "a malformed baseline on a branch and baselined warnings"
+exits 1 more.log "a malformed baseline on a branch and a new warning"
 echo "test-warning-gate: PASS"

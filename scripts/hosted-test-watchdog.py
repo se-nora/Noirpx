@@ -184,6 +184,7 @@ def process_tree(roots):
         found |= more
 
 
+# scripts/build-limit.py imports this; keep it bounded and never raising.
 def kill_trees(roots):
     """SIGKILL every process under the roots. Each process is stopped first,
     so none forks or reparents unseen. If the process table cannot be read,

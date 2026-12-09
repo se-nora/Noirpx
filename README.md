@@ -192,14 +192,21 @@ code. The gate fails on a warning missing from `Tests/WarningBaseline.txt`
 (file and message, with a count, so moving lines changes nothing); a baselined
 one absent from the log passes. Such a warning prints only when the step that
 emits it runs, so read the output of day-to-day builds too. The checks build
-that failed the gate leaves `.build/checks-logs/<build>.gate-failed` and is
-rebuilt cold on the next run until it passes: its package configuration
-directory is removed, or `xcodebuild clean` runs on its `DerivedData`
-directory. A new warning must be fixed. After fixing a baselined one, delete
-its line from the file; never add one: a branch whose file has entries `main`
-lacks fails. Only the project owner re-records a larger file, for example
-after a toolchain update: `WARNING_GATE_ALLOW_GROWTH=1`, with `--print` giving
-the new content.
+whose log held an unbaselined warning leaves
+`.build/checks-logs/<build>.gate-failed` and is rebuilt cold on the next run
+until its log is clean: its package configuration directory is removed, or
+`xcodebuild clean` runs on its `DerivedData` directory. A baseline that is
+grown, malformed or missing fails the gate without that marker, and the log is
+still judged: against the entries that both the file and the branch's fork point
+on `main` list, or against whichever of the two can be read when the other
+cannot (none when neither can). Each of these builds is stopped, with its whole
+process tree and a `timeout` error, after 3600 seconds
+(`NOIRPX_CHECKS_BUILD_LIMIT` overrides it; time queued for a build slot does not
+count). A new warning must be fixed. After fixing a baselined one, delete its
+line from the file; never add one: a branch whose file has entries `main` lacks
+fails. Only the project owner re-records a larger file, for example after a
+toolchain update: `WARNING_GATE_ALLOW_GROWTH=1`, with `--print` giving the new
+content.
 
 Agent editing conventions (mandatory for all goal passes) are documented in
 `docs/agent-editing-conventions.md` and enforced as a `scripts/checks.sh`

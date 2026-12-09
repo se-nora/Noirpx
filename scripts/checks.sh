@@ -39,11 +39,23 @@
 # that changes code.
 #
 # A tool prints its warnings only when the step that emits them runs, so a
-# build that fails the gate leaves .build/checks-logs/<build>.gate-failed, and
-# the next run invalidates that build alone before building it: package-<config>
-# removes .build/<config> (the files at the root of .build stay); mac-debug and
-# ios-simulator run xcodebuild clean on their DerivedData directory. The marker
-# goes when that build passes the gate.
+# build whose log holds a warning the baseline lacks leaves
+# .build/checks-logs/<build>.gate-failed, and the next run invalidates that
+# build alone before building it: package-<config> removes .build/<config> (the
+# files at the root of .build stay); mac-debug and ios-simulator run xcodebuild
+# clean on their DerivedData directory. The marker goes when that build's log
+# holds no such warning. A gate that fails on the baseline alone (grown,
+# malformed or missing; exit 3) leaves no marker, and the log is still judged:
+# against the entries that both the file and the branch's fork point on main
+# list, or against whichever of the two can be read when the other cannot (none
+# when neither can).
+#
+# Each of these builds runs under scripts/build-limit.py with a wall-clock limit
+# of 3600 s (NOIRPX_CHECKS_BUILD_LIMIT overrides it); time queued for a loop
+# build slot does not count. On the limit the build's whole process tree is
+# killed and the step exits 124 with a "timeout" error naming the build; a
+# timed-out build leaves no marker. The tree is also killed when the run is
+# interrupted or this shell (its pid) is gone. xcodebuild clean has no limit.
 #
 # --full runs every automated test and is the merge gate. --quick is the
 # faster check for work in progress: no slow tier, no app host tests.
@@ -83,24 +95,37 @@ run_step() {
 # run_step runs its command with set -e off, so every command in the functions
 # below handles its own failure.
 
+# build_tool <build> <command...>: run a build command under the build limit;
+# with an empty build name (a clean), run it as is.
+build_tool() {
+    bt_name="$1"; shift
+    if [ -n "$bt_name" ]; then
+        python3 scripts/build-limit.py "$bt_name" "$$" "$@"
+    else
+        "$@"
+    fi
+}
+
+# xcodebuild_mac <action> [<build>], xcodebuild_ios <action> [<build>]
 xcodebuild_mac() {
-    xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
+    build_tool "${2:-}" xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
         -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac CODE_SIGNING_ALLOWED=NO "$1"
 }
 
 xcodebuild_ios() {
-    xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
+    build_tool "${2:-}" xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
         -destination 'generic/platform=iOS Simulator' \
         -derivedDataPath DerivedData/ios-simulator CODE_SIGNING_ALLOWED=NO "$1"
 }
 
-# swift_test_list <config>: `swift test list` as the unit-test step runs it.
-# SwiftPM writes its build progress and diagnostics to stderr and the ~2,000
-# test ids to stdout; the ids go to .build/checks-logs/package-<config>.tests
-# so that only the build output reaches the screen and the build log.
+# swift_test_list <config> [<build>]: `swift test list` as the unit-test step
+# runs it. SwiftPM writes its build progress and diagnostics to stderr and the
+# ~2,000 test ids to stdout; the ids go to
+# .build/checks-logs/package-<config>.tests so that only the build output
+# reaches the screen and the build log.
 swift_test_list() {
-    swift test list -c "$1" --scratch-path "$SCRATCH" > "$LOGS/package-$1.tests" || return $?
+    build_tool "${2:-}" swift test list -c "$1" --scratch-path "$SCRATCH" > "$LOGS/package-$1.tests" || return $?
 }
 
 # logged <log> <command...>: run the command, print its output and write it to
@@ -157,8 +182,9 @@ invalidate() {
 }
 
 # build_and_gate <build> <command...>: build into .build/checks-logs/<build>.log
-# and run the warning gate on that log; a gate failure leaves the build's
-# marker, which invalidates it before the next run builds it.
+# (the command gets <build> as its last argument) and run the warning gate on
+# that log; an unbaselined warning in it leaves the build's marker, which
+# invalidates it before the next run builds it.
 build_and_gate() {
     bg_name="$1"; shift
     bg_log="$LOGS/$bg_name.log"
@@ -166,14 +192,16 @@ build_and_gate() {
     if [ -e "$bg_marker" ]; then
         run_step "invalidate $bg_name (warning gate failed)" invalidate "$bg_name" || return $?
     fi
-    run_step "build $bg_name" logged "$bg_log" "$@" || return $?
+    run_step "build $bg_name" logged "$bg_log" "$@" "$bg_name" || return $?
     bg_gate_rc=0
     run_step "warning gate $bg_name" python3 scripts/warning-gate.py --logs "$bg_log" || bg_gate_rc=$?
-    if [ "$bg_gate_rc" -ne 0 ]; then
-        : > "$bg_marker" || echo "error: cannot write gate failure marker '$bg_marker'; the next run will not rebuild $bg_name cold" >&2
-        return "$bg_gate_rc"
-    fi
-    rm -f "$bg_marker" || return 1
+    # 3: the gate failed on the baseline alone, so a cold build has nothing to
+    # repeat. Any other failure (a gate crash included) marks.
+    case "$bg_gate_rc" in
+      0|3) rm -f "$bg_marker" || return 1 ;;
+      *) : > "$bg_marker" || echo "error: cannot write gate failure marker '$bg_marker'; the next run will not rebuild $bg_name cold" >&2 ;;
+    esac
+    return "$bg_gate_rc"
 }
 
 overall_start="$(now)"
@@ -181,6 +209,7 @@ overall_start="$(now)"
 case "$mode" in
   --quick)
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
+    run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     if [ "${NOIRPX_WARNING_GATE:-0}" = 1 ]; then
         build_and_gate mac-debug xcodebuild_mac build-for-testing
         build_and_gate ios-simulator xcodebuild_ios build
@@ -198,6 +227,7 @@ case "$mode" in
     # The merge gate: every automated test in the repository except
     # iOSDeviceTests (it needs a physical iPhone).
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
+    run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     build_and_gate mac-debug xcodebuild_mac build-for-testing
     build_and_gate ios-simulator xcodebuild_ios build
     build_and_gate package-release swift_test_list release
@@ -249,6 +279,7 @@ case "$mode" in
     ;;
   --ios)
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
+    run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
     build_and_gate mac-debug xcodebuild_mac build-for-testing
     build_and_gate ios-simulator xcodebuild_ios build
     build_and_gate package-debug swift_test_list debug

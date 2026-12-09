@@ -1,10 +1,10 @@
 /// A seeded, replayable course. All game state advances on completed material ticks.
 public struct BeaconRun {
-    public enum Outcome: Equatable, Sendable {
+    public enum Outcome: Equatable, Sendable, CaseIterable {
         case playing, won, fell, exhausted
     }
 
-    public enum DamageSource: String, Equatable, Sendable {
+    public enum DamageSource: String, Equatable, Sendable, CaseIterable {
         case fire, vent, warden
     }
 

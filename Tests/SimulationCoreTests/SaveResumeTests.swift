@@ -374,7 +374,7 @@ final class SaveResumeTests: XCTestCase {
 
     /// Save a level-1 run (noSanctuary), restore, mark both levelComplete,
     /// transition both to level 2 via nextLevel, and assert post-transition determinism.
-    /// This avoids the known restore bug for level ≥ 2 (seed double-mix mismatch in restore).
+    /// A level-2 save restored directly is covered by `testLevelTwoSaveRestoresSameWorld`.
     func testResumeAfterLevelTransition() throws {
         let seed: UInt64 = 7
         var control = try CaveRun(seed: seed, modifiers: .noSanctuary)

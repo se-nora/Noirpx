@@ -250,6 +250,27 @@ final class RunPersistenceFlowTests: XCTestCase {
         }
     }
 
+    /// A committed wand edit reaches the save state and the slot card summary.
+    func testSaveSummaryNamesCommittedWandEdit() throws {
+        var run = try smallRun()
+        let preEditSummary = SaveSlotMetadataExtraction()
+            .metadata(from: run, slot: 1, date: Date(), fileSize: 0).wandSummary
+        let waterjet = try XCTUnwrap(RecipeRegistry.blueprintById["waterjet"])
+        let firebolt = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
+        var edit = [Spell?](repeating: nil, count: run.wands[0].slots.count)
+        edit[0] = Spell(blueprint: waterjet)
+        edit[1] = Spell(blueprint: firebolt)
+        XCTAssertEqual(run.commitActiveWandSlots(edit), .applied)
+
+        let controller = WandController(wand: run.activeWand, manaPool: ManaPool())
+        let state = try RunSavePreparation.saveState(run: run, wandController: controller)
+        XCTAssertEqual(state.wands[0].slots[0]?.blueprintId, "waterjet")
+        let summary = SaveSlotMetadataExtraction()
+            .metadata(from: run, slot: 1, date: Date(), fileSize: 0).wandSummary
+        XCTAssertEqual(summary, "\(waterjet.name) +1")
+        XCTAssertNotEqual(summary, preEditSummary)
+    }
+
     func testRefusalMessagesNonEmpty() {
         let expected: [(RunSaveRefusal, String)] = [
             (.hardcore, "Hardcore runs cannot be saved"),

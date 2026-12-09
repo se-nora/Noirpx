@@ -107,7 +107,8 @@ catch clicks through it.
   Display-only. `GameModel.toggleInventory()` closes the world map and opens
   the inventory when the map is open, and otherwise toggles the inventory.
   The wand data is the worker's live `WandController` wand
-  (`SnapshotBundle.activeWand`, `nextWandSlotIndex`).
+  (`SnapshotBundle.activeWand`, `nextWandSlotIndex`); in a Cave Run its slots
+  and selected slot are mirrored from `CaveRun.wands[0]`, their owner.
 - **`MaterialPicker`** (`Q`, `PAL`): bottom center inside the safe area, above
   the bottom touch buttons. A header with the brush
   radius, then Erase and every discovered drawable material

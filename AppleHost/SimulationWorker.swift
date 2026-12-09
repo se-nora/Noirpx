@@ -262,6 +262,15 @@ final class SimulationWorker {
         caveRunSession.seed
     }
 
+    /// The cave run's active wand; nil outside cave-run mode. Valid only while the thread is not running.
+    internal var runActiveWandForTesting: Wand? { caveRun?.wands.first }
+
+    /// The worker's wand controller. Valid only while the thread is not running.
+    internal var wandControllerForTesting: WandController? {
+        get { wandController }
+        set { wandController = newValue }
+    }
+
     // MARK: - Worker Thread Loop
 
     /// Runs the simulation at a fixed 60 Hz rate, mirroring the host's display-link
@@ -438,26 +447,32 @@ final class SimulationWorker {
         }
     }
 
-    /// Puts a crafted spell into the first empty slot of the firing wand, else
-    /// over its selected slot. A Cave Run also keeps the slots in `wands[0]`,
-    /// which level changes, the sanctuary and saves read. False, changing
-    /// nothing, when no run is loaded or `CraftingGating` refuses.
+    /// Puts a crafted spell into the firing wand's `slotIndexForNewSpell`. In a
+    /// Cave Run, `CaveRun.wands[0]` owns the slots: the run takes the spell first
+    /// and the controller copies that one slot, so its other slots keep their live
+    /// cooldowns. A streamed run has no `CaveRun`; the controller takes it
+    /// directly. False, changing nothing, when no run is loaded, `CraftingGating`
+    /// refuses or the run refuses the slot.
     private func deliverCraft(_ spell: Spell) -> Bool {
         guard var wc = wandController else { return false }
-        let allowed: Bool
-        if let run = caveRun {
-            allowed = CraftingGating.isAllowed(
-                outcome: run.outcome, sanctuaryState: run.sanctuaryState, perks: run.activePerks)
-        } else if streamedRun != nil {
-            allowed = CraftingGating.isAllowed(
-                outcome: .playing, sanctuaryState: .notInSanctuary, perks: grantedPerks)
-        } else {
-            allowed = false
+        if var run = caveRun {
+            guard CraftingGating.isAllowed(
+                outcome: run.outcome, sanctuaryState: run.sanctuaryState, perks: run.activePerks),
+                let wand = run.wands.first else { return false }
+            guard wc.wand.slots.count == wand.slots.count else {
+                assertionFailure("controller and run active wand capacity diverged"); return false
+            }
+            let slot = wand.slotIndexForNewSpell
+            guard run.placeSpellInActiveWand(spell, at: slot) == .applied else { return false }
+            caveRun = run
+            wc.wand.slots[slot] = run.activeWand.slots[slot]
+            wandController = wc
+            return true
         }
-        guard allowed else { return false }
-        wc.setSpell(spell, at: wc.wand.slots.firstIndex(where: { $0 == nil }) ?? wc.wand.activeSlotIndex)
+        guard streamedRun != nil, CraftingGating.isAllowed(
+            outcome: .playing, sanctuaryState: .notInSanctuary, perks: grantedPerks) else { return false }
+        wc.setSpell(spell, at: wc.wand.slotIndexForNewSpell)
         wandController = wc
-        caveRun?.wands[0].slots = wc.wand.slots
         return true
     }
 
@@ -918,7 +933,10 @@ final class SimulationWorker {
             }
 
         case .cycleWandSlot(let delta):
-            wandController?.cycleActiveSlot(delta)
+            // Index only: the controller's slots hold live cooldowns.
+            if run.cycleActiveWandSlot(by: delta) == .applied {
+                mirrorRunWandIntoController(run, includingSlots: false)
+            }
 
         case .castAim:
             // Cast aim is carried in the input payload; no worker state to update.
@@ -947,20 +965,18 @@ final class SimulationWorker {
             break
 
         case .commitWandEdit(let buffer):
-            // Buffer already applied to activeWand by main thread (commitWandEdit
-            // copies wandEditBuffer into activeWand.slots before enqueuing).
-            // Sync worker's wand to match the committed buffer for consistency.
-            if var wc = wandController, buffer.count == wc.wand.slots.count {
-                wc.wand.slots = buffer
-                self.wandController = wc
+            // The edit buffer lives in GameModel; the run owns the wand. Commit to
+            // the run, then mirror. Sanctuary-only; casting is not expected there,
+            // so the buffer's cooldowns are not expected below the live ones.
+            if run.commitActiveWandSlots(buffer) == .applied {
+                mirrorRunWandIntoController(run, includingSlots: true)
             }
 
-        case .discardWandEdit(let preEditWand):
-            // Restore wand to pre-edit state.
-            if var wc = wandController {
-                wc.wand = preEditWand
-                self.wandController = wc
-            }
+        case .discardWandEdit:
+            // The uncommitted buffer never reached the run, and the payload is
+            // ignored. Re-align the controller with the run's wand (sanctuary-only;
+            // casting is not expected there).
+            mirrorRunWandIntoController(run, includingSlots: true)
 
         case .resetClock:
             scheduler.reset()
@@ -971,6 +987,20 @@ final class SimulationWorker {
             // Handled in drainAndProcessCommands; should not reach here.
             break
         }
+    }
+
+    /// Copies the run's selected slot, and with `includingSlots` its slots, into the
+    /// controller. Mana, cooldown ticking, cast state and RNG stay controller-owned.
+    /// Copy slots only in the sanctuary (commit/discard): copying them in a cave run
+    /// would overwrite live per-slot cooldowns with the run's stale copy.
+    private func mirrorRunWandIntoController(_ run: CaveRun, includingSlots: Bool) {
+        guard var wc = wandController, let wand = run.wands.first else { return }
+        guard wc.wand.slots.count == wand.slots.count else {
+            assertionFailure("controller and run active wand capacity diverged"); return
+        }
+        if includingSlots { wc.wand.slots = wand.slots }
+        wc.wand.activeSlotIndex = wand.activeSlotIndex
+        wandController = wc
     }
 
     /// `applyCommand` for the streamed run: paint goes through the run's
@@ -1051,7 +1081,6 @@ final class SimulationWorker {
 
     private struct CaveRunSession {
         var seed: UInt64
-        var wands: [Wand] = []
         var level: Int = 1
         var progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil
         init(seed: UInt64 = 42) { self.seed = seed }

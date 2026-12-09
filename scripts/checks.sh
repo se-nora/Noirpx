@@ -216,6 +216,7 @@ case "$mode" in
         -only-testing:AppleHostTests/GameModelDisplayStateTests \
         -only-testing:AppleHostTests/CraftingDeliveryTests \
         -only-testing:AppleHostTests/SaveFolderIsolationTests \
+        -only-testing:AppleHostTests/WorkerWandOwnershipTests \
         -parallel-testing-enabled NO \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 1800
     run_step "simcore-layout" sh scripts/simcore-layout.sh

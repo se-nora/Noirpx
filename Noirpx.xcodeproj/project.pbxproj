@@ -134,6 +134,7 @@
 		A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003e /* AudioEngineMixerTests.swift */; };
 		A100000000000000000000F7 /* AudioEngineRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F7 /* AudioEngineRegressionTests.swift */; };
 		A100000000000000000000F9 /* AudioEngineDeterministicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F9 /* AudioEngineDeterministicTests.swift */; };
+		A100000000000000000000F8 /* WorkerWandOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */; };
 		A10000000000000000000064 /* AudioEngineMusicLayersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */; };
 		A10000000000000000000044 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000044 /* SettingsStore.swift */; };
 		A10000000000000000000045 /* SettingsStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000045 /* SettingsStoreTests.swift */; };
@@ -215,6 +216,7 @@
 		A2000000000000000000003e /* AudioEngineMixerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineMixerTests.swift; sourceTree = "<group>"; };
 		A200000000000000000000F7 /* AudioEngineRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineRegressionTests.swift; sourceTree = "<group>"; };
 		A200000000000000000000F9 /* AudioEngineDeterministicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineDeterministicTests.swift; sourceTree = "<group>"; };
+		A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerWandOwnershipTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineMusicLayersTests.swift; sourceTree = "<group>"; };
 
 		A20000000000000000000029 /* music-surface-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-surface-base.caf; sourceTree = "<group>"; };
@@ -481,6 +483,7 @@
 				A2000000000000000000003e /* AudioEngineMixerTests.swift */,
 				A200000000000000000000F7 /* AudioEngineRegressionTests.swift */,
 				A200000000000000000000F9 /* AudioEngineDeterministicTests.swift */,
+				A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */,
 				A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */,
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
@@ -728,6 +731,7 @@
 				A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */,
 				A100000000000000000000F7 /* AudioEngineRegressionTests.swift in Sources */,
 				A100000000000000000000F9 /* AudioEngineDeterministicTests.swift in Sources */,
+				A100000000000000000000F8 /* WorkerWandOwnershipTests.swift in Sources */,
 				A10000000000000000000064 /* AudioEngineMusicLayersTests.swift in Sources */,
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
 				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,

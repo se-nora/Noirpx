@@ -252,15 +252,28 @@ the `Noirpx` scheme's Test action:
 xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 ```
 
-`scripts/checks.sh --full` runs `MetalRendererTests`,
-`HeadlessStateRouteTests`, `GameModelDisplayStateTests`, `CraftingDeliveryTests` and
-`SaveFolderIsolationTests` from that target against a Release build
-(`ENABLE_TESTABILITY=YES`, into `DerivedData/mac-release`). The app's Metal
-shaders compile only at run time, so the renderer test is what catches a broken
-shader or pipeline, and a Release-only break is the one a Debug run misses. The
-route test drives each game state, the display state test covers which screens
-the HUD sees as playing, and the crafting test covers delivery into the wand.
-The rest of the target is not part of the routine checks.
+`scripts/checks.sh <worktree> --full` is the merge gate and runs every
+automated test: the warning gate, the test inventory, the unit tests with the
+slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS` and `NOIRPX_BENCHMARK`
+are set by the step), the script self-tests, the audio asset
+check, all of `AppleHostTests`, the replay cross-check, the phased replay gate
+under ThreadSanitizer, the headless smoke test and the repository gates. It
+ends with the executed and skipped counts. The host tests run against a
+Release build (`ENABLE_TESTABILITY=YES`, into `DerivedData/mac-release`): the
+app's Metal shaders compile only at run time, and a Release-only break is the
+one a Debug run misses. `iOSDeviceTests` (physical iPhone) is the only suite
+outside the gate. `--quick` is the faster check for work in progress;
+`merge-goal.sh` runs `--full` for `--checks quick` and `--checks full` alike
+(`--checks none` is for docs-only deliveries).
+
+The gate fails closed (`scripts/check-test-inventory.py`, self-test
+`scripts/test-check-test-inventory.sh`): a test file that belongs to no target
+(a `Tests/` directory missing from `Package.swift`, an `AppleHostTests` file
+missing from `Noirpx.xcodeproj`), a test or gate script in `scripts/` that the
+`--full` case of `checks.sh` never calls, and a skip point (`XCTSkip`,
+`XCTSkipIf`, `XCTSkipUnless`, `.disabled(`, `.enabled(if:`) that
+`Tests/skip-list.tsv` does not list with its reason all fail the run. Adding a
+test that can skip means adding its line to that file.
 
 The step runs in two parts: `build-for-testing` builds the app and the test
 bundle, then `test-without-building` runs the tests under

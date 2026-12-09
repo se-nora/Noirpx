@@ -113,6 +113,15 @@ run serially and identically under both schedules.
   `sh scripts/phased-replay-gate.sh <wt>`; with `--tsan` appended
   (`sh scripts/phased-replay-gate.sh <wt> --tsan`) they run under
   ThreadSanitizer in `.build/tsan`.
+- **When the TSan gate is required.** `sh scripts/checks.sh <wt> --full` runs
+  it, so every merge passes it. Run it by hand (`sh scripts/phased-replay-gate.sh
+  <wt> --tsan`) before handing over any change that touches what units of one
+  phase share across threads: `PhasedWorker.swift`, `PhasedChunkTable.swift`,
+  `COWArray.swift`, the phased branch of `Simulation.swift` and
+  `SimulationSchedule.swift`, any new mutable state a unit reads or writes
+  during a phase, and any shared mutable state used by code that runs in
+  `ResidentSimulation.swift` or the lighting pass's worker threads.
+  A TSan warning fails the gate even when every digest matches.
 - **Session only.** The schedule is not part of snapshots, digests or saves,
   and `digestVersion`, the rules version and the save format do not depend on
   it. `loadCaveRun(from:)` and `loadRunSaveState(_:)` keep the schedule of the

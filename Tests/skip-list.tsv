@@ -1,0 +1,21 @@
+# Every test file that may skip, with its number of skip points and why.
+# scripts/check-test-inventory.py (a step of checks.sh --full) fails when a file
+# has a skip point that is not listed here with the same count, and when a listed
+# file has none. Columns, tab separated: path, count, reason.
+# checks.sh --full sets NOIRPX_SLOW_TESTS=1 and NOIRPX_BENCHMARK=1, so the
+# env-gated skips below do not trigger in the gate.
+AppleHostTests/AudioEngineTests.swift	1	machine has no audio output device (hardware)
+AppleHostTests/ChunkAtlasTests.swift	1	machine has no Metal device (hardware)
+AppleHostTests/SettingsStoreTests.swift	1	machine has no Metal device (hardware)
+AppleHostTests/GameModelTitleScreenTests.swift	4	read-only-folder tests cannot run as root: root ignores permissions
+Tests/GamePersistenceTests/SaveStoreTests.swift	1	directory-permission test cannot run as root: root ignores permissions
+Tests/GamePresentationTests/CapturePipelineLightingTests.swift	1	viewport too narrow for the far sample (geometry of the fixture)
+Tests/GamePresentationTests/LightingMetalTests.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
+Tests/SimulationCoreTests/ResidentSchedulingBenchmark.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
+Tests/SimulationCoreTests/TestTier.swift	1	slow tier: NOIRPX_SLOW_TESTS=1 (set by checks.sh --full)
+Tests/SimulationCoreTests/FlaskTests.swift	1	seed 1 has no empty cell within reach of the character (data-dependent)
+Tests/SimulationCoreTests/IdleCaveBenchTests.swift	1	viewport creation failed (data-dependent)
+Tests/SimulationCoreTests/IncrementalSnapshotTests.swift	2	timing proxies need an optimized build (the gate builds release)
+Tests/SimulationCoreTests/SaveDecodeHardeningTests.swift	6	generated test save has no wand (data-dependent)
+Tests/SimulationCoreTests/SaveResumeTests.swift	1	fire did not reach the died outcome (data-dependent)
+Tests/SimulationCoreTests/TestXCTSkip.swift	1	skips on purpose: checks that the runner reports a skip

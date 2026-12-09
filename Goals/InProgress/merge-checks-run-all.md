@@ -52,4 +52,34 @@ no slow tier and at most one `AppleHostTests` class.
 
 ## Result
 
-Written at delivery.
+`scripts/checks.sh --full` now runs every test except `iOSDeviceTests`. Last
+full run on this branch: exit 0 in 2450 s under load; `test counts` printed
+`executed: 2188 unit tests (2157 XCTest passed, 31 Swift Testing), 382 hosted
+tests` and `skipped: 1 unit, 0 hosted` (skips are not counted as executed).
+
+- Covered: both unit tiers with `NOIRPX_SLOW_TESTS` and
+  `NOIRPX_BENCHMARK` set; all of `AppleHostTests` on a Release build under the
+  hosted-test watchdog; every script self-test; audio assets; the replay gate;
+  the phased replay gate with ThreadSanitizer; the headless smoke test (on a
+  plain Release build, since the test-host build cannot be launched alone).
+- Fail closed: `scripts/check-test-inventory.py` (self-test
+  `scripts/test-check-test-inventory.sh`, 13 cases) fails on a skip point with
+  no row in `Tests/skip-list.tsv`, a test file in no target, a test script
+  `checks.sh` never calls, or a stale list row. `--quick` runs it too.
+  `scripts/summarize-test-logs.py` prints the executed and skipped counts.
+- `merge-goal.sh` (outside this repo, committed in `~/.config/opencode`):
+  `--checks quick` and `--checks full` both run `checks.sh --full` under the
+  checks slot; `none` is unchanged. A Goals-only move of main still reuses a
+  passed run, but a delivery commit changes `MARKETING_VERSION`, so any
+  other merge that lands during the roughly 40 minute run makes the next
+  attempt run the gate again (up to `--attempts`); the two checks slots bound
+  the load, not the odds of a retry.
+- Broken tests found and fixed on the way: `verify_audio_assets.py` still
+  forbade `Assets/audio/music/`; `testSaveQuitSuccessGoesToTitle` expected the
+  old error to survive opening the save picker (`5c1539a8` clears it on
+  purpose). Two slow-tier streaming tests (`StreamedWorld*SlowTests`) fail on
+  their P95 tick ceilings when the machine's load average is above about 100
+  and pass alone; they are load-sensitive, not changed.
+- README, PLAN.md and `docs/interfaces/core-grid-commands.md` describe the
+  gate and which changes need the TSan gate.
+- No showcase scenario: tooling and tests only.

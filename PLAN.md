@@ -189,8 +189,16 @@ table and the pillars. Keep the table current when goals land.
   belong to an opt-in slow tier. Package unit tests run in Release
   configuration by default
   (`scripts/checks.sh`, `scripts/test-timings.sh`); the app host tests run
-  through the `Noirpx` scheme's Test action, and `scripts/checks.sh --full`
-  runs the Metal renderer test from them against a Release build.
+  through the `Noirpx` scheme's Test action. The merge gate
+  (`scripts/checks.sh --full`) runs every automated test except
+  `iOSDeviceTests` (physical iPhone): both unit tiers, the env-gated
+  benchmarks, all of `AppleHostTests`, the script
+  self-tests, the asset and repository gates, the phased replay gate under
+  ThreadSanitizer and the headless smoke test. It fails closed: a skip point
+  missing from `Tests/skip-list.tsv`, a test file in no target and an uncalled
+  test script each fail it, and it prints the executed and skipped counts.
+  `merge-goal.sh` runs it for `--checks quick` and `--checks full` alike, so
+  nothing reaches `main` untested; `--quick` is for work in progress.
 
 ### Baselines (development Mac: Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2)
 

@@ -1,7 +1,7 @@
 ---
 id: creature-projectile-player-damage
 title: Make creature projectiles damage the player in Cave Run
-status: inprogress
+status: todo
 priority: 5
 complexity: 5
 track: noita

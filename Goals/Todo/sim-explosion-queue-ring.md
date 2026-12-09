@@ -1,7 +1,7 @@
 ---
 id: sim-explosion-queue-ring
 title: Allocation-free FIFO drain for pending explosions
-status: inprogress
+status: todo
 priority: 30
 complexity: 2
 track: perf

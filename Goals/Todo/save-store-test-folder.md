@@ -1,7 +1,7 @@
 ---
 id: save-store-test-folder
 title: Confirm app host tests stay inside the temporary save folder
-status: inprogress
+status: todo
 priority: 2
 track: infra
 depends: []

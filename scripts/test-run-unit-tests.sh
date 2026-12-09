@@ -159,4 +159,28 @@ args="--filter swiftTestingCase"
 expect filter-swift 0 "swift-testing: 1 tests passed"
 args="--filter NoSuchTest"
 expect filter-none 1 "matches no test"
+# Time spent queued for a build slot does not count against the wall limit: a
+# child that keeps touching its wait mark for longer than the limit completes,
+# one that does not is stopped.
+slot_wait() {
+    python3 - "$runner" "$1" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("rut", sys.argv[1])
+rut = importlib.util.module_from_spec(spec); spec.loader.exec_module(rut)
+script = sys.argv[2]
+result = rut.run_limited(["sh", "-c", script], ".", lambda *_: "slot-wait fixture", wall_limit=4)
+sys.exit(result.returncode)
+PY
+}
+rc=0; slot_wait 'i=0; while [ $i -lt 14 ]; do : > "$NOIRPX_SLOT_WAIT_MARK"; sleep 0.5; i=$((i+1)); done' > "$work/out-wait.txt" 2>&1 || rc=$?
+[ "$rc" = 0 ] || { echo "FAIL slot-wait: queued child stopped (exit $rc)"; cat "$work/out-wait.txt"; exit 1; }
+echo "ok   slot-wait"
+rc=0; slot_wait 'sleep 30' > "$work/out-nowait.txt" 2>&1 || rc=$?
+[ "$rc" = 124 ] || { echo "FAIL slot-wait: a silent child was not stopped (exit $rc)"; cat "$work/out-nowait.txt"; exit 1; }
+echo "ok   slot-wait-silent"
+# The wall limit applies again once the child stops waiting.
+rc=0; slot_wait 'i=0; while [ $i -lt 4 ]; do : > "$NOIRPX_SLOT_WAIT_MARK"; sleep 0.5; i=$((i+1)); done; sleep 30' > "$work/out-after.txt" 2>&1 || rc=$?
+[ "$rc" = 124 ] || { echo "FAIL slot-wait: a child silent after waiting was not stopped (exit $rc)"; cat "$work/out-after.txt"; exit 1; }
+echo "ok   slot-wait-then-silent"
+
 echo "all run-unit-tests self-tests passed"

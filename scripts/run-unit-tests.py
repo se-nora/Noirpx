@@ -91,6 +91,7 @@ print_lock = threading.RLock()
 # child can start behind its back.
 children_lock = threading.RLock()
 children = set()
+wait_marks = set()  # slot-wait mark files; abort() removes them (os._exit skips cleanup)
 
 
 def log(message=""):
@@ -151,6 +152,11 @@ def abort(code, message):
     kill_trees({child.pid for child in children})
     for child in children:
         child.wait()
+    for mark in list(wait_marks):
+        try:
+            os.unlink(mark)
+        except OSError:
+            pass
     print_lock.acquire()
     os.write(sys.stdout.fileno(), (message + "\n").encode(errors="replace"))
     os._exit(code)
@@ -171,9 +177,16 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
 
     The runner aborts when the run passes wall_limit seconds, or its process
     tree uses cpu_limit CPU seconds. With `progress` (a pattern), both restart
-    at every stderr line that matches it. describe(stderr, stdout) names what
-    was running, for the report."""
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+    at every stderr line that matches it. They also restart while the child
+    waits for a loop build slot: the slot shim touches the file named by
+    NOIRPX_SLOT_WAIT_MARK on every poll, and time queued is not time hung (a
+    child queued behind a holder that never exits is bounded by the loop's own
+    stall check, not here).
+    describe(stderr, stdout) names what was running, for the report."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err, \
+            tempfile.NamedTemporaryFile(prefix="slot-wait-") as wait_mark:
+        wait_marks.add(wait_mark.name)
+
         def written(handle, offset=0):
             # pread leaves the offset the child writes at alone.
             return os.pread(handle.fileno(), os.fstat(handle.fileno()).st_size - offset, offset)
@@ -181,12 +194,14 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
         with children_lock:
             child = subprocess.Popen(args, cwd=cwd, stdout=out,
                                      stderr=subprocess.STDOUT if merge_stderr else err,
+                                     env={**os.environ, "NOIRPX_SLOT_WAIT_MARK": wait_mark.name},
                                      start_new_session=True)
             children.add(child)
         since = time.monotonic()
         next_sample = since + CPU_SAMPLE_SECONDS
         cpu_before, cpu_used = None, 0.0
         offset, partial = 0, b""
+        queued_at = os.fstat(wait_mark.fileno()).st_mtime
         while True:
             try:
                 child.wait(timeout=POLL_SECONDS)
@@ -194,6 +209,11 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
             except subprocess.TimeoutExpired:
                 pass
             now = time.monotonic()
+            waited_at = os.fstat(wait_mark.fileno()).st_mtime
+            if waited_at != queued_at:
+                queued_at = waited_at
+                since, next_sample = now, now + CPU_SAMPLE_SECONDS
+                cpu_before, cpu_used = None, 0.0
             if progress:
                 data = written(err, offset)
                 offset += len(data)
@@ -222,6 +242,7 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
                   "error: %.0fs wall%s without progress; all test processes killed and the "
                   "run is incomplete. Find the loop or the wait before running it again."
                   % (tail, reason, describe(stderr, stdout), now - since, used))
+        wait_marks.discard(wait_mark.name)
         with children_lock:
             children.discard(child)
         return subprocess.CompletedProcess(args, child.returncode, read_back(out),

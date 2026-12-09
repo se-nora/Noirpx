@@ -37,7 +37,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testExplosionEmitsAudioEvent() throws {
         var sim = Simulation(seed: 1)
         let mock = MockAudioPlayback()
-        sim.audioPlayback = mock
+        sim.setAudioPlayback(mock)
 
         // Place sand to be destroyed by explosion
         sim.set(.sand, at: p(0, 0), thermal: .zero)
@@ -68,7 +68,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testSpellCastEmitsAudioEvent() throws {
         var sim = Simulation(seed: 42)
         let mock = MockAudioPlayback()
-        sim.audioPlayback = mock
+        sim.setAudioPlayback(mock)
 
         // Create a valid projectile blueprint with speed
         let footprint = makeTestFootprint()
@@ -103,7 +103,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testAudioPlaybackIsNonBlocking() throws {
         var sim = Simulation(seed: 1)
         let mock = MockAudioPlayback()
-        sim.audioPlayback = mock
+        sim.setAudioPlayback(mock)
 
         // Set up sand to be destroyed
         sim.set(.sand, at: p(0, 0), thermal: .zero)
@@ -143,7 +143,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testMultipleEventsRecordedInOrder() throws {
         var sim = Simulation(seed: 1)
         let mock = MockAudioPlayback()
-        sim.audioPlayback = mock
+        sim.setAudioPlayback(mock)
 
         // Set up for explosion
         sim.set(.sand, at: p(0, 0), thermal: .zero)
@@ -229,12 +229,18 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testPlaceholderHooksAreNoOpsWhenUnwired() throws {
         var sim = Simulation(seed: 1)
         let mock = MockAudioPlayback()
-        sim.audioPlayback = mock
+        sim.setAudioPlayback(mock)
 
         // Call placeholder hooks - they should emit events normally
+<<<<<<< Updated upstream
         sim.emitCreatureHurtAudio(creatureId: 1, position: p(0, 0), damage: 1, velocity: .zero, kind: .crawler)
         sim.emitCreatureDeathAudio(creatureId: 2, position: p(1, 1), velocity: .zero, kind: .basher)
         sim.emitMaterialContactAudio(material: .water, position: p(2, 2), intensity: 100)
+=======
+        sim.emitCreatureHurtAudio(creatureId: 1, position: p(0, 0), damage: 1, velocity: .zero)
+        sim.emitCreatureDeathAudio(creatureId: 2, position: p(1, 1), velocity: .zero)
+        sim._injectMaterialContactAudio(primary: .water, secondary: .water, position: p(2, 2), intensity: 100)
+>>>>>>> Stashed changes
         sim.emitAmbientBedAudio(biome: "test biome")
 
         let calls = mock.recordedCalls()

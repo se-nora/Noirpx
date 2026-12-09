@@ -13,7 +13,7 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
         ]
         for testCase in cases {
             XCTAssertEqual(CommandLineMode.parse(arguments: testCase.arguments),
-                           .success(.scenes(motionOnly: testCase.motionOnly, printsDigests: testCase.printsDigests)),
+                           .success(.scenes(motionOnly: testCase.motionOnly, printsDigests: testCase.printsDigests, audioSink: false)),
                            "arguments \(testCase.arguments)")
         }
     }

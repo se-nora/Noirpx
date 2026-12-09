@@ -6,7 +6,7 @@ enum CommandLineMode: Equatable {
     /// The regular scenes, or only the warmed 10,000-cell motion workload with
     /// `--motion-10k`. `--digest` adds each scene's final digest line. The two
     /// flags combine.
-    case scenes(motionOnly: Bool, printsDigests: Bool)
+    case scenes(motionOnly: Bool, printsDigests: Bool, audioSink: Bool)
     /// `--incremental`: one incremental-snapshot JSON line per scene. Exclusive.
     case incremental
     /// `--phased`: the dense scenes under the scan schedule and the phased
@@ -31,6 +31,7 @@ enum CommandLineMode: Equatable {
         var streaming = false
         var streamingPriority = false
         var screenshotsDirectory: String?
+        var audioSink = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -56,6 +57,8 @@ enum CommandLineMode: Equatable {
                 }
                 index += 1
                 screenshotsDirectory = arguments[index]
+            case "--audio-sink":
+                audioSink = true
             default:
                 return .failure(.unknownArgument(argument))
             }
@@ -83,7 +86,7 @@ enum CommandLineMode: Equatable {
             return .success(.phased)
         }
         guard incremental else {
-            return .success(.scenes(motionOnly: motionOnly, printsDigests: printsDigests))
+            return .success(.scenes(motionOnly: motionOnly, printsDigests: printsDigests, audioSink: audioSink))
         }
         guard !printsDigests, !motionOnly else {
             return .failure(.incrementalNotExclusive)

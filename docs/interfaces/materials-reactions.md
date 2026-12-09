@@ -141,3 +141,89 @@ field is neither read nor changed by this motion rule. This changes deterministi
 Steam replay outcomes and requires save format v5/rules version 14. The
 `ResidentSimulation` path still uses the shared phase-gated Steam resolver, so
 its cadence is unchanged.
+
+## Contact-event contract (audio-material-contact)
+
+The simulation core emits material contact audio events at a single deterministic
+commit point: after the material pass completes and before explosions are
+processed. The events are derived from the simulation state; no RNG draws are
+used for audio.
+
+### Detection point
+
+- **Scan schedule**: inside `Simulation.advance()`, after the global y-then-x scan
+  loop finishes and `isRunningMaterialPass` is set to `false`, before
+  `processPendingExplosions` is called.
+- **Phased schedule**: inside `Simulation.advancePhasedMaterialPass()` (via
+  `mergePhasedWorkers`), after all workers have merged their per-worker
+  candidates and fire cadence maps, before `pendingExplosions` are appended.
+
+### Event storage
+
+- Pre-allocated capacity of 16 contact candidates per tick.
+- 16×16 cell buckets for spatial aggregation (`Bucket16` matches `SimulationGrid.locate` flooring).
+- Per-tick monotonic sequence counter for stable tie-breaking.
+- One-off events (reactions) and sustained events (fire burn cadence) share the
+  same pool, deduplicated by `(primaryMaterial, secondaryMaterial, bucket)`.
+- When the cap is exceeded, the lowest-priority candidate is dropped.
+
+### Priority order (highest first)
+
+1. **One-off > sustained fire**: all one-off reaction events are played before
+   any sustained fire event, regardless of distance.
+2. **Character Chebyshev distance** to bucket center (closest first).
+3. **Bucket order**: `(bucketY, bucketX)` — matches global y-then-x scan order.
+4. **Pair rawValue order**: `(primary.rawValue, secondary.rawValue)`.
+5. **Sequence number**: earlier per-tick sequence wins.
+
+### Contact classes (exhaustive)
+
+| Class | Primary | Secondary | Intensity | One-off | Trigger |
+|-------|---------|-----------|-----------|---------|---------|
+| `lava + water → steam` | `lava` | `water` | 200 | yes | A `.lava` write turns adjacent `.water` into `.steam` |
+| `lava → solid (cooling)` | `lava` | `solid` | — | no | `.lava` write where pre-material was `.lava` and post is `.solid` (no water→steam in same action) |
+| `lava → fire spawn` | `lava` | `fire` | — | no | `.lava` writes `.fire` into an `.empty` cell |
+| `acid + solid/sand → empty` | `acid` | `solid` or `sand` | 180 | yes | `.acid` action writes `.empty` over pre-material `.solid` or `.sand` |
+| `blood + slime → empty` | `blood` | `slime` | 160 | yes | `.blood` action writes `.empty` over pre-material `.slime` |
+| `fire/pitch/oil/blood quench by water` | `fire`/`pitch`/`oil`/`blood` | `water` | 150 | yes | Burning material action writes `.steam` over `.water` AND thermal write lowers heat |
+| `fire decay` | `fire` | `fire` | — | no | `.fire` action writes `.empty` over `.fire` (no quench) |
+| `pitch/oil/blood decay` | `pitch`/`oil`/`blood` | same | — | no | Self→empty with no quench |
+| `steam → water (condensation)` | `steam` | `water` | — | no | `.steam` action writes `.water` over `.steam` |
+| `magicLiquid transform` | `magicLiquid` | any non-empty, non-magic | 140 | yes | `.magicLiquid` writes to a non-empty, non-magic cell |
+| `sustained fire burn` | `fire` | `fire` | 50–255 | no | Visiting a `.fire` cell or burning cell; rate-limited: min 10 ticks, max 30 ticks between emits per bucket |
+| `sustained smolder` | `pitch`/`oil`/`blood` (burning) | same | 80–255 | no | Visiting a burning flammable cell; same rate limit |
+
+### Intensity formulas
+
+- **One-off reactions**: fixed per class (200, 180, 160, 150, 140).
+- **Sustained fire** (primary `.fire`): `min(255, 50 + heat / 200)`.
+- **Sustained smolder** (burning flammable): `min(255, 80 + heat / 100)`.
+
+### Sustained fire rate limiting
+
+Per 16×16 bucket, track `lastEmitTick` in a map (`fireCadence`) that resets on
+simulation init and load. Emit only when `tick - lastEmitTick >= 10`. If
+`tick - lastEmitTick >= 30`, force emit even if a one-off from the same bucket
+already played this tick (the global best-16 selection handles the cap).
+
+### Phased schedule merge
+
+- Each worker builds its own cap-16 candidate list and `fireCadence` map during
+  its phase.
+- At `mergePhasedWorkers`, all worker candidates are collected with a global
+  sequence key `(unitOrdinal << 32) | perUnitOrdinal`, sorted by `unitOrdinal`
+  then sequence (matching explosion merge order).
+- The global best-16 selection runs with the same priority order.
+- `fireCadence` maps are merged by `max(lastEmitTick)` per bucket.
+- Worker scratch is reset after merge.
+
+### Character position input
+
+`Simulation.advance(activeChunks:, characterPosition:)` receives the character's
+cell position as a side input (not saved, not digested, not replayed). It is
+used only for audio priority. When `nil`, the character is treated as
+infinitely distant.
+
+### Test injection
+
+`Simulation._injectMaterialContactAudio(material:secondaryMaterial:position:intensity:)` is `@testable` for unit tests to verify the playback pipeline without triggering detection logic.

@@ -65,8 +65,8 @@ checks for tick overflow before mutation, consumes the next tick's commands,
 then executes rules, and only then publishes the new tick. The host supplies
 ticks; the core reads no clock or platform input.
 
-`advance(activeChunks:)` optionally restricts physics to an inclusive rectangular
-chunk region; the default is unrestricted. Commands still apply everywhere.
+`advance(activeChunks:, characterPosition:)` optionally restricts physics to an inclusive rectangular
+chunk region; the default is unrestricted. Commands still apply everywhere. The optional `characterPosition` parameter supplies the character's cell position for audio event prioritization (closest events played first). It is not stored, not digested, and not replayed.
 Frozen chunks retain their cells and consume no random draws. Movement and fire
 reactions cannot cross into frozen chunks. When a chunk becomes active again it
 updates normally without replaying missed ticks. Reproducibility requires the

@@ -913,7 +913,7 @@ public struct CaveRun {
         // 2. Material tick — set owner body cells for friendly fire gating before
         //     the projectile pass runs inside Simulation.advance.
         simulation.ownerBodyCells = Set(character.bodyCells)
-        try simulation.advance(activeChunks: activeChunks)
+        try simulation.advance(activeChunks: activeChunks, characterPosition: character.position)
 
         // 2b. Advance biome hazards (falling ice) on the post-material snapshot — only outside sanctuary.
         //     Hazards fall first, then character moves into their path.

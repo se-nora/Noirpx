@@ -34,6 +34,8 @@ final class PhasedWorker {
         let randomState: UInt64
         let activeChunks: ChunkRegion?
         let auditsReach: Bool
+        let characterPosition: CellPosition?
+        let audioPlaybackAttached: Bool
     }
 
     /// The workers and cursor of one concurrent phase, handed to
@@ -68,6 +70,50 @@ final class PhasedWorker {
         let input: ExplosionInput
     }
 
+    /// Per-worker contact candidate. Sequence = unitOrdinal << 32 | perUnitCandidateIndex
+    /// for worker-count invariant total ordering.
+    struct ContactCandidate: Equatable {
+        let primary: Material
+        let secondary: Material
+        let position: CellPosition
+        let intensity: UInt8
+        let isOneOff: Bool
+        let bucketX: Int32
+        let bucketY: Int32
+        let sequence: UInt64
+    }
+
+    /// 16×16 cell bucket for spatial aggregation.
+    struct Bucket16: Hashable, Comparable {
+        let x: Int32
+        let y: Int32
+        static func < (lhs: Bucket16, rhs: Bucket16) -> Bool {
+            if lhs.y != rhs.y { return lhs.y < rhs.y }
+            return lhs.x < rhs.x
+        }
+    }
+
+    /// Priority key for candidate selection (lower = higher priority).
+    private struct CandidatePriority: Comparable {
+        let isSustainedFire: Bool
+        let characterDistance: Int
+        let bucketY: Int32
+        let bucketX: Int32
+        let primaryRaw: UInt8
+        let secondaryRaw: UInt8
+        let sequence: UInt64
+
+        static func < (lhs: CandidatePriority, rhs: CandidatePriority) -> Bool {
+            if lhs.isSustainedFire != rhs.isSustainedFire { return !lhs.isSustainedFire }
+            if lhs.characterDistance != rhs.characterDistance { return lhs.characterDistance < rhs.characterDistance }
+            if lhs.bucketY != rhs.bucketY { return lhs.bucketY < rhs.bucketY }
+            if lhs.bucketX != rhs.bucketX { return lhs.bucketX < rhs.bucketX }
+            if lhs.primaryRaw != rhs.primaryRaw { return lhs.primaryRaw < rhs.primaryRaw }
+            if lhs.secondaryRaw != rhs.secondaryRaw { return lhs.secondaryRaw < rhs.secondaryRaw }
+            return lhs.sequence < rhs.sequence
+        }
+    }
+
     private static let chunkShift = SimulationGrid.chunkSize.trailingZeroBitCount
     private static let localMask = SimulationGrid.chunkSize - 1
 
@@ -83,6 +129,12 @@ final class PhasedWorker {
     /// Largest Chebyshev distance seen while the reach audit is on.
     private(set) var maxObservedReach = 0
 
+    // Per-worker audio detection scratch (per phase, capacity 16)
+    var contactCandidates: [ContactCandidate] = []
+    var contactSequence: UInt64 = 0
+    var fireCadence: [Bucket16: UInt64] = [:]
+    var perUnitCandidateIndex: UInt64 = 0
+
     private var entries: UnsafePointer<PhasedChunkTable.Entry>?
     private var actingRows: UnsafePointer<UInt64>?
     private var initialThermalStates: UnsafePointer<ThermalCellState>?
@@ -90,6 +142,8 @@ final class PhasedWorker {
     private var randomState: UInt64 = 0
     private var activeChunks: ChunkRegion?
     private var auditsReach = false
+    private var characterBucketX: Int32 = 0
+    private var characterBucketY: Int32 = 0
 
     /// Entry indices of the 3 x 3 chunks around the current unit's chunk.
     private let neighbourhood = UnsafeMutablePointer<Int32>.allocate(capacity: 9)
@@ -168,6 +222,9 @@ final class PhasedWorker {
         touchedEntries.removeAll(keepingCapacity: true)
         explosions.removeAll(keepingCapacity: true)
         processedUnitCount = 0
+        contactCandidates.removeAll(keepingCapacity: true)
+        contactSequence = 0
+        fireCadence.removeAll(keepingCapacity: true)
     }
 
     /// Clears the reach audit before a tick.
@@ -176,6 +233,8 @@ final class PhasedWorker {
     }
 
     /// Claims and processes units until the cursor passes the last one.
+    var audioPlaybackAttached = false
+
     func runPhase(_ context: PhaseContext, cursor: UnitCursor) {
         entries = context.entries
         actingRows = context.actingRows
@@ -184,6 +243,15 @@ final class PhasedWorker {
         randomState = context.randomState
         activeChunks = context.activeChunks
         auditsReach = context.auditsReach
+        audioPlaybackAttached = context.audioPlaybackAttached
+        // Compute character bucket for priority (flooring division matching SimulationGrid.locate)
+        if let charPos = context.characterPosition {
+            characterBucketX = charPos.x >= 0 ? Int32(charPos.x / 16) : Int32((charPos.x - 15) / 16)
+            characterBucketY = charPos.y >= 0 ? Int32(charPos.y / 16) : Int32((charPos.y - 15) / 16)
+        } else {
+            characterBucketX = Int32.max
+            characterBucketY = Int32.max
+        }
         var thread: UInt64 = 0
         pthread_threadid_np(nil, &thread)
         threadID = thread
@@ -236,11 +304,47 @@ final class PhasedWorker {
         let cellMaterial = entry.cells[index]
         guard cellMaterial != .empty else { return }
         guard entry.movedStamp.unsafelyUnwrapped[index] != tick else { return }
-        guard MaterialBehavior.acts(for: cellMaterial) else { return }
+
         let position = CellPosition(
             x: unitChunkX * SimulationGrid.chunkSize + localX,
             y: unitChunkY * SimulationGrid.chunkSize + localY
         )
+
+        // === SUSTAINED FIRE COLLECTION (at cell visit, no new scan) ===
+        if audioPlaybackAttached {
+            let thermalState = thermalAt(position)
+            if cellMaterial == .fire || thermalState.isBurning {
+                let bucketX = floorDiv16(position.x)
+                let bucketY = floorDiv16(position.y)
+                let bucket = Bucket16(x: bucketX, y: bucketY)
+                let lastEmitTick = fireCadence[bucket] ?? 0
+                let ticksSinceEmit = (tick > lastEmitTick) ? tick - lastEmitTick : 0
+                // Rate limit: at most once per 10 ticks, at least once per 30 ticks
+                if ticksSinceEmit >= 10 {
+                    let intensity: UInt8
+                    if cellMaterial == .fire {
+                        intensity = UInt8(min(255, 50 + Int(thermalState.heat) / 200))
+                    } else {
+                        intensity = UInt8(min(255, 80 + Int(thermalState.heat) / 100))
+                    }
+                    let sequence = (UInt64(unitOrdinal) << 32) | contactSequence
+                    contactSequence &+= 1
+                    let candidate = ContactCandidate(
+                        primary: cellMaterial,
+                        secondary: cellMaterial,
+                        position: position,
+                        intensity: intensity,
+                        isOneOff: false,
+                        bucketX: bucketX,
+                        bucketY: bucketY,
+                        sequence: sequence
+                    )
+                    insertContactCandidateFire(candidate)
+                }
+            }
+        }
+
+        guard MaterialBehavior.acts(for: cellMaterial) else { return }
         sourceX = position.x
         sourceY = position.y
         drawIndex = 0
@@ -337,11 +441,88 @@ final class PhasedWorker {
             && action.motionWrites.isEmpty && action.explosions.isEmpty {
             return
         }
-        apply(action)
+        apply(action, actorMaterial: cellMaterial)
     }
 
     /// Applies a resolved action in the scan pass's order.
-    private func apply(_ action: MaterialAction) {
+    private func apply(_ action: MaterialAction, actorMaterial: Material) {
+        // === AUDIO DETECTION: Classify action at commit point (before writes applied) ===
+        if audioPlaybackAttached {
+            // Snapshot pre-write materials for all write positions
+            var preWriteMaterials: [CellPosition: Material] = [:]
+            preWriteMaterials.reserveCapacity(action.writes.count)
+            for (writePos, _) in action.writes {
+                preWriteMaterials[writePos] = material(x: writePos.x, y: writePos.y)
+            }
+            // Read thermal state at source position for classification
+            let sourceThermal = thermal(x: sourceX, y: sourceY)
+            // Classify the complete action
+            if let contactClass = self.classifyAction(
+                actor: actorMaterial,
+                sourcePos: CellPosition(x: sourceX, y: sourceY),
+                actorThermal: sourceThermal,
+                writes: action.writes,
+                preWriteMaterials: preWriteMaterials,
+                thermalWrites: action.thermalWrites
+            ) {
+                switch contactClass {
+                case .oneOff(let pair, let intensity, let reactionPos):
+                    let bucketX = floorDiv16(reactionPos.x)
+                    let bucketY = floorDiv16(reactionPos.y)
+                    // Store ordered pair (min/max rawValue) for stable dedup
+                    let orderedPair: (Material, Material) = (pair.0.rawValue <= pair.1.rawValue) ? pair : (pair.1, pair.0)
+                    // sequence = unitOrdinal << 32 | perUnitCandidateIndex
+                    let sequence = (UInt64(unitOrdinal) << 32) | perUnitCandidateIndex
+                    perUnitCandidateIndex &+= 1
+                    let candidate = ContactCandidate(
+                        primary: orderedPair.0,
+                        secondary: orderedPair.1,
+                        position: reactionPos,
+                        intensity: intensity,
+                        isOneOff: true,
+                        bucketX: bucketX,
+                        bucketY: bucketY,
+                        sequence: sequence
+                    )
+                    insertContactCandidate(candidate)
+                case .fireSpawn:
+                    // Fire spawn from lava (silent) — do nothing
+                    break
+                case .movement, .decay, .none:
+                    break
+                }
+            }
+        }
+
+        // === SUSTAINED FIRE COLLECTION: at cell visit (fire or burning flammable) ===
+        if audioPlaybackAttached {
+            let currentThermal = thermal(x: sourceX, y: sourceY)
+            if actorMaterial == .fire || currentThermal.isBurning {
+                let bucketX = floorDiv16(sourceX)
+                let bucketY = floorDiv16(sourceY)
+                let intensity: UInt8
+                if actorMaterial == .fire {
+                    let elapsed = currentThermal.fireElapsed
+                    intensity = UInt8(min(255, 50 + elapsed / 10))
+                } else {
+                    intensity = UInt8(min(255, 80 + currentThermal.heat / 100))
+                }
+                let sequence = (UInt64(unitOrdinal) << 32) | perUnitCandidateIndex
+                perUnitCandidateIndex &+= 1
+                let candidate = ContactCandidate(
+                    primary: actorMaterial,
+                    secondary: actorMaterial,
+                    position: CellPosition(x: sourceX, y: sourceY),
+                    intensity: intensity,
+                    isOneOff: false,
+                    bucketX: bucketX,
+                    bucketY: bucketY,
+                    sequence: sequence
+                )
+                insertContactCandidateFire(candidate)
+            }
+        }
+
         let transfers = Dictionary(uniqueKeysWithValues: action.thermalTransfers.map {
             ($0.destination, thermal(x: $0.source.x, y: $0.source.y))
         })
@@ -549,5 +730,255 @@ final class PhasedWorker {
         accumulator.pointee.touchedRows |= UInt64(1) << UInt64(move.destination.y & Self.localMask)
         markDirty(accumulator, x: move.source.x, y: move.source.y)
         markDirty(accumulator, x: move.destination.x, y: move.destination.y)
+    }
+
+    // MARK: - Audio Contact Detection Helpers
+
+    private enum ContactClass: Equatable {
+        case oneOff(pair: (Material, Material), intensity: UInt8, position: CellPosition)
+        case fireSpawn
+        case movement
+        case decay
+        case none
+
+        static func == (lhs: ContactClass, rhs: ContactClass) -> Bool {
+            switch (lhs, rhs) {
+            case (.oneOff(let lPair, let lInt, let lPos), .oneOff(let rPair, let rInt, let rPos)):
+                return lPair.0 == rPair.0 && lPair.1 == rPair.1 && lInt == rInt && lPos == rPos
+            case (.fireSpawn, .fireSpawn), (.movement, .movement), (.decay, .decay), (.none, .none):
+                return true
+            default:
+                return false
+            }
+        }
+    }
+
+    @inline(__always)
+    private func floorDiv16(_ x: Int) -> Int32 {
+        x >= 0 ? Int32(x / 16) : Int32((x - 15) / 16)
+    }
+
+    private func classifyAction(
+        actor: Material,
+        sourcePos: CellPosition,
+        actorThermal: ThermalCellState,
+        writes: [(CellPosition, Material)],
+        preWriteMaterials: [CellPosition: Material],
+        thermalWrites: [(CellPosition, ThermalCellState)]
+    ) -> ContactClass? {
+        guard !writes.isEmpty else { return ContactClass.none }
+        
+        // Track the first reaction position for one-off reactions
+        var reactionPosition: CellPosition = sourcePos
+
+        func isMovementWrite(_ writePos: CellPosition, _ writeMat: Material, _ preMat: Material) -> Bool {
+            if preMat == .empty && writeMat == actor { return true }
+            if preMat == actor && writeMat == .empty { return true }
+            return false
+        }
+
+        if actor == .lava {
+            var hasWaterToSteam = false
+            var allLavaToSolid = true
+            var hasEmptyToFire = false
+            for (writePos, writeMat) in writes {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if preMat == .water && writeMat == .steam { hasWaterToSteam = true }
+                if !(preMat == .lava && writeMat == .solid) { allLavaToSolid = false }
+                if preMat == .empty && writeMat == .fire { hasEmptyToFire = true }
+            }
+            if hasWaterToSteam {
+                // Find the position where water turned to steam
+                for (writePos, writeMat) in writes {
+                    let preMat = preWriteMaterials[writePos] ?? .empty
+                    if preMat == .water && writeMat == .steam {
+                        reactionPosition = writePos
+                        break
+                    }
+                }
+                return .oneOff(pair: (.lava, .water), intensity: 200, position: reactionPosition)
+            }
+            if allLavaToSolid && !hasWaterToSteam { return .decay }
+            if hasEmptyToFire { return .fireSpawn }
+        }
+
+        if actor == .acid {
+            var hasDissolve = false
+            var dissolvePair: (Material, Material) = (.acid, .solid)
+            for (writePos, writeMat) in writes {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if (preMat == .solid || preMat == .sand) && writeMat == .empty {
+                    hasDissolve = true
+                    dissolvePair = (.acid, preMat)
+                    reactionPosition = writePos
+                }
+            }
+            if hasDissolve { return .oneOff(pair: dissolvePair, intensity: 180, position: reactionPosition) }
+        }
+
+        if actor == .blood {
+            var hasSlimeReaction = false
+            for (writePos, writeMat) in writes {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if preMat == .slime && writeMat == .empty {
+                    hasSlimeReaction = true
+                    reactionPosition = writePos
+                }
+            }
+            if hasSlimeReaction { return .oneOff(pair: (.blood, .slime), intensity: 160, position: reactionPosition) }
+        }
+
+        if actor == .fire || actor == .pitch || actor == .oil || actor == .blood {
+            var hasWaterToSteamNeighbor = false
+            var hasQuenchThermalWrite = false
+            for (writePos, writeMat) in writes {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if preMat == .water && writeMat == .steam {
+                    hasWaterToSteamNeighbor = true
+                    reactionPosition = writePos
+                }
+            }
+            for (writePos, thermalState) in thermalWrites {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if preMat == actor && (preMat == .fire || preMat == .pitch || preMat == .oil || preMat == .blood) {
+                    hasQuenchThermalWrite = true
+                }
+            }
+            if hasWaterToSteamNeighbor && hasQuenchThermalWrite {
+                return .oneOff(pair: (actor, .water), intensity: 150, position: reactionPosition)
+            }
+        }
+
+        if actor == .fire {
+            var allFireToEmpty = true
+            var hasWaterToSteam = false
+            for (writePos, writeMat) in writes {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if !(preMat == .fire && writeMat == .empty) { allFireToEmpty = false }
+                if preMat == .water && writeMat == .steam { hasWaterToSteam = true }
+            }
+            if hasWaterToSteam {
+                return .oneOff(pair: (.fire, .water), intensity: 150, position: reactionPosition)
+            }
+            if allFireToEmpty { return .decay }
+            // Sustained fire: fire continues burning (check current thermal state)
+            if actorThermal.isBurning {
+                reactionPosition = sourcePos
+                return .fireSpawn  // Reuse fireSpawn for sustained fire
+            }
+        }
+        if actor == .pitch || actor == .oil || actor == .blood {
+            var allSelfToEmpty = true
+            for (writePos, writeMat) in writes {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if !(preMat == actor && writeMat == .empty) { allSelfToEmpty = false }
+            }
+            if allSelfToEmpty { return .decay }
+        }
+
+        if actor == .magicLiquid {
+            for (writePos, writeMat) in writes {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if preMat != .empty && preMat != .magicLiquid {
+                    reactionPosition = writePos
+                    return .oneOff(pair: (.magicLiquid, preMat), intensity: 140, position: reactionPosition)
+                }
+            }
+        }
+
+        var allMovement = true
+        for (writePos, writeMat) in writes {
+            let preMat = preWriteMaterials[writePos] ?? .empty
+            if !isMovementWrite(writePos, writeMat, preMat) {
+                allMovement = false
+                break
+            }
+        }
+        if allMovement { return .movement }
+
+        if actor == .steam {
+            var allSteamToWater = true
+            for (writePos, writeMat) in writes {
+                let preMat = preWriteMaterials[writePos] ?? .empty
+                if !(preMat == .steam && writeMat == .water) { allSteamToWater = false }
+            }
+            if allSteamToWater { return .decay }
+        }
+
+        return ContactClass.none
+    }
+
+    @inline(__always)
+    private func insertContactCandidate(_ candidate: ContactCandidate) {
+        guard audioPlaybackAttached else { return }
+        // Dedup: if same (primary, secondary, bucket) exists, keep earlier sequence
+        if let existingIdx = contactCandidates.firstIndex(where: {
+            $0.primary == candidate.primary && $0.secondary == candidate.secondary &&
+            $0.bucketX == candidate.bucketX && $0.bucketY == candidate.bucketY
+        }) {
+            if contactCandidates[existingIdx].sequence <= candidate.sequence { return }
+            contactCandidates.remove(at: existingIdx)
+        }
+        // Insert maintaining priority order
+        let priority = candidatePriority(candidate)
+        var insertIdx = contactCandidates.count
+        for (idx, existing) in contactCandidates.enumerated() {
+            let existingPriority = candidatePriority(existing)
+            if priority < existingPriority {
+                insertIdx = idx
+                break
+            }
+        }
+        if insertIdx < contactCandidates.count {
+            contactCandidates.insert(candidate, at: insertIdx)
+        } else {
+            contactCandidates.append(candidate)
+        }
+        if contactCandidates.count > 16 { contactCandidates.removeLast() }
+    }
+
+    @inline(__always)
+    private func insertContactCandidateFire(_ candidate: ContactCandidate) {
+        guard audioPlaybackAttached else { return }
+        // Dedup by (primary, secondary, bucket) — distinct pairs in same bucket tracked separately
+        if let existingIdx = contactCandidates.firstIndex(where: {
+            $0.primary == candidate.primary && $0.secondary == candidate.secondary &&
+            $0.bucketX == candidate.bucketX && $0.bucketY == candidate.bucketY
+        }) {
+            if contactCandidates[existingIdx].sequence <= candidate.sequence { return }
+            contactCandidates.remove(at: existingIdx)
+        }
+        // Insert maintaining priority order
+        let priority = candidatePriority(candidate)
+        var insertIdx = contactCandidates.count
+        for (idx, existing) in contactCandidates.enumerated() {
+            let existingPriority = candidatePriority(existing)
+            if priority < existingPriority {
+                insertIdx = idx
+                break
+            }
+        }
+        if insertIdx < contactCandidates.count {
+            contactCandidates.insert(candidate, at: insertIdx)
+        } else {
+            contactCandidates.append(candidate)
+        }
+        if contactCandidates.count > 16 { contactCandidates.removeLast() }
+    }
+
+    @inline(__always)
+    private func candidatePriority(_ candidate: ContactCandidate) -> CandidatePriority {
+        let charDist = max(abs(candidate.bucketX - characterBucketX), abs(candidate.bucketY - characterBucketY))
+        // Extract perUnitCandidateIndex from sequence (lower 32 bits)
+        let perUnitIndex = UInt64(candidate.sequence & 0xFFFFFFFF)
+        return CandidatePriority(
+            isSustainedFire: !candidate.isOneOff,
+            characterDistance: Int(charDist),
+            bucketY: candidate.bucketY,
+            bucketX: candidate.bucketX,
+            primaryRaw: candidate.primary.rawValue,
+            secondaryRaw: candidate.secondary.rawValue,
+            sequence: perUnitIndex
+        )
     }
 }

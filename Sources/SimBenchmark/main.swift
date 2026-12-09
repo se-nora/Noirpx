@@ -28,7 +28,7 @@ func nowMicroseconds() -> UInt64 {
     DispatchTime.now().uptimeNanoseconds / 1_000
 }
 
-func runScene(_ scene: any BenchmarkScene, measuredTicks: Int) throws -> (
+func runScene(_ scene: any BenchmarkScene, measuredTicks: Int, audioSink: Bool) throws -> (
     tickSamples: [UInt64], publishSamples: [UInt64], rasterSamples: [UInt64],
     genTimeMs: UInt64, snapshotBytes: UInt64, peakMemoryMiB: UInt64,
     activeChunkCount: Int, allocatedChunkCount: Int,
@@ -37,6 +37,8 @@ func runScene(_ scene: any BenchmarkScene, measuredTicks: Int) throws -> (
 ) {
     // Generation time: wall-clock around scene init is outside this function;
     // measure init-to-first-tick here as world-gen + stamping cost.
+    let countingPlayback: CountingAudioPlayback? = audioSink ? CountingAudioPlayback() : nil
+    scene.setAudioPlayback(countingPlayback)
     let genStart = nowMicroseconds()
     try scene.prepare()
     let genTimeMs = (nowMicroseconds() - genStart) / 1_000
@@ -144,9 +146,30 @@ Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
     stderr.write(msg.data(using: .utf8)!)
 }
 
+
+/// AudioPlayback implementation that counts events for benchmarking.
+/// Non-blocking, thread-safe, no allocation in the hot path after first call.
+final class CountingAudioPlayback: AudioPlayback, @unchecked Sendable {
+    private var count: UInt64 = 0
+    private let lock = NSLock()
+    
+    func play(_ event: AudioEvent) {
+        lock.lock()
+        count &+= 1
+        lock.unlock()
+    }
+    
+    var eventCount: UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+}
+
 func main() throws {
     let digestEnabled: Bool
     let motionOnly: Bool
+    var audioSink = false
     switch CommandLineMode.parse(arguments: Array(CommandLine.arguments.dropFirst())) {
     case .failure:
         printUsage()
@@ -163,9 +186,10 @@ func main() throws {
     case .success(.streamingPriority):
         try runStreamingPriorityMode()
         return
-    case .success(.scenes(let motionOnlyFlag, let printsDigests)):
+    case .success(.scenes(let motionOnlyFlag, let printsDigests, let audioSinkEnabled)):
         digestEnabled = printsDigests
         motionOnly = motionOnlyFlag
+        audioSink = audioSinkEnabled
     }
 
     let regularScenes: [any BenchmarkScene] = [
@@ -186,7 +210,7 @@ func main() throws {
              genTimeMs, snapshotBytes, peakMemoryMiB,
              activeChunkCount, allocatedChunkCount, activeMaterialCells, activeMotionCells, motionBytes,
              actingCells) =
-            try runScene(scene, measuredTicks: scene.measuredCount)
+            try runScene(scene, measuredTicks: scene.measuredCount, audioSink: audioSink)
         let tick = Metrics.percentiles(tickSamples)
         let publish = Metrics.percentiles(publishSamples)
         let raster = Metrics.percentiles(rasterSamples)

@@ -287,4 +287,59 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(scenario.durationTicks, lastCreation + lifetime, "the time box ends on the first flash-free tick")
         XCTAssertNil(materialCounts(final)[.gunpowder], "the whole strip exploded")
     }
+
+    // MARK: - level-transition-showcase
+
+    func testLevelTransitionShowcaseErasesFallsAndLatchesInTheBand() throws {
+        let scenario = SandboxScenario.levelTransitionShowcase
+        var runner = try SandboxRunner(scenario: scenario)
+        let shelfTop = 48
+        let shelfUnderBody = cells(x: 62...66, y: 40...47)
+        let basin = cells(x: 87...126, y: 1...56)
+        func water(_ snapshot: SimulationSnapshot) throws -> Set<CellPosition> {
+            Set(try basin.filter { try snapshot.material(at: $0) == .water })
+        }
+        var eraseTick: Int?
+        var fallTick: Int?
+        var latchTick: Int?
+        var frozenSnapshot: SimulationSnapshot?
+        var waterBeforeStep = try water(runner.run.simulation.snapshot)
+        var waterMovedOnLatchTick = false
+
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let run = runner.run
+            let snapshot = run.simulation.snapshot
+            if eraseTick == nil, try shelfUnderBody.allSatisfy({ try snapshot.material(at: $0) == .empty }) {
+                eraseTick = runner.tick
+            }
+            if fallTick == nil, run.character.position.y < shelfTop {
+                fallTick = runner.tick
+            }
+            guard run.isLevelComplete else {
+                waterBeforeStep = try water(snapshot)
+                continue
+            }
+            if let frozen = frozenSnapshot {
+                XCTAssertEqual(snapshot.tick, frozen.tick, "the world stays frozen after the latch, tick \(runner.tick)")
+                XCTAssertEqual(snapshot.digest, frozen.digest, "the world stays frozen after the latch, tick \(runner.tick)")
+            } else {
+                latchTick = runner.tick
+                frozenSnapshot = snapshot
+                XCTAssertLessThanOrEqual(run.cellsToExitBand, 0, "the body is in the exit band")
+                waterMovedOnLatchTick = try water(snapshot) != waterBeforeStep
+            }
+        }
+
+        let erase = try XCTUnwrap(eraseTick, "the shelf under the body was erased")
+        let fall = try XCTUnwrap(fallTick, "the body fell below the shelf top")
+        let latch = try XCTUnwrap(latchTick, "the level completed within the time box")
+        XCTAssertLessThan(erase, fall, "the body falls only after the erase")
+        XCTAssertLessThan(fall, latch, "completion latches only after the fall")
+        // Measured: erase at tick 11, fall at tick 13, latch at tick 31.
+        XCTAssertTrue(waterMovedOnLatchTick, "the water is still moving when the world freezes")
+        XCTAssertEqual(scenario.durationTicks, latch + 30,
+                       "the time box shows 30 frozen ticks after the latch (erase \(erase), fall \(fall), latch \(latch))")
+    }
 }

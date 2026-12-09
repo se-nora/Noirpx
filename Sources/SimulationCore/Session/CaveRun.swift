@@ -844,21 +844,21 @@ public struct CaveRun {
             }
         }
 
-        // 8. Level completion (band rule) — body bottom row at or below extents.minY + height/16.
-        //    Only evaluated when playing and not in sanctuary. Death on same tick takes precedence
-        //    because damage steps (6, 7) and fall-limit (9) set outcome = .died and return early.
-        if outcome == .playing && sanctuaryState == .notInSanctuary {
-            if character.position.y <= exitBandY {
-                levelComplete = true
-            }
-        }
-
-        // 9. Fall-limit breach — instant death
+        // 8. Fall-limit breach — instant death
         if character.position.y <= fallLimit {
             lastDamageCause = .fellBelowLimit
             causeOfDeath = lastDamageCause
             outcome = .died
             return
+        }
+
+        // 9. Level completion (band rule) — body bottom row at or below extents.minY + height/16.
+        //    Only evaluated when playing and not in sanctuary. Death on same tick takes precedence
+        //    because damage steps (6, 7) and the fall limit (8) set outcome = .died and return early.
+        if outcome == .playing && sanctuaryState == .notInSanctuary {
+            if character.position.y <= exitBandY {
+                levelComplete = true
+            }
         }
     }
 

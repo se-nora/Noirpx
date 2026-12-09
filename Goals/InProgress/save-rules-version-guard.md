@@ -51,3 +51,52 @@ is stale too. (A v4 header is already pinned by
       new); the full release suite runs in the merge gate.
 
 ## Result
+
+Added `Tests/SimulationCoreTests/SaveRulesVersionGuardTests.swift`: 14 rows
+pin every enum/option set `SaveCodec` persists, with explicit literal case
+lists and codes, recorded at `SaveCodec.rulesVersion` 16. Failure message names
+the enum and says to bump `SaveCodec.rulesVersion` and update the row and
+`recordedRulesVersion`. A second test pins the message format. Sources change:
+`, CaseIterable` on `CaveRun.Outcome`, `CaveRun.DamageCause`,
+`Creature.DamageSource`, `BeaconRun.Outcome`, `BeaconRun.DamageSource` (adds
+`allCases` to those public enums). The stale "known restore bug" comment in
+`SaveResumeTests.swift` now points at `testLevelTwoSaveRestoresSameWorld`;
+`grep -rn "known restore bug" Tests/` is empty.
+
+Enums covered (derived by reading every write/read site in `SaveCodec.swift`
+and the other `Persistence/*` files; no other persisted enum found):
+`Material`, `CreatureStatus`, `StatusSource` (raw probe over 0...255),
+`PerkType` (codes from the real `Encoder.writePerkCode`), `Creature.Kind`,
+`Creature.State`, `BiomeHazard.Kind`, `CaveRun.Outcome`,
+`CaveRun.DamageCause` (real `writeDamageCauseCode`), `Creature.DamageSource`
+(real `writeDamageSourceCode`), `BeaconRun.Outcome`, `BeaconRun.DamageSource`,
+`RunModifiers` bits, `WandController.CastState` (exhaustive switch).
+
+Mutation proof (appended `case mutationProbe` to `PerkType` plus its two
+exhaustive switches; reverted with `git checkout`, `git diff` of
+`Session/Perks/` is empty):
+
+```
+SaveRulesVersionGuardTests.swift:226: error: -[... testPersistedEnumTablesMatchRecordedRulesVersion] : failed - PerkType persisted cases changed (u8 allCases index, bytes from the real SaveCodec.Encoder.writePerkCode). Pinned at SaveCodec.rulesVersion 16: [fireImmunity=0, extraLevitation=1, maxHealth=2, fasterManaRegen=3, explosionImmunity=4, goldMagnet=5, craftAnywhere=6]; live: [fireImmunity=0, extraLevitation=1, maxHealth=2, fasterManaRegen=3, explosionImmunity=4, goldMagnet=5, craftAnywhere=6, mutationProbe=7]. A save written before this change may decode into the wrong case or fail its digest: bump SaveCodec.rulesVersion, then update the PerkType row and recordedRulesVersion in SaveRulesVersionGuardTests.
+xctest: 1 failed, 1 passed
+```
+
+Checks: `run-unit-tests.py --filter SaveRulesVersionGuardTests` 2 passed;
+neighbours SaveResumeTests 11, SaveCodecTests 40, SaveDecodeHardeningTests 49,
+SaveFormatValidationTests 9, MaterialVelocitySaveTests 5 passed;
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` exit 0, no new
+warnings. `rulesVersion`, `v5FormatVersion`, `digestVersion` and `Persistence/`
+are unchanged. Code review APPROVE (opus), tester PASS. QA skipped: areas
+`persistence-core`, tests-only plus `CaseIterable`, no app/visual paths, and
+review plus tester give command evidence for every criterion. No showcase
+scenario: tests-only goal.
+
+Unverified: the full release suite (merge gate); the guard cannot detect a
+swapped private code in `CaveRun.Outcome`, `BeaconRun.Outcome`,
+`BeaconRun.DamageSource` or `CastState` (names are pinned, not codes), nor an
+unnamed new `RunModifiers` bit; persisted string IDs (spell `blueprintId`,
+modifier-queue ids, `biomeName`) are not pinned. Follow-ups, not done: stale
+comments "sorted by description" (`PerkType`), "rulesVersion is now 10"
+(`SaveFormatValidationTests`), "never persisted" (`BiomeHazard.swift:5-7`);
+the test header over-claims that renaming a number-coded enum case needs a
+bump (safe, just stricter).

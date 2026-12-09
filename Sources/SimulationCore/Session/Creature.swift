@@ -106,7 +106,7 @@ public struct Creature: Sendable {
     }
 
     /// Source of damage applied to this creature.
-    public enum DamageSource: String, Equatable, Sendable {
+    public enum DamageSource: String, Equatable, Sendable, CaseIterable {
         case material, projectile, explosion, contact
     }
 

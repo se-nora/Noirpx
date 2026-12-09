@@ -1,7 +1,7 @@
 ---
 id: explosion-camera-shake
 title: Render frames carry an explosion camera event
-status: todo
+status: inprogress
 priority: 20
 complexity: 3
 track: noita

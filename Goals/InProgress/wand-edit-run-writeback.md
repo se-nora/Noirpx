@@ -1,7 +1,7 @@
 ---
 id: wand-edit-run-writeback
 title: Wand edits and the selected slot live in the run (sanctuary exit, next level, save)
-status: todo
+status: inprogress
 priority: 6
 complexity: 5
 track: noita

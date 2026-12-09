@@ -86,7 +86,7 @@ public struct RigidBodyEntity: Equatable, Sendable {
         var pos = position
         var vel = velocity
         var didCollide = false
-        var flashCells: [CellPosition] = []
+        let flashCells: [CellPosition] = []
 
         // Apply gravity
         if gravityFactor > 0 {
@@ -137,7 +137,7 @@ public struct RigidBodyEntity: Equatable, Sendable {
             let preferY = abs(stepV.y) > abs(stepV.x)
             var bestMTV: (axis: Axis, amount: Int) = (preferY ? .y : .x, Int.max)
 
-            for (cellPos, material) in blockingCells {
+            for (cellPos, _) in blockingCells {
                 let cellRect = CellRect(minX: cellPos.x, minY: cellPos.y, maxX: cellPos.x, maxY: cellPos.y)
                 let penetrationX = candidateAABB.penetrationX(with: cellRect)
                 let penetrationY = candidateAABB.penetrationY(with: cellRect)

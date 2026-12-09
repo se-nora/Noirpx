@@ -155,11 +155,11 @@ struct HUDRender {
                 if let frame = item.frame {
                     dict["rect"] = ["x": frame.x, "y": frame.y, "width": frame.width, "height": frame.height]
                 }
-                if case .fillRect(_, let color) = item, let frame = item.frame {
+                if case .fillRect(_, let color) = item {
                     dict["color"] = ["r": color.r, "g": color.g, "b": color.b, "a": color.a]
-                } else if case .strokeRect(_, let color, _) = item, let frame = item.frame {
+                } else if case .strokeRect(_, let color, _) = item {
                     dict["color"] = ["r": color.r, "g": color.g, "b": color.b, "a": color.a]
-                } else if case .roundRect(_, let color, _) = item, let frame = item.frame {
+                } else if case .roundRect(_, let color, _) = item {
                     dict["color"] = ["r": color.r, "g": color.g, "b": color.b, "a": color.a]
                 } else if case .text(let rect, let runs, _) = item {
                     dict["rect"] = ["x": rect.x, "y": rect.y, "width": rect.width, "height": rect.height]

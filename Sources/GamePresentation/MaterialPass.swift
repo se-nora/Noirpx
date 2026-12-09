@@ -23,7 +23,6 @@ public struct MaterialPass: RenderPass {
                 camera: context.camera,
                 snapshot: context.snapshot
             )
-            let pixelCount = context.viewport.columns * context.viewport.rows
             // Count rendered chunks from snapshot
             var renderedChunks = 0
             if let snapshot = context.snapshot {

@@ -38,7 +38,7 @@ final class TitleSeedEntryTests: XCTestCase {
 
         // Title "Seed" text present
         let titleItems = list.items.compactMap { item -> String? in
-            if case .text(let rect, let runs, _) = item,
+            if case .text(_, let runs, _) = item,
                let first = runs.first,
                first.text == "Seed" {
                 return first.text
@@ -49,7 +49,7 @@ final class TitleSeedEntryTests: XCTestCase {
 
         // Value text item equals state.seedEntryValue
         let valueItems = list.items.compactMap { item -> String? in
-            if case .text(let rect, let runs, _) = item,
+            if case .text(_, let runs, _) = item,
                let first = runs.first,
                first.text == "42" {
                 return first.text
@@ -82,7 +82,7 @@ final class TitleSeedEntryTests: XCTestCase {
 
         let digitHitRegions = list.items.compactMap { item -> (DisplayRect, DisplayActionTag)? in
             if case .hitRegion(let rect, let tag) = item {
-                if case .titleSeedDigit(let i) = tag { return (rect, tag) }
+                if case .titleSeedDigit = tag { return (rect, tag) }
             }
             return nil
         }
@@ -217,7 +217,7 @@ final class TitleSeedEntryTests: XCTestCase {
 
         // Checkbox labels present
         let labels = list.items.compactMap { item -> String? in
-            if case .text(let rect, let runs, _) = item,
+            if case .text(_, let runs, _) = item,
                let first = runs.first {
                 return first.text
             }
@@ -260,7 +260,7 @@ final class TitleSeedEntryTests: XCTestCase {
             // Find the checkbox roundRect for this modifier by looking at hit regions
             // tagged .titleModifierToggle(modifier), then find its roundRect neighbor
             guard let tagRect = list.items.first(where: { item in
-                if case .hitRegion(let rect, let t) = item,
+                if case .hitRegion(_, let t) = item,
                    case .titleModifierToggle(let m) = t, m == modifier {
                     return true
                 }

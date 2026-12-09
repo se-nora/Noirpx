@@ -104,7 +104,6 @@ final class CreatureSplitTests: XCTestCase {
         // Children must NOT have advanced on the spawn tick (phase unchanged from spawn)
         XCTAssertTrue(children.allSatisfy { $0.phase == 0 },
                       "Children should not advance on the tick they are spawned")
-        let childPositions = children.map { $0.position }
 
         // Advance one more tick - children should now be processed (may move or die based on terrain)
         try run.advance(horizontal: 0, jump: false)
@@ -252,7 +251,7 @@ final class CreatureSplitTests: XCTestCase {
         let digests2 = runScript(seed: 999)
 
         for (i, (d1, d2)) in zip(digests1, digests2).enumerated() {
-            XCTAssertEqual(d1, d2, "Tick \\(i): sessionDigest mismatch")
+            XCTAssertEqual(d1, d2, "Tick \(i): sessionDigest mismatch")
         }
     }
 

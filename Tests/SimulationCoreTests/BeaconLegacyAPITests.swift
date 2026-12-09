@@ -2,6 +2,7 @@ import XCTest
 import SimulationCore
 
 final class BeaconLegacyAPITests: XCTestCase {
+    @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testOriginalPublicConstantsRemainSourceCompatible() throws {
         let beacons: [CellPosition] = BeaconRun.beaconPositions
         let goal: CellPosition = BeaconRun.goalPosition

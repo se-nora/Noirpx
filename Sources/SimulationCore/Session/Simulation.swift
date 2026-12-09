@@ -134,9 +134,37 @@ public struct Simulation {
     private var randomState: UInt64
     /// Flat array of chunks within worldRect. Index: slot = (chunk.y - y.lowerBound) * width + (chunk.x - x.lowerBound).
     /// nil = no chunk allocated. Chunk is deallocated (set to nil) when occupiedCount reaches 0.
-    private var chunks: [SimulationChunk?]
+    private var chunks: [SimulationChunk?] {
+        _read { yield chunkTable.slots }
+        _modify {
+            detachSharedChunkTable()
+            yield &chunkTable.slots
+        }
+    }
     /// Overflow dictionary for chunks outside worldRect. Cold path; preserves ±1,000,000 coordinate contract.
-    private var overflowChunks: [ChunkPosition: SimulationChunk] = [:]
+    private var overflowChunks: [ChunkPosition: SimulationChunk] {
+        _read { yield chunkTable.overflow }
+        _modify {
+            detachSharedChunkTable()
+            yield &chunkTable.overflow
+        }
+    }
+    /// Storage behind `chunks` and `overflowChunks`. A reference, so the tick's
+    /// cell readers can hold it and see chunks allocated mid-pass. Copies of a
+    /// `Simulation` share it until one of them writes. That separates which
+    /// slots are occupied, not cell contents: `SimulationChunk` is a class.
+    private final class ChunkTable {
+        // Unchecked: the tick reads these per cell, where the runtime
+        // exclusivity check costs 10-28% of a single-threaded tick.
+        @exclusivity(unchecked) var slots: [SimulationChunk?]
+        @exclusivity(unchecked) var overflow: [ChunkPosition: SimulationChunk]
+
+        init(slots: [SimulationChunk?], overflow: [ChunkPosition: SimulationChunk] = [:]) {
+            self.slots = slots
+            self.overflow = overflow
+        }
+    }
+    private var chunkTable: ChunkTable
     /// Slots of `chunks` that hold a chunk. Every per-tick and per-snapshot
     /// loop iterates this index instead of the whole table, so their cost
     /// follows the allocated chunks, not the area of `worldRect`.
@@ -248,7 +276,14 @@ public struct Simulation {
         self.randomState = seed
         self.worldRect = worldRect
         self.schedule = schedule
-        self.chunks = [SimulationChunk?](repeating: nil, count: worldRect.chunkCount)
+        self.chunkTable = ChunkTable(slots: [SimulationChunk?](repeating: nil, count: worldRect.chunkCount))
+    }
+
+    /// Gives this value its own chunk table before a write. `advance()` calls it
+    /// once up front and then writes in place, because its readers hold the table.
+    private mutating func detachSharedChunkTable() {
+        guard !isAdvancing, !isKnownUniquelyReferenced(&chunkTable) else { return }
+        chunkTable = ChunkTable(slots: chunkTable.slots, overflow: chunkTable.overflow)
     }
 
     /// Returns the flat-array slot index for `chunk` when inside `worldRect`,
@@ -332,13 +367,13 @@ public struct Simulation {
         self.randomState = randomState
         self.worldRect = worldRect
         self.schedule = schedule
-        self.chunks = [SimulationChunk?](repeating: nil, count: worldRect.chunkCount)
+        self.chunkTable = ChunkTable(slots: [SimulationChunk?](repeating: nil, count: worldRect.chunkCount))
         self.commands = commands
 
         for (position, (cells, thermalStates, velocityYQ8, travelRemainderQ8)) in chunksWithMotion {
             // Decoder guarantees cells/thermalStates are exactly SimulationGrid.cellCount
             // by validating cellCount <= 4096 per chunk and materializing fixed-size arrays.
-            var chunk = SimulationChunk()
+            let chunk = SimulationChunk()
             var occupied = 0
             var acting = 0
             for (index, material) in cells.enumerated() where material != .empty {
@@ -586,7 +621,7 @@ public struct Simulation {
         // Build the restored value first, verify its digest against the
         // stored digest, and only then assign `self`. A corrupt save
         // must not leave partial state behind.
-        var restored = Simulation(
+        let restored = Simulation(
             seed: decoded.seed,
             tick: decoded.tick,
             randomState: decoded.randomState,
@@ -672,6 +707,7 @@ public struct Simulation {
 
         // Enable stamping during this advance. Stamps use nextTick (the in-progress tick)
         // so the end-of-tick sleep check can compare against tick (which will be nextTick).
+        detachSharedChunkTable()
         isAdvancing = true
         dirtyChunks.removeAll(keepingCapacity: true)
         dirtyGeneration &+= 1
@@ -689,7 +725,7 @@ public struct Simulation {
         }
 
         // Process entity commands (rigid body spawn/remove/impulse) after material commands.
-        var tickEntityCommands = entityCommands.removeValue(forKey: nextTick) ?? []
+        let tickEntityCommands = entityCommands.removeValue(forKey: nextTick) ?? []
         for entityCommand in tickEntityCommands {
             switch entityCommand {
             case .spawn(let id, let width, let height, let position, let velocity, let angle, let mass, let restitution, let lifetimeTicks):
@@ -712,7 +748,7 @@ public struct Simulation {
             case .remove(let id):
                 rigidBodies.removeAll { $0.id == id }
 
-            case .applyImpulse(let id, let impulse, let _worldPoint):
+            case .applyImpulse(let id, let impulse, _):
                 // Find body and apply impulse (instantaneous velocity change)
                 if let index = rigidBodies.firstIndex(where: { $0.id == id }) {
                     rigidBodies[index].velocity = rigidBodies[index].velocity &+ impulse
@@ -721,37 +757,36 @@ public struct Simulation {
         }
 
         // Shared MovedTracker backed by per-chunk stamp arrays.
-        // Use UnsafeMutablePointer to live chunk storage so mid-pass allocations are visible.
-        let chunksPtr = UnsafeMutablePointer<[SimulationChunk?]>(&chunks)
-        let overflowChunksPtr = UnsafeMutablePointer<[ChunkPosition: SimulationChunk]>(&overflowChunks)
+        // Readers hold the live chunk table so mid-pass allocations are visible.
+        let table = chunkTable
         let currentTick = nextTick
         let worldRectContains = worldRect.contains
         // Single source of truth for per-cell stamp access via live chunk storage.
         // Both paths (CellPosition and fast chunk-local) share this logic so they
-        // never diverge. Reads see mutations from earlier cells because the pointers
-        // point at the live `chunks`/`overflowChunks` storage.
-        let stampContains: (ChunkPosition, Int) -> Bool = { [chunksPtr, overflowChunksPtr, worldRect, worldRectContains, currentTick] chunkPos, localIndex in
+        // never diverge. Reads see mutations from earlier cells because the closures
+        // read the live chunk table.
+        let stampContains: (ChunkPosition, Int) -> Bool = { [table, worldRect, worldRectContains, currentTick] chunkPos, localIndex in
             if worldRectContains(chunkPos) {
                 let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
                     + (chunkPos.x - worldRect.x.lowerBound)
-                guard let chunk = chunksPtr.pointee[slot], let stamp = chunk.movedStamp else { return false }
+                guard let chunk = table.slots[slot], let stamp = chunk.movedStamp else { return false }
                 return stamp[localIndex] == currentTick
             } else {
-                guard let chunk = overflowChunksPtr.pointee[chunkPos], let stamp = chunk.movedStamp else { return false }
+                guard let chunk = table.overflow[chunkPos], let stamp = chunk.movedStamp else { return false }
                 return stamp[localIndex] == currentTick
             }
         }
-        let stampInsert: (ChunkPosition, Int) -> Void = { [chunksPtr, overflowChunksPtr, worldRect, worldRectContains, currentTick] chunkPos, localIndex in
+        let stampInsert: (ChunkPosition, Int) -> Void = { [table, worldRect, worldRectContains, currentTick] chunkPos, localIndex in
             if worldRectContains(chunkPos) {
                 let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
                     + (chunkPos.x - worldRect.x.lowerBound)
-                guard let chunk = chunksPtr.pointee[slot] else { return }
+                guard let chunk = table.slots[slot] else { return }
                 if chunk.movedStamp == nil {
                     chunk.movedStamp = [UInt64](repeating: 0, count: SimulationGrid.cellCount)
                 }
                 chunk.movedStamp![localIndex] = currentTick
             } else {
-                guard let chunk = overflowChunksPtr.pointee[chunkPos] else { return }
+                guard let chunk = table.overflow[chunkPos] else { return }
                 if chunk.movedStamp == nil {
                     chunk.movedStamp = [UInt64](repeating: 0, count: SimulationGrid.cellCount)
                 }
@@ -829,41 +864,40 @@ public struct Simulation {
                     && (activeChunks?.contains(SimulationGrid.locate(pos).0) ?? true)
             }
 
-            // Per-tick material/thermal readers backed by live chunk storage pointers.
-            // Hoisted out of the cell loop: capturing the pointers (not `self`) avoids
+            // Per-tick material/thermal readers backed by the live chunk table.
+            // Hoisted out of the cell loop: capturing the table (not `self`) avoids
             // copying the whole Simulation struct twice per acting cell. Reads see
-            // mutations from earlier cells because the pointers point at the live
-            // `chunks`/`overflowChunks` storage.
-            let materialAt: (CellPosition) -> Material = { [chunksPtr, overflowChunksPtr, worldRect] pos in
+            // mutations from earlier cells because the table is the live storage.
+            let materialAt: (CellPosition) -> Material = { [table, worldRect] pos in
                 let (chunkPos, index) = SimulationGrid.locate(pos)
                 if worldRect.contains(chunkPos) {
                     let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
                         + (chunkPos.x - worldRect.x.lowerBound)
-                    return chunksPtr.pointee[slot]?.cells.storage[index] ?? .empty
+                    return table.slots[slot]?.cells.storage[index] ?? .empty
                 }
-                return overflowChunksPtr.pointee[chunkPos]?.cells.storage[index] ?? .empty
+                return table.overflow[chunkPos]?.cells.storage[index] ?? .empty
             }
-            let thermalAt: (CellPosition) -> ThermalCellState = { [chunksPtr, overflowChunksPtr, worldRect] pos in
+            let thermalAt: (CellPosition) -> ThermalCellState = { [table, worldRect] pos in
                 let (chunkPos, index) = SimulationGrid.locate(pos)
                 if worldRect.contains(chunkPos) {
                     let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
                         + (chunkPos.x - worldRect.x.lowerBound)
-                    return chunksPtr.pointee[slot]?.thermalStates.storage[index] ?? .zero
+                    return table.slots[slot]?.thermalStates.storage[index] ?? .zero
                 }
-                return overflowChunksPtr.pointee[chunkPos]?.thermalStates.storage[index] ?? .zero
+                return table.overflow[chunkPos]?.thermalStates.storage[index] ?? .zero
             }
-            let motionAt: (CellPosition) -> MaterialMotionState = { [chunksPtr, overflowChunksPtr, worldRect] pos in
+            let motionAt: (CellPosition) -> MaterialMotionState = { [table, worldRect] pos in
                 let (chunkPos, index) = SimulationGrid.locate(pos)
                 let velocity: Int32
                 let remainder: Int32
                 if worldRect.contains(chunkPos) {
                     let slot = (chunkPos.y - worldRect.y.lowerBound) * worldRect.x.count
                         + (chunkPos.x - worldRect.x.lowerBound)
-                    guard let chunk = chunksPtr.pointee[slot] else { return .zero }
+                    guard let chunk = table.slots[slot] else { return .zero }
                     velocity = chunk.velocityYQ8.storage[index]
                     remainder = chunk.travelRemainderQ8.storage[index]
                 } else {
-                    guard let chunk = overflowChunksPtr.pointee[chunkPos] else { return .zero }
+                    guard let chunk = table.overflow[chunkPos] else { return .zero }
                     velocity = chunk.velocityYQ8.storage[index]
                     remainder = chunk.travelRemainderQ8.storage[index]
                 }
@@ -918,7 +952,7 @@ public struct Simulation {
                             // Consumes nextRandom() stream to maintain determinism.
                             let rng = usesDir ? { self.nextRandom() & 1 == 0 } : { false }
                             let verticalMaterialAt: (Int) -> Material? = {
-                                [chunksPtr, overflowChunksPtr, worldRect, activeChunks]
+                                [table, worldRect, activeChunks]
                                 verticalOffset in
                                 let targetY = position.y + verticalOffset
                                 guard Self.coordinateBounds.contains(targetY) else { return nil }
@@ -940,9 +974,9 @@ public struct Simulation {
                                 if worldRect.contains(targetChunk) {
                                     let slot = (targetChunk.y - worldRect.y.lowerBound) * worldRect.x.count
                                         + (targetChunk.x - worldRect.x.lowerBound)
-                                    return chunksPtr.pointee[slot]?.cells.storage[targetIndex] ?? .empty
+                                    return table.slots[slot]?.cells.storage[targetIndex] ?? .empty
                                 }
-                                return overflowChunksPtr.pointee[targetChunk]?.cells.storage[targetIndex] ?? .empty
+                                return table.overflow[targetChunk]?.cells.storage[targetIndex] ?? .empty
                             }
 
                             let action: MaterialAction
@@ -1117,7 +1151,7 @@ public struct Simulation {
         // — they must run to consume their RNG draws and not diverge the digest.
         // In-rect chunks from the allocated-slot index
         for slot in allocatedSlots {
-            guard var contents = chunks[slot] else { continue }
+            guard let contents = chunks[slot] else { continue }
             if contents.lastTouchedTick != tick {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
@@ -1132,12 +1166,11 @@ public struct Simulation {
                     contents.dirtyRect = ChunkRect(minX: 0, maxX: Self.chunkWidth - 1,
                                                      minY: 0, maxY: Self.chunkWidth - 1)
                 }
-                chunks[slot] = contents
             }
         }
 
         // Overflow chunks from dictionary
-        for (chunk, var contents) in overflowChunks {
+        for (chunk, contents) in overflowChunks {
             if contents.lastTouchedTick != tick {
                 if contents.actingCellCount == 0 {
                     contents.dirtyRect = nil
@@ -1147,7 +1180,6 @@ public struct Simulation {
                     contents.dirtyRect = ChunkRect(minX: 0, maxX: Self.chunkWidth - 1,
                                                      minY: 0, maxY: Self.chunkWidth - 1)
                 }
-                overflowChunks[chunk] = contents
             }
         }
     }
@@ -1231,7 +1263,7 @@ public struct Simulation {
         try SimulationGrid.validate(position)
         guard material(at: position) != .empty else { return false }
         let (chunk, index) = SimulationGrid.locate(position)
-        guard var c = chunkMutating(at: chunk, create: true) else { return false }
+        guard let c = chunkMutating(at: chunk, create: true) else { return false }
         c.thermalStates.write { $0[index] = state }
         markDirty(at: position)
         return true
@@ -1302,7 +1334,7 @@ public struct Simulation {
         let (chunkPos, index) = SimulationGrid.locate(position)
         let localX = index % Self.chunkWidth
         let localY = index / Self.chunkWidth
-        guard var c = chunkMutating(at: chunkPos, create: false) else { return }
+        guard let c = chunkMutating(at: chunkPos, create: false) else { return }
         if !isRunningMaterialPass, streamedResidency != nil {
             streamedResidency!.flagExternalWrite(chunkPos)
         }
@@ -1366,7 +1398,7 @@ public struct Simulation {
     /// Does NOT recursively wake further neighbors.
     private mutating func markDirtyEdgeNeighbor(chunk: ChunkPosition, localX: Int, localY: Int,
                                                 publishes: Bool) {
-        guard var c = chunkMutating(at: chunk, create: false) else { return }
+        guard let c = chunkMutating(at: chunk, create: false) else { return }
         var rect = c.dirtyRect ?? ChunkRect(
             minX: localX, maxX: localX, minY: localY, maxY: localY)
         rect.minX = min(rect.minX, localX - 1)
@@ -1794,7 +1826,6 @@ public struct Simulation {
 
             let stepV = FixedPoint(x: body.velocity.x / Int32(steps), y: body.velocity.y / Int32(steps))
             var currentPos = body.position
-            var didCollide = false
 
             for _ in 0..<steps {
                 let candidatePos = FixedPoint(
@@ -1832,7 +1863,7 @@ public struct Simulation {
                 let preferY = abs(stepV.y) > abs(stepV.x)
                 var bestMTV: (axis: Axis, amount: Int) = (preferY ? .y : .x, Int.max)
 
-                for (cellPos, material) in blockingCells {
+                for (cellPos, _) in blockingCells {
                     let cellRect = CellRect(minX: cellPos.x, minY: cellPos.y, maxX: cellPos.x, maxY: cellPos.y)
                     let penetrationX = candidateAABB.penetrationX(with: cellRect)
                     let penetrationY = candidateAABB.penetrationY(with: cellRect)
@@ -1882,8 +1913,6 @@ public struct Simulation {
                     let rest = Int32(body.restitution)
                     body.velocity.y = -((body.velocity.y * rest) >> 8)
                 }
-
-                didCollide = true
 
                 // Check for sand displacement (yielding blocker)
                 for (cellPos, material) in blockingCells where material == .sand {

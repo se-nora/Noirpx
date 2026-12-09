@@ -758,7 +758,7 @@ final class StandardHUDTests: XCTestCase {
         // 8 slots with long names on narrow canvas
         var slots: [Spell?] = []
         for _ in 0..<8 { slots.append(Spell(blueprint: .placeholder)) }
-        var wand = Wand(slots: slots, capacity: 8)
+        let wand = Wand(slots: slots, capacity: 8)
         let s = DisplayListState(
             version: "0.0.0", worldKind: .cave, seed: 42,
             worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10,
@@ -814,7 +814,7 @@ final class StandardHUDTests: XCTestCase {
             return XCTFail("wandSlotStrip not in tree")
         }
         // Rasterize and check non-zero alpha in strip's frame
-        var frame = [UInt8](repeating: 0, count: 800 * 450 * 4)
+        let frame = [UInt8](repeating: 0, count: 800 * 450 * 4)
         let overlay = DisplayListRaster.overlay(list)
         let stripFrame = strip.frame.rect
         var hasContent = false
@@ -832,8 +832,8 @@ final class StandardHUDTests: XCTestCase {
     }
 
     func testWandSlotStripUpdatesWhenWandEdited() {
-        var wand1 = Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil], activeSlotIndex: 0)
-        var wand2 = Wand(slots: [nil, Spell(blueprint: .placeholder), nil, nil], activeSlotIndex: 1)
+        let wand1 = Wand(slots: [Spell(blueprint: .placeholder), nil, nil, nil], activeSlotIndex: 0)
+        let wand2 = Wand(slots: [nil, Spell(blueprint: .placeholder), nil, nil], activeSlotIndex: 1)
         let s1 = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand1, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
         let s2 = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand2, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
         let items1 = items(of: "wandSlotStrip", state: s1)
@@ -872,7 +872,7 @@ final class StandardHUDTests: XCTestCase {
 
     func testWandSlotStripCapacity1() {
         // With a spell, name column is shown: cell + 2*hPad + labelGap + nameWidth
-        var wand = Wand(slots: [Spell(blueprint: .placeholder)], capacity: 1)
+        let wand = Wand(slots: [Spell(blueprint: .placeholder)], capacity: 1)
         let s = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
         let items = items(of: "wandSlotStrip", state: s)
         XCTAssertFalse(items.isEmpty, "capacity 1 renders")
@@ -888,7 +888,7 @@ final class StandardHUDTests: XCTestCase {
     func testWandSlotStripCapacity8() {
         var slots: [Spell?] = []
         for _ in 0..<8 { slots.append(Spell(blueprint: .placeholder)) }
-        var wand = Wand(slots: slots, capacity: 8)
+        let wand = Wand(slots: slots, capacity: 8)
         let s = DisplayListState(version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512, position: CellPosition(x: 0, y: 0), tick: 10, outcome: .playing, health: 2, maxHealth: 3, energy: 90, maxEnergy: 180, flaskContents: [.water: 3], flaskCapacity: 10, selectedMaterial: .sand, brushRadius: 3, discoveredMaterials: [.sand, .water, .lava], wand: wand, nextWandSlot: 0, viewportWidth: 800, viewportHeight: 450, safeAreaInsets: .zero)
         let items = items(of: "wandSlotStrip", state: s)
         XCTAssertFalse(items.isEmpty, "capacity 8 renders")

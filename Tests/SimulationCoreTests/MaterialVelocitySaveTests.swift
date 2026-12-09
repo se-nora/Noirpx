@@ -85,6 +85,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
         XCTAssertEqual(try codec.encodeRun(decoded), bytes)
     }
 
+    @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testCaveRunPublicSaveAPIsRoundTripMidFallMotion() throws {
         var control = try CaveRun(seed: 126, width: 128, height: 64)
         let sand = CellPosition(x: 0, y: 20)

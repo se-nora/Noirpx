@@ -43,7 +43,7 @@ struct PlacementBudget {
 
     /// Whether `material` still has quota in `band`.
     func hasQuota(material: Material, band: Int) -> Bool {
-        guard var quotas = globalQuotas[material] else { return true }
+        guard let quotas = globalQuotas[material] else { return true }
         return quotas[band] > 0
     }
 

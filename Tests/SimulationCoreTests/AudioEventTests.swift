@@ -97,7 +97,6 @@ final class AudioEventTests: XCTestCase {
         let position = p(0, 0)
         let intensity: UInt8 = 127
         let tick: UInt64 = 55
-        let velocity = v(0, 0)
 
 let event = AudioEvent.materialContact(material: material, secondaryMaterial: nil, position: position, intensity: intensity, tick: tick)
 

@@ -109,7 +109,7 @@ final class CreatureSpeciesTests: XCTestCase {
     }
 
     func testCreatureUsesCatalogForStats() {
-        var crawler = Creature(id: 1, kind: .crawler, position: CellPosition(x: 0, y: 0))
+        let crawler = Creature(id: 1, kind: .crawler, position: CellPosition(x: 0, y: 0))
         let species = species(for: .crawler)
         XCTAssertEqual(crawler.width, species.width)
         XCTAssertEqual(crawler.height, species.height)

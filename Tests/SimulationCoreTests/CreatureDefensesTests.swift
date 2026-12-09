@@ -481,7 +481,7 @@ final class CreatureDefensesTests: XCTestCase {
 
         // Direct unit test of applyDamage to verify explosive damage calculation
         var directCreature = Creature(id: 999, kind: .basher, position: ground)
-        directCreature.applyDamage(2, type: .explosive, source: .projectile, statusSource: .projectile)
+        _ = directCreature.applyDamage(2, type: .explosive, source: .projectile, statusSource: .projectile)
         XCTAssertEqual(directCreature.health, basher.maxHealth - 1, "Direct explosive damage = 1")
         XCTAssertEqual(directCreature.armor, 4, "Armor not absorbed for explosive")
 

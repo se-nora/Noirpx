@@ -480,7 +480,7 @@ extension Creature {
 
         // 8. Status periodic damage (burning/poisoned) via applyPeriodicDamage (skips status side effects).
         for (dmgType, amount) in statusResult.periodicDamageByType {
-            let dmg = applyPeriodicDamage(amount, type: dmgType, source: .material)
+            applyPeriodicDamage(amount, type: dmgType, source: .material)
             // No cooldown for status damage
             if !alive {
                 result.died = true

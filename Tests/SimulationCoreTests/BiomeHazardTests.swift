@@ -66,6 +66,7 @@ final class BiomeHazardTests: XCTestCase {
         // Advance 5 ticks: starts at y=5, falls to y=0 (floor at y=0, checks floor at y=-1)
         for _ in 0..<6 {
             let result = advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
+            XCTAssertTrue(result.playerDamage.isEmpty, "Character is far away")
             if hazards[0].landed { break }
         }
 
@@ -104,17 +105,17 @@ final class BiomeHazardTests: XCTestCase {
         let bounds = -100...100
 
         // First tick: 10 -> 7
-        advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
+        _ = advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
         XCTAssertEqual(hazards[0].position.y, 7)
         XCTAssertFalse(hazards[0].landed)
 
         // Second tick: 7 -> 4
-        advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
+        _ = advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
         XCTAssertEqual(hazards[0].position.y, 4)
         XCTAssertFalse(hazards[0].landed)
 
         // Third tick: 4 -> 1, floor at y=0 checked at y=0 -> landed
-        advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
+        _ = advanceBiomeHazards(hazards: &hazards, materialAt: materialAt, characterBody: characterBody, worldBounds: bounds)
         XCTAssertTrue(hazards[0].landed)
     }
 }

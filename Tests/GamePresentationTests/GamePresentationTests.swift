@@ -366,7 +366,7 @@ final class GamePresentationTests: XCTestCase {
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 1000, drawableHeight: 600, center: .init(x: 50, y: -10), longEdgeCells: 200))
         var simulation = Simulation(seed: 0)
         try simulation.advance()
-        var character = FixtureCharacter(position: .init(x: 50, y: -10))
+        let character = FixtureCharacter(position: .init(x: 50, y: -10))
         let frame = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
         let charCenterX = character.position.x + FixtureCharacter.width / 2
         let charCenterY = character.position.y + FixtureCharacter.height / 2
@@ -391,7 +391,7 @@ final class GamePresentationTests: XCTestCase {
         try simulation.enqueue(.init(tick: 1, position: pitchPos, material: .pitch))
         try simulation.advance()
         try simulation.setThermalState(.init(heat: 100, isBurning: true), at: pitchPos)
-        var character = FixtureCharacter(position: charPos)
+        let character = FixtureCharacter(position: charPos)
         let frame = FixturePixels.rasterize(snapshot: simulation.snapshot, viewport: viewport, character: character)
         let fireX = firePos.x - viewport.center.x + viewport.columns / 2
         let fireY = viewport.rows / 2 - 1 - firePos.y + viewport.center.y
@@ -511,7 +511,7 @@ final class GamePresentationTests: XCTestCase {
             (.magicLiquid, (9, -5), Self.isMagicLiquidPaletteColor),
         ]
 
-        for (material, pos, checker) in materials {
+        for (material, pos, _) in materials {
             try simulation.enqueue(.init(tick: 1, position: .init(x: pos.x, y: pos.y), material: material))
         }
         try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
@@ -1076,7 +1076,6 @@ final class GamePresentationTests: XCTestCase {
         // Compare only material pixels (non-background, non-character)
         // Background color in FixturePixels: 0xff1f140f (little-endian bytes: 0f 14 1f ff)
         // Material pixels have alpha=255 in both outputs
-        let pixelCount = viewport.columns * viewport.rows
         var mismatchCount = 0
         var firstMismatch: (x: Int, y: Int, cpu: [UInt8], fixture: [UInt8])?
 

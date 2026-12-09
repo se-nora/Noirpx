@@ -69,7 +69,7 @@ struct WandEditLayoutTests {
             #expect(!list.items.isEmpty)
             // Stats line should contain CAP, CD, RC, MANA, SPREAD
             let statsText = list.items.compactMap { item -> String? in
-                if case .text(let _, let runs, let _) = item {
+                if case .text(_, let runs, _) = item {
                     return runs.map { $0.text }.joined()
                 }
                 return nil
@@ -125,11 +125,11 @@ struct WandEditLayoutTests {
         var discardFound = false
 
         for item in list.items {
-            if case .hitRegion(let _, let actionTag) = item {
+            if case .hitRegion(_, let actionTag) = item {
                 switch actionTag {
-                case .wandSlot(let i): wandSlotTags.append(actionTag)
-                case .wandDropTarget(let i): wandDropTargetTags.append(actionTag)
-                case .removeWandSpell(let i): removeTags.append(actionTag)
+                case .wandSlot: wandSlotTags.append(actionTag)
+                case .wandDropTarget: wandDropTargetTags.append(actionTag)
+                case .removeWandSpell: removeTags.append(actionTag)
                 case .commitWandEdit: commitFound = true
                 case .discardWandEdit: discardFound = true
                 default: break
@@ -210,7 +210,7 @@ struct WandEditLayoutTests {
         let list = WandEditLayout.wandEditPanel(width: 480, height: 270, state: state)
 
         let statsText = list.items.compactMap { item -> String? in
-            if case .text(let _, let runs, let _) = item {
+            if case .text(_, let runs, _) = item {
                 return runs.map { $0.text }.joined()
             }
             return nil

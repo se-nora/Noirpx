@@ -92,7 +92,7 @@ final class AccessibilitySettingsTests: XCTestCase {
 
         // Fill (yellow fillRect) should be present
         let fills = list.items.filter { item in
-            if case .fillRect(let rect, let color) = item {
+            if case .fillRect(_, let color) = item {
                 return color == .rgba(200, 200, 50, 255)
             }
             return false

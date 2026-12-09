@@ -81,9 +81,12 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
         let observer = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: window, queue: .main
         ) { [weak self] _ in
-            self?.keys.removeAll()
-            self?.onKeyboard?(GameplayControls())
-            self?.onInputReset?()
+            // Delivered on `queue: .main`.
+            MainActor.assumeIsolated {
+                self?.keys.removeAll()
+                self?.onKeyboard?(GameplayControls())
+                self?.onInputReset?()
+            }
         }
         resignObserver = ScopedRegistration { NotificationCenter.default.removeObserver(observer) }
         if let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp], handler: { [weak self] event in

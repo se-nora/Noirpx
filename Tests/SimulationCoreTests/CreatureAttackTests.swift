@@ -132,7 +132,7 @@ final class CreatureAttackTests: XCTestCase {
         let playerPos = CellPosition(x: 10, y: 0)
 
         // Wind up for burstback.windUpTicks = 4, takes 5 ticks to fire
-        for _ in 0..<5 {
+        for _ in 0..<4 {
             creature.advance(
                 bounds: Simulation.coordinateBounds,
                 materialAt: flatFloor,
@@ -141,20 +141,24 @@ final class CreatureAttackTests: XCTestCase {
             )
         }
 
-        XCTAssertEqual(creature.state, .chase)
-        XCTAssertEqual(creature.windUpRemaining, 0)
-        // 3 projectiles: center + left + right spread
-        let lastResult = creature.advance(
+        // The wind-up ends on the fifth call: center + left + right spread.
+        let firing = creature.advance(
             bounds: Simulation.coordinateBounds,
             materialAt: flatFloor,
             characterPosition: playerPos,
             characterBody: playerBody()
         )
-        // Next tick after wind-up completes starts new wind-up, not firing
-        // Actually, wind-up completed on tick 4, so tick 5 starts new wind-up
-        // The projectileSpawns from executeAttack were on tick 4's advance call.
-        // We need to check the result from tick 4.
-        // Let's re-test properly.
+        XCTAssertEqual(firing.projectileSpawns.count, 3)
+        XCTAssertEqual(creature.state, .chase)
+        XCTAssertEqual(creature.windUpRemaining, 0)
+
+        let following = creature.advance(
+            bounds: Simulation.coordinateBounds,
+            materialAt: flatFloor,
+            characterPosition: playerPos,
+            characterBody: playerBody()
+        )
+        XCTAssertEqual(following.projectileSpawns.count, 0)
     }
 
     func testBurstProducesThreeProjectilesOnWindupComplete() {
@@ -162,7 +166,7 @@ final class CreatureAttackTests: XCTestCase {
         let playerPos = CellPosition(x: 10, y: 0)
 
         var fireTicks = 0
-        for tick in 0..<10 {
+        for _ in 0..<10 {
             let result = creature.advance(
                 bounds: Simulation.coordinateBounds,
                 materialAt: flatFloor,
@@ -304,7 +308,7 @@ final class CreatureAttackTests: XCTestCase {
         
         // Wind up for healmender.windUpTicks = 3 ticks (heals on 4th advance)
         var healRequested = false
-        for i in 0..<4 {
+        for _ in 0..<4 {
             let result = healer.advance(
                 bounds: Simulation.coordinateBounds,
                 materialAt: flatFloor,
@@ -353,7 +357,7 @@ final class CreatureAttackTests: XCTestCase {
         coward.health = 2 // maxHealth=2, threshold=0.5, so 2 > 1 doesn't trigger flee
 
         let playerPos = CellPosition(x: 10, y: 0)
-        let result = coward.advance(
+        _ = coward.advance(
             bounds: Simulation.coordinateBounds,
             materialAt: flatFloor,
             characterPosition: playerPos,
@@ -367,18 +371,17 @@ final class CreatureAttackTests: XCTestCase {
     func testDeterministicReplay() throws {
         let base = try CaveRun(seed: 12345, width: 256, height: 128)
         let playerPos = CellPosition(x: base.world.spawn.x + 200, y: base.world.spawn.y - 200)
-        let body = playerBody()
 
         let spitling = Creature(id: 1, kind: .spitling, position: CellPosition(x: 0, y: 0))
 
-        var ra = try CaveRun(
+        var ra = CaveRun(
             seed: base.seed, size: base.size, world: base.world,
             character: FixtureCharacter(position: playerPos),
             outcome: .playing, simulation: base.simulation,
             fallLimit: base.fallLimit, creatures: [spitling],
             nextCreatureId: 2
         )
-        var rb = try CaveRun(
+        var rb = CaveRun(
             seed: base.seed, size: base.size, world: base.world,
             character: FixtureCharacter(position: playerPos),
             outcome: .playing, simulation: base.simulation,

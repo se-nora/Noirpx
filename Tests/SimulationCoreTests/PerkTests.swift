@@ -231,7 +231,7 @@ final class PerkTests: XCTestCase {
 
         // Simulate level complete and enter sanctuary
         run.levelComplete = true
-        guard var sanctuary = run.nextLevel(unlockedSpellIds: ["firebolt"]) else {
+        guard let sanctuary = run.nextLevel(unlockedSpellIds: ["firebolt"]) else {
             XCTFail("nextLevel should return sanctuary")
             return
         }
@@ -414,12 +414,12 @@ final class PerkTests: XCTestCase {
 
     func testPerkReapplyIdempotent() throws {
         var run = try CaveRun(seed: 42, width: 256, height: 128)
-        run.selectPerk(.fireImmunity)
-        run.selectPerk(.extraLevitation)
-        run.selectPerk(.maxHealth)
-        run.selectPerk(.fasterManaRegen)
-        run.selectPerk(.explosionImmunity)
-        run.selectPerk(.goldMagnet)
+        _ = run.selectPerk(.fireImmunity)
+        _ = run.selectPerk(.extraLevitation)
+        _ = run.selectPerk(.maxHealth)
+        _ = run.selectPerk(.fasterManaRegen)
+        _ = run.selectPerk(.explosionImmunity)
+        _ = run.selectPerk(.goldMagnet)
 
         // First reapply
         run.reapplyActivePerks()
@@ -442,12 +442,12 @@ final class PerkTests: XCTestCase {
 
     func testPerkReapplyAcrossSanctuaryCycle() throws {
         var run = try CaveRun(seed: 42, width: 256, height: 128)
-        run.selectPerk(.fireImmunity)
-        run.selectPerk(.extraLevitation)
-        run.selectPerk(.maxHealth)
-        run.selectPerk(.fasterManaRegen)
-        run.selectPerk(.explosionImmunity)
-        run.selectPerk(.goldMagnet)
+        _ = run.selectPerk(.fireImmunity)
+        _ = run.selectPerk(.extraLevitation)
+        _ = run.selectPerk(.maxHealth)
+        _ = run.selectPerk(.fasterManaRegen)
+        _ = run.selectPerk(.explosionImmunity)
+        _ = run.selectPerk(.goldMagnet)
 
         // Level complete -> sanctuary
         run.levelComplete = true
@@ -477,7 +477,7 @@ final class PerkTests: XCTestCase {
 
     func testPerkFireImmunityBlocksDamage() throws {
         var run = try CaveRun(seed: 42, width: 256, height: 128)
-        run.selectPerk(.fireImmunity)
+        _ = run.selectPerk(.fireImmunity)
 
         // Place fire under character
         let charPos = run.character.position
@@ -492,7 +492,7 @@ final class PerkTests: XCTestCase {
 
     func testPerkExplosionImmunityBlocksDamage() throws {
         var run = try CaveRun(seed: 42, width: 256, height: 128)
-        run.selectPerk(.explosionImmunity)
+        _ = run.selectPerk(.explosionImmunity)
 
         // Trigger explosion near character (simulate via testInjectDamage)
         let charPos = run.character.position
@@ -525,7 +525,7 @@ final class PerkTests: XCTestCase {
 
         // Now with gold magnet
         var run2 = try CaveRun(seed: 42, width: 256, height: 128)
-        run2.selectPerk(.goldMagnet)
+        _ = run2.selectPerk(.goldMagnet)
 
         let charPos2 = run2.character.position
         try run2.testEnqueueMaterial(.gold, at: CellPosition(x: charPos2.x + 1, y: charPos2.y))
@@ -546,7 +546,7 @@ final class PerkTests: XCTestCase {
         let baseRegen0 = run.wands[0].manaRegenPerTick
         let baseRegen1 = run.wands[1].manaRegenPerTick
 
-        run.selectPerk(.fasterManaRegen)
+        _ = run.selectPerk(.fasterManaRegen)
         let boosted0 = run.wands[0].manaRegenPerTick
         let boosted1 = run.wands[1].manaRegenPerTick
 

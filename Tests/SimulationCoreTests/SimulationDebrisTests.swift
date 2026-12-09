@@ -7,15 +7,15 @@ final class SimulationDebrisTests: XCTestCase {
 
     // MARK: - Explosion Spawn Tests
 
-    func testExplosionSpawnsDebrisOnEmptyDestruction() throws {
+    func testExplosionSpawnsDebrisOnEmptyDestruction() {
         var sim = Simulation(seed: 42)
         // Place sand in a ring around center
         for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1),(2,0),(-2,0),(0,2),(0,-2)] {
-            try sim.set(.sand, at: p(dx, dy))
+            sim.set(.sand, at: p(dx, dy))
         }
         // Solid at (0,1) and (0,2) to block
-        try sim.set(.solid, at: p(0, 1))
-        try sim.set(.solid, at: p(0, 2))
+        sim.set(.solid, at: p(0, 1))
+        sim.set(.solid, at: p(0, 2))
 
         // Advance to trigger explosion
         var explodedCells: Set<CellPosition> = []
@@ -41,32 +41,30 @@ final class SimulationDebrisTests: XCTestCase {
         }
     }
 
-    func testExplosionFireSteamConversionsSpawnNoDebris() throws {
+    func testExplosionFireSteamConversionsSpawnNoDebris() {
         var sim = Simulation(seed: 42)
-        // Place gunpowder which can convert to fire/steam
-        for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1)] {
-            try sim.set(.gunpowder, at: p(dx, dy))
+        // A filled block: some of its cells burn, the rest are emptied.
+        for dy in -2...2 {
+            for dx in -2...2 {
+                sim.set(.sand, at: p(dx, dy))
+            }
         }
 
         var explodedCells: Set<CellPosition> = []
         var blastCellCount = 0
-        _ = sim.applyExplosion(
+        let result = sim.applyExplosion(
             input: ExplosionInput(center: p(0, 0), radius: 2, power: 200),
             tick: 1,
             explodedCells: &explodedCells,
             blastCellCount: &blastCellCount
         )
 
-        // Gunpowder near center often converts to fire/steam, not destroyed to empty
         // Debris count should be <= cells destroyed to .empty
-        let snapshot = sim.snapshot
-        let destroyedToEmpty = snapshot.fullChunks.flatMap { chunk in
-            chunk.cells.enumerated().compactMap { idx, mat in
-                mat == .empty ? CellPosition(x: 0, y: 0) : nil // simplified
-            }
-        }
-        // Just verify no debris spawned for fire/steam
-        // This is implicitly tested by the fact that debris only spawns on .empty
+        let destroyedToEmpty = result.destroyed.filter { sim.material(at: $0) == .empty }
+        XCTAssertLessThanOrEqual(sim.snapshot.debris.count, destroyedToEmpty.count,
+                                 "Fire/steam conversions must not spawn debris")
+        XCTAssertTrue(result.destroyed.contains { [.fire, .steam].contains(sim.material(at: $0)) },
+                      "The blast must convert at least one cell")
     }
 
     // MARK: - Conservation Tests
@@ -76,7 +74,7 @@ final class SimulationDebrisTests: XCTestCase {
         // Place a known amount of sand
         for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1),(2,0),(-2,0),(0,2),(0,-2),
                          (1,1),(-1,1),(1,-1),(-1,-1)] {
-            try sim.set(.sand, at: p(dx, dy))
+            sim.set(.sand, at: p(dx, dy))
         }
 
         // Count initial sand
@@ -107,9 +105,9 @@ final class SimulationDebrisTests: XCTestCase {
 
     func testDebrisConservationNoDuplication() throws {
         var sim = Simulation(seed: 456)
-        try sim.set(.sand, at: p(1, 0))
-        try sim.set(.sand, at: p(-1, 0))
-        try sim.set(.solid, at: p(0, 1)) // Block vertical
+        sim.set(.sand, at: p(1, 0))
+        sim.set(.sand, at: p(-1, 0))
+        sim.set(.solid, at: p(0, 1)) // Block vertical
 
         var explodedCells: Set<CellPosition> = []
         var blastCellCount = 0
@@ -137,7 +135,7 @@ final class SimulationDebrisTests: XCTestCase {
         func runExplosion(seed: UInt64) -> ([DebrisParticleSnapshot], [CellPosition]) {
             var sim = Simulation(seed: seed)
             for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1)] {
-                try! sim.set(.sand, at: p(dx, dy))
+                sim.set(.sand, at: p(dx, dy))
             }
             var exploded: Set<CellPosition> = []
             var blastCount = 0
@@ -169,7 +167,7 @@ final class SimulationDebrisTests: XCTestCase {
         func runSimulation(seed: UInt64) -> UInt64 {
             var sim = Simulation(seed: seed)
             for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1),(2,0),(-2,0)] {
-                try! sim.set(.sand, at: p(dx, dy))
+                sim.set(.sand, at: p(dx, dy))
             }
             var exploded: Set<CellPosition> = []
             var blastCount = 0
@@ -196,7 +194,7 @@ final class SimulationDebrisTests: XCTestCase {
         // Snapshot with debris should have same digest as same world without debris
         var sim = Simulation(seed: 888)
         for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1)] {
-            try! sim.set(.sand, at: p(dx, dy))
+            sim.set(.sand, at: p(dx, dy))
         }
         var exploded: Set<CellPosition> = []
         var blastCount = 0
@@ -212,13 +210,13 @@ final class SimulationDebrisTests: XCTestCase {
             try! sim.advance()
         }
 
-        let snapshotWithDebris = sim.snapshot
-        let digestWithDebris = snapshotWithDebris.digest
-
-        // Create equivalent world state without debris by manually clearing it
-        // Actually, we can't easily create a snapshot without debris from the same world
-        // But we can verify the digest doesn't include debris by checking that
-        // two snapshots with same world but different debris have same digest
+        let snapshot = sim.snapshot
+        XCTAssertFalse(snapshot.debris.isEmpty, "The comparison needs debris to leave out")
+        let withoutDebris = SimulationSnapshot(
+            tick: snapshot.tick, seed: snapshot.seed, randomState: snapshot.randomState,
+            chunks: snapshot.chunks, blastFlash: snapshot.blastFlash,
+            projectiles: snapshot.projectiles, debris: [], rigidBodies: snapshot.rigidBodies)
+        XCTAssertEqual(snapshot.digest, withoutDebris.digest)
         XCTAssertEqual(SimulationSnapshot.digestVersion, 20, "Digest version must be 20")
     }
 
@@ -228,7 +226,7 @@ final class SimulationDebrisTests: XCTestCase {
         // Blast at negative coordinates
         var sim = Simulation(seed: 1)
         for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1)] {
-            try! sim.set(.sand, at: p(dx - 1000, dy))
+            sim.set(.sand, at: p(dx - 1000, dy))
         }
         var exploded: Set<CellPosition> = []
         var blastCount = 0
@@ -250,7 +248,7 @@ final class SimulationDebrisTests: XCTestCase {
         // Blast at positive chunk boundary
         var sim = Simulation(seed: 2)
         for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1)] {
-            try! sim.set(.sand, at: p(dx + 1000, dy))
+            sim.set(.sand, at: p(dx + 1000, dy))
         }
         var exploded: Set<CellPosition> = []
         var blastCount = 0
@@ -269,11 +267,11 @@ final class SimulationDebrisTests: XCTestCase {
 
     // MARK: - Cap Tests
 
-    func testExplosionChainDepthAndBlastCapStillBound() throws {
+    func testExplosionChainDepthAndBlastCapStillBound() {
         var sim = Simulation(seed: 3)
         // Large chain of gunpowder
         for x in -50..<50 {
-            try! sim.set(.gunpowder, at: p(x, 0))
+            sim.set(.gunpowder, at: p(x, 0))
         }
         var exploded: Set<CellPosition> = []
         var blastCount = 0
@@ -291,12 +289,12 @@ final class SimulationDebrisTests: XCTestCase {
         XCTAssertLessThanOrEqual(snapshot.debris.count, 512, "Debris per tick should not exceed maxDebrisPerTick")
     }
 
-    func testDebrisPerTickCapTruncation() throws {
+    func testDebrisPerTickCapTruncation() {
         var sim = Simulation(seed: 4)
         // Place many cells to destroy
         for x in -10..<10 {
             for y in -10..<10 {
-                try! sim.set(.sand, at: p(x, y))
+                sim.set(.sand, at: p(x, y))
             }
         }
         var exploded: Set<CellPosition> = []

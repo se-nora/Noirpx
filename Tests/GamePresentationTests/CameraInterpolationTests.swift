@@ -134,7 +134,7 @@ final class CameraInterpolationTests: XCTestCase {
         // After event, trauma = 0.15, trauma² = 0.0225
         // After 1 second (60 frames at 60Hz), trauma should decay by ~1.0 (decay rate = 1.0/s)
         // So trauma should reach ~0
-        var traumaFrame = makeFrame(targetCenter: SIMD2<Float>(0, 0), tick: 1)
+        let traumaFrame = makeFrame(targetCenter: SIMD2<Float>(0, 0), tick: 1)
         var maxShake: Float = 0
         for i in 0..<60 {
             let cam = controller.advance(newFrame: traumaFrame, displayTime: Double(i+2)/60.0, deltaTime: 1.0/60.0)
@@ -293,7 +293,7 @@ final class CameraInterpolationTests: XCTestCase {
 
     func testPerlinRange() {
         let noise = PerlinNoise(seed: 42)
-        for i in 0..<100 {
+        for _ in 0..<100 {
             let x = Float.random(in: -100...100)
             let y = Float.random(in: -100...100)
             let v = noise.noise(x: x, y: y)

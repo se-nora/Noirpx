@@ -566,13 +566,6 @@ final class SimulationWorker {
             )
         }
         // Publish baseline bundle immediately
-        let viewport = FixtureViewport(
-            drawableWidth: Double(FixtureViewport.longEdgeCells),
-            drawableHeight: Double(FixtureViewport.longEdgeCells),
-            center: newRun.character.cameraCenter,
-            longEdgeCells: FixtureViewport.longEdgeCells,
-            worldBounds: computeWorldBounds(run: newRun)
-        )!
         let bundle = SnapshotBundle.from(
             &newRun,
             wandController: wandController ?? WandController(),
@@ -615,7 +608,7 @@ final class SimulationWorker {
             isCasting = !wc.isIdle
             let shouldAttempt = payload.heldInput.shouldAttemptCast(isCasting: isCasting)
             if shouldAttempt {
-                let result = wc.tryStartCast()
+                _ = wc.tryStartCast()
             }
             self.wandController = wc
         } else {
@@ -676,16 +669,6 @@ final class SimulationWorker {
                 activeChunks: activeChunks
             )
         } catch {
-            viewportLock.lock()
-            let vp = viewport
-            viewportLock.unlock()
-            let viewport = vp ?? FixtureViewport(
-                drawableWidth: Double(FixtureViewport.longEdgeCells),
-                drawableHeight: Double(FixtureViewport.longEdgeCells),
-                center: run.character.cameraCenter,
-                longEdgeCells: FixtureViewport.longEdgeCells,
-                worldBounds: worldBounds
-            )!
             let errorBundle = SnapshotBundle.from(
                 &run,
                 wandController: wandController ?? WandController(),
@@ -713,18 +696,6 @@ final class SimulationWorker {
         
         // Store previous snapshot for next frame's dirty rect diff
         let prevSnapshot = self.previousSnapshot
-
-        // Get current viewport from main thread
-        viewportLock.lock()
-        let vp = viewport
-        viewportLock.unlock()
-        let viewport = vp ?? FixtureViewport(
-            drawableWidth: Double(FixtureViewport.longEdgeCells),
-            drawableHeight: Double(FixtureViewport.longEdgeCells),
-            center: run.character.cameraCenter,
-            longEdgeCells: FixtureViewport.longEdgeCells,
-            worldBounds: worldBounds
-        )!
 
         // from() reads incrementalSnapshot before draining dirty/removed sets internally.
         let bundle = SnapshotBundle.from(
@@ -949,17 +920,17 @@ final class SimulationWorker {
         case .cycleWandSlot(let delta):
             wandController?.cycleActiveSlot(delta)
 
-        case .castAim(let cell):
+        case .castAim:
             // Cast aim is carried in the input payload; no worker state to update.
             break
 
-        case .setCastHeld(let held):
+        case .setCastHeld:
             // Cast held state lives in HeldInput (read from payload each tick).
             // This command remains a no-op to avoid double-fire; the payload
             // path drives held cast via heldInput.shouldAttemptCast.
             break
 
-        case .cycleWandMaterial(let direction):
+        case .cycleWandMaterial:
             // Wand material selection is UI state; main thread tracks it.
             break
 
@@ -967,11 +938,11 @@ final class SimulationWorker {
             // Crafting grid toggle is UI state; main thread tracks visibility.
             break
 
-        case .placeInGrid(let index, let material):
+        case .placeInGrid:
             // Crafting grid placement is UI-only state.
             break
 
-        case .clearGridSlot(let index):
+        case .clearGridSlot:
             // Crafting grid clearing is UI-only state.
             break
 

@@ -2321,8 +2321,8 @@ public struct SaveCodec: Sendable {
         for wandIndex in 0..<wandRuntimeCount {
             let wandCapacity = wands[wandIndex].capacity
             let manaCurrent = try payloadU8()
-            let manaMaximum = try payloadU16()
-            let manaRegenPerTickRuntime = try payloadU16()
+            _ = try payloadU16() // manaMaximum (not part of WandRuntimeState)
+            _ = try payloadU16() // manaRegenPerTick (not part of WandRuntimeState)
             let cooldownCount = Int(try payloadU32())
             var cooldowns: [UInt16] = []
             for _ in 0..<cooldownCount {
@@ -2391,9 +2391,6 @@ public struct SaveCodec: Sendable {
         let worldExtentsMaxX = Int(try payloadI32())
         let worldExtentsMaxY = Int(try payloadI32())
 
-        // Validate world metadata against decoded chunks.
-        let chunkWorldWidth = worldWidth
-        let chunkWorldHeight = worldHeight
         let expectedSpawn = CellPosition(x: worldSpawnX, y: worldSpawnY)
 
         // ---- Creatures ----

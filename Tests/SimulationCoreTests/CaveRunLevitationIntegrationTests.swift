@@ -16,7 +16,6 @@ final class CaveRunLevitationIntegrationTests: XCTestCase {
 
         var sawEnergyZero = false
         var sawRechargeToFull = false
-        var lastGrounded = run.character.grounded
 
         // Hold jump for several seconds of ticks: jump impulse then sustained hold.
         for tick in 1...400 {
@@ -31,7 +30,6 @@ final class CaveRunLevitationIntegrationTests: XCTestCase {
             if run.character.grounded && run.character.levitationEnergy == FixtureCharacter.maxLevitationEnergy {
                 sawRechargeToFull = true
             }
-            lastGrounded = run.character.grounded
 
             // Once we've seen a full cycle (depleted and recharged while grounded), stop.
             if sawEnergyZero && sawRechargeToFull { break }
@@ -50,7 +48,7 @@ final class CaveRunLevitationIntegrationTests: XCTestCase {
 
         // Deplete energy by holding jump
         try run.advance(horizontal: 0, jump: true, heldJump: true)
-        for i in 2...FixtureCharacter.maxLevitationEnergy + 5 {
+        for _ in 2...FixtureCharacter.maxLevitationEnergy + 5 {
             try run.advance(horizontal: 0, jump: false, heldJump: true)
             if run.outcome == .died { break }
         }

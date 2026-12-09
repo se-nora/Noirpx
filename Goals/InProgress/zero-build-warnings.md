@@ -35,3 +35,31 @@ tests.
 - `Tests/WarningBaseline.txt` is empty, or holds only tool warnings explained in
   `## Result`.
 - `scripts/checks.sh <worktree> --full` passes.
+
+## Result
+
+The warning baseline is down from 346 entries to one. The dangling chunk-table
+pointers in `Simulation.swift` are gone: `ChunkTable` owns the slots and copies
+share them until one writes. `scripts/checks.sh <worktree> --full` passes, with
+replay and scenario fingerprints unchanged.
+
+Remaining baseline entry, a tool warning:
+`Metadata extraction skipped, no AppIntents.framework dependency found`.
+Xcode's `appintentsmetadataprocessor` runs for every target. Setting
+`LM_SKIP_METADATA_EXTRACTION = YES` in the project removes it for the project's
+own targets only; the package targets `SimulationCore` and `GamePersistence`
+still emit it, and `Package.swift` has no way to pass the setting. Linking
+AppIntents would add a framework the game does not use. The setting is not
+committed.
+
+Performance: `ChunkTable` first cost 10-28% of a single-threaded tick through
+runtime exclusivity checks, now `@exclusivity(unchecked)` on its two stored
+properties. `SimBenchmark` instructions retired against the old pointer code:
++1.8% scan, +0.7% phased. Tick time is unverified: the machine's load was too
+high for the wall-clock figures to mean anything.
+
+No showcase scenario: no rule, material, rendering or UI behavior changes.
+
+Visual check: title, cave run, pause, inventory and keyboard movement pass in
+headless mode. Unverified: the real window losing key status, which exercises
+the changed observer in `InputMetalView_macOS.swift` (no crash, no stuck key).

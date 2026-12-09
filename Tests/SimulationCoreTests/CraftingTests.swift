@@ -91,15 +91,6 @@ final class CraftingTests: XCTestCase {
     }
 
     func testRecipePatternLengthValidation() {
-        let footprint = SpellFootprint(id: "test", cells: [
-            SpellFootprintCell(offset: CellPosition(x: 0, y: 0), material: .fire, isPrimary: true)
-        ])
-        let blueprint = ProjectileBlueprint(
-            id: "test",
-            name: "Test",
-            primaryMaterial: .fire,
-            footprint: footprint
-        )
         let shortPattern: [Material?] = [.fire, .fire] // Only 2 elements
         // This should precondition fail - we can't easily test it
         // But we can verify the pattern length requirement

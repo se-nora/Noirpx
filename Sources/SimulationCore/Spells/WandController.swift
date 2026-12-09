@@ -271,7 +271,7 @@ public struct WandController: Equatable, Sendable {
         case .idle:
             break
 
-        case .casting(var spellIndex, var delayRemaining):
+        case .casting(let spellIndex, var delayRemaining):
             if delayRemaining > 0 {
                 delayRemaining -= 1
                 castState = .casting(spellIndex: spellIndex, delayRemaining: delayRemaining)

@@ -190,7 +190,7 @@ final class WandControllerTests: XCTestCase {
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 0)
         XCTAssertEqual(controller.manaPool.current, 100)
 
-        controller.tick()
+        _ = controller.tick()
         // Spell fires on tick: cooldown set to 3, mana spent (100 + 1 regen - 5 = 96)
         XCTAssertEqual(controller.wand.slots[0]?.cooldownRemaining, 3)
         XCTAssertEqual(controller.manaPool.current, 96)
@@ -339,7 +339,7 @@ final class WandControllerTests: XCTestCase {
 
     func testCastDelayAndRechargePerWand() {
         let firebolt = Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!)
-        var wand = Wand(
+        let wand = Wand(
             slots: [firebolt, nil, nil],
             capacity: 3,
             castDelayTicks: 8,
@@ -363,7 +363,7 @@ final class WandControllerTests: XCTestCase {
     // MARK: - Mana Regen per wand sync
 
     func testManaRegenPerWandSync() {
-        var wand = Wand(slots: Array(repeating: nil as Spell?, count: 3), capacity: 3,
+        let wand = Wand(slots: Array(repeating: nil as Spell?, count: 3), capacity: 3,
                         manaMax: 100, manaRegenPerTick: 2)
         var controller = WandController(wand: wand, manaPool: ManaPool(maximum: 100, regenerationPerTick: 2, startingMana: 10))
 
@@ -410,7 +410,7 @@ final class WandControllerTests: XCTestCase {
             gravityFactor: 0,
             speed: 1024
         ))
-        var wand = Wand(slots: [expensive, nil, nil], capacity: 3,
+        let wand = Wand(slots: [expensive, nil, nil], capacity: 3,
                         manaMax: 100, manaRegenPerTick: 1)
         var controller = WandController(wand: wand, manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 10))
 
@@ -654,7 +654,7 @@ final class WandControllerTests: XCTestCase {
         controller.setSpell(spell, at: 0)
 
         _ = controller.tryStartCast()
-        let pending = controller.tick()
+        _ = controller.tick()
 
         // Fire the spell - tick() returns PendingCast but CastEvent is stored internally
         // Note: CastEvent is recorded when the spell fires in tick()

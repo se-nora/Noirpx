@@ -85,7 +85,7 @@ final class ModifierSpellTests: XCTestCase {
         let firebolt = Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!)
         let iceShard = Spell(blueprint: RecipeRegistry.blueprintById["ice_shard"]!)
 
-        var wand = Wand(slots: [doubleCast, firebolt, iceShard], capacity: 3,
+        let wand = Wand(slots: [doubleCast, firebolt, iceShard], capacity: 3,
                         castDelayTicks: 0, rechargeTimeTicks: 0,
                         manaMax: 100, manaRegenPerTick: 1)
         var controller = WandController(wand: wand, manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100))
@@ -98,7 +98,7 @@ final class ModifierSpellTests: XCTestCase {
         }
 
         // Replay
-        var wand2 = Wand(slots: [doubleCast, firebolt, iceShard], capacity: 3,
+        let wand2 = Wand(slots: [doubleCast, firebolt, iceShard], capacity: 3,
                          castDelayTicks: 0, rechargeTimeTicks: 0,
                          manaMax: 100, manaRegenPerTick: 1)
         var controller2 = WandController(wand: wand2, manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100))
@@ -176,7 +176,6 @@ final class ModifierSpellTests: XCTestCase {
     // MARK: - SpeedUp and HeavyShot are stubs (no gameplay effect this slice)
 
     func testSpeedUpAndHeavyShotApplyStatModifiers() {
-        let firebolt = Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!)
         let originalFireboltBp = RecipeRegistry.blueprintById["firebolt"]!
 
         // speed_up: doubles speed, reduces a set maxRange by 2 (min 1); no range stays none

@@ -474,11 +474,11 @@ final class DiggingSpellsTests: XCTestCase {
     func testCraftBombWithPitch() throws {
         var grid = CraftingGrid()
         // bomb pattern: [gunpowder, gunpowder, gunpowder, nil, fire, nil, nil, nil, pitch]
-        grid.setSlot(0, material: .gunpowder, count: 1)
-        grid.setSlot(1, material: .gunpowder, count: 1)
-        grid.setSlot(2, material: .gunpowder, count: 1)
-        grid.setSlot(4, material: .fire, count: 1)
-        grid.setSlot(8, material: .pitch, count: 1)
+        _ = grid.setSlot(0, material: .gunpowder, count: 1)
+        _ = grid.setSlot(1, material: .gunpowder, count: 1)
+        _ = grid.setSlot(2, material: .gunpowder, count: 1)
+        _ = grid.setSlot(4, material: .fire, count: 1)
+        _ = grid.setSlot(8, material: .pitch, count: 1)
 
         let result = grid.tryCraft(registry: RecipeRegistry.standard)
         XCTAssertNotNil(result, "Bomb should be craftable with gunpowder x3 + fire + pitch")
@@ -491,10 +491,10 @@ final class DiggingSpellsTests: XCTestCase {
     func testCraftGunpowderBlastWithoutPitch() throws {
         var grid = CraftingGrid()
         // gunpowder_blast pattern: [gunpowder, gunpowder, gunpowder, nil, fire, nil, nil, nil, nil]
-        grid.setSlot(0, material: .gunpowder, count: 1)
-        grid.setSlot(1, material: .gunpowder, count: 1)
-        grid.setSlot(2, material: .gunpowder, count: 1)
-        grid.setSlot(4, material: .fire, count: 1)
+        _ = grid.setSlot(0, material: .gunpowder, count: 1)
+        _ = grid.setSlot(1, material: .gunpowder, count: 1)
+        _ = grid.setSlot(2, material: .gunpowder, count: 1)
+        _ = grid.setSlot(4, material: .fire, count: 1)
         // No pitch at slot 8
 
         let result = grid.tryCraft(registry: RecipeRegistry.standard)
@@ -508,11 +508,11 @@ final class DiggingSpellsTests: XCTestCase {
     func testCraftDigBolt() throws {
         var grid = CraftingGrid()
         // dig_bolt pattern: [sand, sand, sand, nil, ice, nil, nil, nil, gunpowder]
-        grid.setSlot(0, material: .sand, count: 1)
-        grid.setSlot(1, material: .sand, count: 1)
-        grid.setSlot(2, material: .sand, count: 1)
-        grid.setSlot(4, material: .ice, count: 1)
-        grid.setSlot(8, material: .gunpowder, count: 1)
+        _ = grid.setSlot(0, material: .sand, count: 1)
+        _ = grid.setSlot(1, material: .sand, count: 1)
+        _ = grid.setSlot(2, material: .sand, count: 1)
+        _ = grid.setSlot(4, material: .ice, count: 1)
+        _ = grid.setSlot(8, material: .gunpowder, count: 1)
 
         let result = grid.tryCraft(registry: RecipeRegistry.standard)
         XCTAssertNotNil(result, "Dig bolt should be craftable with sand x3 + ice + gunpowder")

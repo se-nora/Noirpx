@@ -161,7 +161,7 @@ final class HoldToDrawTests: XCTestCase {
         var startedTicks: [Int] = []
         var isCasting = false
         for tick in 0..<6 {
-            wandController.tick()
+            _ = wandController.tick()
             if held.shouldAttemptCast(isCasting: isCasting) {
                 let result = wandController.tryStartCast()
                 if case .started = result {
@@ -196,7 +196,7 @@ final class HoldToDrawTests: XCTestCase {
 
         var started = false
         for _ in 0..<200 {
-            wandController.tick()
+            _ = wandController.tick()
             if held.shouldAttemptCast(isCasting: false) {
                 let result = wandController.tryStartCast()
                 if case .started = result {

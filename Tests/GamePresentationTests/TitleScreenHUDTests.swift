@@ -50,7 +50,7 @@ final class TitleScreenHUDTests: XCTestCase {
 
         // One text item whose string is the "NOIRPX" logo
         let logoTextItems = list.items.compactMap { item -> String? in
-            if case .text(let rect, let runs, _) = item,
+            if case .text(_, let runs, _) = item,
                let first = runs.first,
                first.text == "NOIRPX" {
                 return first.text
@@ -61,7 +61,7 @@ final class TitleScreenHUDTests: XCTestCase {
 
         // One text item whose string equals state.versionString
         let versionTextItems = list.items.compactMap { item -> String? in
-            if case .text(let rect, let runs, _) = item,
+            if case .text(_, let runs, _) = item,
                let first = runs.first,
                first.text == "v0.69.0" {
                 return first.text

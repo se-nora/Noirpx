@@ -9,7 +9,7 @@ public struct RunModifiers: OptionSet, Equatable, Sendable, Codable, Hashable {
     }
 
     /// No modifiers — default behavior.
-    public static let none = RunModifiers(rawValue: 0)
+    public static let none: RunModifiers = []
 
     /// Hardcore mode: health starts at 1, sanctuary is skipped,
     /// and the run cannot be saved/resumed.

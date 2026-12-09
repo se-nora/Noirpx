@@ -165,8 +165,8 @@ final class MaterialMovementTests: XCTestCase {
             let mat = try! res.snapshot.material(at: CellPosition(x: -1, y: 0))
             return mat == .water ? CellPosition(x: -1, y: 0) : nil
         }
-        let noPrefix = try runResident(seed: 999, prefixCells: [])
-        let withPrefix = try runResident(seed: 999, prefixCells: [
+        let noPrefix = runResident(seed: 999, prefixCells: [])
+        let withPrefix = runResident(seed: 999, prefixCells: [
             (100, 100), (101, 100), (-100, -100)
         ])
         XCTAssertEqual(noPrefix, withPrefix, "ResidentSimulation displacement side order depends on prefix cells / stream position")

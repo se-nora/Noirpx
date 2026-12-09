@@ -192,16 +192,11 @@ public struct WandSlotStrip: UIComponent, Sendable {
         let safeRight = provider.scaled(state.safeAreaInsets.right)
 
         // Replicate HudBar's height calculation (same provider + state inputs).
-        let scaledBarWidth = provider.scaled(80)
         let scaledBarHeight = provider.scaled(6)
         let scaledBarSpacing = provider.scaled(4)
         let scaledFlaskSize = provider.scaled(16)
-        let scaledFlaskSpacing = provider.scaled(6)
 
-        let labelWidth = ["HP", "MP", "LV", "FL"].map { BitmapFont.textWidth($0) }.max() ?? 0
-        let labelGap = scaledBarSpacing
         let rowHeight = max(scaledBarHeight, BitmapFont.glyphHeight)
-        let rowWidth = labelWidth + labelGap + scaledBarWidth
         let barsHeight = 4 * rowHeight + 3 * scaledBarSpacing
 
         let swatches = state.flaskContents.sorted { $0.key.rawValue < $1.key.rawValue }

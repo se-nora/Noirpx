@@ -20,7 +20,7 @@ import XCTest
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.
-    static let recordedRulesVersion: UInt16 = 16
+    static let recordedRulesVersion: UInt16 = 17
 
     struct PersistedTable {
         let name: String
@@ -99,7 +99,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                     "empty=0", "solid=1", "sand=2", "water=3", "fire=4", "pitch=5",
                     "oil=6", "steam=7", "lava=8", "acid=9", "blood=10", "slime=11",
                     "ice=12", "gunpowder=13", "gold=14", "magicLiquid=15",
-                    "sanctuaryWall=16", "crystal=17",
+                    "sanctuaryWall=16", "crystal=17", "corpse=18", "bone=19", "ash=20",
                 ],
                 live: Material.allCases.map { "\($0)=\($0.rawValue)" }
             ),
@@ -240,15 +240,16 @@ final class SaveRulesVersionGuardTests: XCTestCase {
         let message = try XCTUnwrap(Self.violation(of: stale))
         XCTAssertTrue(message.contains("PerkType"), message)
         XCTAssertTrue(message.contains("bump SaveCodec.rulesVersion"), message)
-        XCTAssertTrue(message.contains("SaveCodec.rulesVersion 16"), message)
+        XCTAssertTrue(message.contains("SaveCodec.rulesVersion \(Self.recordedRulesVersion)"), message)
         XCTAssertTrue(message.contains("b=1"), message)
 
         let matching = PersistedTable(name: "PerkType", persistedAs: "x", pinned: ["a=0"], live: ["a=0"])
         XCTAssertNil(Self.violation(of: matching))
 
-        let versionMessage = try XCTUnwrap(Self.rulesVersionViolation(enumName: "PerkType", current: 17))
+        let mismatchedVersion = Self.recordedRulesVersion + 1
+        let versionMessage = try XCTUnwrap(Self.rulesVersionViolation(enumName: "PerkType", current: mismatchedVersion))
         XCTAssertTrue(versionMessage.contains("PerkType"), versionMessage)
-        XCTAssertTrue(versionMessage.contains("17"), versionMessage)
-        XCTAssertNil(Self.rulesVersionViolation(enumName: "PerkType", current: 16))
+        XCTAssertTrue(versionMessage.contains("is \(mismatchedVersion)"), versionMessage)
+        XCTAssertNil(Self.rulesVersionViolation(enumName: "PerkType", current: Self.recordedRulesVersion))
     }
 }

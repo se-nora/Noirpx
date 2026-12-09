@@ -54,7 +54,10 @@ is stale too. (A v4 header is already pinned by
 
 Added `Tests/SimulationCoreTests/SaveRulesVersionGuardTests.swift`: 14 rows
 pin every enum/option set `SaveCodec` persists, with explicit literal case
-lists and codes, recorded at `SaveCodec.rulesVersion` 16. Failure message names
+lists and codes, recorded at `SaveCodec.rulesVersion` 17 (after the rebase, main
+had bumped it from 16 to 17 and appended `Material` corpse=18, bone=19, ash=20;
+the guard failed on exactly that in the first merge-gate run, as designed, and
+the Material row and `recordedRulesVersion` were updated). Failure message names
 the enum and says to bump `SaveCodec.rulesVersion` and update the row and
 `recordedRulesVersion`. A second test pins the message format. Sources change:
 `, CaseIterable` on `CaveRun.Outcome`, `CaveRun.DamageCause`,
@@ -72,7 +75,7 @@ and the other `Persistence/*` files; no other persisted enum found):
 (real `writeDamageSourceCode`), `BeaconRun.Outcome`, `BeaconRun.DamageSource`,
 `RunModifiers` bits, `WandController.CastState` (exhaustive switch).
 
-Mutation proof (appended `case mutationProbe` to `PerkType` plus its two
+Mutation proof, run at rulesVersion 16 before the rebase (appended `case mutationProbe` to `PerkType` plus its two
 exhaustive switches; reverted with `git checkout`, `git diff` of
 `Session/Perks/` is empty):
 

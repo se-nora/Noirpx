@@ -104,9 +104,6 @@ final class PhasedChunkTable {
     /// frozen at phase start: workers read them, the merge refreshes them.
     var actingRows: [UInt64] = []
     var units: [Unit] = []
-    /// Global ordinal for each unit across all 4 phases (0..totalUnits-1).
-    /// Assigned once before the phase loop for worker-count invariant ordering.
-    var unitOrdinals: [Int] = []
     /// Nine entry indices per unit (3 x 3 chunks around the unit's chunk,
     /// row-major from (-1, -1)); -1 where no entry exists.
     var neighbourhoods: [Int32] = []
@@ -249,7 +246,6 @@ final class PhasedChunkTable {
         chunks.removeAll(keepingCapacity: true)
         actingRows.removeAll(keepingCapacity: true)
         units.removeAll(keepingCapacity: true)
-        unitOrdinals.removeAll(keepingCapacity: true)
         neighbourhoods.removeAll(keepingCapacity: true)
     }
 

@@ -5,7 +5,7 @@
 enum CommandLineMode: Equatable {
     /// The regular scenes, or only the warmed 10,000-cell motion workload with
     /// `--motion-10k`. `--digest` adds each scene's final digest line. The two
-    /// flags combine.
+    /// flags combine. `--audio-sink` counts each scene's audio events.
     case scenes(motionOnly: Bool, printsDigests: Bool, audioSink: Bool)
     /// `--incremental`: one incremental-snapshot JSON line per scene. Exclusive.
     case incremental
@@ -64,6 +64,9 @@ enum CommandLineMode: Equatable {
             }
             index += 1
         }
+        if audioSink && (phased || incremental || streaming || streamingPriority) {
+            return .failure(.audioSinkRequiresSceneMode)
+        }
         if streamingPriority {
             guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, screenshotsDirectory == nil else {
                 return .failure(.streamingPriorityNotExclusive)
@@ -112,4 +115,7 @@ enum CommandLineUsageError: Error, Equatable {
     case missingScreenshotsDirectory
     /// `--screenshots` given more than once.
     case duplicateScreenshotsDirectory
+    /// `--audio-sink` combined with `--phased`, `--incremental`, `--streaming` or
+    /// `--streaming-priority`; only the scan scene modes emit contact events.
+    case audioSinkRequiresSceneMode
 }

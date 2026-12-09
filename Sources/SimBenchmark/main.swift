@@ -3,7 +3,9 @@
 /// Runs seeded scenes for 600 measured ticks each and prints one
 /// machine-readable line per scene with p50/p95/max tick time, snapshot
 /// publish time, and FixturePixels rasterization time. Pass --digest to also
-/// print each scene's final snapshot digest as 16 hex characters.
+/// print each scene's final snapshot digest as 16 hex characters. Pass
+/// --audio-sink to count each scene's audio events and append AUDIO_EVENTS=<n>
+/// to its SCENE line (scene modes only).
 /// Pass --incremental alone to run sand_avalanche and cave_run for 1000 ticks
 /// each and print one JSON line per scene with incremental-snapshot metrics.
 /// Pass --phased alone to run the three dense scenes under the scan schedule
@@ -13,7 +15,7 @@
 /// Pass --streaming-priority alone to drive the streamed world's descent with
 /// priority-driven residency (StreamingPriorityBenchmark.swift).
 ///
-/// Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
+/// Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased
 ///        | --streaming [--screenshots <dir>] | --streaming-priority
 //
 // The simulation core stays independent of clocks; this harness owns the
@@ -28,7 +30,8 @@ func nowMicroseconds() -> UInt64 {
     DispatchTime.now().uptimeNanoseconds / 1_000
 }
 
-func runScene(_ scene: any BenchmarkScene, measuredTicks: Int, audioSink: Bool) throws -> (
+func runScene(_ scene: any BenchmarkScene, measuredTicks: Int,
+              audioPlayback: CountingAudioPlayback? = nil) throws -> (
     tickSamples: [UInt64], publishSamples: [UInt64], rasterSamples: [UInt64],
     genTimeMs: UInt64, snapshotBytes: UInt64, peakMemoryMiB: UInt64,
     activeChunkCount: Int, allocatedChunkCount: Int,
@@ -37,8 +40,9 @@ func runScene(_ scene: any BenchmarkScene, measuredTicks: Int, audioSink: Bool) 
 ) {
     // Generation time: wall-clock around scene init is outside this function;
     // measure init-to-first-tick here as world-gen + stamping cost.
-    let countingPlayback: CountingAudioPlayback? = audioSink ? CountingAudioPlayback() : nil
-    scene.setAudioPlayback(countingPlayback)
+    if let audioPlayback {
+        scene.setAudioPlayback(audioPlayback)
+    }
     let genStart = nowMicroseconds()
     try scene.prepare()
     let genTimeMs = (nowMicroseconds() - genStart) / 1_000
@@ -133,10 +137,11 @@ func runIncrementalMode() throws {
 func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
-Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
+Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased
                     | --streaming [--screenshots <dir>] | --streaming-priority
   --digest   Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
+  --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene modes only)
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
   --phased   Time the dense scenes under scan, phased on 1, 2 and 4 workers (exclusive)
   --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
@@ -146,19 +151,17 @@ Usage: SimBenchmark [--digest] [--motion-10k] | --incremental | --phased
     stderr.write(msg.data(using: .utf8)!)
 }
 
-
-/// AudioPlayback implementation that counts events for benchmarking.
-/// Non-blocking, thread-safe, no allocation in the hot path after first call.
+/// Counts the audio events a scene plays, for `--audio-sink`.
 final class CountingAudioPlayback: AudioPlayback, @unchecked Sendable {
-    private var count: UInt64 = 0
     private let lock = NSLock()
-    
+    private var count: UInt64 = 0
+
     func play(_ event: AudioEvent) {
         lock.lock()
         count &+= 1
         lock.unlock()
     }
-    
+
     var eventCount: UInt64 {
         lock.lock()
         defer { lock.unlock() }
@@ -169,8 +172,13 @@ final class CountingAudioPlayback: AudioPlayback, @unchecked Sendable {
 func main() throws {
     let digestEnabled: Bool
     let motionOnly: Bool
-    var audioSink = false
+    let audioSink: Bool
     switch CommandLineMode.parse(arguments: Array(CommandLine.arguments.dropFirst())) {
+    case .failure(.audioSinkRequiresSceneMode):
+        FileHandle.standardError.write(Data(("SimBenchmark: --audio-sink measures the scan scenes only; "
+            + "the phased schedule emits no contact events until audio-material-contact-phased\n").utf8))
+        printUsage()
+        exit(1)
     case .failure:
         printUsage()
         exit(1)
@@ -206,11 +214,13 @@ func main() throws {
     let scenes: [any BenchmarkScene] = motionOnly ? [MaterialMotion10KScene()] : regularScenes
 
     for scene in scenes {
+        let audioPlayback = audioSink ? CountingAudioPlayback() : nil
         let (tickSamples, publishSamples, rasterSamples,
              genTimeMs, snapshotBytes, peakMemoryMiB,
              activeChunkCount, allocatedChunkCount, activeMaterialCells, activeMotionCells, motionBytes,
              actingCells) =
-            try runScene(scene, measuredTicks: scene.measuredCount, audioSink: audioSink)
+            try runScene(scene, measuredTicks: scene.measuredCount,
+                     audioPlayback: audioPlayback)
         let tick = Metrics.percentiles(tickSamples)
         let publish = Metrics.percentiles(publishSamples)
         let raster = Metrics.percentiles(rasterSamples)
@@ -221,7 +231,8 @@ func main() throws {
             "GEN_TIME_MS=\(genTimeMs) SNAPSHOT_BYTES=\(snapshotBytes) PEAK_MEM_MIB=\(peakMemoryMiB) " +
             "ACTIVE_CHUNKS=\(activeChunkCount) ALLOCATED_CHUNKS=\(allocatedChunkCount) " +
             "ACTIVE_MATERIAL_CELLS=\(activeMaterialCells) ACTIVE_MOTION_CELLS=\(activeMotionCells) " +
-            "MOTION_BYTES=\(motionBytes) ACTING_CELLS=\(actingCells)"
+            "MOTION_BYTES=\(motionBytes) ACTING_CELLS=\(actingCells)" +
+            (audioPlayback.map { " AUDIO_EVENTS=\($0.eventCount)" } ?? "")
         )
         if digestEnabled {
             print("SCENE=\(scene.name) DIGEST=\(String(format: "%016llx", scene.finalDigest))")

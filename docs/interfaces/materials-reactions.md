@@ -144,86 +144,155 @@ its cadence is unchanged.
 
 ## Contact-event contract (audio-material-contact)
 
-The simulation core emits material contact audio events at a single deterministic
-commit point: after the material pass completes and before explosions are
-processed. The events are derived from the simulation state; no RNG draws are
-used for audio.
+Reactions and burning material emit `AudioEvent.materialContact` through the
+simulation's `audioPlayback` sink. The events are derived from the actions the
+scan pass already computed. Detection draws no random numbers, writes no
+simulation state, and keeps no saved or digested state: grid, snapshot, digest,
+replay, save format, rules version and golden digests are unaffected by it.
+
+### Emitter
+
+Only the `.scan` schedule emits contact events. `.phased(workers:)` emits none
+until the follow-up goal `audio-material-contact-phased` implements the merge
+described under "Parallel-band merge contract (not implemented)".
+`Simulation.audioPlayback` is a public settable property; `CaveRun.setAudioPlayback`
+assigns it. With no sink attached the scan pass does no contact work (one Bool
+test per acting cell) and holds no candidate buffer.
 
 ### Detection point
 
-- **Scan schedule**: inside `Simulation.advance()`, after the global y-then-x scan
-  loop finishes and `isRunningMaterialPass` is set to `false`, before
-  `processPendingExplosions` is called.
-- **Phased schedule**: inside `Simulation.advancePhasedMaterialPass()` (via
-  `mergePhasedWorkers`), after all workers have merged their per-worker
-  candidates and fire cadence maps, before `pendingExplosions` are appended.
+Detection runs inside `Simulation.advance()` in the scan branch, for each acting
+cell after its empty-action check and before any of that action's writes apply,
+so `materialAt` returns pre-write materials. Only actor materials are examined
+(`MaterialContact.isActor`): lava, acid, blood, fire, pitch, oil and
+magicLiquid. The candidates are held in a buffer of at most 16 and played by
+`play()` once, after the material pass finishes and before explosions are
+processed. A tick's contact events therefore precede its explosion and creature
+events, and `play()` never runs inside the pass.
 
-### Event storage
+### Events (exhaustive)
 
-- Pre-allocated capacity of 16 contact candidates per tick.
-- 16×16 cell buckets for spatial aggregation (`Bucket16` matches `SimulationGrid.locate` flooring).
-- Per-tick monotonic sequence counter for stable tie-breaking.
-- One-off events (reactions) and sustained events (fire burn cadence) share the
-  same pool, deduplicated by `(primaryMaterial, secondaryMaterial, bucket)`.
-- When the cap is exceeded, the lowest-priority candidate is dropped.
+| Event | `material` | `secondaryMaterial` | Position | Intensity |
+|-------|------------|---------------------|----------|-----------|
+| lava + water | `lava` | `water` | the water cell | 200 |
+| acid dissolves a cell | `acid` | the dissolved cell's pre-write material | the dissolved cell | 180 |
+| blood + slime | `blood` | `slime` | the slime cell | 160 |
+| quench | `fire`, `pitch`, `oil` or `blood` | `water` | the water cell | 150 |
+| magicLiquid transform | `magicLiquid` | the target's pre-write material | the target cell | 140 |
+| burning `.fire` | `fire` | nil | first burning cell visited in the bucket | 96 |
+| burning flammable | `pitch`, `oil` or `blood` | `fire` | first burning cell visited in the bucket | 96 |
 
-### Priority order (highest first)
+A burning flammable carries `fire` as its secondary material because the host
+falls back to the fire-crackle sound only for pairs that contain fire.
 
-1. **One-off > sustained fire**: all one-off reaction events are played before
-   any sustained fire event, regardless of distance.
-2. **Character Chebyshev distance** to bucket center (closest first).
-3. **Bucket order**: `(bucketY, bucketX)` — matches global y-then-x scan order.
-4. **Pair rawValue order**: `(primary.rawValue, secondary.rawValue)`.
-5. **Sequence number**: earlier per-tick sequence wins.
+### Classification
 
-### Contact classes (exhaustive)
+`MaterialContact.classify` is a pure function of the actor, the source cell,
+whether the source is burning, the action's writes and a pre-write `materialAt`.
+It walks the writes once. A write to the source cell only records whether the
+source is cleared; a write of the actor's own material elsewhere records that
+the actor moved. Any other write is matched by actor, and the first match
+returns, reading `pre = materialAt(position)` only at that point:
 
-| Class | Primary | Secondary | Intensity | One-off | Trigger |
-|-------|---------|-----------|-----------|---------|---------|
-| `lava + water → steam` | `lava` | `water` | 200 | yes | A `.lava` write turns adjacent `.water` into `.steam` |
-| `lava → solid (cooling)` | `lava` | `solid` | — | no | `.lava` write where pre-material was `.lava` and post is `.solid` (no water→steam in same action) |
-| `lava → fire spawn` | `lava` | `fire` | — | no | `.lava` writes `.fire` into an `.empty` cell |
-| `acid + solid/sand → empty` | `acid` | `solid` or `sand` | 180 | yes | `.acid` action writes `.empty` over pre-material `.solid` or `.sand` |
-| `blood + slime → empty` | `blood` | `slime` | 160 | yes | `.blood` action writes `.empty` over pre-material `.slime` |
-| `fire/pitch/oil/blood quench by water` | `fire`/`pitch`/`oil`/`blood` | `water` | 150 | yes | Burning material action writes `.steam` over `.water` AND thermal write lowers heat |
-| `fire decay` | `fire` | `fire` | — | no | `.fire` action writes `.empty` over `.fire` (no quench) |
-| `pitch/oil/blood decay` | `pitch`/`oil`/`blood` | same | — | no | Self→empty with no quench |
-| `steam → water (condensation)` | `steam` | `water` | — | no | `.steam` action writes `.water` over `.steam` |
-| `magicLiquid transform` | `magicLiquid` | any non-empty, non-magic | 140 | yes | `.magicLiquid` writes to a non-empty, non-magic cell |
-| `sustained fire burn` | `fire` | `fire` | 50–255 | no | Visiting a `.fire` cell or burning cell; rate-limited: min 10 ticks, max 30 ticks between emits per bucket |
-| `sustained smolder` | `pitch`/`oil`/`blood` (burning) | same | 80–255 | no | Visiting a burning flammable cell; same rate limit |
+| Actor | Write | Pre-write cell | Event (secondary, intensity) |
+|-------|-------|----------------|------------------------------|
+| lava | `steam` | `water` | water, 200 |
+| acid | `empty` | not `empty` | pre, 180 |
+| blood | `empty` | `slime` | slime, 160 |
+| blood | `steam`, source burning | `water` | water, 150 |
+| fire | `steam` | `water` | water, 150 |
+| pitch, oil | `steam`, source burning | `water` | water, 150 |
+| magicLiquid | any material different from `pre` | any | pre, 140 |
 
-### Intensity formulas
+When no write matches, the outcome is burning if the actor is fire or the source
+is burning, unless the source was cleared and the actor was not placed
+elsewhere; otherwise it is none. A burning flammable is pitch, oil or blood
+whose thermal state is burning, read from the chunk already in hand.
 
-- **One-off reactions**: fixed per class (200, 180, 160, 150, 140).
-- **Sustained fire** (primary `.fire`): `min(255, 50 + heat / 200)`.
-- **Sustained smolder** (burning flammable): `min(255, 80 + heat / 100)`.
+The quench rows require a burning source: the flammable behaviour also steams
+adjacent water when its cell is merely hot, and that stays silent. A cell that
+quenched does not also count as burning.
 
-### Sustained fire rate limiting
+Silent cases: sand, water, steam, ice and slime are never actors, so falls,
+swaps (diagonal and sideways too), liquid flow, condensation and freezing are
+silent. Lava cooling (a write to its own cell) and lava spawning fire are
+silent. Fire expiry and flammable burnout (source cleared, nothing placed
+elsewhere) are silent, while burning oil that flows still counts as burning.
 
-Per 16×16 bucket, track `lastEmitTick` in a map (`fireCadence`) that resets on
-simulation init and load. Emit only when `tick - lastEmitTick >= 10`. If
-`tick - lastEmitTick >= 30`, force emit even if a one-off from the same bucket
-already played this tick (the global best-16 selection handles the cap).
+### Cap and ranking
 
-### Phased schedule merge
+At most 16 contact events play per tick, one per group. A group is
+`(actor, other, bucket)` for a reaction and the bucket alone for burning, where
+a bucket is a 16 x 16 cell area (the shift floors negative coordinates). The
+first candidate of a group in scan order wins. The buffer holds the best 16 by
+`ContactCandidate.ranksBefore`, a strict total order over distinct groups, and
+plays in that order:
 
-- Each worker builds its own cap-16 candidate list and `fireCadence` map during
-  its phase.
-- At `mergePhasedWorkers`, all worker candidates are collected with a global
-  sequence key `(unitOrdinal << 32) | perUnitOrdinal`, sorted by `unitOrdinal`
-  then sequence (matching explosion merge order).
-- The global best-16 selection runs with the same priority order.
-- `fireCadence` maps are merged by `max(lastEmitTick)` per bucket.
-- Worker scratch is reset after merge.
+1. Reactions before burning events, regardless of distance.
+2. Smaller Chebyshev bucket distance to the character's bucket (0 for every
+   candidate when there is no character position).
+3. Bucket `y`, then bucket `x`, ascending.
+4. `material.rawValue`, then `(secondaryMaterial ?? material).rawValue`.
+
+A candidate offered to a full buffer replaces the last entry only if it ranks
+before it. An evicted group offered again ranks the same and loses again. The
+buffer's capacity is reserved once and never grows.
+
+### Burning cadence
+
+The due test for a burning bucket is read-only and runs when the candidate is
+offered: a bucket is due if it has no cadence entry or the entry is at least 10
+ticks old. The cadence entry (`fireCadence`, the tick of the bucket's last
+played burning event) is written only when the event plays, at the drain after
+the material pass; nothing is forced out. Buckets that are not due never hold a
+slot, so a bucket plays at most once per 10 ticks. Ranking is static, so the
+guarantee is at least once per 30 ticks for N <= 160 burning buckets when no
+reactions compete for slots. With
+more buckets the lowest-ranked can starve, and a flood of reactions defers
+burning events, since reactions rank first. Consecutive acting cells of one
+bucket are tested once per run. Every 10th tick the drain drops cadence entries
+that are 10 or more ticks old (they act as absent), which allocates a new
+dictionary.
+
+The cadence is not saved. After a load, or after a sink is attached mid-run, a
+bucket's first burning event may come less than 10 ticks after its last one
+before the load. An entry that lies in the future (an older save loaded into the
+same instance) counts as absent.
 
 ### Character position input
 
-`Simulation.advance(activeChunks:, characterPosition:)` receives the character's
-cell position as a side input (not saved, not digested, not replayed). It is
-used only for audio priority. When `nil`, the character is treated as
-infinitely distant.
+`Simulation.advance(activeChunks:characterPosition:)` receives the character's
+cell position as a side input. It only ranks contact events: it is converted to
+a bucket for the tick, not stored, digested, saved or replayed. `CaveRun`
+passes the character's position; every other caller passes nil.
 
-### Test injection
+### Known limitations
 
-`Simulation._injectMaterialContactAudio(material:secondaryMaterial:position:intensity:)` is `@testable` for unit tests to verify the playback pipeline without triggering detection logic.
+- Acid has no hiss of its own: only the cell it dissolves emits, so acid
+  dissolving sand emits (acid, sand) like any other dissolved cell.
+- Ice is silent: freezing and melting have no event.
+- The phased schedule is silent.
+- Reactions have no cadence. Fire on a water shore writes steam over water
+  every tick it has a cardinal water neighbour, so it emits one (fire, water)
+  event per bucket per tick, capped at 16, which outranks sustained fire.
+- Heat spread counts: lava or fire heating a flammable next to water steams the
+  water, and the event (lava or fire, water) is emitted at the water cell.
+
+### Parallel-band merge contract (not implemented)
+
+The phased schedule must merge per-worker contact candidates so that a band
+split changes only which cells a worker visits, not which events play:
+
+- The total order and the cap are the ones above: reactions first, then
+  character distance, bucket `y`, bucket `x`, material raw values; at most 16
+  per tick, one per group.
+- The due test runs at insertion, against the cadence as it stood at the start
+  of the tick; the cadence write happens once, at the drain.
+- A candidate carries the key (phase, `unit.ordinal`, per-unit index), which
+  decides which candidate of a group is first. The per-unit index resets in
+  `PhasedWorker.process()`, as the explosion sequence does.
+- After each phase the sorted worker candidates fold into one tick-level
+  best-16 buffer. That buffer is drained once, after the phase loop, so `play()`
+  still runs after the material pass.
+- Workers receive `collectsContacts`, the character bucket and the cadence
+  source through `PhaseContext`.

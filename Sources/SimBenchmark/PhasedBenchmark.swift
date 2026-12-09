@@ -80,7 +80,7 @@ func runPhasedMode() throws {
         var runs: [PhasedBenchmarkRun] = []
         for schedule in schedules {
             let scene = try makeScene(schedule)
-            let samples = try runScene(scene, measuredTicks: scene.measuredCount, audioSink: false).tickSamples
+            let samples = try runScene(scene, measuredTicks: scene.measuredCount).tickSamples
             let run = PhasedBenchmarkRun(
                 sceneName: scene.name,
                 schedule: schedule,

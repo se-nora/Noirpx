@@ -37,7 +37,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testExplosionEmitsAudioEvent() throws {
         var sim = Simulation(seed: 1)
         let mock = MockAudioPlayback()
-        sim.setAudioPlayback(mock)
+        sim.audioPlayback = mock
 
         // Place sand to be destroyed by explosion
         sim.set(.sand, at: p(0, 0), thermal: .zero)
@@ -68,7 +68,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testSpellCastEmitsAudioEvent() throws {
         var sim = Simulation(seed: 42)
         let mock = MockAudioPlayback()
-        sim.setAudioPlayback(mock)
+        sim.audioPlayback = mock
 
         // Create a valid projectile blueprint with speed
         let footprint = makeTestFootprint()
@@ -103,7 +103,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testAudioPlaybackIsNonBlocking() throws {
         var sim = Simulation(seed: 1)
         let mock = MockAudioPlayback()
-        sim.setAudioPlayback(mock)
+        sim.audioPlayback = mock
 
         // Set up sand to be destroyed
         sim.set(.sand, at: p(0, 0), thermal: .zero)
@@ -143,7 +143,7 @@ final class AudioPlaybackHookTests: XCTestCase {
     func testMultipleEventsRecordedInOrder() throws {
         var sim = Simulation(seed: 1)
         let mock = MockAudioPlayback()
-        sim.setAudioPlayback(mock)
+        sim.audioPlayback = mock
 
         // Set up for explosion
         sim.set(.sand, at: p(0, 0), thermal: .zero)
@@ -226,25 +226,18 @@ final class AudioPlaybackHookTests: XCTestCase {
         // No assertion needed - if we reach here without crash, test passes
     }
 
-    func testPlaceholderHooksAreNoOpsWhenUnwired() throws {
+    func testDirectAudioHooksPlayWhenWired() throws {
         var sim = Simulation(seed: 1)
         let mock = MockAudioPlayback()
-        sim.setAudioPlayback(mock)
+        sim.audioPlayback = mock
 
-        // Call placeholder hooks - they should emit events normally
-<<<<<<< Updated upstream
+        // Direct hooks emit their event immediately when a sink is wired.
         sim.emitCreatureHurtAudio(creatureId: 1, position: p(0, 0), damage: 1, velocity: .zero, kind: .crawler)
         sim.emitCreatureDeathAudio(creatureId: 2, position: p(1, 1), velocity: .zero, kind: .basher)
-        sim.emitMaterialContactAudio(material: .water, position: p(2, 2), intensity: 100)
-=======
-        sim.emitCreatureHurtAudio(creatureId: 1, position: p(0, 0), damage: 1, velocity: .zero)
-        sim.emitCreatureDeathAudio(creatureId: 2, position: p(1, 1), velocity: .zero)
-        sim._injectMaterialContactAudio(primary: .water, secondary: .water, position: p(2, 2), intensity: 100)
->>>>>>> Stashed changes
         sim.emitAmbientBedAudio(biome: "test biome")
 
         let calls = mock.recordedCalls()
-        XCTAssertEqual(calls.count, 4)
+        XCTAssertEqual(calls.count, 3)
 
         if case .creatureHurt(let id, let pos, let dmg, let velocity, let kind, _) = calls[0] {
             XCTAssertEqual(id, 1)
@@ -261,16 +254,9 @@ final class AudioPlaybackHookTests: XCTestCase {
             XCTAssertEqual(kind, .basher)
         } else { XCTFail("Event 1 should be creatureDeath") }
 
-if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2] {
-            XCTAssertEqual(mat, .water)
-            XCTAssertNil(sec)
-            XCTAssertEqual(pos, p(2, 2))
-            XCTAssertEqual(intensity, 100)
-        } else { XCTFail("Event 2 should be materialContact") }
-
-        if case .ambientBed(let biome, _) = calls[3] {
+        if case .ambientBed(let biome, _) = calls[2] {
             XCTAssertEqual(biome, "test biome")
-        } else { XCTFail("Event 3 should be ambientBed") }
+        } else { XCTFail("Event 2 should be ambientBed") }
     }
 
     /// Digest parity: injecting an AudioPlayback must not change the

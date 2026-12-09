@@ -64,7 +64,7 @@ protocol BenchmarkScene: AnyObject {
     func validate() throws
     /// Input for the given measured-tick index.
     func input(for index: Int) -> BenchmarkInput
-    /// Optional: attach an audio playback sink for benchmarking.
+    /// Attaches the audio sink that counts events, before `prepare()`.
     func setAudioPlayback(_ playback: AudioPlayback?)
 }
 
@@ -76,7 +76,6 @@ extension BenchmarkScene {
     func input(for index: Int) -> BenchmarkInput {
         BenchmarkInput(horizontal: 0, jump: false)
     }
-    func setAudioPlayback(_ playback: AudioPlayback?) {}
 }
 
 /// The full cell x-range covered by a region of chunks.
@@ -140,6 +139,9 @@ final class SandAvalancheScene: BenchmarkScene {
     var character: FixtureCharacter? { nil }
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
+    func setAudioPlayback(_ playback: AudioPlayback?) {
+        simulation.audioPlayback = playback
+    }
 }
 
 extension SandAvalancheScene: IncrementalPublishingScene {
@@ -205,7 +207,7 @@ final class WaterOilPoolScene: BenchmarkScene {
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
     func setAudioPlayback(_ playback: AudioPlayback?) {
-        simulation.setAudioPlayback(playback)
+        simulation.audioPlayback = playback
     }
 }
 
@@ -261,7 +263,7 @@ final class FireOilBurnScene: BenchmarkScene {
     var finalDigest: UInt64 { simulation.snapshot.digest }
     func validate() throws {}
     func setAudioPlayback(_ playback: AudioPlayback?) {
-        simulation.setAudioPlayback(playback)
+        simulation.audioPlayback = playback
     }
 }
 
@@ -651,6 +653,6 @@ final class MaterialMotion10KScene: BenchmarkScene {
         }
     }
     func setAudioPlayback(_ playback: AudioPlayback?) {
-        simulation.setAudioPlayback(playback)
+        simulation.audioPlayback = playback
     }
 }

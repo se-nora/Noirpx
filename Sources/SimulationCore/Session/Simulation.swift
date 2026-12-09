@@ -240,108 +240,15 @@ public struct Simulation {
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     public var audioPlayback: AudioPlayback? = nil
-
-    /// Sets the audio playback delegate. Public for SimBenchmark and other hosts.
-    public mutating func setAudioPlayback(_ playback: AudioPlayback?) {
-        audioPlayback = playback
-    }
-
-    /// Scratch state for audio contact detection (not in snapshot/digest).
-    /// Class box with copy-on-write semantics to prevent cross-copy contamination.
-    private final class SimulationScratch {
-        var contactCandidates: [ContactCandidate] = []
-        var contactSequence: UInt64 = 0
-        var fireCadence: [Bucket16: UInt64] = [:]
-        var characterBucketX: Int32 = 0
-        var characterBucketY: Int32 = 0
-    }
-    private var audioScratch: SimulationScratch?
-
-    /// Ensures `audioScratch` is uniquely referenced (COW) before mutation.
-    @inline(__always)
-    private mutating func ensureUniqueAudioScratch() {
-        if !isKnownUniquelyReferenced(&audioScratch) {
-            audioScratch = SimulationScratch()
-        }
-    }
-
-    /// Ensures `audioScratch` is allocated (non-nil).
-    @inline(__always)
-    private mutating func ensureAudioScratch() {
-        if audioScratch == nil {
-            audioScratch = SimulationScratch()
-        }
-    }
-
-    /// 16×16 cell bucket for spatial aggregation of contact events.
-    private struct Bucket16: Hashable, Comparable {
-        let x: Int32
-        let y: Int32
-        static func < (lhs: Bucket16, rhs: Bucket16) -> Bool {
-            if lhs.y != rhs.y { return lhs.y < rhs.y }
-            return lhs.x < rhs.x
-        }
-    }
-
-    /// Classification result for a complete MaterialAction at the commit point.
-    private enum ContactClass: Equatable {
-        case oneOff(pair: (Material, Material), intensity: UInt8, position: CellPosition)
-        case fireSpawn
-        case movement
-        case decay
-        case none
-
-        static func == (lhs: ContactClass, rhs: ContactClass) -> Bool {
-            switch (lhs, rhs) {
-            case (.oneOff(let lPair, let lInt, let lPos), .oneOff(let rPair, let rInt, let rPos)):
-                return lPair.0 == rPair.0 && lPair.1 == rPair.1 && lInt == rInt && lPos == rPos
-            case (.fireSpawn, .fireSpawn), (.movement, .movement), (.decay, .decay), (.none, .none):
-                return true
-            default:
-                return false
-            }
-        }
-    }
-
-    /// A candidate contact event, collected during the material pass and selected
-    /// into the best-16 buffer for playback after the pass.
-    private struct ContactCandidate: Equatable {
-        let primary: Material
-        let secondary: Material       // same as primary for fire self-contact
-        let position: CellPosition    // any cell inside the bucket where reaction occurred
-        let intensity: UInt8          // 1..255, reaction-class dependent
-        let isOneOff: Bool            // true = one-off reaction; false = sustained fire
-        let bucket: Bucket16          // (bucketX, bucketY) — 16×16 cell bucket
-        let sequence: UInt64          // per-tick detection sequence for stable tie-breaking
-    }
-
-    /// Priority key for candidate selection (lower = higher priority).
-    private struct CandidatePriority: Comparable {
-        let isSustainedFire: Bool
-        let characterDistance: Int
-        let bucketY: Int32
-        let bucketX: Int32
-        let primaryRaw: UInt8
-        let secondaryRaw: UInt8
-        let sequence: UInt64
-
-        static func < (lhs: CandidatePriority, rhs: CandidatePriority) -> Bool {
-            if lhs.isSustainedFire != rhs.isSustainedFire { return !lhs.isSustainedFire }
-            if lhs.characterDistance != rhs.characterDistance { return lhs.characterDistance < rhs.characterDistance }
-            if lhs.bucketY != rhs.bucketY { return lhs.bucketY < rhs.bucketY }
-            if lhs.bucketX != rhs.bucketX { return lhs.bucketX < rhs.bucketX }
-            if lhs.primaryRaw != rhs.primaryRaw { return lhs.primaryRaw < rhs.primaryRaw }
-            if lhs.secondaryRaw != rhs.secondaryRaw { return lhs.secondaryRaw < rhs.secondaryRaw }
-            return lhs.sequence < rhs.sequence
-        }
-    }
-
+    /// Material-contact candidates of the running scan pass, in rank order; empty
+    /// between ticks. Reserved to `MaterialContact.eventCap` on the first reset.
+    /// Not saved, digested or published.
+    var contactCandidates: [ContactCandidate] = []
+    /// Tick of the last played burning event per bucket. Not saved, digested or published.
+    var fireCadence: [ContactBucket: UInt64] = [:]
     /// Owner body cells for friendly fire gating. Set by the host (e.g., CaveRun) each tick.
     /// Contains the character's occupied cells. Empty by default (no friendly fire checks).
     public var ownerBodyCells: Set<CellPosition> = []
-    /// Character position for audio prioritization (Chebyshev distance). Nil = distant.
-    /// Not saved/digested; side input set by host each tick (e.g., CaveRun).
-    public var characterPosition: CellPosition? = nil
     /// Active projectiles in the simulation. Advanced after material/explosion pass each tick.
     private var projectiles: [ProjectileEntity] = []
     /// Monotonically increasing ID for new projectiles.
@@ -359,289 +266,6 @@ public struct Simulation {
     /// Entity commands queued by tick (spawn, remove, applyImpulse).
     /// Applied in command phase after material commands, before material pass.
     var entityCommands: [UInt64: [RigidBodyCommand]] = [:]
-
-    /// Computes the 16×16 bucket coordinate for a cell position.
-    static func floorDiv16(_ x: Int) -> Int32 {
-        x >= 0 ? Int32(x / 16) : Int32((x - 15) / 16)
-    }
-
-    /// Classifies a complete MaterialAction into a ContactClass at the commit point.
-    /// Reads pre-write materials for all write positions before any writes are applied.
-    private func classifyAction(
-        actor: Material,
-        sourcePos: CellPosition,
-        actorThermal: ThermalCellState,
-        writes: [(CellPosition, Material)],
-        preWriteMaterials: [CellPosition: Material],
-        thermalWrites: [(CellPosition, ThermalCellState)],
-        moved: Set<CellPosition>
-    ) -> ContactClass? {
-        // No writes = no reaction
-        guard !writes.isEmpty else { return ContactClass.none }
-        
-        // Track the first reaction position for one-off reactions
-        var reactionPosition: CellPosition = sourcePos
-
-        // Helper: check if a write is a movement (relocates actor without reaction)
-        func isMovementWrite(_ writePos: CellPosition, _ writeMat: Material, _ preMat: Material) -> Bool {
-            // Movement: actor moves into empty, or source/dest materials exchanged
-            if preMat == .empty && writeMat == actor {
-                // Actor moved into empty — check if source is also being emptied
-                // (source emptying is implied by action.moved or separate write)
-                return true
-            }
-            if preMat == actor && writeMat == .empty {
-                // Source cell emptied — could be movement or decay
-                // If there's a corresponding write of actor into empty nearby, it's movement
-                return true
-            }
-            return false
-        }
-
-        // Check for movement (fall/swap/displace) — no reaction
-        var allMovement = true
-        for (writePos, writeMat) in writes {
-            let preMat = preWriteMaterials[writePos] ?? .empty
-            if !isMovementWrite(writePos, writeMat, preMat) {
-                allMovement = false
-                break
-            }
-        }
-        if allMovement {
-            return .movement
-        }
-
-        // Lava reactions
-        if actor == .lava {
-            var hasWaterToSteam = false
-            var allLavaToSolid = true
-            var hasEmptyToFire = false
-            for (writePos, writeMat) in writes {
-                let preMat = preWriteMaterials[writePos] ?? .empty
-                if preMat == .water && writeMat == .steam { hasWaterToSteam = true }
-                if preMat == .lava && writeMat != .solid && writeMat != .empty { allLavaToSolid = false }
-                if preMat == .empty && writeMat == .fire { hasEmptyToFire = true }
-            }
-            if hasWaterToSteam {
-                // Lava + Water → Steam (one-off, high intensity)
-                // Find the position where water turned to steam
-                for (writePos, writeMat) in writes {
-                    let preMat = preWriteMaterials[writePos] ?? .empty
-                    if preMat == .water && writeMat == .steam {
-                        reactionPosition = writePos
-                        break
-                    }
-                }
-                return .oneOff(pair: (.lava, .water), intensity: 200, position: reactionPosition)
-            }
-            if allLavaToSolid && !hasEmptyToFire {
-                // Lava cools to solid — no audio event
-                return .decay
-            }
-            // Other lava behavior — treat as fire spawn
-            return .fireSpawn
-        }
-
-        // Acid reactions
-        if actor == .acid {
-            var hasSolidToEmpty = false
-            for (writePos, writeMat) in writes {
-                let preMat = preWriteMaterials[writePos] ?? .empty
-                if (preMat == .solid || preMat == .sand) && writeMat == .empty {
-                    hasSolidToEmpty = true
-                    reactionPosition = writePos
-                }
-            }
-            if hasSolidToEmpty {
-                // Acid dissolves solid/sand — one-off event
-                return .oneOff(pair: (.acid, .solid), intensity: 180, position: reactionPosition)
-            }
-        }
-
-        // Fire quench by water
-        if actor == .fire {
-            var hasWaterToSteam = false
-            for (writePos, writeMat) in writes {
-                let preMat = preWriteMaterials[writePos] ?? .empty
-                if preMat == .water && writeMat == .steam { hasWaterToSteam = true }
-            }
-            if hasWaterToSteam {
-                return .oneOff(pair: (.fire, .water), intensity: 150, position: reactionPosition)
-            }
-            // Sustained fire: fire continues burning (thermal write for source maintains isBurning)
-            for (writePos, thermal) in thermalWrites {
-                if writePos == sourcePos && thermal.isBurning {
-                    reactionPosition = sourcePos
-                    return .fireSpawn  // Reuse fireSpawn for sustained fire
-                }
-            }
-        }
-
-        // Blood + Slime
-        if actor == .blood || actor == .slime {
-            var hasBloodSlime = false
-            for (writePos, writeMat) in writes {
-                let preMat = preWriteMaterials[writePos] ?? .empty
-                if (actor == .blood && preMat == .slime) || (actor == .slime && preMat == .blood) {
-                    hasBloodSlime = true
-                    reactionPosition = writePos
-                }
-            }
-            if hasBloodSlime {
-                return .oneOff(pair: (.blood, .slime), intensity: 160, position: reactionPosition)
-            }
-        }
-
-        // Magic liquid transforms
-        if actor == .magicLiquid {
-            var hasTransform = false
-            for (writePos, writeMat) in writes {
-                let preMat = preWriteMaterials[writePos] ?? .empty
-                if preMat != .empty && preMat != .magicLiquid && writeMat != preMat && writeMat != .magicLiquid {
-                    hasTransform = true
-                }
-            }
-            if hasTransform {
-                // Find the primary material being transformed
-                for (writePos, writeMat) in writes {
-                    let preMat = preWriteMaterials[writePos] ?? .empty
-                    if preMat != .empty && preMat != .magicLiquid && writeMat != preMat && writeMat != .magicLiquid {
-                        reactionPosition = writePos
-                        return .oneOff(pair: (.magicLiquid, preMat), intensity: 140, position: reactionPosition)
-                    }
-                }
-            }
-        }
-
-        // Steam condensation
-        var allSteamToWater = true
-        for (writePos, writeMat) in writes {
-            let preMat = preWriteMaterials[writePos] ?? .empty
-            if preMat == .steam {
-                if writeMat != .water { allSteamToWater = false }
-            }
-        }
-        if allSteamToWater {
-            return .decay
-        }
-
-        return ContactClass.none
-    }
-
-    /// Inserts a one-off contact candidate into the best-16 buffer with dedup by (pair, bucket).
-    /// Maintains priority order: one-off > sustained fire; character distance; bucket (y,x); pair; sequence.
-    @inline(__always)
-    private mutating func insertContactCandidate(_ candidate: ContactCandidate) {
-        guard audioPlayback != nil else { return }
-        ensureUniqueAudioScratch()
-        // Dedup: if same key exists, keep the earlier (lower sequence) one
-        if let existingIdx = audioScratch!.contactCandidates.firstIndex(where: {
-            $0.primary == candidate.primary && $0.secondary == candidate.secondary && $0.bucket == candidate.bucket
-        }) {
-            if audioScratch!.contactCandidates[existingIdx].sequence <= candidate.sequence {
-                return // Existing has higher or equal priority (earlier sequence)
-            }
-            audioScratch!.contactCandidates.remove(at: existingIdx)
-        }
-        // Insert maintaining priority order (will be fully sorted at drain)
-        let priority = candidatePriority(candidate, characterPosition: self.characterPosition ?? CellPosition(x: 0, y: 0))
-        var insertIdx = audioScratch!.contactCandidates.count
-        for (idx, existing) in audioScratch!.contactCandidates.enumerated() {
-            let existingPriority = candidatePriority(existing, characterPosition: self.characterPosition ?? CellPosition(x: 0, y: 0))
-            if priority < existingPriority {
-                insertIdx = idx
-                break
-            }
-        }
-        if insertIdx < audioScratch!.contactCandidates.count {
-            audioScratch!.contactCandidates.insert(candidate, at: insertIdx)
-        } else {
-            audioScratch!.contactCandidates.append(candidate)
-        }
-        if audioScratch!.contactCandidates.count > 16 { audioScratch!.contactCandidates.removeLast() }
-    }
-
-    /// Inserts a sustained fire candidate (no cadence gate here — applied at global drain).
-    /// Cadence key is bucket only (not pair+bucket), ensuring at most one fire event per bucket per window.
-    @inline(__always)
-    private mutating func insertContactCandidateFire(_ candidate: ContactCandidate, bucket: Bucket16) {
-        guard audioPlayback != nil else { return }
-        ensureUniqueAudioScratch()
-        // Dedup by (primary, secondary, bucket) — distinct pairs in same bucket tracked separately
-        if let existingIdx = audioScratch!.contactCandidates.firstIndex(where: {
-            $0.primary == candidate.primary && $0.secondary == candidate.secondary && $0.bucket == candidate.bucket
-        }) {
-            if audioScratch!.contactCandidates[existingIdx].sequence <= candidate.sequence { return }
-            audioScratch!.contactCandidates.remove(at: existingIdx)
-        }
-        // Insert maintaining priority order
-        let priority = candidatePriority(candidate, characterPosition: self.characterPosition ?? CellPosition(x: 0, y: 0))
-        var insertIdx = audioScratch!.contactCandidates.count
-        for (idx, existing) in audioScratch!.contactCandidates.enumerated() {
-            let existingPriority = candidatePriority(existing, characterPosition: self.characterPosition ?? CellPosition(x: 0, y: 0))
-            if priority < existingPriority {
-                insertIdx = idx
-                break
-            }
-        }
-        if insertIdx < audioScratch!.contactCandidates.count {
-            audioScratch!.contactCandidates.insert(candidate, at: insertIdx)
-        } else {
-            audioScratch!.contactCandidates.append(candidate)
-        }
-        if audioScratch!.contactCandidates.count > 16 { audioScratch!.contactCandidates.removeLast() }
-    }
-
-    /// Computes priority key for a contact candidate.
-    private func candidatePriority(_ candidate: ContactCandidate, characterPosition: CellPosition) -> CandidatePriority {
-        let charBucket = Bucket16(
-            x: Self.floorDiv16(characterPosition.x),
-            y: Self.floorDiv16(characterPosition.y)
-        )
-        let charDist = max(abs(candidate.bucket.x - charBucket.x), abs(candidate.bucket.y - charBucket.y))
-        return CandidatePriority(
-            isSustainedFire: !candidate.isOneOff,
-            characterDistance: Int(charDist),
-            bucketY: candidate.bucket.y,
-            bucketX: candidate.bucket.x,
-            primaryRaw: candidate.primary.rawValue,
-            secondaryRaw: candidate.secondary.rawValue,
-            sequence: candidate.sequence
-        )
-    }
-
-    /// Internal test hook to inject a material contact audio event directly into the
-    /// detection pipeline without running a full material tick.
-    /// - Parameters:
-    ///   - primary: The primary material involved in the contact.
-    ///   - secondary: The secondary material (may equal primary for self-contact).
-    ///   - position: The cell position where the contact occurred.
-    ///   - intensity: The intensity of the contact (0-255).
-    mutating func _injectMaterialContactAudio(
-        primary: Material,
-        secondary: Material,
-        position: CellPosition,
-        intensity: UInt8
-    ) {
-        guard audioPlayback != nil else { return }
-        ensureAudioScratch()
-        ensureUniqueAudioScratch()
-        let bucket = Bucket16(
-            x: Self.floorDiv16(position.x),
-            y: Self.floorDiv16(position.y)
-        )
-        let candidate = ContactCandidate(
-            primary: primary,
-            secondary: secondary,
-            position: position,
-            intensity: intensity,
-            isOneOff: true,
-            bucket: bucket,
-            sequence: audioScratch!.contactSequence
-        )
-        audioScratch!.contactSequence &+= 1
-        insertContactCandidate(candidate)
-    }
 
     /// Creates a new simulation with the given seed and world rectangle.
     /// - Parameters:
@@ -1067,8 +691,9 @@ public struct Simulation {
     }
 
     /// Advances one tick, restricting physics to the optional chunk region.
+    /// `characterPosition` only ranks material-contact audio; it is not stored,
+    /// digested, saved or replayed.
     public mutating func advance(activeChunks: ChunkRegion? = nil, characterPosition: CellPosition? = nil) throws {
-        self.characterPosition = characterPosition
         try validateResidentActiveRegion(activeChunks)
         let (nextTick, overflow) = tick.addingReportingOverflow(1)
         guard !overflow else {
@@ -1197,9 +822,14 @@ public struct Simulation {
         // The material pass. The scan visits active cells in one global
         // y-then-x order on this thread; the phased schedule runs four
         // checkerboard phases of tiles on its workers.
+        // Material-contact audio is detected on the scan only, and only with a sink.
+        let collectsContacts = audioPlayback != nil
+        if collectsContacts { resetContactCandidates() }
+        let characterBucket = characterPosition.map(ContactBucket.init(containing:))
+        var lastBurningBucket: ContactBucket? = nil
         isRunningMaterialPass = true
         if let workerCount = schedule.phasedWorkerCount {
-            advancePhasedMaterialPass(workerCount: workerCount, activeChunks: activeChunks, nextTick: nextTick, characterPosition: characterPosition)
+            advancePhasedMaterialPass(workerCount: workerCount, activeChunks: activeChunks, nextTick: nextTick)
         } else {
             // Build position stream in chunk-row-band-major order:
             // Collect active chunks, sort by (chunkY, chunkX), then iterate local y-then-x.
@@ -1454,81 +1084,27 @@ public struct Simulation {
                                 continue
                             }
 
-                            // === AUDIO DETECTION: Classify action at commit point (before writes applied) ===
-                            if audioPlayback != nil {
-                                ensureAudioScratch()
-                                // Snapshot pre-write materials for all write positions
-                                var preWriteMaterials: [CellPosition: Material] = [:]
-                                preWriteMaterials.reserveCapacity(action.writes.count)
-                                for (writePos, _) in action.writes {
-                                    preWriteMaterials[writePos] = materialAt(writePos)
-                                }
-                                // Classify the complete action
-                                if let contactClass = classifyAction(
-                                    actor: cellMaterial,
-                                    sourcePos: position,
-                                    actorThermal: thermalAt(position),
-                                    writes: action.writes,
-                                    preWriteMaterials: preWriteMaterials,
-                                    thermalWrites: action.thermalWrites,
-                                    moved: Set(action.moved)
-                                ) {
-                                    switch contactClass {
-                                    case .oneOff(let pair, let intensity, let reactionPos):
-                                        let bucket = Bucket16(
-                                            x: Self.floorDiv16(reactionPos.x),
-                                            y: Self.floorDiv16(reactionPos.y)
-                                        )
-                                        // Store ordered pair (min/max rawValue) for stable dedup
-                                        let orderedPair: (Material, Material) = (pair.0.rawValue <= pair.1.rawValue) ? pair : (pair.1, pair.0)
-                                        let candidate = ContactCandidate(
-                                            primary: orderedPair.0,
-                                            secondary: orderedPair.1,
-                                            position: reactionPos,
-                                            intensity: intensity,
-                                            isOneOff: true,
-                                            bucket: bucket,
-                                            sequence: audioScratch!.contactSequence
-                                        )
-                                        audioScratch!.contactSequence &+= 1
-                                        insertContactCandidate(candidate)
-                                    case .fireSpawn:
-                                        // Fire spawn from lava (silent) — do nothing
-                                        break
-                                    case .movement, .decay, .none:
-                                        break
+                            // Classify before any write applies, so `materialAt` reads pre-write materials.
+                            if collectsContacts, MaterialContact.isActor(cellMaterial) {
+                                let sourceIsBurning = MaterialContact.canBurn(cellMaterial)
+                                    && contents.thermalStates.storage[index].isBurning
+                                switch MaterialContact.classify(actor: cellMaterial, source: position,
+                                                                sourceIsBurning: sourceIsBurning,
+                                                                writes: action.writes, materialAt: materialAt) {
+                                case .none:
+                                    break
+                                case .reaction(let other, let at, let intensity):
+                                    offerContact(ContactCandidate(reaction: cellMaterial, other: other, position: at,
+                                                                  intensity: intensity, characterBucket: characterBucket))
+                                case .burning:
+                                    let bucket = ContactBucket(containing: position)
+                                    if bucket != lastBurningBucket {
+                                        lastBurningBucket = bucket
+                                        if isFireDue(bucket, nextTick: nextTick) {
+                                            offerContact(ContactCandidate(burning: cellMaterial, position: position,
+                                                                          characterBucket: characterBucket))
+                                        }
                                     }
-                                }
-                            }
-
-                            // === SUSTAINED FIRE COLLECTION: at cell visit (fire or burning flammable) ===
-                            if audioPlayback != nil {
-                                ensureAudioScratch()
-                                ensureUniqueAudioScratch()
-                                let currentThermal = thermalAt(position)
-                                if cellMaterial == .fire || currentThermal.isBurning {
-                                    let bucket = Bucket16(
-                                        x: Self.floorDiv16(position.x),
-                                        y: Self.floorDiv16(position.y)
-                                    )
-                                    let intensity: UInt8
-                                    if cellMaterial == .fire {
-                                        let elapsed = currentThermal.fireElapsed
-                                        intensity = UInt8(min(255, 50 + elapsed / 10))
-                                    } else {
-                                        intensity = UInt8(min(255, 80 + currentThermal.heat / 100))
-                                    }
-                                    let candidate = ContactCandidate(
-                                        primary: cellMaterial,
-                                        secondary: cellMaterial,
-                                        position: position,
-                                        intensity: intensity,
-                                        isOneOff: false,
-                                        bucket: bucket,
-                                        sequence: audioScratch!.contactSequence
-                                    )
-                                    audioScratch!.contactSequence &+= 1
-                                    insertContactCandidateFire(candidate, bucket: bucket)
                                 }
                             }
 
@@ -1562,43 +1138,7 @@ public struct Simulation {
             }
         }
         isRunningMaterialPass = false
-
-        // === AUDIO DRAIN: play collected contact events in priority order ===
-        if let playback = audioPlayback, let scratch = audioScratch, !scratch.contactCandidates.isEmpty {
-            let characterPosition = self.characterPosition ?? CellPosition(x: 0, y: 0)
-            let nextTick = self.tick + 1
-            // Sort by priority (lower = higher priority)
-            var candidates = scratch.contactCandidates
-            candidates.sort { a, b in
-                candidatePriority(a, characterPosition: characterPosition) < candidatePriority(b, characterPosition: characterPosition)
-            }
-            // Play up to 16 events, applying fire cadence gate (single policy: at most once per 10 ticks/bucket)
-            var emittedFireBuckets: Set<Bucket16> = []
-            for candidate in candidates.prefix(16) {
-                if !candidate.isOneOff {
-                    // Fire cadence gate: at most once per 10 ticks per bucket
-                    // A bucket with no earlier emit always plays
-                    if let lastEmitTick = scratch.fireCadence[candidate.bucket],
-                       nextTick - lastEmitTick < 10 { continue } // rate limited
-                    emittedFireBuckets.insert(candidate.bucket)
-                }
-                playback.play(.materialContact(
-                    material: candidate.primary,
-                    secondaryMaterial: candidate.secondary == candidate.primary ? nil : candidate.secondary,
-                    position: candidate.position,
-                    intensity: candidate.intensity,
-                    tick: nextTick
-                ))
-            }
-            // Update fire cadence for emitted fire events
-            for bucket in emittedFireBuckets {
-                scratch.fireCadence[bucket] = nextTick
-            }
-            // Prune stale entries (buckets not burning for 30+ ticks)
-            scratch.fireCadence = scratch.fireCadence.filter { nextTick - $0.value <= 30 }
-            audioScratch?.contactCandidates.removeAll()
-            audioScratch?.contactSequence = 0
-        }
+        if collectsContacts { drainContactCandidates(nextTick: nextTick) }
 
         // Process pending explosions FIFO after material pass, before tick publish.
         // Bounded by maxChainDepth: requests beyond the depth cap are dropped,
@@ -2773,7 +2313,7 @@ extension Simulation {
     /// advances the random state by one step and clears the table, so the
     /// explosion, projectile, debris and rigid-body passes run unchanged.
     private mutating func advancePhasedMaterialPass(workerCount: Int, activeChunks: ChunkRegion?,
-                                                    nextTick: UInt64, characterPosition: CellPosition?) {
+                                                    nextTick: UInt64) {
         let scratch = phasedScratchForAdvance(workerCount: workerCount)
         let table = scratch.table
         var diagnostics = PhasedChunkTable.Diagnostics()
@@ -2802,48 +2342,18 @@ extension Simulation {
         table.begin(sources: sources.map(\.position))
         let sourceEntries = sources.map { table.addExisting($0.chunk, at: $0.position, writable: true) }
 
-        // First pass: build units for ALL 4 phases, collect them, assign global unitOrdinals
-        var allUnitsByPhase: [[PhasedChunkTable.Unit]] = []
-        var totalUnits = 0
         for phase in 0..<PhasedChunkTable.phaseCount {
-            // Build units for this phase into a temporary array
-            let oldUnits = table.units
-            table.units.removeAll(keepingCapacity: true)
             buildPhasedUnits(phase: phase, sources: sources, sourceEntries: sourceEntries,
                              table: table, activeChunks: activeChunks)
-            let phaseUnits = table.units
-            diagnostics.unitsPerPhase[phase] = phaseUnits.count
-            totalUnits += phaseUnits.count
-            allUnitsByPhase.append(phaseUnits)
-            table.units = oldUnits
-        }
-
-        // Assign global unitOrdinals across all phases (0..totalUnits-1)
-        table.unitOrdinals.removeAll(keepingCapacity: true)
-        table.unitOrdinals.reserveCapacity(totalUnits)
-        var globalOrdinal = 0
-        for phase in 0..<PhasedChunkTable.phaseCount {
-            for _ in allUnitsByPhase[phase] {
-                table.unitOrdinals.append(globalOrdinal)
-                globalOrdinal += 1
-            }
-        }
-
-        // Second pass: run each phase with its units
-        for phase in 0..<PhasedChunkTable.phaseCount {
-            let phaseUnits = allUnitsByPhase[phase]
-            guard !phaseUnits.isEmpty else { continue }
-            table.units = phaseUnits
+            diagnostics.unitsPerPhase[phase] = table.units.count
+            guard !table.units.isEmpty else { continue }
             table.resolveNeighbourhoods()
-            runPhasedWorkers(scratch, tick: nextTick, randomState: tickRandomState, activeChunks: activeChunks, characterPosition: characterPosition)
+            runPhasedWorkers(scratch, tick: nextTick, randomState: tickRandomState, activeChunks: activeChunks)
             for worker in scratch.workers where worker.processedUnitCount > 0 {
                 threads.insert(worker.threadID)
             }
-            // Do NOT merge after each phase — workers accumulate candidates locally
+            mergePhasedWorkers(scratch, nextTick: nextTick)
         }
-
-        // Single global merge after all phases
-        mergePhasedWorkers(scratch, nextTick: nextTick)
 
         diagnostics.provisionalEntryCount = commitPhasedTable(table)
         _ = nextRandom()
@@ -2960,7 +2470,7 @@ extension Simulation {
     /// `concurrentPerform` iteration per worker claiming units from the cursor.
     /// The call returning orders every worker write before the merge.
     private func runPhasedWorkers(_ scratch: PhasedScratch, tick: UInt64, randomState: UInt64,
-                                  activeChunks: ChunkRegion?, characterPosition: CellPosition?) {
+                                  activeChunks: ChunkRegion?) {
         let table = scratch.table
         for worker in scratch.workers {
             worker.prepare(entryCount: table.entries.count)
@@ -2981,9 +2491,7 @@ extension Simulation {
                             tick: tick,
                             randomState: randomState,
                             activeChunks: activeChunks,
-                            auditsReach: auditsReach,
-                            characterPosition: characterPosition,
-                            audioPlaybackAttached: audioPlayback != nil
+                            auditsReach: auditsReach
                         )
                         if scratch.workers.count == 1 {
                             scratch.workers[0].runPhase(context, cursor: scratch.cursor)
@@ -3059,44 +2567,6 @@ extension Simulation {
         }
         explosions.sort { ($0.unitOrdinal, $0.sequence) < ($1.unitOrdinal, $1.sequence) }
         pendingExplosions.append(contentsOf: explosions.map(\.input))
-
-        // Merge contact candidates from workers in global unitOrdinal order for deterministic ordering
-        if audioPlayback != nil {
-            ensureAudioScratch()
-            var allCandidates: [(candidate: PhasedWorker.ContactCandidate, unitOrdinal: Int)] = []
-            for worker in workers {
-                for candidate in worker.contactCandidates {
-                    // Use the unitOrdinal from table.unitOrdinals based on candidate's sequence
-                    // The worker's candidates have sequence = unitOrdinal << 32 | perUnitCandidateIndex
-                    let unitOrdinal = Int(candidate.sequence >> 32)
-                    allCandidates.append((candidate, unitOrdinal))
-                }
-            }
-            // Sort by global unitOrdinal, then by perUnitCandidateIndex (already in sequence)
-            allCandidates.sort { ($0.unitOrdinal, $0.candidate.sequence) < ($1.unitOrdinal, $1.candidate.sequence) }
-            for (candidate, _) in allCandidates {
-                let bucket = Bucket16(
-                    x: Self.floorDiv16(candidate.position.x),
-                    y: Self.floorDiv16(candidate.position.y)
-                )
-                let mergedCandidate = ContactCandidate(
-                    primary: candidate.primary,
-                    secondary: candidate.secondary,
-                    position: candidate.position,
-                    intensity: candidate.intensity,
-                    isOneOff: candidate.isOneOff,
-                    bucket: bucket,
-                    sequence: audioScratch!.contactSequence
-                )
-                audioScratch!.contactSequence &+= 1
-                if candidate.isOneOff {
-                    insertContactCandidate(mergedCandidate)
-                } else {
-                    insertContactCandidateFire(mergedCandidate, bucket: bucket)
-                }
-            }
-        }
-
         for worker in workers {
             worker.reset()
         }

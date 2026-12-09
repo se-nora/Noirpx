@@ -751,6 +751,7 @@ private final class TamperingIncrementalScene: IncrementalPublishingScene {
     var finalDigest: UInt64 { inner.finalDigest }
     func validate() throws { try inner.validate() }
     func input(for index: Int) -> BenchmarkInput { inner.input(for: index) }
+    func setAudioPlayback(_ playback: AudioPlayback?) { inner.setAudioPlayback(playback) }
     var incrementalSnapshot: IncrementalSnapshot { tamper(inner.incrementalSnapshot) }
     func drainIncrementalChanges() { inner.drainIncrementalChanges() }
 }

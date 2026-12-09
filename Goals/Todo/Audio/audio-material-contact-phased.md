@@ -56,9 +56,13 @@ phased merge must be correct and cheap, not byte-identical to scan.
 - Per-tick phased digests are identical with and without a sink at 1, 2 and 4
   workers. Phased golden digests, rules version and
   `scripts/replay-gate.sh <wt> --cross-check-only` are unchanged.
-- Release `SimBenchmark --phased --audio-sink` on the dense scenes: p95 with
-  the sink is at most 0.2 ms above p95 without it at 4 workers. The commands
-  and numbers go in `## Result`.
+- Release `SimBenchmark --phased --audio-sink` on the dense scenes at 4
+  workers, measured as an interleaved A/B (plain and sink runs alternating, at
+  least 5 pairs): the median of the per-pair p95 differences is at most 0.2 ms.
+  On a machine too loaded to resolve that (plain runs varying by more than the
+  bound), record it as unverified instead of rerunning. The commands and
+  numbers go in `## Result`. No absolute p95 bound: the dense scenes' plain
+  baseline already exceeds 8 ms on a loaded machine.
 - `scripts/checks.sh <wt> --full` passes. The macOS app is built, launched and
   closed.
 

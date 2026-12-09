@@ -25,6 +25,15 @@ Those WAVs are non-commercial (`docs/audio-licences.md`) and are deleted by
 
 ## Scope
 
+**Before you start: Git LFS.** The `.m4a` files under `Assets/audio/sfx/` are stored
+in Git LFS. Without it a checkout holds ~130-byte pointer files and nothing
+decodes. Once per machine: `brew install git-lfs`, then `git lfs install`. In
+this goal's worktree: `git lfs pull`. Check: every line of
+`git lfs ls-files -I 'Assets/audio/sfx/**'` shows `*` (file present), not `-` (pointer
+only), and `head -c 40` of any of the files does not print
+`version https://git-lfs`. If the files stay pointers (no network, no LFS),
+block the goal instead of working around it.
+
 - `AppleHost/Resources/Audio/AudioManifest.json`: add the keys
   `impact-acid-rock` and `impact-acid-sand` -> sound `material/acid_sizzle`
   (4 takes), and `impact-lava-water` -> `material/steam_hiss` (4 takes), in the

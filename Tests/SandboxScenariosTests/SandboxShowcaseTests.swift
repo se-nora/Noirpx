@@ -223,6 +223,26 @@ final class SandboxShowcaseTests: XCTestCase {
                                  "time box leaves about half a second after the last death")
     }
 
+    // MARK: - creature-palette-lineup
+
+    func testCreaturePaletteLineupKeepsAllSixSpeciesAliveBesideLava() throws {
+        let scenario = SandboxScenario.creaturePaletteLineup
+        var runner = try SandboxRunner(scenario: scenario)
+        let kinds = runner.run.creatures.map(\.kind)
+        XCTAssertEqual(Set(kinds).count, 6, "six distinct species")
+        XCTAssertTrue(kinds.contains(.emberwing))
+        let snapshot0 = runner.run.simulation.snapshot
+        XCTAssertGreaterThan(materialCounts(snapshot0)[.lava] ?? 0, 0, "lava accent is present")
+
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            XCTAssertEqual(runner.run.creatures.filter(\.alive).count, 6, "all six alive at tick \(runner.tick)")
+        }
+        XCTAssertEqual(runner.run.runKills, 0)
+        XCTAssertGreaterThan(materialCounts(runner.run.simulation.snapshot)[.lava] ?? 0, 0, "lava still present")
+    }
+
     // MARK: - explosion-flash
 
     func testExplosionFlashBurstFadesWithinTimeBox() throws {

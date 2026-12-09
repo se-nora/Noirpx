@@ -1,7 +1,7 @@
 ---
 id: audio-deterministic-core
 title: Deterministic audio render mode with a bit-identical mono buffer
-status: todo
+status: inprogress
 priority: 28
 complexity: 7
 track: noita

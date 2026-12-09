@@ -3,9 +3,10 @@
 #
 # usage: scripts/checks.sh <worktree-path> [--quick|--full|--ios]
 #
-# Builds reuse this worktree's own .build directory (SwiftPM's default scratch
-# path) and DerivedData/mac-release, so a second run with
-# no source change is incremental. .build/ and DerivedData/ are git-ignored and unique
+# The unit-test and hosted-test builds reuse this worktree's own .build
+# directory (SwiftPM's default scratch path) and DerivedData/mac-release, so a
+# second run with no source change is incremental. The warning gate's three
+# builds are always clean and live in .build/warning-gate/. .build/ and DerivedData/ are git-ignored and unique
 # per worktree, so separate worktrees can run checks concurrently; never run
 # two checks at once in one worktree (they would contend on the shared .build
 # lock). Different worktrees are independent.

@@ -73,8 +73,9 @@ a route in `scripts/headless-states/` and a line in that document.
 Warnings stay at zero: never add one. `scripts/warning-gate.py` fails on any
 warning not in `Tests/WarningBaseline.txt`, which lists the ones still to be
 removed. It runs in `scripts/checks.sh --full` and `--ios`, and at delivery of
-every branch that changes code; `--quick` skips it otherwise, so run it once
-yourself before reporting Swift changes done. After
+every branch that changes code; `--quick` skips it otherwise. A loop pass
+limited to `--quick` leaves it to `merge-goal.sh`; any other session runs it
+once itself before reporting Swift changes done. After
 fixing a baselined warning, run `python3 scripts/warning-gate.py --update` and
 commit the file. Never add entries to it; the gate refuses a branch that does
 (a renamed file with warnings: fix them). After updating from `main`,

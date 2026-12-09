@@ -171,9 +171,12 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
 
     The runner aborts when the run passes wall_limit seconds, or its process
     tree uses cpu_limit CPU seconds. With `progress` (a pattern), both restart
-    at every stderr line that matches it. describe(stderr, stdout) names what
-    was running, for the report."""
-    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+    at every stderr line that matches it. They also restart while the child
+    waits for a loop build slot: the slot shim touches the file named by
+    NOIRPX_SLOT_WAIT_MARK on every poll, and time queued is not time hung.
+    describe(stderr, stdout) names what was running, for the report."""
+    with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err, \
+            tempfile.NamedTemporaryFile(prefix="slot-wait-") as wait_mark:
         def written(handle, offset=0):
             # pread leaves the offset the child writes at alone.
             return os.pread(handle.fileno(), os.fstat(handle.fileno()).st_size - offset, offset)
@@ -181,12 +184,14 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
         with children_lock:
             child = subprocess.Popen(args, cwd=cwd, stdout=out,
                                      stderr=subprocess.STDOUT if merge_stderr else err,
+                                     env={**os.environ, "NOIRPX_SLOT_WAIT_MARK": wait_mark.name},
                                      start_new_session=True)
             children.add(child)
         since = time.monotonic()
         next_sample = since + CPU_SAMPLE_SECONDS
         cpu_before, cpu_used = None, 0.0
         offset, partial = 0, b""
+        queued_at = os.fstat(wait_mark.fileno()).st_mtime
         while True:
             try:
                 child.wait(timeout=POLL_SECONDS)
@@ -194,6 +199,11 @@ def run_limited(args, cwd, describe, wall_limit, cpu_limit=None, progress=None,
             except subprocess.TimeoutExpired:
                 pass
             now = time.monotonic()
+            waited_at = os.fstat(wait_mark.fileno()).st_mtime
+            if waited_at != queued_at:
+                queued_at = waited_at
+                since, next_sample = now, now + CPU_SAMPLE_SECONDS
+                cpu_before, cpu_used = None, 0.0
             if progress:
                 data = written(err, offset)
                 offset += len(data)

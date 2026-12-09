@@ -115,8 +115,8 @@ final class SpawnerNestTests: XCTestCase {
 
         // Advance both 10 times
         for _ in 0..<10 {
-            nest1.advanceRNG()
-            nest2.advanceRNG()
+            _ = nest1.advanceRNG()
+            _ = nest2.advanceRNG()
         }
 
         XCTAssertEqual(nest1.rngState, nest2.rngState)
@@ -132,7 +132,7 @@ final class SpawnerNestTests: XCTestCase {
             initialSpawnTimer: 30,
             rngSeed: 54321
         )
-        nest3.advanceRNG()
+        _ = nest3.advanceRNG()
         XCTAssertNotEqual(nest1.rngState, nest3.rngState)
 
         // Nest kind doesn't affect RNG (only seed does)
@@ -147,7 +147,7 @@ final class SpawnerNestTests: XCTestCase {
             rngSeed: 12345
         )
         for _ in 0..<10 {
-            nest4.advanceRNG()
+            _ = nest4.advanceRNG()
         }
         XCTAssertEqual(nest1.rngState, nest4.rngState)
     }

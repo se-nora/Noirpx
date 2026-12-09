@@ -144,6 +144,7 @@
 		A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E0008 /* HeadlessCommandTests.swift */; };
 		A100000000000000000E00F1 /* HeadlessStateRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E00F1 /* HeadlessStateRouteTests.swift */; };
 		A100000000000000000E0009 /* HeadlessHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E0009 /* HeadlessHostTests.swift */; };
+		A100000000000000000E00F2 /* SaveFolderIsolationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E00F2 /* SaveFolderIsolationTests.swift */; };
 		A1000000000000000000005C /* AudioAssetContentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005C /* AudioAssetContentTests.swift */; };
 		A20000000000000000000061 /* InputMetalViewAcceptsFirstMouseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000062 /* InputMetalViewAcceptsFirstMouseTests.swift */; };
 		A20000000000000000000063 /* StreamedRunHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000064 /* StreamedRunHostTests.swift */; };
@@ -284,6 +285,7 @@
 		A200000000000000000E0008 /* HeadlessCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessCommandTests.swift; sourceTree = "<group>"; };
 		A200000000000000000E00F1 /* HeadlessStateRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessStateRouteTests.swift; sourceTree = "<group>"; };
 		A200000000000000000E0009 /* HeadlessHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessHostTests.swift; sourceTree = "<group>"; };
+		A200000000000000000E00F2 /* SaveFolderIsolationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SaveFolderIsolationTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000005C /* AudioAssetContentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioAssetContentTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000062 /* InputMetalViewAcceptsFirstMouseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMetalViewAcceptsFirstMouseTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000064 /* StreamedRunHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamedRunHostTests.swift; sourceTree = "<group>"; };
@@ -486,6 +488,7 @@
 				A200000000000000000E0008 /* HeadlessCommandTests.swift */,
 				A200000000000000000E00F1 /* HeadlessStateRouteTests.swift */,
 				A200000000000000000E0009 /* HeadlessHostTests.swift */,
+				A200000000000000000E00F2 /* SaveFolderIsolationTests.swift */,
 				A2000000000000000000005C /* AudioAssetContentTests.swift */,
 				A2000000000000000000C030 /* AudioCreatureVocalTests.swift */,
 		
@@ -732,6 +735,7 @@
 				A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */,
 				A100000000000000000E00F1 /* HeadlessStateRouteTests.swift in Sources */,
 				A100000000000000000E0009 /* HeadlessHostTests.swift in Sources */,
+				A100000000000000000E00F2 /* SaveFolderIsolationTests.swift in Sources */,
 				A1000000000000000000005C /* AudioAssetContentTests.swift in Sources */,
 				A1000000000000000000C030 /* AudioCreatureVocalTests.swift in Sources */,
 				A2000000000000000000004F /* GameModelSettingsDispatchTests.swift in Sources */,

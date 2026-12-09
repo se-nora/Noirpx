@@ -1,7 +1,7 @@
 # Transcode one audio file with Windows' built-in Media Foundation encoders.
 # Windows PowerShell 5.1 only (WinRT projection). Usage:
-#   powershell.exe -File mf_transcode.ps1 <in> <out> m4a|wav [bitrate]
-param([string]$In, [string]$Out, [string]$Kind = "m4a", [int]$Bitrate = 192000)
+#   powershell.exe -File mf_transcode.ps1 <in> <out> m4a|wav [bitrate] [sample rate]
+param([string]$In, [string]$Out, [string]$Kind = "m4a", [int]$Bitrate = 192000, [int]$SampleRate = 48000)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $ext = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 }
@@ -25,10 +25,10 @@ $dst = Await ($folder.CreateFileAsync((Split-Path $Out -Leaf), [Windows.Storage.
 
 if ($Kind -eq "m4a") {
     $profile = [Windows.Media.MediaProperties.MediaEncodingProfile]::CreateM4a([Windows.Media.MediaProperties.AudioEncodingQuality]::High)
-    $profile.Audio.SampleRate = 48000; $profile.Audio.ChannelCount = 2; $profile.Audio.Bitrate = $Bitrate
+    $profile.Audio.SampleRate = $SampleRate; $profile.Audio.ChannelCount = 2; $profile.Audio.Bitrate = $Bitrate
 } else {
     $profile = [Windows.Media.MediaProperties.MediaEncodingProfile]::CreateWav([Windows.Media.MediaProperties.AudioEncodingQuality]::High)
-    $profile.Audio.SampleRate = 48000; $profile.Audio.ChannelCount = 2; $profile.Audio.BitsPerSample = 16
+    $profile.Audio.SampleRate = $SampleRate; $profile.Audio.ChannelCount = 2; $profile.Audio.BitsPerSample = 16
 }
 $tc = New-Object Windows.Media.Transcoding.MediaTranscoder
 $prep = Await ($tc.PrepareFileTranscodeAsync($src, $dst, $profile)) ([Windows.Media.Transcoding.PrepareTranscodeResult])

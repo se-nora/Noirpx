@@ -866,7 +866,7 @@ public struct CaveRun {
     /// If not currently in a sanctuary, generates the sanctuary world + shop inventory,
     /// applies full heal, and returns the sanctuary run.
     /// If `.noSanctuary` modifier is set, skips sanctuary and directly creates the next level.
-    /// If currently in a sanctuary, this should not be called directly; use `exitSanctuary(purchase:)` instead.
+    /// If currently in a sanctuary, this should not be called directly; use `exitSanctuary()` instead.
     public mutating func nextLevel(unlockedSpellIds: [String]) -> CaveRun? {
         guard levelComplete else { return nil }
 
@@ -912,12 +912,13 @@ public struct CaveRun {
         let sanctuaryGen = SanctuaryWorldGenerator(seed: seed, level: level, width: size.width, height: size.height)
         let sanctuaryWorld = sanctuaryGen.generate()
 
-        // ── NEW: Clear session state from previous level ──
+        // Clear the previous level's per-level session state.
         creatures.removeAll(keepingCapacity: false)
         nextCreatureId = 1
         wormExcavationTotals.removeAll(keepingCapacity: false)
         globalExcavatedCells = 0
-        // Recompute cap from sanctuary world (matches init at lines 210-212)
+        // Recompute the excavation cap from the sanctuary world (same rule as init:
+        // at least half of the world's cells stay non-empty).
         let worldCellCount = size.width * size.height
         let initialNonEmptyCount = worldCellCount - sanctuaryWorld.materialCounts[.empty, default: 0]
         maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)

@@ -234,6 +234,35 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         XCTAssertFalse(run.isLevelComplete, "Fall-limit death on the same tick must not latch completion")
     }
 
+    /// A fall that lands in the band with lethal fall damage kills without latching; the same
+    /// fall at full health survives, takes fall damage and latches completion.
+    func testFallDamageDeathWinsOverCompletionSameTick() throws {
+        func fallOntoBandFloor(health: Int?) throws -> CaveRun {
+            var run = try bandFloorRun()
+            if let health { run.testSetHealth(health) }
+            run.character = FixtureCharacter(position: CellPosition(x: 30, y: 55),
+                                             grounded: false, verticalVelocity: 0, verticalRemainder: 0)
+            var ticks = 0
+            while run.outcome == .playing && !run.isLevelComplete && ticks < 200 {
+                try run.advance(horizontal: 0, jump: false)
+                ticks += 1
+            }
+            return run
+        }
+
+        let control = try fallOntoBandFloor(health: nil)
+        XCTAssertEqual(control.outcome, .playing)
+        XCTAssertTrue(control.isLevelComplete, "The landing in the band latches completion at full health")
+        XCTAssertEqual(control.lastDamageCause, .fallDamage)
+        XCTAssertLessThan(control.health, control.maxHealth, "The landing costs fall damage")
+
+        let run = try fallOntoBandFloor(health: 1)
+        XCTAssertEqual(run.cellsToExitBand, 0, "The body landed on the band floor")
+        XCTAssertEqual(run.outcome, .died)
+        XCTAssertEqual(run.causeOfDeath, .fallDamage)
+        XCTAssertFalse(run.isLevelComplete, "Lethal fall damage on the landing tick must not latch completion")
+    }
+
     // MARK: - Fresh run not complete (acceptance 2)
 
     /// Fresh run is not complete at 1024x512 for levels 1-8.
@@ -256,19 +285,30 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     // MARK: - Latch behavior (acceptance 3)
 
-    /// No damage after completion latch.
+    /// No damage after completion latch; the same fire damages an unlatched run at the same position.
     func testNoDamageAfterCompletionLatch() throws {
         var run = try CaveRun(seed: 1, width: 128, height: 64)
         let bandY = run.exitBandY
+        func paintFireOverBody(_ run: inout CaveRun) throws {
+            for y in bandY..<(bandY + FixtureCharacter.height) {
+                for x in run.world.spawn.x..<(run.world.spawn.x + FixtureCharacter.width) {
+                    try run.paint(.fire, at: CellPosition(x: x, y: y))
+                }
+            }
+        }
+
+        var control = try CaveRun(seed: 1, width: 128, height: 64)
+        control.character = FixtureCharacter(position: CellPosition(x: control.world.spawn.x, y: bandY))
+        try paintFireOverBody(&control)
+        try control.advance(horizontal: 0, jump: false)
+        XCTAssertLessThan(control.health, control.maxHealth, "Control: the painted fire damages an unlatched run")
+        XCTAssertEqual(control.lastDamageCause, .fire)
+
         run.character = FixtureCharacter(position: CellPosition(x: run.world.spawn.x, y: bandY))
         try run.advance(horizontal: 0, jump: false)
         XCTAssertTrue(run.isLevelComplete)
         let healthAfterLatch = run.health
-        for y in bandY..<(bandY + FixtureCharacter.height) {
-            for x in run.world.spawn.x..<(run.world.spawn.x + FixtureCharacter.width) {
-                try run.paint(.fire, at: CellPosition(x: x, y: y))
-            }
-        }
+        try paintFireOverBody(&run)
         try run.advance(horizontal: 0, jump: false)
         XCTAssertEqual(run.health, healthAfterLatch, "No damage after completion latch")
         XCTAssertEqual(run.outcome, .playing)
@@ -389,6 +429,40 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         XCTAssertEqual(sanctuary.outcome, .playing)
         XCTAssertTrue(sanctuary.creatures.isEmpty)
         XCTAssertTrue(sanctuary.biomeHazards.isEmpty)
+    }
+
+    /// A hazard placed over the character neither moves nor damages in the sanctuary; the same
+    /// hazard in the same run with the sanctuary state cleared falls, hits and damages.
+    func testBiomeHazardsInertInSanctuary() throws {
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        XCTAssertTrue(run.requestLevelComplete())
+        let sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        guard case .inSanctuary = sanctuary.sanctuaryState else {
+            XCTFail("Should be in sanctuary state")
+            return
+        }
+        let body = sanctuary.character.position
+        // One row above the head: a single fall step puts it on the top body row.
+        let hazard = BiomeHazard(id: 100, kind: .fallingIce,
+                                 position: CellPosition(x: body.x + 2, y: body.y + FixtureCharacter.height),
+                                 size: CellPosition(x: 1, y: 1), fallSpeed: 1, damage: 1)
+
+        var inSanctuary = sanctuary
+        inSanctuary.biomeHazards = [hazard]
+        let healthBefore = inSanctuary.health
+        for _ in 0..<5 {
+            try inSanctuary.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertEqual(inSanctuary.biomeHazards, [hazard], "Hazard must not move or land in the sanctuary")
+        XCTAssertEqual(inSanctuary.health, healthBefore, "Hazard must not damage in the sanctuary")
+
+        var outside = sanctuary
+        outside.sanctuaryState = .notInSanctuary
+        outside.biomeHazards = [hazard]
+        try outside.advance(horizontal: 0, jump: false)
+        XCTAssertTrue(outside.biomeHazards.isEmpty, "Control: outside the sanctuary the hazard lands on the body")
+        XCTAssertEqual(outside.lastDamageCause, .fallingIce)
+        XCTAssertLessThan(outside.health, healthBefore)
     }
 
     // MARK: - runKills carries through both paths (acceptance 7)

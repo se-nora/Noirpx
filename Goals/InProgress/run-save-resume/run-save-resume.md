@@ -80,7 +80,7 @@ Scope item 4's "v3 fallback test" is now the v5 replay test named above.
 | Sub-goals merged | met | 14 files in `Goals/Merged/run-save-resume/` |
 | Format v5, rulesVersion 16, digestVersion 20 | met | `SaveCodec.swift:15,17`; `SimulationSnapshot.swift:98` |
 | Full CaveRun round-trip; sanctuary refused | met | SaveResumeTests, SaveCodecTests (incl. `testV4SanctuaryThrows`), MaterialVelocitySaveTests, SaveStoreTests, SaveSlotMetadataExtractionTests, SaveDecodeHardeningTests: 142 passed, 0 failed |
-| Older formats rejected, not migrated | met | `testV1Rejected`, `testV3RejectedByCanonicalRunDecoder`; v4 rejected by the strict version check only (no test, see follow-up) |
+| Older formats rejected, not migrated | met | `testV1Rejected`, `testV3RejectedByCanonicalRunDecoder`, `MaterialVelocitySaveTests.testV5RejectsOlderFormatRulesAndOutOfRangeMotion` (v4 header -> `unknownFormatVersion(4)`) |
 | Deterministic replay after resume | met | `testFullRunResumeDeterministic`, `testResumeWithWandCooldowns`, `testResumeWithCreaturesAndHazards`, `testLevelTwoSaveRestoresSameWorld` |
 | 3 slots, `slot_N.nrsv` + `slot_N.meta.json` | met | headless save folder: `slot_1.nrsv` 3554977 B, `slot_1.meta.json` 235 B; picker lists 3 slots |
 | Pause Save & Quit, picker, overwrite confirm, title | met | headless captures pause, save-picker, overwrite-dialog (cancelled), title-after-save (empty slot); confirming an overwrite is covered by host tests `testConfirmOverwritesOnlyOccupiedSlot`, `testSaveQuitSuccessGoesToTitle` |
@@ -91,7 +91,6 @@ Scope item 4's "v3 fallback test" is now the v5 replay test named above.
 | Cleanup changes no behaviour | met | `checks.sh --quick`: warning-gate PASS (none new), xctest 2064 passed / 36 skipped, swift-testing 31 passed, 5 replay goldens OK; reviewer APPROVE |
 
 Unverified:
-- No test feeds the decoder a v4 header.
 - Some single-byte damage loads as a valid run: a byte flipped in per-cell
   `steamDragPhase` sits outside the v5 digest and was not detected. This is the
   documented format limit (no whole-file checksum).
@@ -100,6 +99,10 @@ Unverified:
 - Delete was driven on slot 2 only. HP was seen only at 100/100.
 - Load errors still show raw text ("SaveError error 20").
 - No iPhone build or check; headless runs are not tick-deterministic.
+- Slot 1's sha256 after the delete was recorded by the visual check, not
+  re-checked by QA.
+
+QA: ACCEPT WITH LIMITS. PO: ACCEPT.
 
 Follow-ups: `save-rules-version-guard` (Todo), `save-payload-checksum`
 (Planning). Already open: `run-save-permadeath`, `sanctuary-run-save`,

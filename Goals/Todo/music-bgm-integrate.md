@@ -9,6 +9,7 @@ depends: []
 blocked-by: []
 areas: [audio, host, assets]
 group: audio
+runner: claude
 ---
 
 ## Why

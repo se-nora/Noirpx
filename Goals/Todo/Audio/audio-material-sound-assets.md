@@ -9,6 +9,7 @@ depends: [sfx-integrate, audio-material-contact, audio-material-contact-host]
 blocked-by: []
 areas: [audio, assets]
 group: audio
+runner: claude
 ---
 
 ## Why

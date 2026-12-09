@@ -76,15 +76,18 @@ make every Swift warning an error, so it fails every build. In every
 for other warnings (linker, build tools) and fails on one missing from
 `Tests/WarningBaseline.txt`, which lists the ones still to be removed.
 `--quick` builds the apps only with `NOIRPX_WARNING_GATE=1` (delivery sets
-it). Such a warning prints only when its step runs, so read your day-to-day
-build output too; the checks build that failed the gate is rebuilt cold on the
-next run until it passes. Checks share `DerivedData/mac` and
-`DerivedData/ios-simulator` with day-to-day builds: never run one in a
-worktree while its checks run. After fixing a baselined warning, delete its
-line and commit the file. Never add entries; the gate refuses a branch that
-does (a renamed file with warnings: fix them). After updating from `main`,
-resolve a conflict there by taking `main`'s file and deleting this branch's
-fixed lines again.
+it): a loop pass limited to `--quick` leaves the app builds to `merge-goal.sh`;
+any other session that changes app sources runs
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` once itself
+before reporting Swift changes done. A linker or tool warning prints only when
+its step runs, so read your day-to-day build output too; the checks build that
+failed the gate is rebuilt cold on the next run until it passes. Checks share
+`DerivedData/mac` and `DerivedData/ios-simulator` with day-to-day builds:
+never run one in a worktree while its checks run. After fixing a baselined
+warning, delete its line and commit the file. Never add entries; the gate
+refuses a branch that does (a renamed file with warnings: fix them). After
+updating from `main`, resolve a conflict there by taking `main`'s file and
+deleting this branch's fixed lines again.
 
 ## Showcase scenarios
 

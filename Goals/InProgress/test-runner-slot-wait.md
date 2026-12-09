@@ -1,7 +1,7 @@
 ---
 id: test-runner-slot-wait
 title: Test runner limits ignore time queued for build slots
-status: todo
+status: inprogress
 priority: 20
 complexity: 3
 track: noita

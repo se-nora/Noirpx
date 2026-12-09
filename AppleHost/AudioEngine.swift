@@ -23,6 +23,13 @@ import AppKit
 /// are captured into `failed`), but no AVAudioSession is activated. drainPending
 /// forwards captured `(SoundID, Float, Float)` pairs to `router.sink` and also
 /// emits `MixerTrace` records via `mixerSink` for each drained event.
+///
+/// `engineStartMode: .deterministic` is the third hardware-free test mode: no
+/// AVAudioSession, no graph, no engine start. drainPending mixes each drained
+/// event into one mono float32 44.1 kHz in-memory buffer at a sample offset
+/// derived from the event tick, so `renderDeterministicBuffer()` is byte
+/// identical for identical event sequences, and reports every mixed event to
+/// `router.deterministicSink`.
 
 /// Extracts the spatial position from an `AudioEvent`, or `nil` for positionless events.
 extension AudioEvent {
@@ -70,6 +77,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         /// No audio output at all: the graph is never configured, the engine
         /// never starts, and drained events are dropped (headless mode).
         case disabled
+        /// No audio output: the graph is never configured and the engine never
+        /// starts. Drained events are mixed into an in-memory mono buffer at
+        /// tick-derived sample offsets (see `renderDeterministicBuffer()`).
+        /// Test-only: the pending cap is not applied, so pending is unbounded.
+        case deterministic
     }
 
     private struct PendingItem: @unchecked Sendable {
@@ -171,6 +183,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var graphConfigured = false
     private var started = false
     private var failed = false
+
+    // Deterministic mode: frames per simulation tick (44100 / 60 by default).
+    private let deterministicSamplesPerTick: Int
+    // Deterministic mix state — touched only on audioQueue. `deterministicSamples`
+    // holds the mono mix (its count is the capacity); `deterministicFirstTick`
+    // is the tick of the first item ever mixed; `deterministicLastWrittenFrame`
+    // is the largest end frame written so far.
+    private var deterministicSamples: [Float] = []
+    private var deterministicFirstTick: UInt64?
+    private var deterministicLastWrittenFrame = 0
+    private static let deterministicInitialCapacity = 44_100
 
     // MARK: - Internal test accessors
 
@@ -366,10 +389,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     init(router: AudioRouter = AudioRouter(storage: UserDefaultsStorage()),
          engineStartMode: EngineStartMode = .real,
-         assetLoader: AudioAssetLoading = AudioAssetLoader()) {
+         assetLoader: AudioAssetLoading = AudioAssetLoader(),
+         deterministicSamplesPerTick: Int = 735) {
+        precondition(deterministicSamplesPerTick >= 1,
+                     "AudioEngine: deterministicSamplesPerTick must be >= 1, got \(deterministicSamplesPerTick)")
         self.router = router
         self.engineStartMode = engineStartMode
         self.assetLoader = assetLoader
+        self.deterministicSamplesPerTick = deterministicSamplesPerTick
         let bundle = (assetLoader as? AudioAssetLoader)?.bundle ?? Bundle.main
         let manifest = Self.loadManifest(from: bundle)
         self.manifest = manifest
@@ -656,7 +683,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 if soundID != .creatureHurt && soundID != .creatureDeath {
                     logMissingAsset(event: event, soundID: soundID)
                 }
-                if engineStartMode == .real {
+                // .deterministic returns like .real so the rendered set of
+                // events equals the set .real would play.
+                if engineStartMode == .real || engineStartMode == .deterministic {
                     return
                 }
                 // .skipped: enqueue anyway (nil buffer) so sink fires with soundID/volume.
@@ -709,7 +738,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         pendingLock.lock()
         let wasEmpty = pending.isEmpty
         pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer, position: event.position, tick: event.tick, biome: biome, resolvedAssetName: resolvedAssetName))
-        if pending.count > Self.pendingCap {
+        // .deterministic skips the overflow drop: which items survive it depends
+        // on how fast the async drain runs, which would break byte identity.
+        if pending.count > Self.pendingCap && engineStartMode != .deterministic {
             // Priority-based overflow: drop oldest item with LOWEST priority
             let minPriority = pending.map { $0.soundID.priority }.min()!
             if let oldestLowIndex = pending.firstIndex(where: { $0.soundID.priority == minPriority }) {
@@ -979,6 +1010,23 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             if hasAmbientBed, let biome = ambientBiome {
                 handleAmbientBiomeChange(newBiome: biome, effectiveMusicVolume: ambientVolume)
             }
+        case .deterministic:
+            // Hardware-free mix: no graph, no engine, no VoiceAllocator. Each
+            // item that passes the retrigger cooldown is mixed in full at an
+            // offset derived from its event tick, never from the batch, so
+            // batching on audioQueue cannot change the buffer.
+            for item in items {
+                switch item.soundID {
+                case .ambientBed, .ambientStop:
+                    // Looping music is not rendered; report it only.
+                    router.deterministicSink?(item.soundID, item.volume, item.pan, item.tick, 1.0)
+                default:
+                    guard passesRetriggerCooldown(item) else { continue }
+                    mixDeterministic(item)
+                    // Doppler shift 1.0 is the neutral pitch multiplier.
+                    router.deterministicSink?(item.soundID, item.volume, item.pan, item.tick, 1.0)
+                }
+            }
         case .real:
             guard !failed else { return }
             configureGraphIfNeeded()
@@ -1037,6 +1085,70 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     handleAmbientBiomeChange(newBiome: biome, effectiveMusicVolume: ambientVolume)
                 }
             }
+        }
+    }
+
+    /// Adds `item`'s buffer (channel 0, times `item.volume`) into the
+    /// deterministic mix at `(item.tick - firstTick) * deterministicSamplesPerTick`,
+    /// where `firstTick` is the tick of the first item ever mixed. The storage
+    /// doubles until the item fits; earlier samples are kept and the new
+    /// region is zero. An item older than the first mixed tick would need a
+    /// negative offset and is a precondition failure. Called ONLY on audioQueue.
+    private func mixDeterministic(_ item: PendingItem) {
+        guard let source = item.buffer else {
+            preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) reached the mix without a buffer")
+        }
+        guard source.format.commonFormat == .pcmFormatFloat32,
+              source.format.channelCount >= 1,
+              let channels = source.floatChannelData else {
+            preconditionFailure("AudioEngine.deterministic: \(item.soundID) buffer is not float32 PCM (format \(source.format))")
+        }
+        let firstTick = deterministicFirstTick ?? item.tick
+        deterministicFirstTick = firstTick
+        guard item.tick >= firstTick else {
+            preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) precedes the first mixed tick \(firstTick); ticks must not run backwards within one engine")
+        }
+        let offset = Int(item.tick - firstTick) * deterministicSamplesPerTick
+        let frames = Int(source.frameLength)
+        let end = offset + frames
+
+        if end > deterministicSamples.count {
+            var capacity = max(deterministicSamples.count, Self.deterministicInitialCapacity)
+            while capacity < end { capacity *= 2 }
+            deterministicSamples.append(contentsOf: repeatElement(0, count: capacity - deterministicSamples.count))
+        }
+
+        let samples = channels[0]
+        let volume = item.volume
+        deterministicSamples.withUnsafeMutableBufferPointer { destination in
+            for index in 0..<frames {
+                destination[offset + index] += samples[index] * volume
+            }
+        }
+        deterministicLastWrittenFrame = max(deterministicLastWrittenFrame, end)
+    }
+
+    /// Drains pending events on audioQueue and returns a copy of the
+    /// deterministic mix as a new float32 44.1 kHz mono buffer whose
+    /// `frameLength` is the last written frame (0 if nothing was mixed).
+    /// Returns `nil` outside `.deterministic` mode.
+    func renderDeterministicBuffer() -> AVAudioPCMBuffer? {
+        guard engineStartMode == .deterministic else { return nil }
+        return audioQueue.sync {
+            drainPending()
+            let frameCount = deterministicLastWrittenFrame
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: bufferFormat,
+                                                frameCapacity: AVAudioFrameCount(max(frameCount, 1))) else {
+                preconditionFailure("AudioEngine.deterministic: cannot allocate a \(frameCount)-frame render buffer")
+            }
+            buffer.frameLength = AVAudioFrameCount(frameCount)
+            if frameCount > 0 {
+                let destination = buffer.floatChannelData![0]
+                deterministicSamples.withUnsafeBufferPointer { source in
+                    destination.update(from: source.baseAddress!, count: frameCount)
+                }
+            }
+            return buffer
         }
     }
 

@@ -1,7 +1,7 @@
 ---
 id: full-gate-test-host-hang
 title: Full checks fail fast when the Release test host never connects
-status: inprogress
+status: todo
 priority: 5
 track: infra
 depends: []

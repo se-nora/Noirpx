@@ -166,7 +166,9 @@ suite currently takes several minutes, dominated by a few exhaustive seed/size
 matrices; see PLAN.md "Performance" for the measured baseline and the
 `test-suite-speed` goal.
 
-Every mode first runs the warning gate, `python3 scripts/warning-gate.py`: clean
+`--full` and `--ios` first run the warning gate, `python3 scripts/warning-gate.py`;
+`--quick` runs it only with `NOIRPX_WARNING_GATE=1`, which delivery sets for a
+branch that changes code. The gate makes clean
 builds of the package with its tests, the macOS app with `AppleHostTests`, and
 the iOS Simulator app, in `.build/warning-gate`. It fails when their warnings
 differ from `Tests/WarningBaseline.txt` (file and message, with a count, so

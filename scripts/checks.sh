@@ -16,9 +16,11 @@
 # `swift test --parallel`'s one process per test. It stops a hung test (see
 # its --test-cpu-limit); the one xcodebuild test step has a per-test allowance.
 #
-# Every mode runs scripts/warning-gate.py first: clean builds of the package
-# with its tests, the macOS app and the iOS app, failing when their warnings
-# differ from Tests/WarningBaseline.txt.
+# scripts/warning-gate.py makes clean builds of the package with its tests, the
+# macOS app and the iOS app, and fails when their warnings differ from
+# Tests/WarningBaseline.txt. --full and --ios always run it first. --quick runs
+# it only with NOIRPX_WARNING_GATE=1, which merge-goal.sh sets when it delivers
+# a branch that changes code.
 #
 # --quick also runs scripts/test-showcase-videos.sh against the release
 # CaptureComparison that the unit-test step built; --full and --ios do not.
@@ -53,7 +55,9 @@ overall_start="$(now)"
 case "$mode" in
   --quick)
     run_step "warning gate self-test" sh scripts/test-warning-gate.sh
-    run_step "warning gate" python3 scripts/warning-gate.py
+    if [ "${NOIRPX_WARNING_GATE:-0}" = 1 ]; then
+        run_step "warning gate" python3 scripts/warning-gate.py
+    fi
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only

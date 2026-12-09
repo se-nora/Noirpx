@@ -10,10 +10,10 @@ enum MaterialContact {
     /// Materials whose actions can produce a contact event.
     static func isActor(_ material: Material) -> Bool {
         switch material {
-        case .lava, .acid, .blood, .fire, .pitch, .oil, .magicLiquid:
+        case .lava, .acid, .blood, .fire, .pitch, .oil, .magicLiquid, .corpse:
             return true
         case .empty, .solid, .sand, .water, .steam, .slime, .ice, .gunpowder, .gold,
-             .sanctuaryWall, .crystal:
+             .sanctuaryWall, .crystal, .bone, .ash:
             return false
         }
     }
@@ -21,10 +21,10 @@ enum MaterialContact {
     /// Materials that carry a burning thermal state.
     static func canBurn(_ material: Material) -> Bool {
         switch material {
-        case .pitch, .oil, .blood:
+        case .pitch, .oil, .blood, .corpse:
             return true
         case .empty, .solid, .sand, .water, .fire, .steam, .lava, .acid, .slime, .ice,
-             .gunpowder, .gold, .magicLiquid, .sanctuaryWall, .crystal:
+             .gunpowder, .gold, .magicLiquid, .sanctuaryWall, .crystal, .bone, .ash:
             return false
         }
     }
@@ -68,7 +68,7 @@ enum MaterialContact {
                 if newMaterial == .steam && materialAt(position) == .water {
                     return .reaction(other: .water, position: position, intensity: 150)
                 }
-            case .pitch, .oil:
+            case .pitch, .oil, .corpse:
                 if newMaterial == .steam && sourceIsBurning && materialAt(position) == .water {
                     return .reaction(other: .water, position: position, intensity: 150)
                 }
@@ -78,7 +78,7 @@ enum MaterialContact {
                     return .reaction(other: previous, position: position, intensity: 140)
                 }
             case .empty, .solid, .sand, .water, .steam, .slime, .ice, .gunpowder, .gold,
-                 .sanctuaryWall, .crystal:
+                 .sanctuaryWall, .crystal, .bone, .ash:
                 break
             }
         }

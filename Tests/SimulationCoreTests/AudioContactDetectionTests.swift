@@ -168,6 +168,19 @@ final class AudioContactDetectionTests: XCTestCase {
         XCTAssertEqual(contacts(playback), [Contact(tick: 1, material: .oil, secondary: .water, position: p(5, 4), intensity: 150)])
     }
 
+    func testBurningCorpseQuenchedByWaterEmitsCorpseWater() throws {
+        var sim = Simulation(seed: 1)
+        fill(&sim, .solid, x: 3...6, y: 3...3)
+        sim.set(.solid, at: p(3, 4))
+        sim.set(.solid, at: p(6, 4))
+        sim.set(.corpse, at: p(4, 4), thermal: ThermalCellState(heat: 200, isBurning: true))
+        sim.set(.water, at: p(5, 4))
+        let playback = sink(&sim)
+        try advance(&sim, ticks: 5)
+
+        XCTAssertEqual(contacts(playback), [Contact(tick: 1, material: .corpse, secondary: .water, position: p(5, 4), intensity: 150)])
+    }
+
     func testHotButNotBurningOilNextToWaterEmitsNothing() throws {
         var sim = Simulation(seed: 1)
         fill(&sim, .solid, x: 3...6, y: 3...3)
@@ -289,6 +302,81 @@ final class AudioContactDetectionTests: XCTestCase {
         XCTAssertEqual(second.count, 1)
         XCTAssertEqual(second.first?.material, .fire)
         XCTAssertEqual(second.first?.secondary, nil)
+    }
+
+    /// A burning corpse at (8, 8), `40 - burnElapsed` ticks from burnout (two by
+    /// default): floored, walled in solid, with the cell above (8, 9) empty or
+    /// `solid` when `blockedAbove`.
+    private func nearlyBurntCorpse(_ sim: inout Simulation, blockedAbove: Bool = false, burnElapsed: UInt16 = 38) {
+        fill(&sim, .solid, x: 7...9, y: 7...7)
+        fill(&sim, .solid, x: 7...9, y: 10...10)
+        for y in 8...9 {
+            sim.set(.solid, at: p(7, y))
+            sim.set(.solid, at: p(9, y))
+        }
+        if blockedAbove { sim.set(.solid, at: p(8, 9)) }
+        sim.set(.corpse, at: p(8, 8), thermal: ThermalCellState(heat: 200, isBurning: true, burnElapsed: burnElapsed))
+    }
+
+    func testCorpseBurnoutLeavesAshAndFireThenFallsSilent() throws {
+        var sim = Simulation(seed: 1)
+        nearlyBurntCorpse(&sim)
+        let playback = sink(&sim)
+        var ashTick: UInt64?
+        for tick in UInt64(1)...20 where ashTick == nil {
+            try sim.advance()
+            if sim.material(at: p(8, 8)) == .ash { ashTick = tick }
+        }
+        let ash = try XCTUnwrap(ashTick, "the corpse should burn out into ash")
+        XCTAssertEqual(sim.material(at: p(8, 9)), .fire)
+        XCTAssertTrue(contacts(playback).contains { $0.material == .corpse && $0.secondary == .fire && $0.tick <= ash })
+
+        var fireGoneTick: UInt64?
+        for tick in (ash + 1)...(ash + 100) where fireGoneTick == nil {
+            try sim.advance()
+            if sim.material(at: p(8, 9)) != .fire { fireGoneTick = tick }
+        }
+        let fireGone = try XCTUnwrap(fireGoneTick, "the fire should expire")
+        XCTAssertEqual(sim.material(at: p(8, 8)), .ash)
+        XCTAssertTrue(contacts(playback).contains { $0.material == .fire && $0.tick > ash })
+
+        try advance(&sim, ticks: 70)
+        XCTAssertEqual(contacts(playback).filter { $0.tick > fireGone }, [])
+        XCTAssertEqual(sim.material(at: p(8, 8)), .ash)
+    }
+
+    func testCorpseBurnoutWithBlockedAboveFallsSilentAfterBurnout() throws {
+        var sim = Simulation(seed: 1)
+        nearlyBurntCorpse(&sim, blockedAbove: true)
+        let playback = sink(&sim)
+        var ashTick: UInt64?
+        for tick in UInt64(1)...20 where ashTick == nil {
+            try sim.advance()
+            if sim.material(at: p(8, 8)) == .ash { ashTick = tick }
+        }
+        let ash = try XCTUnwrap(ashTick, "the corpse should burn out into ash")
+        XCTAssertEqual(sim.material(at: p(8, 9)), .solid)
+        try advance(&sim, ticks: 100)
+
+        let events = contacts(playback)
+        XCTAssertEqual(events.map(\.tick), [1])
+        XCTAssertEqual(events.first?.material, .corpse)
+        XCTAssertEqual(events.first?.secondary, .fire)
+        XCTAssertEqual(events.filter { $0.tick >= ash }, [])
+        XCTAssertEqual(sim.material(at: p(8, 9)), .solid)
+    }
+
+    func testCorpseBurnoutTickCountsAsBurning() throws {
+        var sim = Simulation(seed: 1)
+        nearlyBurntCorpse(&sim, burnElapsed: 39)
+        let playback = sink(&sim)
+        try sim.advance()
+        XCTAssertEqual(sim.material(at: p(8, 8)), .ash, "tick 1 is the burnout tick")
+        let events = contacts(playback, tick: 1)
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.material, .corpse)
+        XCTAssertEqual(events.first?.secondary, .fire)
+        XCTAssertEqual(contacts(playback).count, 1)
     }
 
     // MARK: - C3: fire cadence

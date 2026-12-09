@@ -92,7 +92,7 @@ Scan-schedule material contact audio (first slice; the PO narrowed the goal to
 the scan schedule, which every game CaveRun uses). `Simulation.advance()`
 classifies each acting cell's material action at the single point where it is
 applied, before its writes, actor first: only lava, acid, blood, fire, pitch,
-oil and magicLiquid can produce an event. One-off reactions: lava + water, acid
+oil, corpse and magicLiquid can produce an event (bone and ash are silent). One-off reactions: lava + water, acid
 dissolving a solid (sand included), magic-liquid transforms, blood + slime,
 water quenching a burning flammable (hot but not burning stays silent), and heat
 spread into water. Burning cells count as sustained fire, read from cells the
@@ -111,11 +111,14 @@ position as a side input. SimBenchmark gains `--audio-sink` (counting sink,
 `docs/interfaces/materials-reactions.md` holds the contact contract and the
 parallel-band merge contract for the phased follow-up.
 
-Evidence: AudioContactDetectionTests (30 tests: reaction pairs, silent cases,
+Evidence: AudioContactDetectionTests (34 tests: reaction pairs including a
+burning corpse quenched by water, corpse burnout to ash and fire (the burnout
+tick counts as burning, silence once the fire expires), silent cases,
 cadence and starvation, settled world after generation and save load, cap of 16
 with capacity read-back, no-sink, ranking, negative buckets, CaveRun default
 schedule, phased silent with digests equal at 1/2/4 workers, same event
-sequence, scan digests equal with and without sink). `scripts/checks.sh --quick`:
+sequence, scan digests equal with and without sink). `scripts/checks.sh --quick`
+before the rebase onto main (merge-goal.sh reruns `--full` on the rebased tree):
 2152 XCTest passed, 0 failed, 31 Swift Testing passed, replay-gate 5/5 OK,
 simcore-layout PASS. Visual check PASS: Release app builds, title and Cave Run
 reached headless. No showcase scenario: contact events are audio only, so a

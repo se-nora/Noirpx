@@ -164,8 +164,8 @@ test per acting cell) and holds no candidate buffer.
 Detection runs inside `Simulation.advance()` in the scan branch, for each acting
 cell after its empty-action check and before any of that action's writes apply,
 so `materialAt` returns pre-write materials. Only actor materials are examined
-(`MaterialContact.isActor`): lava, acid, blood, fire, pitch, oil and
-magicLiquid. The candidates are held in a buffer of at most 16 and played by
+(`MaterialContact.isActor`): lava, acid, blood, fire, pitch, oil,
+magicLiquid and corpse. The candidates are held in a buffer of at most 16 and played by
 `play()` once, after the material pass finishes and before explosions are
 processed. A tick's contact events therefore precede its explosion and creature
 events, and `play()` never runs inside the pass.
@@ -177,10 +177,10 @@ events, and `play()` never runs inside the pass.
 | lava + water | `lava` | `water` | the water cell | 200 |
 | acid dissolves a cell | `acid` | the dissolved cell's pre-write material | the dissolved cell | 180 |
 | blood + slime | `blood` | `slime` | the slime cell | 160 |
-| quench | `fire`, `pitch`, `oil` or `blood` | `water` | the water cell | 150 |
+| quench | `fire`, `pitch`, `oil`, `blood` or `corpse` | `water` | the water cell | 150 |
 | magicLiquid transform | `magicLiquid` | the target's pre-write material | the target cell | 140 |
 | burning `.fire` | `fire` | nil | first burning cell visited in the bucket | 96 |
-| burning flammable | `pitch`, `oil` or `blood` | `fire` | first burning cell visited in the bucket | 96 |
+| burning flammable | `pitch`, `oil`, `blood` or `corpse` | `fire` | first burning cell visited in the bucket | 96 |
 
 A burning flammable carries `fire` as its secondary material because the host
 falls back to the fire-crackle sound only for pairs that contain fire.
@@ -201,23 +201,26 @@ returns, reading `pre = materialAt(position)` only at that point:
 | blood | `empty` | `slime` | slime, 160 |
 | blood | `steam`, source burning | `water` | water, 150 |
 | fire | `steam` | `water` | water, 150 |
-| pitch, oil | `steam`, source burning | `water` | water, 150 |
+| pitch, oil, corpse | `steam`, source burning | `water` | water, 150 |
 | magicLiquid | any material different from `pre` | any | pre, 140 |
 
 When no write matches, the outcome is burning if the actor is fire or the source
 is burning, unless the source was cleared and the actor was not placed
-elsewhere; otherwise it is none. A burning flammable is pitch, oil or blood
-whose thermal state is burning, read from the chunk already in hand.
+elsewhere; otherwise it is none. A burning flammable is pitch, oil, blood or
+corpse whose thermal state is burning, read from the chunk already in hand.
 
 The quench rows require a burning source: the flammable behaviour also steams
 adjacent water when its cell is merely hot, and that stays silent. A cell that
 quenched does not also count as burning.
 
-Silent cases: sand, water, steam, ice and slime are never actors, so falls,
+Silent cases: sand, water, steam, ice, slime, bone and ash are never actors, so falls,
 swaps (diagonal and sideways too), liquid flow, condensation and freezing are
 silent. Lava cooling (a write to its own cell) and lava spawning fire are
 silent. Fire expiry and flammable burnout (source cleared, nothing placed
 elsewhere) are silent, while burning oil that flows still counts as burning.
+Corpse burnout leaves ash in place and, when the cell above is empty, a fire
+above it: the burnout tick still counts as burning, the ash is silent, and the
+fire plays as burning fire until it expires.
 
 ### Cap and ranking
 

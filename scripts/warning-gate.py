@@ -22,6 +22,16 @@ The gate also fails when the baseline has entries that the branch's fork point
 on main lacks. Only the project owner re-records a larger one (a toolchain
 update, say): --print writes what the logs report in baseline format, and
 WARNING_GATE_ALLOW_GROWTH=1 lets the gate accept it.
+
+The logs are judged against the legitimate baseline, so a branch cannot hide a
+warning by listing it: the entries that both the file and the fork point have;
+whichever of the two can be read when the other cannot (none when neither can);
+the file alone with WARNING_GATE_ALLOW_GROWTH=1.
+
+Exit codes: 0 pass; 1 a warning the legitimate baseline lacks, a missing or
+empty log, a run outside the package root, or a crash; 2 usage; 3 the logs hold
+no such warning but the baseline itself is at fault (grown, malformed or
+missing).
 """
 import argparse
 import collections
@@ -89,19 +99,23 @@ def render(counts):
     return "".join("%d\t%s\t%s\n" % (counts[key], key[0], key[1]) for key in sorted(counts))
 
 
+class BaselineError(Exception):
+    """A baseline cannot be read; the message says why."""
+
+
 def parse_baseline(text, name):
     counts = collections.Counter()
     for number, line in enumerate(text.splitlines(), 1):
         fields = line.split("\t")
         if len(fields) != 3 or not fields[0].isdigit():
-            sys.exit("error: %s:%d is not 'count<TAB>file<TAB>message'" % (name, number))
+            raise BaselineError("error: %s:%d is not 'count<TAB>file<TAB>message'" % (name, number))
         counts[(fields[1], fields[2])] = int(fields[0])
     return counts
 
 
 def read_baseline(path):
     if not os.path.isfile(path):
-        sys.exit("error: %s is missing" % path)
+        raise BaselineError("error: %s is missing" % path)
     with open(path, encoding="utf-8") as handle:
         return parse_baseline(handle.read(), path)
 
@@ -112,21 +126,43 @@ def git(*args):
     return result.stdout if result.returncode == 0 else None
 
 
-def check_not_grown(baseline):
-    """Exit when the branch added to the baseline it forked from main with."""
-    if os.environ.get("WARNING_GATE_ALLOW_GROWTH") == "1":
-        return
+def fork_baseline():
+    """The baseline the branch forked from main with, and what is wrong with
+    it: (None, None) when git cannot answer."""
     fork = git("merge-base", "HEAD", "main")
     committed = fork and git("show", "%s:%s" % (fork.strip(), BASELINE))
     if committed is None:
-        return
-    grown = baseline - parse_baseline(committed, "main:" + BASELINE)
+        return None, None
+    try:
+        return parse_baseline(committed, "main:" + BASELINE), None
+    except BaselineError as error:
+        return None, str(error)
+
+
+def legitimate_baseline():
+    """The counts the logs are judged against, and the messages about what is
+    wrong with the baseline itself."""
+    problems = []
+    try:
+        working = read_baseline(BASELINE)
+    except BaselineError as error:
+        working = None
+        problems.append(str(error))
+    if working is not None and os.environ.get("WARNING_GATE_ALLOW_GROWTH") == "1":
+        return working, problems
+    committed, problem = fork_baseline()
+    if problem:
+        problems.append(problem)
+    if working is None:
+        return collections.Counter() if committed is None else committed, problems
+    if committed is None:
+        return working, problems
+    grown = working - committed
     if grown:
-        print("warning-gate: FAIL, %s has entries main does not; fix those "
-              "warnings instead:" % BASELINE)
-        for path, message in sorted(grown):
-            print("  %s: %s" % (path, message))
-        sys.exit(1)
+        problems.append("warning-gate: FAIL, %s has entries main does not; fix those "
+                        "warnings instead:" % BASELINE)
+        problems.extend("  %s: %s" % key for key in sorted(grown))
+    return working & committed, problems
 
 
 def main():
@@ -138,15 +174,15 @@ def main():
     if not os.path.isfile("Package.swift"):
         sys.exit("error: run from the package root")
 
-    if not options.show:
-        check_not_grown(read_baseline(BASELINE))
     found = read_logs(options.logs, root)
     current = fingerprints(found)
     if options.show:
         sys.stdout.write(render(current))
         return 0
 
-    baseline = read_baseline(BASELINE)
+    baseline, problems = legitimate_baseline()
+    for line in problems:
+        print(line, file=sys.stderr)
     added = current - baseline
     if added:
         print("warning-gate: FAIL, %d new warning(s):" % sum(added.values()))
@@ -155,6 +191,8 @@ def main():
             if (path, message) in added:
                 print("  %s:%d:%d: %s" % (path, row, column, message))
         return 1
+    if problems:
+        return 3
     print("warning-gate: PASS, %d warning(s) in %d log(s), all baselined "
           "(%d baselined not reported by these builds)"
           % (sum(current.values()), len(options.logs),

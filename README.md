@@ -90,6 +90,9 @@ xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
 scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app
 ```
 
+`scripts/checks.sh` builds into the same `DerivedData` directories; see below
+before running both in one worktree.
+
 `scripts/open-app.sh` launches the app like `open -n`, but first refuses if a
 framework the binary links is missing from the bundle (a half-built Debug app
 otherwise dies at launch with "Noirpx cannot be opened because of a problem";
@@ -160,10 +163,16 @@ wall time for either tier:
 
 `scripts/checks.sh <worktree> --quick|--full|--ios` runs the same checks for a
 goal worktree, reusing that worktree's `.build` directory (SwiftPM's default
-scratch path) and, for `--full`, `DerivedData/mac-release`, so a second run with no source change is
-incremental. Each step prints its start time and
+scratch path), `DerivedData/mac` and `DerivedData/ios-simulator` (the Debug app
+builds above) and, for `--full`, `DerivedData/mac-release`, so a second run
+with no source change is incremental. Each step prints its start time and
 elapsed seconds. Concurrent runs in one worktree are not supported (they would
-share the `.build` lock); different worktrees build independently. The first
+share the `.build` lock); different worktrees build independently. Checks
+build the macOS app with `build-for-testing` (adding `AppleHostTests`) into
+the directory the day-to-day `build` above uses: never run a day-to-day build
+in a worktree while its checks run (the two contend for the build database and
+one fails), and relaunch an app running from `DerivedData/mac` after checks,
+whose build replaces its bundle. The first
 checks in a new worktree build from scratch: SwiftPM and Xcode key their build
 state on the worktree's real absolute path, so a `.build` or `DerivedData`
 copied or symlinked from another worktree is rebuilt in full. The full
@@ -171,19 +180,26 @@ suite currently takes several minutes, dominated by a few exhaustive seed/size
 matrices; see PLAN.md "Performance" for the measured baseline and the
 `test-suite-speed` goal.
 
-`--full` and `--ios` first run the warning gate, `python3 scripts/warning-gate.py`;
-`--quick` runs it only with `NOIRPX_WARNING_GATE=1`, which delivery sets for a
-branch that changes code. The gate makes clean
-builds of the package with its tests, the macOS app with `AppleHostTests`, and
-the iOS Simulator app, in `.build/warning-gate`. It fails when their warnings
-differ from `Tests/WarningBaseline.txt` (file and message, with a count, so
-moving lines changes nothing). A new warning must be fixed. After fixing a
-baselined one, `--update` lowers the file; it never adds an entry, and a branch
-whose file has entries `main` lacks fails. Only the project owner re-records a
-larger file, for example after a toolchain update:
-`WARNING_GATE_ALLOW_GROWTH=1`, with `--print` giving the new content. The builds
-are clean because an incremental build does not repeat the warnings of files it
-does not recompile.
+The package and Xcode project settings make every Swift warning an error, so
+it fails every build, day-to-day ones included. Each checks build writes
+`.build/checks-logs/<build>.log`, and right after it builds, in every mode,
+`python3 scripts/warning-gate.py --logs <log>` checks that log for other
+warnings (linker, build tools). The builds are the package with its tests
+(`swift test list`, in release, in debug for `--ios`), the macOS app with
+`AppleHostTests` and the iOS Simulator app; `--quick` builds the apps only
+with `NOIRPX_WARNING_GATE=1`, which delivery sets for a branch that changes
+code. The gate fails on a warning missing from `Tests/WarningBaseline.txt`
+(file and message, with a count, so moving lines changes nothing); a baselined
+one absent from the log passes. Such a warning prints only when the step that
+emits it runs, so read the output of day-to-day builds too. The checks build
+that failed the gate leaves `.build/checks-logs/<build>.gate-failed` and is
+rebuilt cold on the next run until it passes: its package configuration
+directory is removed, or `xcodebuild clean` runs on its `DerivedData`
+directory. A new warning must be fixed. After fixing a baselined one, delete
+its line from the file; never add one: a branch whose file has entries `main`
+lacks fails. Only the project owner re-records a larger file, for example
+after a toolchain update: `WARNING_GATE_ALLOW_GROWTH=1`, with `--print` giving
+the new content.
 
 Agent editing conventions (mandatory for all goal passes) are documented in
 `docs/agent-editing-conventions.md` and enforced as a `scripts/checks.sh`

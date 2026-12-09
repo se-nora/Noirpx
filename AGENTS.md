@@ -70,16 +70,21 @@ a route in `scripts/headless-states/` and a line in that document.
 
 ## Build warnings
 
-Warnings stay at zero: never add one. `scripts/warning-gate.py` fails on any
-warning not in `Tests/WarningBaseline.txt`, which lists the ones still to be
-removed. It runs in `scripts/checks.sh --full` and `--ios`, and at delivery of
-every branch that changes code; `--quick` skips it otherwise. A loop pass
-limited to `--quick` leaves it to `merge-goal.sh`; any other session runs it
-once itself before reporting Swift changes done. After
-fixing a baselined warning, run `python3 scripts/warning-gate.py --update` and
-commit the file. Never add entries to it; the gate refuses a branch that does
-(a renamed file with warnings: fix them). After updating from `main`,
-resolve a conflict there by taking `main`'s file and running `--update`.
+Warnings stay at zero: never add one. The package and Xcode project settings
+make every Swift warning an error, so it fails every build. In every
+`scripts/checks.sh` mode, `scripts/warning-gate.py` checks each build's log
+for other warnings (linker, build tools) and fails on one missing from
+`Tests/WarningBaseline.txt`, which lists the ones still to be removed.
+`--quick` builds the apps only with `NOIRPX_WARNING_GATE=1` (delivery sets
+it). Such a warning prints only when its step runs, so read your day-to-day
+build output too; the checks build that failed the gate is rebuilt cold on the
+next run until it passes. Checks share `DerivedData/mac` and
+`DerivedData/ios-simulator` with day-to-day builds: never run one in a
+worktree while its checks run. After fixing a baselined warning, delete its
+line and commit the file. Never add entries; the gate refuses a branch that
+does (a renamed file with warnings: fix them). After updating from `main`,
+resolve a conflict there by taking `main`'s file and deleting this branch's
+fixed lines again.
 
 ## Showcase scenarios
 

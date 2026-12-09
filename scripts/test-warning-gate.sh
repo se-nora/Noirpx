@@ -1,5 +1,6 @@
 #!/bin/sh
-# Self-test of scripts/warning-gate.py against hand-written logs (no build).
+# Self-test of scripts/warning-gate.py against hand-written logs. The gate
+# only reads the logs of builds that already ran; this test runs no build.
 set -eu
 
 gate="$(cd "$(dirname "$0")" && pwd)/warning-gate.py"
@@ -30,12 +31,42 @@ printf '1\t-\tno metadata\n2\tA.swift\tunused x\n' | cmp -s - Tests/WarningBasel
 python3 "$gate" --logs moved.log > out 2>&1 || fail "moved lines failed"
 python3 "$gate" --logs more.log > out 2>&1 && fail "a new warning passed"
 grep -q 'B.swift:1:1: new one' out || fail "the new warning is not named"
-python3 "$gate" --update --logs more.log > out 2>&1 && fail "--update accepted a new warning"
-grep -q 'B.swift' Tests/WarningBaseline.txt && fail "--update added an entry"
-python3 "$gate" --logs one.log > out 2>&1 && fail "a stale baseline passed"
-python3 "$gate" --update --logs one.log > out 2>&1 || fail "--update did not lower"
-python3 "$gate" --logs one.log > out 2>&1 || fail "lowered baseline failed"
-python3 "$gate" --logs two.log > out 2>&1 && fail "a fixed warning came back unnoticed"
+python3 "$gate" --update --logs more.log > out 2>&1 && fail "--update was accepted"
+grep -q 'B.swift' Tests/WarningBaseline.txt && fail "--update changed the baseline"
+# An incremental build does not repeat a warning whose step did not run.
+python3 "$gate" --logs one.log > out 2>&1 || fail "a log omitting a baselined place failed"
+grep -q 'PASS, 2 warning(s) in 1 log(s), all baselined (1 baselined not reported' out \
+    || fail "wrong PASS line"
+printf 'Build complete!\n' > quiet.log
+python3 "$gate" --logs quiet.log > out 2>&1 || fail "a log without warnings failed"
+# Linker warnings fail and are named.
+printf "%s/Package.swift: P-product: ld: warning: search path '/x' not found\n" "$root" > linker.log
+python3 "$gate" --logs linker.log > out 2>&1 && fail "a linker warning passed"
+grep -qF "search path '/x' not found" out || fail "the linker warning is not named"
+printf 'ld: warning: y\n' > ld.log
+python3 "$gate" --logs ld.log > out 2>&1 && fail "a bare ld warning passed"
+grep -qF -- '-:0:0: y' out || fail "the bare ld warning is not named"
+# A Swift warning made an error is the build's failure, not a gate entry.
+printf '%s/A.swift:1:5: error: never used\n' "$root" > error.log
+python3 "$gate" --print --logs error.log > out
+[ ! -s out ] || fail "a Swift error was read as a warning"
+# Every log must exist and hold output.
+python3 "$gate" --logs one.log absent.log > out 2>&1 && fail "a missing log passed"
+grep -q 'error: build log absent.log is missing' out || fail "the missing log is not named"
+: > empty.log
+python3 "$gate" --logs one.log empty.log > out 2>&1 && fail "an empty log passed"
+grep -q 'error: build log empty.log is empty' out || fail "the empty log is not named"
+python3 "$gate" > out 2>&1 && fail "a run without --logs passed"
+# The repository's AppIntents entry matches the tool's real output, whatever its pid.
+mkdir -p intents/Tests
+: > intents/Package.swift
+cp "$(dirname "$gate")/../Tests/WarningBaseline.txt" intents/Tests/
+{
+    printf '2026-12-09 14:17:20.250 appintentsmetadataprocessor[81831:204089344] warning: Metadata extraction skipped, no AppIntents.framework dependency found\n'
+    printf '2026-12-09 14:17:21.034 appintentsmetadataprocessor[81907:204091022] warning: Metadata extraction skipped, no AppIntents.framework dependency found\n'
+} > intents/build.log
+(cd intents && python3 "$gate" --logs build.log) > out 2>&1 || fail "the AppIntents warning failed"
+grep -q 'PASS, 1 warning(s) in 1 log(s)' out || fail "the AppIntents lines count as more than one"
 # Progress output that overwrites the end of the group link stays out.
 printf '%s/D.swift:1:1: warning: unused y [#\033]8;;https://x.invalid\033\\NoUsage\033]8;;[2 / 3] D\n' \
     "$root" > cut.log

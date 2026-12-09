@@ -87,8 +87,13 @@ python3 scripts/run-unit-tests.py
 xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
   -destination 'platform=macOS,arch=arm64' \
   -derivedDataPath DerivedData/mac CODE_SIGNING_ALLOWED=NO build
-open DerivedData/mac/Build/Products/Debug/Noirpx.app
+scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app
 ```
+
+`scripts/open-app.sh` launches the app like `open -n`, but first refuses if a
+framework the binary links is missing from the bundle (a half-built Debug app
+otherwise dies at launch with "Noirpx cannot be opened because of a problem";
+dyld: Library not loaded). Extra arguments go to the app.
 
 The window title names the instance: `Noirapixel — <label>`, prefixed with
 `[Debug] ` in Debug builds. By default the label is the git branch the app was
@@ -98,7 +103,7 @@ Info.plist; `agent/` is dropped, so goal branches show the goal name). Override 
 shows the bare app name:
 
 ```sh
-open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args --instance-label profiler-A
+scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --instance-label profiler-A
 ```
 
 Crafting: click a grid cell to place one unit of the selected material (click a
@@ -108,7 +113,7 @@ slot, else replaces the selected one. No sanctuary is reachable in the app yet,
 so `--craft-anywhere` grants every run of that launch the perk:
 
 ```sh
-open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args --craft-anywhere
+scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anywhere
 ```
 
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
@@ -121,7 +126,7 @@ and Streamed Run use that start.
 See [world streaming](docs/interfaces/world-streaming.md#streamed-run-in-the-app):
 
 ```sh
-open -n DerivedData/mac/Build/Products/Debug/Noirpx.app --args -noirpx.settings.debug.streamedRun spawn
+scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app -noirpx.settings.debug.streamedRun spawn
 ```
 
 ### Test tiers

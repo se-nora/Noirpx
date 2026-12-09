@@ -14,6 +14,9 @@ each track plays are in [music-bgm-plan.md](music-bgm-plan.md).
 | `scripts/audio-gen/export-music.ps1` | Encodes kept takes to AAC `.m4a` in `Assets/audio/music` with `manifest.json` |
 | `scripts/audio-gen/export_music.py`, `mf_transcode.ps1` | The encoder behind it (Windows Media Foundation AAC) |
 | `scripts/generate-music-bgm.ps1` | The game's track list: one `Gen` line per track |
+| `scripts/generate-sfx.ps1`, `scripts/audio-gen/generate_sfx.py` | Sound effects with Stable Audio 3 ([sfx-plan.md](sfx-plan.md)) |
+| `scripts/audio-gen/sfx_qa.py` | Scores SFX takes (prompt match, noise, loop seam and drift), re-rolls failures |
+| `scripts/audio-gen/export-sfx.ps1`, `export_sfx.py` | Encodes SFX takes to `.m4a` in `Assets/audio/sfx/<category>` with `manifest.json` |
 
 ## Setup (once)
 
@@ -65,6 +68,20 @@ milliseconds, so loops are stored with 1 s of their own audio wrapped on each
 side; play only the region `loop_start_frame` .. `+ loop_frames` from the
 manifest to loop seamlessly. Folders named `_test` are skipped.
 
-`Assets/audio/music/*.m4a` is stored with Git LFS
-(`Assets/audio/music/.gitattributes`). After cloning, run `git lfs install`
+Sound effects export the same way, after `sfx_qa.py` has written `qa.tsv`:
+
+```powershell
+.\scripts\audio-gen\export-sfx.ps1
+```
+
+It writes `Assets/audio/sfx/<category>/<take>.m4a` (AAC 192 kbps, 44.1 kHz
+stereo) and `Assets/audio/sfx/manifest.json` with each take's sound, event,
+prompt, seed and QA score, and leaves the WAVs in `Assets/audio/sfx/` itself
+alone. Every file starts with padding the game skips: a one-shot plays from
+`start_frame` (2048 frames of silence protect its attack, which the encoder
+would otherwise flatten), and a loop plays `loop_start_frame` ..
+`+ loop_frames` repeatedly.
+
+`Assets/audio/music/*.m4a` and `Assets/audio/sfx/**/*.m4a` are stored with Git
+LFS (a `.gitattributes` in each folder). After cloning, run `git lfs install`
 once (macOS: `brew install git-lfs`), or the files are small pointer files.

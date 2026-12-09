@@ -37,5 +37,8 @@ No visible change, so no showcase; say so in the Result.
   sessionDigest, pickups and runGold on every tick for 300 ticks.
 - Each invalid-pickup case listed in Scope has a test that expects its specific
   SaveError.
+- carriedFlask stays derived on restore, pinned by a round-trip test: a living
+  healmender saved and restored still carries its species' flask; one killed
+  before the save restores with nil and drops no second flask after resume.
 - `grep -rn 'rulesVersion = 17' Sources Tests` is empty after the bump.
 - scripts/checks.sh --quick passes.

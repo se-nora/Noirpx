@@ -78,17 +78,23 @@ the level-seed mixing, guaranteed dig-free reachability, host and HUD work
   sanctuary. Death wins on the same tick, including the fall-limit death.
   Completion latches: no gold, simulation, damage or death happens until
   `nextLevel` or `exitSanctuary`.
-- New API: `cellsToExitBand`, `exitBandY`, and `requestLevelComplete()` (false
-  when dead or in a sanctuary) for the host's launch-argument hook.
-- Sanctuary: entering it clears creatures, biome hazards, their ID counters and
-  the worm excavation counters; hazards do not advance there.
+- New public API: `cellsToExitBand`, `completionBandFraction`, and
+  `requestLevelComplete()` (false when dead or in a sanctuary) for the host's
+  launch-argument hook. The band row itself (`exitBandY`) stays internal.
+- Sanctuary: entering it clears creatures (and with them all creature
+  statuses), biome hazards, their ID counters and the worm excavation counters;
+  hazards neither advance nor deal damage there. The player has no status
+  effects (the character has no status slots), so no harmful player status
+  exists to clear.
 - One carried-state helper (13 fields, including `runKills`) serves both the
   sanctuary exit and the `.noSanctuary` path.
 - `docs/interfaces/cave-world-and-cave-run.md` states the rule and matches the
   code.
 
-**Acceptance 5 (starting action):** the level-start action is Erase (painting
-`.empty`), shown by `testStartingActionOpensRock`.
+**Acceptance 5 (starting action):** Erase (painting `.empty`, always in the
+material picker at level start) opens rock under the player and the body falls
+into the opening, shown by `testStartingActionOpensRock` through
+`CaveRun.paint`; the host's held-input paint path was not exercised.
 
 **Acceptance 8 (reachability, 1024x512, 8 seeds per level):**
 
@@ -106,7 +112,9 @@ the level-seed mixing, guaranteed dig-free reachability, host and HUD work
 This is an upper bound: a body-sized 4-neighbour flood fill that treats liquids
 as passable, applies no jump or fall rules, and uses the base worldgen seed, not
 `CaveRun`'s per-level seed. Seed 6 has no route on 7 of 8 levels. The Planning
-goal `Goals/Planning/cave-exit-reachability.md` is filed.
+goal `Goals/Planning/cave-exit-reachability.md` is filed. The measurement is
+reproducible as the slow-tier test `testReachabilityMeasurement`
+(`NOIRPX_SLOW_TESTS=1`).
 
 **Showcase:** `level-transition-showcase`, `durationTicks` 41: the erase opens
 the shelf at tick 11, the body falls below it at tick 13, completion latches at
@@ -118,9 +126,20 @@ while water was still moving on the latch tick). Video (21 frames, 30 fps):
 unchanged. The showcase's end-state fingerprint is also unchanged by the shorter
 tail, because the world is frozen from the latch on.
 
-**Unverified dimensions:** the app was not launched (no host change). In the
-app, reaching the band latches the run but nothing calls `nextLevel` until the
-sibling goal `level-complete-transition-wiring` lands, so the run freezes there.
-The reachability numbers are an upper bound. No iOS device run.
+**Unverified dimensions:** the app was not launched (no host change); no iOS
+or device run. No test was shown failing on main (the write to the main
+worktree was refused); that main lacked sanctuary clearing and `runKills`
+carry-over rests on reading the code. The final showcase MP4's frames were not
+inspected; its timeline is asserted by
+`testLevelTransitionShowcaseErasesFallsAndLatchesInTheBand`. The reachability
+numbers are an upper bound on the base worldgen seed. Known product limit: in
+the app, reaching the band latches the run and the world freezes, because
+nothing calls `nextLevel` until the sibling goal
+`level-complete-transition-wiring` lands (before this change a level could not
+be completed at all).
 
-Checks: (filled at delivery)
+**Checks:** code review APPROVE (round 3); before delivery
+`scripts/checks.sh --quick` rc 0 (xctest 2107 passed, 37 skipped;
+swift-testing 31), slow tier `CaveRunLevelTransitionTests` 30 passed,
+`testDeterminismMatrix`/`testDeterministicReplay` 5 passed; QA ACCEPT WITH
+LIMITS; PO ACCEPT; delivered through `merge-goal.sh --checks full`.

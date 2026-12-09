@@ -5,7 +5,7 @@ status: todo
 priority: 41
 complexity: 7
 track: noita
-depends: [music-bgm-integrate, audio-mlx-sfx-new-events]
+depends: [music-bgm-integrate]
 blocked-by: []
 areas: [audio, host, assets]
 group: audio
@@ -56,33 +56,32 @@ generated sound, a different take each time.
    | `creatureHurt-<id>` / `creatureDeath-<id>` | `creature/<id>_hurt` / `_death` (21 species) |
    | `creatureHurt` / `creatureDeath` (fallback) | `creature/generic_hurt` / `_death` |
    | `impact-water`, `impact-fire` | `material/splash`, `material/ignite` |
-   | `impact-rock`, `-sand`, `-lava`, `-acid-*`, `-lava-water` (keys added by the `audio-material-sound-assets` / `audio-mlx-sfx-existing-events` chain) | `material/rock_crumble`, `sand_pour`, `lava_bubble`, `acid_sizzle`, `steam_hiss` |
-   | contact with electricity, gas + fire, gunpowder + fire, if the resolver has those pairs | `material/electric_zap`, `gas_whoosh`, `gunpowder_fizz` |
    | `ambientBed <biome>` | `ambience/<biome>` (all eight; today only surface and mine have a bed) |
-   | `playerHurt`, `playerDeath`, `goldPickup`, `flaskCollect` / `Pour` / `Throw`, `spellHit` (events added by `audio-mlx-sfx-new-events`) | `player/hurt`, `player/death`, `pickup/gold`, `pickup/flask_*`, `wand/spell_hit` |
 
    This replaces the files those keys play today: the 44 procedural creature
-   vocal CAFs and their `--creature-vocals` generation, the procedural
-   explosion, spell and ambient CAFs, and whatever the older AudioGen
-   conversions bundled (`audio-material-sound-assets`,
-   `audio-mlx-sfx-existing-events`, `audio-mlx-sfx-new-events`). Remove the
-   replaced files and their project entries, keep each goal's events,
-   resolver and manifest keys. Update `docs/interfaces/host-and-input.md` and
-   the creature-vocal bullet in PLAN.md.
+   vocal CAFs and their `--creature-vocals` generation, and the procedural
+   explosion, spell, water-splash, fire-crackle and ambient CAFs. Remove the
+   replaced files and their project entries. Update
+   `docs/interfaces/host-and-input.md` and the creature-vocal bullet in
+   PLAN.md.
+
+   Goals that build on this one and add their keys in the same form:
+   `audio-material-sound-assets` (acid, lava + water),
+   `audio-mlx-sfx-existing-events` (rock, sand, lava, reactive pairs) and
+   `audio-mlx-sfx-new-events` (player hurt and death, gold, flask, spell hit).
+   Bundle only the sounds this goal wires; they bundle theirs.
 5. **Level.** Every take is levelled to -20 dBFS RMS with peaks at most
-   -1 dBFS (the older conversions normalised peaks to about 0.25 instead).
+   -1 dBFS, much louder than the procedural effects they replace.
    Set the per-key or per-bus gain so the mix against music and the old
    balance holds; record the gains in the manifest, not in the files.
 6. Skip takes whose `qa_pass` is `false` in `manifest.json` (today only
    `creature/healmender_hurt_2`).
 7. **Remove the AudioGen sounds.** The 22 WAVs in `Assets/audio/sfx/` (root)
    come from AudioGen, whose weights are CC-BY-NC 4.0: they must not ship in a
-   sold build (`docs/audio-licences.md`). Once this goal no longer plays
-   anything made from them, delete them, `Assets/audio/manifest.json` (their
+   sold build (`docs/audio-licences.md`). Delete them, `Assets/audio/manifest.json` (their
    manifest), `scripts/generate_audio_assets.py` and
-   `scripts/verify_audio_assets.py` (their generator and check), and every
-   bundled file converted from them by the older goals. Keep
-   `scripts/convert-sfx-assets.py` only if this goal still uses it.
+   `scripts/verify_audio_assets.py` (their generator and check). Nothing is
+   bundled from them today, and the goals above no longer convert them.
 8. **Licence duties** (`docs/audio-licences.md`):
    - Show "Sound effects powered by Stability AI" in the app: a credits line
      in the settings screen (or an about/credits screen if one exists by

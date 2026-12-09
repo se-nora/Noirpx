@@ -101,22 +101,22 @@ public enum Colorblind {
         }
     }
 
-    /// CPU-side transform of a single ABGR UInt32 pixel through the CVD matrix.
+    /// CPU-side transform of a single RGBA UInt32 pixel through the CVD matrix.
     /// Pure function for testing; the runtime path applies the matrix in the fragment shader.
-    /// - Parameter color: ABGR little-endian UInt32 (same format as FixturePixels palettes).
-    /// - Returns: Transformed ABGR UInt32 with alpha preserved.
+    /// - Parameter color: RGBA little-endian UInt32 (0xAABBGGRR format, byte 0=R, 1=G, 2=B, 3=A).
+    /// - Returns: Transformed RGBA UInt32 with alpha preserved.
     public static func transform(_ color: UInt32, mode: ColorblindMode) -> UInt32 {
         guard mode != .none else { return color }
         let m = matrixFor(mode)
-        // ABGR little-endian: [B, G, R, A] in bytes, but we treat as R,G,B in high bits
-        let r = Float((color >> 16) & 0xFF) / 255.0
-        let g = Float((color >> 8) & 0xFF) / 255.0
-        let b = Float(color & 0xFF) / 255.0
+        // RGBA little-endian (0xAABBGGRR): byte 0=R, byte 1=G, byte 2=B, byte 3=A
+        let r = Float(color & 0xFF) / 255.0          // byte 0 = R
+        let g = Float((color >> 8) & 0xFF) / 255.0   // byte 1 = G
+        let b = Float((color >> 16) & 0xFF) / 255.0  // byte 2 = B
         let a = (color >> 24) & 0xFF
         let rgb = m * SIMD3<Float>(r, g, b)
         let nr = UInt32(min(255, max(0, Int(rgb.x * 255.0 + 0.5))))
         let ng = UInt32(min(255, max(0, Int(rgb.y * 255.0 + 0.5))))
         let nb = UInt32(min(255, max(0, Int(rgb.z * 255.0 + 0.5))))
-        return (a << 24) | (nr << 16) | (ng << 8) | nb
+        return (a << 24) | (nb << 16) | (ng << 8) | nr
     }
 }

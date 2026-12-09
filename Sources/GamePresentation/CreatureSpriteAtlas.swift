@@ -31,7 +31,7 @@ public struct CreatureSpriteAtlas: Sendable {
     public static let hurtFrameCount: Int = 2
     public static let deathFrameCount: Int = 6
 
-    /// Per-kind atlas: [kind.rawValue] -> RGBA pixels (128×128×4)
+    /// Per-kind atlas: [kind.rawValue] -> RGB pixels (128×128×4), byte 0 = R
     public let kindAtlases: [[UInt8]]
 
     /// Creates atlases for all creature kinds.
@@ -90,15 +90,17 @@ public struct CreatureSpriteAtlas: Sendable {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
 
         let baseColor = FixturePixels.creatureColor(kind: kind)
-        let r = UInt8((baseColor >> 16) & 0xff)
+        // baseColor is 0xAABBGGRR (byte 0=R, 1=G, 2=B, 3=A)
+        let r = UInt8(baseColor & 0xff)
         let g = UInt8((baseColor >> 8) & 0xff)
-        let b = UInt8(baseColor & 0xff)
+        let b = UInt8((baseColor >> 16) & 0xff)
         let a = UInt8((baseColor >> 24) & 0xff)
 
         let lighterColor = FixturePixels.lighter(color: baseColor)
-        let lr = UInt8((lighterColor >> 16) & 0xff)
+        // lighterColor is also 0xAABBGGRR
+        let lr = UInt8(lighterColor & 0xff)
         let lg = UInt8((lighterColor >> 8) & 0xff)
-        let lb = UInt8(lighterColor & 0xff)
+        let lb = UInt8((lighterColor >> 16) & 0xff)
         let la = UInt8((lighterColor >> 24) & 0xff)
 
         // Generate each animation row
@@ -264,9 +266,9 @@ public struct CreatureSpriteAtlas: Sendable {
                 if isLegFrame && !isAttacking {
                     // Draw leg (darker)
                     let idx = (atlasY * atlasWidth + atlasX) * 4
-                    pixels[idx] = UInt8(max(0, Int(baseB) - 30))
+                    pixels[idx] = UInt8(max(0, Int(baseR) - 30))
                     pixels[idx + 1] = UInt8(max(0, Int(baseG) - 30))
-                    pixels[idx + 2] = UInt8(max(0, Int(baseR) - 30))
+                    pixels[idx + 2] = UInt8(max(0, Int(baseB) - 30))
                     pixels[idx + 3] = baseA
                 } else if isAttackArea {
                     // Attack extension (lighter)
@@ -274,16 +276,16 @@ public struct CreatureSpriteAtlas: Sendable {
                     let extR = min(255, Int(baseR) + 60)
                     let extG = min(255, Int(baseG) + 60)
                     let extB = min(255, Int(baseB) + 60)
-                    pixels[idx] = UInt8(extB)
+                    pixels[idx] = UInt8(extR)
                     pixels[idx + 1] = UInt8(extG)
-                    pixels[idx + 2] = UInt8(extR)
+                    pixels[idx + 2] = UInt8(extB)
                     pixels[idx + 3] = baseA
                 } else {
                     // Main body
                     let idx = (atlasY * atlasWidth + atlasX) * 4
-                    pixels[idx] = baseB
+                    pixels[idx] = baseR
                     pixels[idx + 1] = baseG
-                    pixels[idx + 2] = baseR
+                    pixels[idx + 2] = baseB
                     pixels[idx + 3] = baseA
                 }
             }

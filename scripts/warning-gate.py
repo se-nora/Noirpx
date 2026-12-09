@@ -1,51 +1,36 @@
 #!/usr/bin/env python3
-"""Fail when the build warnings differ from Tests/WarningBaseline.txt.
+"""Fail when build logs report a warning that Tests/WarningBaseline.txt lacks.
 
-usage: scripts/warning-gate.py [--update | --print] [--logs FILE...]
+usage: scripts/warning-gate.py [--print] --logs FILE...
 
-Run from the package root. The gate builds clean, into .build/warning-gate,
-because an incremental build does not repeat the warnings of files it does not
-recompile. The three builds cover the Swift package with its tests, the macOS
-app with AppleHostTests, and the iOS app.
+Run from the package root, on the logs of builds that just ran. Package.swift
+and the Xcode project settings turn every Swift warning into an error, so a
+Swift warning stops the build itself; what reaches the gate are the warnings
+of the linker and the build tools.
 
 A warning's fingerprint is its file and message, with the number of places in
 that file that report it, so edits that only move lines change nothing.
 
-A new warning fails the gate: fix it. A fixed warning fails it too, until
---update lowers the baseline, so it cannot come back. --update never adds an
-entry. --print writes what the build reports in baseline format. --logs reads
-saved build logs instead of building.
+A warning the baseline lacks, or reported in more places than it lists, fails
+the gate: fix it. A baselined warning missing from the logs passes: a tool
+prints its warnings only when the step that emits them runs, and an
+incremental build skips steps whose inputs did not change. After fixing a
+baselined warning, lower the baseline by editing Tests/WarningBaseline.txt by
+hand.
 
 The gate also fails when the baseline has entries that the branch's fork point
 on main lacks. Only the project owner re-records a larger one (a toolchain
-update, say), with WARNING_GATE_ALLOW_GROWTH=1.
+update, say): --print writes what the logs report in baseline format, and
+WARNING_GATE_ALLOW_GROWTH=1 lets the gate accept it.
 """
 import argparse
 import collections
 import os
 import re
-import shutil
 import subprocess
 import sys
 
 BASELINE = "Tests/WarningBaseline.txt"
-SCRATCH = ".build/warning-gate"
-
-
-def xcodebuild(name, destination, action):
-    return (name, ["xcodebuild", "-project", "Noirpx.xcodeproj", "-scheme", "Noirpx",
-                   "-configuration", "Debug", "-destination", destination,
-                   "-derivedDataPath", "%s/%s" % (SCRATCH, name),
-                   "CODE_SIGNING_ALLOWED=NO", action])
-
-
-BUILDS = [
-    ("package", ["swift", "build", "--build-tests", "-c", "release",
-                 "-Xswiftc", "-enable-testing",
-                 "--scratch-path", SCRATCH + "/package"]),
-    xcodebuild("macos", "platform=macOS,arch=arm64", "build-for-testing"),
-    xcodebuild("ios-simulator", "generic/platform=iOS Simulator", "build"),
-]
 
 ANSI = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[0-9;]*m")
 # The source excerpt under a diagnostic repeats its text.
@@ -79,6 +64,20 @@ def warnings_in(text, root):
             path = path[len(prefix):]
         message = POSITION.sub(r"\1", GROUP.sub("", message.replace(prefix, "")))
         found.add((path, int(row), int(column), message))
+    return found
+
+
+def read_logs(paths, root):
+    """The warnings in all the logs; a missing or empty log is an error."""
+    found = set()
+    for path in paths:
+        if not os.path.isfile(path):
+            sys.exit("error: build log %s is missing" % path)
+        with open(path, encoding="utf-8", errors="replace") as log:
+            text = log.read()
+        if not text:
+            sys.exit("error: build log %s is empty" % path)
+        found |= warnings_in(text, root)
     return found
 
 
@@ -130,46 +129,18 @@ def check_not_grown(baseline):
         sys.exit(1)
 
 
-def build(root):
-    shutil.rmtree(SCRATCH, ignore_errors=True)
-    os.makedirs(SCRATCH)
-    found = set()
-    for name, command in BUILDS:
-        log_path = "%s/%s.log" % (SCRATCH, name)
-        print("warning-gate: clean build %s (log %s)" % (name, log_path),
-              file=sys.stderr, flush=True)
-        with open(log_path, "wb") as log:
-            status = subprocess.call(command, stdout=log, stderr=subprocess.STDOUT)
-        with open(log_path, encoding="utf-8", errors="replace") as log:
-            text = log.read()
-        if status != 0:
-            print("\n".join(text.splitlines()[-40:]))
-            sys.exit("error: warning-gate build %s failed (exit %d)" % (name, status))
-        found |= warnings_in(text, root)
-    return found
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    action = parser.add_mutually_exclusive_group()
-    action.add_argument("--update", action="store_true")
-    action.add_argument("--print", action="store_true", dest="show")
-    parser.add_argument("--logs", nargs="+")
+    parser.add_argument("--print", action="store_true", dest="show")
+    parser.add_argument("--logs", nargs="+", required=True)
     options = parser.parse_args()
     root = os.getcwd()
     if not os.path.isfile("Package.swift"):
         sys.exit("error: run from the package root")
 
     if not options.show:
-        # Both fail before the slow builds.
         check_not_grown(read_baseline(BASELINE))
-    if options.logs:
-        found = set()
-        for path in options.logs:
-            with open(path, encoding="utf-8", errors="replace") as log:
-                found |= warnings_in(log.read(), root)
-    else:
-        found = build(root)
+    found = read_logs(options.logs, root)
     current = fingerprints(found)
     if options.show:
         sys.stdout.write(render(current))
@@ -177,7 +148,6 @@ def main():
 
     baseline = read_baseline(BASELINE)
     added = current - baseline
-    fixed = baseline - current
     if added:
         print("warning-gate: FAIL, %d new warning(s):" % sum(added.values()))
         # Every place with that message: the baseline does not say which is new.
@@ -185,20 +155,10 @@ def main():
             if (path, message) in added:
                 print("  %s:%d:%d: %s" % (path, row, column, message))
         return 1
-    if fixed:
-        if options.update:
-            with open(BASELINE, "w", encoding="utf-8") as handle:
-                handle.write(render(current))
-            print("warning-gate: baseline lowered by %d to %d"
-                  % (sum(fixed.values()), sum(current.values())))
-            return 0
-        print("warning-gate: FAIL, %d warning(s) fixed but still in %s; run "
-              "'python3 scripts/warning-gate.py --update' and commit it:"
-              % (sum(fixed.values()), BASELINE))
-        for path, message in sorted(fixed):
-            print("  %s: %s" % (path, message))
-        return 1
-    print("warning-gate: PASS, %d baselined warning(s), none new" % sum(current.values()))
+    print("warning-gate: PASS, %d warning(s) in %d log(s), all baselined "
+          "(%d baselined not reported by these builds)"
+          % (sum(current.values()), len(options.logs),
+             sum((baseline - current).values())))
     return 0
 
 

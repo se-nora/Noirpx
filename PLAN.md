@@ -763,11 +763,22 @@ scenarios instead.
 
 ### Toolchain
 
-Xcode 27.2, Swift 6.4.2 (tools 6.0 manifest), macOS 15+ and iOS 18+; the app
+Xcode 27.2, Swift 6.4.2 (tools 6.2 manifest), macOS 15+ and iOS 18+; the app
 uses Swift 5 language mode. A local Swift package supplies `SimulationCore`
 and `GamePresentation`; a shared multiplatform Xcode app target hosts them. No
 external dependencies. Add a dependency, platform requirement, or generated
 asset only for a demonstrated need, and record the decision here.
+
+Every Swift warning is an error: `treatAllWarnings(as: .error)` on every
+package target (the reason for the 6.2 manifest) and project-level
+`SWIFT_TREAT_WARNINGS_AS_ERRORS` in Debug and Release. An incremental build
+repeats a warning only for the files it recompiles, so a warning that is not
+fatal scrolls past once and is lost; as an error it stops every build until it
+is fixed, checks' incremental builds included, with no cold rebuild needed to
+see it. Linker and build-tool warnings are not fatal: `scripts/checks.sh`
+checks them in its build logs against `Tests/WarningBaseline.txt` (README.md,
+"Build and test"). Making linker warnings fatal (`-Xlinker -fatal_warnings`)
+is a follow-up.
 
 Debug builds compile the app and its test target, `SimulationCore`, and
 `GamePresentation` with `-O -assert-config Debug` (project-level

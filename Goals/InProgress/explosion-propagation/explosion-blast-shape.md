@@ -1,7 +1,7 @@
 ---
 id: explosion-blast-shape
 title: Round blast with distance falloff, wall shadowing and a crumbled rim
-status: todo
+status: inprogress
 priority: 18
 complexity: 6
 track: noita

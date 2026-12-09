@@ -10,11 +10,18 @@ Scores every take under a folder (default .audio-out/sfx) from its sidecar
   flatness  median spectral flatness of the audible frames (0 = tonal,
             1 = white noise); noisy sounds (fire, steam) are legitimately high,
             so flatness only fails a take whose clap is also weak
+  seam      loops only: largest spectral change across the wrap point divided
+            by the 99th percentile of the take's own frame-to-frame changes
+            (at most 1: the wrap is no bigger a change than the loop's own
+            crackles and steps)
+  drift     loops only: loudest minus quietest third of the loop in dB; a loop
+            that swells or fades pumps on every cycle
 
 A take fails when
   clap < --min-clap, or
   clap < (best take of the same sound) - --max-drop, or
-  flatness > --max-flatness and clap < the sound's median clap.
+  flatness > --max-flatness and clap < the sound's median clap, or
+  seam > --max-seam or drift > --max-drift (loops).
 
   sfx_qa.py                       # report only (qa.tsv in the folder)
   sfx_qa.py --fix --rounds 4      # re-roll failing takes with new seeds, up to 4 rounds
@@ -88,6 +95,25 @@ def flatness(mono, n_fft=2048):
     return float(np.median(f))
 
 
+def _spec_frames(x, n=2048, hop=1024):
+    if len(x) < n:
+        x = np.pad(x, (0, n - len(x)))
+    fr = np.lib.stride_tricks.sliding_window_view(x, n)[::hop]
+    return np.log(np.abs(np.fft.rfft(fr * np.hanning(n), axis=1)) + 1e-6)
+
+
+def loop_metrics(mono, sr):
+    """(seam, drift) of a loop: see the module docstring."""
+    def change(x):
+        f = _spec_frames(x)
+        return np.sqrt(((f[1:] - f[:-1]) ** 2).mean(axis=1))
+    half = min(sr // 2, len(mono) // 4)
+    base = float(np.percentile(change(mono), 99)) + 1e-9
+    seam = float(change(np.concatenate([mono[-half:], mono[:half]])).max()) / base
+    db = [20 * np.log10(np.sqrt(np.mean(t ** 2)) + 1e-9) for t in np.array_split(mono, 3)]
+    return seam, float(max(db) - min(db))
+
+
 def sound_of(path):
     return re.sub(r"_\d+$", "", os.path.splitext(path)[0])
 
@@ -111,6 +137,7 @@ def score_all(takes, clap):
         t["clap"] = clap.score(mono, sr, t["meta"]["prompt"])
         t["flat"] = flatness(mono)
         t["secs"] = len(mono) / sr
+        t["seam"], t["drift"] = loop_metrics(mono, sr) if t["meta"].get("loop") else (0.0, 0.0)
 
 
 def judge(takes, a):
@@ -128,6 +155,10 @@ def judge(takes, a):
                 why.append(f"clap {best - t['clap']:.2f} below best")
             if t["flat"] > a.max_flatness and t["clap"] < med:
                 why.append("noise")
+            if t["seam"] > a.max_seam:
+                why.append(f"seam {t['seam']:.1f}")
+            if t["drift"] > a.max_drift:
+                why.append(f"drift {t['drift']:.0f} dB")
             t["fail"] = "; ".join(why)
     return [t for t in takes if t["fail"]]
 
@@ -135,11 +166,11 @@ def judge(takes, a):
 def write_report(takes, root):
     path = os.path.join(root, "qa.tsv")
     with open(path, "w", encoding="utf-8") as f:
-        f.write("take\tclap\tflatness\tseconds\tseed\tfail\n")
+        f.write("take\tclap\tflatness\tseconds\tseed\tfail\tseam\tdrift\n")
         for t in takes:
             rel = os.path.relpath(t["wav"], root).replace("\\", "/")
             f.write(f"{rel}\t{t['clap']:.3f}\t{t['flat']:.3f}\t{t['secs']:.2f}\t"
-                    f"{t['meta']['seed']}\t{t['fail']}\n")
+                    f"{t['meta']['seed']}\t{t['fail']}\t{t['seam']:.2f}\t{t['drift']:.1f}\n")
     return path
 
 
@@ -171,6 +202,8 @@ def main():
     ap.add_argument("--min-clap", type=float, default=0.10)
     ap.add_argument("--max-drop", type=float, default=0.20)
     ap.add_argument("--max-flatness", type=float, default=0.35)
+    ap.add_argument("--max-seam", type=float, default=1.2)
+    ap.add_argument("--max-drift", type=float, default=6.0)
     ap.add_argument("--fix", action="store_true", help="Re-roll failing takes")
     ap.add_argument("--rounds", type=int, default=3)
     ap.add_argument("--seed-step", type=int, default=1000)
@@ -202,7 +235,8 @@ def main():
                     score_all([t], clap)
                 else:
                     old = scores[t["wav"]]
-                    t.update(clap=old["clap"], flat=old["flat"], secs=old["secs"])
+                    t.update(clap=old["clap"], flat=old["flat"], secs=old["secs"],
+                             seam=old["seam"], drift=old["drift"])
             bad = judge(takes, a)
             print(f"[qa] round {r} done in {time.time() - t0:.0f}s: {len(bad)} still failing", flush=True)
 

@@ -1,23 +1,25 @@
 import SimulationCore
 
 extension SandboxScenario {
-    /// Six creatures (emberwing + 5 others) on solid floor with lava accent.
-    /// Verifies species palette colors are distinct and emberwing is orange.
+    /// Six creatures (emberwing + 5 others) stand on solid floor beside a lava
+    /// pool that none of them reaches, so each species colour reads against rock
+    /// and against lava for the whole time box.
     static let creaturePaletteLineup = SandboxScenario(
         id: "creature-palette-lineup",
         title: "Creature palette lineup",
-        summary: "Emberwing and five other species on solid floor with lava accent, demonstrating distinct palette colors.",
+        summary: "Emberwing and five other species stand on lit floor beside a lava pool, all alive, showing distinct palette colors.",
         durationTicks: 120,
-        durationRationale: "All 6 creatures visible from tick 1; emberwing orange verified by tick 5; species distinguishable by tick 20; 100 ticks show stable palette",
+        durationRationale: "All 6 creatures are visible and alive from tick 1; the lineup needs no event, so 120 ticks (2 s) show the colours steady against rock and lava.",
         worldWidth: 128,
         worldHeight: 72,
         seed: 42,
         layout: SandboxLayout(
             shapes: [
                 SandboxShape(.solid, SandboxRect(x: 1, y: 1, width: 126, height: 10)),
-                SandboxShape(.lava, SandboxRect(x: 49, y: 6, width: 30, height: 5)),
+                SandboxShape(.lava, SandboxRect(x: 4, y: 6, width: 10, height: 5)),
+                SandboxShape(.solid, SandboxRect(x: 58, y: 30, width: 12, height: 2)),
             ],
-            player: CellPosition(x: 64, y: 60),
+            player: CellPosition(x: 64, y: 32),
             creatures: [
                 SandboxCreature(kind: .emberwing,    position: CellPosition(x: 20, y: 11), direction: 1),
                 SandboxCreature(kind: .spitling,     position: CellPosition(x: 40, y: 11), direction: 1),

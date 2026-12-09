@@ -1,0 +1,55 @@
+# Audio licences
+
+Where the game's audio comes from, under which terms, and what shipping it
+requires. Checked 2026-12-09 against the licence files that come with each
+model; this is a summary for planning, not legal advice. Re-check it when a
+model or its licence version changes.
+
+## By asset
+
+| Assets | Made with | Licence of the tool | May ship in a sold build | Obligations |
+|---|---|---|---|---|
+| `Assets/audio/sfx/<category>/*.m4a` (394 takes) | Stable Audio 3 Medium (`stabilityai/stable-audio-3-medium`, SAME-L autoencoder, T5Gemma text encoder) | Stability AI Community License; Gemma Terms of Use for the text encoder | Yes, below USD 1 M annual revenue | See below |
+| `Assets/audio/music/**/*.m4a` | ACE-Step 1.5 (code and weights MIT) | MIT | Yes | None for the audio; MIT binds copies of the software, which the game does not ship |
+| `Assets/audio/sfx/*.wav` (22 files, in the folder root) | AudioGen (`facebook/audiogen-medium` through mlx-audiocraft) | Weights CC-BY-NC 4.0 | **No.** Development builds only, never a sold or public release | Replace before release (`sfx-integrate`) |
+| `AppleHost/Resources/Audio/*.caf` today | `scripts/generate-audio-assets.py` (procedural, own code) | Project licence | Yes | None |
+
+Used only during generation and not shipped: LAION CLAP
+(`laion/larger_clap_general`) scores takes in `sfx_qa.py`; Stable Audio 3
+Small-SFX, Stable Audio Open and MOSS-SoundEffect were tried and not used.
+
+## Stable Audio 3: what the Community License asks
+
+- **Registration.** Making assets for a product that is sold is a
+  "Commercial Purpose" (section III), which requires registering with Stability
+  AI at https://stability.ai/community-license. The project owner does this;
+  it is free.
+- **Revenue limit.** Once the owner and affiliates exceed USD 1 M annual
+  revenue (from any source), the licence ends and an Enterprise licence is
+  needed (https://stability.ai/enterprise).
+- **Outputs belong to us** (section IV(c)(iii)) and are not "Derivative
+  Works" (section V). The distribution rules in section IV(a) (copy of the
+  agreement, a "Notice" file, "Powered by Stability AI") are written for
+  distributing the model or derivatives of it. The game ships only outputs, so
+  they arguably do not apply; the game shows "Sound effects powered by
+  Stability AI" in its credits anyway, which costs nothing and covers the
+  doubt.
+- **Use restrictions.** Use must follow Stability AI's Acceptable Use Policy,
+  and outputs must not be used to train or improve a foundational generative
+  model.
+- **Termination.** If the licence ends (breach, or the revenue limit without an
+  Enterprise licence), the model and Derivative Works must be deleted;
+  outputs are not Derivative Works. Do not rely on that in a dispute: register
+  and keep within the terms.
+
+Gemma Terms of Use (the text encoder): Google claims no rights in outputs, and
+the notice and use-restriction duties bind distribution of Gemma or Gemma
+derivatives only. Nothing to do for the shipped audio.
+
+## Release checklist
+
+- [ ] Owner registered commercial use at stability.ai/community-license.
+- [ ] Credits show "Sound effects powered by Stability AI" (`sfx-integrate`).
+- [ ] No file derived from the AudioGen WAVs is in the app bundle
+      (`sfx-integrate` checks this).
+- [ ] This page re-checked against the current licence files.

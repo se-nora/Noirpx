@@ -1,7 +1,7 @@
 ---
 id: save-rules-version-guard
 title: Save tests catch a persisted enum change without a rulesVersion bump
-status: todo
+status: inprogress
 priority: 22
 complexity: 3
 track: infra

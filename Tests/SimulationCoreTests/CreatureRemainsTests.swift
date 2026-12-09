@@ -61,8 +61,13 @@ final class CreatureRemainsTests: XCTestCase {
         for x in 0..<width {
             cells[CellPosition(x: x, y: 0)] = .solid
         }
+        // The player stands on a ledge above the exit band (y <= height / 16),
+        // so the level does not latch complete and freeze the world.
+        for x in 50..<width {
+            cells[CellPosition(x: x, y: 9)] = .solid
+        }
         var run = try CaveRun.authored(seed: 11, width: width, height: height, cells: cells,
-                                       playerPosition: CellPosition(x: 55, y: 1))
+                                       playerPosition: CellPosition(x: 55, y: 10))
         let spawned = run.requestCreatureSpawn(kind: .crawler, at: CellPosition(x: 20, y: 30))
         XCTAssertNotNil(spawned)
         let index = run.creatures.count - 1
@@ -81,6 +86,7 @@ final class CreatureRemainsTests: XCTestCase {
         for _ in 0..<150 {
             try run.advance(horizontal: 0, jump: false)
         }
+        XCTAssertFalse(run.levelComplete, "the world kept advancing")
 
         var corpseCells: [CellPosition] = []
         var boneCells: [CellPosition] = []

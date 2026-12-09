@@ -7,7 +7,7 @@ complexity: 3
 track: noita
 depends: []
 blocked-by: []
-areas: [tests-infra]
+areas: [tooling]
 ---
 
 ## Why

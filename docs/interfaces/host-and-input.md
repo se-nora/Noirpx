@@ -50,6 +50,7 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   Input mapping uses this render viewport through `InputViewport.cell(...)`. The
   simulation viewport (with `worldBounds`) remains separate and drives
   `activeChunks` (300 cells per edge) independently of render viewport scale.
+- **Explosion camera events:** Render frames now carry `CameraEvent(kind: .explosion(radius:center:))` for explosions; the host must deliver every frame with events to `CameraController` (see `MetalRenderer` implementation).
 - **Default world size:** 256 × 128 cells. Minimum playable: 128 × 64.
 - **Input mapping (CaveRun mode):**
   - macOS: A/← left, D/→ right, W/Space/↑ jump, [ / ] cycle material, R restart, N new run, **M toggle world map**

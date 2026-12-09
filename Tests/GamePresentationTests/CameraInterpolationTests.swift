@@ -302,6 +302,65 @@ final class CameraInterpolationTests: XCTestCase {
         }
     }
 
+    // MARK: - Explosion Trauma Tests
+
+    func testExplosionTraumaFalloff() {
+        // Control controller: same seed, no event
+        var control = CameraController(seed: 42)
+        let _ = control.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(0, 0), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
+        let controlFrame = makeFrame(targetCenter: SIMD2<Float>(0, 0), tick: 1)
+        let camControl = control.advance(newFrame: controlFrame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
+        let shakeControl = simd.length(camControl.position - SIMD2<Float>(0, 0))
+
+        // Test controller: explosion at (0,0) shake radius 20 (raw radius 5), camera target at (0,0) -> dist=0, falloff=1
+        var test = CameraController(seed: 42)
+        let _ = test.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(0, 0), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
+        let frameCenter = makeFrame(
+            targetCenter: SIMD2<Float>(0, 0),
+            tick: 1,
+            events: [CameraEvent(kind: .explosion(radius: 20, center: SIMD2<Float>(0, 0)), tick: 1)]
+        )
+        let camCenter = test.advance(newFrame: frameCenter, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
+        let shakeCenter = simd.length(camCenter.position - SIMD2<Float>(0, 0))
+
+        // Shake at center must exceed control (which has only perlin noise ~1e-3)
+        XCTAssertGreaterThan(shakeCenter, shakeControl + 0.01, "Trauma > 0 at center, magnitude exceeds noise floor")
+
+        // Same explosion, camera target at (30,0) -> dist=30 > radius=20, falloff=0
+        var test2 = CameraController(seed: 42)
+        let _ = test2.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(30, 0), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
+        let frameEdge = makeFrame(
+            targetCenter: SIMD2<Float>(30, 0),
+            tick: 1,
+            events: [CameraEvent(kind: .explosion(radius: 20, center: SIMD2<Float>(0, 0)), tick: 1)]
+        )
+        let camEdge = test2.advance(newFrame: frameEdge, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
+        let shakeEdge = simd.length(camEdge.position - SIMD2<Float>(30, 0))
+
+        // Outside radius: shake equals control (only perlin noise)
+        XCTAssertEqual(shakeEdge, shakeControl, accuracy: 0.001, "Trauma = 0 outside radius, only perlin noise remains")
+    }
+
+    func testExplosionTraumaClampsAtOne() {
+        // Test controller: large explosion at center (radius 1000 -> trauma clamped to 1.0)
+        // Single advance from tick 0 to tick 1, matching spec §7.2
+        var test = CameraController(seed: 42)
+        let _ = test.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(0, 0), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
+        let testFrame = makeFrame(
+            targetCenter: SIMD2<Float>(0, 0),
+            tick: 1,
+            events: [CameraEvent(kind: .explosion(radius: 1000, center: SIMD2<Float>(0, 0)), tick: 1)]
+        )
+        let testCam = test.advance(newFrame: testFrame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
+        let shakeTest = simd.length(testCam.position - SIMD2<Float>(0, 0))
+
+        // Trauma clamped to 1.0 -> trauma² = 1.0 -> shake offset = 1.0 * 8.0 * perlin
+        // At frameIndex=1 with seed=42, perlin noise is very small (~0.044), so shake ~0.35
+        // Upper bound verifies clamp (trauma ≤ 1.0 → shake ≤ 8.5); lower bound verifies trauma > 0
+        XCTAssertLessThanOrEqual(shakeTest, 8.5, "Trauma clamped at 1.0, shake bounded")
+        XCTAssertGreaterThan(shakeTest, 0.01, "Large explosion produces non-zero shake (trauma > 0)")
+    }
+
     // MARK: - Helpers
 
     private func makeFrame(

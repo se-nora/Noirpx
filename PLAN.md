@@ -901,6 +901,10 @@ with disjoint areas may run in parallel. A goal is done when its checks pass,
 its documentation and contracts are updated, and it is merged into `main`;
 delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
+## Consequential decisions
+
+- **Explosion camera shake scale factor (goal `explosion-camera-shake`, 2026-12-09):** The shake radius is computed from the blast flash bounding box (half the larger side, minimum 1.0 cell) multiplied by a scale factor of 4.0. This makes a max flash (~11-cell radius) produce a shake radius of ~22 cells, yielding trauma ≈ 0.33 at center and ~0.6 cell shake offset — visible but not jarring. If the scale factor or radius formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
+
 ## Open decisions and risks
 
 - Physical device access, signing, and display settings for the selected

@@ -72,12 +72,13 @@ public struct RenderFrameBuilder {
             creatures: creatures
         )
 
-        // 5. Camera target
+        // 5. Camera target and events
         let cameraTarget = character.cameraCenter
+        let cameraEvents = computeExplosionCameraEvent(blastFlash: blastFlash, currentTick: snapshot.tick)
         let cameraData = CameraData(
             targetCenter: SIMD2<Float>(Float(cameraTarget.x), Float(cameraTarget.y)),
             zoom: 1.0,
-            events: []
+            events: cameraEvents.map { [$0] } ?? []
         )
 
         let frame = RenderFrame(
@@ -498,5 +499,44 @@ public struct RenderFrameBuilder {
 
         // Sort by id
         return lights.sorted { $0.id < $1.id }
+    }
+
+    /// Computes the camera event for an explosion blast flash.
+    /// Returns nil if the flash is nil, empty, or not created on the current tick.
+    /// Center is the center of the bounding box of the flash cells (sub-cell precision).
+    /// Radius is half the larger side of the bounding box (in cells), minimum 1.0,
+    /// multiplied by a shake scale factor of 4.0.
+    private static func computeExplosionCameraEvent(
+        blastFlash: BlastFlash?,
+        currentTick: UInt64
+    ) -> CameraEvent? {
+        guard let flash = blastFlash else { return nil }
+        guard !flash.cells.isEmpty else { return nil }
+        guard flash.tick == currentTick else { return nil }
+
+        var minX = Int.max
+        var maxX = Int.min
+        var minY = Int.max
+        var maxY = Int.min
+
+        for cell in flash.cells {
+            if cell.x < minX { minX = cell.x }
+            if cell.x > maxX { maxX = cell.x }
+            if cell.y < minY { minY = cell.y }
+            if cell.y > maxY { maxY = cell.y }
+        }
+
+        let center = SIMD2<Float>(
+            Float(minX + maxX) / 2.0,
+            Float(minY + maxY) / 2.0
+        )
+
+        let boxWidth = Float(maxX - minX + 1)
+        let boxHeight = Float(maxY - minY + 1)
+        let rawRadius = max(boxWidth, boxHeight) / 2.0
+        let shakeScale: Float = 4.0
+        let shakeRadius = max(rawRadius, 1.0) * shakeScale
+
+        return CameraEvent(kind: .explosion(radius: shakeRadius, center: center), tick: currentTick)
     }
 }

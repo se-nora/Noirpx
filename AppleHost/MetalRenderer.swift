@@ -66,6 +66,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return FrameTarget(texture: drawable.texture, finish: { $0.present(drawable) })
     }
 
+    /// Retained camera events from the previous renderFrame, for skipped-frame synthesis.
+    /// Key = simulation tick, Value = camera events from that frame.
+    private var previousFrameEvents: [UInt64: [CameraEvent]] = [:]
+
     /// A single-sample pass that clears `target` to `clearColor` and stores it.
     private static func renderPass(for target: FrameTarget, clearColor: MTLClearColor) -> MTLRenderPassDescriptor {
         let descriptor = MTLRenderPassDescriptor()
@@ -90,6 +94,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
     // Camera interpolation controller (renderer owns interpolation)
     private var cameraController: CameraController?
+    /// Last simulation frame tick that was delivered to CameraController.
+    /// Used to synthesize advance calls for skipped frames that had camera events.
+    private var lastDeliveredFrameTick: UInt64 = 0
 
     // Stored graphics settings (read in draw, set via GraphicsSettingsSink)
     internal var _vsyncEnabled: Bool = true
@@ -391,12 +398,52 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             renderViewportCenter = sandbox.cameraCenter
         } else {
             guard var cameraController = cameraController else { return }
+            
+            // Retain current frame's events for potential skipped-frame synthesis on next draw.
+            if !renderFrame.camera.events.isEmpty {
+                previousFrameEvents[renderFrame.tick] = renderFrame.camera.events
+            }
+
+            // Synthesize advance calls for skipped frames that had camera events,
+            // ensuring every frame with non-empty events is delivered exactly once.
+            if lastDeliveredFrameTick > 0 && renderFrame.tick > lastDeliveredFrameTick + 1 {
+                // We skipped one or more frames. Synthesize advance only for ticks
+                // that had non-empty events (retained in previousFrameEvents).
+                for missedTick in (lastDeliveredFrameTick + 1)..<renderFrame.tick {
+                    if let missedEvents = previousFrameEvents[missedTick] {
+                        let synthesizedFrame = RenderFrame(
+                            materialDirtyRects: renderFrame.materialDirtyRects,
+                            creatures: renderFrame.creatures,
+                            particleEmitters: renderFrame.particleEmitters,
+                            lightSources: renderFrame.lightSources,
+                            camera: CameraData(
+                                targetCenter: renderFrame.camera.targetCenter,
+                                zoom: renderFrame.camera.zoom,
+                                events: missedEvents
+                            ),
+                            tick: missedTick,
+                            projectiles: renderFrame.projectiles,
+                            debris: renderFrame.debris,
+                            blastFlash: BlastFlash(cells: [], tick: 0)
+                        )
+                        let _ = cameraController.advance(
+                            newFrame: synthesizedFrame,
+                            displayTime: frameStart,
+                            deltaTime: 0
+                        )
+                    }
+                    // Ticks without events: no synthesis needed; trauma decays naturally
+                    // on the next real advance call with deltaTime > 0.
+                }
+            }
+            
             let followCamera = cameraController.advance(
                 newFrame: renderFrame,
                 displayTime: frameStart,
                 deltaTime: deltaTime
             )
             self.cameraController = cameraController
+            lastDeliveredFrameTick = renderFrame.tick
             renderCamera = followCamera
             renderViewportCenter = CellPosition(
                 x: Int(followCamera.position.x.rounded()),

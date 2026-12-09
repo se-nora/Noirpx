@@ -248,6 +248,11 @@ public struct RunRequestGate: Equatable, Sendable {
         statusError = message
     }
 
+    /// Drops the status line without starting a request (a picker opening fresh).
+    public mutating func clearStatusError() {
+        statusError = nil
+    }
+
     /// Play time of a run: ticks since the run started, floored at 0.
     public static func playTimeTicks(tick: UInt64, runStartTick: UInt64) -> UInt64 {
         tick >= runStartTick ? tick - runStartTick : 0

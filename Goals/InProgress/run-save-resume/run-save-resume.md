@@ -106,7 +106,6 @@ QA: ACCEPT WITH LIMITS. PO: ACCEPT.
 
 Follow-ups: `save-rules-version-guard` (Todo), `save-payload-checksum`
 (Planning). Already open: `run-save-permadeath`, `sanctuary-run-save`,
-`slot-picker-visual-polish`, `save-error-player-messages`,
 `save-load-error-line-lifetime`.
 
 ### Second pass (attended): absorbed `save-error-player-messages` and `slot-picker-visual-polish`
@@ -123,16 +122,17 @@ After playing the flows by hand, two defects were pulled into this goal.
    `title-status-error` and `pause-status-error` show the line untruncated.
 2. Save picker over the pause menu. While the save picker is visible,
    `pauseOverlay` draws only its dim scrim; the picker owns the screen and, on a
-   failed save or delete (which keeps it open), shows the error in its header
-   line. `slotPickerFrame` tightens the card gap and row pitch in save mode only
+   failed delete (the only failure that keeps it open), shows the error in its
+   header line, and opening the picker clears any older error. `slotPickerFrame` tightens the card gap and row pitch in save mode only
    when the block would leave the canvas (fits 480x270); the 895x511 catalog
    frame and load mode are unchanged (`slot-picker-load`, `delete-dialog`
    byte-identical).
 
 Verification: `checks.sh --full` exit 0 (warning gate PASS, none new, 1
 baselined); GamePresentationTests 721 run, 0 failures; Opus reviews of both
-items (item 1 APPROVE; item 2 APPROVE WITH FIXES, the error-visibility finding
-fixed and tested). Driven in the headless Release app (`.goal/flow2`): pause,
+items (item 1 APPROVE; item 2 APPROVE WITH FIXES, the failed-delete error visibility
+fixed and tested; a final whole-branch review's stale-error finding fixed with a
+hosted test). Driven in the headless Release app (`.goal/flow2`): pause,
 Save and Quit shows the picker with no pause outlines; saving to slot 3 returns
 to the title; a truncated slot 3 lists as Corrupted with Delete and cannot be
 selected. No showcase scenario: menu and presentation only; UI catalog pictures
@@ -145,3 +145,8 @@ screen still show `localizedDescription` (`SimulationWorker.swift:507,526`);
 a newer-version header as corrupted; no 480x270 save-picker picture (layout
 tests only). Sanctuary saves, permadeath and the checksum stay separate goals
 (`sanctuary-run-save`, `run-save-permadeath`, `save-payload-checksum`).
+
+The Todo goals `save-error-player-messages` and `slot-picker-visual-polish`
+are fully delivered by this goal; the integrator retires them (goal files are
+not moved from a pass). A stale error can still survive Close or Resume after a
+failed delete (`save-load-error-line-lifetime` scope).

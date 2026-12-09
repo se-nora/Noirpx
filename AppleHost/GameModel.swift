@@ -1915,6 +1915,7 @@ final class GameModel: ObservableObject {
         switch action {
         case .open(.save):
             guard appScreen == .paused && isPaused else { return }
+            requestGate.clearStatusError()
             refreshSaveSlots()
             slotConfirmation = nil
             slotPicker = .save

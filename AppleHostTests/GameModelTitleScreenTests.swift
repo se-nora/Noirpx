@@ -1847,6 +1847,22 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(try directoryContents(dir), before)
     }
 
+    func testReopeningSavePickerAfterFailedSaveQuitClearsTheOldError() async throws {
+        let dir = try makeTempDir()
+        let model = try makeSaveQuitModel(dir)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path) }
+
+        let failed = expectEvent(model, .saveFailed)
+        model.handleActionTag(.slotPickerSelect(3))
+        await waitFor(failed, model)
+        XCTAssertNotNil(model.saveError)
+
+        model.handleActionTag(.pauseSaveQuit)
+        XCTAssertEqual(model.slotPicker, .save)
+        XCTAssertNil(model.saveError, "the picker header must show its instruction, not the old error")
+    }
+
     func testNonQuitSaveFailureKeepsSavePicker() async throws {
         let dir = try makeTempDir()
         let model = try makeSaveQuitModel(dir)

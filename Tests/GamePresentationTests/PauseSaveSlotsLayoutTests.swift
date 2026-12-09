@@ -187,13 +187,13 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
     }
 
     func testSavePickerShowsStatusErrorInHeaderLine() throws {
-        for (width, height) in [(480, 270), (895, 511)] {
+        for (width, height) in [(320, 240), (480, 270), (895, 511)] {
             let plain = state(width: width, height: height, picker: .save)
             let normalList = HUDLayout.slotPicker(width: width, height: height, state: plain)
             let normalHeader = try XCTUnwrap(texts(normalList).first { $0.text == "Choose a slot to save" })
-            let failed = state(width: width, height: height, picker: .save, statusError: "Slot 3: save is damaged")
+            let failed = state(width: width, height: height, picker: .save, statusError: "Slot 3: could not delete the save")
             let list = HUDLayout.slotPicker(width: width, height: height, state: failed)
-            let error = try XCTUnwrap(texts(list).first { $0.text == "Slot 3: save is damaged" })
+            let error = try XCTUnwrap(texts(list).first { $0.text == "Slot 3: could not delete the save" })
             XCTAssertEqual(error.color, HUDPanelStyle.error)
             XCTAssertEqual(error.rect.y, normalHeader.rect.y, "same line as the header")
             XCTAssertFalse(texts(list).contains { $0.text == "Choose a slot to save" })

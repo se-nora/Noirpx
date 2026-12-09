@@ -368,7 +368,7 @@ extension HUDLayout {
     /// Load mode (title screen) sits below the title header; only occupied
     /// cards, corrupted cards' Delete buttons, and Close have hit regions. Save mode (pause menu) puts a
     /// "Choose a slot to save" header above the cards (replaced by `statusError`
-    /// while one is set), centres the block over the pause overlay's dim scrim
+    /// after a failed delete), centres the block over the pause overlay's dim scrim
     /// (the picker adds a full-screen `.hudPanel` region that swallows taps),
     /// and makes every card selectable. While `state.slotConfirmation` is open the
     /// picker draws but adds no hit regions of its own.
@@ -405,8 +405,9 @@ extension HUDLayout {
                     actionTag: .hudPanel
                 ))
             }
-            // A failed save or delete keeps the picker open: its message takes
-            // the header line (same height, so the frame is unchanged).
+            // A failed delete keeps the picker open: its message takes the
+            // header line (same height, so the frame is unchanged). Opening the
+            // picker clears any older error.
             let failure = state.statusError.flatMap { $0.isEmpty ? nil : $0 }
             let header = fittedLine(failure ?? "Choose a slot to save", maxWidth: width - 2 * op)
             addText(header, x: max(0, (width - BitmapFont.textWidth(header)) / 2), y: frame.blockTop,

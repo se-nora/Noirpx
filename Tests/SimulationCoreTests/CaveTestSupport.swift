@@ -147,6 +147,9 @@ func asciiDump(
         case .magicLiquid: c = "M"
         case .sanctuaryWall: c = "#"
         case .crystal: c = "C"
+        case .corpse: c = "%"
+        case .bone: c = "b"
+        case .ash: c = ","
         }
         return prefix.isEmpty ? c : "*"
     }

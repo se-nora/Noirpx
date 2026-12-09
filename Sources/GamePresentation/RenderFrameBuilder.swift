@@ -21,6 +21,7 @@ public struct RenderFrameBuilder {
     ///   - rigidBodySnapshots: Rigid bodies from snapshot.
     ///   - deadCreatureTracking: Tracking of dead creatures (ID -> death tick).
     ///     Updated in-place: new deaths added, old deaths removed after 6 ticks.
+    ///   - pickups: Loot pickups lying in the world (CaveRun.pickups).
     /// - Returns: A RenderFrame containing all renderer-visible state for this tick.
     public static func make(
         snapshot: SimulationSnapshot,
@@ -31,7 +32,8 @@ public struct RenderFrameBuilder {
         projectileSnapshots: [ProjectileSnapshot],
         debrisSnapshots: [DebrisParticleSnapshot],
         rigidBodySnapshots: [RigidBodySnapshot],
-        deadCreatureTracking: inout DeadCreatureTracking
+        deadCreatureTracking: inout DeadCreatureTracking,
+        pickups: [PickupEntity] = []
     ) -> RenderFrame {
         // 1. Material dirty rects: diff chunks (cells + thermalStates)
         let materialDirtyRects = computeMaterialDirtyRects(
@@ -87,7 +89,8 @@ public struct RenderFrameBuilder {
             tick: snapshot.tick,
             projectiles: projectileSnapshots,
             debris: debrisSnapshots,
-            blastFlash: blastFlash ?? BlastFlash(cells: [], tick: 0)
+            blastFlash: blastFlash ?? BlastFlash(cells: [], tick: 0),
+            pickups: RenderPickup.make(pickups)
         )
         return frame
     }
@@ -359,9 +362,10 @@ public struct RenderFrameBuilder {
             }
         }
 
-        // Creature death blood emitters
+        // Creature death blood emitters, tinted by the species' death fluid
         for creature in creatures where creature.diedThisTick {
-            let bloodCount = species(for: creature.kind).bloodCellCount
+            let creatureSpecies = species(for: creature.kind)
+            let fluidColor = FixturePixels.decodeMaterialColor(FixturePixels.materialColor(creatureSpecies.deathFluid))
             emitters.append(RenderParticleEmitter(
                 id: emitterIdCounter,
                 type: .blood,
@@ -369,8 +373,8 @@ public struct RenderFrameBuilder {
                 params: RenderParticleEmitter.EmitterParams(
                     radius: 2.0,
                     intensity: 1.0,
-                    color: SIMD3<Float>(0.8, 0.0, 0.0),
-                    particleCount: bloodCount,
+                    color: fluidColor,
+                    particleCount: creatureSpecies.bloodCellCount,
                     spread: 4.0,
                     spellId: nil,
                     initialVelocity: .zero, // CPU generates directional spray

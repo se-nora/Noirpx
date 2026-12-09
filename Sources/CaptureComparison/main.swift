@@ -240,7 +240,8 @@ struct CaveCapture {
         let frame = frameCount
         frameCount += 1
 
-        let (pixels, _) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character, frame: frame)
+        let (pixels, _) = FixturePixels.rasterize(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character,
+                                                  pickups: caveRun.pickups, frame: frame)
         var lit = pixels
         let light = FixturePixels.lightMap(snapshot: caveRun.simulation.snapshot, viewport: viewport, character: caveRun.character)
         FixturePixels.applyLightMap(to: &lit, lightMap: light, width: viewport.columns, height: viewport.rows, ambient: RenderLightSource.defaultAmbientLevel)

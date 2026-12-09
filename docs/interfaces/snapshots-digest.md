@@ -124,11 +124,18 @@ for each active status, rawValue order:
     potency (word, two's-complement Int64 bit pattern)
 ```
 
-**Important version note:** The in-code `digestVersion` is `20` (see Digest Version 20
-below). `sessionDigest` does not modify `digestVersion` — creatures remain transient
-session state and are never persisted. Runs containing splitter species diverge from
-pre-split golden sessionDigests (expected rule change); non-splitter replays are
-unaffected because appended catalog entries keep `species(for:)` indices 0-16 stable.
+**Version note:** `sessionDigest` has no version of its own and does not modify
+`digestVersion` (in code `20`, see Digest version 20 below). Runs containing
+splitter species diverge from pre-split golden sessionDigests (expected rule
+change); non-splitter replays are unaffected because appended catalog entries
+keep `species(for:)` indices 0-16 stable.
+
+**Creature death outputs:** remains (`corpse`, `bone`, `ash` and the species'
+death fluid) are material cells, so they reach both digests through the
+snapshot. Loot pickups (`CaveRun.pickups`) and a creature's `carriedFlask` are
+in neither the snapshot, `SimulationSnapshot.digest` nor `sessionDigest`;
+digest version 20 is unchanged by them. Pickup replay equality is checked by
+comparing `pickups` directly (`CreatureCorpseReplayTests`).
 
 Presentation-only rasterization (`FixturePixels.rasterize` / `rgba`) accepts an
 optional `frame:` counter for shimmer. The host passes `snapshot.tick`, not a

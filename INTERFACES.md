@@ -13,7 +13,8 @@ This file is an index. Each contract lives in one subsystem document under
   coordinates, chunk storage, materials, command ordering, tick rules, and the
   scan and phased material pass schedules.
 - [Materials and reactions](docs/interfaces/materials-reactions.md) - material
-  identifiers 8-15, enemy material reactions, and burning terrain spread.
+  identifiers 8-15, the remains materials corpse, bone and ash (18-20), enemy
+  material reactions, and burning terrain spread.
 - [Resident mode](docs/interfaces/resident-mode.md) - opt-in resident-world
   simulation mode and its scheduling rules.
 - [World streaming](docs/interfaces/world-streaming.md) - the finite
@@ -27,7 +28,8 @@ This file is an index. Each contract lives in one subsystem document under
 - [Save format](docs/interfaces/save-format.md) - persistence format, wire
   layout, validation limits, and compatibility policy.
 - [Cave world and Cave Run](docs/interfaces/cave-world-and-cave-run.md) - cave
-  world generation, authored worlds, and the deterministic Cave Run session.
+  world generation, authored worlds, the deterministic Cave Run session, and
+  creature death outputs (remains, loot tables, pickups).
 - [Character](docs/interfaces/character.md) - `FixtureCharacter` physics shared
   by Beacon Run and Cave Run.
 - [Rigid bodies](docs/interfaces/rigid-bodies.md) - rigid body entities with

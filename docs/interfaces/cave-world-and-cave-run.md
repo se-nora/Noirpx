@@ -193,8 +193,8 @@ may yield fewer children than configured. Placement rejects out-of-world coordin
 overlap, and overlap with any alive creature.
 
 **Digest.** `sessionDigest` folds all creatures by ascending id — children are
-auto-included. `digestVersion` stays 16; the save format is untouched (creatures are
-not persisted). Runs containing splitter species diverge from pre-split golden
+auto-included. `digestVersion` is 20; creatures are saved in `RunSaveState`
+(`CreatureSaveState`), while pickups and `carriedFlask` are not. Runs containing splitter species diverge from pre-split golden
 `sessionDigest` values (expected rule change); non-splitter replays are unaffected
 because appended catalog entries keep `species(for:)` indices 0-16 stable.
 
@@ -274,9 +274,10 @@ with gold or magic liquid, more than 16 cells from spawn and goal. They are list
 
 ### Digest version
 
-`SimulationSnapshot.digestVersion` bumped from 6 → 7 (biome bands), 7 → 8 (digging/explosive spells), 8 → 9 (debris particles), 9 → 10 (chamber placement), 10 → 11 (vertical shaft placement), and later 18 → 19 (cavern-first layout).
-Worlds for a given seed differ from version 18, so saves and replays written with digest
-version 18 are rejected (`SaveError.unsupportedDigestVersion`). Same seed + size + config →
+`SimulationSnapshot.digestVersion` is 20; what each version covers is documented in
+[snapshots and digest](snapshots-digest.md). `SaveCodec` accepts only a save or replay
+whose stored digest version equals the current one and rejects any other, older or
+newer, with `SaveError.unsupportedDigestVersion`. Same seed + size + config →
 identical digest; changing config → different digest (intentional).
 
 No host features are claimed.
@@ -329,6 +330,8 @@ public struct CaveRun {
     public private(set) var causeOfDeath: DamageCause? = nil
     public private(set) var lastDamageCause: DamageCause? = nil
     public var flask: Flask = Flask()
+    public private(set) var pickups: [PickupEntity]      // loot in the world, id order
+    public static let maxLivePickups = 24
 
     // Sanctuary state
     public var sanctuaryState: SanctuaryState = .notInSanctuary
@@ -468,16 +471,20 @@ tick ends after step 7):
    land, and braking to that speed (for example by levitating) resets it.
    It is also set at takeoff for walking off a ledge.
 7. **Sanctuary early return**: in the sanctuary the protection timer
-   decrements (step 8) and the tick ends; the creature pass, damage, fall
+   decrements (step 8) and the tick ends; the creature pass, pickups, damage, fall
    limit and completion steps below do not run.
 8. **Protection timer decrement**: `damageProtectionTimer = max(0, damageProtectionTimer - 1)`.
-9. **Creature pass**: AI, hazards, and projectile/explosion/contact damage
-   to creatures and the player via `advanceCreatures()`.
-10. **Material damage**: If the body overlaps a hazard material (`.fire`,
+9. **Creature pass** (`advanceCreatures()`): spawns, AI, movement, hazards,
+   projectile, explosion and contact damage to creatures and the player.
+   Deaths of this tick leave their remains and loot after the projectile and
+   explosion spawns and before the contact damage (see
+   [Creature death outputs](#creature-death-outputs)).
+10. **Pickups** (`advancePickups()`): pickups fall, are collected, and age.
+11. **Material damage**: If the body overlaps a hazard material (`.fire`,
     `.lava`, `.acid`) and `damageProtectionTimer == 0`, apply one damage unit
     (`playerHitPointsPerDamageUnit` = 30 HP); the fire-immunity perk blocks
     it. Death returns here.
-11. **Fall damage**: If `damageProtectionTimer == 0` and `character.landedThisTick`,
+12. **Fall damage**: If `damageProtectionTimer == 0` and `character.landedThisTick`,
    apply `CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)`
    hit points:
    `max(0, distance - safeFallCells) / fallCellsPerHitPoint +
@@ -487,20 +494,72 @@ tick ends after step 7):
    `veryHighFallHitPointsPerCell = 1`. Ordinary falls cost little; the steeper
    part makes a very high fall lethal within a 512-cell level (254 cells of
    accumulated distance kill from 100 HP).
-12. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
+13. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
     `fallLimit = world.extents.minY - 4` (four-cell safety margin below the
     world's lowest non-empty cell).
-13. **Level completion (band rule)**: if `outcome == .playing &&
+14. **Level completion (band rule)**: if `outcome == .playing &&
     sanctuaryState == .notInSanctuary`, then `character.position.y <= exitBandY`
     → `levelComplete = true`. The exit band is at `exitBandY = extents.minY +
     size.height / completionBandFraction` (default fraction = 16). Death on the
-    same tick takes precedence: death from damage in steps 5, 10 and 11
+    same tick takes precedence: death from damage in steps 5, 11 and 12
     returns early, death in step 9 fails the `outcome == .playing` condition,
-    and the fall-limit step (12) sets `.died` and returns before this step.
+    and the fall-limit step (13) sets `.died` and returns before this step.
 
 Once `outcome != .playing`, further `advance` calls are no-ops (input frozen,
-paint disabled by host). Insufficient descent (grounded mid-shaft) is detected
+paint disabled by host); pickups stop moving and ageing. Insufficient descent (grounded mid-shaft) is detected
 by the test harness as `insufficientDescent`, not as a `CaveRun.Outcome`.
+
+### Creature death outputs
+
+Every creature that dies in the creature pass is processed exactly once, in
+ascending creature id, by `spawnDeathOutputs`. Each death leaves remains cells
+and spawns loot pickups.
+
+**Remains.** `CreatureRemains.layout(species:origin:isPlaceable:)` lists the
+species' `deathFluid` × `bloodCellCount`, then `.corpse` × `corpseCellCount`,
+then `.bone` × `boneGibCount`, truncated to `CreatureRemains.maxCellsPerDeath`
+= 24. It scans `rows = height + ceil(count / w)` rows of `w = max(1, width)`
+cells from the creature's `position` (y ascending, then x) and gives the next
+material to each placeable cell: inside `world.extents`, empty or
+pass-through, outside the character's body, not inside an alive creature, and
+not already claimed by an earlier death of the same tick. Fewer placeable
+cells give fewer remains, never more. The remains are queued as ordinary
+`SimulationCommand`s for the next tick, so they share the per-tick command
+cap (`Simulation.maxSpellCommandsPerTick` = 148) with spell paint and worm
+excavation; the remains then settle and burn as materials (see
+[Remains materials](materials-reactions.md#remains-materials-18-20)).
+
+**Loot.** `LootTable.drops(for:carriedFlask:seed:)` returns, in order, the
+creature's carried flask if any, the species' guaranteed gold
+(`.gold(amount: goldDropCount)`) if `goldDropCount > 0`, then `rolls` weighted
+picks from `lootTable`, stopping at `LootTable.maxDropsPerDeath` = 4; once a
+flask is listed, flask entries leave the candidates, so one death drops at
+most one flask. The picks use a local `SplitMix64` seeded by
+`LootTable.seed(runSeed:creatureId:deathTick:)` and never draw from the
+simulation's random stream. `LootTable.standard` (most species) rolls once:
+nothing (weight 6), 3 gold (3) or a 6-cell water flask (1); the emberwing's
+table drops an oil flask instead; worms and splitter species use
+`LootTable.none`. The healmender carries an 8-cell water flask
+(`CreatureSpecies.carriedFlask`); the death clears `Creature.carriedFlask`.
+
+**Pickups.** Drop `k` spawns a `PickupEntity` at
+`x = center.x + [0, 1, -1, 2][k]`, `y = position.y + height`, clamped to the
+world extents. At most `CaveRun.maxLivePickups` = 24 are alive; spawning past
+it evicts the oldest. `advancePickups()` (tick step 10) processes pickups in id
+order: a pickup falls one cell when the cell below is inside the world and
+does not block the character; it is collected when within Chebyshev
+`goldCollectRadius` (1, widened by the gold magnet perk) of the character's
+body rect, gold adding to `runGold` and a flask filling the player's flask
+through `Flask.collect` (overflow is lost); otherwise it ages and is removed
+after `PickupEntity.lifetimeTicks` = 1800 ticks. Pickups are not part of the
+simulation snapshot, its digest, `sessionDigest` or saves; `enterSanctuary`
+clears them. Presentation copies them into `RenderFrame.pickups`
+(`[RenderPickup]`, ascending id: `id`, `kind` gold or a flask tinted by its
+liquid, `position`, and a small opaque cell `glyph`); renderers draw them after
+the creatures and never write back.
+
+Tests spawn a pickup through the same path with the internal
+`testAppendPickup(_:at:)` seam.
 
 ### Health and damage
 
@@ -535,9 +594,22 @@ by the test harness as `insufficientDescent`, not as a `CaveRun.Outcome`.
 
 ### Save/Resume
 
-`CaveRun` is not persisted. `SaveCodec` encodes only `BeaconRun`; `CaveRun`
-state is not saved or restored. This is a deliberate design: cave runs are
-session-scoped and regenerated from seed on restart.
+`CaveRun` is persisted through `RunSaveState` in the v5 save format
+([save format](save-format.md#version-5-deterministic-material-motion)).
+`makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
+commands, random state), character, health, gold, kills, level, perks, flask,
+wands and their runtimes, creatures, biome hazards and modifiers;
+`SaveCodec.encodeRun`/`decodeRun` write and read it, and
+`CaveRun.restore(from:schedule:)` rebuilds the run, regenerating the world from
+the seed and size and rejecting a metadata mismatch. Hardcore runs return
+`nil`, and a run inside the sanctuary throws `SaveError.sanctuaryActive`.
+
+Remains cells are ordinary material cells and round-trip with the chunks.
+Pickups are session-only: `pickups` is not saved, so loot lying in the world
+is lost on save and load. A creature's carried flask is not saved either:
+`restore` re-derives `carriedFlask` from the species for living creatures and
+leaves it `nil` for dead ones, so a restored creature cannot drop a second
+flask.
 
 ### Sanctuary (Safe Zone Between Levels)
 

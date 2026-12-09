@@ -322,7 +322,7 @@ public struct ResidentSimulation {
                 let becomesFire: Bool
                 let becomesSteam: Bool
                 switch cellMaterial {
-                case .pitch, .oil, .blood, .slime, .gunpowder, .sand, .magicLiquid:
+                case .pitch, .oil, .blood, .slime, .gunpowder, .sand, .magicLiquid, .corpse:
                     becomesFire = conversionRoll < 30
                     becomesSteam = false
                 case .water, .ice, .acid:

@@ -77,6 +77,9 @@ public struct LightingPass: RenderPass {
         case .pitch: return 1            // black tar absorbs like rock
         case .sand: return 1.5           // loose grains leave small gaps
         case .gunpowder: return 1.5      // loose powder, like sand
+        case .corpse: return 1.5         // packed remains, like sand
+        case .bone: return 1.5           // loose gibs, like sand
+        case .ash: return 2              // light flakes leave wider gaps
         case .ice: return 3              // translucent solid
         case .crystal: return 3          // translucent mineral
         case .lava: return 4             // thick glowing melt

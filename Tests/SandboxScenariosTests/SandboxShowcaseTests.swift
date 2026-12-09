@@ -342,4 +342,41 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(scenario.durationTicks, latch + 10,
                        "the time box shows 10 frozen ticks after the latch (erase \(erase), fall \(fall), latch \(latch))")
     }
+
+    // MARK: - corpse-burn-loot
+
+    func testCorpseSettlesBurnsToAshAndLootIsCollected() throws {
+        var runner = try SandboxRunner(scenario: .corpseBurnLoot)
+        XCTAssertEqual(runner.run.runGold, 0)
+        let pit = cells(x: 1...40, y: 1...30)
+        var sawSettledCorpse = false
+        var sawAshWithFire = false
+        var sawPickup = false
+
+        while !runner.isFinished {
+            try runner.step()
+            let snapshot = runner.run.simulation.snapshot
+            let counts = materialCounts(snapshot)
+            if counts[.corpse, default: 0] > 0, !sawSettledCorpse {
+                let corpseCells = try pit.filter { try snapshot.material(at: $0) == .corpse }
+                XCTAssertEqual(corpseCells.count, counts[.corpse], "every corpse cell lies at the platform foot")
+                sawSettledCorpse = try corpseCells.allSatisfy {
+                    try snapshot.material(at: CellPosition(x: $0.x, y: $0.y - 1)) != .empty
+                }
+            }
+            if sawSettledCorpse, counts[.ash, default: 0] > 0, counts[.fire, default: 0] > 0 {
+                sawAshWithFire = true
+            }
+            sawPickup = sawPickup || !runner.run.pickups.isEmpty
+            assertPlayerUnharmed(runner)
+        }
+
+        XCTAssertEqual(runner.run.runKills, 1, "the firebolt killed the crawler")
+        XCTAssertTrue(sawSettledCorpse, "the corpse rested on the ground with every cell supported")
+        XCTAssertTrue(sawAshWithFire, "the corpse burned into ash while fire was still alight")
+        XCTAssertTrue(sawPickup, "the crawler dropped a loot pickup")
+        XCTAssertTrue(runner.run.pickups.isEmpty, "every pickup was collected")
+        XCTAssertGreaterThan(runner.run.runGold, 0, "the gold pickup credited the run")
+        XCTAssertEqual(runner.run.outcome, .playing)
+    }
 }

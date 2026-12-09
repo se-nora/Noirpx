@@ -34,6 +34,9 @@ public struct RenderFrame: Equatable, Sendable {
     /// Blast flash overlay (from snapshot.blastFlash).
     public let blastFlash: BlastFlash
 
+    /// Loot pickups lying in the world (from CaveRun.pickups), ascending id.
+    public let pickups: [RenderPickup]
+
     public init(
         materialDirtyRects: [CellRect],
         creatures: [RenderCreature],
@@ -43,7 +46,8 @@ public struct RenderFrame: Equatable, Sendable {
         tick: UInt64,
         projectiles: [ProjectileSnapshot] = [],
         debris: [DebrisParticleSnapshot] = [],
-        blastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
+        blastFlash: BlastFlash = BlastFlash(cells: [], tick: 0),
+        pickups: [RenderPickup] = []
     ) {
         self.materialDirtyRects = materialDirtyRects
         self.creatures = creatures
@@ -54,6 +58,7 @@ public struct RenderFrame: Equatable, Sendable {
         self.projectiles = projectiles
         self.debris = debris
         self.blastFlash = blastFlash
+        self.pickups = pickups
     }
 }
 

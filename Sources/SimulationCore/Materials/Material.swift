@@ -18,6 +18,9 @@ public enum Material: UInt8, CaseIterable, Sendable {
     case magicLiquid = 15
     case sanctuaryWall = 16
     case crystal = 17
+    case corpse = 18
+    case bone = 19
+    case ash = 20
 
     /// Whether this material cannot be destroyed by paint, dig, or explosion.
     /// Only `sanctuaryWall` is indestructible.
@@ -45,11 +48,11 @@ public enum Material: UInt8, CaseIterable, Sendable {
         }
     }
 
-    /// True for powder materials (sand, gunpowder, gold) that slide diagonally
+    /// True for powder materials (sand, gunpowder, gold, corpse, bone, ash) that slide diagonally
     /// and participate in pressure-based horizontal spread.
     public var isPowder: Bool {
         switch self {
-        case .sand, .gunpowder, .gold: return true
+        case .sand, .gunpowder, .gold, .corpse, .bone, .ash: return true
         default: return false
         }
     }
@@ -68,7 +71,8 @@ public enum Material: UInt8, CaseIterable, Sendable {
 
     public var blocksCharacter: Bool {
         switch self {
-        case .solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal: return true
+        case .solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal,
+             .corpse, .bone, .ash: return true
         case .empty, .water, .fire, .oil, .steam, .lava, .acid, .blood, .slime, .magicLiquid: return false
         }
     }

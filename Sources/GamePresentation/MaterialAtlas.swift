@@ -2,15 +2,16 @@ import Foundation
 import SimulationCore
 
 /// GPU tile atlas for material rendering.
-/// Single 2D texture: 256×256 (16 materials × 16 frames max, each 16×16).
+/// Single 2D texture: 256 wide (16 frames × 16 px) by `rowCount × 16` tall
+/// (one 16×16 tile row per Material.allCases entry).
 /// Row = material.rawValue, Column = animation frame (0 for static materials).
 public struct MaterialAtlas: Sendable {
-    public let pixels: [UInt8]  // 256×288×4 RGBA bytes (18 materials × 16 frames × 16×16 tiles)
+    public let pixels: [UInt8]  // width × height × 4 RGBA bytes
     public let width: Int = 256
-    public let height: Int = 288
-    public let bytesPerRow: Int = 288 * 4
+    public let height: Int = MaterialAtlas.rowCount * 16
+    public var bytesPerRow: Int { width * 4 }
     
-    /// Atlas holds 18 material rows (rows 0..17); covers all Material enum values.
+    /// Atlas holds one row per Material.allCases entry, so it covers every Material value.
     public static let rowCount: Int = Material.allCases.count
     
     /// Material row mapping (Material.rawValue -> atlas row). Derived from Material.allCases.
@@ -51,7 +52,7 @@ public struct MaterialAtlas: Sendable {
         var atlasPixels = [UInt8](repeating: 0, count: width * height * 4)
         
         // Build each material's tile(s).
-        // Atlas holds 16 material rows (rows 0..15); rows beyond that don't fit.
+        // Atlas holds `rowCount` material rows; rows beyond that don't fit.
         // `.empty` has a nil palette and is skipped (row stays transparent).
         for material in Material.allCases {
             guard let row = Self.materialRows[material] else { continue }
@@ -83,7 +84,7 @@ public struct MaterialAtlas: Sendable {
     }
     
     /// Returns the base palette for a material (cold palette for pitch/oil).
-    /// Now safe for all Material.allCases values since palettePointers has 18 entries.
+    /// Safe for all Material.allCases values since palettePointers has one entry per case.
     private static func paletteForMaterial(_ material: Material) -> [UInt32] {
         let idx = Int(material.rawValue)
         guard idx >= 0, idx < FixturePixels.palettePointers.count else { return [] }

@@ -336,6 +336,9 @@ public enum HUDAccessibility {
         case .empty: return "Erase"
         case .crystal: return "Crystal"
         case .sanctuaryWall: return "Sanctuary Wall"
+        case .corpse: return "Corpse"
+        case .bone: return "Bone"
+        case .ash: return "Ash"
         }
     }
 

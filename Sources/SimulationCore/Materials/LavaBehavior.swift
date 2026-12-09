@@ -87,7 +87,7 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
                 action.writes.append((target, .fire))
                 action.moved.append(target)
                 action.thermalWrites.append((target, ThermalCellState()))
-            } else if m == .pitch || m == .oil || m == .blood {
+            } else if MaterialBehavior.forMaterial(m).ignitionThreshold != nil {
                 let reaction = MaterialBehavior.forMaterial(m).receiveHeat(
                     at: target, state: thermal(target), amount: Self.heatingAmount,
                     canVisit: canVisit, material: material)

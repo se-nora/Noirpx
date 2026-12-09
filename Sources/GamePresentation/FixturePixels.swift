@@ -57,6 +57,15 @@ public enum FixturePixels {
     private static let magicLiquidPalette: [UInt32] = [
         0xffcc3399, 0xffd444a4, 0xffc22e90, 0xffcb3a9c
     ]
+    private static let corpsePalette: [UInt32] = [
+        0xff3a3a8c, 0xff34347e, 0xff40409a, 0xff383886
+    ]
+    private static let bonePalette: [UInt32] = [
+        0xffd8e4ec, 0xffcfdce4, 0xffe0eaf0, 0xffd4e0e8
+    ]
+    private static let ashPalette: [UInt32] = [
+        0xff7a7d80, 0xff72757a, 0xff82858a, 0xff787b7e
+    ]
 
     /// Shimmer period constants — single source of truth for all rasterization paths.
     public static let shimmerPeriod: UInt64 = 8
@@ -65,7 +74,7 @@ public enum FixturePixels {
     /// All material cases for table construction.
     private static let allMaterials = Material.allCases
 
-    /// Palette arrays indexed by Material.rawValue (0..17).
+    /// Palette arrays indexed by Material.rawValue (one entry per Material.allCases).
     /// Pitch/oil use their cold palette here; burning handled in cellColor.
     /// sanctuaryWall (16) uses solid palette; crystal (17) uses gold palette.
     /// .empty (0) stays nil.
@@ -88,13 +97,16 @@ public enum FixturePixels {
         arr[Int(Material.magicLiquid.rawValue)] = magicLiquidPalette
         arr[Int(Material.sanctuaryWall.rawValue)] = solidPalette
         arr[Int(Material.crystal.rawValue)] = goldPalette
+        arr[Int(Material.corpse.rawValue)] = corpsePalette
+        arr[Int(Material.bone.rawValue)] = bonePalette
+        arr[Int(Material.ash.rawValue)] = ashPalette
         // .empty stays nil
         return arr
     }()
 
     /// Materials that shimmer (liquids + fire + magicLiquid). Indexed by Material.rawValue.
     /// Burning pitch/oil also shimmer — handled in cellColor via isBurning.
-    /// sanctuaryWall, crystal, solid, sand, ice, gunpowder, gold, pitch, oil, empty = false
+    /// sanctuaryWall, crystal, corpse, bone, ash, solid, sand, ice, gunpowder, gold, pitch, oil, empty = false
     public static let isShimmerMaterial: [Bool] = {
         var arr = [Bool](repeating: false, count: allMaterials.count)
         arr[Int(Material.water.rawValue)] = true
@@ -167,6 +179,9 @@ public enum FixturePixels {
         case .magicLiquid:   return 0xffcc3399  // RGB (153, 51, 204)
         case .sanctuaryWall: return 0xff808080  // RGB (128, 128, 128)
         case .crystal:       return 0xffff6699  // RGB (153, 102, 255)
+        case .corpse:        return 0xff3a3a8c  // RGB (140, 58, 58)
+        case .bone:          return 0xffd8e4ec  // RGB (236, 228, 216)
+        case .ash:           return 0xff7a7d80  // RGB (128, 125, 122)
         }
     }
 
@@ -296,13 +311,20 @@ public enum FixturePixels {
         case .crystal:
             // Uses gold palette (same as screen path today)
             return goldPalette[paletteIdx]
+        case .corpse:
+            return corpsePalette[paletteIdx]
+        case .bone:
+            return bonePalette[paletteIdx]
+        case .ash:
+            return ashPalette[paletteIdx]
         }
     }
 
     /// Counts chunks with at least one nonempty cell in the camera.
     public static func rasterize(snapshot: SimulationSnapshot, viewport: FixtureViewport,
                                  character: FixtureCharacter? = nil,
-                                 creatures: [Creature] = [], frame: UInt64 = 0)
+                                 creatures: [Creature] = [], pickups: [PickupEntity] = [],
+                                 frame: UInt64 = 0)
         -> (pixels: [UInt8], renderedChunks: Int) {
         let width = viewport.columns
         let height = viewport.rows
@@ -428,6 +450,10 @@ public enum FixturePixels {
                 }
             }
         }
+
+        // Draw loot pickup glyphs on top of creatures, ascending id.
+        drawPickups(RenderPickup.make(pickups), into: &pixels, width: width, height: height,
+                    camX: viewport.center.x, camY: viewport.center.y)
 
         // Blast flash overlay (presentation only): age-based fade + shockwave
         // ring, CPU alpha-composited over existing pixels because MetalRenderer
@@ -587,6 +613,21 @@ public enum FixturePixels {
         case .splitling:    return 0xffcc6633  // RGB (51, 102, 204)
         @unknown default:
             fatalError("Unknown creature kind: \(kind)")
+        }
+    }
+
+    /// Draws pickup glyphs in array order as opaque pixels. Shared by
+    /// `rasterize` and `rasterizeFromRenderFrame`; `CreaturePass` writes the
+    /// same colors as bytes so the RenderGraph composite stays identical.
+    static func drawPickups(_ pickups: [RenderPickup], into pixels: inout [UInt32],
+                            width: Int, height: Int, camX: Int, camY: Int) {
+        for pickup in pickups {
+            for cell in pickup.glyph {
+                let x = pickup.position.x + cell.dx - camX + width / 2
+                let y = height / 2 - 1 - pickup.position.y - cell.dy + camY
+                guard (0..<width).contains(x), (0..<height).contains(y) else { continue }
+                pixels[y * width + x] = cell.color.littleEndian
+            }
         }
     }
 
@@ -829,6 +870,9 @@ public enum FixturePixels {
             }
             // Note: Old rasterize does NOT add hitFlash hazard marks for creatures.
         }
+
+        // Draw loot pickup glyphs on top of creatures - matches rasterize.
+        drawPickups(renderFrame.pickups, into: &pixels, width: width, height: height, camX: camX, camY: camY)
 
         // Blast flash overlay (presentation only): age-based fade + shockwave
         // ring, CPU alpha-composited over existing pixels because MetalRenderer

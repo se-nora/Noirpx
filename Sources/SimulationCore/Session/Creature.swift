@@ -146,6 +146,9 @@ public struct Creature: Sendable {
     /// Updated each tick: non-zero only on movement ticks.
     public var velocity: SIMD2<Int32> = .zero
 
+    /// Flask this creature carries and drops on death; cleared once dropped.
+    public var carriedFlask: FlaskFill?
+
     public init(id: UInt64, kind: Kind, position: CellPosition) {
         self.init(id: id, kind: kind, position: position, direction: 1)
     }
@@ -160,6 +163,7 @@ public struct Creature: Sendable {
         self.direction = direction
         self.health = sp.maxHealth
         self.armor = sp.baseArmor
+        self.carriedFlask = sp.carriedFlask
         self.movementStepper = MovementStepperFactory.stepper(for: sp)
         if sp.movementMode == .burrower {
             self.segmentedBody = SegmentedBody(headPosition: position,
@@ -197,9 +201,9 @@ public struct Creature: Sendable {
     public var explosionDamage: Int { species(for: kind).explosionDamage }
     /// Damage from a projectile hit.
     public var projectileDamage: Int { species(for: kind).projectileDamage }
-    /// Number of blood cells to emit on death.
+    /// Number of `deathFluid` cells to emit on death.
     public var bloodCellCount: Int { species(for: kind).bloodCellCount }
-    /// Number of gold nugget cells to drop on death.
+    /// Gold amount of the guaranteed gold pickup dropped on death.
     public var goldDropCount: Int { species(for: kind).goldDropCount }
 
     // MARK: - Collision queries
@@ -224,17 +228,6 @@ public struct Creature: Sendable {
             }
         }
         return cells
-    }
-
-    /// Cells for the blood pool emitted on death (feet row).
-    public func bloodCells() -> [CellPosition] {
-        (0..<bloodCellCount).map { CellPosition(x: position.x + $0, y: position.y) }
-    }
-
-    /// Cells where gold nuggets are dropped on death.
-    public func goldCells() -> [CellPosition] {
-        // Drop gold one cell above the feet row to avoid overwriting blood.
-        (0..<goldDropCount).map { CellPosition(x: position.x + $0, y: position.y + 1) }
     }
 
     /// Marks the creature as dead.
@@ -266,7 +259,8 @@ extension Creature: Equatable {
         lhs.windUpRemaining == rhs.windUpRemaining &&
         lhs.windUpTarget == rhs.windUpTarget &&
         lhs.chargeDirection == rhs.chargeDirection &&
-        lhs.segmentedBody == rhs.segmentedBody
+        lhs.segmentedBody == rhs.segmentedBody &&
+        lhs.carriedFlask == rhs.carriedFlask
     }
 }
 

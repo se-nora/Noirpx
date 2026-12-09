@@ -38,7 +38,7 @@ enum ScenarioRender {
             let run = runner.run
             let (cells, _) = FixturePixels.rasterize(snapshot: run.simulation.snapshot, viewport: viewport,
                                                      character: run.character, creatures: run.creatures,
-                                                     frame: UInt64(frameCount))
+                                                     pickups: run.pickups, frame: UInt64(frameCount))
             var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                         toWidth: width, toHeight: height)
             DisplayListRaster.composite(onto: &pixels, caption)

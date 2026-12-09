@@ -140,7 +140,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             self.lightSamplerState = lightSmp
 
             // Load material atlas texture from MaterialAtlas
-            self.materialAtlasTexture = makeAtlasTexture(from: materialAtlas.pixels, width: 256, height: 256)
+            self.materialAtlasTexture = makeAtlasTexture(from: materialAtlas.pixels, width: materialAtlas.width, height: materialAtlas.height)
 
             // Main composite pipeline (existing shader)
             let library = try device.makeLibrary(source: Self.shader, options: nil)

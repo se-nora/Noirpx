@@ -127,12 +127,13 @@ final class ModifierSpellTests: XCTestCase {
         let registry = RecipeRegistry.standard
 
         // Base recipes = 10 (firebolt through magic_missile)
-        // Plus bomb and dig_bolt = 12 base-like, then 6 modifiers (double_cast, speed_up, heavy_shot, damage_plus, multicast, divide_by), then dig_bolt
+        // Plus bomb and dig_bolt = 12 base-like, then 9 modifiers (double_cast, speed_up, heavy_shot, damage_plus, multicast, divide_by, trigger, timer, death), then dig_bolt
         let baseCount = 10
-        XCTAssertEqual(registry.recipes.count, 18)
+        XCTAssertEqual(registry.recipes.count, 21)
 
-        // Modifier recipes are at indices 11, 12, 13, 14, 15, 16 (after 10 base + bomb inserted before gunpowder_blast)
-        let modifierIds = ["double_cast", "speed_up", "heavy_shot", "damage_plus", "multicast", "divide_by"]
+        // Modifier recipes are at indices 11 through 19 (after 10 base + bomb inserted before gunpowder_blast)
+        let modifierIds = ["double_cast", "speed_up", "heavy_shot", "damage_plus", "multicast", "divide_by",
+                           "trigger", "timer", "death"]
         for (index, id) in modifierIds.enumerated() {
             let recipe = registry.recipes[baseCount + 1 + index] // +1 for bomb inserted before gunpowder_blast
             XCTAssertEqual(recipe.id, id)
@@ -171,6 +172,14 @@ final class ModifierSpellTests: XCTestCase {
         let dpMatch = registry.match(damagePlusGrid)
         XCTAssertNotNil(dpMatch)
         XCTAssertEqual(dpMatch?.id, "damage_plus")
+
+        // trigger / timer / death: magicLiquid over gunpowder / sand / blood
+        for (material, id) in [(Material.gunpowder, "trigger"), (.sand, "timer"), (.blood, "death")] {
+            var payloadGrid = CraftingGrid()
+            _ = payloadGrid.setSlot(0, material: .magicLiquid, count: 1)
+            _ = payloadGrid.setSlot(3, material: material, count: 1)
+            XCTAssertEqual(registry.match(payloadGrid)?.id, id)
+        }
     }
 
     // MARK: - SpeedUp and HeavyShot are stubs (no gameplay effect this slice)

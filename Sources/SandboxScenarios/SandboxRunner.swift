@@ -5,8 +5,12 @@ import SimulationCore
 /// Per tick, in declaration order, the tick's actions apply: `move` sets the
 /// held direction, `jump` jumps this tick, `levitate` sets the held jump,
 /// `paint` enqueues cells (y then x),
-/// `cast` spawns a projectile while the run is playing. Then the cave run
-/// advances once over the whole world (no active-chunk restriction). The
+/// `cast` spawns a projectile while the run is playing, `castWand` starts the
+/// loaded wand's cast sequence. The wand then ticks, and the casts it releases
+/// spawn toward the latest `castWand` aim while the run is playing; an idle
+/// wand releases none, so scenarios without `castWand` never touch it. Then
+/// the cave run advances once over the whole world (no active-chunk
+/// restriction). The
 /// runner has no randomness of its own; the simulation RNG is the only source.
 public struct SandboxRunner {
     /// Material of the one-cell ring on the world edge: indestructible, so
@@ -19,6 +23,8 @@ public struct SandboxRunner {
     public private(set) var tick: Int = 0
     private var heldMove: Int = 0
     private var heldJump = false
+    private var wandController: WandController
+    private var wandAim: CellPosition?
     private let actionsByTick: [Int: [SandboxAction]]
 
     public var isFinished: Bool { tick >= scenario.durationTicks }
@@ -61,6 +67,7 @@ public struct SandboxRunner {
             }
         }
         self.run = run
+        wandController = WandController(wand: run.wands[0], manaPool: ManaPool(), seed: scenario.seed, wandIndex: 0)
 
         var actionsByTick: [Int: [SandboxAction]] = [:]
         for input in scenario.inputs {
@@ -71,7 +78,8 @@ public struct SandboxRunner {
 
     /// Applies this tick's scripted actions and advances one tick.
     /// - Throws: `SandboxError.alreadyFinished` past the time box;
-    ///   `SandboxError.castFailed` when a cast spawns no projectile.
+    ///   `SandboxError.castFailed` when a cast spawns no projectile;
+    ///   `SandboxError.wandCastFailed` when `castWand` cannot start the wand.
     public mutating func step() throws {
         guard !isFinished else { throw SandboxError.alreadyFinished }
         var jump = false
@@ -94,6 +102,18 @@ public struct SandboxRunner {
                 }
                 let id = run.castSpell(blueprint: blueprint, origin: run.character.cameraCenter, toward: aim)
                 guard id != 0 else { throw SandboxError.castFailed(tick: tick, spell: spell) }
+            case .castWand(let aim):
+                wandAim = aim
+                let result = wandController.tryStartCast()
+                guard result == .started else { throw SandboxError.wandCastFailed(tick: tick, result: result) }
+            }
+        }
+        let pending = wandController.tick()
+        if run.outcome == .playing, let aim = wandAim {
+            for cast in pending {
+                let aimed = CellPosition(x: aim.x + cast.aimOffset.x, y: aim.y + cast.aimOffset.y)
+                let id = run.castSpell(blueprint: cast.blueprint, origin: run.character.cameraCenter, toward: aimed)
+                guard id != 0 else { throw SandboxError.castFailed(tick: tick, spell: cast.blueprint.id) }
             }
         }
         try run.advance(horizontal: heldMove, jump: jump, heldJump: heldJump, activeChunks: nil)

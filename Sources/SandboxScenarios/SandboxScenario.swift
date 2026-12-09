@@ -162,6 +162,9 @@ public enum SandboxAction: Equatable, Sendable {
     case levitate(Bool)
     /// Cast a loaded spell from the player's body center toward `aim`.
     case cast(spell: String, aim: CellPosition)
+    /// Starts the loaded wand's cast sequence; the wand fires its slots in
+    /// order on this and later ticks toward the latest `castWand` aim.
+    case castWand(aim: CellPosition)
     /// Paint `material` into every cell of the rect for the next material tick.
     case paint(Material, SandboxRect)
 }

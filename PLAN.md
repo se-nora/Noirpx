@@ -703,7 +703,8 @@ scenarios instead.
   type, never clamped) with a one-line rationale beside it, world size, seed,
   an authored layout (material rectangles, player, creatures, wand spells),
   tick-indexed scripted inputs (move, jump, hold or release levitation, cast
-  toward an aim cell, paint a rectangle), and a fixed camera. `SandboxCatalog.all` lists every scenario;
+  toward an aim cell, start the wand's cast sequence (`castWand`), paint a
+  rectangle), and a fixed camera. `SandboxCatalog.all` lists every scenario;
   each lives in its own file in `Sources/SandboxScenarios/Scenarios/`, so a
   new scenario is one file and one catalog line.
 - **Validation is fail-closed.** `validate()` reports the first violation in
@@ -716,10 +717,12 @@ scenarios instead.
   x 0..<width, y 0..<height, stamped at tick 1, no generated content, and a
   one-cell indestructible `.sanctuaryWall` ring on the edge, so paint, digging
   and explosions cannot open the world edge) and steps one tick at a time: the
-  tick's actions in declaration order, then one `CaveRun.advance` over the
-  whole world. It has no randomness of its own, so a scenario replays to the
-  same digest on the same build; a test runs every catalog scenario twice and
-  another asserts each scenario's advertised interaction inside its time box.
+  tick's actions in declaration order, then the wand controller ticks and
+  fires its `PendingCast`s as the game worker does (an idle wand fires none),
+  then one `CaveRun.advance` over the whole world. It has no randomness of
+  its own, so a scenario replays to the same digest on the same build; a test
+  runs every catalog scenario twice and another asserts each scenario's
+  advertised interaction inside its time box.
 - **Headless render.** `CaptureComparison --scenario <id> --out <path.mp4>`
   renders the current build only (no `--ref`, no checkout): one frame per two
   ticks at 30 fps, the title as a caption band, creatures, projectiles, and

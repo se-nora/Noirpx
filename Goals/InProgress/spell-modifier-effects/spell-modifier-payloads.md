@@ -71,3 +71,19 @@ Out of scope: recursive/nested payloads (belongs to
       after base recipes.
 - [ ] `swift test --parallel -c release` passes.
 - [ ] No presentation-layer mutation of simulation state.
+
+## Result
+
+Trigger, timer and death modifiers (recipes: magicLiquid over gunpowder / sand / blood; "Death Trigger" is the name of death) make a carrier projectile release the next non-modifier wand spell as a payload: on impact (a bounce counts), when the carrier's age reaches 60 ticks, or on any end of life (impact, lifetime or range expiry).
+
+- Contract: `PayloadTrigger` enum; `ProjectileBlueprint` `payloadTrigger`/`payloadBlueprintId`; session-only `ProjectileEntity` `payloadFired`/`lastBounceCell` (not snapshotted, not saved, no `rulesVersion` change).
+- `WandController` attaches the payload id on every carrier copy (multicast, double_cast, divide_by) and spends payload mana/cooldown once at carrier fire. It skips the payload slot via `advanceToNextSlot` (no persisted marker) and consumes modifier slots between carrier and payload without applying them. The carrier fires plain when no payload slot exists, it is on cooldown, or it is unaffordable.
+- `Simulation.advanceProjectiles` releases at most once per carrier in the standard and digging branches, and spawns the registry blueprint after the loop in carrier order. Nothing spawns for zero velocity, outside the world, or an unknown id.
+- Registry is now 21 recipes (test counts 18->21, 43->61 placements updated).
+- Sandbox: `SandboxAction.castWand(aim:)` added; the runner ticks a `WandController` each step (an idle wand changes no existing scenario), and validation accepts modifier ids when a castable spell is loaded.
+- Showcase `timer-payload-bomb` (`SandboxCatalog.all`, fingerprint `Tests/ScenarioFingerprints/timer-payload-bomb.txt`), `durationTicks` 89 with rationale. Measured: castWand tick 10, carrier first visible tick 12, release tick 71 (carrier age 60), bomb explosion flash tick 77, carrier impact tick 85, flash end tick 88. MP4: /Users/nora/Noirpx-worktrees/spell-modifier-payloads/.goal/showcase/timer-payload-bomb.mp4 (33 KB, 45 frames at 30 fps).
+- Docs: `docs/interfaces/spells-crafting.md` (payload contract and limits), `PLAN.md` sandbox section.
+- Checks: `PayloadModifierTests` 28 passed; focused run over Modifier/Wand/Crafting/Digging/Projectile/Replay/Footprint/SlotPicker/SaveCodec/Sandbox/Scenario suites 259 passed; `scripts/checks.sh <wt> --quick` exit 0 (2200 passed, 37 skipped, 31 swift-testing passed, warning gate 0 warnings).
+- Known limits / unverified: macOS/iOS app build and launch not run by this pass (core + sandbox only; delivery checks run the full gate). The showcase MP4 was rendered but not viewed (ticks are test-asserted only). No physical-device or performance measurement. A payload released into a blocking cell usually impacts on its first advance; creature hits are not impacts; zero-velocity (e.g. gravity apex), world-edge and unknown-id releases spawn nothing and still use up the carrier's one release. The shop pool offers the new modifiers, so offer rolls for a seed change. `Simulation.projectiles` became `private(set)` (module-internal read access for tests).
+- QA skipped: core-only change with reviewer APPROVE and tester PASS covering every criterion.
+- Follow-ups (already named by the goal group or optional, no new goal files): `spell-modifier-chaining` (nested payloads), configurable timer duration, payload spawn offset (last free cell).

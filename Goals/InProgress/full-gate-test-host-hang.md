@@ -110,9 +110,19 @@ wiring with a negative control. It runs in `--quick` and `--full`.
 
 Checks:
 - Self-test: 11 ok.
-- `checks.sh --full`: exit 0, MetalRendererTests "Executed 7 tests, with 0
-  failures", the same count as main.
-- `checks.sh --quick`: rc 0, with 2055 unit tests passing and 36 skipped.
+- `checks.sh --full` before the rebase: exit 0, MetalRendererTests "Executed
+  7 tests, with 0 failures", the same count as main. Main then grew the hosted
+  step to four suites (MetalRendererTests, HeadlessStateRouteTests,
+  GameModelDisplayStateTests, CraftingDeliveryTests). The rebased step runs
+  the same `-only-testing` list under the watchdog. Its count comes from the
+  delivery `--full` run in merge-goal.sh.
+- `checks.sh --quick` before the rebase: rc 0, with 2055 unit tests passing
+  and 36 skipped. After the rebase it exited 124. The unit-test step hit
+  run-unit-tests.py's 3600 s limit while still compiling the release build
+  ([105/116]) at a load average of about 27, so no test ran. The branch
+  changes no Swift source. The delivery `--full` run gives the unit-test
+  result on the rebased tree.
+- Self-test after the rebase: 11 ok, and no process was left running.
 - `edit-convention`: PASS.
 - Red on main: this self-test run against main's `checks.sh` fails with
   `FAIL wiring: scripts/checks.sh runs a hosted test outside the watchdog`.
@@ -127,7 +137,7 @@ Cause: likely, not proven.
   `~/Documents/noirpx/saves` at every test-host launch, which is consistent
   with a privacy (TCC) prompt blocking the host.
 - No hang has been recorded since then. `--full` passed in 0.232.0, 0.241.0,
-  0.245.0 and this pass.
+  0.245.0, and in this goal's run before the rebase.
 - The hang was not reproduced, and no reproduction was tried: it would mean
   bringing back `~/Documents` access and putting a privacy prompt in front of
   the owner.
@@ -142,10 +152,16 @@ Cause: likely, not proven.
 
 QA skipped: tooling-only goal with no QA area and no path under AppleHost/,
 Noirpx.xcodeproj/ or Sources/GamePresentation/. The reviewer's APPROVE and the
-tester's PASS carry command evidence for every criterion. Showcase exempt
-(tooling).
+tester's results carry command evidence for every criterion but one: the
+hosted test count after the rebase. The delivery `--full` run supplies that
+count. The four suites hold 24 `func test` methods, so 24 is the expected
+count. Showcase exempt (tooling).
 
 Unverified:
+- The hosted step's test count on the rebased tree, until the delivery
+  `--full` run.
+- Session state (locked screen, no GUI login) was neither reproduced nor
+  ruled out. Until it is, merges may need an unlocked GUI session.
 - A real never-connect with a real test host. The timeout path is proven only
   with fake xcodebuild, fake host and fake `ps`.
 - The TCC cause, as above.

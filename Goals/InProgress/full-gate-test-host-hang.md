@@ -112,8 +112,8 @@ Checks:
 - Self-test: 11 ok.
 - `checks.sh --full` before the rebase: exit 0, MetalRendererTests "Executed
   7 tests, with 0 failures", the same count as main. Main then grew the hosted
-  step to four suites (MetalRendererTests, HeadlessStateRouteTests,
-  GameModelDisplayStateTests, CraftingDeliveryTests). The rebased step runs
+  step to five suites (MetalRendererTests, HeadlessStateRouteTests,
+  GameModelDisplayStateTests, CraftingDeliveryTests, SaveFolderIsolationTests). The rebased step runs
   the same `-only-testing` list under the watchdog. Its count comes from the
   delivery `--full` run in merge-goal.sh.
 - `checks.sh --quick` before the rebase: rc 0, with 2055 unit tests passing
@@ -154,7 +154,7 @@ QA skipped: tooling-only goal with no QA area and no path under AppleHost/,
 Noirpx.xcodeproj/ or Sources/GamePresentation/. The reviewer's APPROVE and the
 tester's results carry command evidence for every criterion but one: the
 hosted test count after the rebase. The delivery `--full` run supplies that
-count. The four suites hold 24 `func test` methods, so 24 is the expected
+count. The five suites hold 26 `func test` methods, so 26 is the expected
 count. Showcase exempt (tooling).
 
 Unverified:

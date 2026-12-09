@@ -237,8 +237,8 @@ xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 ```
 
 `scripts/checks.sh --full` runs `MetalRendererTests`,
-`HeadlessStateRouteTests`, `GameModelDisplayStateTests` and
-`CraftingDeliveryTests` from that target against a Release build
+`HeadlessStateRouteTests`, `GameModelDisplayStateTests`, `CraftingDeliveryTests` and
+`SaveFolderIsolationTests` from that target against a Release build
 (`ENABLE_TESTABILITY=YES`, into `DerivedData/mac-release`). The app's Metal
 shaders compile only at run time, so the renderer test is what catches a broken
 shader or pipeline, and a Release-only break is the one a Debug run misses. The

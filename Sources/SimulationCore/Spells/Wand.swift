@@ -36,6 +36,12 @@ public struct Wand: Equatable, Sendable {
         return slots[activeSlotIndex]
     }
 
+    /// Slot a newly gained spell (crafted or bought) goes into: the first empty
+    /// slot, else the selected one.
+    public var slotIndexForNewSpell: Int {
+        slots.firstIndex(where: { $0 == nil }) ?? activeSlotIndex
+    }
+
     /// Cycles the active slot index by the given direction (±1), wrapping around.
     public mutating func cycleActiveSlot(_ direction: Int) {
         var index = activeSlotIndex + direction

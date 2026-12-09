@@ -1378,7 +1378,7 @@ final class GameModel: ObservableObject {
         wandEditMode = false
         wandEditBuffer = []
         wandEditSourceSlot = nil
-        // Worker command is a no-op since we never applied to activeWand
+        // Worker re-aligns its controller with the run's wand; the payload is ignored.
         simulationWorker.enqueueCommand(.discardWandEdit(preEditWand: activeWand), targetTick: nextTargetTick)
     }
 

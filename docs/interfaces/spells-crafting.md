@@ -262,7 +262,7 @@ Modifier spells (no footprint, no mana cost, no cooldown):
 
 ## Crafting Delivery
 
-`GameModel.tryCraft()` matches the grid and sends the crafted `Spell` with the worker command `.tryCraft(spell:request:)`. The worker's `WandController` is authoritative: the spell goes into its first empty slot, else replaces the active slot, and a Cave Run mirrors the slots into `wands[0]`, which level changes, the sanctuary and saves read. The worker answers whether it delivered; ingredients leave the grid only then. It refuses when no run is loaded or [gating](#crafting-gating) fails. The grid takes no edits while a craft is waiting for its answer. Crafting and wand editing exclude each other: no craft starts during a wand edit, and no wand edit starts while a craft is waiting, since committing an edit replaces the wand's slots.
+`GameModel.tryCraft()` matches the grid and sends the crafted `Spell` with the worker command `.tryCraft(spell:request:)`. The spell goes into the wand's `Wand.slotIndexForNewSpell`: the first empty slot, else the selected slot (a sanctuary purchase uses the same rule). In a Cave Run, `CaveRun.wands[0]` owns the slots: `CaveRun.placeSpellInActiveWand(_:at:)` takes the spell first and the worker copies that one slot into its `WandController`, whose other slots keep their live cooldowns; level changes, the sanctuary and saves read the run. A streamed run has no `CaveRun`, so its controller takes the spell directly. The worker answers whether it delivered; ingredients leave the grid only then. It refuses when no run is loaded or [gating](#crafting-gating) fails. The grid takes no edits while a craft is waiting for its answer. Crafting and wand editing exclude each other: no craft starts during a wand edit, and no wand edit starts while a craft is waiting, since committing an edit replaces the wand's slots.
 
 ## Save Codec Impact
 
@@ -271,7 +271,8 @@ Modifier spells (no footprint, no mana cost, no cooldown):
 - **Not saved** (intentionally excluded):
   - In-flight spell casts (`SpellCasting.liveCasts`)
   - `CraftingGrid` contents
-- Wand loadouts are saved with the run (`CaveRun.wands`), so a crafted spell survives save and load.
+  - `WandController` cast sequence beyond the active wand's mana and cooldowns
+- Wand loadouts are saved with the run (`CaveRun.wands`, each wand's slots and selected slot), so a crafted spell, a committed wand edit and the selected slot survive save and load. Beside them, only the active wand's mana and per-slot cooldowns are saved from its `WandController`.
 - Perks are saved by their index in `PerkType.allCases`: new cases go at the end.
 
 ## Mode Availability

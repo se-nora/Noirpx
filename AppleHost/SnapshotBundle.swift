@@ -45,10 +45,12 @@ public struct SnapshotBundle: Sendable {
     /// Active perks for this run.
     public let activePerks: Set<PerkType>
 
-    /// The active wand as the worker's `WandController` fires it: its slots,
-    /// selected slot (`activeSlotIndex`, cycled by `[` / `]`), and committed
-    /// wand edits. (`run.wands[0]` is the run's copy of the loadout; the
-    /// worker writes the slots back to it only when it delivers a craft.)
+    /// The active wand as the worker's `WandController` fires it. In a Cave Run,
+    /// `CaveRun.wands[0]` is the single owner of its slots and selected slot
+    /// (`activeSlotIndex`, cycled by `[` / `]`): wand edits, slot cycling and craft
+    /// delivery change the run first, and the worker copies the changed fields into
+    /// the controller, which owns mana, cooldowns and cast state. A streamed run
+    /// has no `CaveRun`, so there the controller's wand is the only copy.
     public let activeWand: Wand
 
     /// Slot of `activeWand` that fires next in the cast sequence

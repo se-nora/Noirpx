@@ -296,6 +296,61 @@ public struct CaveRun {
         wands[0]
     }
 
+    // MARK: - Active wand edits
+    // Checked counterparts of `Wand.setActiveSlot` (which clamps silently),
+    // `Wand.cycleActiveSlot` (which traps on `Int` overflow) and
+    // `WandController.setSpell` (which ignores an out-of-range slot): they report a
+    // typed refusal and change nothing on refusal. Use these from command handlers.
+
+    /// Replaces the active wand's slots with `buffer`. Keeps the selected slot and all wand stats.
+    public mutating func commitActiveWandSlots(_ buffer: [Spell?]) -> ActiveWandEditResult {
+        guard !wands.isEmpty else { return .noActiveWand }
+        guard buffer.count == wands[0].slots.count else {
+            return .slotCountMismatch(expected: wands[0].slots.count, actual: buffer.count)
+        }
+        wands[0].slots = buffer
+        return .applied
+    }
+
+    /// Selects slot `index` of the active wand. An empty slot may be selected.
+    public mutating func selectActiveWandSlot(_ index: Int) -> ActiveWandEditResult {
+        guard !wands.isEmpty else { return .noActiveWand }
+        let capacity = wands[0].capacity
+        guard index >= 0 && index < capacity else {
+            return .slotIndexOutOfRange(index: index, capacity: capacity)
+        }
+        wands[0].activeSlotIndex = index
+        return .applied
+    }
+
+    /// Moves the selected slot by `delta`, wrapping around capacity. Never overflows, including for `Int.min` and `Int.max`.
+    public mutating func cycleActiveWandSlot(by delta: Int) -> ActiveWandEditResult {
+        guard !wands.isEmpty else { return .noActiveWand }
+        let capacity = wands[0].capacity
+        guard capacity > 0 else {
+            return .slotIndexOutOfRange(index: wands[0].activeSlotIndex, capacity: capacity)
+        }
+        let step = delta % capacity
+        wands[0].activeSlotIndex = ((wands[0].activeSlotIndex + step) % capacity + capacity) % capacity
+        return .applied
+    }
+
+    /// Puts `spell` into slot `index` of the active wand, ready to fire (no
+    /// cooldown, no modifier applied), as `WandController.setSpell` does.
+    /// Keeps the other slots, the selected slot and all wand stats.
+    public mutating func placeSpellInActiveWand(_ spell: Spell, at index: Int) -> ActiveWandEditResult {
+        guard !wands.isEmpty else { return .noActiveWand }
+        let capacity = wands[0].capacity
+        guard index >= 0 && index < capacity else {
+            return .slotIndexOutOfRange(index: index, capacity: capacity)
+        }
+        var entry = spell
+        entry.cooldownRemaining = 0
+        entry.modifierApplied = false
+        wands[0].slots[index] = entry
+        return .applied
+    }
+
     /// Spawns deterministic creature spawns into the cave run. Uses the final
     /// stamped world (`world.cells`) for validation so spawns never lose their
     /// floor to the spawn-template carve.
@@ -1253,11 +1308,8 @@ public struct CaveRun {
             // Deduct gold and grant spell.
             runGold -= offer.price
             if let spell = offer.spell {
-                if let emptyIndex = wands[0].slots.firstIndex(where: { $0 == nil }) {
-                    wands[0].slots[emptyIndex] = spell
-                } else {
-                    wands[0].slots[wands[0].activeSlotIndex] = spell
-                }
+                let slot = wands[0].slotIndexForNewSpell
+                wands[0].slots[slot] = spell
             }
 
             // Remove offer from inventory (no restock).

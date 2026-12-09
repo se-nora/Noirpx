@@ -1,7 +1,7 @@
 ---
 id: checks-build-hang-guard
 title: Time-limit the standalone build steps in checks
-status: todo
+status: inprogress
 priority: 3
 complexity: 3
 track: infra

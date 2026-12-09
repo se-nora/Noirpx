@@ -22,7 +22,7 @@ final class CreatureRenderingTests: XCTestCase {
 
     private func makeRenderFrame(creatures: [TestCreature], currentTick: UInt64, deadTracking: inout [UInt64: UInt64]) -> RenderFrame {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
-        var run = try! CaveRun(seed: 0xDEAD_BEEF_CAFE_BABE, width: 512, height: 256, level: 1, biomeConfig: config)
+        let run = try! CaveRun(seed: 0xDEAD_BEEF_CAFE_BABE, width: 512, height: 256, level: 1, biomeConfig: config)
         _ = run // unused, just for world context
 
         // FIRST: Update dead tracking (matches RenderFrameBuilder.make order)

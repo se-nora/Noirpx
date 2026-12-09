@@ -71,7 +71,7 @@ final class CopyOnWriteSnapshotTests: XCTestCase {
         var sim = Simulation(seed: 1)
         try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 32, y: 32), material: .sand))
         try sim.advance()           // tick 1: chunk (0,0) created, dirty
-        let snap1 = sim.snapshot    // snapshots tick 1
+        _ = sim.snapshot            // snapshots tick 1
 
         try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 33, y: 32), material: .water))
         try sim.advance()           // tick 2: chunk (0,0) modified, dirty

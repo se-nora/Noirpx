@@ -17,9 +17,8 @@ final class RenderFrameContractTests: XCTestCase {
 
         let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
         var run = try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config)
-        let character = FixtureCharacter(position: run.world.spawn)
 
-        for tick in 0..<100 {
+        for _ in 0..<100 {
             try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
             let snapshot = run.simulation.snapshot
             let frame = RenderFrameBuilder.make(
@@ -64,7 +63,6 @@ final class RenderFrameContractTests: XCTestCase {
     func testMaterialDirtyRectsMatchChanges() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        let character = FixtureCharacter(position: run.world.spawn)
         var deadTracking: [UInt64: UInt64] = [:]
 
         // First frame - all visible chunks should be dirty
@@ -115,7 +113,6 @@ final class RenderFrameContractTests: XCTestCase {
     func testCreaturesMatchSimulation() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        let character = FixtureCharacter(position: run.world.spawn)
         var deadTracking: [UInt64: UInt64] = [:]
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
@@ -208,7 +205,6 @@ final class RenderFrameContractTests: XCTestCase {
     func testCameraTargetFollowsCharacter() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        let character = FixtureCharacter(position: run.world.spawn)
 
         // First frame
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
@@ -315,7 +311,6 @@ final class RenderFrameContractTests: XCTestCase {
     func testThermalChangesProduceDirtyRects() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        let character = FixtureCharacter(position: run.world.spawn)
         var deadTracking: [UInt64: UInt64] = [:]
 
         // Advance until we find some pitch or oil to ignite
@@ -368,7 +363,6 @@ final class RenderFrameContractTests: XCTestCase {
     func testParticleEmittersComplete() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        let character = FixtureCharacter(position: run.world.spawn)
         var deadTracking: [UInt64: UInt64] = [:]
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
@@ -414,7 +408,6 @@ final class RenderFrameContractTests: XCTestCase {
     func testDirtyRectsSortedChunkOrder() throws {
         let config = CaveBiomeRoster.config(forLevel: 1, height: 256)
         var run = try CaveRun(seed: 42, width: 512, height: 256, level: 1, biomeConfig: config)
-        let character = FixtureCharacter(position: run.world.spawn)
         var deadTracking: [UInt64: UInt64] = [:]
 
         try run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)

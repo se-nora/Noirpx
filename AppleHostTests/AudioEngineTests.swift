@@ -307,7 +307,7 @@ final class AudioEngineTests: XCTestCase {
         // Play ambientBed for Surface biome
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         var state = engine.musicLayerState(forBiome: "surface")
@@ -317,7 +317,7 @@ final class AudioEngineTests: XCTestCase {
         // Switch to Mine biome
         engine.play(.ambientBed(biome: "Mine", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // With crossfade, old biome (Surface) base player IS still playing (fading out over 2s).
@@ -327,7 +327,7 @@ final class AudioEngineTests: XCTestCase {
             XCTAssertTrue(old[0].isPlaying, "old base player should still be playing (crossfade)")
             XCTAssertEqual(old[0].volume, 0.7, accuracy: 0.1, "old base volume near full at crossfade start")
             // layer1 is held at 0 during crossfade (may still be scheduled/playing but silent).
-            XCTAssertEqual(old[1].volume ?? 0, 0.0, accuracy: 0.001, "old layer1 held at 0 during crossfade")
+            XCTAssertEqual(old[1].volume, 0.0, accuracy: 0.001, "old layer1 held at 0 during crossfade")
         }
 
         // New biome players should be active
@@ -348,17 +348,18 @@ final class AudioEngineTests: XCTestCase {
         // Play ambientBed for Surface biome
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         let state1 = engine.musicLayerState(forBiome: "surface")
         XCTAssertNotNil(state1)
         let basePlayer1 = state1![0].isPlaying
+        XCTAssertTrue(basePlayer1, "base playing before re-entry")
 
         // Play ambientBed for SAME biome again (simulates re-entry)
         engine.play(.ambientBed(biome: "Surface", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         let state2 = engine.musicLayerState(forBiome: "surface")
@@ -366,7 +367,7 @@ final class AudioEngineTests: XCTestCase {
         // Same players should still be playing (not doubled)
         XCTAssertTrue(state2![0].isPlaying, "base still playing after re-entry")
         // Volumes should be updated to new musicVolume (same here)
-        XCTAssertEqual(state2![0].volume ?? 0, 0.6, accuracy: 0.001)
+        XCTAssertEqual(state2![0].volume, 0.6, accuracy: 0.001)
     }
 
     func testMusicVolumeChangeScalesRealModePlayers() throws {
@@ -376,7 +377,7 @@ final class AudioEngineTests: XCTestCase {
 
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         var state = engine.musicLayerState(forBiome: "surface")
@@ -389,7 +390,7 @@ final class AudioEngineTests: XCTestCase {
         engine.router.setMusicVolume(0.2)
         engine.play(.ambientBed(biome: "Surface", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         state = engine.musicLayerState(forBiome: "surface")
@@ -405,7 +406,7 @@ final class AudioEngineTests: XCTestCase {
 
         // "Mossy Surface" (display name) should map to "surface" slug and use music-surface-*
         engine.play(.ambientBed(biome: "Mossy Surface", tick: 1))
-        var expectation = XCTestExpectation(description: "audio queue")
+        let expectation = XCTestExpectation(description: "audio queue")
         engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
@@ -425,7 +426,7 @@ final class AudioEngineTests: XCTestCase {
         // Start surface ambient
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         var state = engine.musicLayerState(forBiome: "surface")
@@ -435,7 +436,7 @@ final class AudioEngineTests: XCTestCase {
         // Stop ambient
         engine.play(.ambientStop(tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Players should be detached (nil) and no longer playing.
@@ -458,18 +459,18 @@ final class AudioEngineTests: XCTestCase {
         // Start surface ambient
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Stop then restart with a different biome (separate drains).
         engine.play(.ambientStop(tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         engine.play(.ambientBed(biome: "Mine", tick: 3))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         let state = engine.musicLayerState(forBiome: "mine")
@@ -538,13 +539,13 @@ final class AudioEngineTests: XCTestCase {
         // Play biome A (Surface)
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Play biome B (Mine) — A crossfades to B over 2s.
         engine.play(.ambientBed(biome: "Mine", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // During crossfade (0.1s after switch), BOTH biomes are playing.
@@ -553,7 +554,7 @@ final class AudioEngineTests: XCTestCase {
             XCTAssertTrue(old[0].isPlaying, "old biome A base still playing (crossfade out)")
             XCTAssertEqual(old[0].volume, 0.6, accuracy: 0.1, "old base near full volume at crossfade start")
             if old.count > 1 {
-                XCTAssertEqual(old[1].volume ?? 0, 0.0, accuracy: 0.001, "old layer1 held at 0 during crossfade")
+                XCTAssertEqual(old[1].volume, 0.0, accuracy: 0.001, "old layer1 held at 0 during crossfade")
             }
         }
 
@@ -564,7 +565,7 @@ final class AudioEngineTests: XCTestCase {
 
         // Wait for crossfade to complete (2.5s total)
         expectation = XCTestExpectation(description: "crossfade complete")
-        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 5.0)
 
         // After crossfade: only new biome plays.
@@ -592,12 +593,12 @@ final class AudioEngineTests: XCTestCase {
         // Start crossfade from Surface to Mine: play Surface, wait, then play Mine
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         engine.play(.ambientBed(biome: "Mine", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Drive crossfade through all 120 steps synchronously
@@ -632,12 +633,12 @@ final class AudioEngineTests: XCTestCase {
 
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         engine.play(.ambientBed(biome: "Mine", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Drive to completion
@@ -674,12 +675,12 @@ final class AudioEngineTests: XCTestCase {
         // A -> B at step 0
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         engine.play(.ambientBed(biome: "Mine", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Advance 30 steps
@@ -690,7 +691,7 @@ final class AudioEngineTests: XCTestCase {
         // B -> C at step 30 (rapid transition)
         engine.play(.ambientBed(biome: "Jungle", tick: 3))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // The interrupt starts a fresh crossfade to Jungle.
@@ -729,12 +730,12 @@ final class AudioEngineTests: XCTestCase {
 
         engine.play(.ambientBed(biome: "Surface", tick: 1))
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         engine.play(.ambientBed(biome: "Mine", tick: 2))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Advance 10 steps
@@ -745,7 +746,7 @@ final class AudioEngineTests: XCTestCase {
         // Re-enter Surface (same as current outgoing biome)
         engine.play(.ambientBed(biome: "Surface", tick: 3))
         expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Crossfade should continue unchanged (no-op for crossfade state)
@@ -775,12 +776,12 @@ final class AudioEngineTests: XCTestCase {
         engine.play(.ambientBed(biome: "Mine", tick: 2))
 
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Wait for crossfade to complete (2 seconds + buffer)
         expectation = XCTestExpectation(description: "crossfade complete")
-        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 5.0)
 
         // After completion, Mine should be at full volume, Surface stopped
@@ -806,11 +807,11 @@ final class AudioEngineTests: XCTestCase {
         engine.play(.ambientBed(biome: "Mine", tick: 2))
 
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         expectation = XCTestExpectation(description: "crossfade complete")
-        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 2.5) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 5.0)
 
         // Should complete without crash
@@ -827,7 +828,7 @@ final class AudioEngineTests: XCTestCase {
         engine.play(.ambientBed(biome: "Mine", tick: 2))
 
         var expectation = XCTestExpectation(description: "audio queue")
-        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 0.1) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 1.0)
 
         // Interrupt mid-crossfade (~0.5s in)
@@ -837,7 +838,7 @@ final class AudioEngineTests: XCTestCase {
 
         // Wait for crossfade to complete after resume
         expectation = XCTestExpectation(description: "crossfade complete")
-        engine.audioQueue.asyncAfter(deadline: .now() + 2.0) { expectation.fulfill() }
+        engine.audioQueue.asyncAfter(deadline: .now() + 2.0) { [expectation] in expectation.fulfill() }
         wait(for: [expectation], timeout: 5.0)
 
         let mineState = engine.musicLayerState(forBiome: "mine")

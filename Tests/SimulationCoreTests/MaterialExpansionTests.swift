@@ -221,8 +221,11 @@ final class MaterialExpansionTests: XCTestCase {
         try sim.enqueue(.init(tick: 1, position: p(64, -1), material: .solid))
         try sim.advance()
         let m63 = try sim.snapshot.material(at: p(63, 0))
-        let m64 = try sim.snapshot.material(at: p(64, 0))
         XCTAssertNotEqual(m63, .blood)
+        let blood = sim.snapshot.fullChunks.reduce(0) { total, chunk in
+            total + chunk.cells.filter { $0 == .blood }.count
+        }
+        XCTAssertEqual(blood, 1, "Blood moves off its cell, it is not destroyed")
     }
 
     func testSaveRoundTripNewMaterial() throws {

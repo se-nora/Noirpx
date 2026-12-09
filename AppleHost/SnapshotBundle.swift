@@ -300,8 +300,8 @@ public struct SnapshotBundle: Sendable {
         let incremental = run.incrementalSnapshot
 
         // Drain dirty/removed sets after both snapshots are built.
-        run.takeDirtyChunks()
-        run.takeRemovedChunks()
+        _ = run.takeDirtyChunks()
+        _ = run.takeRemovedChunks()
 
         let renderFrame = RenderFrameBuilder.make(
             snapshot: fullSnapshot,

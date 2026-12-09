@@ -31,11 +31,11 @@ final class DebrisParticleTests: XCTestCase {
 
     // MARK: - Advance Tests
 
-    func testDebrisAdvanceNoCollision() throws {
+    func testDebrisAdvanceNoCollision() {
         var sim = makeSimulation()
-        try sim.set(.empty, at: p(0, 0))
-        try sim.set(.empty, at: p(1, 0))
-        try sim.set(.empty, at: p(2, 0))
+        sim.set(.empty, at: p(0, 0))
+        sim.set(.empty, at: p(1, 0))
+        sim.set(.empty, at: p(2, 0))
 
         var particle = buildDebrisParticle(
             id: 1,
@@ -65,11 +65,11 @@ final class DebrisParticleTests: XCTestCase {
         XCTAssertTrue(moved.isEmpty) // No deposition yet
     }
 
-    func testDebrisAdvanceWithGravity() throws {
+    func testDebrisAdvanceWithGravity() {
         var sim = makeSimulation()
-        try sim.set(.empty, at: p(0, 0))
-        try sim.set(.empty, at: p(1, 0))
-        try sim.set(.empty, at: p(1, -1))
+        sim.set(.empty, at: p(0, 0))
+        sim.set(.empty, at: p(1, 0))
+        sim.set(.empty, at: p(1, -1))
 
         var particle = buildDebrisParticle(
             id: 1,
@@ -101,10 +101,10 @@ final class DebrisParticleTests: XCTestCase {
         XCTAssertEqual(particle.lifetimeTicks, 9)
     }
 
-    func testDebrisCollisionWithSolid() throws {
+    func testDebrisCollisionWithSolid() {
         var sim = makeSimulation()
-        try sim.set(.empty, at: p(0, 0))
-        try sim.set(.solid, at: p(1, 0)) // Blocking at (1,0) - particle moves to this cell
+        sim.set(.empty, at: p(0, 0))
+        sim.set(.solid, at: p(1, 0)) // Blocking at (1,0) - particle moves to this cell
 
         var particle = buildDebrisParticle(
             id: 1,
@@ -170,10 +170,10 @@ final class DebrisParticleTests: XCTestCase {
         }
     }
 
-    func testDebrisLifetimeExpiryDeposits() throws {
+    func testDebrisLifetimeExpiryDeposits() {
         var sim = makeSimulation()
-        try sim.set(.empty, at: p(0, 0))
-        try sim.set(.empty, at: p(1, 0))
+        sim.set(.empty, at: p(0, 0))
+        sim.set(.empty, at: p(1, 0))
 
         var particle = buildDebrisParticle(
             id: 1,
@@ -201,7 +201,7 @@ final class DebrisParticleTests: XCTestCase {
         XCTAssertFalse(moved.isEmpty, "Expired particle should deposit material")
     }
 
-    func testDebrisLandingOrder8Neighbors() throws {
+    func testDebrisLandingOrder8Neighbors() {
         var sim = makeSimulation()
         // Create a 3x3 block of solid with empty center at (0,0)
         // Impact at (0,0) which is empty? No, we want impact at occupied center
@@ -212,10 +212,10 @@ final class DebrisParticleTests: XCTestCase {
             p(-1, 1),  p(0, 1),  p(1, 1)
         ]
         for n in neighbors {
-            try sim.set(.solid, at: n)
+            sim.set(.solid, at: n)
         }
         // Center is empty
-        try sim.set(.empty, at: p(0, 0))
+        sim.set(.empty, at: p(0, 0))
 
         // Particle impacts at (0,0) which is empty -> should deposit there
         var particle = buildDebrisParticle(
@@ -244,9 +244,9 @@ final class DebrisParticleTests: XCTestCase {
         // Now test when impact cell is occupied - fill center
         var sim2 = makeSimulation()
         for n in neighbors {
-            try sim2.set(.solid, at: n)
+            sim2.set(.solid, at: n)
         }
-        try sim2.set(.solid, at: p(0, 0)) // Center occupied
+        sim2.set(.solid, at: p(0, 0)) // Center occupied
 
         var particle2 = buildDebrisParticle(
             id: 2,
@@ -279,12 +279,12 @@ final class DebrisParticleTests: XCTestCase {
         XCTAssertTrue(moved2.isEmpty, "Material should be lost when all neighbors occupied")
     }
 
-    func testDebrisConservationSingleParticle() throws {
+    func testDebrisConservationSingleParticle() {
         var sim = makeSimulation()
-        try sim.set(.empty, at: p(0, 0))
-        try sim.set(.empty, at: p(1, 0))
-        try sim.set(.empty, at: p(2, 0))
-        try sim.set(.empty, at: p(3, 0))
+        sim.set(.empty, at: p(0, 0))
+        sim.set(.empty, at: p(1, 0))
+        sim.set(.empty, at: p(2, 0))
+        sim.set(.empty, at: p(3, 0))
 
         var particle = buildDebrisParticle(
             id: 1,
@@ -315,13 +315,13 @@ final class DebrisParticleTests: XCTestCase {
         XCTAssertEqual(sandCells.count, 1, "Exactly one sand cell should exist (conservation)")
     }
 
-    func testDebrisNoDuplicationOnOccupiedImpact() throws {
+    func testDebrisNoDuplicationOnOccupiedImpact() {
         var sim = makeSimulation()
         // Create solid at (2,0), empty at (1,0) and (3,0)
-        try sim.set(.empty, at: p(0, 0))
-        try sim.set(.empty, at: p(1, 0))
-        try sim.set(.solid, at: p(2, 0))
-        try sim.set(.empty, at: p(3, 0))
+        sim.set(.empty, at: p(0, 0))
+        sim.set(.empty, at: p(1, 0))
+        sim.set(.solid, at: p(2, 0))
+        sim.set(.empty, at: p(3, 0))
 
         var particle = buildDebrisParticle(
             id: 1,
@@ -349,7 +349,7 @@ final class DebrisParticleTests: XCTestCase {
         XCTAssertEqual(sandCells.count, 1, "Material should deposit exactly once, not duplicate")
     }
 
-    func testDebrisDroppedWhenNeighborhoodFull() throws {
+    func testDebrisDroppedWhenNeighborhoodFull() {
         var sim = makeSimulation()
         // Fill all 9 cells around (0,0) with solid
         let allNine = [
@@ -358,7 +358,7 @@ final class DebrisParticleTests: XCTestCase {
             p(-1, 1),  p(0, 1),   p(1, 1)
         ]
         for n in allNine {
-            try sim.set(.solid, at: n)
+            sim.set(.solid, at: n)
         }
 
         var particle = buildDebrisParticle(

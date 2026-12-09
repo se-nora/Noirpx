@@ -62,7 +62,7 @@ final class WandTests: XCTestCase {
 
     func testCastDelayBetweenSlots() {
         let firebolt = Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!)
-        var wand = Wand(
+        let wand = Wand(
             slots: [firebolt, nil, nil],
             capacity: 3,
             castDelayTicks: 8,
@@ -88,7 +88,7 @@ final class WandTests: XCTestCase {
 
     func testRechargeAfterLastSlot() {
         let firebolt = Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!)
-        var wand = Wand(
+        let wand = Wand(
             slots: [firebolt, nil, nil],
             capacity: 3,
             castDelayTicks: 0,
@@ -139,7 +139,7 @@ final class WandTests: XCTestCase {
             gravityFactor: 0,
             speed: 1024
         ))
-        var wand = Wand(slots: [firebolt, nil, nil], capacity: 3,
+        let wand = Wand(slots: [firebolt, nil, nil], capacity: 3,
                         manaMax: 100, manaRegenPerTick: 0)
         var controller = WandController(wand: wand, manaPool: ManaPool(maximum: 100, regenerationPerTick: 0, startingMana: 5))
 
@@ -188,7 +188,7 @@ final class WandTests: XCTestCase {
             speed: 1024
         ))
 
-        var wand = Wand(slots: [doubleCast, firebolt, nil], capacity: 3,
+        let wand = Wand(slots: [doubleCast, firebolt, nil], capacity: 3,
                         castDelayTicks: 0, rechargeTimeTicks: 0,
                         manaMax: 100, manaRegenPerTick: 1)
         var controller = WandController(wand: wand, manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100))
@@ -211,7 +211,7 @@ final class WandTests: XCTestCase {
 
     func testDeterministicReplaySameSeed() {
         let firebolt = Spell(blueprint: RecipeRegistry.blueprintById["firebolt"]!)
-        var wand = Wand(slots: [firebolt, nil, nil], capacity: 3,
+        let wand = Wand(slots: [firebolt, nil, nil], capacity: 3,
                         castDelayTicks: 0, rechargeTimeTicks: 0,
                         manaMax: 100, manaRegenPerTick: 1)
         var controller = WandController(wand: wand, manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100))
@@ -221,7 +221,7 @@ final class WandTests: XCTestCase {
         let run1 = controller.tick()
 
         // Reset and replay
-        var wand2 = Wand(slots: [firebolt, nil, nil], capacity: 3,
+        let wand2 = Wand(slots: [firebolt, nil, nil], capacity: 3,
                          castDelayTicks: 0, rechargeTimeTicks: 0,
                          manaMax: 100, manaRegenPerTick: 1)
         var controller2 = WandController(wand: wand2, manaPool: ManaPool(maximum: 100, regenerationPerTick: 1, startingMana: 100))

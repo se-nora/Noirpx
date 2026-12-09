@@ -52,16 +52,16 @@ final class DeterministicReplayTests: XCTestCase {
 
         // Fill grid in different orders but same final state
         var grid1 = CraftingGrid()
-        grid1.setSlot(0, material: .fire, count: 1)
-        grid1.setSlot(1, material: .fire, count: 1)
-        grid1.setSlot(2, material: .fire, count: 1)
-        grid1.setSlot(4, material: .magicLiquid, count: 1)
+        _ = grid1.setSlot(0, material: .fire, count: 1)
+        _ = grid1.setSlot(1, material: .fire, count: 1)
+        _ = grid1.setSlot(2, material: .fire, count: 1)
+        _ = grid1.setSlot(4, material: .magicLiquid, count: 1)
 
         var grid2 = CraftingGrid()
-        grid2.setSlot(4, material: .magicLiquid, count: 1)
-        grid2.setSlot(2, material: .fire, count: 1)
-        grid2.setSlot(0, material: .fire, count: 1)
-        grid2.setSlot(1, material: .fire, count: 1)
+        _ = grid2.setSlot(4, material: .magicLiquid, count: 1)
+        _ = grid2.setSlot(2, material: .fire, count: 1)
+        _ = grid2.setSlot(0, material: .fire, count: 1)
+        _ = grid2.setSlot(1, material: .fire, count: 1)
 
         let result1 = grid1.tryCraft(registry: registry)
         let result2 = grid2.tryCraft(registry: registry)
@@ -92,8 +92,8 @@ final class DeterministicReplayTests: XCTestCase {
 
         // Tick both 10 times
         for _ in 0..<10 {
-            controller1.tick()
-            controller2.tick()
+            _ = controller1.tick()
+            _ = controller2.tick()
         }
 
         // States should be identical
@@ -212,7 +212,6 @@ final class DeterministicReplayTests: XCTestCase {
         // Instrumented rng: count draws per tick. A liquid cell with down blocked
         // should draw direction(1) + diagonal(1) + horizontal(1) = up to 3 draws,
         // plus displacement if applicable.
-        var drawsPerTick: [Int] = []
         for _ in 0..<10 {
             // Can't easily intercept Simulation's internal nextRandom; verify
             // snapshot stability instead — same seed → same RNG state.

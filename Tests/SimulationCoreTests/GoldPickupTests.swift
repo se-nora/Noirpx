@@ -217,7 +217,7 @@ final class GoldPickupTests: XCTestCase {
         XCTAssertEqual(digestA, digestB, "Snapshot digest must be deterministic")
         XCTAssertGreaterThan(goldA, 0, "Should collect adjacent gold")
 
-        let (goldC, digestC) = try runWithGold(seed: 1)
+        let (_, digestC) = try runWithGold(seed: 1)
         XCTAssertNotEqual(digestA, digestC, "Different seeds produce different digests")
     }
 

@@ -613,7 +613,7 @@ public struct CaveWorldGenerator: Sendable {
         // Bands are bottom-to-top: bands[0] = bottom (high gy), bands[last] = top (low gy).
         // Transition at top edge (lowerBound) blends with band above in world = idx + 1.
         // Transition at bottom edge (upperBound) blends with band below in world = idx - 1.
-        var currentIdx = idx
+        let currentIdx = idx
         var adjacentIdx: Int? = nil
         var weight: Double = 1.0
 
@@ -1624,13 +1624,11 @@ public struct CaveWorldGenerator: Sendable {
         // Horizontal segment: carve (x, y) and (x, y+1) at each step.
         while x != goal.0 {
             if y > 0 && y < height - 1 && x >= 0 && x < width {
-                let key1 = y * width + x
                 if !isProtected(grid, x, y, width: width, height: height) {
                     grid[y][x] = .empty
                 }
             }
             if y + 1 > 0 && y + 1 < height - 1 && x >= 0 && x < width {
-                let key2 = (y + 1) * width + x
                 if !isProtected(grid, x, y + 1, width: width, height: height) {
                     grid[y + 1][x] = .empty
                 }
@@ -1640,13 +1638,11 @@ public struct CaveWorldGenerator: Sendable {
         // Vertical segment: carve (x, y) and (x+1, y) at each step.
         while y != goal.1 {
             if y > 0 && y < height - 1 && x >= 0 && x < width {
-                let key1 = y * width + x
                 if !isProtected(grid, x, y, width: width, height: height) {
                     grid[y][x] = .empty
                 }
             }
             if x + 1 > 0 && x + 1 < width - 1 && y >= 0 && y < height {
-                let key2 = y * width + (x + 1)
                 if !isProtected(grid, x + 1, y, width: width, height: height) {
                     grid[y][x + 1] = .empty
                 }
@@ -1666,7 +1662,7 @@ public struct CaveWorldGenerator: Sendable {
         let goalKey = goal.1 * width + goal.0
         // Find a path that avoids protected cells entirely so the carved tunnel
         // has no gaps that break connectivity.
-        var blocked = protectedCells
+        let blocked = protectedCells
         if let path = searchPath(from: [start], to: Set([goalKey]), grid: grid,
                                  width: width, height: height,
                                  allowProtected: false, blockedCells: blocked) {
@@ -1696,7 +1692,6 @@ public struct CaveWorldGenerator: Sendable {
                     let nx = x + dx
                     let ny = y + dy
                     guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
-                    let key = ny * width + nx
                     grid[ny][nx] = .empty
                 }
             }
@@ -1708,7 +1703,6 @@ public struct CaveWorldGenerator: Sendable {
                     let nx = x + dx
                     let ny = y + dy
                     guard nx > 0, nx < width - 1, ny > 0, ny < height - 1 else { continue }
-                    let key = ny * width + nx
                     grid[ny][nx] = .empty
                 }
             }

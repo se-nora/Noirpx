@@ -1,6 +1,5 @@
 import Foundation
 import GamePersistence
-import SimulationCore
 
 /// Extraction of `SaveSlotMetadata` from a live `CaveRun` for save-slot UI previews.
 /// This lives in SimulationCore so it has access to `CaveRun` internals while

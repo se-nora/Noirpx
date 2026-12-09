@@ -477,7 +477,7 @@ final class WorkerInputDeterminismTests: XCTestCase {
         let wand = run.activeWand
 
         // The generated wand's first spell determines the test's spell behavior.
-        guard let firstSpell = wand.slots.first, let spellBlueprint = firstSpell?.blueprint else {
+        guard let firstSpell = wand.slots.first, firstSpell?.blueprint != nil else {
             XCTFail("Generated wand must have at least one spell in slot 0")
             return
         }

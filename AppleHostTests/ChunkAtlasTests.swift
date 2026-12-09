@@ -133,7 +133,7 @@ final class ChunkAtlasTests: XCTestCase {
         let chunk3 = makeChunk(at: pos3, material: .solid)
 
         // Pre-populate 3 chunks
-        var incremental = IncrementalSnapshot(
+        let incremental = IncrementalSnapshot(
             dirty: [chunk1, chunk2, chunk3],
             removed: [],
             allKeys: [pos1, pos2, pos3]
@@ -167,7 +167,7 @@ final class ChunkAtlasTests: XCTestCase {
         let chunk5 = makeChunk(at: pos5, material: .water)
 
         // Pre-populate 5 chunks
-        var incremental = IncrementalSnapshot(
+        let incremental = IncrementalSnapshot(
             dirty: [chunk1, chunk2, chunk3, chunk4, chunk5],
             removed: [],
             allKeys: [pos1, pos2, pos3, pos4, pos5]
@@ -199,7 +199,7 @@ final class ChunkAtlasTests: XCTestCase {
         let chunk4 = makeChunk(at: pos4, material: .sand)
         let chunk5 = makeChunk(at: pos5, material: .water)
 
-        var incremental = IncrementalSnapshot(
+        let incremental = IncrementalSnapshot(
             dirty: [chunk1, chunk2, chunk3, chunk4, chunk5],
             removed: [],
             allKeys: [pos1, pos2, pos3, pos4, pos5]
@@ -321,7 +321,7 @@ final class ChunkAtlasTests: XCTestCase {
         let width = Simulation.chunkWidth
         let height = Simulation.chunkWidth
         var cells = [Material](repeating: .empty, count: width * height)
-        var thermalStates = [ThermalCellState](repeating: ThermalCellState.zero, count: width * height)
+        let thermalStates = [ThermalCellState](repeating: ThermalCellState.zero, count: width * height)
         // Fill with material
         for i in 0..<cells.count {
             cells[i] = material

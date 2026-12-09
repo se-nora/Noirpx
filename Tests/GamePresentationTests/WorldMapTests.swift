@@ -324,7 +324,7 @@ struct WorldMapTests {
     @Test("Coordinate mapping uses public API")
     func coordinateMapping() {
         let extents = CaveWorldExtents(minX: -512, maxX: 511, minY: -256, maxY: 255)
-        var map = WorldMap(extents: extents, blockSize: 4)
+        let map = WorldMap(extents: extents, blockSize: 4)
 
         // Test negative world coordinates map to valid map indices using public API
         let testCases: [(x: Int, y: Int, expectedMx: Int, expectedMy: Int)] = [
@@ -434,7 +434,7 @@ struct WorldMapTests {
         // Should have: backdrop, border, cells (fog + explored), boundary lines (if any), character marker, legend
         #expect(items.count > 10, "Display list should have multiple items")
         // Verify fog cells present (since viewport is small)
-        let fogItems = items.filter { if case .fillRect(let rect, let color) = $0 { return color == .rgba(5, 5, 10, 255) } else { return false } }
+        let fogItems = items.filter { if case .fillRect(_, let color) = $0 { return color == .rgba(5, 5, 10, 255) } else { return false } }
         #expect(!fogItems.isEmpty, "Should have fog cells")
 
         // Character marker should be present
@@ -702,7 +702,7 @@ struct WorldMapTests {
         // marked CLEAN (dirty = []). If cache was cleared, first-tick path
         // populates from fullChunks (empty chunk). If cache not cleared,
         // incremental path uses stale cached gold chunk.
-        var emptyCells = [Material](repeating: .empty, count: 64 * 64)
+        let emptyCells = [Material](repeating: .empty, count: 64 * 64)
         let emptyChunk = ChunkSnapshot(position: ChunkPosition(x: 0, y: 0), cells: emptyCells)
         let tick2 = SimulationSnapshot(tick: 1, seed: 1, randomState: 0,
             chunks: SimulationSnapshot.IncrementalChunks(dirty: [], fullKeys: allKeys, allCount: 1, all: [emptyChunk.position: emptyChunk]),

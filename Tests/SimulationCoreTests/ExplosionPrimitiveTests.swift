@@ -27,21 +27,21 @@ final class ExplosionPrimitiveTests: XCTestCase {
     /// Same explosion on identical state produces identical results (determinism).
     /// Sand is destroyed more often than solid; empty cells are never destroyed.
     func testRadiusAndHardnessRules() throws {
-        func buildSim() throws -> Simulation {
+        func buildSim() -> Simulation {
             var sim = Simulation(seed: 1)
             // Sand ring at Chebyshev distance 1-2 from center.
             for (dx, dy) in [(1,0),(-1,0),(0,1),(0,-1),(2,0),(-2,0),(0,2),(0,-2)] {
-                try sim.set(.sand, at: p(dx, dy), thermal: .zero)
+                sim.set(.sand, at: p(dx, dy), thermal: .zero)
             }
             // Solid at distance 1 and distance 2.
-            try sim.set(.solid, at: p(0, 1), thermal: .zero)
-            try sim.set(.solid, at: p(0, 2), thermal: .zero)
+            sim.set(.solid, at: p(0, 1), thermal: .zero)
+            sim.set(.solid, at: p(0, 2), thermal: .zero)
             // Empty cells at distance 3 (never targeted).
-            try sim.set(.empty, at: p(3, 0), thermal: .zero)
+            sim.set(.empty, at: p(3, 0), thermal: .zero)
             return sim
         }
 
-        var simA = try buildSim()
+        var simA = buildSim()
         var explodedA: Set<CellPosition> = []
         var countA = 0
         let resultA = simA.applyExplosion(
@@ -52,7 +52,7 @@ final class ExplosionPrimitiveTests: XCTestCase {
         )
 
         // Determinism: identical state → identical result.
-        var simB = try buildSim()
+        var simB = buildSim()
         var explodedB: Set<CellPosition> = []
         var countB = 0
         let resultB = simB.applyExplosion(
@@ -132,8 +132,8 @@ final class ExplosionPrimitiveTests: XCTestCase {
 
         for center in centers {
             var sim = Simulation(seed: 1)
-            try sim.set(.sand, at: center, thermal: .zero)
-            try sim.set(.solid, at: p(center.x + 1, center.y), thermal: .zero)
+            sim.set(.sand, at: center, thermal: .zero)
+            sim.set(.solid, at: p(center.x + 1, center.y), thermal: .zero)
 
             var explodedCells: Set<CellPosition> = []
             var blastCellCount = 0
@@ -157,8 +157,8 @@ final class ExplosionPrimitiveTests: XCTestCase {
     /// Simulation.lastExplosionDamage (consumed by player-health goal later).
     func testCharacterDamageEvents() throws {
         var sim = Simulation(seed: 1)
-        try sim.set(.sand, at: p(0, 0), thermal: .zero)
-        try sim.set(.sand, at: p(1, 0), thermal: .zero)
+        sim.set(.sand, at: p(0, 0), thermal: .zero)
+        sim.set(.sand, at: p(1, 0), thermal: .zero)
 
         var explodedCells: Set<CellPosition> = []
         var blastCellCount = 0

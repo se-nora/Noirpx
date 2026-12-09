@@ -486,7 +486,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         var (run, mock, creatureId, pos) = try makeRunWithCreature()
 
         // Clear stale paths/explosion, inject projectile paths, then advance creatures
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
             sim.lastExplosionDamage = nil
 
@@ -495,7 +495,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
                  damageType: .fire, damageBonus: 0)
             ]
         }
-        try run.advanceCreatures()
+        run.advanceCreatures()
 
         // Verify creature hurt audio event was emitted for OUR creature
         let calls = mock.recordedCalls()
@@ -506,7 +506,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
             return nil
         }
         XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for our creature")
-        if let (id, position, damage, velocity, kind, tick) = hurtCalls.first {
+        if let (id, position, damage, _, kind, tick) = hurtCalls.first {
             XCTAssertEqual(id, creatureId, "Creature ID should match")
             XCTAssertEqual(position, pos, "Position should match creature position")
             XCTAssertGreaterThan(damage, 0, "Damage should be positive")
@@ -520,11 +520,11 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         let injectionTick = run.currentTick
 
         // Clear stale paths/explosion, inject explosion damage, then advance creatures
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
             sim.lastExplosionDamage = nil
         }
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastExplosionDamage = ExplosionDamageEvent(
                 center: pos,
                 power: 200,
@@ -532,7 +532,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
                 damageType: .explosive
             )
         }
-        try run.advanceCreatures()
+        run.advanceCreatures()
 
         // Verify creature hurt audio event was emitted for OUR creature
         let calls = mock.recordedCalls()
@@ -543,7 +543,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
             return nil
         }
         XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for our creature for explosion")
-        if let (id, position, damage, velocity, kind, tick) = hurtCalls.first {
+        if let (id, position, damage, _, kind, tick) = hurtCalls.first {
             XCTAssertEqual(id, creatureId, "Creature ID should match")
             XCTAssertEqual(position, pos, "Position should match creature position")
             XCTAssertGreaterThan(damage, 0, "Damage should be positive")
@@ -559,11 +559,11 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         // Clear stale paths/explosion, inject lethal explosion, then advance creatures.
         // Creature dies during advanceCreatures (wasAlive=true → alive=false),
         // death block emits death audio.
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
             sim.lastExplosionDamage = nil
         }
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastExplosionDamage = ExplosionDamageEvent(
                 center: pos,
                 power: 999,
@@ -571,7 +571,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
                 damageType: .explosive
             )
         }
-        try run.advanceCreatures()
+        run.advanceCreatures()
 
         // Verify creature death audio event was emitted for OUR creature
         let calls = mock.recordedCalls()
@@ -582,7 +582,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
             return nil
         }
         XCTAssertEqual(deathCalls.count, 1, "Exactly one creatureDeath event should be emitted for our creature on death")
-        if let (id, position, velocity, kind, tick) = deathCalls.first {
+        if let (id, position, _, kind, tick) = deathCalls.first {
             XCTAssertEqual(id, creatureId, "Creature ID should match")
             XCTAssertEqual(position, pos, "Position should match creature position")
             XCTAssertEqual(kind, .crawler, "Kind should match creature species")
@@ -596,11 +596,11 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
 
         // Clear stale paths/explosion, inject lethal explosion, then advance creatures.
         // Creature dies during advanceCreatures, death audio emitted.
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
             sim.lastExplosionDamage = nil
         }
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastExplosionDamage = ExplosionDamageEvent(
                 center: pos,
                 power: 999,
@@ -608,11 +608,11 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
                 damageType: .explosive
             )
         }
-        try run.advanceCreatures()
+        run.advanceCreatures()
         mock.reset()
 
         // Second advanceCreatures: creature already dead, NO death audio should fire
-        try run.advanceCreatures()
+        run.advanceCreatures()
 
         let calls = mock.recordedCalls()
         let deathCalls = calls.compactMap { event -> Bool in
@@ -636,11 +636,11 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         let injectionTick = run.currentTick
 
         // Clear stale paths/explosion, inject fire explosion, then advance creatures
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
             sim.lastExplosionDamage = nil
         }
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastExplosionDamage = ExplosionDamageEvent(
                 center: pos,
                 power: 200,
@@ -648,7 +648,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
                 damageType: .fire
             )
         }
-        try run.advanceCreatures()
+        run.advanceCreatures()
 
         // Verify NO creatureHurt event for immune creature
         let calls = mock.recordedCalls()
@@ -665,12 +665,12 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         var (run, mock, creatureId, pos) = try makeRunWithCreature()
 
         // Set fire material at creature position
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.set(.fire, at: pos, thermal: .zero)
         }
 
         // Advance creatures to apply material hazard damage (creature.advance applies material damage)
-        try run.advanceCreatures()
+        run.advanceCreatures()
 
         // Verify creature hurt audio event was emitted for material damage for OUR creature
         let calls = mock.recordedCalls()
@@ -681,7 +681,7 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
             return nil
         }
         XCTAssertGreaterThanOrEqual(hurtCalls.count, 1, "At least one creatureHurt event should be emitted for material hazard for our creature")
-        if let (id, position, damage, velocity, kind, tick) = hurtCalls.first {
+        if let (id, position, damage, _, kind, tick) = hurtCalls.first {
             XCTAssertEqual(id, creatureId, "Creature ID should match")
             XCTAssertEqual(position, pos, "Position should match creature position")
             XCTAssertGreaterThan(damage, 0, "Damage should be positive")
@@ -728,11 +728,11 @@ if case .materialContact(let mat, let sec, let pos, let intensity, _) = calls[2]
         let creature = try XCTUnwrap(run.creatures.first { $0.id == creatureId && $0.alive })
         let center = creature.center
         let tick = run.currentTick
-        try run.mutateSimulation { sim in
+        run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
             sim.lastExplosionDamage = ExplosionDamageEvent(center: center, power: 999, tick: tick, damageType: .explosive)
         }
-        try run.advanceCreatures()
+        run.advanceCreatures()
     }
 
     private func hurtKinds(for creatureId: UInt64, in calls: [AudioEvent]) -> [Creature.Kind] {

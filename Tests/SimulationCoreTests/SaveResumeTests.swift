@@ -311,7 +311,7 @@ final class SaveResumeTests: XCTestCase {
         let seed: UInt64 = 42
         var control = try CaveRun(seed: seed)
         var decoded: CaveRun!
-        var controllers: [WandController] = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
+        let controllers: [WandController] = control.wands.indices.map { makeWandController(for: control, wandIndex: $0) }
 
         // Build a realistic 200-tick input sequence (movement, jumps)
         var inputs: [(tick: UInt64, input: TestInput)] = []

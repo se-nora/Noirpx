@@ -120,7 +120,7 @@ final class HeadlessHostTests: XCTestCase {
         await host.step(frames: 1)
 
         let commandBuffer = try XCTUnwrap(drawn, "no frame reached the view's drawable")
-        commandBuffer.waitUntilCompleted()
+        await commandBuffer.completed()
         XCTAssertNil(commandBuffer.error)
         let actual = bytes(of: copy)
         let differing = zip(actual, expected).reduce(0) { $0 + ($1.0 == $1.1 ? 0 : 1) }

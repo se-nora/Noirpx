@@ -348,7 +348,7 @@ final class CaveRunTests: XCTestCase {
         XCTAssertEqual(positionsA, positionsB, "Character positions diverge for same seed")
         XCTAssertEqual(digestsA, digestsB, "Snapshot digests diverge for same seed")
 
-        let (positionsC, digestsC) = try runPositions(seed: 42)
+        let (_, digestsC) = try runPositions(seed: 42)
         // Cross-seed divergence: digests differ (worlds are different). Character
         // positions stay identical at this size because both fall out of bounds the
         // same way; position divergence is covered by the 256×128 method below.
@@ -404,13 +404,8 @@ final class CaveRunTests: XCTestCase {
         mutate: (inout [CellPosition: Material], CaveSpawnTemplate.Layout) -> Void
     ) throws -> MutatedRun {
         let (world, prePass) = caveMatrixCache.world(for: 42, width: 256, height: 128)
-        guard let prePass = prePass else { XCTFail("prePass missing"); throw TestError.missingPrePass }
+        guard prePass != nil else { XCTFail("prePass missing"); throw TestError.missingPrePass }
         guard let layout = CaveSpawnTemplate.layout(width: 256, height: 128) else { XCTFail("Layout missing"); throw TestError.missingLayout }
-
-        let termination = CaveSpawnTemplate.termination(layout: layout) { gx, gy in
-            guard gx >= 0, gx < 256, gy >= 0, gy < 128 else { return false }
-            return prePass[gy][gx] == .empty
-        }
 
         var mutatedCells = world.cells
         mutate(&mutatedCells, layout)
@@ -671,8 +666,7 @@ final class CaveRunTests: XCTestCase {
 
     /// Terminal outcomes freeze advance and paint.
     func testHostContractOutcomeFreeze() throws {
-        var run = try CaveRun(seed: 42, width: 256, height: 128)
-        let originalSnapshot = run.simulation.snapshot
+        let run = try CaveRun(seed: 42, width: 256, height: 128)
 
         // Force fell
         var fellRun = CaveRun(
@@ -1007,7 +1001,7 @@ final class CaveRunTests: XCTestCase {
         // Scenario A: fallLimit >= character position.y → instant death on advance.
         // Place character at the fall limit boundary (world bottom - 4)
         let fallLimitAtBoundary = newFallLimit
-        var characterAtLimit = FixtureCharacter(position: CellPosition(x: world.spawn.x, y: fallLimitAtBoundary))
+        let characterAtLimit = FixtureCharacter(position: CellPosition(x: world.spawn.x, y: fallLimitAtBoundary))
         var runAtLimit = CaveRun(
             seed: seed, size: CaveWorldSize(width: width, height: height),
             world: world, character: characterAtLimit,
@@ -1024,7 +1018,7 @@ final class CaveRunTests: XCTestCase {
         // Scenario B: fallLimit < character position.y → survives fall-limit check.
         // Place character one cell above the fall limit boundary
         let fallLimitOneAboveBoundary = newFallLimit + 1
-        var characterAboveLimit = FixtureCharacter(position: CellPosition(x: world.spawn.x, y: fallLimitOneAboveBoundary))
+        let characterAboveLimit = FixtureCharacter(position: CellPosition(x: world.spawn.x, y: fallLimitOneAboveBoundary))
         var runAboveLimit = CaveRun(
             seed: seed, size: CaveWorldSize(width: width, height: height),
             world: world, character: characterAboveLimit,
@@ -1237,7 +1231,7 @@ final class CaveRunTests: XCTestCase {
 
         // Use the actual fallLimit from the world (world.extents.minY - 4)
         let fallLimit = world.extents.minY - 4
-        var character = FixtureCharacter(position: world.spawn)
+        let character = FixtureCharacter(position: world.spawn)
         var run = CaveRun(
             seed: seed, size: CaveWorldSize(width: width, height: height),
             world: world, character: character,
@@ -1303,13 +1297,13 @@ extension CaveRunTests {
         let height = 128
 
         // Run WITHOUT callback
-        var runNoCB = try CaveRun(seed: seed, width: width, height: height)
+        let runNoCB = try CaveRun(seed: seed, width: width, height: height)
         let digestNoCB = runNoCB.sessionDigest
         let snapshotDigestNoCB = runNoCB.simulation.snapshot.digest
 
         // Run WITH callback - capture events
         let capturedEvents = EventBox()
-        var runWithCB = try CaveRun(
+        let runWithCB = try CaveRun(
             seed: seed, width: width, height: height
         ) { event in
             capturedEvents.events.append(event)
@@ -1383,8 +1377,8 @@ extension CaveRunTests {
     /// RunModifiers.none produces default behavior identical to current CaveRun init.
     func testRunModifiersNoneDefaultBehavior() throws {
         let seed: UInt64 = 42
-        var runNone = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
-        var runDefault = try CaveRun(seed: seed, width: 256, height: 128)
+        let runNone = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
+        let runDefault = try CaveRun(seed: seed, width: 256, height: 128)
 
         XCTAssertEqual(runNone.health, runDefault.health)
         XCTAssertEqual(runNone.modifiers, .none)
@@ -1397,7 +1391,7 @@ extension CaveRunTests {
     /// hardcore: health starts at 1.
     func testRunModifiersHardcoreHealthStartsAt1() throws {
         let seed: UInt64 = 42
-        var run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .hardcore)
+        let run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .hardcore)
 
         XCTAssertEqual(run.health, 1, "hardcore should start health at 1")
         XCTAssertTrue(run.modifiers.contains(.hardcore))
@@ -1406,8 +1400,8 @@ extension CaveRunTests {
     /// pacifist: no creatures spawn.
     func testRunModifiersPacifistNoCreatures() throws {
         let seed: UInt64 = 42
-        var runPacifist = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .pacifist)
-        var runNormal = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
+        let runPacifist = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .pacifist)
+        let runNormal = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
 
         XCTAssertTrue(runPacifist.modifiers.contains(.pacifist))
         XCTAssertEqual(runPacifist.creatures.count, 0, "pacifist should spawn no creatures")
@@ -1415,15 +1409,16 @@ extension CaveRunTests {
     }
 
     /// makeSaveState() returns nil when .hardcore is set.
+    @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testRunModifiersHardcoreMakeSaveStateReturnsNil() throws {
         let seed: UInt64 = 42
-        var run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .hardcore)
+        let run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .hardcore)
 
         let saveBytes = try run.makeSaveState()
         XCTAssertNil(saveBytes, "makeSaveState should return nil for hardcore runs")
 
         // Non-hardcore run should not return nil.
-        var runNormal = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
+        let runNormal = try CaveRun(seed: seed, width: 256, height: 128, modifiers: .none)
         let normalSaveBytes = try runNormal.makeSaveState()
         XCTAssertNotNil(normalSaveBytes, "makeSaveState should return bytes for non-hardcore runs")
     }
@@ -1434,8 +1429,8 @@ extension CaveRunTests {
 
         let modifiers: RunModifiers = [.hardcore, .noSanctuary, .pacifist]
 
-        var run1 = try CaveRun(seed: seed, width: 256, height: 128, modifiers: modifiers)
-        var run2 = try CaveRun(seed: seed, width: 256, height: 128, modifiers: modifiers)
+        let run1 = try CaveRun(seed: seed, width: 256, height: 128, modifiers: modifiers)
+        let run2 = try CaveRun(seed: seed, width: 256, height: 128, modifiers: modifiers)
 
         // Same seed + same modifiers => identical health
         XCTAssertEqual(run1.health, run2.health)
@@ -1451,7 +1446,7 @@ extension CaveRunTests {
     func testRunModifiersCombinedFlags() throws {
         let seed: UInt64 = 42
         let combined: RunModifiers = [.hardcore, .pacifist]
-        var run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: combined)
+        let run = try CaveRun(seed: seed, width: 256, height: 128, modifiers: combined)
 
         XCTAssertTrue(run.modifiers.contains(.hardcore))
         XCTAssertTrue(run.modifiers.contains(.pacifist))

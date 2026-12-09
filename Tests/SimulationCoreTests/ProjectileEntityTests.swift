@@ -315,6 +315,7 @@ final class ProjectileEntityTests: XCTestCase {
 
         // Verify identical projectile positions each tick
         XCTAssertEqual(positions1, positions2, "Projectile positions must be identical across runs with same seed")
+        XCTAssertEqual(finalSnapshot1.digest, finalSnapshot2.digest, "Final state must be identical across runs with same seed")
 
         // With speed=256 (1 cell/tick), wall at x=12:
         // Tick 1-11: positions (1,0) through (11,0)
@@ -387,7 +388,7 @@ final class ProjectileEntityTests: XCTestCase {
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
 
         // Place solid wall at x=3 BEFORE spawning
-        try sim.set(.solid, at: CellPosition(x: 3, y: 0))
+        sim.set(.solid, at: CellPosition(x: 3, y: 0))
 
         // Tick 1: projectile moves to x=1
         try sim.advance()
@@ -494,7 +495,7 @@ final class ProjectileEntityTests: XCTestCase {
         _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target)
 
         // Place solid at (3,3) corner BEFORE spawning
-        try sim.set(.solid, at: CellPosition(x: 3, y: 3))
+        sim.set(.solid, at: CellPosition(x: 3, y: 3))
 
         // Tick 1: moves to (1,1)
         try sim.advance()

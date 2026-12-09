@@ -519,7 +519,7 @@ public enum HUDLayout {
         }
 
         // New Run
-        var newRunRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
+        let newRunRect = DisplayRect(x: bx, y: by, width: buttonW, height: buttonHeight)
         addButton(title: "New Run", rect: newRunRect, tag: .titleNewRun)
         by += buttonHeight + buttonGap
 
@@ -908,7 +908,6 @@ public enum HUDLayout {
 
     private static func summaryLines(state: DisplayListState) -> [HUDLine] {
         let red = DisplayColor.rgba(255, 0, 0, 255)
-        let white = DisplayColor.rgba(255, 255, 255, 255)
 
         var lines: [HUDLine] = []
         lines.append(HUDLine(text: "RUN ENDED — DIED", bold: true, color: red))

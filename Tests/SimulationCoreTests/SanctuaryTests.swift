@@ -222,7 +222,7 @@ final class SanctuaryTests: XCTestCase {
         XCTAssertEqual(level, 2, "Sanctuary level should be level + 1")
 
         // Exit without purchase → advances to next level
-        let nextLevel = try sanctuary.exitSanctuary()!
+        let nextLevel = sanctuary.exitSanctuary()!
         XCTAssertEqual(nextLevel.sanctuaryState, SanctuaryState.notInSanctuary, "Should exit sanctuary")
         XCTAssertEqual(nextLevel.level, 2, "Level should advance after sanctuary exit")
     }
@@ -244,7 +244,7 @@ final class SanctuaryTests: XCTestCase {
         let result = sanctuary.purchaseSanctuaryOffer(wandOffer.id)
         XCTAssertEqual(result, .success(offer: wandOffer), "Wand purchase should succeed")
         XCTAssertEqual(sanctuary.runGold, 500 - wandOffer.price, "Gold deducted for wand")
-        XCTAssertNotNil(sanctuary.wands[0].slots.first, "Wand should replace active wand")
+        XCTAssertEqual(sanctuary.wands[0], wandOffer.wand, "Wand should replace active wand")
     }
 
     // MARK: - Shop offer count
@@ -280,7 +280,7 @@ extension SanctuaryTests {
     func testIndestructibleWalls_Explosion() throws {
         var run = try makeSanctuaryRun(seed: 42, level: 1)
         run.levelComplete = true
-        var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
+        let sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
             XCTFail("nextLevel should return a sanctuary run")
             return
@@ -359,7 +359,7 @@ extension SanctuaryTests {
         )
 
         var moved = MovedTracker.empty
-        var sim = sanctuary.simulation
+        let sim = sanctuary.simulation
         let canVisit: (CellPosition) -> Bool = { pos in
             sim.isInBounds(pos)
         }
@@ -415,7 +415,7 @@ extension SanctuaryTests {
     func testSaveDuringSanctuaryReturnsError() throws {
         var run = try makeSanctuaryRun(seed: 42, level: 1)
         run.levelComplete = true
-        var sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
+        let sanctuary = run.nextLevel(unlockedSpellIds: unlockAllSpells())!
         if sanctuary.sanctuaryState == .notInSanctuary {
             XCTFail("nextLevel should return a sanctuary run")
             return

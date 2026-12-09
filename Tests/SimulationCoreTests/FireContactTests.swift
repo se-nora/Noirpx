@@ -162,7 +162,7 @@ final class FireContactTests: XCTestCase {
     }
 
     func testFallPrecedesFireAndRestartClearsHitAndEdits() throws {
-        var session = BeaconRunSession(seed: 42)
+        let session = BeaconRunSession(seed: 42)
         var run = try session.restart()
         while run.outcome == .playing && run.character.position.y > -17 {
             try run.advance(horizontal: 1, jump: false)

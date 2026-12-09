@@ -73,7 +73,7 @@ final class TitleScreenComponentTests: XCTestCase {
         XCTAssertEqual(backgrounds.count, 1, "One background fillRect")
 
         let logoItems = list.items.compactMap { item -> String? in
-            if case .text(let rect, let runs, _) = item,
+            if case .text(_, let runs, _) = item,
                let first = runs.first, first.text == "NOIRPX" { return first.text }
             return nil
         }

@@ -27,11 +27,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     private func roundTripV5(_ original: CaveRun) throws -> CaveRun {
-        var decoded = try CaveRun(
-            seed: original.seed, width: original.size.width, height: original.size.height
-        )
-        _ = try decoded.loadCaveRun(from: XCTUnwrap(original.makeSaveState()))
-        return decoded
+        try CaveRun.restore(from: codec.decodeRun(codec.encodeRun(original)))
     }
 
     private func compare(_ decoded: BeaconRun, _ original: BeaconRun) throws {
@@ -244,8 +240,8 @@ final class SaveCodecTests: XCTestCase {
         try run.paint(.water, at: .init(x: 20, y: 30))
         try run.paint(.fire, at: .init(x: 21, y: 30))
         for _ in 0..<5 { try run.advance(horizontal: 0, jump: false) }
-        let first = try run.encodedCaveRun()
-        let second = try run.encodedCaveRun()
+        let first = try codec.encodeRun(run)
+        let second = try codec.encodeRun(run)
         XCTAssertEqual(first, second)
         let decoded = try codec.decodeRun(first)
         XCTAssertEqual(try codec.encodeRun(decoded), first)
@@ -286,7 +282,7 @@ final class SaveCodecTests: XCTestCase {
     /// Builds a minimal Simulation at tick M with one water cell and one queued command
     /// for testing the v2 Cave Run encode/decode path in isolation.
     /// Returns (simulation, seed).
-    private func simAtTick(_ tick: UInt64, seed: UInt64 = 777, randomState: UInt64 = 4242) throws -> (Simulation, UInt64) {
+    private func simAtTick(_ tick: UInt64, seed: UInt64 = 777, randomState: UInt64 = 4242) -> (Simulation, UInt64) {
         let s = seed
         var cells = [Material](repeating: .empty, count: SimulationGrid.cellCount)
         // ChunkPosition(x: 1, y: -2) covers world x 64..127, y -128..-65.
@@ -301,7 +297,7 @@ final class SaveCodecTests: XCTestCase {
                                           material: .sand,
                                           isSpellCommand: false)]
         ]
-        let sim = try Simulation(seed: s, tick: tick, randomState: randomState,
+        let sim = Simulation(seed: s, tick: tick, randomState: randomState,
                                  worldRect: ChunkRegion(x: -8...7, y: -8...7),
                                  chunks: chunks, commands: cmds)
         return (sim, s)
@@ -322,7 +318,7 @@ final class SaveCodecTests: XCTestCase {
 
     func testCaveRunV2RoundTripAtTickM() throws {
         let tickM: UInt64 = 17
-        let (sim, seed) = try simAtTick(tickM)
+        let (sim, seed) = simAtTick(tickM)
         let bytes = try SaveCodec().encodeCaveRun(
             seed: seed,
             tick: sim.snapshot.tick,
@@ -345,7 +341,7 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(decoded.randomState, sim.snapshot.randomState)
 
         // Round-trip equivalence for persisted simulation state
-        let decodedSim = try Simulation(
+        let decodedSim = Simulation(
             seed: decoded.seed,
             tick: decoded.tick,
             randomState: decoded.randomState,
@@ -375,7 +371,7 @@ final class SaveCodecTests: XCTestCase {
         ]
 
         // Control: simulation already at tick M.
-        var control = try Simulation(seed: seed, tick: tickM, randomState: 555,
+        var control = Simulation(seed: seed, tick: tickM, randomState: 555,
                                      worldRect: ChunkRegion(x: -8...7, y: -8...7),
                                      chunks: chunks, commands: commands)
 
@@ -395,7 +391,7 @@ final class SaveCodecTests: XCTestCase {
 
         // Decode into a new simulation at tick M.
         let decoded = try SaveCodec().decodeCaveRun(bytes)
-        var decodedSim = try Simulation(
+        var decodedSim = Simulation(
             seed: decoded.seed,
             tick: decoded.tick,
             randomState: decoded.randomState,
@@ -421,7 +417,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     func testCaveRunV2HeaderVersionsUnchanged() throws {
-        let (sim, seed) = try simAtTick(3)
+        let (sim, seed) = simAtTick(3)
         let bytes = try SaveCodec().encodeCaveRun(
             seed: seed,
             tick: sim.snapshot.tick,
@@ -451,7 +447,7 @@ final class SaveCodecTests: XCTestCase {
 
     func testCaveRunV2DecodeAboveSupportedFormatVersionThrows() throws {
         // Build a v2 save, then corrupt the header formatVersion to a value above v2.
-        let (sim, seed) = try simAtTick(5)
+        let (sim, seed) = simAtTick(5)
         var bytes = try SaveCodec().encodeCaveRun(
             seed: seed,
             tick: sim.snapshot.tick,
@@ -559,8 +555,7 @@ final class SaveCodecTests: XCTestCase {
             try control.advance(horizontal: 0, jump: false)
         }
 
-        var restored = try CaveRun(seed: seed, width: 128, height: 64)
-        _ = try restored.loadCaveRun(from: XCTUnwrap(control.makeSaveState()))
+        var restored = try roundTripV5(control)
         XCTAssertEqual(restored.simulation.snapshot, control.simulation.snapshot)
 
         for _ in 0..<extraTicks {
@@ -572,6 +567,7 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(restored.simulation.pendingCommands, control.simulation.pendingCommands)
     }
 
+    @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testCaveRunV2EndToEndResumeEquivalenceViaCaveRun() throws {
         // Same end-to-end test but through CaveRun entry points.
         let seed: UInt64 = 98765
@@ -619,6 +615,7 @@ final class SaveCodecTests: XCTestCase {
 
     // MARK: - Sanctuary guard
 
+    @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testCaveRunV2EncodeThrowsSanctuaryActive() throws {
         // CaveRun.encodedCaveRun() must throw SaveError.sanctuaryActive
         // while sanctuaryState == .inSanctuary.
@@ -858,6 +855,7 @@ final class SaveCodecTests: XCTestCase {
 
     // MARK: - Atomicity regression
 
+    @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testCaveRunV2LoadAtomicityOnDigestMismatch() throws {
         // Corrupt the digest in a valid save; loadCaveRun must throw
         // digestMismatch AND leave the simulation unchanged.
@@ -883,6 +881,7 @@ final class SaveCodecTests: XCTestCase {
         }
     }
 
+    @available(*, deprecated) // exercises the deprecated save/course API on purpose
     func testCaveRunV2LoadAtomicityOnPayloadCorruption() throws {
         // Corrupt a payload byte in cell data (not a validation field);
         // load must throw digestMismatch AND leave the simulation unchanged.
@@ -922,7 +921,7 @@ final class SaveCodecTests: XCTestCase {
         // decodeRun must throw SaveError.oversizedPayload (not payloadSizeMismatch).
         var original = try CaveRun(seed: 777, width: 128, height: 64)
         try original.paint(.water, at: CellPosition(x: 0, y: 0))
-        var bytes = try original.encodedCaveRun()
+        var bytes = try codec.encodeRun(original)
 
         // Overwrite payloadByteCount @12-15 with a value > 16 MiB (16_777_216)
         let oversized: UInt32 = 17_000_000
@@ -949,7 +948,7 @@ final class SaveCodecTests: XCTestCase {
 
     /// Verify v4 header versions are correct.
     func testV5EncodeVersion() throws {
-        var run = try CaveRun(seed: 123)
+        let run = try CaveRun(seed: 123)
         let bytes = try codec.encodeRun(run)
 
         // Header: 24 bytes
@@ -1003,7 +1002,7 @@ final class SaveCodecTests: XCTestCase {
         // Chunks
         XCTAssertEqual(decoded.chunks.count, run.simulation.snapshot.fullChunks.count)
         let originalChunks = run.simulation.snapshot.fullChunks.sorted { $0.position.y < $1.position.y || ($0.position.y == $1.position.y && $0.position.x < $1.position.x) }
-        for (i, originalChunk) in originalChunks.enumerated() {
+        for originalChunk in originalChunks {
             guard let decodedChunk = decoded.chunks.first(where: { $0.position == originalChunk.position }) else {
                 XCTFail("Missing chunk at \(originalChunk.position)")
                 continue
@@ -1042,8 +1041,8 @@ final class SaveCodecTests: XCTestCase {
         run.activePerks.insert(.fireImmunity)
         run.activePerks.insert(.maxHealth)
         // Add flask contents
-        run.flask.collect(material: .water, cells: 5)
-        run.flask.collect(material: .oil, cells: 3)
+        _ = run.flask.collect(material: .water, cells: 5)
+        _ = run.flask.collect(material: .oil, cells: 3)
         // Advance a few ticks to generate creatures and hazards
         for _ in 0..<20 { try run.advance(horizontal: 1, jump: false) }
 
@@ -1183,7 +1182,7 @@ final class SaveCodecTests: XCTestCase {
         // ---- Wand Runtime round-trip via RunSaveState ----
         // Build RunSaveState with populated wand runtimes and verify they round-trip.
         let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
-        var testWand = Wand(slots: [Spell(blueprint: fireboltBp), nil, Spell(blueprint: fireboltBp)],
+        let testWand = Wand(slots: [Spell(blueprint: fireboltBp), nil, Spell(blueprint: fireboltBp)],
                             capacity: 3, manaMax: 120, manaRegenPerTick: 2)
         var testController = WandController(wand: testWand, manaPool: ManaPool(maximum: 120, regenerationPerTick: 2, startingMana: 80))
         testController.manaPool.setCurrent(95)
@@ -1506,7 +1505,7 @@ final class SaveCodecTests: XCTestCase {
         // Create a wand with a spell in slot 1 for testing cooldown restoration
         let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
         let spell = Spell(blueprint: fireboltBp)
-        var wand = Wand(slots: [nil, spell, nil], capacity: 3, manaMax: 200, manaRegenPerTick: 0)
+        let wand = Wand(slots: [nil, spell, nil], capacity: 3, manaMax: 200, manaRegenPerTick: 0)
         var controller = WandController(wand: wand, manaPool: ManaPool(maximum: 200, regenerationPerTick: 0, startingMana: 50))
         controller.manaPool.setCurrent(150)
         // Set some cooldowns
@@ -1523,7 +1522,7 @@ final class SaveCodecTests: XCTestCase {
         let saved = controller.saveRuntimeState()
         // Restore requires the same wand loadout (spells in slots)
         let spell2 = Spell(blueprint: fireboltBp)
-        var wand2 = Wand(slots: [nil, spell2, nil], capacity: 3, manaMax: 200, manaRegenPerTick: 0)
+        let wand2 = Wand(slots: [nil, spell2, nil], capacity: 3, manaMax: 200, manaRegenPerTick: 0)
         var controller2 = WandController(wand: wand2, manaPool: ManaPool(maximum: 200, regenerationPerTick: 0, startingMana: 50))
         controller2.restoreRuntimeState(saved)
 
@@ -1547,7 +1546,7 @@ final class SaveCodecTests: XCTestCase {
         try run.paint(.water, at: CellPosition(x: 10, y: 5))
         try run.paint(.fire, at: CellPosition(x: 11, y: 5))
         run.activePerks.insert(.fireImmunity)
-        run.flask.collect(material: .water, cells: 3)
+        _ = run.flask.collect(material: .water, cells: 3)
         for _ in 0..<10 { try run.advance(horizontal: 1, jump: false) }
 
         // Build wandRuntime entries matching wands.count
@@ -1626,8 +1625,8 @@ final class SaveCodecTests: XCTestCase {
         var run = try CaveRun(seed: 12345)
         run.activePerks.insert(.fireImmunity)
         run.activePerks.insert(.maxHealth)
-        run.flask.collect(material: .water, cells: 5)
-        run.flask.collect(material: .oil, cells: 3)
+        _ = run.flask.collect(material: .water, cells: 5)
+        _ = run.flask.collect(material: .oil, cells: 3)
         for _ in 0..<20 { try run.advance(horizontal: 1, jump: false) }
 
         // Build wandRuntime entries matching wands.count

@@ -71,7 +71,6 @@ public enum LoadingScreen {
         let panelX = (width - panelWidth) / 2
 
         // Text metrics using BitmapFont (6x8 cell)
-        let glyphW = BitmapFont.glyphWidth
         let glyphH = BitmapFont.glyphHeight
         let lineSpacing = 4
         let lineHeight = glyphH + lineSpacing
@@ -118,7 +117,6 @@ public enum LoadingScreen {
 
         // Draw text lines centered in panel
         let textStartY = panelY + vPadding
-        let textAreaWidth = panelWidth - 32 // 16px margin each side
 
         for (i, (text, color)) in lines.enumerated() {
             let lineY = textStartY + i * lineHeight

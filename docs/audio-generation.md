@@ -32,6 +32,21 @@ shared by all worktrees. To use another place (or an existing checkout), set
 into `<ACE_STEP_ROOT>\checkpoints` on the first generation. ACE-Step 1.5 is
 MIT licensed.
 
+Sound effects use a second tool, Stable Audio 3 Medium, with its own
+environment ([sfx-plan.md](sfx-plan.md) has the catalog and design):
+
+```powershell
+.\scripts\audio-gen\setup-sfx.ps1
+```
+
+It goes to `%LOCALAPPDATA%\Noirpx\stable-audio-3` (or `STABLE_AUDIO_3_ROOT`,
+or `-Root`). The weights are gated on Hugging Face: accept the licence on
+https://huggingface.co/stabilityai/stable-audio-3-medium (and on
+https://huggingface.co/stabilityai/SAME-L if asked) and log in once with
+`hf auth login`; they download into the Hugging Face cache on the first run.
+Commercial use needs a free registration with Stability AI
+([audio-licences.md](audio-licences.md)).
+
 ## Generate
 
 ```powershell
@@ -53,6 +68,19 @@ Combat tracks are covers of their biome's `explore_a` and reuse its loop
 point, so the two line up beat for beat. A run renders `explore_a` before its
 combat cover.
 
+Sound effects:
+
+```powershell
+.\scripts\generate-sfx.ps1 -DryRun                     # print every job
+.\scripts\generate-sfx.ps1                             # all missing takes
+.\scripts\generate-sfx.ps1 -Only 'ui/confirm' -Force -SeedOffset 1000   # new takes
+& $py scripts\audio-gen\sfx_qa.py --fix --rounds 3    # score, re-roll failures
+```
+
+`$py` is `<STABLE_AUDIO_3_ROOT>\.venv\Scripts\python.exe`. Takes land in
+`.audio-out\sfx\<category>\` (or `NOIRPX_AUDIO_OUT\sfx`) with a sidecar
+`.json` / `.loop.json` each; `sfx_qa.py` writes `qa.tsv` there.
+
 ## Export to the repo
 
 After listening and regenerating what is not good enough:
@@ -68,7 +96,10 @@ milliseconds, so loops are stored with 1 s of their own audio wrapped on each
 side; play only the region `loop_start_frame` .. `+ loop_frames` from the
 manifest to loop seamlessly. Folders named `_test` are skipped.
 
-Sound effects export the same way, after `sfx_qa.py` has written `qa.tsv`:
+Sound effects export the same way, after `sfx_qa.py` has written `qa.tsv`.
+The source must hold every take of the catalog, or nothing is written (so a
+fresh clone cannot empty the committed set); `-Partial` exports only the takes
+present and keeps the rest:
 
 ```powershell
 .\scripts\audio-gen\export-sfx.ps1

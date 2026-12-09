@@ -28,7 +28,8 @@ Goal: `Goals/Todo/sfx-generate.md`.
   end-to-start with no crossfade. The blend happens once, when the file is
   made: the generator skips the model's first second (it often swells in),
   picks a loop point whose rhythm and phase match the start, and blends the
-  audio that followed the loop point over the first 3 s. The end then runs
+  audio that followed the loop point over the start (3 s, or a quarter of a
+  loop shorter than 12 s). The end then runs
   straight into the start. Loops are long so the repeat is hard to hear:
   10-16 s for effects, 60 s for ambience beds.
 - **Level.** Every take is levelled to -20 dBFS RMS (measured over its louder
@@ -83,8 +84,8 @@ published scores, but its weights are CC-BY-NC).
 | `player/jump` | needs a hook (jump) | 4 | 0.7 s |  | young woman jumping, short soft effort exhale, light boot push-off and cloth whoosh, close, dry |
 | `player/land_soft` | needs a hook (landing) | 4 | 0.6 s |  | light landing on cave floor, soft boot thud, cloth rustle, close, dry foley |
 | `player/land_hard` | needs a hook (landing after a long fall) | 4 | 0.9 s |  | heavy landing on rock after a fall, boots hit the stone floor with a hard thud, a woman exhales sharply, close, dry foley |
-| `player/hurt` | needs a hook (player damage; today player_hurt.wav) | 5 | 0.8 s |  | young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry |
-| `player/death` | needs a hook (player death; today player_death.wav) | 2 | 3 s |  | young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark |
+| `player/hurt` | needs a hook (player damage: audio-mlx-sfx-new-events; today player_hurt.wav) | 5 | 0.8 s |  | young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry |
+| `player/death` | needs a hook (player death: audio-mlx-sfx-new-events; today player_death.wav) | 2 | 3 s |  | young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark |
 | `player/dig` | needs a hook (dig) | 5 | 1 s |  | magic dig into rock, chunks of stone breaking loose and crumbling, close, dry |
 | `player/kick` | needs a hook (kick) | 4 | 0.7 s |  | boot kicking a stone block, solid thump, close, dry foley |
 | `player/wall_slide` | needs a hook (wall slide) | 2 | 12 s | loop | steady continuous scraping of gloves and boots sliding down a rough rock wall, even and sustained, close |
@@ -105,12 +106,12 @@ published scores, but its weights are CC-BY-NC).
 | `wand/fizzle` | needs a hook (cast with empty mana) | 4 | 0.8 s |  | failed spell fizzle, weak sputtering spark and puff, short |
 | `wand/recharge` | needs a hook (wand recharged) | 3 | 1.2 s |  | magic wand recharging, rising soft hum ending in a gentle click, short |
 | `wand/slot_switch` | needs a hook (wand slot switch) | 4 | 0.4 s |  | quick wooden wand handling click and soft magical tick, very short |
-| `wand/spell_hit` | *_impact spells; today spell_hit.wav | 5 | 0.8 s |  | magic projectile impact on rock, sharp burst and debris crackle, short |
-| `pickup/gold` | needs a hook (gold pickup) | 6 | 0.6 s |  | picking up a few gold coins, bright metallic clink, short |
-| `pickup/flask_collect` | flask pickup; today flask_collect.wav | 4 | 0.8 s |  | picking up a glass potion flask, glass clink and liquid slosh, short |
-| `pickup/flask_pour` | flask pour; today flask_pour.wav | 3 | 2 s |  | pouring liquid out of a glass flask, glugging stream, close |
-| `pickup/flask_throw` | flask throw; today flask_throw.wav | 4 | 0.8 s |  | throwing a glass flask, quick whoosh with liquid slosh, short |
-| `pickup/item` | item pickup; today item_pickup.wav | 4 | 0.8 s |  | picking up a small metal and leather item, short pleasant rustle and clink |
+| `wand/spell_hit` | needs a hook (spell hits a creature: audio-mlx-sfx-new-events; today spell_hit.wav) | 5 | 0.8 s |  | magic projectile impact on rock, sharp burst and debris crackle, short |
+| `pickup/gold` | needs a hook (gold pickup: audio-mlx-sfx-new-events) | 6 | 0.6 s |  | picking up a few gold coins, bright metallic clink, short |
+| `pickup/flask_collect` | needs a hook (flask collect: audio-mlx-sfx-new-events; today flask_collect.wav) | 4 | 0.8 s |  | picking up a glass potion flask, glass clink and liquid slosh, short |
+| `pickup/flask_pour` | needs a hook (flask pour: audio-mlx-sfx-new-events; today flask_pour.wav) | 3 | 2 s |  | pouring liquid out of a glass flask, glugging stream, close |
+| `pickup/flask_throw` | needs a hook (flask throw: audio-mlx-sfx-new-events; today flask_throw.wav) | 4 | 0.8 s |  | throwing a glass flask, quick whoosh with liquid slosh, short |
+| `pickup/item` | needs a hook (item pickup, once there are items; today item_pickup.wav) | 4 | 0.8 s |  | picking up a small metal and leather item, short pleasant rustle and clink |
 | `pickup/perk` | needs a hook (perk taken) | 2 | 2 s |  | mystical power gained, deep resonant shimmer swelling and settling, magical |
 | `material/explosion_small` | AudioEvent.explosion (low power) | 3 | 2 s |  | small explosion in a cave, sharp blast, dirt and pebbles falling |
 | `material/explosion_medium` | AudioEvent.explosion (mid power) | 3 | 3 s |  | medium explosion in a cave, punchy blast, rumbling debris |
@@ -134,11 +135,11 @@ published scores, but its weights are CC-BY-NC).
 | `world/flood_pulse` | needs a hook (world event: flood pulse) | 2 | 5 s |  | sudden rush of floodwater through tunnels, roaring surge |
 | `world/gas_sweep` | needs a hook (world event: gas sweep) | 2 | 5 s |  | poison gas sweeping through a cave, eerie low hissing rush |
 | `world/debris_shower` | needs a hook (world event: debris) | 3 | 4 s |  | shower of small rocks and debris falling from a cave ceiling |
-| `world/falling_ice` | BiomeHazard.fallingIce | 4 | 2 s |  | icicle breaking off a cave ceiling and smashing on the ground |
+| `world/falling_ice` | needs a hook (BiomeHazard.fallingIce) | 4 | 2 s |  | icicle breaking off a cave ceiling and smashing on the ground |
 | `world/level_exit` | needs a hook (level exit) | 2 | 3 s |  | magical portal opening and pulling you through, deep whoosh and shimmer |
 | `world/sanctuary_enter` | needs a hook (sanctuary enter) | 1 | 4 s |  | heavy stone door opening into a calm sanctuary, warm resonant hum |
-| `world/door_open` | door open; today door_open.wav | 2 | 1.5 s |  | heavy wooden door creaking open, iron hinges |
-| `world/door_close` | door close; today door_close.wav | 2 | 1.2 s |  | heavy wooden door slamming shut, iron latch |
+| `world/door_open` | needs a hook (door opens, once there are doors; today door_open.wav) | 2 | 1.5 s |  | heavy wooden door creaking open, iron hinges |
+| `world/door_close` | needs a hook (door closes, once there are doors; today door_close.wav) | 2 | 1.2 s |  | heavy wooden door slamming shut, iron latch |
 | `creature/attack_swipe` | needs a hook (melee attack) | 5 | 0.7 s |  | creature claw swipe, fast whoosh, short |
 | `creature/spit` | needs a hook (spitling, turretmoth shot) | 4 | 0.8 s |  | creature spitting a glob of slime, wet launch, short |
 | `creature/alert` | needs a hook (creature notices player) | 4 | 1 s |  | small cave creature alarmed chitter and hiss, short, no human voice |

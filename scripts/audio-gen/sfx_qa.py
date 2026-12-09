@@ -122,7 +122,8 @@ def load_takes(root):
     takes = []
     for wav in sorted(glob.glob(os.path.join(root, "**", "*.wav"), recursive=True)):
         base = os.path.splitext(wav)[0]
-        side = next((s for s in (base + ".json", base + ".loop.json") if os.path.exists(s)), None)
+        # same order as export_sfx.py: a loop's sidecar wins over a stale one-shot one
+        side = next((s for s in (base + ".loop.json", base + ".json") if os.path.exists(s)), None)
         if not side:
             continue
         with open(side, encoding="utf-8") as f:
@@ -186,6 +187,10 @@ def reroll(bad, models, seed_step):
                 "--output", t["wav"]]
         if m.get("loop"):
             argv.append("--loop")
+            if m.get("crossfade_seconds") is not None:
+                argv += ["--loop-crossfade", str(m["crossfade_seconds"])]
+        elif m.get("trim") is False:
+            argv.append("--no-trim")
         old_side = t["side"]
         g.run_job(p.parse_args(argv), models)
         # a take that stopped (or started) looping changes sidecar name
@@ -198,7 +203,9 @@ def reroll(bad, models, seed_step):
 
 def main():
     ap = argparse.ArgumentParser(description="Score generated SFX takes and re-roll the bad ones.")
-    ap.add_argument("root", nargs="?", default=os.path.join(HERE, "..", "..", ".audio-out", "sfx"))
+    default_root = (os.path.join(os.environ["NOIRPX_AUDIO_OUT"], "sfx") if os.environ.get("NOIRPX_AUDIO_OUT")
+                    else os.path.join(HERE, "..", "..", ".audio-out", "sfx"))   # as generate-sfx.ps1
+    ap.add_argument("root", nargs="?", default=default_root)
     ap.add_argument("--min-clap", type=float, default=0.10)
     ap.add_argument("--max-drop", type=float, default=0.20)
     ap.add_argument("--max-flatness", type=float, default=0.35)

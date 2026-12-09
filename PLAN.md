@@ -876,7 +876,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   does no file I/O. Recorded vocals can replace them later by swapping files or
   manifest values. `sfx-integrate` replaces them with generated recordings.
 - **Generated sound effects:** Stable Audio 3 Medium (Stability AI, run
-  locally; `docs/sfx-plan.md`), 2-6 takes per sound, committed as AAC `.m4a`
+  locally; `docs/sfx-plan.md`), 1-6 takes per sound, committed as AAC `.m4a`
   in Git LFS under `Assets/audio/sfx/<category>/` with `manifest.json`. Licence:
   Stability AI Community License, free below USD 1 M annual revenue (above
   that an Enterprise licence); commercial use needs the owner's free

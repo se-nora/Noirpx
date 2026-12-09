@@ -1,13 +1,18 @@
 """Encode the generated sound effects to AAC .m4a in the repo and write a manifest.
 
-usage: python -I export_sfx.py <generated sfx dir> [<Assets/audio/sfx dir>] [--jobs N]
+usage: python -I export_sfx.py <generated sfx dir> [<Assets/audio/sfx dir>] [--jobs N] [--partial]
        (default destination: this repo's Assets/audio/sfx; Windows only)
 
 Every take with a sidecar (<take>.json or <take>.loop.json, written by
 generate_sfx.py) becomes <category>/<take>.m4a under the destination. Only the
-category folders are written: the WAVs in the destination's root belong to
-other goals and are left alone. A .m4a in a category folder that no longer has
-a source take is removed.
+category folders are written: the WAVs in the destination's root are left
+alone.
+
+The source must hold every take of the catalog (the Gen lines of
+generate-sfx.ps1); otherwise nothing is written. A full export rewrites
+manifest.json and removes any .m4a in a category folder that the catalog no
+longer has. --partial exports only the takes that are present, updates their
+manifest entries, keeps every other entry and file, and removes nothing.
 
 Encoding uses Windows' built-in Media Foundation AAC encoder (192 kbps,
 44.1 kHz stereo) through mf_transcode.ps1. The encoder softens the first few ms
@@ -49,18 +54,24 @@ ap.add_argument("src_root")
 ap.add_argument("dst_root", nargs="?",
                 default=os.path.join(HERE, "..", "..", "Assets", "audio", "sfx"))
 ap.add_argument("--jobs", type=int, default=max(1, min(8, (os.cpu_count() or 2) // 2)))
+ap.add_argument("--partial", action="store_true",
+                help="export the takes present, keep the rest of the manifest, remove nothing")
 args = ap.parse_args()
 src_root = os.path.abspath(args.src_root)
 dst_root = os.path.abspath(args.dst_root)
 mf_script = os.path.join(HERE, "mf_transcode.ps1")
 
-# catalog events, from the Gen lines of generate-sfx.ps1
-events = {}
+# catalog, from the Gen lines of generate-sfx.ps1: event per sound, expected takes
+events, expected = {}, set()
 with open(os.path.join(HERE, "..", "generate-sfx.ps1"), encoding="utf-8") as f:
     for line in f:
-        m = re.match(r'Gen\s+(\S+)\s.*?-Event\s+"([^"]*)"', line)
+        m = re.match(r'Gen\s+(\S+)\s+\S+\s+\d+\s+(\d+)\s.*?-Event\s+"([^"]*)"', line)
         if m:
-            events[m.group(1)] = m.group(2)
+            name, n = m.group(1), int(m.group(2))
+            events[name] = m.group(3)
+            expected |= {f"{name}_{i}" for i in range(1, n + 1)} if n > 1 else {name}
+if not expected:
+    sys.exit("no Gen lines found in generate-sfx.ps1")
 
 qa = {}
 qa_path = os.path.join(src_root, "qa.tsv")
@@ -87,10 +98,12 @@ def export_one(wav: str, side: str) -> dict:
     with open(side, encoding="utf-8") as f:
         meta = json.load(f)
     audio, sr = sf.read(wav, dtype="float32", always_2d=True)
-    if sr != SAMPLE_RATE:
-        raise ExportError(f"{rel}: {sr} Hz, expected {SAMPLE_RATE}")
+    if sr != SAMPLE_RATE or audio.shape[1] != 2:
+        raise ExportError(f"{rel}: {sr} Hz x {audio.shape[1]} ch, expected {SAMPLE_RATE} Hz stereo")
     is_loop = side.endswith(".loop.json")
     n = len(audio)
+    if is_loop and n < 2 * int(PAD * sr):
+        raise ExportError(f"{rel}: loop of {n / sr:.2f}s is shorter than its padding")
     if is_loop:
         start = int(PAD * sr)
         body = np.concatenate([audio[-start:], audio, audio[:start]])
@@ -162,6 +175,18 @@ for wav in sorted(glob.glob(os.path.join(src_root, "*", "*.wav"))):
     side = next((s for s in (base + ".loop.json", base + ".json") if os.path.exists(s)), None)
     if side:
         takes.append((wav, side))
+found = {os.path.relpath(w, src_root)[:-4].replace(os.sep, "/") for w, _ in takes}
+missing = sorted(expected - found)
+if not takes:
+    sys.exit(f"no takes with sidecars under {src_root}; nothing written")
+if missing and not args.partial:
+    sys.exit(f"{len(missing)} catalog takes are missing under {src_root} (first: "
+             f"{', '.join(missing[:5])}); nothing written. Use --partial to export only "
+             f"the takes present.")
+extra = sorted(found - expected)
+if extra:
+    sys.exit(f"{len(extra)} takes are not in the catalog (first: {', '.join(extra[:5])}); "
+             f"nothing written")
 print(f"Exporting {len(takes)} takes with {args.jobs} parallel jobs -> {dst_root}", flush=True)
 
 entries, errors = [], []
@@ -177,14 +202,21 @@ with ThreadPoolExecutor(max_workers=args.jobs) as pool:
 if errors:
     sys.exit(f"{len(errors)} of {len(takes)} takes failed; manifest.json not written")
 
-keep = {os.path.normcase(os.path.join(dst_root, e["file"].replace("/", os.sep))) for e in entries}
-for old in glob.glob(os.path.join(dst_root, "*", "*.m4a")):
-    if os.path.normcase(old) not in keep:
-        os.remove(old)
-        print(f"removed {os.path.relpath(old, dst_root)} (no source take)")
+manifest_path = os.path.join(dst_root, "manifest.json")
+if args.partial:
+    done = {e["file"] for e in entries}
+    if os.path.exists(manifest_path):
+        with open(manifest_path, encoding="utf-8") as f:
+            entries += [e for e in json.load(f) if e["file"] not in done]
+else:
+    keep = {os.path.normcase(os.path.join(dst_root, e["file"].replace("/", os.sep))) for e in entries}
+    for old in glob.glob(os.path.join(dst_root, "*", "*.m4a")):
+        if os.path.normcase(old) not in keep:
+            os.remove(old)
+            print(f"removed {os.path.relpath(old, dst_root)} (not in the catalog)")
 
 entries.sort(key=lambda e: e["file"])
-with open(os.path.join(dst_root, "manifest.json"), "w", encoding="utf-8", newline="\n") as f:
+with open(manifest_path, "w", encoding="utf-8", newline="\n") as f:
     json.dump(entries, f, indent=2)
     f.write("\n")
 total = sum(os.path.getsize(os.path.join(dst_root, e["file"])) for e in entries)

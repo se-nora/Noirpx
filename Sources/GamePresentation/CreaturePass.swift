@@ -87,22 +87,22 @@ public struct CreaturePass: RenderPass {
 
                 let destIdx = (destY * width + destX) * 4
 
-                // Atlas is BGRA format (byte 0=B, 1=G, 2=R, 3=A)
-                let spriteB = atlasPixels[atlasIdx]
+                // Atlas is RGB format, byte 0 = R
+                let spriteR = atlasPixels[atlasIdx]
                 let spriteG = atlasPixels[atlasIdx + 1]
-                let spriteR = atlasPixels[atlasIdx + 2]
+                let spriteB = atlasPixels[atlasIdx + 2]
 
-                // Alpha blend sprite over existing pixel
+                // Alpha blend sprite over existing pixel (output is RGB, byte 0 = R)
                 let srcAlpha = UInt16(spriteA)
                 let invAlpha = 255 - Int(srcAlpha)
 
-                let existingR = Int(pixels[destIdx + 2])
+                let existingR = Int(pixels[destIdx])
                 let existingG = Int(pixels[destIdx + 1])
-                let existingB = Int(pixels[destIdx])
+                let existingB = Int(pixels[destIdx + 2])
 
-                pixels[destIdx + 2] = UInt8(min(255, Int(spriteR) + (existingR * invAlpha / 255)))
+                pixels[destIdx] = UInt8(min(255, Int(spriteR) + (existingR * invAlpha / 255)))
                 pixels[destIdx + 1] = UInt8(min(255, Int(spriteG) + (existingG * invAlpha / 255)))
-                pixels[destIdx] = UInt8(min(255, Int(spriteB) + (existingB * invAlpha / 255)))
+                pixels[destIdx + 2] = UInt8(min(255, Int(spriteB) + (existingB * invAlpha / 255)))
                 pixels[destIdx + 3] = 255
             }
         }
@@ -145,15 +145,15 @@ public struct CreaturePass: RenderPass {
 
                 let destIdx = (destY * width + destX) * 4
 
-                // Additive white flash: src=white, dst=existing
+                // Additive white flash: src=white, dst=existing (output is RGB, byte 0 = R)
                 let invAlpha = 255 - Int(alpha)
-                let existingR = Int(pixels[destIdx + 2])
+                let existingR = Int(pixels[destIdx])
                 let existingG = Int(pixels[destIdx + 1])
-                let existingB = Int(pixels[destIdx])
+                let existingB = Int(pixels[destIdx + 2])
 
-                pixels[destIdx + 2] = UInt8(min(255, 255 + (existingR * invAlpha / 255)))
+                pixels[destIdx] = UInt8(min(255, 255 + (existingR * invAlpha / 255)))
                 pixels[destIdx + 1] = UInt8(min(255, 255 + (existingG * invAlpha / 255)))
-                pixels[destIdx] = UInt8(min(255, 255 + (existingB * invAlpha / 255)))
+                pixels[destIdx + 2] = UInt8(min(255, 255 + (existingB * invAlpha / 255)))
                 pixels[destIdx + 3] = 255
             }
         }

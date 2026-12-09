@@ -370,14 +370,14 @@ final class RenderGraphTests: XCTestCase {
         }
 
         let index = screenY * viewport.columns + screenX
-        // crawler base color = 0xff556677 (from FixturePixels.creatureColorsByPaletteKey["creature.crawler"])
-        // Little-endian BGRA: byte[0]=B=0x77, byte[1]=G=0x66, byte[2]=R=0x55, byte[3]=A=0xFF
-        let expectedB = UInt8(0x77)
-        let expectedG = UInt8(0x66)
+        // crawler base color = 0xff776655 (0xAABBGGRR, byte0=R)
+        // Little-endian RGB: byte[0]=R=0x55, byte[1]=G=0x66, byte[2]=B=0x77, byte[3]=A=0xFF
         let expectedR = UInt8(0x55)
-        XCTAssertEqual(basePixels[index * 4], expectedB, "Creature should overwrite projectile at overlap (B)")
+        let expectedG = UInt8(0x66)
+        let expectedB = UInt8(0x77)
+        XCTAssertEqual(basePixels[index * 4], expectedR, "Creature should overwrite projectile at overlap (R)")
         XCTAssertEqual(basePixels[index * 4 + 1], expectedG, "Creature should overwrite projectile at overlap (G)")
-        XCTAssertEqual(basePixels[index * 4 + 2], expectedR, "Creature should overwrite projectile at overlap (R)")
+        XCTAssertEqual(basePixels[index * 4 + 2], expectedB, "Creature should overwrite projectile at overlap (B)")
         XCTAssertEqual(basePixels[index * 4 + 3], 0xff, "Alpha should be opaque")
     }
 

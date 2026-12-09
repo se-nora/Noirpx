@@ -560,31 +560,44 @@ public enum FixturePixels {
         }
     }
 
-    /// Per-kind base palette color by paletteKey (ABGR little-endian UInt32).
-    private static let creatureColorsByPaletteKey: [String: UInt32] = [
-        "creature.crawler":      0xff556677,
-        "creature.basher":       0xff884411,
-        "creature.scuttler":     0xffcc8822,
-        "creature.bounder":      0xff7744aa,
-        "creature.skitter":      0xffdd4433,
-        "creature.emberwing":    0xffff7700,
-        "creature.slimeskimmer": 0xff00cc66,
-        "creature.crystalstalker": 0xff44aa88,
-    ]
-
     /// Returns the base palette color for a creature kind.
-    static func creatureColor(kind: Creature.Kind) -> UInt32 {
-        let key = species(for: kind).paletteKey
-        return creatureColorsByPaletteKey[key] ?? 0xff888888
+    /// Colors are 0xAABBGGRR (byte 0 = R, byte 1 = G, byte 2 = B, byte 3 = A).
+    public static func creatureColor(kind: Creature.Kind) -> UInt32 {
+        switch kind {
+        case .crawler:      return 0xff776655  // RGB (85, 102, 119)
+        case .basher:       return 0xff114488  // RGB (136, 68, 17)
+        case .scuttler:     return 0xff2288cc  // RGB (204, 136, 34)
+        case .bounder:      return 0xffaa4477  // RGB (119, 68, 170)
+        case .skitter:      return 0xff3344dd  // RGB (221, 68, 51)
+        case .emberwing:    return 0xff0077ff  // RGB (255, 119, 0)
+        case .slimeskimmer: return 0xff66cc00  // RGB (0, 204, 102)
+        case .crystalstalker: return 0xff88aa44 // RGB (68, 170, 136)
+        case .spitling:     return 0xff3333ff  // RGB (255, 51, 51)
+        case .chargeshade:  return 0xff993366  // RGB (102, 51, 153)
+        case .burstback:    return 0xff0066cc  // RGB (204, 102, 0)
+        case .turretmoth:   return 0xff336699  // RGB (153, 102, 51)
+        case .healmender:   return 0xff99cc33  // RGB (51, 204, 153)
+        case .cowardmite:   return 0xff55aaff  // RGB (255, 170, 85)
+        case .suicidegrub:  return 0xff6600cc  // RGB (204, 0, 102)
+        case .smallWorm:    return 0xff336666  // RGB (102, 102, 51)
+        case .largeWorm:    return 0xff333399  // RGB (153, 51, 51)
+        case .broodmaw:     return 0xff669933  // RGB (51, 153, 102)
+        case .broodmite:    return 0xff339966  // RGB (102, 153, 51)
+        case .splitwing:    return 0xff9933cc  // RGB (204, 51, 153)
+        case .splitling:    return 0xffcc6633  // RGB (51, 102, 204)
+        @unknown default:
+            fatalError("Unknown creature kind: \(kind)")
+        }
     }
 
-    /// Returns a brighter variant of the given ARGB color (used when attacking).
-    static func lighter(color: UInt32) -> UInt32 {
+    /// Returns a brighter variant of the given 0xAABBGGRR color (used when attacking).
+    /// Color format: byte 0 = R, byte 1 = G, byte 2 = B, byte 3 = A.
+    public static func lighter(color: UInt32) -> UInt32 {
         let a = (color >> 24) & 0xff
-        let r = min(255, Int((color >> 16) & 0xff) + 40)
+        let r = min(255, Int(color & 0xff) + 40)
         let g = min(255, Int((color >> 8) & 0xff) + 40)
-        let b = min(255, Int(color & 0xff) + 40)
-        return (a << 24) | (UInt32(r) << 16) | (UInt32(g) << 8) | UInt32(b)
+        let b = min(255, Int((color >> 16) & 0xff) + 40)
+        return (a << 24) | (UInt32(b) << 16) | (UInt32(g) << 8) | UInt32(r)
     }
 
     

@@ -753,8 +753,8 @@ final class GameModel: ObservableObject {
                 self?.handleSaveCompleted(request: request, slot: slot)
             }
         }
-        simulationWorker.onSaveFailed = { [weak self] request, _, error in
-            let message = error.localizedDescription
+        simulationWorker.onSaveFailed = { [weak self] request, slot, error in
+            let message = RunPersistenceMessages.message(operation: .save, slot: slot, error: error)
             Task { @MainActor in
                 self?.handleSaveFailed(request: request, message: message)
             }
@@ -765,7 +765,7 @@ final class GameModel: ObservableObject {
             }
         }
         simulationWorker.onLoadFailed = { [weak self] request, slot, error in
-            let message = error.localizedDescription
+            let message = RunPersistenceMessages.message(operation: .load, slot: slot, error: error)
             let kind = RunLoadFailureKind(error)
             Task { @MainActor in
                 self?.handleLoadFailed(request: request, slot: slot, message: message, kind: kind)
@@ -1120,7 +1120,7 @@ final class GameModel: ObservableObject {
     /// Damaged content marks the slot as corrupted.
     @MainActor
     private func handleLoadFailed(request: UInt64, slot: Int, message: String, kind: RunLoadFailureKind) {
-        guard requestGate.failLoad(request, message: "Failed to load run from slot \(slot): \(message)") else { return }
+        guard requestGate.failLoad(request, message: message) else { return }
         let loaded = pendingLoadContent
         pendingLoadContent = nil
         if kind == .damagedContent, let loaded, loaded.request == request, loaded.slot == slot {
@@ -1150,7 +1150,7 @@ final class GameModel: ObservableObject {
     @MainActor
     private func handleSaveFailed(request: UInt64, message: String) {
         let failedSaveQuit = requestGate.pendingSaveQuit == request
-        requestGate.failSave(request, message: "Save failed: \(message)")
+        requestGate.failSave(request, message: message)
         if failedSaveQuit && slotPicker == .save {
             slotPicker = nil
             slotConfirmation = nil
@@ -1915,6 +1915,7 @@ final class GameModel: ObservableObject {
         switch action {
         case .open(.save):
             guard appScreen == .paused && isPaused else { return }
+            requestGate.clearStatusError()
             refreshSaveSlots()
             slotConfirmation = nil
             slotPicker = .save
@@ -1934,7 +1935,7 @@ final class GameModel: ObservableObject {
             do {
                 try loadRun(slot: slot)
             } catch {
-                requestGate.setError("Failed to load run from slot \(slot): \(error.localizedDescription)")
+                requestGate.setError(RunPersistenceMessages.message(operation: .load, slot: slot, error: error))
                 refreshSaveSlots()
             }
         case .delete(let slot):
@@ -1962,7 +1963,7 @@ final class GameModel: ObservableObject {
                 _ = try SaveStore.effectiveShared.deleteCorrupted(slot: slot)
             }
         } catch {
-            requestGate.setError("Failed to delete slot \(slot): \(error.localizedDescription)")
+            requestGate.setError(RunPersistenceMessages.message(operation: .delete, slot: slot, error: error))
         }
         refreshSaveSlots()
     }

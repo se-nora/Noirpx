@@ -283,7 +283,8 @@ public enum HUDLayout {
 
     /// Full-screen pause overlay: dim scrim (with modal hitRegion) + centered panel with 6 buttons.
     /// Save & Quit is greyed with no hit region unless `state.saveAllowed`. While the
-    /// slot picker or its confirmation is open the overlay draws but adds no hit regions.
+    /// save picker is visible the overlay is only the dim scrim (the picker draws the screen);
+    /// while a picker or confirmation is set but not visible it adds no hit regions.
     /// Buttons shrink to fit small viewports; touch target ≥ 44×44 at design height 450.
     public static func pauseOverlay(width: Int, height: Int, state: DisplayListState) -> DisplayList {
         var list = DisplayList(width: width, height: height)
@@ -299,6 +300,9 @@ public enum HUDLayout {
             rect: DisplayRect(x: 0, y: 0, width: width, height: height),
             color: .rgba(0, 0, 0, 160)
         ))
+        // While the save picker is open it draws the whole screen over this
+        // scrim, so the panel and buttons stay out.
+        if slotPickerVisible(state) { return list }
         // Scrim hitRegion catches taps outside panel/buttons for modal consumption.
         // While the slot picker or its confirmation is open they own every tap,
         // so the pause overlay only draws.

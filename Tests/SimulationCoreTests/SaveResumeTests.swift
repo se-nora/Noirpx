@@ -646,24 +646,25 @@ final class SaveResumeTests: XCTestCase {
         assertRunMatches(decoded, control, tick: control.simulation.snapshot.tick)
     }
 
-    // MARK: - V3 fallback replay
+    // MARK: - V5 save, restore and replay
 
-    /// Load a v5 save (simulation + run state), restore, advance — no crash, deterministic from load point.
-    /// The v3 fallback path (decodeCaveRunAsRunSaveState) is private; this test exercises the public v5 round-trip
-    /// which is the external API. `makeSaveState(wandRuntime:)` + `encodeRun`/`decodeRun` produces v5 format.
-    func testV3FallbackReplay() throws {
+    /// Encodes a run as v5 (`makeSaveState(wandRuntime:)` + `encodeRun`), checks the v5 header bytes,
+    /// decodes and restores it with `decodeRun` + `CaveRun.restore(from:)`, then advances: the digest
+    /// changes after one advance, and two independent restores of the same save stay identical. Older
+    /// format versions are rejected by `decodeRun` (see `SaveCodecTests.testV3RejectedByCanonicalRunDecoder`).
+    func testV5SaveRestoreReplayIsDeterministic() throws {
         // Create a save blob using the v5 encoder path (non-deprecated API)
         let codec = SaveCodec()
-        var v3Run = try CaveRun(seed: 123)
-        var controllers = v3Run.wands.indices.map { makeWandController(for: v3Run, wandIndex: $0) }
+        var run = try CaveRun(seed: 123)
+        var controllers = run.wands.indices.map { makeWandController(for: run, wandIndex: $0) }
         for _ in 0..<10 {
-            try v3Run.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false)
             for i in controllers.indices { _ = controllers[i].tick() }
         }
 
         // Encode as v5 via makeSaveState + encodeRun (non-deprecated)
         let wandRuntime = captureWandRuntime(controllers: controllers)
-        let state = try XCTUnwrap(v3Run.makeSaveState(wandRuntime: wandRuntime))
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
         let v5Bytes = try codec.encodeRun(state)
         // Verify it's v5 format (format version 5 in header, little-endian u16: bytes[4]=5, bytes[5]=0)
         XCTAssertEqual(v5Bytes[4], 5, "v5 format major version byte")

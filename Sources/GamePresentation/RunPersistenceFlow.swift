@@ -9,13 +9,16 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
     case sanctuary
     case noActiveRun
 
-    public var errorDescription: String? {
+    /// The refusal as a player reads it.
+    public var playerText: String {
         switch self {
         case .hardcore: return "Hardcore runs cannot be saved"
         case .sanctuary: return "Cannot save inside a sanctuary"
         case .noActiveRun: return "No run to save"
         }
     }
+
+    public var errorDescription: String? { playerText }
 }
 
 /// Builds the save state of a live run. Pure: reads the run and the wand
@@ -243,6 +246,11 @@ public struct RunRequestGate: Equatable, Sendable {
 
     public mutating func setError(_ message: String) {
         statusError = message
+    }
+
+    /// Drops the status line without starting a request (a picker opening fresh).
+    public mutating func clearStatusError() {
+        statusError = nil
     }
 
     /// Play time of a run: ticks since the run started, floored at 0.

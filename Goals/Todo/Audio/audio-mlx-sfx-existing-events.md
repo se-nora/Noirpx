@@ -26,6 +26,14 @@ generated recordings in place of the procedural tones.
 
 ## Scope
 
+**Licence and replacement (2026-12-09).** The AudioGen WAVs this goal converts
+are non-commercial (CC-BY-NC 4.0 weights, `docs/audio-licences.md`): what it
+bundles from them is for development builds only and must not reach a release.
+`sfx-integrate` later replaces every bundled file converted from them with the
+Stable Audio 3 takes in `Assets/audio/sfx/<category>/` and deletes the WAVs.
+The lasting part of this goal is its events, call sites, resolver and manifest
+keys; keep the conversions simple.
+
 - Extend the fixed table in `scripts/convert-sfx-assets.py` (added by
   `audio-material-sound-assets`) with one row per file below. Each row now
   carries its own length window and target peak. The output format stays mono,

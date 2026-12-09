@@ -57,12 +57,12 @@ Goal: `Goals/Todo/sfx-generate.md`.
 
 ## Licence
 
-Stable Audio 3 is under the Stability AI Community License: free
-under USD 1 M annual revenue (above that an Enterprise licence is needed).
-Read the licence on the model page before shipping for its attribution terms;
-the earlier Stable Audio Open licence asked for a "Powered by Stability AI"
-notice, and the credits should carry one. The weights are gated on Hugging
-Face.
+Stable Audio 3 is under the Stability AI Community License: free below
+USD 1 M annual revenue (above that an Enterprise licence is needed), and
+commercial use needs a free registration at stability.ai/community-license.
+The outputs belong to us; the credits show "Sound effects powered by
+Stability AI". The weights are gated on Hugging Face. Details, the other
+audio sources and the release checklist: [audio-licences.md](audio-licences.md).
 
 Models tried and not used (December 2026, RTX 2080 Ti 11 GB):
 Stable Audio Open 1.0 (works, but about 40 s per take at 100 steps and 10.6 GB

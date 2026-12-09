@@ -874,6 +874,18 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   2 MiB in total. `AudioEvent` carries `kind`. `AudioEngine` builds an
   immutable per-kind buffer table at init with a generic fallback, so `play()`
   does no file I/O. Recorded vocals can replace them later by swapping files or
-  manifest values.
+  manifest values. `sfx-integrate` replaces them with generated recordings.
+- **Generated sound effects:** Stable Audio 3 Medium (Stability AI, run
+  locally; `docs/sfx-plan.md`), 2-6 takes per sound, committed as AAC `.m4a`
+  in Git LFS under `Assets/audio/sfx/<category>/` with `manifest.json`. Licence:
+  Stability AI Community License, free below USD 1 M annual revenue (above
+  that an Enterprise licence); commercial use needs the owner's free
+  registration, and the credits show "Sound effects powered by Stability AI".
+  The 22 AudioGen WAVs in `Assets/audio/sfx/` are non-commercial (CC-BY-NC
+  weights) and must not be in a release bundle. Provenance and release
+  checklist: `docs/audio-licences.md`. Chosen over AudioGen
+  (CC-BY-NC weights), Stable Audio Open, MOSS-SoundEffect and Stable Audio 3
+  Small-SFX (noise at fractional lengths, more hiss). Open: memory of decoded
+  one-shots on iPhone and streaming of long loops (`sfx-integrate`).
 - Scope can grow without bound. Each goal must be the smallest coherent,
   mergeable step; protect a playable, stable build on `main`.

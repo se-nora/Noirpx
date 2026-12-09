@@ -107,3 +107,50 @@ as they are. This goal does not touch those files.
 - The generator decision and licence are recorded in PLAN.md.
 - No generated audio, no app or bundle change; no showcase scenario (docs and
   tooling only). Say so in `## Result`.
+
+## Result
+
+Catalog, prompts and tooling are in `docs/sfx-plan.md`,
+`scripts/generate-sfx.ps1` and `scripts/audio-gen/`: 131 sounds, 394 takes,
+1081 s of target audio. Commands:
+
+```powershell
+.\scripts\audio-gen\setup-sfx.ps1                    # once
+.\scripts\generate-sfx.ps1                           # all sounds (-Only, -Force, -DryRun)
+& $py scripts\audio-gen\sfx_qa.py --fix --rounds 3   # score, re-roll failures
+.\scripts\audio-gen\export-sfx.ps1                   # m4a + manifest into Assets/audio/sfx
+```
+
+Changes against the scope above:
+
+- **Generator:** Stable Audio 3 Medium, not AudioGen or Stable Audio Open.
+  Small-SFX was tried first and dropped: fractional durations come out as
+  full-scale noise and its hiss floor is about 20 dB higher. Medium renders
+  about 1 s per take on an RTX 2080 Ti once the generator forces the
+  model's chunked attention (Windows has no Triton). Decision and licence
+  are recorded in PLAN.md.
+- **Additions:** a female player voice; dark, low casts; per-species creature
+  hurt and death (21 species plus a generic pair) replacing the procedural
+  vocals; seamless loops of 10-16 s and 60 s ambience beds (the generator
+  skips the model's first second and blends the loop point once, in the file);
+  RMS levelling; `sfx_qa.py` (CLAP prompt match, noise, loop seam and drift,
+  automatic re-rolls).
+- **The run happened here too.** The full set was generated, checked and
+  committed as AAC `.m4a` in Git LFS under `Assets/audio/sfx/<category>/`
+  with `manifest.json` (394 takes, 26.8 MB). That was planned as
+  `sfx-generate-run`, which is therefore not needed. The WAVs in
+  `Assets/audio/sfx/` itself are unchanged. No app or bundle change and no
+  showcase scenario: nothing plays in the game yet.
+
+Checked: `-DryRun -Force -Only 'ui/confirm','player/jump'` prints one command
+per sound and "2 sounds, 7 takes"; the batch runs load the model once (one
+generator process, per-take render times in the log; full set 87 jobs in
+308 s, creature vocals 44 jobs in 146 s); QA passes 393 of 394 takes
+(`creature/healmender_hurt_2` stays just below the prompt-match cutoff and is
+marked `"qa_pass": false`); the exporter decodes every `.m4a` again and
+matches it to its source.
+
+Unverified: how the takes sound in the game, the mix against music, and
+whether the creature species can be told apart by ear.
+
+Next: `sfx-integrate` (play the takes in the game, random take per play).

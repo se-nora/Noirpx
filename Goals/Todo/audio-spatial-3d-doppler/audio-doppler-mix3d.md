@@ -1,7 +1,7 @@
 ---
 id: audio-doppler-mix3d
 title: Doppler shift math and per-event rate in the audio engine
-status: inprogress
+status: todo
 priority: 28
 complexity: 3
 track: noita

@@ -28,12 +28,14 @@ Small-SFX, Stable Audio Open and MOSS-SoundEffect were tried and not used.
   revenue (from any source), the licence ends and an Enterprise licence is
   needed (https://stability.ai/enterprise).
 - **Outputs belong to us** (section IV(c)(iii)) and are not "Derivative
-  Works" (section V). The distribution rules in section IV(a) (copy of the
-  agreement, a "Notice" file, "Powered by Stability AI") are written for
-  distributing the model or derivatives of it. The game ships only outputs, so
-  they arguably do not apply; the game shows "Sound effects powered by
-  Stability AI" in its credits anyway, which costs nothing and covers the
-  doubt.
+  Works" (section V). Section IV(a) applies "If You distribute or make
+  available the Stability AI Materials or a Derivative Work to a third party,
+  or a product or service that uses any portion of them": then a copy of the
+  agreement, a "Notice" file and "Powered by Stability AI" are required. The
+  game contains outputs but no part of the model, so it is arguably not such
+  a product; that reading is the one open point. The game shows "Sound
+  effects powered by Stability AI" in its credits anyway, which costs nothing
+  and covers the attribution part of the doubt.
 - **Use restrictions.** Use must follow Stability AI's Acceptable Use Policy,
   and outputs must not be used to train or improve a foundational generative
   model.
@@ -42,14 +44,23 @@ Small-SFX, Stable Audio Open and MOSS-SoundEffect were tried and not used.
   outputs are not Derivative Works. Do not rely on that in a dispute: register
   and keep within the terms.
 
-Gemma Terms of Use (the text encoder): Google claims no rights in outputs, and
-the notice and use-restriction duties bind distribution of Gemma or Gemma
-derivatives only. Nothing to do for the shipped audio.
+Gemma Terms of Use (the text encoder): Google claims no rights in outputs
+(section 3.3). The use restrictions (section 3.2, the Gemma Prohibited Use
+Policy, ai.google.dev/gemma/prohibited_use_policy, not stored in the repo)
+bind how we use the model, including generating with it; keep the prompts
+within that policy. The notice duties (section
+3.1) bind distributing Gemma or Gemma derivatives only. Nothing to do for the
+shipped audio.
 
 ## Release checklist
 
 - [ ] Owner registered commercial use at stability.ai/community-license.
 - [ ] Credits show "Sound effects powered by Stability AI" (`sfx-integrate`).
+- [ ] Owner decided on the open point of section IV(a): if the game is read
+      as "a product that uses any portion of" the model, it must also ship a
+      copy of the Community License and a "Notice" text file with the
+      attribution sentence from IV(a)(ii). Shipping both is the conservative
+      choice and costs two text files in the bundle.
 - [ ] No file derived from the AudioGen WAVs is in the app bundle
       (`sfx-integrate` checks this).
 - [ ] This page re-checked against the current licence files.

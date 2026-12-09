@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Game sound effects with Stable Audio 3 Small-SFX, several takes per sound.
+Game sound effects with Stable Audio 3 Medium, several takes per sound.
 
 Run it with the Python of a stable-audio-3 checkout (scripts/audio-gen/setup-sfx.ps1;
 generate-sfx.ps1 finds it). The weights are gated on Hugging Face: accept the licence
-on https://huggingface.co/stabilityai/stable-audio-3-small-sfx and log in once
-(`hf auth login`). Licence: Stability AI Community License (free under USD 1 M
-annual revenue; see docs/audio-generation.md).
+on https://huggingface.co/stabilityai/stable-audio-3-medium (and on its autoencoder,
+https://huggingface.co/stabilityai/SAME-L, if asked) and log in once (`hf auth login`).
+Licence: Stability AI Community License (free under USD 1 M annual revenue,
+commercial use needs a free registration; see docs/audio-licences.md).
 
   One sound, 4 takes (out/hit_1.wav .. out/hit_4.wav):
     generate_sfx.py --prompt "wooden crate hit, close, dry" --seconds 1.5 ^
@@ -42,7 +43,7 @@ import torch  # noqa: E402
 
 from audio_loop import apply_loop, find_loop_cut, save_wav, to_mono  # noqa: E402
 
-MAX_SECONDS = 120.0         # Stable Audio 3 Small's longest output
+MAX_SECONDS = 120.0         # Stable Audio 3's longest output
 DEFAULT_NEGATIVE = ("music, melody, singing, speech, voice, talking, low quality, "
                     "distorted, clipping, muffled")
 
@@ -117,7 +118,8 @@ def build_parser():
     p.add_argument("--steps", type=int, default=8, help="Sampling steps (8 is the model's default)")
     p.add_argument("--guidance", type=float, default=1.0,
                    help="CFG scale (post-trained models ignore it and --negative)")
-    p.add_argument("--model", default="small-sfx", help="stable_audio_3 model id")
+    p.add_argument("--model", default="medium",
+                   help="stable_audio_3 model id (small-sfx renders fractional lengths as noise)")
     p.add_argument("--level", type=float, default=-20.0,
                    help="Target RMS in dBFS (peak stays at most -1 dBFS)")
     p.add_argument("--no-trim", action="store_true", help="Keep one-shots at their full length")
@@ -207,7 +209,7 @@ def run_job(args, models: Models) -> list:
         meta = {"prompt": args.prompt, "negative": args.negative, "seed": args.seed + n - 1,
                 "model": args.model, "steps": args.steps, "guidance": args.guidance,
                 "sample_rate": sr, "level_db": args.level, "seconds": args.seconds,
-                "loop": bool(args.loop)}
+                "loop": bool(args.loop), "trim": not args.no_trim}
         if args.loop:
             audio = audio[int(lead_s * sr):]
             xf = int(xfade_s * sr)

@@ -15,7 +15,7 @@ group: audio
 
 PLAN.md pillar 6 (presentation and feel). `Assets/audio/sfx/<category>/` now
 holds 394 generated takes of 131 sounds (Stable Audio 3 Medium, see
-`docs/sfx-plan.md` and `Assets/audio/sfx/manifest.json`), 2-6 takes per sound,
+`docs/sfx-plan.md` and `Assets/audio/sfx/manifest.json`), 1-6 takes per sound,
 AAC `.m4a` in Git LFS. None of them plays. The game still uses one procedural
 or AudioGen file per event: every explosion, cast and creature hurt sounds
 the same, all 21 species use procedural vocals, and only the surface and
@@ -35,13 +35,18 @@ generated sound, a different take each time.
    `frames` (2048 frames of leading silence protect the attack from the AAC
    encoder); a loop is played over `loop_start_frame` .. `+ loop_frames`,
    never the padded edges, and wraps seamlessly there.
-   - **One-shots** (at most 3 s) are decoded once into the SFX voices' format
+   - **One-shots** (at most about 5 s; `material/explosion_large` is the
+     longest this goal wires) are decoded once into the SFX voices' format
      (mono Float32, 44.1 kHz; the takes are stereo) and preloaded, so `play()`
      reads no file.
    - **Loops** (ambience beds are 60 s, other loops 10-16 s) are streamed from
      file through the path `music-bgm-integrate` adds for music
      (`AVAudioFile` + `scheduleSegment` over the loop region), not decoded
      whole.
+   - **File type by asset kind.** `music-bgm-integrate` makes the extension a
+     property of the asset kind (music `.m4a`, SFX `.caf`). Extend that rule:
+     generated SFX are `.m4a`, the procedural effects that remain stay `.caf`.
+     The loader never guesses by trying both.
 3. **Variants.** A manifest key maps to a list of takes. The engine picks one
    at random per play from a host-side generator (audio is not part of the
    simulation, digest or replay) and never repeats the last take of that key.
@@ -61,9 +66,11 @@ generated sound, a different take each time.
    This replaces the files those keys play today: the 44 procedural creature
    vocal CAFs and their `--creature-vocals` generation, and the procedural
    explosion, spell, water-splash, fire-crackle and ambient CAFs. Remove the
-   replaced files and their project entries. Update
-   `docs/interfaces/host-and-input.md` and the creature-vocal bullet in
-   PLAN.md.
+   replaced files and their project entries, and point the fallback names
+   hard-coded in `AppleHost/AudioEngine.swift` (today `water-splash`,
+   `fire-crackle`, `explosion-low` and `spell`) at the new keys, so no
+   fallback names a deleted file. Update `docs/interfaces/host-and-input.md`
+   and the creature-vocal bullet in PLAN.md.
 
    Goals that build on this one and add their keys in the same form:
    `audio-material-sound-assets` (acid, lava + water),
@@ -98,10 +105,12 @@ generated sound, a different take each time.
 
 **Later (own goals, not this one):**
 
-- Hooks for the 43 sounds whose catalog row says "needs a hook": footsteps,
-  jump and landings, dig, kick, wall slide, levitation, wand fizzle, recharge
-  and slot switch, UI, doors, world events, creature attacks, alerts, wings
-  and burrowing, and the boss.
+- Hooks for the 44 sounds whose catalog row says "needs a hook" and that
+  `audio-mlx-sfx-new-events` does not take (it takes player hurt and death,
+  gold, the three flask sounds and spell hit): footsteps, jump and landings,
+  dig, kick, wall slide, levitation, low breath, wand fizzle, recharge and
+  slot switch, item and perk pickup, UI, doors, falling ice and other world
+  events, creature attacks, alerts, wings and burrowing, and the boss.
 - Continuous emitters for the material loops (`material/fire`, `water_flow`,
   `gas_hiss`).
 - Mono or lower-bitrate re-export if bundle size or memory demands it (record
@@ -118,7 +127,8 @@ generated sound, a different take each time.
   the encoder's silence) and has `frames` frames; a streamed loop schedules
   only its loop region; tests on the loader.
 - Memory: report resident memory of the decoded one-shot buffers on macOS
-  (the wired one-shots are about 240 s, about 42 MB as mono Float32). If it
+  (this goal's one-shots are 175 takes, about 167 s, about 30 MB as mono
+  Float32; with the three goals that build on it about 210 s, 37 MB). If it
   is over 48 MB, decode lazily per sound or keep fewer takes, and record the
   choice in PLAN.md. No loop is decoded whole.
 - Bundle growth is reported. The procedural files that were replaced are gone

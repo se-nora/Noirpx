@@ -3,10 +3,12 @@
 # Clones Stability AI's stable-audio-3 at the commit the generator was tested with
 # into -Root (default: $env:STABLE_AUDIO_3_ROOT, else %LOCALAPPDATA%\Noirpx\stable-audio-3)
 # and builds its Python environment with uv. On Windows `uv sync` alone would install
-# CPU-only torch, so the CUDA build is installed first. The Small-SFX weights (~3 GB)
-# download into the Hugging Face cache on the first generation; they are gated:
-# accept the licence on https://huggingface.co/stabilityai/stable-audio-3-small-sfx
-# and log in once (`hf auth login`).
+# CPU-only torch, so the CUDA build is installed first. The Medium weights and the
+# SAME-L autoencoder download into the Hugging Face cache on the first generation;
+# they are gated: accept the licence on
+# https://huggingface.co/stabilityai/stable-audio-3-medium (and on
+# https://huggingface.co/stabilityai/SAME-L if asked), and log in once
+# (`hf auth login`).
 #
 # Needs git and uv on PATH (uv: https://docs.astral.sh/uv/, e.g.
 # `winget install astral-sh.uv`). An existing checkout at -Root is reused; it is only

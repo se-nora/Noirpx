@@ -69,8 +69,8 @@ Gen player/footstep_ice     0.6 5030 6 -Event "needs a hook (walk on ice)" "sing
 Gen player/jump             0.7 5040 4 -Event "needs a hook (jump)" "young woman jumping, short soft effort exhale, light boot push-off and cloth whoosh, close, dry"
 Gen player/land_soft        0.6 5050 4 -Event "needs a hook (landing)" "light landing on cave floor, soft boot thud, cloth rustle, close, dry foley"
 Gen player/land_hard        0.9 5060 4 -Event "needs a hook (landing after a long fall)" "heavy landing on rock after a fall, boots hit the stone floor with a hard thud, a woman exhales sharply, close, dry foley"
-Gen player/hurt             0.8 5070 5 -Event "needs a hook (player damage; today player_hurt.wav)" "young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry"
-Gen player/death            3.0 5080 2 -Event "needs a hook (player death; today player_death.wav)" "young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark"
+Gen player/hurt             0.8 5070 5 -Event "needs a hook (player damage: audio-mlx-sfx-new-events; today player_hurt.wav)" "young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry"
+Gen player/death            3.0 5080 2 -Event "needs a hook (player death: audio-mlx-sfx-new-events; today player_death.wav)" "young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark"
 Gen player/dig              1.0 5090 5 -Event "needs a hook (dig)" "magic dig into rock, chunks of stone breaking loose and crumbling, close, dry"
 Gen player/kick             0.7 5100 4 -Event "needs a hook (kick)" "boot kicking a stone block, solid thump, close, dry foley"
 Gen player/wall_slide       12.0 5110 2 -Loop -Event "needs a hook (wall slide)" "steady continuous scraping of gloves and boots sliding down a rough rock wall, even and sustained, close"
@@ -94,14 +94,14 @@ Gen wand/cast_blood_boil      1.2 5310 4 -Event "AudioEvent.spellCast blood_boil
 Gen wand/fizzle               0.8 5320 4 -Event "needs a hook (cast with empty mana)" "failed spell fizzle, weak sputtering spark and puff, short"
 Gen wand/recharge             1.2 5330 3 -Event "needs a hook (wand recharged)" "magic wand recharging, rising soft hum ending in a gentle click, short"
 Gen wand/slot_switch          0.4 5340 4 -Event "needs a hook (wand slot switch)" "quick wooden wand handling click and soft magical tick, very short"
-Gen wand/spell_hit            0.8 5350 5 -Event "*_impact spells; today spell_hit.wav" "magic projectile impact on rock, sharp burst and debris crackle, short"
+Gen wand/spell_hit            0.8 5350 5 -Event "needs a hook (spell hits a creature: audio-mlx-sfx-new-events; today spell_hit.wav)" "magic projectile impact on rock, sharp burst and debris crackle, short"
 
 # ============================================================== PICKUPS
-Gen pickup/gold           0.6 5400 6 -Event "needs a hook (gold pickup)" "picking up a few gold coins, bright metallic clink, short"
-Gen pickup/flask_collect  0.8 5410 4 -Event "flask pickup; today flask_collect.wav" "picking up a glass potion flask, glass clink and liquid slosh, short"
-Gen pickup/flask_pour     2.0 5420 3 -Event "flask pour; today flask_pour.wav" "pouring liquid out of a glass flask, glugging stream, close"
-Gen pickup/flask_throw    0.8 5430 4 -Event "flask throw; today flask_throw.wav" "throwing a glass flask, quick whoosh with liquid slosh, short"
-Gen pickup/item           0.8 5440 4 -Event "item pickup; today item_pickup.wav" "picking up a small metal and leather item, short pleasant rustle and clink"
+Gen pickup/gold           0.6 5400 6 -Event "needs a hook (gold pickup: audio-mlx-sfx-new-events)" "picking up a few gold coins, bright metallic clink, short"
+Gen pickup/flask_collect  0.8 5410 4 -Event "needs a hook (flask collect: audio-mlx-sfx-new-events; today flask_collect.wav)" "picking up a glass potion flask, glass clink and liquid slosh, short"
+Gen pickup/flask_pour     2.0 5420 3 -Event "needs a hook (flask pour: audio-mlx-sfx-new-events; today flask_pour.wav)" "pouring liquid out of a glass flask, glugging stream, close"
+Gen pickup/flask_throw    0.8 5430 4 -Event "needs a hook (flask throw: audio-mlx-sfx-new-events; today flask_throw.wav)" "throwing a glass flask, quick whoosh with liquid slosh, short"
+Gen pickup/item           0.8 5440 4 -Event "needs a hook (item pickup, once there are items; today item_pickup.wav)" "picking up a small metal and leather item, short pleasant rustle and clink"
 Gen pickup/perk           2.0 5450 2 -Event "needs a hook (perk taken)" "mystical power gained, deep resonant shimmer swelling and settling, magical"
 
 # ============================================================== MATERIALS
@@ -129,11 +129,11 @@ Gen world/cave_in        6.0 5700 2 -Event "needs a hook (world event: cave-in)"
 Gen world/flood_pulse    5.0 5710 2 -Event "needs a hook (world event: flood pulse)" "sudden rush of floodwater through tunnels, roaring surge"
 Gen world/gas_sweep      5.0 5720 2 -Event "needs a hook (world event: gas sweep)" "poison gas sweeping through a cave, eerie low hissing rush"
 Gen world/debris_shower  4.0 5730 3 -Event "needs a hook (world event: debris)" "shower of small rocks and debris falling from a cave ceiling"
-Gen world/falling_ice    2.0 5740 4 -Event "BiomeHazard.fallingIce" "icicle breaking off a cave ceiling and smashing on the ground"
+Gen world/falling_ice    2.0 5740 4 -Event "needs a hook (BiomeHazard.fallingIce)" "icicle breaking off a cave ceiling and smashing on the ground"
 Gen world/level_exit     3.0 5750 2 -Event "needs a hook (level exit)" "magical portal opening and pulling you through, deep whoosh and shimmer"
 Gen world/sanctuary_enter 4.0 5760 1 -Event "needs a hook (sanctuary enter)" "heavy stone door opening into a calm sanctuary, warm resonant hum"
-Gen world/door_open      1.5 5770 2 -Event "door open; today door_open.wav" "heavy wooden door creaking open, iron hinges"
-Gen world/door_close     1.2 5780 2 -Event "door close; today door_close.wav" "heavy wooden door slamming shut, iron latch"
+Gen world/door_open      1.5 5770 2 -Event "needs a hook (door opens, once there are doors; today door_open.wav)" "heavy wooden door creaking open, iron hinges"
+Gen world/door_close     1.2 5780 2 -Event "needs a hook (door closes, once there are doors; today door_close.wav)" "heavy wooden door slamming shut, iron latch"
 
 # ============================================================== CREATURES
 # Per-species hurt/death vocals already exist (audio-assets-creature-vocals) and are not redone.
@@ -204,7 +204,7 @@ Gen ui/map_open        1.0 5960 2 -Event "needs a hook (map open)" "unrolling an
 Gen ui/grid_place      0.6 5970 4 -Event "needs a hook (spell placed in crafting grid)" "placing a small rune stone into a slot, soft stone click and faint shimmer"
 
 # ============================================================== AMBIENCE (beds under the music)
-# Stable Audio Open makes at most 47 s, so beds are 40 s loops (not 60 s).
+# 60 s loops, so the repeat is hard to hear (the model makes at most 120 s).
 Gen ambience/surface    60 6000 1 -Loop -Event "AudioEvent.ambientBed surface"    "cave entrance ambience, soft wind through the opening, distant water drips, no music"
 Gen ambience/mine       60 6010 1 -Loop -Event "AudioEvent.ambientBed mine"       "abandoned mine ambience, creaking timber supports, settling dust, distant drips, no music"
 Gen ambience/coal       60 6020 1 -Loop -Event "AudioEvent.ambientBed coal"       "underground coal works ambience, low machinery hum, distant clanks, no music"

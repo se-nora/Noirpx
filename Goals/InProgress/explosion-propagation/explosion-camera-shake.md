@@ -34,3 +34,15 @@ Non-goals: `.creatureImpact` and `.playerHit` producers, trauma tuning, a reduce
 - [ ] The macOS app is launched, an explosion is triggered in a run, and the shake is visible; recorded with a screenshot pair or video path in the QA evidence.
 
 ## Result
+
+Delivered: RenderFrameBuilder emits explosion CameraEvent on creation tick; CameraController applies trauma with falloff; MetalRenderer guarantees event delivery via skipped-frame synthesis.
+
+- Unit tests: ExplosionCameraEventTests (8 cases) + CameraInterpolationTests (2 cases) — all pass
+- Replay gate: passes, no digest changes
+- Code review: APPROVED
+- QA: ACCEPT WITH LIMITS (visual dimension unverified)
+- PO: ACCEPT WITH LIMITS
+
+Unverified: Live macOS on-screen camera shake — scenario playback lacks CameraController; macOS app evidence captured (cave-run-shake-live PNG frames, explosion-shake-live.mp4) but not independently verified as showing discernible shake.
+
+Follow-up: Wire CameraController into CaptureComparison for future showcase recordings; consider reduced-motion accessibility toggle.

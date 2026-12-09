@@ -186,18 +186,30 @@ final class CorpseBehaviorTests: XCTestCase {
         let codes = run.simulation.pendingCommands.map(\.material)
         XCTAssertTrue(codes.contains(.corpse) && codes.contains(.bone) && codes.contains(.ash))
 
-        var fromCommands = try CaveRun(seed: run.seed, width: run.size.width, height: run.size.height)
-        _ = try fromCommands.loadCaveRun(from: XCTUnwrap(run.makeSaveState()))
+        var fromCommands = try savedAndRestored(run)
         XCTAssertEqual(fromCommands.simulation.pendingCommands, run.simulation.pendingCommands)
         try run.advance(horizontal: 0, jump: false)
         try fromCommands.advance(horizontal: 0, jump: false)
         XCTAssertEqual(fromCommands.simulation.snapshot.digest, run.simulation.snapshot.digest)
 
-        var fromCells = try CaveRun(seed: run.seed, width: run.size.width, height: run.size.height)
-        _ = try fromCells.loadCaveRun(from: XCTUnwrap(run.makeSaveState()))
+        let fromCells = try savedAndRestored(run)
         XCTAssertEqual(fromCells.simulation.snapshot.digest, run.simulation.snapshot.digest)
         XCTAssertEqual(fromCells.simulation.snapshot.fullChunks, run.simulation.snapshot.fullChunks)
         let present = Set(fromCells.simulation.snapshot.fullChunks.flatMap(\.cells))
         XCTAssertTrue(present.isSuperset(of: [.corpse, .bone, .ash]), "remains materials survive a save")
+    }
+
+    /// `run` saved to bytes and restored as a new run, as the game resumes one.
+    private func savedAndRestored(_ run: CaveRun) throws -> CaveRun {
+        let runtimes = run.wands.indices.map { _ in
+            WandController.WandRuntimeState(
+                manaCurrent: 100, cooldowns: Array(repeating: 0, count: 3),
+                castState: .idle, nextSlotIndex: 0, rngState: 42,
+                modifierQueue: [], pendingAimOffsets: []
+            )
+        }
+        let codec = SaveCodec()
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: runtimes))
+        return try CaveRun.restore(from: codec.decodeRun(codec.encodeRun(state)))
     }
 }

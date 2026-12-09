@@ -2,7 +2,7 @@
 id: audio-material-contact
 title: Emit sounds for material reactions and burning fire
 status: todo
-priority: 24
+priority: 1
 complexity: 6
 track: noita
 depends: [audio-core, material-reactions, audio-material-contact-host, audio-sfx-pcm-encoding-fix]

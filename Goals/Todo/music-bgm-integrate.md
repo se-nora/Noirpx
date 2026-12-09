@@ -2,7 +2,7 @@
 id: music-bgm-integrate
 title: Play the generated BGM in the game (biome stems, screen music, streamed loading)
 status: todo
-priority: 40
+priority: 1
 complexity: 7
 track: noita
 depends: []

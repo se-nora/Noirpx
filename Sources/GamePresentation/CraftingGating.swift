@@ -1,16 +1,18 @@
 // CraftingGating.swift
-// Pure gating logic for spell crafting UI — safe-zone only (Noita Holy Mountain pattern)
+// Pure gating rules for crafting and wand editing, shared by the UI and the worker
 
 import Foundation
 import SimulationCore
 
 public enum CraftingGating {
-    /// Returns true when the crafting UI may be shown/toggled.
-    /// Allows crafting only when a run exists and has ended (any outcome != .playing).
-    /// This covers .died today and future terminal states (.won, .exhausted) without requiring updates.
-    /// Returns false when there is no run (nil) or the run is still .playing.
-    public static func isAllowed(_ outcome: CaveRun.Outcome?) -> Bool {
-        outcome != nil && outcome != .playing
+    /// Returns true when a spell may be crafted: the run is playing and either
+    /// stands in a sanctuary or holds `.craftAnywhere`. False without a run and
+    /// after it ended.
+    public static func isAllowed(outcome: CaveRun.Outcome?,
+                                 sanctuaryState: SanctuaryState,
+                                 perks: some Sequence<PerkType>) -> Bool {
+        outcome == .playing
+            && (isAllowedInSanctuary(sanctuaryState) || perks.contains(.craftAnywhere))
     }
 
     /// Returns true when wand editing is allowed in the sanctuary.

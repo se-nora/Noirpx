@@ -648,9 +648,19 @@ final class GameModel: ObservableObject {
     @Published private(set) var showCraftingGrid: Bool = false
     var craftingGrid: CraftingGrid = CraftingGrid()
 
-    /// Returns true when crafting UI may be shown/toggled (safe zones only).
+    /// Launch argument that grants every run the `craftAnywhere` perk.
+    static let craftAnywhereArgument = "--craft-anywhere"
+
+    /// The craft sent to the worker and not yet answered, with the grid to
+    /// leave once the spell is in the wand. The grid takes no input meanwhile.
+    private var pendingCraft: (request: UInt64, gridAfter: CraftingGrid)?
+    private var craftRequestCount: UInt64 = 0
+
+    /// Returns true when crafting UI may be shown/toggled (`CraftingGating`).
     var isCraftingAllowed: Bool {
-        CraftingGating.isAllowed(currentBundle?.outcome)
+        guard let bundle = currentBundle else { return false }
+        return CraftingGating.isAllowed(
+            outcome: bundle.outcome, sanctuaryState: bundle.sanctuaryState, perks: bundle.activePerks)
     }
 
     /// Returns true when wand editing is allowed in sanctuary.
@@ -700,13 +710,16 @@ final class GameModel: ObservableObject {
     /// `audioEngine` carries its own settings storage (its router's); the
     /// headless host passes one with an in-memory router and no audio output.
     /// - Parameters:
+    ///   - craftAnywhere: Grants every run the `craftAnywhere` perk
+    ///     (`craftAnywhereArgument`).
     ///   - sandboxCatalog: Scenarios listed on the sandbox screen.
     ///   - startsSimulationThread: When false the worker thread is never
     ///     started; tests drive the worker with `simulationWorker.pump(steps:)`.
     init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage(),
          audioEngine: AudioEngine = AudioEngine(),
          sandboxCatalog: [SandboxScenario] = SandboxCatalog.all,
-         startsSimulationThread: Bool = true) {
+         startsSimulationThread: Bool = true,
+         craftAnywhere: Bool = false) {
         // No loading screen at launch: the app opens on the title screen and
         // no world is generated until a run starts (see `beginRunLoading`).
 
@@ -720,6 +733,14 @@ final class GameModel: ObservableObject {
 
         // Inject audio engine into worker BEFORE starting, so the first run gets it.
         simulationWorker.setAudioPlayback(audioEngine)
+        if craftAnywhere {
+            simulationWorker.grantCraftAnywhere()
+        }
+        simulationWorker.onCraftSettled = { [weak self] request, delivered in
+            Task { @MainActor in
+                self?.craftSettled(request: request, delivered: delivered)
+            }
+        }
         simulationWorker.setProgressCallback { [weak self] simProgress in
             Task { @MainActor in
                 self?.handleSimulationProgress(simProgress)
@@ -907,6 +928,8 @@ final class GameModel: ObservableObject {
         slotConfirmation = nil
         closeSeedEntry()
         showWorldMap = false
+        showCraftingGrid = false
+        pendingCraft = nil
         inventoryOpen = false
         materialPickerOpen = false
         debugPanelOpen = false
@@ -1252,12 +1275,25 @@ final class GameModel: ObservableObject {
         showCraftingGrid = false
     }
 
+    /// Sends the grid's spell to the worker, which puts it in the wand. The
+    /// ingredients leave the grid only when it reports the delivery.
     func tryCraft() {
-        if let (_, blueprint) = craftingGrid.tryCraft(registry: .standard) {
-            let spell = Spell(blueprint: blueprint)
-            // Place in first empty slot, or active slot if all full
-            // Worker will apply via wandController when it processes commands
-            simulationWorker.enqueueCommand(.tryCraft, targetTick: nextTargetTick)
+        // Not during a wand edit: committing it would overwrite the delivered spell.
+        guard pendingCraft == nil, !wandEditMode, isCraftingAllowed else { return }
+        var gridAfter = craftingGrid
+        guard let (_, blueprint) = gridAfter.tryCraft(registry: .standard) else { return }
+        craftRequestCount += 1
+        pendingCraft = (craftRequestCount, gridAfter)
+        // Due at once: a run start resets the tick count a later target would wait for.
+        simulationWorker.enqueueCommand(
+            .tryCraft(spell: Spell(blueprint: blueprint), request: craftRequestCount), targetTick: 0)
+    }
+
+    private func craftSettled(request: UInt64, delivered: Bool) {
+        guard let pending = pendingCraft, pending.request == request else { return }
+        pendingCraft = nil
+        if delivered {
+            craftingGrid = pending.gridAfter
         }
     }
 
@@ -1265,7 +1301,7 @@ final class GameModel: ObservableObject {
     /// takes one unit of the selected brush material. The grid is UI state on
     /// the main thread (the worker treats grid commands as no-ops).
     func placeInCraftingGrid(index: Int) {
-        guard let slot = craftingGrid.slot(at: index) else { return }
+        guard pendingCraft == nil, let slot = craftingGrid.slot(at: index) else { return }
         if !slot.isEmpty {
             clearCraftingGridSlot(index: index)
             return
@@ -1276,7 +1312,7 @@ final class GameModel: ObservableObject {
     }
 
     func clearCraftingGridSlot(index: Int) {
-        guard craftingGrid.slot(at: index) != nil else { return }
+        guard pendingCraft == nil, craftingGrid.slot(at: index) != nil else { return }
         craftingGrid.clearSlot(index)
         simulationWorker.enqueueCommand(.clearGridSlot(index: index), targetTick: nextTargetTick)
     }
@@ -1285,7 +1321,8 @@ final class GameModel: ObservableObject {
 
     /// Enter wand edit mode: capture current wand slots into the edit buffer.
     func enterWandEdit() {
-        guard isSanctuaryWandEditAllowed else { return }
+        // Not while a craft is unanswered: the buffer would miss its spell.
+        guard pendingCraft == nil, isSanctuaryWandEditAllowed else { return }
         wandEditMode = true
         wandEditBuffer = activeWand.slots
         wandEditSourceSlot = nil
@@ -1497,6 +1534,10 @@ final class GameModel: ObservableObject {
         // Update published state from bundle
         renderFrame = bundle.renderFrame
         snapshot = bundle.snapshot
+        // Leaving the sanctuary or dying closes the crafting panel.
+        if showCraftingGrid && !isCraftingAllowed {
+            showCraftingGrid = false
+        }
         activeWand = bundle.activeWand
         secondaryWand = bundle.secondaryWand
         manaPool = ManaPool(

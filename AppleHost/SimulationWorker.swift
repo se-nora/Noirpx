@@ -102,6 +102,15 @@ final class SimulationWorker {
         audioPlayback = playback
     }
 
+    /// Grants `.craftAnywhere` to every run this worker starts or loads (the
+    /// `--craft-anywhere` launch argument). Call before `start()` or before the
+    /// first run-control command is processed.
+    func grantCraftAnywhere() {
+        grantedPerks = [.craftAnywhere]
+    }
+
+    private var grantedPerks: Set<PerkType> = []
+
     /// Optional synchronous progress observer emitted during `CaveRun.init`.
     /// Called on the worker thread; the caller is responsible for hopping to
     /// the main thread for UI updates. Defaults to `nil`.
@@ -135,6 +144,10 @@ final class SimulationWorker {
     /// be built (the front buffer then holds `.empty`) or a step threw
     /// (playback holds at that tick). Provides the scenario id and error text.
     var onSandboxFailed: ((_ scenarioId: String, _ message: String) -> Void)?
+
+    /// Called on the worker thread when a `.tryCraft` command settles:
+    /// `delivered` is true when the spell is in the wand.
+    var onCraftSettled: ((_ request: UInt64, _ delivered: Bool) -> Void)?
 
     /// Starts the worker thread and initializes the first run.
     func start() {
@@ -411,6 +424,8 @@ final class SimulationWorker {
                     onLoadFailed?(request, slot, error)
                 }
                 markRunStartApplied()
+            case let .tryCraft(spell, request):
+                onCraftSettled?(request, deliverCraft(spell))
             default:
                 // Regular commands require existing caveRun
                 if var run = caveRun {
@@ -421,6 +436,29 @@ final class SimulationWorker {
                 }
             }
         }
+    }
+
+    /// Puts a crafted spell into the first empty slot of the firing wand, else
+    /// over its selected slot. A Cave Run also keeps the slots in `wands[0]`,
+    /// which level changes, the sanctuary and saves read. False, changing
+    /// nothing, when no run is loaded or `CraftingGating` refuses.
+    private func deliverCraft(_ spell: Spell) -> Bool {
+        guard var wc = wandController else { return false }
+        let allowed: Bool
+        if let run = caveRun {
+            allowed = CraftingGating.isAllowed(
+                outcome: run.outcome, sanctuaryState: run.sanctuaryState, perks: run.activePerks)
+        } else if streamedRun != nil {
+            allowed = CraftingGating.isAllowed(
+                outcome: .playing, sanctuaryState: .notInSanctuary, perks: grantedPerks)
+        } else {
+            allowed = false
+        }
+        guard allowed else { return false }
+        wc.setSpell(spell, at: wc.wand.slots.firstIndex(where: { $0 == nil }) ?? wc.wand.activeSlotIndex)
+        wandController = wc
+        caveRun?.wands[0].slots = wc.wand.slots
+        return true
     }
 
     /// Seed of a new run: `seed`, or the session seed advanced by the same
@@ -457,6 +495,7 @@ final class SimulationWorker {
             doubleBuffer.write(SnapshotBundle.from(
                 streamed: newRun,
                 wandController: wc,
+                activePerks: grantedPerks,
                 tickTimeUs: 0,
                 publishTimeUs: 0,
                 totalSteps: 0,
@@ -499,6 +538,9 @@ final class SimulationWorker {
         sandboxFailure = nil
         sandboxScenarioId = nil
         sandboxActive = false
+        if grantedPerks.contains(.craftAnywhere) {
+            newRun.grantCraftAnywhere()
+        }
         caveRun = newRun
         streamedRun = nil
         activeStreamedStart = nil
@@ -778,6 +820,7 @@ final class SimulationWorker {
         let bundle = SnapshotBundle.from(
             streamed: run,
             wandController: wandController ?? WandController(),
+            activePerks: grantedPerks,
             tickTimeUs: tickTimeUs,
             publishTimeUs: nowUs() - publishStartUs,
             totalSteps: totalSteps,
@@ -924,11 +967,6 @@ final class SimulationWorker {
             // Crafting grid toggle is UI state; main thread tracks visibility.
             break
 
-        case .tryCraft:
-            // Crafting is UI-driven on main thread; wand state sync happens
-            // via payload or the main thread placing crafted spells into the wand.
-            break
-
         case .placeInGrid(let index, let material):
             // Crafting grid placement is UI-only state.
             break
@@ -958,7 +996,7 @@ final class SimulationWorker {
             totalSteps = 0
 
         case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun,
-             .startSandbox, .endSandbox:
+             .startSandbox, .endSandbox, .tryCraft:
             // Handled in drainAndProcessCommands; should not reach here.
             break
         }

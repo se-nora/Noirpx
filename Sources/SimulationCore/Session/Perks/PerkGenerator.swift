@@ -20,12 +20,14 @@ public struct PerkGenerator: Sendable {
         // Derive local RNG from (seed, level, "PERK")
         var rng = SplitMix64(seed: seed &+ 0x9e3779b97f4a7c15 &* UInt64(level) &+ perkSalt)
 
-        guard !unlockedPerkPool.isEmpty else {
+        // `craftAnywhere` is never offered. Dropping it before the shuffle
+        // leaves the offers for a seed as they are without it.
+        var pool = unlockedPerkPool.filter { $0 != .craftAnywhere }
+        guard !pool.isEmpty else {
             return []
         }
 
         // Shuffle the unlocked perk pool deterministically (Fisher-Yates).
-        var pool = unlockedPerkPool
         for i in pool.indices.reversed() where i > 0 {
             let j = Int(rng.next() % UInt64(i + 1))
             pool.swapAt(i, j)

@@ -2,7 +2,7 @@
 
 ## Overview
 
-The spell/wand crafting system allows players to combine materials in a 3×3 crafting grid to craft spells, which are assigned to wand slots and cast as ray-cast projectiles that deposit material footprints via the existing `SimulationCommand` pipeline. Available in **Beacon Run** and **Cave World** modes only (NOT Cave Run).
+The spell/wand crafting system allows players to combine materials in a 3×3 crafting grid to craft spells, which are assigned to wand slots and cast as ray-cast projectiles that deposit material footprints via the existing `SimulationCommand` pipeline. Crafting is reached in a Cave Run or a streamed run, under the rule in [Crafting Gating](#crafting-gating).
 
 ## Core Types (SimulationCore)
 
@@ -19,19 +19,18 @@ public struct CraftingSlot: Equatable, Sendable {
 ```
 
 ### `Recipe`
-A craftable spell recipe with a 3×3 ingredient pattern.
+A craftable spell recipe with a 3×3 ingredient shape.
 ```swift
 public struct Recipe: Equatable, Sendable {
     public let id: String
-    public let pattern: [Material?]   // 9 elements, row-major; nil = wildcard
+    public let pattern: [Material?]   // 9 elements, row-major; nil = empty cell
     public let output: ProjectileBlueprint
     public let consumesInput: Bool = true
     public init(id: String, pattern: [Material?], output: ProjectileBlueprint)
 }
 ```
 - Pattern length must be exactly 9 (precondition).
-- `nil` in pattern is a wildcard that matches any material and is NOT consumed.
-- Non-`nil` slots must have at least 1 count in the grid to match.
+- The non-`nil` cells are the shape. It matches translated (never rotated or mirrored) to any offset that keeps it inside the 3×3, each shape cell holding its material and every other cell of the grid empty.
 
 ### `ProjectileBlueprint`
 Defines a spell projectile's behavior and footprint.
@@ -142,22 +141,28 @@ public struct CraftingGrid: Equatable, Sendable {
     public func slot(at index: Int) -> CraftingSlot?
     public mutating func setSlot(_ index: Int, material: Material, count: UInt8) -> Bool
     public mutating func clearSlot(_ index: Int)
-    public func tryCraft(registry: RecipeRegistry) -> (Recipe, ProjectileBlueprint)?
+    public mutating func tryCraft(registry: RecipeRegistry) -> (Recipe, ProjectileBlueprint)?
 }
 ```
 
 ### `RecipeRegistry`
-Immutable registry of all recipes with deterministic priority order.
+Immutable registry of all recipes.
 ```swift
 public struct RecipeRegistry: Sendable {
     public let recipes: [Recipe]
     public init(recipes: [Recipe])
     public static let standard: RecipeRegistry
     public func match(_ grid: CraftingGrid) -> Recipe?
+    public func placement(in grid: CraftingGrid) -> RecipePlacement?
+}
+
+public struct RecipePlacement: Equatable, Sendable {
+    public let recipe: Recipe
+    public let cells: [Int]   // grid indices the shape occupies, ascending
 }
 ```
-- `RecipeRegistry.standard` contains 13 deterministic recipes (see table below).
-- First match in registry order wins (priority = array order).
+- `RecipeRegistry.standard` contains 18 recipes (see table below). Their shapes allow 43 placements, and no grid matches two recipes.
+- `tryCraft` consumes the cells of the matched placement.
 
 ### `ManaPool`
 Mana resource for spell casting (0…255, regenerates 1/tick).
@@ -225,9 +230,9 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 | `wandSlotCount` | 4 | `Wand.slots` capacity |
 | `craftingGridSize` | 9 | `CraftingGrid.slots` count |
 
-## Recipe Registry (Standard — 13 Recipes)
+## Recipe Registry (Standard — 18 Recipes)
 
-| ID | Name | Pattern (row-major, nil=wildcard) | Primary | Secondary | Range | Budget | Cooldown | Mana | Flags |
+| ID | Name | Shape (row-major, nil=empty) | Primary | Secondary | Range | Budget | Cooldown | Mana | Flags |
 |----|------|-----------------------------------|---------|-----------|-------|--------|----------|------|-------|
 | firebolt | Firebolt | [fire, fire, fire, nil, magicLiquid, nil, nil, nil, nil] | fire | — | — | 3 | 30 | 10 | — |
 | waterjet | Water Jet | [water, water, water, nil, gold, nil, nil, nil, nil] | water | — | — | 4 | 20 | 8 | piercing |
@@ -242,19 +247,22 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 | magic_missile | Magic Missile | [magicLiquid, magicLiquid, magicLiquid, nil, gold, nil, nil, nil, nil] | magicLiquid | — | — | 3 | 40 | 22 | homing |
 | dig_bolt | Digging Bolt | [sand, sand, sand, nil, ice, nil, nil, nil, gunpowder] | empty | — | — | 2 | 60 | 20 | digging |
 
-- Wildcard slots (nil) match any material and are NOT consumed.
-- Non-wildcard slots consume 1 count per craft.
-- `firebolt`, `waterjet`, `golden_touch` use `magicLiquid` as catalyst (slot 4, not consumed).
-- `waterjet` uses `gold` as catalyst (slot 4, not consumed).
-- `lava_lob` uses `pitch` and `gunpowder` as ingredients (consumed).
-- `acid_spray` uses `slime` as catalyst (slot 4, not consumed).
-- `blood_boil` uses `oil` as catalyst (slot 4, not consumed).
-- `ice_shard` uses `water` as catalyst (slot 4, not consumed).
-- `bomb` uses `pitch` at slot 8 as catalyst (not consumed). `gunpowder_blast` requires an empty slot 8 to disambiguate.
-- `gunpowder_blast` uses `fire` as catalyst (slot 4, not consumed).
-- `steam_cloud` uses `water` as catalyst (slot 4, not consumed).
-- `magic_missile` uses `gold` as catalyst (slot 4, not consumed).
-- `dig_bolt` uses `ice` as catalyst (slot 4, not consumed). `gunpowder` at slot 8 completes the dig pattern.
+Modifier spells (no footprint, no mana cost, no cooldown):
+
+| ID | Shape (row-major, nil=empty) |
+|----|------------------------------|
+| double_cast | [magicLiquid, magicLiquid, nil, nil, magicLiquid, nil, nil, nil, nil] |
+| speed_up | [magicLiquid, nil, magicLiquid, nil, magicLiquid, nil, nil, nil, nil] |
+| heavy_shot | [nil, magicLiquid, magicLiquid, nil, magicLiquid, nil, nil, nil, nil] |
+| damage_plus | [magicLiquid, nil, nil, nil, magicLiquid, nil, nil, nil, nil] |
+| multicast | [magicLiquid, magicLiquid, magicLiquid, nil, nil, nil, nil, nil, nil] |
+| divide_by | [magicLiquid, nil, nil, nil, magicLiquid, nil, nil, nil, magicLiquid] |
+
+- Every shape cell consumes 1 count per craft.
+
+## Crafting Delivery
+
+`GameModel.tryCraft()` matches the grid and sends the crafted `Spell` with the worker command `.tryCraft(spell:request:)`. The worker's `WandController` is authoritative: the spell goes into its first empty slot, else replaces the active slot, and a Cave Run mirrors the slots into `wands[0]`, which level changes, the sanctuary and saves read. The worker answers whether it delivered; ingredients leave the grid only then. It refuses when no run is loaded or [gating](#crafting-gating) fails. The grid takes no edits while a craft is waiting for its answer. Crafting and wand editing exclude each other: no craft starts during a wand edit, and no wand edit starts while a craft is waiting, since committing an edit replaces the wand's slots.
 
 ## Save Codec Impact
 
@@ -263,16 +271,16 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 - **Not saved** (intentionally excluded):
   - In-flight spell casts (`SpellCasting.liveCasts`)
   - `CraftingGrid` contents
-  - `WandController` state (wand slots, cooldowns, mana pool)
-- These reset on load; spell/wand crafting is a per-run session feature.
+- Wand loadouts are saved with the run (`CaveRun.wands`), so a crafted spell survives save and load.
+- Perks are saved by their index in `PerkType.allCases`: new cases go at the end.
 
 ## Mode Availability
 
-| Mode | Crafting Grid | Wand Casting | Pulse |
-|------|---------------|--------------|-------|
-| Beacon Run | ✅ | ✅ | ✅ |
-| Cave World | ✅ | ❌ | ❌ |
-| Cave Run | ❌ | ❌ | ❌ |
+| Mode | Crafting |
+|------|----------|
+| Cave Run | In a sanctuary, or during play with `craftAnywhere` |
+| Streamed run | With `craftAnywhere` |
+| Sandbox playback | Never |
 
 ## Spell Cast Resolution (Projectile Model)
 
@@ -324,28 +332,25 @@ Explosive projectiles (`bomb`, `gunpowder_blast`):
 
 ### `CraftingGating`
 
-Pure gating logic for spell crafting UI — safe-zone only (Noita Holy Mountain pattern).
+Pure rules shared by the UI and the worker.
 
 ```swift
 public enum CraftingGating {
-    /// Returns true when the crafting UI may be shown/toggled.
-    /// Allows crafting only when a run exists and has ended (any outcome != .playing).
-    /// This covers .died today and future terminal states (.won, .exhausted) without requiring updates.
-    /// Returns false when there is no run (nil) or the run is still .playing.
-    public static func isAllowed(_ outcome: CaveRun.Outcome?) -> Bool
+    /// A playing run that is in a sanctuary or holds `.craftAnywhere`.
+    public static func isAllowed(outcome: CaveRun.Outcome?,
+                                 sanctuaryState: SanctuaryState,
+                                 perks: some Sequence<PerkType>) -> Bool
 
-    /// Returns true when wand editing is allowed in the sanctuary.
-    /// Only true when sanctuaryState is .inSanctuary(...).
+    /// True iff `sanctuaryState` is `.inSanctuary(...)`; gates wand editing.
     public static func isAllowedInSanctuary(_ sanctuaryState: SanctuaryState) -> Bool
 }
 ```
 
-- `isAllowed(_ outcome:)` — used by death screen and terminal states; unchanged.
-- `isAllowedInSanctuary(_ state:)` — NEW: returns `true` iff `state == .inSanctuary(...)`. Used by `GameModel.isSanctuaryWandEditAllowed` to gate wand editing in the sanctuary shop.
+The `craftAnywhere` perk has no other effect and is never offered by a sanctuary. The launch argument `--craft-anywhere` grants it to every run of that launch.
 
 ## Testing Coverage
 
-- `CraftingTests` — Grid operations, recipe matching, crafting, wildcard consumption
+- `CraftingTests` — Grid operations, recipe matching at every placement, crafting
 - `SpellFootprintTests` — Footprint bounds, primary cell logic, max cells
 - `WandControllerTests` — Cooldown, mana, cast start/cancel, slot cycling, multi-slot independence
 - `ManaPoolTests` — Spend, refund, regenerate, caps, equality, Sendable

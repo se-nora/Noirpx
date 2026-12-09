@@ -1602,6 +1602,25 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(state.wands.count, run.wands.count)
     }
 
+    func testCraftAnywherePerkSurvivesSaveAndRestore() throws {
+        var run = try CaveRun(seed: 12345)
+        run.grantCraftAnywhere()
+        let wandRuntime = run.wands.indices.map { _ in
+            WandController.WandRuntimeState(
+                manaCurrent: 100,
+                cooldowns: Array(repeating: 0, count: 3),
+                castState: .idle,
+                nextSlotIndex: 0,
+                rngState: 42,
+                modifierQueue: [],
+                pendingAimOffsets: []
+            )
+        }
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
+        let restored = try CaveRun.restore(from: codec.decodeRun(codec.encodeRun(state)))
+        XCTAssertEqual(restored.activePerks, [.craftAnywhere])
+    }
+
     /// CaveRun.restore(from:) reconstructs a CaveRun equatable to original after round-trip.
     func testCaveRunRestoreStaticFactory() throws {
         var run = try CaveRun(seed: 12345)

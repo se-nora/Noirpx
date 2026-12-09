@@ -109,8 +109,8 @@ enum UICatalog {
             try run("debug-panel") { $0.openDebug = true; $0.framesPerSecond = 60; $0.renderedChunks = 12 },
             try run("world-map") { $0.includeMap = true },
             try run("wand-edit") { $0.wandEdit = true },
-            // Crafting opens only after the run, over the death summary.
-            try run("crafting") { $0.died = true; $0.craftingGrid = craftingGrid() },
+            // During play: in a sanctuary, or anywhere with the craftAnywhere perk.
+            try run("crafting") { $0.craftingGrid = craftingGrid() },
             try run("touch-controls") { $0.touchControls = true },
             Entry(name: "loading", content: .loading(
                 LoadingScreenInput(stage: .worldGen, current: 1, total: 4, message: "Carving caves…"))),

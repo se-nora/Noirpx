@@ -383,13 +383,31 @@ final class PerkTests: XCTestCase {
 
     func testPerkTypeAllCases() {
         let allCases = PerkType.allCases
-        XCTAssertEqual(allCases.count, 6)
+        XCTAssertEqual(allCases.count, 7)
         XCTAssertTrue(allCases.contains(.fireImmunity))
         XCTAssertTrue(allCases.contains(.extraLevitation))
         XCTAssertTrue(allCases.contains(.maxHealth))
         XCTAssertTrue(allCases.contains(.fasterManaRegen))
         XCTAssertTrue(allCases.contains(.explosionImmunity))
         XCTAssertTrue(allCases.contains(.goldMagnet))
+        // Saves encode perks by case index, so `craftAnywhere` stays last.
+        XCTAssertEqual(allCases.last, .craftAnywhere)
+    }
+
+    func testCraftAnywhereIsNeverOfferedAndLeavesOffersUnchanged() {
+        let withoutIt = PerkType.allCases.filter { $0 != .craftAnywhere }
+        for seed in UInt64(0)..<200 {
+            let offers = PerkGenerator.generate(seed: seed, level: 2, unlockedPerkPool: PerkType.allCases)
+            XCTAssertFalse(offers.contains { $0.type == .craftAnywhere })
+            XCTAssertEqual(offers, PerkGenerator.generate(seed: seed, level: 2, unlockedPerkPool: withoutIt))
+        }
+        XCTAssertTrue(PerkGenerator.generate(seed: 1, level: 2, unlockedPerkPool: [.craftAnywhere]).isEmpty)
+    }
+
+    /// A change to the offerable pool or to the draw moves these.
+    func testPerkOffersForSeedArePinned() {
+        let offers = PerkGenerator.generate(seed: 42, level: 2, unlockedPerkPool: PerkType.allCases)
+        XCTAssertEqual(offers.map(\.type), [.fireImmunity, .fasterManaRegen, .maxHealth])
     }
 
     // MARK: - Idempotent Reapply Tests

@@ -20,7 +20,8 @@ struct HostView: View {
     /// `model` nil: the view creates its own (once, as the window's state).
     init(model: GameModel? = nil,
          onSurfaceReady: ((InputMetalView, MetalRenderer) -> Void)? = nil) {
-        _model = StateObject(wrappedValue: model ?? GameModel())
+        _model = StateObject(wrappedValue: model ?? GameModel(
+            craftAnywhere: CommandLine.arguments.contains(GameModel.craftAnywhereArgument)))
         self.onSurfaceReady = onSurfaceReady
     }
 

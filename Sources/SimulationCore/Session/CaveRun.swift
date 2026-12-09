@@ -980,6 +980,12 @@ public struct CaveRun {
         return true
     }
 
+    /// Grants `.craftAnywhere` outside the perk choice (launch option). It
+    /// changes no stat, so it leaves the wand regen baseline alone.
+    public mutating func grantCraftAnywhere() {
+        activePerks.insert(.craftAnywhere)
+    }
+
     /// Reapplies all active perk effects from scratch (idempotent).
     /// Resets all perk fields to baseline, then reapplies each effect.
     public mutating func reapplyActivePerks() {

@@ -150,6 +150,7 @@
 		A10000000000000000000061 /* SandboxScenarios in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000003 /* SandboxScenarios */; };
 		A10000000000000000000062 /* SandboxScenarios in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000003 /* SandboxScenarios */; };
 		A10000000000000000000063 /* SandboxWorkerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000066 /* SandboxWorkerTests.swift */; };
+		A2000000000000000000CD01 /* CraftingDeliveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000CD02 /* CraftingDeliveryTests.swift */; };
 		A10000000000000000000065 /* GameModelSandboxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000067 /* GameModelSandboxTests.swift */; };
 		C10000000000000000000F04 /* GameModelDisplayStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C10000000000000000000F03 /* GameModelDisplayStateTests.swift */; };
 /* End PBXBuildFile section */
@@ -287,6 +288,7 @@
 		A20000000000000000000F01 /* DevicePhasedBenchmarkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSDeviceTests/DevicePhasedBenchmarkTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000F02 /* iOSDeviceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = iOSDeviceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000000000000000000066 /* SandboxWorkerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SandboxWorkerTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000CD02 /* CraftingDeliveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CraftingDeliveryTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000067 /* GameModelSandboxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelSandboxTests.swift; sourceTree = "<group>"; };
 		C10000000000000000000F03 /* GameModelDisplayStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelDisplayStateTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -492,6 +494,7 @@
 				A20000000000000000000057 /* InputSlotTests.swift */,
 				A20000000000000000000064 /* StreamedRunHostTests.swift */,
 				A20000000000000000000066 /* SandboxWorkerTests.swift */,
+				A2000000000000000000CD02 /* CraftingDeliveryTests.swift */,
 				A20000000000000000000067 /* GameModelSandboxTests.swift */,
 				C10000000000000000000F03 /* GameModelDisplayStateTests.swift */,);
 			path = AppleHostTests;
@@ -735,6 +738,7 @@
 				A20000000000000000000058 /* InputSlotTests.swift in Sources */,
 				A20000000000000000000063 /* StreamedRunHostTests.swift in Sources */,
 				A10000000000000000000063 /* SandboxWorkerTests.swift in Sources */,
+				A2000000000000000000CD01 /* CraftingDeliveryTests.swift in Sources */,
 				A10000000000000000000065 /* GameModelSandboxTests.swift in Sources */,
 				A1000000000000000000005D /* ContactSoundResolutionTests.swift in Sources */,
 				A1000000000000000000005E /* PendingQueuePriorityTests.swift in Sources */,
@@ -790,7 +794,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.252.1;
+MARKETING_VERSION = 0.253.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -814,7 +818,7 @@ MARKETING_VERSION = 0.252.1;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.252.1;
+MARKETING_VERSION = 0.253.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -834,7 +838,7 @@ MARKETING_VERSION = 0.252.1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.252.1;
+MARKETING_VERSION = 0.253.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -853,7 +857,7 @@ MARKETING_VERSION = 0.252.1;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.252.1;
+MARKETING_VERSION = 0.253.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -872,7 +876,7 @@ MARKETING_VERSION = 0.252.1;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.252.1;
+				MARKETING_VERSION = 0.253.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -891,7 +895,7 @@ MARKETING_VERSION = 0.252.1;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.252.1;
+				MARKETING_VERSION = 0.253.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

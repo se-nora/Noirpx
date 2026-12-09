@@ -65,8 +65,13 @@ final class CreatureCorpseReplayTests: XCTestCase {
             for x in 0..<96 {
                 cells[CellPosition(x: x, y: 0)] = .solid
             }
+            // The player stands on a ledge above the exit band (y <= height / 16),
+            // so the level does not latch complete and freeze the world.
+            for x in 78..<96 {
+                cells[CellPosition(x: x, y: 9)] = .solid
+            }
             var run = try CaveRun.authored(seed: 2024, width: 96, height: 64, cells: cells,
-                                           playerPosition: CellPosition(x: 85, y: 1))
+                                           playerPosition: CellPosition(x: 85, y: 10))
             let origins = [CellPosition(x: 20, y: 1), CellPosition(x: 34, y: 12)]
             var indices: [Int] = []
             for origin in origins {
@@ -83,6 +88,7 @@ final class CreatureCorpseReplayTests: XCTestCase {
                 trace.append(traceRow(run))
                 maxPickups = max(maxPickups, run.pickups.count)
             }
+            XCTAssertFalse(run.levelComplete, "the world kept advancing")
             return (trace, run.runKills, maxPickups)
         }
 
@@ -100,18 +106,22 @@ final class CreatureCorpseReplayTests: XCTestCase {
         var traces: [ReplayTrace] = []
         for workers in phasedReplayWorkerCounts {
             // The authored floor world, rebuilt on a phased simulation: the
-            // player stands inside the world, so the run keeps playing.
+            // player stands on a ledge inside the world and above the exit band
+            // (y <= height / 16), so the run keeps playing and the world advances.
             let width = 128
             var floor: [CellPosition: Material] = [:]
             for x in 0..<width {
                 floor[CellPosition(x: x, y: 0)] = .solid
             }
+            for x in 100..<width {
+                floor[CellPosition(x: x, y: 9)] = .solid
+            }
             let authored = try CaveRun.authored(seed: 42, width: width, height: 96, cells: floor,
-                                                playerPosition: CellPosition(x: 110, y: 1))
+                                                playerPosition: CellPosition(x: 110, y: 10))
             var simulation = Simulation(seed: authored.seed, worldRect: authored.simulation.worldRect,
                                         schedule: try .phased(workers: workers))
-            for x in 0..<width {
-                try simulation.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: 0), material: .solid))
+            for (position, material) in floor.sorted(by: { ($0.key.y, $0.key.x) < ($1.key.y, $1.key.x) }) {
+                try simulation.enqueue(SimulationCommand(tick: 1, position: position, material: material))
             }
             try simulation.advance()
             let spawn = CellPosition(x: 30, y: 1)
@@ -140,6 +150,7 @@ final class CreatureCorpseReplayTests: XCTestCase {
             }
             XCTAssertGreaterThanOrEqual(run.runKills, 1, "workers \(workers): the crawler dies")
             XCTAssertTrue(sawAsh, "workers \(workers): the corpse burns to ash inside the window")
+            XCTAssertFalse(run.levelComplete, "workers \(workers): the world kept advancing")
             writeEvidenceLine("corpse-phased workers \(workers) rows \(trace.count) trace \(replayTraceDigest(trace))")
             traces.append(trace)
         }

@@ -1100,8 +1100,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
         guard source.format.commonFormat == .pcmFormatFloat32,
               source.format.channelCount >= 1,
+              source.format.sampleRate == bufferFormat.sampleRate,
               let channels = source.floatChannelData else {
-            preconditionFailure("AudioEngine.deterministic: \(item.soundID) buffer is not float32 PCM (format \(source.format))")
+            preconditionFailure("AudioEngine.deterministic: \(item.soundID) buffer is not float32 PCM at \(bufferFormat.sampleRate) Hz (format \(source.format))")
         }
         let firstTick = deterministicFirstTick ?? item.tick
         deterministicFirstTick = firstTick

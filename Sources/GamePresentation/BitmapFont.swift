@@ -39,7 +39,7 @@ public enum BitmapFont {
 
     /// Normalizes a string to ASCII 32..126 with documented fallbacks.
     /// Non-ASCII characters map to: ❤️/♡→"*", ⚡️/⚡→"!", ⚪️→"o", █→"#", ░→".",
-    /// —→"-", ×→"x", ↓→"v", ←→"<", →→">", •→".", ↑→"^", …→"...", ✓/✔→"x", any other→"?".
+    /// —/–→"-", ‘/’→"'", “/”→'"', ×→"x", ↓→"v", ←→"<", →→">", •→".", ↑→"^", …→"...", ✓/✔→"x", any other→"?".
     public static func normalize(_ s: String) -> String {
         var out = String()
         out.reserveCapacity(s.count)
@@ -50,7 +50,9 @@ public enum BitmapFont {
             case "⚪️", "⚪": out.append("o")
             case "█": out.append("#")
             case "░": out.append(".")
-            case "—": out.append("-")
+            case "—", "–": out.append("-")
+            case "\u{2018}", "\u{2019}": out.append("'")
+            case "\u{201C}", "\u{201D}": out.append("\"")
             case "×": out.append("x")
             case "↓": out.append("v")
             case "←": out.append("<")

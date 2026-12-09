@@ -53,13 +53,14 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         settingsOpen: Bool = false,
         runModifiers: RunModifiers = .none,
         inSanctuary: Bool = false,
-        minimumTouchTarget: Int = 44
+        minimumTouchTarget: Int = 44,
+        statusError: String? = nil
     ) -> DisplayListState {
         let inventory = SanctuaryShopInventory(spellOffers: [], wandOffer: nil, generationSeed: 42)
         return DisplayListState(
             version: "v0", worldKind: .cave, seed: 42, runModifiers: runModifiers,
             worldWidth: 1024, worldHeight: 512, tick: 0, outcome: .playing,
-            selectedMaterial: .sand, minimumTouchTarget: minimumTouchTarget,
+            selectedMaterial: .sand, statusError: statusError, minimumTouchTarget: minimumTouchTarget,
             sanctuaryState: inSanctuary ? .inSanctuary(level: 1, shopInventory: inventory, enteredAtTick: 0) : nil,
             sanctuaryShopInventory: inSanctuary ? inventory : nil,
             pauseOpen: pauseOpen, titleScreen: titleScreen, versionString: "v0",
@@ -171,11 +172,11 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         XCTAssertEqual(filled.count, 3, "all three cards use the selectable card background")
     }
 
-    func testSavePickerHeaderScrimAndFirstItems() throws {
+    func testSavePickerHeaderAndFirstItemsHaveNoScrim() throws {
         let list = HUDLayout.slotPicker(width: 480, height: 270, state: state(picker: .save))
-        XCTAssertEqual(list.items[0], .fillRect(rect: DisplayRect(x: 0, y: 0, width: 480, height: 270),
-                                                color: .rgba(0, 0, 0, 160)))
-        XCTAssertEqual(list.items[1], .hitRegion(rect: DisplayRect(x: 0, y: 0, width: 480, height: 270),
+        // The dim scrim comes from the pause overlay beneath, so the picker adds none.
+        XCTAssertFalse(list.items.contains { if case .fillRect(let rect, _) = $0 { return rect.width == 480 } else { return false } })
+        XCTAssertEqual(list.items[0], .hitRegion(rect: DisplayRect(x: 0, y: 0, width: 480, height: 270),
                                                  actionTag: .hudPanel))
         let header = try XCTUnwrap(texts(list).first { $0.text == "Choose a slot to save" })
         XCTAssertEqual(header.color, .rgba(255, 255, 255, 255))
@@ -183,6 +184,21 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         let cards = cardRects(list)
         XCTAssertLessThanOrEqual(header.rect.y + header.rect.height, try XCTUnwrap(cards.map(\.y).min()))
         XCTAssertFalse(texts(list).contains { $0.text == "NOIRPX" }, "no title header in save mode")
+    }
+
+    func testSavePickerShowsStatusErrorInHeaderLine() throws {
+        for (width, height) in [(480, 270), (895, 511)] {
+            let plain = state(width: width, height: height, picker: .save)
+            let normalList = HUDLayout.slotPicker(width: width, height: height, state: plain)
+            let normalHeader = try XCTUnwrap(texts(normalList).first { $0.text == "Choose a slot to save" })
+            let failed = state(width: width, height: height, picker: .save, statusError: "Slot 3: save is damaged")
+            let list = HUDLayout.slotPicker(width: width, height: height, state: failed)
+            let error = try XCTUnwrap(texts(list).first { $0.text == "Slot 3: save is damaged" })
+            XCTAssertEqual(error.color, HUDPanelStyle.error)
+            XCTAssertEqual(error.rect.y, normalHeader.rect.y, "same line as the header")
+            XCTAssertFalse(texts(list).contains { $0.text == "Choose a slot to save" })
+            XCTAssertEqual(cardRects(list), cardRects(normalList), "frame unchanged")
+        }
     }
 
     func testSavePickerCardContent() throws {
@@ -290,8 +306,8 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         XCTAssertEqual(ui.hitTest(x: 1, y: 1), .hudPanel)
         XCTAssertEqual(tags.filter { $0 == .slotPickerClose }.count, 1)
 
-        // The pause panel is still drawn under the picker.
-        XCTAssertTrue(texts(list).contains { $0.text == "PAUSED" })
+        // The pause panel is not drawn under the picker.
+        XCTAssertFalse(texts(list).contains { $0.text == "PAUSED" })
     }
 
     func testPauseOverlayHasNoRegionsWhilePickerOrDialogOpen() {
@@ -299,9 +315,97 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
         for open in [state(picker: .save), state(picker: .save, confirmation: confirmation)] {
             let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: open)
             XCTAssertTrue(list.items.compactMap(\.actionTag).isEmpty)
-            XCTAssertTrue(texts(list).contains { $0.text == "PAUSED" }, "still drawn")
-            XCTAssertTrue(texts(list).contains { $0.text == "Save & Quit" }, "still drawn")
+            XCTAssertTrue(texts(list).isEmpty, "the picker owns the screen")
         }
+    }
+
+    // MARK: - Save picker chrome (scrim only under the picker)
+
+    private let fullCanvasDim = { (width: Int, height: Int) in
+        DisplayItem.fillRect(rect: DisplayRect(x: 0, y: 0, width: width, height: height), color: .rgba(0, 0, 0, 160))
+    }
+
+    func testPauseOverlayWithSavePickerOpenIsExactlyOneScrimFill() {
+        let confirmation = SlotConfirmation(kind: .overwrite, slot: 1)
+        for open in [state(picker: .save), state(picker: .save, confirmation: confirmation)] {
+            let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: open)
+            XCTAssertEqual(list.items, [fullCanvasDim(480, 270)])
+        }
+    }
+
+    func testPauseOverlayWithPickerClosedIsUnchanged() {
+        // Panel, six buttons, labels and regions are all still produced.
+        let list = HUDLayout.pauseOverlay(width: 480, height: 270, state: state())
+        XCTAssertEqual(list.items.first, fullCanvasDim(480, 270))
+        XCTAssertEqual(list.items.compactMap(\.actionTag), Self.normalSaveQuitTags)
+        XCTAssertEqual(roundRects(list).count, 7, "panel plus six buttons")
+        XCTAssertTrue(texts(list).contains { $0.text == "PAUSED" })
+        XCTAssertEqual(texts(list).filter { $0.text != "PAUSED" }.map(\.text),
+                       ["Resume", "Settings", "Save & Quit", "Restart", "New Run", "Quit to Menu"])
+    }
+
+    func testComposedSaveScreenHasOneDimAndOnlyPickerStrokes() throws {
+        for (width, height) in [(480, 270), (800, 450)] {
+            let canvasState = state(width: width, height: height, picker: .save)
+            // The pause layer plus the picker; the always-on HUD strokes are out of scope.
+            var list = HUDLayout.pauseOverlay(width: width, height: height, state: canvasState)
+            list.append(contentsOf: HUDLayout.slotPicker(width: width, height: height, state: canvasState).items)
+            let label = "\(width)x\(height)"
+            let dims = list.items.filter { if case .fillRect(let r, _) = $0 { return r.width == width && r.height == height } else { return false } }
+            XCTAssertEqual(dims, [fullCanvasDim(width, height)], label)
+
+            let frame = try XCTUnwrap(HUDLayout.slotPickerFrame(width: width, height: height, state: canvasState))
+            let deleteRect = HUDLayout.slotDeleteButtonRect(card: frame.cards[1], height: height, minimumTouchTarget: 44)
+            let allowed = frame.cards + [frame.close, deleteRect]
+            for item in list.items {
+                switch item {
+                case .strokeRect(let r, _, _), .roundRect(let r, _, _):
+                    XCTAssertTrue(allowed.contains(r), "\(label): \(item) is not a card, Delete or Close")
+                default: break
+                }
+            }
+            XCTAssertFalse(texts(list).contains { $0.text == "PAUSED" || $0.text == "Resume" }, label)
+        }
+    }
+
+    func testSaveModeFitsShortAndCatalogCanvases() throws {
+        let canvases: [(Int, Int)] = [(480, 270), (320, 240), (800, 450), (895, 511), (1280, 720)]
+        for (width, height) in canvases {
+            let canvasState = state(width: width, height: height, picker: .save)
+            let list = HUDLayout.slotPicker(width: width, height: height, state: canvasState)
+            let frame = try XCTUnwrap(HUDLayout.slotPickerFrame(width: width, height: height, state: canvasState))
+            let label = "\(width)x\(height)"
+            let header = try XCTUnwrap(texts(list).first { $0.text == "Choose a slot to save" }, label)
+            let blocks = [header.rect] + frame.cards + [frame.close]
+            for block in blocks {
+                XCTAssertTrue(block.x >= 0 && block.y >= 0 && block.x + block.width <= width
+                              && block.y + block.height <= height, "\(label): \(block) leaves the canvas")
+            }
+            for (index, first) in blocks.enumerated() {
+                for second in blocks[(index + 1)...] {
+                    XCTAssertFalse(overlaps(first, second), "\(label): \(first) overlaps \(second)")
+                }
+            }
+            XCTAssertGreaterThanOrEqual(frame.cards[0].y - (header.rect.y + header.rect.height), 6, label)
+        }
+    }
+
+    func testShortCanvasTighteningLeavesRoomyCanvasesUntouched() throws {
+        // 895x511 (the UI catalog canvas at the default window): the frame before tightening existed.
+        let frame = try XCTUnwrap(HUDLayout.slotPickerFrame(
+            width: 895, height: 511, state: state(width: 895, height: 511, picker: .save)))
+        XCTAssertEqual(frame.blockTop, 197)
+        XCTAssertEqual(frame.top, 217)
+        XCTAssertEqual(frame.rowHeight, 12)
+        XCTAssertEqual(frame.cards, (0..<3).map {
+            DisplayRect(x: 16 + 289 * $0, y: 217, width: 285, height: 68)
+        })
+        XCTAssertEqual(frame.close.y, 291)
+        // 480x270: tightened, never grown.
+        let short = try XCTUnwrap(HUDLayout.slotPickerFrame(
+            width: 480, height: 270, state: state(picker: .save)))
+        XCTAssertLessThan(short.rowHeight, 12)
+        XCTAssertLessThanOrEqual(short.close.y + short.close.height, 270)
     }
 
     func testPickerUnderDialogDrawsButAddsNoRegions() {

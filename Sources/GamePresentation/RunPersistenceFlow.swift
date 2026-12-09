@@ -9,13 +9,16 @@ public enum RunSaveRefusal: Error, LocalizedError, Equatable, Sendable {
     case sanctuary
     case noActiveRun
 
-    public var errorDescription: String? {
+    /// The refusal as a player reads it.
+    public var playerText: String {
         switch self {
         case .hardcore: return "Hardcore runs cannot be saved"
         case .sanctuary: return "Cannot save inside a sanctuary"
         case .noActiveRun: return "No run to save"
         }
     }
+
+    public var errorDescription: String? { playerText }
 }
 
 /// Builds the save state of a live run. Pure: reads the run and the wand

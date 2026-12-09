@@ -66,6 +66,11 @@ enum UICatalog {
         return [
             menu("title") { _ in },
             menu("title-continue") { $0.saveSlotStatuses = slots },
+            menu("title-status-error") {
+                $0.saveSlotStatuses = slots
+                $0.statusError = RunPersistenceMessages.message(
+                    operation: .load, slot: 3, error: SaveStoreError.corruptedSave)
+            },
             menu("seed-entry") { $0.seedEntryOpen = true; $0.seedEntryValue = "12345" },
             menu("slot-picker-load") { $0.saveSlotStatuses = slots; $0.slotPicker = .load },
             menu("slot-picker-load-no-preview") {
@@ -102,6 +107,11 @@ enum UICatalog {
             }
         } + [
             try run("pause") { $0.pauseOpen = true },
+            try run("pause-status-error") {
+                $0.pauseOpen = true
+                $0.statusError = RunPersistenceMessages.message(
+                    operation: .save, slot: 1, error: RunSaveRefusal.sanctuary)
+            },
             try run("death-summary") { $0.died = true },
             try run("playing-hud") { _ in },
             try run("inventory") { $0.openInventory = true },
@@ -157,6 +167,7 @@ enum UICatalog {
         var settingsOpen = false
         var settingsTab = SettingsTab.audio
         var sandboxList: SandboxListDisplay?
+        var statusError: String?
     }
 
     /// Fixed scenario titles, not the live catalog, so adding a scenario
@@ -173,6 +184,7 @@ enum UICatalog {
             worldHeight: 0,
             tick: 0,
             selectedMaterial: .sand,
+            statusError: scene.statusError,
             sanctuaryState: .notInSanctuary,
             titleScreen: scene.titleScreen,
             versionString: versionString,

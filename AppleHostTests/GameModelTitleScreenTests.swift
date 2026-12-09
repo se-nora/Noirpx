@@ -304,7 +304,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         let enqueued = model.simulationWorker.runStartsEnqueuedCount()
         model.handleActionTag(.slotPickerSelect(1))
 
-        XCTAssertTrue(model.saveError?.contains("Failed to load run from slot 1") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(model.saveError, "Slot 1: save is damaged")
         XCTAssertEqual(model.slotPicker, .load)
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertFalse(model.isRunLoadPending)
@@ -321,7 +321,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         try SaveStore(directory: tempDir).delete(slot: 1)
         model.handleActionTag(.slotPickerSelect(1))
 
-        XCTAssertTrue(model.saveError?.contains("Failed to load run from slot 1") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(model.saveError, "Slot 1 is empty")
         XCTAssertEqual(model.slotPicker, .load)
         XCTAssertEqual(model.saveSlotStatuses, SaveSlotStatus.allEmpty)
     }
@@ -1313,7 +1313,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertEqual(model.slotPicker, .load)
         XCTAssertNil(model.loadingProgress)
         XCTAssertFalse(model.isRunLoadPending)
-        XCTAssertTrue(model.saveError?.contains("Failed to load run from slot 1") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(model.saveError, "Slot 1: save is damaged")
         XCTAssertEqual(model.displayState?.titleScreen, true)
         XCTAssertEqual(model.displayState?.statusError, model.saveError)
     }
@@ -1591,7 +1591,7 @@ final class RunLoadTransitionTests: XCTestCase {
 
         XCTAssertEqual(model.appScreen, .paused)
         XCTAssertTrue(model.isPaused)
-        XCTAssertTrue(model.saveError?.hasPrefix("Save failed:") ?? false, "got: \(String(describing: model.saveError))")
+        XCTAssertEqual(model.saveError, "Save failed: could not write the file")
         XCTAssertTrue(try directoryContents(dir).isEmpty)
     }
 
@@ -1835,7 +1835,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertNil(model.slotConfirmation)
         XCTAssertEqual(model.currentBundle?.seed, 202, "the run stays after a failed Save & Quit")
         let error = try XCTUnwrap(model.saveError)
-        XCTAssertTrue(error.hasPrefix("Save failed:"), "got: \(error)")
+        XCTAssertEqual(error, "Save failed: could not write the file")
         let state = try XCTUnwrap(model.displayState)
         XCTAssertEqual(state.statusError, model.saveError)
         let overlay = HUDLayout.pauseOverlay(width: 480, height: 270, state: state)
@@ -2084,7 +2084,7 @@ final class RunLoadTransitionTests: XCTestCase {
         model.handleActionTag(.slotDeleteConfirm)
 
         let error = try XCTUnwrap(model.saveError)
-        XCTAssertTrue(error.hasPrefix("Failed to delete slot 2:"), "got: \(error)")
+        XCTAssertEqual(error, "Slot 2: could not delete the save")
         XCTAssertEqual(model.displayState?.statusError, model.saveError)
         XCTAssertNil(model.slotConfirmation)
         XCTAssertEqual(model.slotPicker, .load)
@@ -2176,7 +2176,7 @@ final class RunLoadTransitionTests: XCTestCase {
         let expected: [SaveSlotStatus] = [.corrupted, slot2, .empty]
         XCTAssertEqual(model.saveSlotStatuses, expected)
         let error = try XCTUnwrap(model.saveError)
-        XCTAssertTrue(error.hasPrefix("Failed to load run from slot 1"), "got: \(error)")
+        XCTAssertEqual(error, "Slot 1: save is damaged")
         model.refreshSaveSlots()
         XCTAssertEqual(model.saveSlotStatuses, expected)
         model.returnToTitle()
@@ -2408,7 +2408,7 @@ final class RunLoadTransitionTests: XCTestCase {
         model.handleActionTag(.slotDeleteConfirm)
 
         let error = try XCTUnwrap(model.saveError)
-        XCTAssertTrue(error.contains("Failed to delete slot 1"), "got: \(error)")
+        XCTAssertEqual(error, "Slot 1: could not delete the save")
         XCTAssertTrue(model.corruptedSlotMarks.isMarked(slot: 1))
         XCTAssertEqual(model.saveSlotStatuses[0], .corrupted)
         XCTAssertEqual(try directoryContents(dir), before)

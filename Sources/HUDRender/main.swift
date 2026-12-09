@@ -36,6 +36,7 @@ struct HUDRender {
         var saveSlotStatuses = SaveSlotStatus.allEmpty
         var slotPicker: SlotPickerMode?
         var slotConfirmation: SlotConfirmation?
+        var statusError: String?
     }
 
     static let version = "0.44.0"
@@ -328,6 +329,7 @@ struct HUDRender {
             worldMap: worldMap,
             framesPerSecond: scene.openDebug ? scene.framesPerSecond : nil,
             renderedChunks: scene.openDebug ? scene.renderedChunks : nil,
+            statusError: scene.statusError,
             worldMapOpen: scene.includeMap,
             inventoryOpen: scene.openInventory,
             materialPickerOpen: scene.openPicker,

@@ -233,6 +233,8 @@ struct SlotPickerFrame: Equatable {
     /// The three card rects, slot 1 to 3.
     let cards: [DisplayRect]
     let close: DisplayRect
+    /// Height of one card text row (tightened on short save-mode canvases).
+    let rowHeight: Int
 }
 
 extension HUDLayout {
@@ -248,6 +250,10 @@ extension HUDLayout {
     private static let slotCardRows = 5
     /// Tallest row pitch of a card.
     private static let slotCardRowPitch = 12
+    /// Tightest gap between stacked cards on a short save-mode canvas.
+    private static let slotCardMinGap = 2
+    /// Tightest card row pitch on a short save-mode canvas.
+    private static let slotCardMinRowHeight = 9
 
     /// Height of one card text row for a canvas line height of `lh`.
     static func slotCardRowHeight(lineHeight lh: Int) -> Int {
@@ -277,19 +283,36 @@ extension HUDLayout {
         let lh = lineHeight(forFontSize: fs)
         let op = outerPadding(forHeight: height)
         let pad = slotCardPadding
-        let gap = slotCardGap
+        let baseGap = slotCardGap
         let slotCount = SaveStore.slotCount
 
-        let cardHeight = slotCardRows * slotCardRowHeight(lineHeight: lh) + 2 * pad
-        let closeHeight = lh + 8
-        let closeWidth = max(80, BitmapFont.textWidth("Close") + 24)
-        let columnWidth = (width - 2 * op - 2 * gap) / slotCount
+        let columnWidth = (width - 2 * op - 2 * baseGap) / slotCount
         let sideBySide = columnWidth >= slotCardMinColumnWidth
+        let headerHeight = isSave ? lh + slotCloseGap : 0
+        let closeHeight = lh + 8
+
+        // Save mode centres header + cards + Close inside the canvas margins.
+        // On a canvas too short for that, tighten the gap between stacked
+        // cards, then the card row pitch; the header gap never shrinks.
+        var gap = baseGap
+        var rowHeight = slotCardRowHeight(lineHeight: lh)
+        func blockHeight() -> Int {
+            let card = slotCardRows * rowHeight + 2 * pad
+            let cards = sideBySide ? card : slotCount * card + (slotCount - 1) * gap
+            return headerHeight + cards + slotCloseGap + closeHeight
+        }
+        if isSave {
+            let available = height - 2 * op
+            while blockHeight() > available, !sideBySide, gap > slotCardMinGap { gap -= 1 }
+            while blockHeight() > available, rowHeight > slotCardMinRowHeight { rowHeight -= 1 }
+        }
+
+        let cardHeight = slotCardRows * rowHeight + 2 * pad
+        let closeWidth = max(80, BitmapFont.textWidth("Close") + 24)
         let cardWidth = sideBySide ? columnWidth : width - 2 * op
         let cardsHeight = sideBySide ? cardHeight : slotCount * cardHeight + (slotCount - 1) * gap
         let needed = cardsHeight + slotCloseGap + closeHeight
 
-        let headerHeight = isSave ? lh + slotCloseGap : 0
         let top: Int
         let blockTop: Int
         if isSave {
@@ -317,7 +340,7 @@ extension HUDLayout {
             width: closeWidth,
             height: closeHeight
         )
-        return SlotPickerFrame(blockTop: blockTop, top: top, cards: cards, close: close)
+        return SlotPickerFrame(blockTop: blockTop, top: top, cards: cards, close: close, rowHeight: rowHeight)
     }
 
     /// The Delete button of a corrupted `card` on a canvas `height` px tall:
@@ -344,9 +367,10 @@ extension HUDLayout {
     ///
     /// Load mode (title screen) sits below the title header; only occupied
     /// cards, corrupted cards' Delete buttons, and Close have hit regions. Save mode (pause menu) puts a
-    /// "Choose a slot to save" header above the cards, centres the block on a
-    /// dim scrim whose full-screen `.hudPanel` region swallows taps, and makes
-    /// every card selectable. While `state.slotConfirmation` is open the
+    /// "Choose a slot to save" header above the cards (replaced by `statusError`
+    /// while one is set), centres the block over the pause overlay's dim scrim
+    /// (the picker adds a full-screen `.hudPanel` region that swallows taps),
+    /// and makes every card selectable. While `state.slotConfirmation` is open the
     /// picker draws but adds no hit regions of its own.
     /// Returns an empty `DisplayList` unless `slotPickerVisible(state)`.
     /// Pure: takes state in, returns a DisplayList out; never mutates state.
@@ -361,7 +385,7 @@ extension HUDLayout {
         let op = outerPadding(forHeight: height)
         let pad = slotCardPadding
         let slotCount = SaveStore.slotCount
-        let rowHeight = slotCardRowHeight(lineHeight: lh)
+        let rowHeight = frame.rowHeight
 
         func addText(_ text: String, x: Int, y: Int, height: Int, maxWidth: Int, color: DisplayColor) {
             let fitted = fittedLine(text, maxWidth: maxWidth)
@@ -374,19 +398,20 @@ extension HUDLayout {
         }
 
         if isSave {
-            list.append(.fillRect(
-                rect: DisplayRect(x: 0, y: 0, width: width, height: height),
-                color: .rgba(0, 0, 0, 160)
-            ))
+            // The pause overlay beneath supplies the one dim scrim.
             if live {
                 list.append(.hitRegion(
                     rect: DisplayRect(x: 0, y: 0, width: width, height: height),
                     actionTag: .hudPanel
                 ))
             }
-            let header = fittedLine("Choose a slot to save", maxWidth: width - 2 * op)
+            // A failed save or delete keeps the picker open: its message takes
+            // the header line (same height, so the frame is unchanged).
+            let failure = state.statusError.flatMap { $0.isEmpty ? nil : $0 }
+            let header = fittedLine(failure ?? "Choose a slot to save", maxWidth: width - 2 * op)
             addText(header, x: max(0, (width - BitmapFont.textWidth(header)) / 2), y: frame.blockTop,
-                    height: lh, maxWidth: width - 2 * op, color: SlotPickerStyle.text)
+                    height: lh, maxWidth: width - 2 * op,
+                    color: failure == nil ? SlotPickerStyle.text : HUDPanelStyle.error)
         }
 
         for index in 0..<slotCount {

@@ -51,6 +51,24 @@ class ModelLoadError(Exception):
     """The model cannot be loaded: no job can run, so a batch stops."""
 
 
+def _prefer_chunked_attention():
+    """Without Triton (Windows) and Flash Attention (pre-Ampere GPUs), Medium's
+    SAME-L decoder runs its sliding-window attention through un-compiled
+    flex_attention, about 17 s for a 5 s take on an RTX 2080 Ti. stable-audio-3's
+    own chunked SDPA fallback computes the same attention in under 1 s (45 s of
+    audio in 1.3 s; differences are fp16 rounding), so use it when Triton is missing."""
+    try:
+        import triton  # noqa: F401
+        return
+    except ImportError:
+        pass
+    try:
+        import stable_audio_3.models.transformer as t
+        t.flex_attention_compiled = None
+    except Exception:
+        pass
+
+
 class Models:
     """The Stable Audio 3 model, loaded on the first job and kept for the rest."""
 
@@ -64,6 +82,7 @@ class Models:
             except ImportError as e:
                 raise ModelLoadError("stable_audio_3 is not importable: run this with the Python "
                                      "of a stable-audio-3 checkout (setup-sfx.ps1)") from e
+            _prefer_chunked_attention()
             self.model = None
             gc.collect()
             if torch.cuda.is_available():
@@ -158,11 +177,14 @@ def run_job(args, models: Models) -> list:
         sys.exit("--takes must be at least 1")
     xfade_s = args.loop_crossfade if args.loop_crossfade is not None else min(3.0, args.seconds / 4)
     search_s = min(1.0, args.seconds / 8)
+    # the model often fades or swells in over its first second; a loop built from
+    # that stretch pumps on every cycle, so loops skip it
+    lead_s = 1.0 if args.loop else 0.0
     # one-shots render at least 1 s and are trimmed to the sound afterwards; loops
     # render extra audio for the crossfade tail. Always a whole number of seconds:
     # Stable Audio 3 Small turns fractional durations (0.5, 1.2, 1.8 s ...) into
     # full-scale noise (measured: crest ~1.5 dB vs ~21 dB at 1, 2, 3, 4 s).
-    need = args.seconds + (xfade_s + search_s + 0.5) if args.loop else max(1.0, args.seconds)
+    need = lead_s + args.seconds + (xfade_s + search_s + 0.5) if args.loop else max(1.0, args.seconds)
     gen_s = float(math.ceil(need - 1e-6))
     if gen_s > MAX_SECONDS:
         sys.exit(f"{gen_s:.1f}s needed but the model makes at most {MAX_SECONDS:.0f}s")
@@ -187,6 +209,7 @@ def run_job(args, models: Models) -> list:
                 "sample_rate": sr, "level_db": args.level, "seconds": args.seconds,
                 "loop": bool(args.loop)}
         if args.loop:
+            audio = audio[int(lead_s * sr):]
             xf = int(xfade_s * sr)
             try:
                 cut, score = find_loop_cut(to_mono(audio), int(args.seconds * sr), xf,
@@ -195,7 +218,7 @@ def run_job(args, models: Models) -> list:
                 print(f"  !! take {n}: {e}; saved without looping")
             else:
                 audio = apply_loop(audio, cut, xf)
-                meta.update(loop_seconds=cut / sr, crossfade_seconds=xfade_s)
+                meta.update(loop_seconds=cut / sr, crossfade_seconds=xfade_s, lead_seconds=lead_s)
         elif not args.no_trim:
             audio = trim_one_shot(audio, sr)
         save_wav(path, sr, to_level(audio, args.level))

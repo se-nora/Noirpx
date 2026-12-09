@@ -1,4 +1,4 @@
-# Sound effects for Noirpx (Stable Audio 3 Small-SFX, local GPU), several takes per sound.
+# Sound effects for Noirpx (Stable Audio 3 Medium, local GPU), several takes per sound.
 #
 # Catalog, hooks and take counts: docs/sfx-plan.md (generated from this file with
 # -Catalog). Goal: Goals/Todo/sfx-generate.md. Setup: docs/audio-generation.md
@@ -21,6 +21,7 @@ param(
     [string[]] $Only       = @(),
     [int]      $SeedOffset = 0,
     [int]      $Steps      = 8,
+    [string]   $Model      = "medium",   # stable_audio_3 model id: medium (1.4B) or small-sfx (433M)
     [switch]   $Force,
     [switch]   $DryRun,
     [switch]   $Catalog    # print the catalog as a markdown table and exit
@@ -52,7 +53,7 @@ function Gen {
 
     $seed = $Seed + $SeedOffset
     $cmd = @("--prompt", $Prompt, "--seconds", "$Seconds", "--seed", "$seed", "--takes", "$Takes",
-             "--steps", "$Steps", "--output", $out)
+             "--steps", "$Steps", "--model", $Model, "--output", $out)
     if ($Loop) { $cmd += "--loop" }
     $script:Jobs += [pscustomobject]@{ Name = $Name; Out = $out; First = $first; Cmd = $cmd
         Takes = $Takes; Seconds = $Seconds; Row = "$Name`t$Takes`t$Seconds`t$seed`t$([bool]$Loop)`t$Prompt" }
@@ -63,33 +64,33 @@ function Gen {
 # ============================================================== PLAYER
 Gen player/footstep_rock    0.6 5000 6 -Event "needs a hook (player walk on rock)" "single light footstep of a woman on rough cave rock, soft leather boot, close, dry, isolated foley"
 Gen player/footstep_sand    0.6 5010 6 -Event "needs a hook (walk on sand, gravel, gunpowder)" "single light footstep of a woman in loose sand and gravel, soft crunch, close, dry, isolated foley"
-Gen player/footstep_liquid  0.7 5020 6 -Event "needs a hook (walk in shallow liquid)" "single light footstep of a woman splashing in shallow water, soft boot, close, isolated foley"
+Gen player/footstep_liquid  0.7 5020 6 -Event "needs a hook (walk in shallow liquid)" "single light footstep of a woman stepping into a shallow water puddle, boot splash, close, isolated foley"
 Gen player/footstep_ice     0.6 5030 6 -Event "needs a hook (walk on ice)" "single light footstep of a woman on hard ice, crisp crunch, soft boot, close, dry, isolated foley"
 Gen player/jump             0.7 5040 4 -Event "needs a hook (jump)" "young woman jumping, short soft effort exhale, light boot push-off and cloth whoosh, close, dry"
 Gen player/land_soft        0.6 5050 4 -Event "needs a hook (landing)" "light landing on cave floor, soft boot thud, cloth rustle, close, dry foley"
-Gen player/land_hard        0.9 5060 4 -Event "needs a hook (landing after a long fall)" "young woman landing hard on rock after a fall, short pained female grunt, boot thud, gear rattle, close, dry"
+Gen player/land_hard        0.9 5060 4 -Event "needs a hook (landing after a long fall)" "heavy landing on rock after a fall, boots hit the stone floor with a hard thud, a woman exhales sharply, close, dry foley"
 Gen player/hurt             0.8 5070 5 -Event "needs a hook (player damage; today player_hurt.wav)" "young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry"
 Gen player/death            3.0 5080 2 -Event "needs a hook (player death; today player_death.wav)" "young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark"
 Gen player/dig              1.0 5090 5 -Event "needs a hook (dig)" "magic dig into rock, chunks of stone breaking loose and crumbling, close, dry"
 Gen player/kick             0.7 5100 4 -Event "needs a hook (kick)" "boot kicking a stone block, solid thump, close, dry foley"
-Gen player/wall_slide       4.0 5110 2 -Loop -Event "needs a hook (wall slide)" "continuous scraping slide down a rough rock wall, gloves and boots on stone, steady"
-Gen player/levitation       4.0 5120 2 -Loop -Event "needs a hook (levitation)" "soft magical hovering hum, gentle airy whoosh, steady and calm"
+Gen player/wall_slide       12.0 5110 2 -Loop -Event "needs a hook (wall slide)" "steady continuous scraping of gloves and boots sliding down a rough rock wall, even and sustained, close"
+Gen player/levitation       12.0 5120 2 -Loop -Event "needs a hook (levitation)" "steady continuous low magical hum with a soft airy drone, even and sustained, dark mysterious levitation spell"
 Gen player/breath_low       2.5 5130 2 -Event "needs a hook (low stamina)" "young woman breathing heavily, exhausted female adventurer catching her breath, close, no words"
 
 # ============================================================== WAND AND SPELLS
 # One cast per projectile spell in the spell registry (AudioEvent.spellCast spellId).
-Gen wand/cast_magic_missile   1.0 5200 4 -Event "AudioEvent.spellCast magic_missile" "magic wand casting a small arcane bolt, soft bright magical whoosh with a quick rising sparkle chime, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_firebolt        1.2 5210 4 -Event "AudioEvent.spellCast firebolt" "magic wand casting a fire bolt, soft magical whoosh with a warm shimmer and a small flame flicker, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_bomb            1.0 5220 4 -Event "AudioEvent.spellCast bomb" "magic wand conjuring and tossing a small bomb, soft magical pop and a low airy whoosh, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_dig_bolt        1.0 5230 4 -Event "AudioEvent.spellCast dig_bolt" "magic wand casting an earth spell, soft deep magical whoosh with a light pebble rattle, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_ice_shard       1.0 5240 4 -Event "AudioEvent.spellCast ice_shard" "magic wand casting an ice shard, soft magical whoosh with a glassy crystalline chime, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_waterjet        1.2 5250 4 -Event "AudioEvent.spellCast waterjet" "magic wand casting a water spell, soft magical whoosh with a gentle watery bloop, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_acid_spray      1.2 5260 4 -Event "AudioEvent.spellCast acid_spray" "magic wand casting an acid spell, soft magical whoosh with a small wet bubbly gurgle, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_lava_lob        1.2 5270 4 -Event "AudioEvent.spellCast lava_lob" "magic wand casting a lava spell, soft low magical whoosh with a thick slow bubble, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_steam_cloud     1.2 5280 4 -Event "AudioEvent.spellCast steam_cloud" "magic wand casting a steam spell, soft magical whoosh with a light airy puff, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_gunpowder_blast 1.0 5290 4 -Event "AudioEvent.spellCast gunpowder_blast" "magic wand casting a powder spell, soft magical whoosh ending in a small muffled pop, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_golden_touch    1.2 5300 4 -Event "AudioEvent.spellCast golden_touch" "magic wand casting a golden spell, warm magical shimmer with soft bell-like chimes, clean and soft, gentle volume, fantasy video game spell sound"
-Gen wand/cast_blood_boil      1.2 5310 4 -Event "AudioEvent.spellCast blood_boil" "magic wand casting dark blood magic, low ominous magical hum with a soft wet pulse, clean and soft, gentle volume, fantasy video game spell sound"
+Gen wand/cast_magic_missile   1.0 5200 4 -Event "AudioEvent.spellCast magic_missile" "magic wand casting a dark arcane bolt, deep low whoosh with a hollow resonant pulse, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_firebolt        1.2 5210 4 -Event "AudioEvent.spellCast firebolt" "magic wand casting a dark fire bolt, deep low whoosh with a smoky ember rumble, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_bomb            1.0 5220 4 -Event "AudioEvent.spellCast bomb" "magic wand casting a dark conjured bomb being tossed, low muffled thump and a deep airy whoosh, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_dig_bolt        1.0 5230 4 -Event "AudioEvent.spellCast dig_bolt" "magic wand casting a dark earth spell, deep rumbling whoosh with a gritty stone grind, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_ice_shard       1.0 5240 4 -Event "AudioEvent.spellCast ice_shard" "magic wand casting a dark ice shard, low cold whoosh with a deep creaking frost crack, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_waterjet        1.2 5250 4 -Event "AudioEvent.spellCast waterjet" "magic wand casting a dark water spell, deep low whoosh with a heavy murky gush, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_acid_spray      1.2 5260 4 -Event "AudioEvent.spellCast acid_spray" "magic wand casting a dark acid spell, low whoosh with a thick sinister wet gurgle, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_lava_lob        1.2 5270 4 -Event "AudioEvent.spellCast lava_lob" "magic wand casting a dark lava spell, deep low whoosh with a thick slow molten bubble, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_steam_cloud     1.2 5280 4 -Event "AudioEvent.spellCast steam_cloud" "magic wand casting a dark steam spell, low breathy whoosh with a deep hollow exhale, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_gunpowder_blast 1.0 5290 4 -Event "AudioEvent.spellCast gunpowder_blast" "magic wand casting a dark powder spell, low whoosh ending in a deep muffled thud, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_golden_touch    1.2 5300 4 -Event "AudioEvent.spellCast golden_touch" "magic wand casting a dark golden spell, low mysterious hum with a deep metallic resonance, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
+Gen wand/cast_blood_boil      1.2 5310 4 -Event "AudioEvent.spellCast blood_boil" "magic wand casting dark blood magic, low ominous hum with a deep wet heartbeat pulse, mysterious and ominous, low pitched, clean, gentle volume, dark fantasy video game spell sound"
 Gen wand/fizzle               0.8 5320 4 -Event "needs a hook (cast with empty mana)" "failed spell fizzle, weak sputtering spark and puff, short"
 Gen wand/recharge             1.2 5330 3 -Event "needs a hook (wand recharged)" "magic wand recharging, rising soft hum ending in a gentle click, short"
 Gen wand/slot_switch          0.4 5340 4 -Event "needs a hook (wand slot switch)" "quick wooden wand handling click and soft magical tick, very short"
@@ -108,9 +109,9 @@ Gen material/explosion_small  2.0 5500 3 -Event "AudioEvent.explosion (low power
 Gen material/explosion_medium 3.0 5510 3 -Event "AudioEvent.explosion (mid power)" "medium explosion in a cave, punchy blast, rumbling debris"
 Gen material/explosion_large  4.5 5520 3 -Event "AudioEvent.explosion (high power)" "huge explosion in a cave, deep boom, shockwave, long rumbling collapse"
 Gen material/ignite           1.0 5530 4 -Event "materialContact fire (new fire)" "fire igniting, quick whoosh as flames catch, short"
-Gen material/fire             6.0 5540 2 -Loop -Event "materialContact fire (ongoing); today fire_crackle.wav" "steady crackling fire, burning wood and oil, flames, close"
+Gen material/fire             16.0 5540 2 -Loop -Event "materialContact fire (ongoing); today fire_crackle.wav" "steady crackling fire, burning wood and oil, flames, close"
 Gen material/splash           1.0 5550 5 -Event "materialContact water; today water_splash.wav" "splash into water, falling debris hitting a pool, close"
-Gen material/water_flow       6.0 5560 2 -Loop -Event "materialContact water (flowing); today water_flow.wav" "steady trickling water flowing over cave rocks, close"
+Gen material/water_flow       16.0 5560 2 -Loop -Event "materialContact water (flowing); today water_flow.wav" "steady trickling water flowing over cave rocks, close"
 Gen material/lava_bubble      1.5 5570 4 -Event "materialContact lava; today lava_bubble.wav" "thick molten lava bubble popping, deep gloopy burst"
 Gen material/acid_sizzle      1.5 5580 4 -Event "materialContact acid; today acid_sizzle.wav" "acid eating through rock, harsh fizzing sizzle"
 Gen material/steam_hiss       1.5 5590 4 -Event "materialContact water+lava/fire; today steam_hiss.wav" "steam bursting from water on hot rock, sharp hiss"
@@ -121,7 +122,7 @@ Gen material/sand_pour        2.0 5630 4 -Event "materialContact sand; today san
 Gen material/gunpowder_fizz   1.5 5640 3 -Event "materialContact gunpowder + fire" "gunpowder fuse fizzing and sparking, crackling hiss"
 Gen material/electric_zap     1.0 5650 5 -Event "materialContact electricity; today electric_zap.wav" "electric spark zap, crackling discharge, short"
 Gen material/gas_whoosh       2.0 5660 3 -Event "materialContact gas + fire" "flammable gas igniting, sudden deep whoosh of fire"
-Gen material/gas_hiss         3.0 5670 2 -Loop -Event "materialContact gas; today gas_hiss.wav" "steady gas leaking from a crack, soft continuous hiss"
+Gen material/gas_hiss         10.0 5670 2 -Loop -Event "materialContact gas; today gas_hiss.wav" "steady gas leaking from a crack, soft continuous hiss"
 
 # ============================================================== WORLD
 Gen world/cave_in        6.0 5700 2 -Event "needs a hook (world event: cave-in)" "cave ceiling collapsing, deep rumble, falling boulders, dust"
@@ -139,11 +140,58 @@ Gen world/door_close     1.2 5780 2 -Event "door close; today door_close.wav" "h
 Gen creature/attack_swipe    0.7 5800 5 -Event "needs a hook (melee attack)" "creature claw swipe, fast whoosh, short"
 Gen creature/spit            0.8 5810 4 -Event "needs a hook (spitling, turretmoth shot)" "creature spitting a glob of slime, wet launch, short"
 Gen creature/alert           1.0 5820 4 -Event "needs a hook (creature notices player)" "small cave creature alarmed chitter and hiss, short, no human voice"
-Gen creature/wings           3.0 5830 2 -Loop -Event "needs a hook (emberwing, splitwing flight)" "leathery wings flapping steadily, cave creature in flight"
-Gen creature/burrow          5.0 5840 2 -Loop -Event "needs a hook (worms burrowing)" "giant worm burrowing through earth, grinding dirt and rock, continuous"
+Gen creature/wings           10.0 5830 2 -Loop -Event "needs a hook (emberwing, splitwing flight)" "leathery wings flapping steadily, cave creature in flight"
+Gen creature/burrow          12.0 5840 2 -Loop -Event "needs a hook (worms burrowing)" "giant worm burrowing through earth, grinding dirt and rock, continuous"
 Gen creature/boss_roar       4.0 5850 2 -Event "needs a hook (boss appears)" "monstrous roar of a huge cave beast, deep and terrifying, echoing"
 Gen creature/boss_phase      4.0 5860 2 -Event "needs a hook (boss phase change)" "giant monster enraged, deep guttural growl with rumbling ground"
 Gen creature/boss_slam       2.5 5870 3 -Event "needs a hook (boss slam attack)" "enormous creature slamming the ground, heavy impact, rocks shaking"
+
+# ============================================================== CREATURE VOCALS
+# Per-species hurt and death, replacing the procedural creature-<id>-hurt/-death.caf.
+Gen creature/generic_hurt             0.5 7000 3 -Event "creatureHurt (fallback; today creature-hurt.caf)" "small cave creature hurt, short pained squeal, close, dry, no human voice"
+Gen creature/generic_death            1.0 7010 2 -Event "creatureDeath (fallback; today creature-death.caf)" "small cave creature dying, fading pained cry, close, dry, no human voice"
+Gen creature/crawler_hurt             0.5 7020 3 -Event "creatureHurt crawler (today creature-crawler-hurt.caf)" "small fleshy cave crawler bug, chittering insect, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/crawler_death            1.0 7030 2 -Event "creatureDeath crawler (today creature-crawler-death.caf)" "small fleshy cave crawler bug, chittering insect, dying, fading death cry, close, dry, no human voice"
+Gen creature/basher_hurt              0.5 7040 3 -Event "creatureHurt basher (today creature-basher-hurt.caf)" "armored beetle-like cave brute, heavy shell, low growl, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/basher_death             1.0 7050 2 -Event "creatureDeath basher (today creature-basher-death.caf)" "armored beetle-like cave brute, heavy shell, low growl, dying, fading death cry, close, dry, no human voice"
+Gen creature/scuttler_hurt            0.5 7060 3 -Event "creatureHurt scuttler (today creature-scuttler-hurt.caf)" "small insect bug, fast clicking chitter, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/scuttler_death           1.0 7070 2 -Event "creatureDeath scuttler (today creature-scuttler-death.caf)" "small insect bug, fast clicking chitter, dying, fading death cry, close, dry, no human voice"
+Gen creature/bounder_hurt             0.5 7080 3 -Event "creatureHurt bounder (today creature-bounder-hurt.caf)" "round fleshy hopping cave creature, springy croak, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/bounder_death            1.0 7090 2 -Event "creatureDeath bounder (today creature-bounder-death.caf)" "round fleshy hopping cave creature, springy croak, dying, fading death cry, close, dry, no human voice"
+Gen creature/skitter_hurt             0.5 7100 3 -Event "creatureHurt skitter (today creature-skitter-hurt.caf)" "tiny skittering cave critter, squeaky chirp, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/skitter_death            1.0 7110 2 -Event "creatureDeath skitter (today creature-skitter-death.caf)" "tiny skittering cave critter, squeaky chirp, dying, fading death cry, close, dry, no human voice"
+Gen creature/emberwing_hurt           0.5 7120 3 -Event "creatureHurt emberwing (today creature-emberwing-hurt.caf)" "fiery flying cave bat creature, crackling embers, screech, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/emberwing_death          1.0 7130 2 -Event "creatureDeath emberwing (today creature-emberwing-death.caf)" "fiery flying cave bat creature, crackling embers, screech, dying, fading death cry, close, dry, no human voice"
+Gen creature/slimeskimmer_hurt        0.5 7140 3 -Event "creatureHurt slimeskimmer (today creature-slimeskimmer-hurt.caf)" "slimy swimming cave creature, wet gurgle, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/slimeskimmer_death       1.0 7150 2 -Event "creatureDeath slimeskimmer (today creature-slimeskimmer-death.caf)" "slimy swimming cave creature, wet gurgle, dying, fading death cry, close, dry, no human voice"
+Gen creature/crystalstalker_hurt      0.5 7160 3 -Event "creatureHurt crystalstalker (today creature-crystalstalker-hurt.caf)" "crystal-shelled climbing cave stalker, glassy clicking, resonant chime, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/crystalstalker_death     1.0 7170 2 -Event "creatureDeath crystalstalker (today creature-crystalstalker-death.caf)" "crystal-shelled climbing cave stalker, glassy clicking, resonant chime, dying, fading death cry, close, dry, no human voice"
+Gen creature/spitling_hurt            0.5 7180 3 -Event "creatureHurt spitling (today creature-spitling-hurt.caf)" "small flying fire-spitting cave creature, hissing gurgle, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/spitling_death           1.0 7190 2 -Event "creatureDeath spitling (today creature-spitling-death.caf)" "small flying fire-spitting cave creature, hissing gurgle, dying, fading death cry, close, dry, no human voice"
+Gen creature/chargeshade_hurt         0.5 7200 3 -Event "creatureHurt chargeshade (today creature-chargeshade-hurt.caf)" "shadowy charging cave beast, breathy snarl, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/chargeshade_death        1.0 7210 2 -Event "creatureDeath chargeshade (today creature-chargeshade-death.caf)" "shadowy charging cave beast, breathy snarl, dying, fading death cry, close, dry, no human voice"
+Gen creature/burstback_hurt           0.5 7220 3 -Event "creatureHurt burstback (today creature-burstback-hurt.caf)" "bloated flying spore creature, puffy wheeze, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/burstback_death          1.0 7230 2 -Event "creatureDeath burstback (today creature-burstback-death.caf)" "bloated flying spore creature, puffy wheeze, dying, fading death cry, close, dry, no human voice"
+Gen creature/turretmoth_hurt          0.5 7240 3 -Event "creatureHurt turretmoth (today creature-turretmoth-hurt.caf)" "armored stationary giant moth, dry rattling buzz, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/turretmoth_death         1.0 7250 2 -Event "creatureDeath turretmoth (today creature-turretmoth-death.caf)" "armored stationary giant moth, dry rattling buzz, dying, fading death cry, close, dry, no human voice"
+Gen creature/healmender_hurt          0.5 7260 3 -Event "creatureHurt healmender (today creature-healmender-hurt.caf)" "small floating cave creature, soft cooing warble, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/healmender_death         1.0 7270 2 -Event "creatureDeath healmender (today creature-healmender-death.caf)" "small floating cave creature, soft cooing warble, dying, fading death cry, close, dry, no human voice"
+Gen creature/cowardmite_hurt          0.5 7280 3 -Event "creatureHurt cowardmite (today creature-cowardmite-hurt.caf)" "tiny timid cave mite, high frightened squeak, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/cowardmite_death         1.0 7290 2 -Event "creatureDeath cowardmite (today creature-cowardmite-death.caf)" "tiny timid cave mite, high frightened squeak, dying, fading death cry, close, dry, no human voice"
+Gen creature/suicidegrub_hurt         0.5 7300 3 -Event "creatureHurt suicidegrub (today creature-suicidegrub-hurt.caf)" "swollen fizzing cave grub, wet bubbling squeal, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/suicidegrub_death        1.0 7310 2 -Event "creatureDeath suicidegrub (today creature-suicidegrub-death.caf)" "swollen fizzing cave grub, wet bubbling squeal, dying, fading death cry, close, dry, no human voice"
+Gen creature/smallworm_hurt           0.5 7320 3 -Event "creatureHurt smallworm (today creature-smallworm-hurt.caf)" "small burrowing worm, slimy squelch, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/smallworm_death          1.0 7330 2 -Event "creatureDeath smallworm (today creature-smallworm-death.caf)" "small burrowing worm, slimy squelch, dying, fading death cry, close, dry, no human voice"
+Gen creature/largeworm_hurt           0.5 7340 3 -Event "creatureHurt largeworm (today creature-largeworm-hurt.caf)" "giant burrowing cave worm, deep earthy groan, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/largeworm_death          1.0 7350 2 -Event "creatureDeath largeworm (today creature-largeworm-death.caf)" "giant burrowing cave worm, deep earthy groan, dying, fading death cry, close, dry, no human voice"
+Gen creature/broodmaw_hurt            0.5 7360 3 -Event "creatureHurt broodmaw (today creature-broodmaw-hurt.caf)" "large brood mother cave creature, deep wet gurgling growl, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/broodmaw_death           1.0 7370 2 -Event "creatureDeath broodmaw (today creature-broodmaw-death.caf)" "large brood mother cave creature, deep wet gurgling growl, dying, fading death cry, close, dry, no human voice"
+Gen creature/broodmite_hurt           0.5 7380 3 -Event "creatureHurt broodmite (today creature-broodmite-hurt.caf)" "medium brood cave creature, wet chittering, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/broodmite_death          1.0 7390 2 -Event "creatureDeath broodmite (today creature-broodmite-death.caf)" "medium brood cave creature, wet chittering, dying, fading death cry, close, dry, no human voice"
+Gen creature/splitwing_hurt           0.5 7400 3 -Event "creatureHurt splitwing (today creature-splitwing-hurt.caf)" "winged splitting cave creature, raspy flutter and screech, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/splitwing_death          1.0 7410 2 -Event "creatureDeath splitwing (today creature-splitwing-death.caf)" "winged splitting cave creature, raspy flutter and screech, dying, fading death cry, close, dry, no human voice"
+Gen creature/splitling_hurt           0.5 7420 3 -Event "creatureHurt splitling (today creature-splitling-hurt.caf)" "tiny split-off cave creature, high squeal, hit and hurt, short pained cry, close, dry, no human voice"
+Gen creature/splitling_death          1.0 7430 2 -Event "creatureDeath splitling (today creature-splitling-death.caf)" "tiny split-off cave creature, high squeal, dying, fading death cry, close, dry, no human voice"
 
 # ============================================================== UI
 Gen ui/menu_move       0.3 5900 4 -Event "needs a hook (menu move)" "soft subtle interface tick, short wooden click"
@@ -157,14 +205,14 @@ Gen ui/grid_place      0.6 5970 4 -Event "needs a hook (spell placed in crafting
 
 # ============================================================== AMBIENCE (beds under the music)
 # Stable Audio Open makes at most 47 s, so beds are 40 s loops (not 60 s).
-Gen ambience/surface    40 6000 1 -Loop -Event "AudioEvent.ambientBed surface"    "cave entrance ambience, soft wind through the opening, distant water drips, no music"
-Gen ambience/mine       40 6010 1 -Loop -Event "AudioEvent.ambientBed mine"       "abandoned mine ambience, creaking timber supports, settling dust, distant drips, no music"
-Gen ambience/coal       40 6020 1 -Loop -Event "AudioEvent.ambientBed coal"       "underground coal works ambience, low machinery hum, distant clanks, no music"
-Gen ambience/flooded    40 6030 1 -Loop -Event "AudioEvent.ambientBed flooded"    "flooded cave ambience, water gently lapping against rock, echoing drips, no music"
-Gen ambience/frozen     40 6040 1 -Loop -Event "AudioEvent.ambientBed frozen"     "frozen ice cave ambience, cold wind, ice creaking and groaning, no music"
-Gen ambience/fungal     40 6050 1 -Loop -Event "AudioEvent.ambientBed fungal"     "damp fungal cave ambience, soft squelches, spores, slow drips, no music"
-Gen ambience/ember      40 6060 1 -Loop -Event "AudioEvent.ambientBed ember"      "volcanic cave ambience, deep lava rumble, bubbling magma, hot hiss, no music"
-Gen ambience/crystallab 40 6070 1 -Loop -Event "AudioEvent.ambientBed crystallab" "crystal laboratory cave ambience, faint electric hum, resonant crystal tones, no music"
+Gen ambience/surface    60 6000 1 -Loop -Event "AudioEvent.ambientBed surface"    "cave entrance ambience, soft wind through the opening, distant water drips, no music"
+Gen ambience/mine       60 6010 1 -Loop -Event "AudioEvent.ambientBed mine"       "abandoned mine ambience, creaking timber supports, settling dust, distant drips, no music"
+Gen ambience/coal       60 6020 1 -Loop -Event "AudioEvent.ambientBed coal"       "underground coal works ambience, low machinery hum, distant clanks, no music"
+Gen ambience/flooded    60 6030 1 -Loop -Event "AudioEvent.ambientBed flooded"    "flooded cave ambience, water gently lapping against rock, echoing drips, no music"
+Gen ambience/frozen     60 6040 1 -Loop -Event "AudioEvent.ambientBed frozen"     "frozen ice cave ambience, cold wind, ice creaking and groaning, no music"
+Gen ambience/fungal     60 6050 1 -Loop -Event "AudioEvent.ambientBed fungal"     "damp fungal cave ambience, soft squelches, spores, slow drips, no music"
+Gen ambience/ember      60 6060 1 -Loop -Event "AudioEvent.ambientBed ember"      "volcanic cave ambience, deep lava rumble, bubbling magma, hot hiss, no music"
+Gen ambience/crystallab 60 6070 1 -Loop -Event "AudioEvent.ambientBed crystallab" "crystal laboratory cave ambience, faint electric hum, resonant crystal tones, no music"
 
 # ============================================================== RUN
 $totalTakes = ($script:Rows | Measure-Object Takes -Sum).Sum
@@ -176,7 +224,7 @@ if ($Catalog) {
         "| ``$($r.Name)`` | $($r.Event) | $($r.Takes) | $($r.Seconds) s | $(if ($r.Loop) { 'loop' } else { '' }) | $($r.Prompt) |"
     }
     ""
-    "$($script:Rows.Count) sounds, $totalTakes takes, {0:N0} s of audio." -f $totalSecs
+    "$($script:Rows.Count) sounds, $totalTakes takes, {0} s of audio." -f [math]::Round($totalSecs)
     return
 }
 

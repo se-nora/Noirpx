@@ -178,5 +178,9 @@ echo "ok   slot-wait"
 rc=0; slot_wait 'sleep 30' > "$work/out-nowait.txt" 2>&1 || rc=$?
 [ "$rc" = 124 ] || { echo "FAIL slot-wait: a silent child was not stopped (exit $rc)"; cat "$work/out-nowait.txt"; exit 1; }
 echo "ok   slot-wait-silent"
+# The wall limit applies again once the child stops waiting.
+rc=0; slot_wait 'i=0; while [ $i -lt 4 ]; do : > "$NOIRPX_SLOT_WAIT_MARK"; sleep 0.5; i=$((i+1)); done; sleep 30' > "$work/out-after.txt" 2>&1 || rc=$?
+[ "$rc" = 124 ] || { echo "FAIL slot-wait: a child silent after waiting was not stopped (exit $rc)"; cat "$work/out-after.txt"; exit 1; }
+echo "ok   slot-wait-then-silent"
 
 echo "all run-unit-tests self-tests passed"

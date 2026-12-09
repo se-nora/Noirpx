@@ -6,10 +6,10 @@
 # The unit-test and hosted-test builds reuse this worktree's own .build
 # directory (SwiftPM's default scratch path) and DerivedData/mac-release, so a
 # second run with no source change is incremental. The warning gate's three
-# builds are always clean and live in .build/warning-gate/. .build/ and DerivedData/ are git-ignored and unique
-# per worktree, so separate worktrees can run checks concurrently; never run
-# two checks at once in one worktree (they would contend on the shared .build
-# lock). Different worktrees are independent.
+# builds are always clean and live in .build/warning-gate/. .build/ and
+# DerivedData/ are git-ignored and unique per worktree, so separate worktrees
+# can run checks concurrently; never run two checks at once in one worktree
+# (they would contend on the shared .build lock). Different worktrees are independent.
 #
 # The unit tests run through scripts/run-unit-tests.py, which runs the XCTest
 # cases in batches on one process per worker slot (scheduled from the

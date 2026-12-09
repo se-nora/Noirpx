@@ -136,7 +136,8 @@ Gen world/door_open      1.5 5770 2 -Event "needs a hook (door opens, once there
 Gen world/door_close     1.2 5780 2 -Event "needs a hook (door closes, once there are doors; today door_close.wav)" "heavy wooden door slamming shut, iron latch"
 
 # ============================================================== CREATURES
-# Per-species hurt/death vocals already exist (audio-assets-creature-vocals) and are not redone.
+# Per-species hurt/death vocals are further down (CREATURE VOCALS); they replace the
+# procedural ones from audio-assets-creature-vocals.
 Gen creature/attack_swipe    0.7 5800 5 -Event "needs a hook (melee attack)" "creature claw swipe, fast whoosh, short"
 Gen creature/spit            0.8 5810 4 -Event "needs a hook (spitling, turretmoth shot)" "creature spitting a glob of slime, wet launch, short"
 Gen creature/alert           1.0 5820 4 -Event "needs a hook (creature notices player)" "small cave creature alarmed chitter and hiss, short, no human voice"

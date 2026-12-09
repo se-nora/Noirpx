@@ -205,9 +205,13 @@ if errors:
 manifest_path = os.path.join(dst_root, "manifest.json")
 if args.partial:
     done = {e["file"] for e in entries}
+    kept = []
     if os.path.exists(manifest_path):
         with open(manifest_path, encoding="utf-8") as f:
-            entries += [e for e in json.load(f) if e["file"] not in done]
+            kept = [e for e in json.load(f) if e["file"] not in done]
+    for e in kept:
+        e["event"] = events.get(e["sound"], e["event"])   # catalog edits reach kept takes too
+    entries += kept
 else:
     keep = {os.path.normcase(os.path.join(dst_root, e["file"].replace("/", os.sep))) for e in entries}
     for old in glob.glob(os.path.join(dst_root, "*", "*.m4a")):
@@ -219,5 +223,6 @@ entries.sort(key=lambda e: e["file"])
 with open(manifest_path, "w", encoding="utf-8", newline="\n") as f:
     json.dump(entries, f, indent=2)
     f.write("\n")
-total = sum(os.path.getsize(os.path.join(dst_root, e["file"])) for e in entries)
+paths = [os.path.join(dst_root, e["file"]) for e in entries]
+total = sum(os.path.getsize(p) for p in paths if os.path.exists(p))
 print(f"{len(entries)} takes of {len({e['sound'] for e in entries})} sounds, {total / 1e6:.1f} MB")

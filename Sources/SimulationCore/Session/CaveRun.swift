@@ -73,13 +73,28 @@ public struct CaveRun {
     /// Chebyshev reach, in cells from the character center, for fluid interaction.
     public static let flaskReach = 3
 
-    /// Current level index (starts at 1). Increments when the character reaches the goal.
+    /// Current level index (starts at 1). The next level's run, built by `exitSanctuary()` or the
+    /// `.noSanctuary` branch of `nextLevel`, carries `level + 1`.
     public private(set) var level: Int = 1
     /// Run modifiers applied at creation (hardcore, noSanctuary, pacifist).
     public let modifiers: RunModifiers
     /// Biome name for the current level (e.g., "surface", "collapsed mine").
     public private(set) var biomeName: String = "surface"
-    /// Set to true when the character reaches the goal cell (bottom of shaft).
+
+    /// Completion band fraction: body bottom row ≤ extents.minY + height / 16 completes the level.
+    public static let completionBandFraction: Int = 16
+
+    /// Internal: the Y coordinate of the exit band (world bottom + height/16).
+    internal var exitBandY: Int {
+        world.extents.minY + size.height / Self.completionBandFraction
+    }
+
+    /// Cells from the character's body bottom to the exit band (positive = above band, 0 = on band, negative = below).
+    public var cellsToExitBand: Int {
+        character.position.y - exitBandY
+    }
+
+    /// Set to true when the character reaches the exit band.
     /// GameModel polls this via `isLevelComplete` and calls nextLevel() to transition.
     internal var levelComplete: Bool = false
     /// Public getter for levelComplete for cross-module access.
@@ -124,7 +139,7 @@ public struct CaveRun {
     var maxGlobalExcavations: Int
 
     /// Biome hazards (e.g., falling ice). Session state only, not in snapshot/digest.
-    internal private(set) var biomeHazards: [BiomeHazard] = []
+    internal var biomeHazards: [BiomeHazard] = []
     /// Next biome hazard ID to assign.
     internal private(set) var nextHazardId: UInt64 = 1
 
@@ -732,12 +747,16 @@ public struct CaveRun {
 
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
     /// character advance (owns the landing event) → protection-timer decrement →
-    /// creature pass → material damage → fall damage → fall-limit check.
+    /// creature pass → material damage → fall damage → fall-limit check → level completion (band rule).
     /// Terminal outcomes freeze further input and paint.
-    /// When in sanctuary (sanctuaryState == .inSanctuary), skips goal-reach, fall-limit,
-    /// damage, and creature spawns — the sanctuary is a safe zone.
+    /// When in sanctuary (sanctuaryState == .inSanctuary), biome hazards do not advance,
+    /// creature pass is skipped, and the exit-band completion check is not evaluated.
     public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false, activeChunks: ChunkRegion? = nil) throws {
         guard outcome == .playing else { return }
+
+        // Latch: once levelComplete is true, do no further work — no gold, no simulation,
+        // no damage, no death — until nextLevel() or exitSanctuary() is called.
+        if levelComplete { return }
 
         // 1. Collect gold touched by the character's body on the current snapshot,
         //     before material physics can move gold cells (e.g. falling).
@@ -748,23 +767,25 @@ public struct CaveRun {
         simulation.ownerBodyCells = Set(character.bodyCells)
         try simulation.advance(activeChunks: activeChunks)
 
-        // 2b. Advance biome hazards (falling ice) on the post-material snapshot.
+        // 2b. Advance biome hazards (falling ice) on the post-material snapshot — only outside sanctuary.
         //     Hazards fall first, then character moves into their path.
-        let hazardResult = advanceBiomeHazards(
-            hazards: &biomeHazards,
-            materialAt: { simulation.materialForGameplay(at: $0) },
-            characterBody: character.bodyCells,
-            worldBounds: Simulation.coordinateBounds
-        )
-        biomeHazards.removeAll { hazardResult.landedRemovalIDs.contains($0.id) }
+        if sanctuaryState == .notInSanctuary {
+            let hazardResult = advanceBiomeHazards(
+                hazards: &biomeHazards,
+                materialAt: { simulation.materialForGameplay(at: $0) },
+                characterBody: character.bodyCells,
+                worldBounds: Simulation.coordinateBounds
+            )
+            biomeHazards.removeAll { hazardResult.landedRemovalIDs.contains($0.id) }
 
-        // 2c. Apply player damage from biome hazards (gated on protection timer).
-        if damageProtectionTimer == 0 && !hazardResult.playerDamage.isEmpty {
-            // Each hazard deals its damage once; use the heaviest hit this tick.
-            let totalDamage = hazardResult.playerDamage.map { $0.damage }.max() ?? 0
-            if totalDamage > 0 {
-                damagePlayer(units: totalDamage, cause: .fallingIce)
-                if outcome == .died { return }
+            // 2c. Apply player damage from biome hazards (gated on protection timer) — only outside sanctuary.
+            if damageProtectionTimer == 0 && !hazardResult.playerDamage.isEmpty {
+                // Each hazard deals its damage once; use the heaviest hit this tick.
+                let totalDamage = hazardResult.playerDamage.map { $0.damage }.max() ?? 0
+                if totalDamage > 0 {
+                    damagePlayer(units: totalDamage, cause: .fallingIce)
+                    if outcome == .died { return }
+                }
             }
         }
 
@@ -781,7 +802,7 @@ public struct CaveRun {
             nextTick: nextTick
         )
 
-        // In sanctuary: skip damage, goal, fall-limit, and creatures.
+        // In sanctuary: skip damage, exit-band completion, fall-limit, and creatures.
         if case .inSanctuary = sanctuaryState {
             // Still decrement protection timer (harmless).
             if damageProtectionTimer > 0 {
@@ -824,17 +845,21 @@ public struct CaveRun {
             }
         }
 
-        // 8. Goal reach — character at the bottom-of-shaft goal cell completes the level.
-        if outcome == .playing && character.position == world.goal {
-            levelComplete = true
-        }
-
-        // 9. Fall-limit breach — instant death
+        // 8. Fall-limit breach — instant death
         if character.position.y <= fallLimit {
             lastDamageCause = .fellBelowLimit
             causeOfDeath = lastDamageCause
             outcome = .died
             return
+        }
+
+        // 9. Level completion (band rule) — body bottom row at or below extents.minY + height/16.
+        //    Only evaluated when playing and not in sanctuary. Death on same tick takes precedence
+        //    because damage steps (6, 7) and the fall limit (8) set outcome = .died and return early.
+        if outcome == .playing && sanctuaryState == .notInSanctuary {
+            if character.position.y <= exitBandY {
+                levelComplete = true
+            }
         }
     }
 
@@ -842,7 +867,7 @@ public struct CaveRun {
     /// If not currently in a sanctuary, generates the sanctuary world + shop inventory,
     /// applies full heal, and returns the sanctuary run.
     /// If `.noSanctuary` modifier is set, skips sanctuary and directly creates the next level.
-    /// If currently in a sanctuary, this should not be called directly; use `exitSanctuary(purchase:)` instead.
+    /// If currently in a sanctuary, this should not be called directly; use `exitSanctuary()` instead.
     public mutating func nextLevel(unlockedSpellIds: [String]) -> CaveRun? {
         guard levelComplete else { return nil }
 
@@ -859,17 +884,11 @@ public struct CaveRun {
                                           modifiers: modifiers,
                                           schedule: simulation.schedule) else { return nil }
 
-            next.wands = self.wands
-            next.runGold = self.runGold
-            next.flask = self.flask
+            let carried = captureCarriedState()
+            next.applyCarriedState(carried)
             next.sanctuaryState = .notInSanctuary
-            next.level = nextLevelIndex
-            next.activePerks = self.activePerks
-            next.perkMaxHealthBonus = self.perkMaxHealthBonus
-            next.perkFasterManaRegenMultiplier = self.perkFasterManaRegenMultiplier
-            next.baseWandManaRegen = self.baseWandManaRegen
-            next.health = self.health
-            next.reapplyActivePerks()
+            // creatures, biomeHazards, excavation, IDs are already fresh from init
+
             levelComplete = false
             return next
         }
@@ -885,13 +904,28 @@ public struct CaveRun {
     }
 
     /// Internal: creates the sanctuary CaveWorld, applies full heal, builds shop inventory.
+    /// Clears all per-level state (creatures, biome hazards, excavation tracking) from the previous level.
     mutating func enterSanctuary(unlockedSpellIds: [String]) {
         // Stop the current biome ambient bed before swapping the simulation.
         simulation.emitAmbientStopAudio()
 
-        // Generate sanctuary world with indestructible walls.
+        // Generate sanctuary world FIRST.
         let sanctuaryGen = SanctuaryWorldGenerator(seed: seed, level: level, width: size.width, height: size.height)
         let sanctuaryWorld = sanctuaryGen.generate()
+
+        // Clear the previous level's per-level session state.
+        creatures.removeAll(keepingCapacity: false)
+        nextCreatureId = 1
+        wormExcavationTotals.removeAll(keepingCapacity: false)
+        globalExcavatedCells = 0
+        // Recompute the excavation cap from the sanctuary world (same rule as init:
+        // at least half of the world's cells stay non-empty).
+        let worldCellCount = size.width * size.height
+        let initialNonEmptyCount = worldCellCount - sanctuaryWorld.materialCounts[.empty, default: 0]
+        maxGlobalExcavations = max(0, initialNonEmptyCount - worldCellCount / 2)
+
+        biomeHazards.removeAll(keepingCapacity: false)
+        nextHazardId = 1
 
         // Generate deterministic shop inventory from unlocked spells + seed + level.
         let shopInventory = SanctuaryShopGenerator.generate(seed: seed, level: level, unlockedSpellIds: unlockedSpellIds)
@@ -938,22 +972,79 @@ public struct CaveRun {
                                       modifiers: modifiers,
                                       schedule: simulation.schedule) else { return nil }
 
-        // Preserve cross-level state.
-        next.wands = self.wands
-        next.runGold = self.runGold
-        next.flask = self.flask
+        let carried = captureCarriedState()
+        next.applyCarriedState(carried)
         next.sanctuaryState = .notInSanctuary
-        next.level = nextLevelIndex
-        next.activePerks = self.activePerks
-        next.perkMaxHealthBonus = self.perkMaxHealthBonus
-        next.perkFasterManaRegenMultiplier = self.perkFasterManaRegenMultiplier
-        next.baseWandManaRegen = self.baseWandManaRegen
-        next.health = self.health
-
-        // Reapply active perks to the new level (idempotent, will cap health at new max).
-        next.reapplyActivePerks()
+        // creatures, biomeHazards, excavation, IDs are already fresh from init (and were cleared in enterSanctuary)
 
         return next
+    }
+
+    // MARK: - Cross-level state helper
+
+    /// Run-scoped state that must be carried across level transitions (both sanctuary and .noSanctuary paths).
+    /// Per-level state (creatures, biomeHazards, excavation, IDs) is NOT included — it resets per level in both paths.
+    private struct CarriedRunState {
+        var wands: [Wand]
+        var runGold: Int
+        var flask: Flask
+        var runKills: Int
+        var activePerks: Set<PerkType>
+        var perkMaxHealthBonus: Int
+        var perkFasterManaRegenMultiplier: Double
+        var baseWandManaRegen: [UInt8]
+        var health: Int
+        var runStartTick: UInt64
+        var causeOfDeath: DamageCause?
+        var lastDamageCause: DamageCause?
+        var damageProtectionTimer: Int
+    }
+
+    private func captureCarriedState() -> CarriedRunState {
+        CarriedRunState(
+            wands: wands,
+            runGold: runGold,
+            flask: flask,
+            runKills: runKills,
+            activePerks: activePerks,
+            perkMaxHealthBonus: perkMaxHealthBonus,
+            perkFasterManaRegenMultiplier: perkFasterManaRegenMultiplier,
+            baseWandManaRegen: baseWandManaRegen,
+            health: health,
+            runStartTick: runStartTick,
+            causeOfDeath: causeOfDeath,
+            lastDamageCause: lastDamageCause,
+            damageProtectionTimer: damageProtectionTimer
+        )
+    }
+
+    private mutating func applyCarriedState(_ state: CarriedRunState) {
+        wands = state.wands
+        runGold = state.runGold
+        flask = state.flask
+        runKills = state.runKills
+        activePerks = state.activePerks
+        perkMaxHealthBonus = state.perkMaxHealthBonus
+        perkFasterManaRegenMultiplier = state.perkFasterManaRegenMultiplier
+        baseWandManaRegen = state.baseWandManaRegen
+        health = state.health
+        runStartTick = state.runStartTick
+        causeOfDeath = state.causeOfDeath
+        lastDamageCause = state.lastDamageCause
+        damageProtectionTimer = state.damageProtectionTimer
+        reapplyActivePerks()  // caps health at new max, idempotent
+    }
+
+    // MARK: - Public completion entry point (for host launch-argument hook)
+
+    /// Host trigger: forces level completion when playing and not in sanctuary.
+    /// Used by the launch-argument hook in the sibling goal `level-complete-transition-wiring`.
+    /// Returns true if completion was latched; false if conditions not met.
+    @discardableResult
+    public mutating func requestLevelComplete() -> Bool {
+        guard outcome == .playing, sanctuaryState == .notInSanctuary else { return false }
+        levelComplete = true
+        return true
     }
 
     // MARK: - Perk methods

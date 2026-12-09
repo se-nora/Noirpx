@@ -1489,4 +1489,17 @@ extension CaveRunTests {
         XCTAssertEqual(enteredAtTick, sanctuaryRun?.currentTick)
         XCTAssertEqual(sanctuaryRun?.biomeName, "sanctuary", "Biome should be sanctuary")
     }
+
+    // MARK: - Exit-band completion rule (public API exposure and latch behavior)
+
+    /// cellsToExitBand is publicly exposed and reflects distance to exit band.
+    func testCellsToExitBandExposed() throws {
+        let run = try CaveRun(seed: 1, width: 128, height: 64)
+        // cellsToExitBand should be accessible and positive at start
+        XCTAssertGreaterThan(run.cellsToExitBand, 0)
+        // Verify it's computed from exitBandY
+        let expectedBandY = run.world.extents.minY + run.size.height / CaveRun.completionBandFraction
+        XCTAssertEqual(run.exitBandY, expectedBandY)
+        XCTAssertEqual(run.cellsToExitBand, run.character.position.y - run.exitBandY)
+    }
 }

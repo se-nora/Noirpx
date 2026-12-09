@@ -182,6 +182,7 @@ final class ExplosionPrimitiveTests: XCTestCase {
 
     /// Chained explosions beyond maxChainDepth (8) are processed FIFO up to the cap;
     /// excess entries are discarded, not carried to the next tick.
+    /// Exercises the production material phase (processPendingExplosions) via advance().
     func testExplosionChainDepthCapAndFIFOOrder() throws {
         var sim = Simulation(seed: 1)
 
@@ -191,10 +192,11 @@ final class ExplosionPrimitiveTests: XCTestCase {
             sim.pendingExplosions.append(ExplosionInput(center: p(i, 0), radius: 0, power: 100))
         }
 
-        // Drain the queue via the helper (simulates one tick's explosion pass).
+        // Run one tick through the material phase (processPendingExplosions is called by advance).
+        // We simulate by calling processPendingExplosions directly (it's internal, so @testable works).
         var exploded: Set<CellPosition> = []
         var blastCount = 0
-        let (_, processedCount) = sim.drainPendingExplosions(
+        _ = sim.processPendingExplosions(
             tick: 1, explodedCells: &exploded, blastCellCount: &blastCount, activeChunks: nil
         )
 
@@ -210,43 +212,42 @@ final class ExplosionPrimitiveTests: XCTestCase {
         XCTAssertFalse(exploded.contains(p(9, 0)),
                        "10th explosion must be discarded (depth cap)")
         XCTAssertEqual(exploded.count, 8, "Exactly 8 explosions processed")
-        XCTAssertEqual(processedCount, 8, "Helper must report processed count")
-        // Note: helper does NOT clear queue; caller must do it. Test calls helper directly
-        // so we manually clear to verify FIFO behavior is isolated.
-        sim.pendingExplosions.removeAll(keepingCapacity: true)
-        XCTAssertTrue(sim.pendingExplosions.isEmpty, "Queue must be drained after tick")
+        // Material phase clears ALL leftovers; queue must be empty.
+        XCTAssertTrue(sim.pendingExplosions.isEmpty, "Material phase must clear queue")
+        XCTAssertEqual(sim.explosionQueueHead, 0, "Head cursor must be reset")
     }
 
     /// Queue capacity is retained across multiple drains (keepingCapacity: true).
+    /// Exercises the production material phase via processPendingExplositions (called by advance()).
+    /// Uses radius 0 explosions (center only) to verify FIFO processing without requiring world material.
     func testPendingExplosionsCapacityReuse() throws {
         var sim = Simulation(seed: 1)
 
-        // Tick 1: queue 5 explosions, drain them
+        // Tick 1: queue 5 explosions, drain them via material phase
         for i in 0..<5 {
-            sim.pendingExplosions.append(ExplosionInput(center: p(i, 0), radius: 1, power: 100))
+            sim.pendingExplosions.append(ExplosionInput(center: p(i, 0), radius: 0, power: 100))
         }
         var exploded1: Set<CellPosition> = []
         var count1 = 0
-        let (_, processed1) = sim.drainPendingExplosions(tick: 1, explodedCells: &exploded1, blastCellCount: &count1, activeChunks: nil)
-        sim.pendingExplosions.removeAll(keepingCapacity: true)
+        _ = sim.processPendingExplosions(tick: 1, explodedCells: &exploded1, blastCellCount: &count1, activeChunks: nil)
         let capacityAfterFirstDrain = sim.pendingExplosions.capacity
         XCTAssertGreaterThan(capacityAfterFirstDrain, 0, "Capacity must be retained after first drain")
-        XCTAssertEqual(processed1, 5, "All 5 processed on first tick")
+        XCTAssertEqual(exploded1.count, 5, "All 5 processed on first tick")
 
-        // Tick 2: queue 5 more, drain again
+        // Tick 2: queue 5 more, drain again via material phase
         for i in 5..<10 {
-            sim.pendingExplosions.append(ExplosionInput(center: p(i, 0), radius: 1, power: 100))
+            sim.pendingExplosions.append(ExplosionInput(center: p(i, 0), radius: 0, power: 100))
         }
         var exploded2: Set<CellPosition> = []
         var count2 = 0
-        let (_, processed2) = sim.drainPendingExplosions(tick: 2, explodedCells: &exploded2, blastCellCount: &count2, activeChunks: nil)
-        sim.pendingExplosions.removeAll(keepingCapacity: true)
+        _ = sim.processPendingExplosions(tick: 2, explodedCells: &exploded2, blastCellCount: &count2, activeChunks: nil)
         let capacityAfterSecondDrain = sim.pendingExplosions.capacity
 
         // Capacity must not decrease (storage reused, not freed)
         XCTAssertGreaterThanOrEqual(capacityAfterSecondDrain, capacityAfterFirstDrain,
                                     "Capacity must not shrink across ticks (keepingCapacity: true)")
-        XCTAssertEqual(processed2, 5, "All 5 processed on second tick")
+        XCTAssertEqual(exploded2.count, 5, "All 5 processed on second tick")
         XCTAssertTrue(sim.pendingExplosions.isEmpty, "Queue must be empty after second drain")
+        XCTAssertEqual(sim.explosionQueueHead, 0, "Head cursor must be reset")
     }
 }

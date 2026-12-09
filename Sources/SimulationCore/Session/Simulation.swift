@@ -234,6 +234,9 @@ public struct Simulation {
     var lastExplosionDamage: ExplosionDamageEvent?
     /// Presentation-only blast flash cells from the completed tick; excluded from digest.
     var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
+    /// Head cursor for O(1) FIFO drain of pendingExplosions. Advanced by drainPendingExplosions;
+    /// compacted and reset in drainPendingExplosions for both call sites.
+    private var explosionQueueHead: Int = 0
     /// Projectile paths recorded during the projectile pass.
     /// Reset each tick; session-only data for creature and player hit detection.
     var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)] = []
@@ -1774,16 +1777,18 @@ public struct Simulation {
         // Process projectile-triggered explosions from pendingExplosions (same tick, chained).
         var localExplodedCells: Set<CellPosition> = []
         var localBlastCellCount = 0
-        let (flashCells, processedCount) = drainPendingExplosions(
+        let (flashCells, _) = drainPendingExplosions(
             tick: tick,
             explodedCells: &localExplodedCells,
             blastCellCount: &localBlastCellCount,
             activeChunks: activeChunks
         )
         let localFlash = flashCells  // Array preserves per-explosion order and duplicates
-        // Projectile phase: remove ONLY processed elements; leftovers stay for next tick.
-        if processedCount > 0 {
-            pendingExplosions.removeFirst(processedCount)
+        // Projectile phase: keep leftovers for next tick (head cursor already advanced by drain).
+        // Compact queue when head is large to avoid unbounded growth.
+        if explosionQueueHead > 1024 {
+            pendingExplosions.removeFirst(explosionQueueHead)
+            explosionQueueHead = 0
         }
         moved.formUnion(Array(localExplodedCells))
         // Projectile flash: sorted for digest stability (was already sorted in old code).
@@ -2529,7 +2534,7 @@ extension Simulation {
     /// Returns the combined blast flash cells from all explosions in this pass.
     mutating func processPendingExplosions(tick: UInt64, explodedCells: inout Set<CellPosition>, blastCellCount: inout Int, activeChunks: ChunkRegion? = nil) -> [CellPosition] {
         var flash: Set<CellPosition> = []
-        let (flashCells, processedCount) = drainPendingExplosions(
+        let (flashCells, _) = drainPendingExplosions(
             tick: tick,
             explodedCells: &explodedCells,
             blastCellCount: &blastCellCount,
@@ -2537,15 +2542,15 @@ extension Simulation {
         )
         flash.formUnion(flashCells)
         // Material phase: clear ALL leftovers (not carried to next tick).
-        if processedCount > 0 {
-            pendingExplosions.removeAll(keepingCapacity: true)
-        }
+        pendingExplosions.removeAll(keepingCapacity: true)
+        explosionQueueHead = 0
         return Array(flash).sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
-    /// Drains up to `maxDepth` explosions from `pendingExplosions` using a head cursor (O(1) per pop).
+    /// Drains up to `maxDepth` explosions from `pendingExplosions` using a persistent head cursor (O(1) per pop).
+    /// Advances `explosionQueueHead` by the number of processed explosions. Chained explosions appended
+    /// during the drain are seen by subsequent iterations (FIFO with chained entries).
     /// Returns (flashCells: [CellPosition], processedCount: Int).
-    /// Does NOT modify `pendingExplosions` - caller must remove processed elements.
     /// Flash cells are returned as a flat array in processing order (preserves per-explosion order and duplicates within an explosion).
     internal mutating func drainPendingExplosions(
         tick: UInt64,
@@ -2555,11 +2560,10 @@ extension Simulation {
         maxDepth: Int = maxChainDepth
     ) -> (flashCells: [CellPosition], processedCount: Int) {
         var depth = 0
-        var head = 0
         var flashCells: [CellPosition] = []
-        while head < pendingExplosions.count && depth < maxDepth {
-            let input = pendingExplosions[head]
-            head += 1
+        while explosionQueueHead < pendingExplosions.count && depth < maxDepth {
+            let input = pendingExplosions[explosionQueueHead]
+            explosionQueueHead += 1
             let result = applyExplosion(
                 input: input, tick: tick,
                 explodedCells: &explodedCells,

@@ -128,7 +128,8 @@ generated sound, a different take each time.
   only its loop region; tests on the loader.
 - Memory: report resident memory of the decoded one-shot buffers on macOS
   (this goal's one-shots are 175 takes, about 167 s, about 30 MB as mono
-  Float32; with the three goals that build on it about 210 s, 37 MB). If it
+  Float32; with the three goals that build on it 236 takes, about 230 s, 41 MB, close
+  to the limit below). If it
   is over 48 MB, decode lazily per sound or keep fewer takes, and record the
   choice in PLAN.md. No loop is decoded whole.
 - Bundle growth is reported. The procedural files that were replaced are gone

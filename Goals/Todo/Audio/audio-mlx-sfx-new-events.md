@@ -5,7 +5,7 @@ status: todo
 priority: 62
 complexity: 6
 track: noita
-depends: [audio-mlx-sfx-existing-events]
+depends: [sfx-integrate]
 blocked-by: []
 areas: [audio, assets, sim-rules]
 runner: claude
@@ -14,22 +14,20 @@ group: audio
 
 ## Why
 
-PLAN.md pillar 6 (presentation and feel). `generate-audio-assets-mlx` produced
-sounds for the player being hurt and dying, picking something up, using the
-flask and a spell hitting its target. The game has no audio event for any of
-these, so the player hears nothing when their own character takes damage or
-dies, collects gold, or fills, pours or throws the flask. After this goal each
-of those actions plays its generated sound.
+PLAN.md pillar 6 (presentation and feel). The Stable Audio 3 set
+(`Assets/audio/sfx/`, `docs/sfx-plan.md`) has sounds for the player being hurt
+and dying, picking up gold, using the flask and a spell hitting its target. The
+game has no audio event for any of these, so the player hears nothing when
+their own character takes damage or dies, collects gold, or fills, pours or
+throws the flask. After this goal each of those actions plays its generated
+sound, a different take each time.
+
+Rewritten 2026-12-09: the sounds first came from AudioGen WAVs converted to
+CAFs. Those WAVs are non-commercial (`docs/audio-licences.md`) and are deleted
+by `sfx-integrate`; the event contract and call sites below are unchanged. The
+id keeps its old name.
 
 ## Scope
-
-**Licence and replacement (2026-12-09).** The AudioGen WAVs this goal converts
-are non-commercial (CC-BY-NC 4.0 weights, `docs/audio-licences.md`): what it
-bundles from them is for development builds only and must not reach a release.
-`sfx-integrate` later replaces every bundled file converted from them with the
-Stable Audio 3 takes in `Assets/audio/sfx/<category>/` and deletes the WAVs.
-The lasting part of this goal is its events, call sites, resolver and manifest
-keys; keep the conversions simple.
 
 - **Event contract** (`Sources/SimulationCore/Session/AudioEvent.swift`): add
 
@@ -61,33 +59,31 @@ keys; keep the conversions simple.
     `flaskThrow` from `throwFlask` on success.
   - `spellHit` when a projectile damages a creature, at most once per creature
     per tick.
-- **Assets**: extend `scripts/convert-sfx-assets.py` with these rows, same
-  format as the other converted effects:
+- **Sounds**: map the new events in `AudioManifest.json`, in the key-to-takes
+  form `sfx-integrate` introduces, and bundle their takes through
+  `scripts/bundle-sfx-assets.sh` if that goal did not already:
 
-  | Source | Bundled as | Manifest key |
-  |---|---|---|
-  | `player_hurt.wav` | `player-hurt.caf` | `playerHurt` |
-  | `player_death.wav` | `player-death.caf` | `playerDeath` |
-  | `item_pickup.wav` | `gold-pickup.caf` | `goldPickup` |
-  | `flask_collect.wav` | `flask-collect.caf` | `flaskCollect` |
-  | `flask_pour.wav` | `flask-pour.caf` | `flaskPour` |
-  | `flask_throw.wav` | `flask-throw.caf` | `flaskThrow` |
-  | `spell_hit.wav` | `spell-hit.caf` | `spellHit` |
+  | Manifest key | Sound (takes) |
+  |---|---|
+  | `playerHurt` | `player/hurt` (5) |
+  | `playerDeath` | `player/death` (2) |
+  | `goldPickup` | `pickup/gold` (6) |
+  | `flaskCollect` | `pickup/flask_collect` (4) |
+  | `flaskPour` | `pickup/flask_pour` (3) |
+  | `flaskThrow` | `pickup/flask_throw` (4) |
+  | `spellHit` | `wand/spell_hit` (5) |
 
-  Choose length windows that fit each action (pickup and hurt short, death
-  longest) and record them in the converter's table.
-- `AppleHost/Resources/Audio/AudioManifest.json`, `Noirpx.xcodeproj` entries
-  for the seven files, `docs/interfaces/host-and-input.md`.
+  The player is a young woman (`docs/sfx-plan.md`); hurt and death are her
+  voice.
+- `docs/interfaces/host-and-input.md`; `Noirpx.xcodeproj` entries for any
+  newly bundled takes.
 - Tests: SimulationCore tests with a recording `audioPlayback` for every call
   site above (including the throttles and the single death event); extend
   `AudioPlaybackHookTests` and the router mapping tests.
 
-Use the committed WAVs as they are; do not regenerate them. If a source is
-missing or silent, block the goal.
-
-Non-goals: doors and `door_open` / `door_close` (the game has no doors);
-`electric_zap`, `gas_hiss` and `water_flow` (nothing would play them);
-creature vocals (`audio-assets-creature-vocals`); new mechanics.
+Non-goals: doors (the game has no doors); item and perk pickups
+(`pickup/item`, `pickup/perk`) until there are items and perks to pick up;
+material contact; creature vocals (`sfx-integrate`); new mechanics.
 
 ## Acceptance
 
@@ -97,10 +93,9 @@ creature vocals (`audio-assets-creature-vocals`); new mechanics.
   input is held, and one `spellHit` per damaged creature per tick.
 - Replays and simulation digests are byte-identical with and without an
   `audioPlayback` attached.
-- Every new manifest key resolves to a file that loads through
-  `AudioAssetLoader`; each new file is 1 channel at 44,100 Hz, non-silent,
-  with no click at either end (same thresholds as the other converted
-  effects); running the converter twice reproduces the committed files.
+- Every new manifest key resolves to its takes, every take loads and is
+  played from its manifest `start_frame`, and consecutive plays of one key use
+  different takes. The bundle-provenance check of `sfx-integrate` passes.
 - `scripts/checks.sh <worktree> --full` passes; `xcodebuild test -scheme
   Noirpx -destination 'platform=macOS,arch=arm64' -only-testing:AppleHostTests`
   passes for the audio test classes; the macOS app launches.

@@ -1,7 +1,7 @@
 ---
 id: warnings-as-errors-gate
 title: Replace the clean-build warning gate with warnings-as-errors
-status: inprogress
+status: todo
 priority: 2
 complexity: 6
 track: infra

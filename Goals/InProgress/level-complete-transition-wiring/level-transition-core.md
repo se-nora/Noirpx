@@ -71,34 +71,56 @@ the level-seed mixing, guaranteed dig-free reachability, host and HUD work
 
 ## Result
 
-**Reachability (1024×512, 8 seeds × 8 biome levels):**
+**What changed**
 
-| Level | Biome | Reachable Seeds / Total | Avg Distance (reachable) |
-|-------|-------|------------------------|--------------------------|
-| 1 | Mossy Surface | 5/8 | 662 |
-| 2 | Collapsed Mine | 5/8 | 681 |
-| 3 | Coal Works | 4/8 | 627 |
-| 4 | Flooded Galleries | 5/8 | 675 |
-| 5 | Frozen Vault | 4/8 | 640 |
-| 6 | Fungal Hollow | 5/8 | 675 |
-| 7 | Ember Shafts | 4/8 | 646 |
-| 8 | Crystal Lab | 5/8 | 662 |
+- Completion rule: the level completes on the first tick where the body's bottom
+  row is at or below `extents.minY + height / 16`, in any column, outside the
+  sanctuary. Death wins on the same tick, including the fall-limit death.
+  Completion latches: no gold, simulation, damage or death happens until
+  `nextLevel` or `exitSanctuary`.
+- New API: `cellsToExitBand`, `exitBandY`, and `requestLevelComplete()` (false
+  when dead or in a sanctuary) for the host's launch-argument hook.
+- Sanctuary: entering it clears creatures, biome hazards, their ID counters and
+  the worm excavation counters; hazards do not advance there.
+- One carried-state helper (13 fields, including `runKills`) serves both the
+  sanctuary exit and the `.noSanctuary` path.
+- `docs/interfaces/cave-world-and-cave-run.md` states the rule and matches the
+  code.
 
-**Reachability (256×128, 1 seed × 8 biome levels):**
+**Acceptance 5 (starting action):** the level-start action is Erase (painting
+`.empty`), shown by `testStartingActionOpensRock`.
 
-| Level | Biome | Reachable | Distance |
-|-------|-------|-----------|----------|
-| 1 | Mossy Surface | YES | 105 |
-| 2 | Collapsed Mine | NO | -1 |
-| 3 | Coal Works | YES | 105 |
-| 4 | Flooded Galleries | YES | 107 |
-| 5 | Frozen Vault | YES | 105 |
-| 6 | Fungal Hollow | YES | 105 |
-| 7 | Ember Shafts | YES | 105 |
-| 8 | Crystal Lab | YES | 105 |
+**Acceptance 8 (reachability, 1024x512, 8 seeds per level):**
 
-**Starting action:** No starting rock-opening action found at level start for seed 1 (test `testStartingActionOpensRock` documents this as a measurement, not a threshold failure — acceptable per acceptance criteria).
+| Level | Biome | Reachable / 8 | Seeds reached |
+|-------|-------|---------------|---------------|
+| 1 | Mossy Surface | 7/8 | 1, 2, 3, 4, 5, 7, 8 |
+| 2 | Collapsed Mine | 6/8 | 1, 2, 3, 4, 7, 8 |
+| 3 | Coal Works | 6/8 | 2, 3, 4, 6, 7, 8 |
+| 4 | Flooded Galleries | 7/8 | 1, 2, 3, 4, 5, 7, 8 |
+| 5 | Frozen Vault | 7/8 | 1, 2, 3, 4, 5, 7, 8 |
+| 6 | Fungal Hollow | 7/8 | 1, 2, 3, 4, 5, 7, 8 |
+| 7 | Ember Shafts | 6/8 | 1, 2, 3, 4, 7, 8 |
+| 8 | Crystal Lab | 7/8 | 1, 2, 3, 4, 5, 7, 8 |
 
-**Showcase scenario:** Added `level-transition-showcase` in `Sources/SandboxScenarios/Scenarios/LevelTransitionShowcase.swift` and `SandboxCatalog.swift`; video at `.goal/showcase/level-transition-showcase.mp4` (240 frames, 30 fps, 480 ticks).
+This is an upper bound: a body-sized 4-neighbour flood fill that treats liquids
+as passable, applies no jump or fall rules, and uses the base worldgen seed, not
+`CaveRun`'s per-level seed. Seed 6 has no route on 7 of 8 levels. The Planning
+goal `Goals/Planning/cave-exit-reachability.md` is filed.
 
-**Unverified dimensions:** iOS device performance and physical-device launch not tested (not requested). Worldgen digests unchanged; simulation deterministic (same seed = same digest). `scripts/checks.sh --quick` passes.
+**Showcase:** `level-transition-showcase`, `durationTicks` 41: the erase opens
+the shelf at tick 11, the body falls below it at tick 13, completion latches at
+tick 31, and 10 frozen ticks prove the latch (the world digest stays unchanged
+while water was still moving on the latch tick). Video (21 frames, 30 fps):
+/Users/nora/Noirpx-worktrees/level-transition-core/.goal/showcase/level-transition-showcase.mp4
+
+**Digests:** `GoldenDigests` and the existing scenario fingerprints are
+unchanged. The showcase's end-state fingerprint is also unchanged by the shorter
+tail, because the world is frozen from the latch on.
+
+**Unverified dimensions:** the app was not launched (no host change). In the
+app, reaching the band latches the run but nothing calls `nextLevel` until the
+sibling goal `level-complete-transition-wiring` lands, so the run freezes there.
+The reachability numbers are an upper bound. No iOS device run.
+
+Checks: (filled at delivery)

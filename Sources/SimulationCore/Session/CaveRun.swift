@@ -58,7 +58,7 @@ public struct CaveRun {
     /// Gold collected this run (picked up from gold cells and creature drops).
     public private(set) var runGold: Int = 0
     /// Creatures killed this run (alive → dead transitions).
-    public internal(set) var runKills: Int = 0
+    public private(set) var runKills: Int = 0
     /// Simulation tick at which this run started (snapshot.tick after init).
     public private(set) var runStartTick: UInt64 = 0
     /// Cause of death, set when outcome transitions to .died.
@@ -73,7 +73,8 @@ public struct CaveRun {
     /// Chebyshev reach, in cells from the character center, for fluid interaction.
     public static let flaskReach = 3
 
-    /// Current level index (starts at 1). Increments when the character reaches the exit band.
+    /// Current level index (starts at 1). The next level's run, built by `exitSanctuary()` or the
+    /// `.noSanctuary` branch of `nextLevel`, carries `level + 1`.
     public private(set) var level: Int = 1
     /// Run modifiers applied at creation (hardcore, noSanctuary, pacifist).
     public let modifiers: RunModifiers
@@ -114,9 +115,9 @@ public struct CaveRun {
     internal private(set) var fallLimit: Int
 
     /// Creatures spawned deterministically into this cave run. Session state only.
-    public internal(set) var creatures: [Creature] = []
+    public private(set) var creatures: [Creature] = []
     /// Next creature ID to assign. Starts at 1.
-    internal var nextCreatureId: UInt64 = 1
+    internal private(set) var nextCreatureId: UInt64 = 1
 
     /// Per-level alive creature cap: globalCap (20) scaled by budgetDepthScaling for the current level.
     /// Counts alive creatures only; dead creatures in the array are skipped.
@@ -132,7 +133,7 @@ public struct CaveRun {
     }
 
     /// Persistent excavation tracking for burrowing worms (cap enforcement).
-    internal var wormExcavationTotals: [UInt64: Int] = [:]
+    private var wormExcavationTotals: [UInt64: Int] = [:]
     var globalExcavatedCells: Int = 0
     /// Maximum cells any worm may excavate this run; guarantees >= 50% of world cells stay non-empty.
     var maxGlobalExcavations: Int
@@ -140,7 +141,7 @@ public struct CaveRun {
     /// Biome hazards (e.g., falling ice). Session state only, not in snapshot/digest.
     internal var biomeHazards: [BiomeHazard] = []
     /// Next biome hazard ID to assign.
-    internal var nextHazardId: UInt64 = 1
+    internal private(set) var nextHazardId: UInt64 = 1
 
     /// The player's two starting wands: wands[0] = active wand, wands[1] = secondary.
     public var wands: [Wand] = []

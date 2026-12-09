@@ -265,22 +265,28 @@ final class CaveRunLevelTransitionTests: XCTestCase {
 
     // MARK: - Fresh run not complete (acceptance 2)
 
+    /// Fresh runs, for two seeds, are not complete at creation or after the first tick.
+    private func assertFreshRunsNotComplete(width: Int, height: Int) throws {
+        for seed: UInt64 in [42, 7] {
+            for level in 1...8 {
+                var run = try CaveRun(seed: seed, width: width, height: height, level: level)
+                let label = "seed \(seed) level \(level) at \(width)x\(height)"
+                XCTAssertFalse(run.isLevelComplete, "\(label) fresh run should not be complete")
+                XCTAssertGreaterThan(run.cellsToExitBand, 0, "\(label) should be above the exit band at start")
+                try run.advance(horizontal: 0, jump: false)
+                XCTAssertFalse(run.isLevelComplete, "\(label) should not be complete after the first tick")
+            }
+        }
+    }
+
     /// Fresh run is not complete at 1024x512 for levels 1-8.
     func testFreshRunNotCompleteAt1024x512Levels1to8() throws {
-        for level in 1...8 {
-            let run = try CaveRun(seed: 42, width: 1024, height: 512, level: level)
-            XCTAssertFalse(run.isLevelComplete, "Level \(level) fresh run should not be complete at 1024x512")
-            XCTAssertGreaterThan(run.cellsToExitBand, 0, "Level \(level) should be above exit band at start")
-        }
+        try assertFreshRunsNotComplete(width: 1024, height: 512)
     }
 
     /// Fresh run is not complete at 256x128 for levels 1-8.
     func testFreshRunNotCompleteAt256x128Levels1to8() throws {
-        for level in 1...8 {
-            let run = try CaveRun(seed: 42, width: 256, height: 128, level: level)
-            XCTAssertFalse(run.isLevelComplete, "Level \(level) fresh run should not be complete at 256x128")
-            XCTAssertGreaterThan(run.cellsToExitBand, 0, "Level \(level) should be above exit band at start")
-        }
+        try assertFreshRunsNotComplete(width: 256, height: 128)
     }
 
     // MARK: - Latch behavior (acceptance 3)
@@ -559,6 +565,16 @@ final class CaveRunLevelTransitionTests: XCTestCase {
             return
         }
         XCTAssertFalse(sanctuary.requestLevelComplete(), "requestLevelComplete should fail in sanctuary")
+    }
+
+    /// A dead run refuses completion: requestLevelComplete returns false and nothing latches.
+    func testRequestLevelCompleteRefusedAfterDeath() throws {
+        var run = try CaveRun(seed: 1, width: 128, height: 64)
+        run.testSetHealth(1)
+        run.damagePlayer(units: 1, cause: .lava)
+        XCTAssertEqual(run.outcome, .died, "Precondition: the run died")
+        XCTAssertFalse(run.requestLevelComplete(), "requestLevelComplete must fail after death")
+        XCTAssertFalse(run.isLevelComplete)
     }
 
     // MARK: - Exit-band helpers

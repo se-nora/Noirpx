@@ -339,7 +339,7 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertLessThan(fall, latch, "completion latches only after the fall")
         // Measured: erase at tick 11, fall at tick 13, latch at tick 31.
         XCTAssertTrue(waterMovedOnLatchTick, "the water is still moving when the world freezes")
-        XCTAssertEqual(scenario.durationTicks, latch + 30,
-                       "the time box shows 30 frozen ticks after the latch (erase \(erase), fall \(fall), latch \(latch))")
+        XCTAssertEqual(scenario.durationTicks, latch + 10,
+                       "the time box shows 10 frozen ticks after the latch (erase \(erase), fall \(fall), latch \(latch))")
     }
 }

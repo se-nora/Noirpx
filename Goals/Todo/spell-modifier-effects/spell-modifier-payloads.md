@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-payloads
 title: Trigger, timer, and death payload modifiers
-status: inprogress
+status: todo
 priority: 10
 complexity: 7
 track: noita

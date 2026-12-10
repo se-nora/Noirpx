@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-effects
 title: Spell modifier effects
-status: todo
+status: inprogress
 priority: 10
 complexity: 2
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: capture-projectile-output-arg
 title: CaptureProjectile takes its output directory as an argument
-status: todo
+status: inprogress
 priority: 40
 complexity: 1
 track: infra

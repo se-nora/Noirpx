@@ -1,7 +1,7 @@
 ---
 id: spell-modifier-draw-many
 title: DrawMany consumes N following slots in one cast
-status: inprogress
+status: todo
 priority: 31
 complexity: 6
 track: noita

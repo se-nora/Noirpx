@@ -1,7 +1,7 @@
 ---
 id: sfx-generate
 title: Sound effect catalog with variants, prompts and a generation script
-status: todo
+status: inprogress
 priority: 42
 complexity: 5
 track: noita

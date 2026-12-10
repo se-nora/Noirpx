@@ -67,9 +67,55 @@ final class ContactSoundResolutionTests: XCTestCase {
         XCTAssertEqual(changed, [[.acid, .solid], [.acid, .sand], [.acid, .corpse], [.lava, .water]])
 
         XCTAssertEqual(resolve(.acid, .solid, in: baseline), "materialContact")
-        XCTAssertEqual(resolve(.solid, .acid, in: baseline), "materialContact")
+        XCTAssertEqual(resolve(.solid, .acid, in: baseline), "impact-rock")
         XCTAssertEqual(resolve(.lava, .water, in: baseline), "impact-water")
         XCTAssertEqual(resolve(.water, .lava, in: baseline), "impact-water")
+    }
+
+    func testPrimaryKeysChangeOnlyPairsThatFellToMaterialContact() {
+        let primaryKeys: [Material: String] = [.solid: "impact-rock", .sand: "impact-sand", .lava: "impact-lava"]
+        let baseline = sounds.filter { !primaryKeys.values.contains($0.key) }
+
+        var changed = 0
+        for a in Material.allCases {
+            for b in [nil] + Material.allCases.map(Optional.some) {
+                let before = resolve(a, b, in: baseline)
+                let after = resolve(a, b)
+                let pair = "\(a.assetName)+\(b?.assetName ?? "none")"
+                if let key = primaryKeys[a], before == "materialContact" {
+                    XCTAssertEqual(after, key, pair)
+                    changed += 1
+                } else {
+                    XCTAssertEqual(after, before, pair)
+                }
+            }
+        }
+        XCTAssertEqual(changed, 58, "rock 19, sand 19, lava 20")
+
+        for a in Material.allCases {
+            for b in Material.allCases {
+                let pair = "\(a.assetName)+\(b.assetName)"
+                if (a == .water || b == .water) && Set([a, b]) != [.lava, .water] {
+                    XCTAssertEqual(resolve(a, b), "impact-water", pair)
+                } else if (a == .fire || b == .fire) && a != .water && b != .water {
+                    XCTAssertEqual(resolve(a, b), "impact-fire", pair)
+                }
+            }
+        }
+
+        let reactions: [(Material, Material, String)] = [
+            (.acid, .solid, "impact-acid-rock"),
+            (.acid, .sand, "impact-acid-sand"),
+            (.acid, .corpse, "impact-acid-corpse"),
+            (.lava, .water, "impact-lava-water"),
+        ]
+        for (a, b, key) in reactions {
+            XCTAssertEqual(resolve(a, b), key)
+            XCTAssertEqual(resolve(b, a), key)
+        }
+        XCTAssertEqual(resolve(.solid, .solid), "impact-rock")
+        XCTAssertEqual(resolve(.sand, .sand), "impact-sand")
+        XCTAssertEqual(resolve(.lava, .lava), "impact-lava")
     }
 
     func testFireWinsOverOthers() {
@@ -78,8 +124,8 @@ final class ContactSoundResolutionTests: XCTestCase {
     }
 
     func testOrderIndependenceExceptPrimary() {
-        XCTAssertEqual(resolve(.sand, .solid), "materialContact")
-        XCTAssertEqual(resolve(.solid, .sand), "materialContact")
+        XCTAssertEqual(resolve(.sand, .solid), "impact-sand")
+        XCTAssertEqual(resolve(.solid, .sand), "impact-rock")
 
         let primaryOnly = table(["impact-sand", "materialContact"])
         XCTAssertEqual(resolve(.sand, .solid, in: primaryOnly), "impact-sand")
@@ -111,6 +157,6 @@ final class ContactSoundResolutionTests: XCTestCase {
             _ = engine.soundKeyForTesting(event)
         }
         XCTAssertLessThan(CFAbsoluteTimeGetCurrent() - start, 0.1)
-        XCTAssertEqual(engine.soundKeyForTesting(event), "materialContact")
+        XCTAssertEqual(engine.soundKeyForTesting(event), "impact-sand")
     }
 }

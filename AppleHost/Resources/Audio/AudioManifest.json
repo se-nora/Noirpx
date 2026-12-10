@@ -1534,6 +1534,89 @@
         }
       ]
     },
+    "impact-rock": {
+      "gain": 0.81,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/rock_crumble_1.m4a",
+          "startFrame": 0,
+          "frames": 72852
+        },
+        {
+          "resource": "sfx/material/rock_crumble_2.m4a",
+          "startFrame": 0,
+          "frames": 68887
+        },
+        {
+          "resource": "sfx/material/rock_crumble_3.m4a",
+          "startFrame": 0,
+          "frames": 68266
+        },
+        {
+          "resource": "sfx/material/rock_crumble_4.m4a",
+          "startFrame": 0,
+          "frames": 68676
+        },
+        {
+          "resource": "sfx/material/rock_crumble_5.m4a",
+          "startFrame": 0,
+          "frames": 70078
+        }
+      ]
+    },
+    "impact-sand": {
+      "gain": 0.84,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/sand_pour_1.m4a",
+          "startFrame": 0,
+          "frames": 62126
+        },
+        {
+          "resource": "sfx/material/sand_pour_2.m4a",
+          "startFrame": 0,
+          "frames": 68670
+        },
+        {
+          "resource": "sfx/material/sand_pour_3.m4a",
+          "startFrame": 0,
+          "frames": 63674
+        },
+        {
+          "resource": "sfx/material/sand_pour_4.m4a",
+          "startFrame": 0,
+          "frames": 60093
+        }
+      ]
+    },
+    "impact-lava": {
+      "gain": 0.85,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/lava_bubble_1.m4a",
+          "startFrame": 0,
+          "frames": 60624
+        },
+        {
+          "resource": "sfx/material/lava_bubble_2.m4a",
+          "startFrame": 0,
+          "frames": 63846
+        },
+        {
+          "resource": "sfx/material/lava_bubble_3.m4a",
+          "startFrame": 0,
+          "frames": 62323
+        },
+        {
+          "resource": "sfx/material/lava_bubble_4.m4a",
+          "startFrame": 0,
+          "frames": 84541
+        }
+      ]
+    },
     "materialContact": {
       "gain": 1.0,
       "retriggerTicks": 4,

@@ -330,6 +330,11 @@ public struct CaveRun {
     public private(set) var causeOfDeath: DamageCause? = nil
     public private(set) var lastDamageCause: DamageCause? = nil
     public var flask: Flask = Flask()
+    public private(set) var materialPalette: [Material: Int] = [:]  // collected cells per material
+    public static let paletteMaxDistinctMaterials = 8
+    public static let paletteMaxCellsPerMaterial = 99
+    public func paletteCount(for material: Material) -> Int   // 0 when not held
+    public var paletteMaterials: [Material] { get }          // ascending rawValue
     public private(set) var pickups: [PickupEntity]      // loot in the world, id order
     public static let maxLivePickups = 24
 
@@ -384,6 +389,11 @@ public struct CaveRun {
     /// Paints a material at the next simulation tick.
     /// Disabled after terminal outcome; cannot paint blocking material into character body.
     public mutating func paint(_ material: Material, at position: CellPosition) throws
+
+    /// Spends one palette cell of `material` to paint it on the next tick.
+    /// See "Paint rules".
+    @discardableResult
+    public mutating func paintFromPalette(material: Material, at position: CellPosition) -> Bool
 }
 ```
 
@@ -609,7 +619,8 @@ Pickups are session-only: `pickups` is not saved, so loot lying in the world
 is lost on save and load. A creature's carried flask is not saved either:
 `restore` re-derives `carriedFlask` from the species for living creatures and
 leaves it `nil` for dead ones, so a restored creature cannot drop a second
-flask.
+flask. The material palette is not saved: a restored run starts with an empty
+one.
 
 ### Sanctuary (Safe Zone Between Levels)
 
@@ -665,7 +676,7 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `simulation` and `character`, sets `biomeName = "sanctuary"` and
   `sanctuaryState = .inSanctuary(...)`. It does not capture carried state: the
   run is the same value, so its run-scoped fields (gold, kills, wands, flask,
-  perks, causes, `runStartTick`) stay as they are.
+  material palette, perks, causes, `runStartTick`) stay as they are.
 
 - **`exitSanctuary()`** — takes no purchase; shop purchases happen before it
   through `purchaseSanctuaryOffer(_:)`. Builds a new `CaveRun` for the
@@ -685,8 +696,8 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
 
 - **Carried state helper** (private) — `CarriedRunState` with
   `captureCarriedState()` / `applyCarriedState(_:)` copies the run-scoped
-  state into the new level's run: `wands`, `runGold`, `flask`, `runKills`,
-  `activePerks`, `perkMaxHealthBonus`, `perkFasterManaRegenMultiplier`,
+  state into the new level's run: `wands`, `runGold`, `flask`,
+  `materialPalette`, `runKills`, `activePerks`, `perkMaxHealthBonus`, `perkFasterManaRegenMultiplier`,
   `baseWandManaRegen`, `health`, `runStartTick`, `causeOfDeath`,
   `lastDamageCause` and `damageProtectionTimer`, then reapplies the perks
   (which caps `health` at the new maximum). Per-level state (creatures,
@@ -758,6 +769,28 @@ spawn. (Attach: `spawn.png`, `shaft.png`, `exploration.png`.)
 - Disabled after any terminal outcome (`outcome != .playing`).
 - Cannot paint blocking material into the character body (silently rejected).
 - Enqueued at `snapshot.tick + 1`.
+
+**Palette paint** (`paintFromPalette`):
+
+- `collectFluid` adds each collected cell to both the flask and the palette, so
+  during normal play every collect, pour back and collect again adds one more
+  palette cell, up to 99. Only latched level completion stops collects from
+  adding to the palette.
+- A material holds at most 99 cells and the palette at most 8 materials. A
+  collect past either cap still fills the flask and returns `true`; the palette
+  does not change. A material that reaches 0 loses its slot.
+- Painting needs `outcome == .playing`, completion not latched, a material that
+  is neither `.empty` nor indestructible, a palette cell of it, a target in
+  flask reach and coordinate bounds, an empty target and a target outside the
+  character body. Otherwise it returns `false` and changes nothing.
+- The cell is enqueued at `snapshot.tick + 1` and spent only if the enqueue
+  succeeds. It emits no audio.
+- A palette paint is an ordinary paint command, like a `pourFluid` one: on a
+  tick after 1 with more than `Simulation.maxSpellCommandsPerTick` (148)
+  commands, spell commands are kept first and the excess is dropped, so the cell
+  can be lost after it was spent.
+- Guards read the pre-tick snapshot, so repeated calls on one target within a
+  tick each spend a cell.
 
 ### Touches hazard
 

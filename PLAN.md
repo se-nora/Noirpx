@@ -585,6 +585,10 @@ shadows.
   their pickups and gold are unaffected. Contract:
   [Cave Run death outputs](docs/interfaces/cave-world-and-cave-run.md#creature-death-outputs),
   [remains materials](docs/interfaces/materials-reactions.md#remains-materials-18-20).
+- **The material palette is run session state.** Cells collected with the flask
+  also count into a `CaveRun` palette. It is player inventory like the flask, so
+  it follows the character across levels, and it stays out of the digest and
+  saves.
 - **Blasts are round and shadowed.** A blast is a disk around its origin, its
   power falls to 50% at the rim, a surviving cell absorbs 50% of its hardness
   from the power behind it, an indestructible cell stops it, and rock that

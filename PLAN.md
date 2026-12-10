@@ -866,7 +866,7 @@ scenarios instead.
   an authored layout (material rectangles, player, creatures, wand spells),
   tick-indexed scripted inputs (move, jump, hold or release levitation, cast
   toward an aim cell, start the wand's cast sequence (`castWand`), paint a
-  rectangle), and a fixed camera. `SandboxCatalog.all` lists every scenario;
+  rectangle, place a painted blast), and a fixed camera. `SandboxCatalog.all` lists every scenario;
   each lives in its own file in `Sources/SandboxScenarios/Scenarios/`, so a
   new scenario is one file and one catalog line.
 - **Validation is fail-closed.** `validate()` reports the first violation in

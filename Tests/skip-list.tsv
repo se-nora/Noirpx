@@ -13,6 +13,7 @@ Tests/GamePresentationTests/CapturePipelineLightingTests.swift	1	viewport too na
 Tests/GamePresentationTests/LightingMetalTests.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
 Tests/SimulationCoreTests/ResidentSchedulingBenchmark.swift	1	env-gated benchmark: NOIRPX_BENCHMARK=1 (set by checks.sh --full)
 Tests/SimulationCoreTests/TestTier.swift	1	slow tier: NOIRPX_SLOW_TESTS=1 (set by checks.sh --full)
+Tests/SimulationCoreTests/BrushTimingProbe.swift	1	env-gated timing probe, run by hand: NOIRPX_BRUSH_TIMING=1
 Tests/SimulationCoreTests/FlaskTests.swift	1	seed 1 has no empty cell within reach of the character (data-dependent)
 Tests/SimulationCoreTests/IdleCaveBenchTests.swift	1	viewport creation failed (data-dependent)
 Tests/SimulationCoreTests/IncrementalSnapshotTests.swift	2	timing proxies need an optimized build (the gate builds release)

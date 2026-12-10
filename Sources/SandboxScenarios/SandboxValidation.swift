@@ -101,6 +101,11 @@ extension SandboxScenario {
                     throw SandboxError.paintBudgetExceeded(tick: input.tick, cells: cells)
                 }
                 paintedCellsByTick[input.tick] = cells
+            case .paintedBlast(let center, let radius):
+                guard contains(center) else { throw SandboxError.paintedBlastOutsideWorld(tick: input.tick) }
+                guard (1...BrushShape.maxRadius).contains(radius) else {
+                    throw SandboxError.invalidBlastRadius(tick: input.tick, radius: radius)
+                }
             }
         }
     }

@@ -167,4 +167,7 @@ public enum SandboxAction: Equatable, Sendable {
     case castWand(aim: CellPosition)
     /// Paint `material` into every cell of the rect for the next material tick.
     case paint(Material, SandboxRect)
+    /// One painted blast of the brush `radius` at `center` for the next
+    /// material tick. A tick holds at most one.
+    case paintedBlast(center: CellPosition, radius: Int)
 }

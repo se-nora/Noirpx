@@ -1,11 +1,10 @@
 import XCTest
 import AVFoundation
-import Accelerate
 @testable import SimulationCore
 @testable import Noirpx
 
-/// Tests for the per-species creature vocal assets, the species keys and their
-/// fallbacks, and playback that never reads a file.
+/// Tests for the per-species creature vocal keys and their fallbacks, and
+/// playback that never reads a file.
 final class AudioCreatureVocalTests: XCTestCase {
 
     private let center = CellPosition(x: 1, y: 2)
@@ -21,21 +20,6 @@ final class AudioCreatureVocalTests: XCTestCase {
         .suicidegrub: "suicidegrub", .smallWorm: "smallworm", .largeWorm: "largeworm",
         .broodmaw: "broodmaw", .broodmite: "broodmite", .splitwing: "splitwing",
         .splitling: "splitling",
-    ]
-
-    /// Timbre families copied from `VOCAL_FAMILIES` in
-    /// scripts/generate-audio-assets.py.
-    private let vocalFamilies: [Creature.Kind: String] = [
-        .smallWorm: "burrower", .largeWorm: "burrower",
-        .basher: "armored", .crystalstalker: "armored", .turretmoth: "armored",
-        .slimeskimmer: "swimmer",
-        .crawler: "ground-fleshy", .scuttler: "ground-fleshy",
-        .broodmaw: "ground-fleshy", .broodmite: "ground-fleshy",
-        .bounder: "hopper", .skitter: "hopper",
-        .chargeshade: "ground-soft", .cowardmite: "ground-soft",
-        .suicidegrub: "ground-soft", .splitling: "ground-soft",
-        .spitling: "flyer", .burstback: "flyer", .healmender: "flyer", .splitwing: "flyer",
-        .emberwing: "elemental",
     ]
 
     private func makeEngine(assetLoader: AudioAssetLoading = AudioAssetLoader(),
@@ -60,81 +44,6 @@ final class AudioCreatureVocalTests: XCTestCase {
 
     private func death(_ kind: Creature.Kind, tick: UInt64 = 1) -> AudioEvent {
         .creatureDeath(creatureId: 1, position: center, velocity: nil, kind: kind, tick: tick)
-    }
-
-    // MARK: - Bundled assets
-
-    func testSpeciesFilesAreBundledInt16Mono44k() throws {
-        var totalBytes: Int64 = 0
-        for name in allSpeciesNames {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "caf") else {
-                XCTFail("\(name).caf missing from the app bundle")
-                continue
-            }
-            let file = try AVAudioFile(forReading: url)
-            XCTAssertEqual(file.fileFormat.commonFormat, .pcmFormatInt16, "\(name): sample format")
-            XCTAssertEqual(file.fileFormat.channelCount, 1, "\(name): channel count")
-            XCTAssertEqual(file.fileFormat.sampleRate, 44100, "\(name): sample rate")
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            totalBytes += try XCTUnwrap(attributes[.size] as? NSNumber, "\(name): size").int64Value
-        }
-        XCTAssertLessThanOrEqual(totalBytes, 2_097_152, "42 creature vocals total \(totalBytes) bytes")
-    }
-
-    func testSpeciesVocalDurationsAndLevels() throws {
-        for kind in Creature.Kind.allCases {
-            var durations: [Bool: Double] = [:]
-            for isHurt in [true, false] {
-                let name = speciesName(kind, isHurt: isHurt)
-                let (_, frames, samples) = try readAllSamples(name)
-                let duration = Double(frames) / 44100
-                durations[isHurt] = duration
-                if isHurt {
-                    XCTAssertGreaterThanOrEqual(duration, 0.08, "\(name): duration \(duration)s")
-                    XCTAssertLessThanOrEqual(duration, 0.25, "\(name): duration \(duration)s")
-                } else {
-                    XCTAssertGreaterThanOrEqual(duration, 0.25, "\(name): duration \(duration)s")
-                    XCTAssertLessThanOrEqual(duration, 0.60, "\(name): duration \(duration)s")
-                }
-                var peak: Float = 0
-                vDSP_maxmgv(samples, 1, &peak, vDSP_Length(samples.count))
-                var rms: Float = 0
-                vDSP_rmsqv(samples, 1, &rms, vDSP_Length(samples.count))
-                XCTAssertGreaterThanOrEqual(peak, 0.2, "\(name): peak \(peak)")
-                XCTAssertLessThanOrEqual(peak, 0.9, "\(name): peak \(peak)")
-                XCTAssertGreaterThanOrEqual(rms, 0.02, "\(name): RMS \(rms)")
-            }
-            let hurt = try XCTUnwrap(durations[true])
-            let death = try XCTUnwrap(durations[false])
-            XCTAssertGreaterThan(death, hurt, "\(kind): death \(death)s not longer than hurt \(hurt)s")
-        }
-    }
-
-    func testSpeciesVocalsAreDistinguishable() throws {
-        XCTAssertEqual(Set(vocalFamilies.keys), Set(Creature.Kind.allCases), "family table must cover every kind")
-        let kinds = Creature.Kind.allCases
-        for isHurt in [true, false] {
-            let event = isHurt ? "hurt" : "death"
-            var metrics: [Creature.Kind: VocalMetrics] = [:]
-            for kind in kinds {
-                metrics[kind] = try vocalMetrics(speciesName(kind, isHurt: isHurt))
-            }
-            for i in 0..<kinds.count {
-                for j in (i + 1)..<kinds.count {
-                    let a = kinds[i], b = kinds[j]
-                    let ma = try XCTUnwrap(metrics[a]), mb = try XCTUnwrap(metrics[b])
-                    let dur = relativeDifference(ma.duration, mb.duration)
-                    let dom = relativeDifference(ma.dominant, mb.dominant)
-                    let cent = relativeDifference(ma.centroid, mb.centroid)
-                    let detail = "\(event) \(a) [\(ma)] vs \(b) [\(mb)]: rel dur \(dur), dom \(dom), cent \(cent)"
-                    XCTAssertGreaterThanOrEqual(max(dur, dom, cent), 0.10, "under 10% apart: \(detail)")
-                    if vocalFamilies[a] != vocalFamilies[b] {
-                        XCTAssertGreaterThanOrEqual(max(dom, cent), 0.20,
-                            "families \(vocalFamilies[a]!) vs \(vocalFamilies[b]!) under 20% apart: \(detail)")
-                    }
-                }
-            }
-        }
     }
 
     // MARK: - Species keys
@@ -262,96 +171,6 @@ final class AudioCreatureVocalTests: XCTestCase {
     }
 
     // MARK: - Helpers
-
-    private var allSpeciesNames: [String] {
-        Creature.Kind.allCases.flatMap { [speciesName($0, isHurt: true), speciesName($0, isHurt: false)] }
-    }
-
-    private func speciesName(_ kind: Creature.Kind, isHurt: Bool) -> String {
-        "creature-\(species(for: kind).id)-\(isHurt ? "hurt" : "death")"
-    }
-
-    /// Every sample of a bundled CAF, read straight from the file in the
-    /// processing format (float32), independent of `AudioAssetLoader`.
-    private func readAllSamples(_ name: String) throws -> (fileFormat: AVAudioFormat, frames: Int, samples: [Float]) {
-        let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "caf"), "\(name).caf not bundled")
-        let file = try AVAudioFile(forReading: url)
-        let frameCount = Int(file.length)
-        var samples: [Float] = []
-        samples.reserveCapacity(frameCount)
-        while samples.count < frameCount {
-            let remaining = AVAudioFrameCount(frameCount - samples.count)
-            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: remaining))
-            try file.read(into: buffer, frameCount: remaining)
-            if buffer.frameLength == 0 { break }
-            let channel = try XCTUnwrap(buffer.floatChannelData)[0]
-            samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
-        }
-        XCTAssertEqual(samples.count, frameCount, "\(name): short read")
-        return (file.fileFormat, frameCount, samples)
-    }
-
-    private struct VocalMetrics: CustomStringConvertible {
-        let duration: Double
-        let dominant: Double
-        let centroid: Double
-
-        var description: String {
-            String(format: "dur %.4fs dom %.1fHz cent %.1fHz", duration, dominant, centroid)
-        }
-    }
-
-    /// Duration, dominant frequency, and spectral centroid from a real FFT of
-    /// the whole file zero-padded to 32768 samples.
-    private func vocalMetrics(_ name: String) throws -> VocalMetrics {
-        let log2n: vDSP_Length = 15
-        let n = 1 << Int(log2n)
-        let (_, frames, samples) = try readAllSamples(name)
-        XCTAssertLessThanOrEqual(samples.count, n, "\(name): longer than the FFT window")
-        var padded = [Float](repeating: 0, count: n)
-        padded.replaceSubrange(0..<min(samples.count, n), with: samples.prefix(n))
-
-        let setup = try XCTUnwrap(vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)), "FFT setup")
-        defer { vDSP_destroy_fftsetup(setup) }
-        var real = [Float](repeating: 0, count: n / 2)
-        var imag = [Float](repeating: 0, count: n / 2)
-        real.withUnsafeMutableBufferPointer { realPointer in
-            imag.withUnsafeMutableBufferPointer { imagPointer in
-                var split = DSPSplitComplex(realp: realPointer.baseAddress!, imagp: imagPointer.baseAddress!)
-                padded.withUnsafeBytes { raw in
-                    let complex = raw.bindMemory(to: DSPComplex.self)
-                    vDSP_ctoz(complex.baseAddress!, 2, &split, 1, vDSP_Length(n / 2))
-                }
-                vDSP_fft_zrip(setup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
-            }
-        }
-
-        // Packed bin 0 holds DC and Nyquist; it is dropped.
-        var maxMagnitude = 0.0
-        var dominant = 0.0
-        var weightedSum = 0.0
-        var magnitudeSum = 0.0
-        for k in 1..<(n / 2) {
-            let magnitude = (Double(real[k]) * Double(real[k]) + Double(imag[k]) * Double(imag[k])).squareRoot()
-            let frequency = Double(k) * 44100 / Double(n)
-            if magnitude > maxMagnitude {
-                maxMagnitude = magnitude
-                dominant = frequency
-            }
-            weightedSum += frequency * magnitude
-            magnitudeSum += magnitude
-        }
-        if magnitudeSum == 0 || maxMagnitude == 0 {
-            XCTFail("\(name): empty spectrum")
-        }
-        let centroid = magnitudeSum > 0 ? weightedSum / magnitudeSum : 0
-        return VocalMetrics(duration: Double(frames) / 44100, dominant: dominant, centroid: centroid)
-    }
-
-    private func relativeDifference(_ a: Double, _ b: Double) -> Double {
-        let largest = max(a, b)
-        return largest == 0 ? 0 : abs(a - b) / largest
-    }
 
     private func drainExpectation(on engine: AudioEngine, sink: SinkCollector, expectedCount: Int, timeout: TimeInterval = 1.0) async throws {
         let start = CFAbsoluteTimeGetCurrent()

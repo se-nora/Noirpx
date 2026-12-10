@@ -7,9 +7,6 @@ node_modules/
 build/
 __pycache__/
 
-# Staging directories left behind by scripts/generate-audio-assets.py.
-.noirpx-vocals-*/
-
 # Per-goal scratch (specs, briefs, QA and implementation reports). Stays in the
 # goal worktree; never committed.
 .goal/

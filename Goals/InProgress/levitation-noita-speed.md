@@ -1,7 +1,7 @@
 ---
 id: levitation-noita-speed
 title: Noita-like levitation speed
-status: todo
+status: inprogress
 priority: 2
 complexity: 3
 track: noita

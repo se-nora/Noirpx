@@ -7,9 +7,13 @@
 # test (looping XCTest, class setUp or Swift Testing test: CPU limit; blocked
 # test: wall limit) must be stopped and named with exit 124, and neither that nor a SIGTERM of the runner may leave a process behind,
 # a test's own child process included. --filter runs only the matching tests.
+# With NOIRPX_SLOT_WRAPPER set the runner takes one heavy slot, arguments and
+# exit status unchanged.
 #
 # usage: scripts/test-run-unit-tests.sh
 set -eu
+# The cases below must not queue for, or inherit, a real slot.
+unset NOIRPX_SLOT_WRAPPER NOIRPX_SLOT_SELF NOIRPX_SLOT_WAIT_MARK NOIRPX_HEAVY_SLOT_HELD
 
 runner="$(cd "$(dirname "$0")" && pwd)/run-unit-tests.py"
 work="$(mktemp -d "${TMPDIR:-/tmp}/run-unit-tests-selftest.XXXXXX")"
@@ -159,6 +163,36 @@ args="--filter swiftTestingCase"
 expect filter-swift 0 "swift-testing: 1 tests passed"
 args="--filter NoSuchTest"
 expect filter-none 1 "matches no test"
+# The fake wrapper records its request and execs the command.
+mkdir -p "$work/slot wrapper"
+cat > "$work/slot wrapper/with-slot" <<'EOF'
+#!/bin/sh
+echo "$1 $2" >> "$SLOT_CALLS"
+shift 2
+exec "$@"
+EOF
+chmod +x "$work/slot wrapper/with-slot"
+export SLOT_CALLS="$work/slot-calls"
+export NOIRPX_SLOT_WRAPPER="$work/slot wrapper/with-slot"
+args="--filter swiftTestingCase"
+expect filter-swift 0 "swift-testing: 1 tests passed"
+[ "$(cat "$SLOT_CALLS")" = "heavy 2" ] || { echo "FAIL slot: not one request for heavy 2"; exit 1; }
+echo "ok   slot"
+rm -f "$SLOT_CALLS"
+rc=0
+(cd "$pkg" && exec python3 "$runner" --filter NoSuchTest --timings "$work/slot wrapper/t.tsv") \
+    > "$work/out-slot-args.txt" 2>&1 || rc=$?
+[ "$rc" = 1 ] && grep -q "'NoSuchTest' matches no test" "$work/out-slot-args.txt" \
+    && [ "$(cat "$SLOT_CALLS")" = "heavy 2" ] \
+    || { echo "FAIL slot-args: arguments or exit status changed (exit $rc)"; cat "$work/out-slot-args.txt"; exit 1; }
+echo "ok   slot-args"
+rm -f "$SLOT_CALLS"
+args="--jobs 0"
+expect slot-usage 2 "at least 1"
+[ ! -e "$SLOT_CALLS" ] || { echo "FAIL slot-usage: a usage error took a slot"; exit 1; }
+args=""
+unset NOIRPX_SLOT_WRAPPER SLOT_CALLS
+
 # Time spent queued for a build slot does not count against the wall limit: a
 # child that keeps touching its wait mark for longer than the limit completes,
 # one that does not is stopped.

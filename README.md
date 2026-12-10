@@ -205,7 +205,10 @@ on `main` list, or against whichever of the two can be read when the other
 cannot (none when neither can). Each of these builds is stopped, with its whole
 process tree and a `timeout` error, after 3600 seconds
 (`NOIRPX_CHECKS_BUILD_LIMIT` overrides it; time queued for a build slot does not
-count). A new warning must be fixed. After fixing a baselined one, delete its
+count); the replay steps run under the same limit. With `NOIRPX_SLOT_WRAPPER`
+set, `checks.sh` and a standalone `run-unit-tests.py` re-execute themselves under
+`$NOIRPX_SLOT_WRAPPER heavy 2`, holding one of the machine's heavy slots before
+any timer or limit starts. A new warning must be fixed. After fixing a baselined one, delete its
 line from the file; never add one: a branch whose file has entries `main` lacks
 fails. Only the project owner re-records a larger file, for example after a
 toolchain update: `WARNING_GATE_ALLOW_GROWTH=1`, with `--print` giving the new
@@ -290,7 +293,9 @@ bundle, then `test-without-building` runs the tests under
 `scripts/hosted-test-watchdog.py`, so the watchdog's clock never covers
 compilation. The watchdog passes xcodebuild's output and exit code through
 unchanged and disarms at the first `Test Suite '…' started at` or
-`Test Case '…' started.` line. When no test has started within 1200 s
+`Test Case '…' started.` line. Time the command is queued for a loop slot (the
+slot shim touches `NOIRPX_SLOT_WAIT_MARK`) restarts the bound. When no test has
+started within 1200 s
 (`FIRST_TEST_BOUND_SECONDS`: five times the slowest measured healthy start,
 22 s, raised to a 1200 s floor), it records the test host's state, sends
 xcodebuild SIGINT so it can finish its result bundle, kills xcodebuild's

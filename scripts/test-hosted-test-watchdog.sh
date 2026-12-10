@@ -2,7 +2,7 @@
 # Self-test for scripts/hosted-test-watchdog.py: drives it with a fake
 # xcodebuild and checks that it passes a run through byte for byte with its
 # exit code (also when its stdout is closed early), lets a test start late
-# but within the bound, and stops a run whose test host never connects with
+# but within the bound or after longer than it in a build slot queue, and stops a run whose test host never connects with
 # exit 124 and the named message, leaving no process behind (the fake's
 # child, grandchild and detached fake test host included); a SIGTERM of the
 # watchdog cleans up the same way. It also checks that every hosted
@@ -48,6 +48,16 @@ case "$FAKE_MODE" in
     sleep 2
     echo "Test Suite 'Selected tests' started at 2026-12-08 10:00:00.000."
     sleep 4
+    ;;
+  queued|queued-then-silent)
+    # Queued for longer than the bound: the slot shim's touches of the mark.
+    i=0
+    while [ "$i" -lt 7 ]; do
+        [ -z "${NOIRPX_SLOT_WAIT_MARK:-}" ] || : > "$NOIRPX_SLOT_WAIT_MARK"
+        sleep 1; i=$((i + 1))
+    done
+    [ "$FAKE_MODE" = queued ] || exec "$work/bin/sleeper" 3600
+    echo "Test Case '-[F.T testA]' started."
     ;;
   never|never-ps-fails|never-ps-slow)
     trap '' INT TERM
@@ -165,6 +175,14 @@ expect_rc late 0 --first-test-bound 4
 awk -F= '$1 == "first_test_seconds" { found = 1; if (!($2 + 0 >= 2)) exit 1 } END { exit !found }' \
     "$work/report-late" || fail late "first test reported before 2 s"
 echo "ok   late"
+
+expect_rc queued 0 --first-test-bound 4
+grep -q '^outcome=passed-through$' "$work/report-queued" || fail queued "report outcome"
+echo "ok   queued"
+
+expect_rc queued-then-silent 124 --first-test-bound 4 --grace 1
+no_survivors queued-then-silent
+echo "ok   queued-then-silent"
 
 bound=4
 grace=1

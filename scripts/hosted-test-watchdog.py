@@ -10,6 +10,8 @@ The command's stdout and stderr pass through byte for byte, each on its own
 stream. The first line on either stream that matches START_PATTERN (an XCTest
 "Test Suite ... started at" or "Test Case ... started." line) disarms the
 watchdog; from then on it only waits and returns the command's exit code.
+The command gets NOIRPX_SLOT_WAIT_MARK, and the bound restarts whenever that
+file is touched: time queued for a loop build slot is not time without a test.
 When no test has started within the bound, it gathers evidence (the test host
 processes, console and watchdog user), sends SIGINT to the command's process
 group so xcodebuild can finalize its result bundle, waits the grace period,
@@ -43,6 +45,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -391,7 +394,10 @@ def main():
         write_report(args.report, report)
         return code
 
-    environment = dict(os.environ, NSUnbufferedIO="YES")
+    # Removed when main returns. A slot shim touches it on every poll while the
+    # command is queued.
+    wait_mark = tempfile.NamedTemporaryFile(prefix="host-slot-wait-")
+    environment = dict(os.environ, NSUnbufferedIO="YES", NOIRPX_SLOT_WAIT_MARK=wait_mark.name)
     try:
         child = subprocess.Popen(args.command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                  stderr=subprocess.PIPE, env=environment, start_new_session=True)
@@ -411,6 +417,8 @@ def main():
             thread.join(max(0, deadline - time.monotonic()))
 
     armed = True
+    bound_start = start
+    queued_at = os.fstat(wait_mark.fileno()).st_mtime_ns
     while True:
         code = child.poll()
         if code is not None:
@@ -431,9 +439,12 @@ def main():
             return finish(128 + number, "signal", first_test_seconds)
         if armed:
             first_test_seconds, _ = state.snapshot()
+            waited_at = os.fstat(wait_mark.fileno()).st_mtime_ns
+            if waited_at != queued_at:
+                queued_at, bound_start = waited_at, time.monotonic()
             if first_test_seconds is not None:
                 armed = False
-            elif time.monotonic() - start >= args.first_test_bound:
+            elif time.monotonic() - bound_start >= args.first_test_bound:
                 break
         time.sleep(POLL_SECONDS)
 

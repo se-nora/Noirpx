@@ -51,6 +51,12 @@ Per-test durations are written back to the timings file (default
 `seconds<TAB>status<TAB>test` lines for scripts/test-timings.sh. They are
 wall-clock times inside one process while other batches run, not CPU times.
 Environment variables such as NOIRPX_SLOW_TESTS pass through to every test.
+
+When NOIRPX_SLOT_WRAPPER is set, the runner re-executes itself once, after its
+arguments are checked, as `$NOIRPX_SLOT_WRAPPER heavy 2 <python> <runner> <args>`
+and so holds a machine-wide heavy slot before any timer or limit starts. The
+wrapper must exec its command (the pid marks the re-executed run); under a
+caller that already holds a slot it execs at once.
 """
 import argparse
 import concurrent.futures
@@ -398,6 +404,16 @@ def run_swift_testing(root, configuration, scratch, expected, name_filter, limit
     return ok, counted, result.stdout
 
 
+def take_heavy_slot():
+    """Re-execute this runner under the slot wrapper, once per process."""
+    wrapper = os.environ.get("NOIRPX_SLOT_WRAPPER")
+    if not wrapper or os.environ.get("NOIRPX_SLOT_SELF") == str(os.getpid()):
+        return
+    os.environ["NOIRPX_SLOT_SELF"] = str(os.getpid())  # exec keeps the pid
+    sys.stdout.flush()
+    os.execv(wrapper, [wrapper, "heavy", "2", sys.executable, sys.argv[0], *sys.argv[1:]])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("-c", "--configuration", default="release",
@@ -420,14 +436,15 @@ def main():
     limits = (options.test_wall_limit, options.test_cpu_limit)
     if min(limits + (options.build_limit,)) < 1:
         parser.error("limits must be at least 1 second")
+    root = os.getcwd()
+    if not os.path.isfile(os.path.join(root, "Package.swift")):
+        sys.exit("error: run from the package root (no Package.swift in %s)" % root)
+    take_heavy_slot()
     # The Swift Testing "started" lines must be on disk when a pass is killed.
     os.environ["NSUnbufferedIO"] = "YES"
     for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, on_signal)
 
-    root = os.getcwd()
-    if not os.path.isfile(os.path.join(root, "Package.swift")):
-        sys.exit("error: run from the package root (no Package.swift in %s)" % root)
     scratch = options.scratch_path
     timings_path = options.timings or os.path.join(scratch, "noirpx-test-timings.tsv")
 

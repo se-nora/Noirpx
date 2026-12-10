@@ -4,7 +4,8 @@
 # xcodebuild and swift, and checks that a hung build is stopped at the limit or
 # on a signal with its whole process tree gone, that an in-time build behaves
 # as it did, and that only a warning the legitimate baseline lacks leaves
-# <build>.gate-failed. Takes about two minutes.
+# <build>.gate-failed. A run with NOIRPX_SLOT_WRAPPER set takes the slot once,
+# before its first step. Takes about two minutes.
 #
 # usage: scripts/test-checks-build-gate.sh
 set -eu
@@ -12,7 +13,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$(mktemp -d "${TMPDIR:-/tmp}/checks-build-gate-selftest.XXXXXX")"
 work="$(cd "$work" && pwd -P)"
-wt="$work/wt"
+wt="$work/work tree"
 logs="$wt/.build/checks-logs"
 failures="$work/failures"
 case_name=setup
@@ -132,6 +133,18 @@ EOF
 chmod +x "$work/bin/xcodebuild"
 ln -s xcodebuild "$work/bin/swift"
 
+mkdir -p "$work/slot wrapper"
+cat > "$work/slot wrapper/with-slot" <<'EOF'
+#!/bin/sh
+# Fake slot wrapper: records the request, then execs the command as the real
+# one does once it holds a slot.
+echo "fake-wrapper: $1 $2"
+echo "$1 $2" >> "$FAKE_WORK/slot-calls"
+shift 2
+exec "$@"
+EOF
+chmod +x "$work/slot wrapper/with-slot"
+
 # checks.sh gets its own process group, which its pid names, and takes SIGINT
 # (a background shell command ignores it).
 launch='import os, signal, sys
@@ -145,7 +158,8 @@ os.execvp(sys.argv[2], sys.argv[2:])'
 checks() {
     checks_mode="$1"; shift
     env -u NOIRPX_WARNING_GATE -u NOIRPX_CHECKS_BUILD_LIMIT -u WARNING_GATE_ALLOW_GROWTH \
-        -u NOIRPX_SLOT_WAIT_MARK PATH="$work/bin:$PATH" FAKE_WORK="$work" "$@" \
+        -u NOIRPX_SLOT_WAIT_MARK -u NOIRPX_SLOT_WRAPPER -u NOIRPX_SLOT_SELF \
+        -u NOIRPX_HEAVY_SLOT_HELD PATH="$work/bin:$PATH" FAKE_WORK="$work" "$@" \
         python3 -c "$launch" "$work/pgid" sh "$wt/scripts/checks.sh" "$wt" "$checks_mode" 2>&1
 }
 
@@ -210,7 +224,7 @@ gone() {
 
 begin() {
     case_name="$1"
-    rm -rf "$wt/.build" "$work/calls" "$work/pids" "$work/pgid" "$work/rc" "$work/out" "$work/ready"
+    rm -rf "$wt/.build" "$work/calls" "$work/pids" "$work/pgid" "$work/rc" "$work/out" "$work/ready" "$work/slot-calls"
     git -C "$wt" checkout -q Tests/WarningBaseline.txt
 }
 
@@ -351,6 +365,23 @@ finish
 baseline_case "M4 a warning the branch baselined marks" '1\t-\tfresh warning' FAKE_MAC=warn
 if await 60; then
     want "no marker for the warning" [ -e "$logs/mac-debug.gate-failed" ]
+fi
+finish
+
+begin "W1 a run takes one heavy slot before its first step"
+start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42 "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"
+if await 60; then
+    want "not the build's exit status through the wrapper" [ "$(cat "$work/rc")" = 42 ]
+    want "not one request for heavy 2" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "heavy 2" ]
+    want "something ran before the slot was held" [ "$(head -n 1 "$work/out")" = "fake-wrapper: heavy 2" ]
+fi
+finish
+
+begin "W2 an unknown mode takes no slot"
+start --bogus "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"
+if await 60; then
+    want "not the usage status" [ "$(cat "$work/rc")" = 2 ]
+    want "a slot was requested" [ ! -e "$work/slot-calls" ]
 fi
 finish
 

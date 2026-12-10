@@ -52,10 +52,18 @@
 #
 # Each of these builds runs under scripts/build-limit.py with a wall-clock limit
 # of 3600 s (NOIRPX_CHECKS_BUILD_LIMIT overrides it); time queued for a loop
-# build slot does not count. On the limit the build's whole process tree is
+# build slot does not count. The two replay steps run under the same limit,
+# named replay-gate and phased-replay-gate. On the limit the build's whole process tree is
 # killed and the step exits 124 with a "timeout" error naming the build; a
 # timed-out build leaves no marker. The tree is also killed when the run is
 # interrupted or this shell (its pid) is gone. xcodebuild clean has no limit.
+#
+# When NOIRPX_SLOT_WRAPPER is set, the run re-executes itself once, after its
+# arguments are checked, as `$NOIRPX_SLOT_WRAPPER heavy 2 <this script> <args>`:
+# it holds one of the machine's heavy slots from before its first step to its
+# end, so the wait for that slot is in no step's elapsed time, in the total or
+# under any limit. The wrapper must exec its command (the pid marks the
+# re-executed run).
 #
 # --full runs every automated test and is the merge gate. --quick is the
 # faster check for work in progress: no slow tier, no app host tests.
@@ -64,6 +72,17 @@ set -eu
 wt="${1:?usage: $0 <worktree-path> [--quick|--full|--ios]}"
 mode="${2:---quick}"
 [ -d "$wt" ] || { echo "error: worktree not found: $wt" >&2; exit 1; }
+
+# Take a heavy slot before any timer or build (an unknown mode falls through to
+# its error below).
+if [ -n "${NOIRPX_SLOT_WRAPPER:-}" ] && [ "${NOIRPX_SLOT_SELF:-}" != "$$" ]; then
+    case "$mode" in
+      --quick|--full|--ios)
+        export NOIRPX_SLOT_SELF="$$"
+        exec "$NOIRPX_SLOT_WRAPPER" heavy 2 /bin/sh "$0" "$@"
+        ;;
+    esac
+fi
 
 cd "$wt"
 root_real="$(pwd -P)"
@@ -219,7 +238,7 @@ case "$mode" in
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
-    run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only
+    run_step "replay-gate" build_tool replay-gate sh scripts/replay-gate.sh "$wt" --cross-check-only
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;
@@ -263,10 +282,11 @@ case "$mode" in
         -only-testing:AppleHostTests \
         -parallel-testing-enabled NO \
         -test-timeouts-enabled YES -default-test-execution-time-allowance 1800
-    run_step "replay-gate" sh scripts/replay-gate.sh "$wt" --cross-check-only
+    run_step "replay-gate" build_tool replay-gate sh scripts/replay-gate.sh "$wt" --cross-check-only
     # The phased schedule runs units on several threads: the replay gate under
     # ThreadSanitizer (its own scratch path .build/tsan).
-    run_step "phased replay gate, ThreadSanitizer" sh scripts/phased-replay-gate.sh "$wt" --tsan
+    run_step "phased replay gate, ThreadSanitizer" \
+        build_tool phased-replay-gate sh scripts/phased-replay-gate.sh "$wt" --tsan
     # The smoke test drives the Release app through its headless mode. The
     # test-host build above cannot be launched on its own (no rpath to the
     # embedded frameworks), so it gets a plain Release build.

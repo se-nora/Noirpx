@@ -51,11 +51,11 @@ import time
 # started line, after `build-for-testing` into DerivedData/mac-release.
 # Runs: 1 (first launch after this worktree's first, cold Release build)
 # 22.207 s, 2 (warm) 9.692 s, 3 (while scripts/run-unit-tests.py -c release ran
-# in the same worktree) 13.716 s. Bound = max(130, 5 x slowest), rounded up to
-# 10: 5 x 22.207 = 111.0, so the 130 s floor applies.
+# in the same worktree) 13.716 s. Bound = max(1200, 5 x slowest), rounded up to
+# 10: 5 x 22.207 = 111.0, so the 1200 s floor applies.
 # Run 1 is the first launch after a cold build, not after a cold boot or a
-# Gatekeeper/XProtect first-launch scan; the 130 s floor absorbs those.
-FIRST_TEST_BOUND_SECONDS = 130
+# Gatekeeper/XProtect first-launch scan; the 1200 s floor absorbs those.
+FIRST_TEST_BOUND_SECONDS = 1200
 STOP_GRACE_SECONDS = 15
 KILL_WAIT_SECONDS = 5
 PROBE_TIMEOUT_SECONDS = 2

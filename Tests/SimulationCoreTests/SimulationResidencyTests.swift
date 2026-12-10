@@ -199,7 +199,7 @@ final class SimulationResidencyTests: XCTestCase {
             var simulation = gatedSimulation()
             let source = ChunkPosition(x: 1, y: -2)
             try installAll(&simulation, [source: content(source) { _, y in y < 40 ? .sand : .empty }])
-            simulation.pendingExplosions.append(ExplosionInput(center: cell(source, 32, 38), radius: 6, power: 100))
+            simulation.pendingExplosions.append(ExplosionInput(center: cell(source, 32, 38), radius: 6, power: 200))
             try simulation.advance(activeChunks: everyChunk)
             XCTAssertFalse(simulation.snapshot.debris.isEmpty, "the explosion must throw debris")
             for position in worldRect.positions {

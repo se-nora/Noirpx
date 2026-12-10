@@ -8,6 +8,7 @@ public enum SandboxCatalog {
         .creaturesLavaTrench,
         .lavaThroughFire,
         .explosionFlash,
+        .explosionBlastShape,
         .brakedFall,
         .creaturePaletteLineup,
         .levelTransitionShowcase,

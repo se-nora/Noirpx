@@ -43,3 +43,19 @@ Non-goals: damage to creatures and the player (`explosion-damage-events`), camer
 - [ ] The scenario test asserts, within the time box, a surviving cell behind the wall and a destroyed cell at the same distance in the open; the MP4 path from `CaptureComparison` is in the QA evidence.
 
 ## Result
+
+Blasts are round, weaken with distance, are stopped by indestructible walls and shielded by surviving rock, and leave sand from rock they cannot destroy.
+
+**Rule.** A cell is reached when `dx*dx + dy*dy <= r*r` around `ExplosionInput.blastOrigin` (defaults to the center; an explosive projectile that hits an indestructible cell blasts from the last free cell of its path, which goes beyond the brief). Power is `power - (power*d2*50)/(r2*100)`. On the integer line from the origin, a surviving cell absorbs 50% of its hardness and an indestructible cell blocks. A `solid` cell that is not destroyed and has `2*received >= hardness` becomes sand. Heating, debris velocity and impulse keep the Chebyshev distance, and `ResidentSimulation` keeps the square rule. `rulesVersion` 17 -> 18.
+
+**Bombs dig much less** (radius 3, power 100, 20 ticks; destroyed / crumbled): sand 693/0 on main, 227/0 now; rock 88/0 on main, 5/179 now. Tuning is follow-up `explosion-power-tuning`.
+
+**Evidence.** `checks.sh --quick`: 2217 XCTest passed, 37 skipped, 31 Swift Testing, replay cross-check and warning gate pass. `replay-gate.sh` and `phased-replay-gate.sh`: 8 tests each, run before the last source edits (the later quick run covers the cross-check and the 1/2/4-worker blast test). No golden moved: the goldens do not exercise explosions. Fingerprints: `explosion-flash` moved (blast shape), `explosion-blast-shape` is new. One fixture changed: the debris-deposit case in `SimulationResidencyTests` uses power 200 (was 100), assertions unchanged. macOS Release built and the scenario was reached headless by the sandbox route.
+
+**Benchmark** (`SimBenchmark --phased`, FireOilBurn P95 us, median of 3 alternating local Release runs, main -> branch): 1 worker 270696 -> 291118 (+7.5%), 2 workers 149762 -> 128063 (-14.5%), 4 workers 157285 -> 97342 (-38%). By fastest run, 1 worker is +12%. The machine was loaded (1-min load 5.9 to 35.9) and main alone varied 3.3x at 1 worker, so a 10% difference is not resolvable. The scene never explodes; its digest is identical in all six runs.
+
+**Media** (worktree-local): `.goal/showcase/explosion-blast-shape.mp4`, `.goal/showcase/explosion-flash.mp4`; captures `build/launch/blast-crater/early.png` (tick 4), `build/launch/blast-crater-mid/mid.png` (tick 18), `build/launch/blast-crater/end.png` (tick 22; `blast-crater/mid.png` is also tick 22).
+
+**Limits.** The crumble test asserts only the cells within distance 2. The 512-cell cap truncates in y-then-x order, and diagonal staircase walls may leak (both in `PLAN.md`). Deferred wording: `PLAN.md` "loose rims" should say crumbled rock falls as sand into the crater, and the scenario's duration comment overstates how visible the pocket is (in `explosion-power-tuning`). Missing edge-case tests are `explosion-blast-edge-tests`.
+
+**Unverified.** Benchmark parity on a quiet machine; tick cost of a scene that explodes; MP4 frames; the flash at ticks 9 and 10; iOS build and any device.

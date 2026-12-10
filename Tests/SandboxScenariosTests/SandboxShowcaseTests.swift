@@ -288,6 +288,72 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertNil(materialCounts(final)[.gunpowder], "the whole strip exploded")
     }
 
+    // MARK: - explosion-blast-shape
+
+    func testExplosionBlastShapeCratersRoundAndShadowsBehindWallWithinTimeBox() throws {
+        let scenario = SandboxScenario.explosionBlastShape
+        var runner = try SandboxRunner(scenario: scenario)
+        // (31,11) is a charge of the first wave; `shadowed` and `destroyed` are
+        // both three cells from it, one behind the wall and one in the open.
+        let shadowed = CellPosition(x: 34, y: 11)
+        let destroyed = CellPosition(x: 31, y: 14)
+        // Both two cells from the nearest charge column (x = 32 and x = 28),
+        // one behind the wall and one in the open.
+        let shadowedBesidePocket = CellPosition(x: 34, y: 12)
+        let openBesidePocket = CellPosition(x: 26, y: 12)
+        let crumbled = CellPosition(x: 29, y: 7)
+        // Rock outside every charge's disk.
+        let cornerRock = CellPosition(x: 26, y: 15)
+        let behindWall = cells(x: 34...44, y: 4...15)
+        let wall = cells(x: 33...33, y: 0...23)
+        let pocket = cells(x: 29...31, y: 9...9) + cells(x: 28...32, y: 10...12) + cells(x: 29...31, y: 13...13)
+        func assertShadowSideWhole(_ snapshot: SimulationSnapshot) throws {
+            XCTAssertEqual(try snapshot.material(at: shadowed), .solid, "tick \(runner.tick)")
+            XCTAssertEqual(try behindWall.map { try snapshot.material(at: $0) },
+                           Array(repeating: .solid, count: behindWall.count), "tick \(runner.tick)")
+            XCTAssertEqual(try wall.map { try snapshot.material(at: $0) },
+                           Array(repeating: .sanctuaryWall, count: wall.count), "tick \(runner.tick)")
+        }
+        var creationTicks: [Int] = []
+        var flashed: Set<CellPosition> = []
+
+        try assertShadowSideWhole(runner.run.simulation.snapshot)
+        assertPlayerUnharmed(runner)
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let snapshot = runner.run.simulation.snapshot
+            try assertShadowSideWhole(snapshot)
+            // The flash expiry writes an empty flash stamped with the current tick.
+            guard snapshot.blastFlash.tick == snapshot.tick, !snapshot.blastFlash.cells.isEmpty else {
+                if creationTicks.isEmpty {
+                    XCTAssertEqual(try pocket.map { try snapshot.material(at: $0) },
+                                   Array(repeating: .gunpowder, count: pocket.count), "the charge rests until lit")
+                }
+                continue
+            }
+            creationTicks.append(runner.tick)
+            flashed.formUnion(snapshot.blastFlash.cells)
+        }
+
+        let final = runner.run.simulation.snapshot
+        XCTAssertTrue(flashed.contains(destroyed), "the open cell is destroyed, not only crumbled")
+        XCTAssertEqual(try final.material(at: destroyed), .empty)
+        XCTAssertFalse(flashed.contains(crumbled))
+        XCTAssertEqual(try final.material(at: crumbled), .sand, "rock at the crater floor ends as sand")
+        XCTAssertEqual(try final.material(at: openBesidePocket), .empty, "open rock beside the pocket changes")
+        XCTAssertEqual(try final.material(at: shadowedBesidePocket), .solid, "the wall shields its mirror cell")
+        XCTAssertEqual(try final.material(at: cornerRock), .solid, "rock off the crater's corner stays whole")
+        XCTAssertNil(materialCounts(final)[.gunpowder], "the whole pocket exploded")
+        // Measured: the fire painted at tick 8 sets off the cells around it on
+        // tick 9, and the fire they leave sets off the rest on tick 10.
+        XCTAssertEqual(creationTicks, [9, 10])
+        let lastCreation = try XCTUnwrap(creationTicks.last)
+        XCTAssertEqual(scenario.durationTicks, lastCreation + Int(BlastFlash.maxLifetimeTicks),
+                       "the time box ends on the first flash-free tick")
+        XCTAssertTrue(final.blastFlash.cells.isEmpty, "the flash is gone at the end of the time box")
+    }
+
     // MARK: - level-transition-showcase
 
     func testLevelTransitionShowcaseErasesFallsAndLatchesInTheBand() throws {

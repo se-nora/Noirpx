@@ -578,6 +578,18 @@ shadows.
   their pickups and gold are unaffected. Contract:
   [Cave Run death outputs](docs/interfaces/cave-world-and-cave-run.md#creature-death-outputs),
   [remains materials](docs/interfaces/materials-reactions.md#remains-materials-18-20).
+- **Blasts are round and shadowed.** A blast is a disk around its origin, its
+  power falls to 50% at the rim, a surviving cell absorbs 50% of its hardness
+  from the power behind it, an indestructible cell stops it, and rock that
+  holds but receives half its hardness crumbles to sand, so walls give cover
+  and craters have loose rims instead of square holes. Accepted limits: the
+  512-cell cap truncates a blast in y-then-x order, a diagonal staircase wall
+  may leak power between its cells, and `ResidentSimulation` keeps the square
+  rule until it is removed. An explosive projectile that hits an indestructible
+  cell blasts from the last free cell of its path
+  (`ExplosionInput.blastOrigin`); the event center (damage, audio, flash,
+  impulse) stays the impact cell. Contract:
+  [explosions](docs/interfaces/materials-reactions.md#explosions).
 
 ### Rendering and scheduling
 

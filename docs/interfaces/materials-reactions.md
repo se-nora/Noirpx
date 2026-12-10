@@ -39,12 +39,8 @@ added.
 - `gunpowder` (13): fine powder falling like sand, with a slightly faster fall.
   Explodes on contact with fire/lava or a burning flammable: the gunpowder cell is
   consumed and an explosion request is queued (radius 3, power 100). Explosions are
-  processed after the material pass: cells within Chebyshev radius are considered in
-  global y-then-x order. Each non-empty cell is destroyed when a hash-derived roll
-  (position × tick × salt) falls below the destruction chance `max(0, power - hardness)`.
-  Destroyed cells become empty; destroyed gunpowder chains with radius 3, power 100.
-  Chained explosions are processed FIFO up to depth 8, with a per-tick cap of 512 blast cells.
-  Each cell detonates at most once per tick. Hardness values: empty/fire/steam=0,
+  processed after the material pass by the rules in [Explosions](#explosions).
+  Hardness values: empty/fire/steam=0,
   water/oil/gunpowder/blood=5, pitch/magicLiquid=10, acid/slime=15, lava=20,
   sand=30, ice=40, gold=60, solid=90.
 - `gold` (14): dense inert powder falling like sand, displacing water and oil
@@ -54,12 +50,58 @@ added.
   pitch->fire->steam->empty. Consumed (becomes empty) after 8 transformations,
   counted in the heat field.
 
+## Explosions
+
+These rules are `Simulation.applyExplosion` and belong to
+`SaveCodec.rulesVersion` 18. `ResidentSimulation` has its own explosion code: a
+square of Chebyshev radius around the center with destruction chance
+`max(0, min(100, power - hardness))`.
+
+- **Shape.** A blast covers the round disk `dx*dx + dy*dy <= radius*radius`
+  around `ExplosionInput.blastOrigin`.
+- **Falloff.** The power at squared distance `d2` is
+  `power - (power * d2 * 50) / (radius*radius * 100)` in integer arithmetic:
+  the full `power` at the origin and 50% of it on the rim
+  (`blastRimPowerPercent`).
+- **Shadowing.** Each cell is reached along the integer line from the origin
+  (`blastLineMinor`: 8-connected, rounded half up). The cells strictly between
+  the origin and the target take their absorption out of the target's falloff
+  power; what is left, never below zero, is the received power. A cell that
+  survives absorbs 50% of its hardness (`blastAbsorptionPercent`, rounded
+  down), a destroyed cell and a cell of hardness 0 absorb nothing, and an
+  indestructible cell stops the blast. A blast whose origin is indestructible
+  reaches only that cell and changes no cell.
+- **Destruction.** A reached cell that is not empty, indestructible or of
+  hardness 0 is destroyed when a hash-derived roll (position × tick × salt,
+  0-99) is below `clamp(received - hardness, 0, 100)`.
+- **Crumbling.** A `solid` cell that is not destroyed but receives at least
+  half its hardness turns to `sand`.
+- **Outcome.** A destroyed cell becomes empty, fire or steam by a second roll;
+  destroyed gunpowder queues a chained blast (radius 3, power 100).
+- **Order and limits.** Powers and outcomes are planned from the grid as it was
+  before the blast, then written in global y-then-x order. Queued blasts are
+  processed FIFO, at most 8 per pass (`maxChainDepth`). Every reached cell is
+  claimed for the pass, so no later blast in it destroys or crumbles that
+  cell. At most 512 cells are destroyed per pass (`maxBlastCellsPerTick`);
+  once the cap is reached, the rest of the disk in y-then-x order is neither
+  destroyed nor crumbled. The material pass and the projectile pass each have
+  their own claims and cap. Cells outside the world or the active region are
+  not written.
+- **Blocked impact.** An explosive projectile that hits an indestructible cell
+  takes as `blastOrigin` the last free cell of its path (the impact cell if the
+  path holds no other), so the blast craters the near side. The event stays at
+  the impact cell (`ExplosionInput.center`): character damage, audio, flash and
+  rigid-body impulse. Otherwise `blastOrigin` equals `center`.
+- **Distances outside the disk.** Neighbor heating and debris velocity (both
+  from `blastOrigin`) and the rigid-body impulse (from `center`) use Chebyshev
+  distance.
+
 ## Remains materials (18-20)
 
 Creature deaths leave remains cells (see
 [Cave world and Cave Run](cave-world-and-cave-run.md#creature-death-outputs)).
 All three are powders that block the character and settle like sand. These
-rules belong to `SaveCodec.rulesVersion` 17.
+rules belong to `SaveCodec.rulesVersion` 18.
 
 - `corpse` (18): `CorpseBehavior` is a `FlammableBehavior` (hardness 20,
   ignition threshold 60, burnout age 40) that moves through a private

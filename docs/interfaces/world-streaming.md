@@ -145,6 +145,9 @@ the tick budget) and is rejected (`commandsPending`) while material commands,
 queued explosions or brush work are pending; these are the only queued writes
 it rejects. An in-flight projectile is an entity: after a jump its writes to cells
 that are no longer resident are dropped like any write outside residency.
+`stream(focus:)` and the priority `stream` do not wait for queued brush work:
+the part of a stroke that reaches a chunk they evict is dropped, as for queued
+commands.
 
 Writers go through the world and require a resident cell
 (`positionNotResident`): `enqueue` (only for the next tick,

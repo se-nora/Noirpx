@@ -109,6 +109,24 @@ final class PaintStrokeTests: XCTestCase {
         XCTAssertFalse(sim.hasPendingBrushWork)
     }
 
+    func testACompleteLevelQueuesNoBrushWork() throws {
+        for modifiers: RunModifiers in [.none, .noSanctuary] {
+            var run = try CaveRun(seed: 1, modifiers: modifiers)
+            XCTAssertTrue(run.requestLevelComplete())
+            let center = run.character.position
+            try run.enqueuePaintStroke(from: center, to: center, radius: 8, material: .solid)
+            XCTAssertFalse(try run.enqueuePaintedBlast(center: center, radius: 8))
+            XCTAssertFalse(run.simulation.hasPendingBrushWork)
+
+            var next = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+            if next.sanctuaryState != .notInSanctuary {
+                next = try XCTUnwrap(next.exitSanctuary())
+            }
+            XCTAssertEqual(next.level, 2)
+            XCTAssertFalse(next.simulation.hasPendingBrushWork)
+        }
+    }
+
     // MARK: Streamed world
 
     private let focus = CellPosition(x: 4_000, y: -3_000)

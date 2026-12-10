@@ -1465,11 +1465,11 @@ public struct CaveRun {
     }
 
     /// Queues a brush stroke for the next tick, kept inside `clip` when given.
-    /// Disabled after terminal outcome. Blocking material is not painted into
-    /// the character body.
+    /// Disabled after terminal outcome and while the level is complete.
+    /// Blocking material is not painted into the character body.
     public mutating func enqueuePaintStroke(from start: CellPosition, to end: CellPosition, radius: Int,
                                             material: Material, clip: ChunkRegion? = nil) throws {
-        guard outcome == .playing else { return }
+        guard outcome == .playing, !levelComplete else { return }
         let (tick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { throw SimulationError.tickOverflow }
         try simulation.enqueuePaintStroke(PaintStroke(from: start, to: end, radius: radius, material: material,
@@ -1477,10 +1477,11 @@ public struct CaveRun {
     }
 
     /// Queues a painted blast for the next tick. Returns `false` after a
-    /// terminal outcome or when one is already queued for that tick.
+    /// terminal outcome, while the level is complete, or when one is already
+    /// queued for that tick.
     @discardableResult
     public mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> Bool {
-        guard outcome == .playing else { return false }
+        guard outcome == .playing, !levelComplete else { return false }
         let (tick, overflow) = simulation.currentTick.addingReportingOverflow(1)
         guard !overflow else { throw SimulationError.tickOverflow }
         return try simulation.enqueuePaintedBlast(center: center, radius: radius, tick: tick)

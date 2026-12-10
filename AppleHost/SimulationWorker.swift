@@ -622,6 +622,17 @@ final class SimulationWorker {
         self.previousSnapshot = nil
     }
 
+    /// The drain of a tick whose input is already consumed. A run start in it
+    /// drops that input's paint press, as `resetPaintedBlast` does for one
+    /// still in the slot.
+    private func drainCommands(afterConsuming payload: inout InputPayload) {
+        let generation = runGeneration
+        drainAndProcessCommands(upToTick: totalSteps + 1)
+        if runGeneration != generation {
+            payload.heldInput.clearPaintPress()
+        }
+    }
+
     /// Advances the simulation by one tick and publishes the bundle.
     /// Consumes transient input exactly once per tick via `consumeTransient()` so
     /// edges (jump press, cast press) do not repeat on catch-up ticks. Drains commands due at or
@@ -635,7 +646,7 @@ final class SimulationWorker {
 
         // One atomic read: this tick's input including its edges (jump press,
         // cast press); the slot keeps only held state for later ticks.
-        let payload = inputSlot.consumeTransient()
+        var payload = inputSlot.consumeTransient()
         let controls = payload.controls
 
         // Compute active chunks from worker's viewport + character camera center
@@ -670,7 +681,7 @@ final class SimulationWorker {
         }
 
         // Drain commands due at or before the next worker tick.
-        drainAndProcessCommands(upToTick: totalSteps + 1)
+        drainCommands(afterConsuming: &payload)
 
         // Re-fetch run after drain (run-control may have replaced it).
         guard let newRun = caveRun else { return }
@@ -767,7 +778,7 @@ final class SimulationWorker {
     /// place. A throwing step leaves the run unchanged, is logged once per run
     /// and publishes nothing.
     private func advanceStreamedRun() {
-        let payload = inputSlot.consumeTransient()
+        var payload = inputSlot.consumeTransient()
         let controls = payload.controls
 
         let isCasting: Bool
@@ -793,7 +804,7 @@ final class SimulationWorker {
             self.wandController = wc
         }
 
-        drainAndProcessCommands(upToTick: totalSteps + 1)
+        drainCommands(afterConsuming: &payload)
 
         // Run control may have replaced or ended the streamed run.
         guard let character = streamedRun?.character else { return }

@@ -779,8 +779,9 @@ spawn. (Attach: `spawn.png`, `shaft.png`, `exploration.png`.)
 **Brush strokes and painted blasts** (`enqueuePaintStroke`,
 `enqueuePaintedBlast`, see
 [brush work](core-grid-commands.md#brush-work)): both do nothing after a
-terminal outcome, and a blocking stroke skips the character body as it stands
-when the stroke is queued. A painted blast hurts like any explosion: with
+terminal outcome or while the level is complete (the blast returns `false`),
+and a blocking stroke skips the character body as it stands when the stroke is
+queued. A painted blast hurts like any explosion: with
 power `280 + radius`, a body cell at Chebyshev distance `d` from the centre
 takes `max(0, 280 + radius - d)` damage units (30 HP each). A cave run applies
 explosion damage while it has creatures, so there any painted blast within

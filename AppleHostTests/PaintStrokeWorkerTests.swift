@@ -28,11 +28,14 @@ final class PaintStrokeWorkerTests: XCTestCase {
         }
     }
 
-    private func startRun(_ worker: SimulationWorker, streamed: Bool) {
-        let command: Noirpx.SimulationCommand = streamed
+    private func runStart(streamed: Bool) -> Noirpx.SimulationCommand {
+        streamed
             ? .newStreamedRun(seed: Self.seed, start: .spawnPad)
             : .newRun(seed: Self.seed, modifiers: .none)
-        worker.enqueueRunStart(command)
+    }
+
+    private func startRun(_ worker: SimulationWorker, streamed: Bool) {
+        worker.enqueueRunStart(runStart(streamed: streamed))
         worker.pump(steps: 0)
     }
 
@@ -109,6 +112,29 @@ final class PaintStrokeWorkerTests: XCTestCase {
             painted.worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
                                                        material: .solid), targetTick: 1)
             painted.worker.pump(steps: 3)
+            XCTAssertTrue(try painted.materials().allSatisfy { $0 == .solid }, "streamed: \(streamed)")
+        }
+    }
+
+    /// The run start reaches the worker in the pump step that has already
+    /// consumed the tap: it is queued from the callback of a command that the
+    /// step drains first.
+    func testExplosionTapDoesNotBlastARunStartedInTheSamePumpStep() throws {
+        let spell = Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"]))
+        for streamed in [false, true] {
+            let painted = try makePaintedRun(streamed: streamed)
+            let worker = painted.worker
+            let command = runStart(streamed: streamed)  // same seed: the same terrain again
+            worker.onCraftSettled = { [unowned worker] _, _ in
+                worker.enqueueRunStart(command)
+                worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
+                                                   material: .solid), targetTick: 1)
+            }
+            writeExplosionTap(on: painted)
+            worker.enqueueCommand(.tryCraft(spell: spell, request: 1), targetTick: 0)
+            worker.pump(steps: 3)
+            worker.onCraftSettled = nil
+            XCTAssertEqual(worker.runStartsApplied(), 2, "streamed: \(streamed)")
             XCTAssertTrue(try painted.materials().allSatisfy { $0 == .solid }, "streamed: \(streamed)")
         }
     }

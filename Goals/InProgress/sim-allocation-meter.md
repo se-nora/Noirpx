@@ -84,7 +84,9 @@ therefore deterministic for scan and phased-1 and states the phased-4 spread.
 The PLAN.md rows are the first run's. Wall time per run 1,015 and 1,307 s with
 other work on the machine (1-minute load average 8 to 28 at start and end).
 The scan and phased-1 lines, cave scenes included, are byte-identical to the
-runs on 8501a59f, before `main`'s levitation change.
+runs on 8501a59f, before `main`'s levitation change. Three runs on 8501a59f
+had also printed identical scan, phased-1 and unavailable lines among
+themselves (largest phased-4 mean spread 4.82 per tick).
 
 Unavailable lines: cave_run_1024x512 leaves `.playing` at tick 261 under scan,
 phased 1 and phased 4 on the claim commit 8501a59f before any change here
@@ -105,7 +107,8 @@ use a Release build and that Debug counts are not comparable.
 
 Verification (Release unless stated):
 - `python3 scripts/run-unit-tests.py --filter AllocationMeterTests --scratch-path .build`: 10 passed; same with `-c debug`: 10 passed; 20 direct Release `xcrun xctest -XCTest SimulationCoreTests.AllocationMeterTests` runs plus 1 Debug run: 0 failures each, other-thread excess over 1000 = 0 in all.
-- Focused `AllocationMeterTests|SimBenchmarkAllocationRunTests|SimBenchmarkCommandLineModeTests|StreamingPriorityBenchmarkTests`: 44 passed on 90013ae0.
+- Focused `AllocationMeterTests|SimBenchmarkAllocationRunTests|SimBenchmarkCommandLineModeTests|StreamingPriorityBenchmarkTests`: 44 passed on 90013ae0. After two more tests were added, the three suites other than `StreamingPriorityBenchmarkTests` passed 40 in Release and 40 with `-c debug`.
+- `scripts/checks.sh <worktree> --quick`: exit 0 (warning gate PASS, XCTest 2328 passed and 37 skipped, Swift Testing 31 passed, replay golden digests matched). It builds no app; the delivery checks do.
 - `--allocations` x2 on 90013ae0 (`swift run -c release --skip-build`): exit 0, 27 lines (24 `TICKS=540`, 3 `AT_TICK=261`), empty stderr. All 8 scan digests equal `--digest`, the dense phased digests equal `--phased`, phased-1 equals phased-4 for every scene. `--allocations --digest`: exit 1, usage, empty stdout.
 - `--digest` with and without the branch changes on 8501a59f: the 8 `DIGEST=` lines are byte-identical, both exit 1 with `Error: cave_run_1024x512: outcome is not .playing at tick 261`; `--phased`: all 12 digests identical, exit 0.
 - On 90013ae0 `--digest` prints the same 8 `DIGEST=` lines and the same error (exit 1), and `--phased` the same 12 digests (exit 0).

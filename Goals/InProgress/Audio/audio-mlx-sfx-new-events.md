@@ -113,3 +113,39 @@ Not provable by tests, to be listed as unverified in `## Result`: how the
 sounds are perceived and their loudness, and hearing them in play (take
 damage, die, pick up gold, fill, pour and throw the flask, hit a creature with
 a spell).
+
+## Result
+
+Hurt, death, gold pickup, flask collect/pour/throw and spell hit now emit audio
+events and play their Stable Audio 3 takes (29 takes bundled). Decisions: gold
+loot counts as a gold pickup; a creature bolt that damages another creature
+also plays `spellHit`; the player's voice follows the sfx volume slider.
+
+Checks on the branch: SimulationCore focused 54/0; `checks.sh --quick` with the
+warning gate; AppleHostTests audio classes 46/0 (decoded audio 37.15 MiB of
+48); replay cross-check 5/5; Release app launches into Cave Run and the death
+screen (headless). `checks.sh --full` runs at delivery.
+
+Gains (peer level / mean take RMS, capped at 0.99 peak):
+
+| Key | Mean RMS | Peak | Peer level | Gain |
+|---|---|---|---|---|
+| playerHurt | .0702 | .892 | .0758 | 1.08 |
+| playerDeath | .0709 | .886 | .0788 | 1.11 |
+| goldPickup | .0675 | .913 | .0542 | 0.80 |
+| flaskCollect | .0656 | .892 | .0542 | 0.83 |
+| flaskPour | .0695 | .893 | .0542 | 0.78 |
+| flaskThrow | .0701 | .779 | .0542 | 0.77 |
+| spellHit | .0461 | .894 | .0773 | 1.10 |
+
+No showcase scenario: the change is sound only and showcase MP4s are silent;
+scenarios also have no flask action.
+
+Unverified: how the sounds are perceived and their loudness (`spellHit` is
+peak-capped, about 3.7 dB under its peer); hearing each action in play (take
+damage, die, pick up gold, fill, pour and throw the flask, hit a creature);
+iPhone.
+
+Follow-ups: `audio-sfx-loudness-balance` and `simulation-copy-shared-state`
+(Planning). `creature-projectile-player-damage` is not merged: it should test
+that a creature shot emits `playerHurt` or `playerDeath`.

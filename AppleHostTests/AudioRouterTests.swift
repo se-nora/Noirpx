@@ -21,6 +21,21 @@ XCTAssertEqual(router.soundID(for: .explosion(center: center, power: 10, velocit
         XCTAssertEqual(router.soundID(for: .materialContact(material: .sand, secondaryMaterial: nil, position: center, intensity: 4, tick: 1)), .materialContact)
         XCTAssertEqual(router.soundID(for: .ambientBed(biome: "cave", tick: 1)), .ambientBed)
         XCTAssertEqual(router.soundID(for: .ambientStop(tick: 1)), .ambientStop)
+
+        let playerEvents: [(AudioEvent, AudioRouter.SoundID, UInt8)] = [
+            (.playerHurt(position: center, damage: 3, tick: 1), .playerHurt, 230),
+            (.playerDeath(position: center, tick: 1), .playerDeath, 250),
+            (.goldPickup(position: center, cells: 2, tick: 1), .goldPickup, 120),
+            (.flaskCollect(position: center, material: .water, tick: 1), .flaskCollect, 110),
+            (.flaskPour(position: center, material: .water, tick: 1), .flaskPour, 110),
+            (.flaskThrow(impact: center, tick: 1), .flaskThrow, 130),
+            (.spellHit(position: center, tick: 1), .spellHit, 170),
+        ]
+        for (event, soundID, priority) in playerEvents {
+            XCTAssertEqual(router.soundID(for: event), soundID)
+            XCTAssertEqual(soundID.bus, .sfx, "\(soundID)")
+            XCTAssertEqual(soundID.priority, priority, "\(soundID)")
+        }
     }
 
     func testSoundIDMappingIncludesAmbientStop() {

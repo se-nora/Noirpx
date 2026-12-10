@@ -69,6 +69,13 @@ public struct CaveRun {
     /// applied through ordinary enqueued material commands, so it is not part of
     /// the simulation snapshot digest.
     public var flask: Flask = Flask()
+    /// Player sounds accumulated during the current tick.
+    struct PendingPlayerAudio {
+        var hurtHitPoints = 0
+        var goldCells = 0
+    }
+    /// Presentation-only; not saved, digested or carried.
+    var pendingPlayerAudio = PendingPlayerAudio()
 
     /// Chebyshev reach, in cells from the character center, for fluid interaction.
     public static let flaskReach = 3
@@ -501,17 +508,22 @@ public struct CaveRun {
                 }
 
                 if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
+                    var projectileHurt = false
                     for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
                         let bonus = projectileDamageBonusByType[creature.id]?[type] ?? 0
                         let result = creature.applyDamage((creature.projectileDamage + bonus) * hits, type: type,
                                                           source: .projectile, statusSource: .projectile)
                         if result.healthDamage > 0 {
+                            projectileHurt = true
                             let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
                                                         dy: Int8(clamping: creature.velocity.y))
                             simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
                                                              damage: result.healthDamage, velocity: velocity, kind: creature.kind)
                         }
                         if !creature.alive { break }
+                    }
+                    if projectileHurt {
+                        simulation.emitSpellHitAudio(position: creature.position)
                     }
                     creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
                 }
@@ -832,6 +844,7 @@ public struct CaveRun {
                 switch pickup.drop {
                 case .gold(let amount):
                     runGold += max(0, amount)
+                    pendingPlayerAudio.goldCells += max(0, amount)
                 case .flask(let fill):
                     _ = flask.collect(material: fill.material, cells: fill.cells)
                 }
@@ -884,6 +897,7 @@ public struct CaveRun {
         guard !uniqueGold.isEmpty else { return }
 
         runGold += uniqueGold.count
+        pendingPlayerAudio.goldCells += uniqueGold.count
 
         let (tick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
         guard !overflow else { return }
@@ -905,6 +919,9 @@ public struct CaveRun {
         // Latch: once levelComplete is true, do no further work — no gold, no simulation,
         // no damage, no death — until nextLevel() or exitSanctuary() is called.
         if levelComplete { return }
+
+        // Player sounds play once, after every step and on every early return.
+        defer { flushPlayerAudio() }
 
         // 1. Collect gold touched by the character's body on the current snapshot,
         //     before material physics can move gold cells (e.g. falling).
@@ -999,9 +1016,7 @@ public struct CaveRun {
 
         // 8. Fall-limit breach — instant death
         if character.position.y <= fallLimit {
-            lastDamageCause = .fellBelowLimit
-            causeOfDeath = lastDamageCause
-            outcome = .died
+            killPlayer(cause: .fellBelowLimit)
             return
         }
 
@@ -1277,8 +1292,33 @@ public struct CaveRun {
         lastDamageCause = cause
         damageProtectionTimer = 30
         if health == 0 {
-            causeOfDeath = cause
-            outcome = .died
+            killPlayer(cause: cause)
+        } else {
+            pendingPlayerAudio.hurtHitPoints += hitPoints
+        }
+    }
+
+    /// Ends the run with `cause`. The death sound plays only on the transition
+    /// out of `.playing`.
+    mutating func killPlayer(cause: DamageCause) {
+        let wasPlaying = outcome == .playing
+        lastDamageCause = cause
+        causeOfDeath = cause
+        outcome = .died
+        if wasPlaying {
+            simulation.emitPlayerDeathAudio(position: character.cameraCenter)
+        }
+    }
+
+    /// Plays and clears the tick's accumulated player sounds. A death drops the hurt.
+    mutating func flushPlayerAudio() {
+        let pending = pendingPlayerAudio
+        pendingPlayerAudio = PendingPlayerAudio()
+        if pending.hurtHitPoints > 0 && outcome == .playing {
+            simulation.emitPlayerHurtAudio(position: character.cameraCenter, damage: pending.hurtHitPoints)
+        }
+        if pending.goldCells > 0 {
+            simulation.emitGoldPickupAudio(position: character.cameraCenter, cells: pending.goldCells)
         }
     }
 
@@ -1433,6 +1473,7 @@ public struct CaveRun {
         guard collected > 0 else { return false }
 
         try? simulation.enqueue(SimulationCommand(tick: nextTick, position: position, material: .empty))
+        simulation.emitFlaskCollectAudio(position: position, material: material)
         return true
     }
 
@@ -1460,6 +1501,7 @@ public struct CaveRun {
         guard poured > 0 else { return false }
 
         try? simulation.enqueue(SimulationCommand(tick: nextTick, position: position, material: material))
+        simulation.emitFlaskPourAudio(position: position, material: material)
         return true
     }
 
@@ -1476,6 +1518,7 @@ public struct CaveRun {
 
         let (nextTick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
         guard !overflow else { return false }
+        simulation.emitFlaskThrowAudio(impact: impact)
 
         // Deterministic spill order: materials by rawValue ascending; cells y-then-x.
         let materialKeys = spilled.keys.sorted { $0.rawValue < $1.rawValue }

@@ -148,6 +148,19 @@ Capture files, under `.goal/runs/` in the goal worktree (gitignored):
 Also open: the `goalq.py visual` record, and independent review and QA of these
 results and doc edits. Showcase scenario: exempt (verification pass).
 
+Next pass (the role guard refused the manager's `HANDOFF.md` update, so the
+note is here):
+- Check the console for a pending privacy prompt. The cause is unproven: load
+  was about 30 around the run and the job ran at background priority. Then run
+  the three suites once and quote the result line here.
+- Rebuild Release and record `goalq.py visual` with captures under
+  `build/launch/`. If the `gallery:0` walk right is blocked, walk left.
+- Before merging, rewrite the "hosted runner did not connect" wording in
+  `PLAN.md` and `docs/interfaces/world-streaming.md`. Deliveries with `--full`
+  run every AppleHostTests suite, so check that claim against `main` too.
+- Then code review, test, QA, PO acceptance and `merge-goal.sh --checks full`.
+  The two telemetry findings have no goal file yet.
+
 The pass changed only `PLAN.md`, `docs/interfaces/world-streaming.md` and this
 file. The temporary instrumentation was reverted: `git status --porcelain`
 and `git diff HEAD --stat` were empty before the docs were edited. All eight

@@ -32,3 +32,77 @@ Non-goals: removing any allocation, a zero-allocation gate in `scripts/checks.sh
 - [ ] No showcase scenario: tooling.
 
 ## Result
+
+`SimBenchmark --allocations` (exclusive of every other flag) counts heap
+allocations per simulation tick for the nine regular scenes, each under scan
+and phased on 1 and 4 workers, and prints 27 lines: 24
+`SCENE=… MODE=scan|phased WORKERS=0|1|4 UNCOUNTED_TICKS=… TICKS=540
+ALLOCS_PER_TICK_MEAN=… ALLOCS_PER_TICK_MAX=… DIGEST=…` lines and 3
+`SCENE=cave_run_1024x512 MODE=… WORKERS=… UNAVAILABLE=not_playing AT_TICK=261`
+lines. Code: `Sources/SimBenchmark/AllocationMeter.swift` (meter),
+`AllocationBenchmark.swift` (runs, exempt set, phased agreement),
+`CommandLineMode.swift` and `main.swift` (flag); `Scene.swift` only gained a
+`schedule` parameter for the cave scenes. The baseline is in PLAN.md
+("Allocation baseline"), the command and both line formats in README.
+
+Mechanism: the meter installs a C-convention hook in libmalloc's
+`malloc_logger` slot (looked up with `dlsym`; `libsystem_malloc.tbd` exports
+`_malloc_logger`, no public header) and counts an event iff its type has the
+allocate bit (malloc, calloc, realloc once; frees and VM events not) on every
+thread, into atomics, only while `advanceTick` runs. Viewport creation,
+snapshot publish and rasterization run outside the count; the warm-up and the
+first 60 scripted ticks run uncounted, then 540 ticks are counted. A fixed
+calibration workload (6 allocations) is checked when the meter installs and
+after the last run; a mismatch, a missing symbol or an occupied slot exits 1.
+No measurement code is in `SimulationCore`.
+
+Blind spots: allocations that bypass the hooked allocator (direct `mmap`,
+`vm_allocate`) are not counted, and reuse inside allocator-side caches
+(libdispatch continuations, autorelease pages) is invisible; copy-on-write
+against a retained snapshot is counted inside the tick that writes; the cave
+ticks include the `CaveRun` game logic (character, input script), not only the
+material simulation; allocations by unrelated runtime threads during a tick
+are counted; one-time lazy initialization that first runs inside a counted
+tick is counted there and inflates MAX; `-Onone` code inside a counted tick
+can add allocations of its own; `malloc_logger` has no stable contract, which
+the calibration guards against but cannot rule out for future libmalloc
+versions.
+
+Spread (narrows acceptance line 1): three consecutive Release runs printed
+byte-identical scan, phased-1 and unavailable lines (19 of 27 lines). The 8
+measured phased-4 lines differ between runs, digests always equal: mean
+ranges sand_avalanche 70034.90 to 70036.59, water_oil_pool 1723744.10 to
+1723744.11, fire_oil_burn 1705903.27 to 1705903.38, idle_cave 2109.13 to
+2111.10, cave_run 2023.14 to 2025.90, idle_cave_512x256 7994.67 to 7998.76,
+cave_run_512x256 8054.46 to 8059.28, idle_cave_1024x512 17465.52 to
+17466.11; max ranges at most 3 apart. The largest mean spread is 4.82 per
+tick, under max(1%, 1/tick). Phased-4 counts 32 to 42 more per tick than
+phased-1 in every scene and only that excess moves, so the probable cause is
+worker dispatch on four threads (scheduling-dependent allocations in the
+dispatch path), not the simulation; not diagnosed further. The meter is
+therefore deterministic for scan and phased-1 and states the phased-4 spread.
+Wall time per run 1,160, 1,065 and 1,157 s at load average 11 to 19.
+
+Unavailable lines: cave_run_1024x512 leaves `.playing` at tick 261 under scan,
+phased 1 and phased 4 on the claim commit 8501a59f before any change here
+(`--digest` already exits 1 there with `Error: cave_run_1024x512: outcome is
+not .playing at tick 261`); the cause is not diagnosed in this goal. The one
+exempt scene is the constant `allocationNotPlayingExemptScenes`; only its
+`sceneNotPlaying` becomes the unavailable line, any other scene or error exits
+1. Planning goal `bench-cave-run-1024-outcome` now depends on this goal and
+removes the exemption. Acceptance line 1 is therefore met with 24 measured
+and 3 unavailable lines, not 27 measured ones.
+
+Debug finding: at `-Onone` each `for`-in iteration made one counted heap
+allocation (the simulation core stays optimized in Debug; SimBenchmark and
+the tests do not), which broke the exact calibration in Debug. Counted code in
+the meter and its tests uses `while` loops with an Int index; README says to
+use a Release build and that Debug counts are not comparable.
+
+Verification (Release unless stated):
+- `python3 scripts/run-unit-tests.py --filter AllocationMeterTests --scratch-path .build`: 10 passed; same with `-c debug`: 10 passed; 20 direct Release `xcrun xctest -XCTest SimulationCoreTests.AllocationMeterTests` runs plus 1 Debug run: 0 failures each, other-thread excess over 1000 = 0 in all.
+- Focused `AllocationMeterTests|SimBenchmarkAllocationRunTests|SimBenchmarkCommandLineModeTests|StreamingPriorityBenchmarkTests`: 42 passed.
+- `--allocations` x3: exit 0, 27 lines (24 `TICKS=540`, 3 `AT_TICK=261`), empty stderr. All 8 scan digests equal `--digest`, the dense phased digests equal `--phased`, phased-1 equals phased-4 for every scene. `--allocations --digest`: exit 1, usage, empty stdout.
+- `--digest` with and without the branch changes on 8501a59f: the 8 `DIGEST=` lines are byte-identical, both exit 1 with `Error: cave_run_1024x512: outcome is not .playing at tick 261`; `--phased`: all 12 digests identical, exit 0.
+- `git diff main...HEAD` and the working tree leave `Sources/SimulationCore`, `Sources/GamePresentation` and `Package.swift` unchanged; `grep -rnE 'malloc_logger|malloc_zone|AllocationMeter' Sources/SimulationCore` finds nothing.
+- `python3 scripts/warning-gate.py --logs .goal/build-release-r2.log` (incremental Release build of the `SimBenchmark` product): PASS, no new warning.

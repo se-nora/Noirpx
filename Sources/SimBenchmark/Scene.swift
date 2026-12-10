@@ -271,6 +271,7 @@ final class FireOilBurnScene: BenchmarkScene {
 
 /// CaveRun(seed: 1, 256 x 128) with no input (horizontal = 0, jump = false).
 /// Viewport recreated each tick before t0, centered on the character.
+/// `schedule` selects the material pass (`--allocations` runs all of them).
 final class IdleCaveScene: BenchmarkScene {
     let name = "idle_cave"
     let warmUpCount = 10
@@ -279,8 +280,8 @@ final class IdleCaveScene: BenchmarkScene {
 
     private var run: CaveRun
 
-    init() throws {
-        self.run = try CaveRun(seed: 1, width: 256, height: 128)
+    init(schedule: SimulationSchedule = .scan) throws {
+        self.run = try CaveRun(seed: 1, width: 256, height: 128, schedule: schedule)
     }
 
     func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
@@ -312,7 +313,7 @@ final class IdleCaveScene: BenchmarkScene {
 
 /// CaveRun(seed: 42 by default, 256 x 128) with a scripted 600-tick input
 /// array that repeats for longer runs. Verifies outcome == .playing on every
-/// measured tick.
+/// measured tick. `schedule` selects the material pass.
 final class CaveRunScene: BenchmarkScene {
     let name = "cave_run"
     let warmUpCount = 0
@@ -322,8 +323,8 @@ final class CaveRunScene: BenchmarkScene {
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 
-    init(seed: UInt64 = 42) throws {
-        self.run = try CaveRun(seed: seed, width: 256, height: 128)
+    init(seed: UInt64 = 42, schedule: SimulationSchedule = .scan) throws {
+        self.run = try CaveRun(seed: seed, width: 256, height: 128, schedule: schedule)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
         // 0-119: walk right (1, false)
@@ -386,6 +387,7 @@ extension CaveRunScene: IncrementalPublishingScene {
 // MARK: - Scene 6: idle cave 512x256
 
 /// CaveRun(seed: 1, 512 x 256) with no input (horizontal = 0, jump = false).
+/// `schedule` selects the material pass.
 final class IdleCave512x256Scene: BenchmarkScene {
     let name = "idle_cave_512x256"
     let warmUpCount = 10
@@ -394,8 +396,8 @@ final class IdleCave512x256Scene: BenchmarkScene {
 
     private var run: CaveRun
 
-    init() throws {
-        self.run = try CaveRun(seed: 1, width: 512, height: 256)
+    init(schedule: SimulationSchedule = .scan) throws {
+        self.run = try CaveRun(seed: 1, width: 512, height: 256, schedule: schedule)
     }
 
     func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
@@ -426,6 +428,7 @@ final class IdleCave512x256Scene: BenchmarkScene {
 // MARK: - Scene 7: cave run 512x256
 
 /// CaveRun(seed: 42, 512 x 256) with a scripted 600-tick input array.
+/// `schedule` selects the material pass.
 final class CaveRun512x256Scene: BenchmarkScene {
     let name = "cave_run_512x256"
     let warmUpCount = 0
@@ -435,8 +438,8 @@ final class CaveRun512x256Scene: BenchmarkScene {
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 
-    init() throws {
-        self.run = try CaveRun(seed: 42, width: 512, height: 256)
+    init(schedule: SimulationSchedule = .scan) throws {
+        self.run = try CaveRun(seed: 42, width: 512, height: 256, schedule: schedule)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
         inputs.append(contentsOf: repeatElement(BenchmarkInput(horizontal: 1, jump: false), count: 120))
@@ -482,6 +485,7 @@ final class CaveRun512x256Scene: BenchmarkScene {
 // MARK: - Scene 8: idle cave 1024x512
 
 /// CaveRun(seed: 1, 1024 x 512) with no input (horizontal = 0, jump = false).
+/// `schedule` selects the material pass.
 final class IdleCave1024x512Scene: BenchmarkScene {
     let name = "idle_cave_1024x512"
     let warmUpCount = 10
@@ -490,8 +494,8 @@ final class IdleCave1024x512Scene: BenchmarkScene {
 
     private var run: CaveRun
 
-    init() throws {
-        self.run = try CaveRun(seed: 1, width: 1024, height: 512)
+    init(schedule: SimulationSchedule = .scan) throws {
+        self.run = try CaveRun(seed: 1, width: 1024, height: 512, schedule: schedule)
     }
 
     func advanceTick(horizontal: Int, jump: Bool, activeChunks: ChunkRegion) throws {
@@ -522,6 +526,7 @@ final class IdleCave1024x512Scene: BenchmarkScene {
 // MARK: - Scene 9: cave run 1024x512
 
 /// CaveRun(seed: 42, 1024 x 512) with a scripted 600-tick input array.
+/// `schedule` selects the material pass.
 final class CaveRun1024x512Scene: BenchmarkScene {
     let name = "cave_run_1024x512"
     let warmUpCount = 0
@@ -531,8 +536,8 @@ final class CaveRun1024x512Scene: BenchmarkScene {
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 
-    init() throws {
-        self.run = try CaveRun(seed: 42, width: 1024, height: 512)
+    init(schedule: SimulationSchedule = .scan) throws {
+        self.run = try CaveRun(seed: 42, width: 1024, height: 512, schedule: schedule)
         var inputs = [BenchmarkInput]()
         inputs.reserveCapacity(600)
         // Bounded lateral movement (±20 cells around spawn) so the character

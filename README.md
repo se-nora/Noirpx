@@ -581,6 +581,48 @@ Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the
 scene's active region whose material acts every tick, the input of the
 streamed world's acting-cell budget.
 
+`--allocations` is exclusive of every other flag, `--screenshots` included. It
+counts heap allocations per simulation tick for the nine regular scenes, in
+`--digest` order, each once under the scan schedule and once under the phased
+schedule on one and four workers, with the same seeds, scripts, warm-up and
+600 scripted ticks as the timed run. It prints 27 lines after the last run:
+
+```text
+SCENE=<name> MODE=scan|phased WORKERS=0|1|4 UNCOUNTED_TICKS=<n> TICKS=<n> ALLOCS_PER_TICK_MEAN=<2 decimals> ALLOCS_PER_TICK_MAX=<n> DIGEST=<16 hex>
+SCENE=<name> MODE=scan|phased WORKERS=0|1|4 UNAVAILABLE=not_playing AT_TICK=<tick>
+```
+
+For the run it installs a hook in libmalloc's `malloc_logger` slot and counts
+every malloc, calloc and realloc (a realloc counts once) made on any thread,
+the phased workers included, while `advanceTick` runs; frees are not counted.
+Viewport creation, snapshot publish and rasterization run outside the count.
+The warm-up and the first 60 scripted ticks advance uncounted, so
+`UNCOUNTED_TICKS` is the warm-up plus 60 and `TICKS=540`. The meter checks a
+fixed calibration workload when it installs and after the last run. `DIGEST`
+is the run's final digest: the scan runs match `--digest`, the dense phased
+runs match `--phased`, and phased-1 and phased-4 must agree.
+
+The second line format is for cave_run_1024x512 only, which already leaves
+`.playing` (at tick 261, under every schedule); its partial counts are
+discarded. The planned goal `bench-cave-run-1024-outcome` fixes the scene and
+removes that line.
+
+The mode exits 1 with `Error: ...` on stderr and nothing on stdout when the
+meter cannot be installed or misses its calibration, when any other scene
+leaves `.playing`, and on any other error, cave_run_1024x512's included. It
+exits 1 after printing every line when a scene's phased-1 and phased-4 results
+disagree (different digests, or not both unavailable at the same tick), and
+with the usage text when combined with another flag.
+
+Use a Release build (`swift build -c release`). A Debug build compiles with
+different optimization settings, and `-Onone` code can add allocations of its
+own, so Debug counts are not comparable with the Release baseline. The counts
+are a local measurement, not iPhone evidence:
+
+```sh
+.build/release/SimBenchmark --allocations
+```
+
 `--streaming` is exclusive too. It drives the 16,384 × 32,768-cell streamed
 world (`StreamedWorld`) along a full descent of the guide corridor and a
 full-width traverse at the declared camera speed, and prints its tick, publish

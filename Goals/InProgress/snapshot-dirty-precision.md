@@ -128,8 +128,12 @@ Unverified:
 
 - iPhone and other device performance; publish and draw timings are local
   proxies.
-- An interactive windowed launch. The direct launch was not permitted in this
-  pass; the delivery headless smoke test of the Release app covers startup.
+- A real-window launch and any input. The Release macOS app built, started
+  headless, reached `cave-run`, captured one frame and quit.
+- The cause by publish path. The goal asked for the spurious chunks to be
+  attributed per path before the fix; no such measurement was recorded. The
+  cause rests on the effect: separating waking from publishing took
+  `sand_avalanche` from 14-15.8% spurious to at most 2.09%.
 - The `SimBenchmark --digest` scene `cave_run_1024x512`: it stops at tick 261 on
   the base commit too (`bench-cave-run-1024-outcome`). The other eight digests
   match the base.

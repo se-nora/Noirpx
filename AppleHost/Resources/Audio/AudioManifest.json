@@ -53,29 +53,173 @@
     "materialContact": "material-contact",
     "ambientSurface": "ambient-surface",
     "ambientMine": "ambient-mine",
-    "music-surface-base": "music-surface-base",
-    "music-surface-layer1": "music-surface-layer1",
-    "music-mine-base": "music-mine-base",
-    "music-mine-layer1": "music-mine-layer1",
-    "music-coal-base": "music-coal-base",
-    "music-coal-layer1": "music-coal-layer1",
-    "music-flooded-base": "music-flooded-base",
-    "music-flooded-layer1": "music-flooded-layer1",
-    "music-frozen-base": "music-frozen-base",
-    "music-frozen-layer1": "music-frozen-layer1",
-    "music-fungal-base": "music-fungal-base",
-    "music-fungal-layer1": "music-fungal-layer1",
-    "music-ember-base": "music-ember-base",
-    "music-ember-layer1": "music-ember-layer1",
-    "music-crystallab-base": "music-crystallab-base",
-    "music-crystallab-layer1": "music-crystallab-layer1",
     "impact-water": "water-splash",
     "impact-fire": "fire-crackle"
   },
   "defaults": {
     "spell": "spell",
-    "ambient": "ambient-surface",
-    "musicBase": "music-surface-base",
-    "musicLayer1": "music-surface-layer1"
+    "ambient": "ambient-surface"
+  },
+  "music": {
+    "music-surface-base": {
+      "source": "biome/surface/explore_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 5726116
+    },
+    "music-surface-layer1": {
+      "source": "biome/surface/combat",
+      "loopStartFrame": 48000,
+      "loopFrames": 5726116
+    },
+    "music-surface-base-b": {
+      "source": "biome/surface/explore_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7285356
+    },
+    "music-mine-base": {
+      "source": "biome/mine/explore_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 5714432
+    },
+    "music-mine-layer1": {
+      "source": "biome/mine/combat",
+      "loopStartFrame": 48000,
+      "loopFrames": 5714432
+    },
+    "music-mine-base-b": {
+      "source": "biome/mine/explore_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7105834
+    },
+    "music-coal-base": {
+      "source": "biome/coal/explore_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 5847552
+    },
+    "music-coal-layer1": {
+      "source": "biome/coal/combat",
+      "loopStartFrame": 48000,
+      "loopFrames": 5847552
+    },
+    "music-coal-base-b": {
+      "source": "biome/coal/explore_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7199713
+    },
+    "music-flooded-base": {
+      "source": "biome/flooded/explore_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 5698442
+    },
+    "music-flooded-layer1": {
+      "source": "biome/flooded/combat",
+      "loopStartFrame": 48000,
+      "loopFrames": 5698442
+    },
+    "music-flooded-base-b": {
+      "source": "biome/flooded/explore_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7147309
+    },
+    "music-frozen-base": {
+      "source": "biome/frozen/explore_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 5708056
+    },
+    "music-frozen-layer1": {
+      "source": "biome/frozen/combat",
+      "loopStartFrame": 48000,
+      "loopFrames": 5708056
+    },
+    "music-frozen-base-b": {
+      "source": "biome/frozen/explore_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7267791
+    },
+    "music-fungal-base": {
+      "source": "biome/fungal/explore_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 5711250
+    },
+    "music-fungal-layer1": {
+      "source": "biome/fungal/combat",
+      "loopStartFrame": 48000,
+      "loopFrames": 5711250
+    },
+    "music-fungal-base-b": {
+      "source": "biome/fungal/explore_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7175615
+    },
+    "music-ember-base": {
+      "source": "biome/ember/explore_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 5772090
+    },
+    "music-ember-layer1": {
+      "source": "biome/ember/combat",
+      "loopStartFrame": 48000,
+      "loopFrames": 5772090
+    },
+    "music-ember-base-b": {
+      "source": "biome/ember/explore_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7182336
+    },
+    "music-crystallab-base": {
+      "source": "biome/crystallab/explore_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 5754527
+    },
+    "music-crystallab-layer1": {
+      "source": "biome/crystallab/combat",
+      "loopStartFrame": 48000,
+      "loopFrames": 5754527
+    },
+    "music-crystallab-base-b": {
+      "source": "biome/crystallab/explore_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7155571
+    },
+    "music-title-a": {
+      "source": "title/main_theme",
+      "loopStartFrame": 48000,
+      "loopFrames": 7203932
+    },
+    "music-title-b": {
+      "source": "title/nocturne",
+      "loopStartFrame": 48000,
+      "loopFrames": 7269748
+    },
+    "music-loading": {
+      "source": "loading/descent_hum",
+      "loopStartFrame": 48000,
+      "loopFrames": 2879673
+    },
+    "music-sandbox-a": {
+      "source": "sandbox/workshop_a",
+      "loopStartFrame": 48000,
+      "loopFrames": 7216111
+    },
+    "music-sandbox-b": {
+      "source": "sandbox/workshop_b",
+      "loopStartFrame": 48000,
+      "loopFrames": 7132923
+    },
+    "music-summary-a": {
+      "source": "run_summary/aftermath",
+      "loopStartFrame": 48000,
+      "loopFrames": 5847898
+    },
+    "music-summary-b": {
+      "source": "run_summary/elegy",
+      "loopStartFrame": 48000,
+      "loopFrames": 5843841
+    },
+    "music-hearth": {
+      "source": "sanctuary/hearth",
+      "loopStartFrame": 48000,
+      "loopFrames": 8639687
+    }
   }
 }

@@ -179,6 +179,45 @@ the running app cover is in that section's "Verification status" paragraph.
 - **Determinism**: Pure `Float` arithmetic (`hypotf`, division, clamp); no SIMD, transcendental functions, or RNG. Deterministic for identical inputs on a given platform; repeated calls produce identical results.
 - **Non-goals**: True 3D audio (AVAudioEnvironmentNode), Doppler, occlusion, reverb, elevation, y-panning, ambientBed spatialization.
 
+#### Music
+
+The host chooses the music from what it shows. `GameModel` asks
+`MusicDirector` (`AppleHost/MusicDirector.swift`) for a `MusicCue` and passes it
+to `AudioEngine.setMusicCue(_:)` when it changes. The input is the screen, the
+loading screen and the last run frame `update(at:)` accepted; starting or
+loading a run or scenario, and returning to the title, forget that frame, so the
+previous run's biome never plays over a new one. Simulation audio events do not
+select music.
+
+- **Cue rules**, first match wins:
+
+  | Shown | Cue |
+  |---|---|
+  | Sandbox list or scenario, its loading screen included | `sandbox/workshop_a`, `sandbox/workshop_b` on alternate visits |
+  | Loading screen | `loading/descent_hum` |
+  | Title | `title/main_theme` or `title/nocturne`, alternating per launch (settings key `music.titleTrackIndex`) |
+  | Death summary | `run_summary/aftermath`, `run_summary/elegy` on alternate deaths |
+  | Streamed run | silence |
+  | Sanctuary | `sanctuary/hearth` |
+  | Level in a biome | `biome/<slug>/explore_a` or `explore_b`; silence for an unknown biome name |
+  | Pause, settings, or a run without a frame yet | the previous cue |
+
+- **Variant.** `MusicVariant.usesAlternate(seed:level:)` (a SplitMix64
+  finaliser) picks a biome's `explore_b`, so a seed and level play the same
+  track on every launch.
+- **Playback.** Files are streamed, never decoded whole: each loop keeps two
+  segments of the manifest's loop region queued (`music` in
+  `AudioManifest.json`). A change of cue key is a 120-step (2 s) equal-power
+  crossfade. `explore_a` starts its base and `layer1` files at one host time;
+  `layer1` plays at gain 0. At most four music files are open; the quietest
+  track is dropped to stay within that. A cue whose files cannot be opened
+  logs an error and plays silence. Music is mixed down to mono.
+- **Volume.** The master and music volume settings and mute apply to the live
+  tracks at once, from launch on.
+- **Engine modes.** `.skipped` engines (hosted tests) are muted and run no
+  crossfade timer, `.disabled` (headless) ignores cues, and `.deterministic`
+  records the cue and renders no music.
+
 ### Sandbox playback
 
 The title screen's Sandbox button plays a `SandboxScenario` (see PLAN.md

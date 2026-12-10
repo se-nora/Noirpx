@@ -243,6 +243,7 @@ case "$mode" in
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
     run_step "audio assets" python3 scripts/verify_audio_assets.py
+    run_step "bundle-music-assets self-test" sh scripts/test-bundle-music-assets.sh
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).

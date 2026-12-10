@@ -204,7 +204,7 @@ final class AudioEngineMixerTests: XCTestCase {
 
         // Expected (bus, priority, effectiveVolume). tick=1 for all since drained together.
         // materialContact has intensity=4 → intensityScale = 4/255 ≈ 0.0157.
-        // ambientBed/ambientStop don't get voiceIndex (looping beds use ambientPlayers).
+        // ambientBed/ambientStop don't get voiceIndex (they play nothing themselves).
         // Non-ambient items get voiceIndex 0, 1, 2 in allocation order.
         let expected: [(AudioRouter.Bus, UInt8, Float, Int?)] = [
             (.sfx, 255, 1.0, 0),

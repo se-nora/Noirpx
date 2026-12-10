@@ -14,6 +14,9 @@ import AppKit
 /// into the bounded pending buffer, and dispatch `audioQueue.async`. Returns
 /// immediately (< 1 ms per call even under burst).
 ///
+/// Music is not event-driven: `setMusicCue(_:)` streams the loop region of at
+/// most `openMusicFileCap` files and crossfades between cues.
+///
 /// All `AVAudioEngine` mutations happen exclusively on `audioQueue`, so the
 /// engine is a single-owner thread (serial queue). `AudioRouter` state is
 /// NSLock-protected and can be read from any thread.
@@ -91,8 +94,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let buffer: AVAudioPCMBuffer?
         let position: CellPosition?
         let tick: UInt64
-        // Only for .ambientBed: biome string for dual-layer scheduling.
-        let biome: String?
         let resolvedAssetName: String?
     }
 
@@ -120,6 +121,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     }
 
     static let pendingCap = 256
+    private static let openMusicFileCap = 4
+    private static let musicChangeLogCapacity = 64
 
     let router: AudioRouter
     private let engineStartMode: EngineStartMode
@@ -137,10 +140,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     // Spell-specific buffers keyed by spellId (loaded on demand). Protected by
     // cacheLock since play() may call buffer(for:) from any thread.
     private var spellBuffers: [String: AVAudioPCMBuffer] = [:]
-    // Music buffers keyed by biome slug, then layer (0 = base, 1 = layer1).
-    // Protected by cacheLock since play() loads buffers from the tick thread.
-    private var musicBuffers: [String: [Int: AVAudioPCMBuffer]] = [:]
-    // Protects spellBuffers, musicBuffers against concurrent play() calls.
+    // Loop regions by music asset name, from the manifest's `music` section.
+    private let musicLoops: [String: MusicLoopRegion]
+    // Protects spellBuffers against concurrent play() calls.
     private let cacheLock = NSLock()
 
     // Serial queue owning every AVAudioEngine mutation.
@@ -253,23 +255,26 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         set { mixerSinkLock.withLock { _mixerSink = newValue } }
     }
 
-    // Music player nodes keyed by biome slug + layer (0 = base, 1 = layer1).
-    // Accessed ONLY on audioQueue (in handleAmbientBiomeChange and related).
-    private var ambientPlayers: [String: [Int: AVAudioPlayerNode]] = [:]
-    // Current biome slug for ambientBed (to detect changes).
-    // Accessed ONLY on audioQueue.
-    private var currentAmbientBiome: String? = nil
+    // A cue's streams, indexed by layer (0 = base, 1 = layer1).
+    private typealias MusicTrack = [MusicStream]
 
-    // Crossfade state (accessed ONLY on audioQueue).
-    private var crossfadeTargetBiome: String? = nil
+    // Music state, accessed ONLY on audioQueue. `musicTracks` holds every live
+    // track by cue key; silence never has one.
+    private var musicTracks: [String: MusicTrack] = [:]
+    private var currentMusicKey = MusicCue.silenceKey
+    // Nil only when no crossfade is running.
+    private var crossfadeTargetKey: String?
     private var crossfadeStep: Int = 0
-    // Gain of each audible biome when the running crossfade started; the steady
+    // Gain of each live track when the running crossfade started; the steady
     // state is [current: 1].
     private var crossfadeStartGains: [String: Float] = [:]
     private var lastKnownMusicVolume: Float = 1.0
     private var crossfadeTickPending: Bool = false
     private let crossfadeTotalSteps: Int = 120
     private let crossfadeTickInterval: TimeInterval = 1.0 / 60.0
+    private var peakOpenMusicFileCount = 0
+    private var musicChangeLog: [String] = []
+    private var isInterrupted = false
 
     // Lifecycle observers removed in deinit.
     private var interruptionObservers: [Any] = []
@@ -401,6 +406,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let manifest = Self.loadManifest(from: bundle)
         self.manifest = manifest
         self.manifestDefaults = Self.loadDefaults(from: bundle)
+        self.musicLoops = Self.loadMusicLoops(from: bundle)
 
         // Build the creature vocal tables synchronously so play() never loads a
         // creature file; log each fallback once here rather than per event.
@@ -417,10 +423,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             setupAudioSession()
         }
         registerLifecycleObservers()
+        router.setVolumeObserver { [weak self] in self?.refreshMusicVolume() }
 
         // Pre-warm the asset cache on audioQueue so the first play() never
         // blocks the fixed simulation tick on a synchronous file read/decode.
-        // In .skipped mode this enables crossfade tests that inspect musicLayerState.
         audioQueue.async { [weak self] in self?.preloadAssets() }
     }
 
@@ -461,44 +467,21 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return result
     }
 
-    /// Convert a biome display name (e.g., "Mossy Surface") to manifest slug (e.g., "surface").
-    private func biomeSlug(for biome: String) -> String {
-        switch biome.lowercased() {
-        case "mossy surface", "surface": return "surface"
-        case "collapsed mine", "mine": return "mine"
-        case "coal works", "coal": return "coal"
-        case "flooded galleries", "flooded": return "flooded"
-        case "frozen vault", "frozen": return "frozen"
-        case "fungal hollow", "fungal": return "fungal"
-        case "ember shafts", "ember": return "ember"
-        case "crystal lab", "crystallab": return "crystallab"
-        default:
-            // Fallback: kebab-case lowercase (spaces → hyphens, remove non-alphanum)
-            let slug = biome.lowercased()
-                .replacingOccurrences(of: " ", with: "-")
-                .replacingOccurrences(of: "'", with: "")
-                .filter { $0.isLetter || $0.isNumber || $0 == "-" }
-            return slug
+    private static func loadMusicLoops(from bundle: Bundle) -> [String: MusicLoopRegion] {
+        guard let url = bundle.url(forResource: "AudioManifest", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              json["version"] as? Int == 2,
+              let music = json["music"] as? [String: [String: Any]] else {
+            return [:]
         }
-    }
-
-    /// Resolve music asset names for a biome slug, using manifest fallback chain.
-    /// Returns (baseAssetName, layer1AssetName).
-    private func musicAssetNames(for biomeSlug: String) -> (String, String) {
-        let baseKey = "music-\(biomeSlug)-base"
-        let layer1Key = "music-\(biomeSlug)-layer1"
-
-        let baseName = manifest[baseKey]
-            ?? manifestDefaults["musicBase"]
-            ?? manifest["musicBase"]
-            ?? "music-surface-base"
-
-        let layer1Name = manifest[layer1Key]
-            ?? manifestDefaults["musicLayer1"]
-            ?? manifest["musicLayer1"]
-            ?? "music-surface-layer1"
-
-        return (baseName, layer1Name)
+        // An invalid entry is left out, so a cue naming it logs and stays silent.
+        return music.compactMapValues { entry in
+            guard let start = entry["loopStartFrame"] as? Int, start >= 0,
+                  let count = (entry["loopFrames"] as? Int).flatMap(AVAudioFrameCount.init(exactly:)),
+                  count > 0 else { return nil }
+            return MusicLoopRegion(startFrame: AVAudioFramePosition(start), frameCount: count)
+        }
     }
 
     /// Pre-loads every manifest asset onto the audio queue so play() hits
@@ -518,11 +501,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             case .ambientStop:    continue // control event: no asset to preload
             }
             let _ = assetLoader.load(named: assetName)
-        }
-        // Preload all music assets (base and layer1 for all biomes) so the first
-        // ambientBed play() never decodes on the tick thread.
-        for (key, filename) in manifest where key.hasPrefix("music-") && (key.hasSuffix("-base") || key.hasSuffix("-layer1")) {
-            let _ = assetLoader.load(named: filename)
         }
     }
 
@@ -667,29 +645,26 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         // Volume computed at play time, under the router lock: the value
         // enqueued with the event is the value in effect when it arrived.
         let baseVolume = router.effectiveVolume(for: soundID)
-        // Resolve buffer for this event (spell/ambient specifics handled here).
+        // Resolve buffer for this event (spell specifics handled here).
         let buffer = buffer(for: event, soundID: soundID)
 
         // Missing asset → silent no-op with logged warning.
         // In .skipped mode, buffers aren't needed for sink path; only warn if asset missing.
-        // ambientStop is a control event: it has no asset and must always be enqueued.
+        // ambientBed/ambientStop carry no buffer (music is streamed through
+        // setMusicCue) and must always be enqueued.
         // creatureHurt/creatureDeath fallbacks were already logged once at init
         // when the vocal tables were built, so they are not logged here; this
         // keeps the tick thread free of per-event string interpolation.
-        if buffer == nil {
-            if soundID == .ambientStop {
-                // Control event: enqueue without logging a missing asset.
-            } else {
-                if soundID != .creatureHurt && soundID != .creatureDeath {
-                    logMissingAsset(event: event, soundID: soundID)
-                }
-                // .deterministic returns like .real so the rendered set of
-                // events equals the set .real would play.
-                if engineStartMode == .real || engineStartMode == .deterministic {
-                    return
-                }
-                // .skipped: enqueue anyway (nil buffer) so sink fires with soundID/volume.
+        if buffer == nil && soundID != .ambientBed && soundID != .ambientStop {
+            if soundID != .creatureHurt && soundID != .creatureDeath {
+                logMissingAsset(event: event, soundID: soundID)
             }
+            // .deterministic returns like .real so the rendered set of
+            // events equals the set .real would play.
+            if engineStartMode == .real || engineStartMode == .deterministic {
+                return
+            }
+            // .skipped: enqueue anyway (nil buffer) so sink fires with soundID/volume.
         }
 
         // Compute spatial parameters (pan, gain) under listenerLock.
@@ -711,33 +686,23 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }()
         let effectiveVolume = baseVolume * gain * intensityScale
 
-        // Extract biome for ambientBed to enable dual-layer scheduling.
         // Resolve asset name for cooldown key (used for materialContact and creature vocals).
-        let biome: String?
         let resolvedAssetName: String?
-        if case .ambientBed(let b, _) = event {
-            biome = b
-            resolvedAssetName = nil
-        } else if case .materialContact(let mat, let sec?, _, _, _) = event {
-            biome = nil
+        if case .materialContact(let mat, let sec?, _, _, _) = event {
             resolvedAssetName = resolveMaterialContactAssetPair(material: mat, secondaryMaterial: sec, manifest: manifest)
         } else if case .materialContact(let mat, nil, _, _, _) = event {
-            biome = nil
             resolvedAssetName = resolveMaterialContactAssetPair(material: mat, secondaryMaterial: mat, manifest: manifest)
         } else if case .creatureHurt(_, _, _, _, let kind, _) = event {
-            biome = nil
             resolvedAssetName = creatureVocals.hurtAssetNames[kind]
         } else if case .creatureDeath(_, _, _, let kind, _) = event {
-            biome = nil
             resolvedAssetName = creatureVocals.deathAssetNames[kind]
         } else {
-            biome = nil
             resolvedAssetName = nil
         }
 
         pendingLock.lock()
         let wasEmpty = pending.isEmpty
-        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer, position: event.position, tick: event.tick, biome: biome, resolvedAssetName: resolvedAssetName))
+        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer, position: event.position, tick: event.tick, resolvedAssetName: resolvedAssetName))
         // .deterministic skips the overflow drop: which items survive it depends
         // on how fast the async drain runs, which would break byte identity.
         if pending.count > Self.pendingCap && engineStartMode != .deterministic {
@@ -755,7 +720,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Resolve the buffer for an event, handling spell/biome specifics.
+    /// Resolve the buffer for an event, handling spell specifics.
     internal func buffer(for event: AudioEvent, soundID: AudioRouter.SoundID) -> AVAudioPCMBuffer? {
         switch event {
         case .spellCast(_, let spellId, _, _):
@@ -775,37 +740,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             cacheLock.unlock()
             return buffer
 
-        case .ambientBed(let biome, _):
-            // Load both music layers (base + layer1) for the biome slug into musicBuffers.
-            let slug = biomeSlug(for: biome)
-            let (baseName, layer1Name) = musicAssetNames(for: slug)
-
-            cacheLock.lock()
-            // Check if both layers already cached.
-            if let layers = musicBuffers[slug],
-               layers[0] != nil,
-               layers[1] != nil {
-                cacheLock.unlock()
-                return layers[0] // return base buffer for pending item (sink path)
-            }
-            cacheLock.unlock()
-
-            // Load both buffers.
-            let baseBuffer = assetLoader.load(named: baseName)
-            let layer1Buffer = assetLoader.load(named: layer1Name)
-
-            cacheLock.lock()
-            if musicBuffers[slug] == nil {
-                musicBuffers[slug] = [:]
-            }
-            if let b = baseBuffer { musicBuffers[slug]![0] = b }
-            if let l = layer1Buffer { musicBuffers[slug]![1] = l }
-            cacheLock.unlock()
-
-            return baseBuffer // return base buffer for pending item (sink path)
-
-        case .ambientStop:
-            // Control event: no audio asset to load.
+        case .ambientBed, .ambientStop:
+            // Music is streamed through setMusicCue; no buffer.
             return nil
 
         case .materialContact(let material, let secondaryMaterial, _, _, _):
@@ -843,8 +779,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             case .creatureHurt:   assetName = manifest["creatureHurt"]   ?? "creature-hurt"
             case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
             case .materialContact: assetName = manifest["materialContact"] ?? "material-contact"
-            case .ambientBed:     assetName = manifest["ambientBed"]     ?? "ambient-surface"
-            case .ambientStop:    fatalError("unreachable - handled above")
+            case .ambientBed, .ambientStop: fatalError("unreachable - handled above")
             }
             return assetLoader.load(named: assetName)
         }
@@ -884,37 +819,81 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Synchronous snapshot of music player state for a biome (for tests).
-    /// Must be called on audioQueue or via audioQueue.sync.
-    func musicLayerState(forBiome biome: String) -> [(layer: Int, volume: Float, isPlaying: Bool)]? {
-        var result: [(Int, Float, Bool)]? = nil
+    /// Synchronous snapshot of a live music track's layers (for tests).
+    func musicLayerState(forKey key: String) -> [(layer: Int, volume: Float, isPlaying: Bool)]? {
         audioQueue.sync {
-            if let base = ambientPlayers[biome]?[0] {
-                result = [(0, base.volume, base.isPlaying)]
-                if let layer1 = ambientPlayers[biome]?[1] {
-                    result!.append((1, layer1.volume, layer1.isPlaying))
-                }
+            musicTracks[key]?.enumerated().map {
+                (layer: $0.offset, volume: $0.element.player.volume, isPlaying: $0.element.player.isPlaying)
             }
         }
-        return result
     }
 
     /// Synchronous snapshot of crossfade state (for tests).
-    /// Returns (targetBiome, step, outgoingGain, incomingGain).
-    func crossfadeState() -> (targetBiome: String?, step: Int, outgoingGain: Float, incomingGain: Float) {
-        var result: (String?, Int, Float, Float) = (nil, 0, 1.0, 0.0)
+    func crossfadeState() -> (targetKey: String?, step: Int, outgoingGain: Float, incomingGain: Float) {
         audioQueue.sync {
-            let outgoing = currentAmbientBiome.map { crossfadeGain(for: $0) } ?? 1.0
-            let incoming = crossfadeTargetBiome.map { crossfadeGain(for: $0) } ?? 0.0
-            result = (crossfadeTargetBiome, crossfadeStep, outgoing, incoming)
+            (targetKey: crossfadeTargetKey,
+             step: crossfadeStep,
+             outgoingGain: crossfadeGain(for: currentMusicKey),
+             incomingGain: crossfadeTargetKey.map { crossfadeGain(for: $0) } ?? 0)
         }
-        return result
     }
 
     /// Synchronously advance crossfade by one step (for .skipped mode tests).
-    /// Must be called on audioQueue or via audioQueue.sync.
     func advanceCrossfadeForTesting() {
         audioQueue.sync { stepCrossfade() }
+    }
+
+    var openMusicFileCountForTesting: Int {
+        audioQueue.sync { openMusicFileCount }
+    }
+
+    var peakOpenMusicFileCountForTesting: Int {
+        audioQueue.sync { peakOpenMusicFileCount }
+    }
+
+    /// Applied cue keys, oldest first, bounded to the last 64.
+    var musicChangeLogForTesting: [String] {
+        audioQueue.sync { musicChangeLog }
+    }
+
+    /// Host start time of each started layer of a live track.
+    func musicStartTimesForTesting(key: String) -> [UInt64] {
+        audioQueue.sync { musicTracks[key]?.compactMap(\.startHostTime) ?? [] }
+    }
+
+    /// Waits for every cue and volume change submitted so far.
+    func flushMusicForTesting() {
+        audioQueue.sync {}
+    }
+
+    /// Runs the interruption transitions synchronously, without a notification.
+    func simulateInterruptionForTesting(began: Bool) {
+        guard engineStartMode == .real || engineStartMode == .skipped else { return }
+        audioQueue.sync {
+            if began {
+                pauseForInterruption()
+            } else {
+                resumeAfterInterruption()
+            }
+        }
+    }
+
+    // MARK: - Music
+
+    /// Crossfades to `cue` over 120 steps (2 s). Safe on any thread; files are
+    /// opened on audioQueue.
+    func setMusicCue(_ cue: MusicCue) {
+        guard engineStartMode != .disabled else { return }
+        audioQueue.async { [weak self] in self?.applyMusicCue(cue) }
+    }
+
+    /// Re-reads the music volume from the router and applies it to the live tracks.
+    func refreshMusicVolume() {
+        audioQueue.async { [weak self] in
+            guard let self else { return }
+            self.lastKnownMusicVolume = self.router.effectiveVolume(for: .ambientBed)
+            self.applyCrossfadeGains()
+        }
     }
 
     // MARK: - Private
@@ -944,11 +923,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // Hardware-free: run VoiceAllocator to assign voiceIndex per item,
             // forward captured triples to the injectable sink, and emit
             // MixerTrace (with voiceIndex) via mixerSink.
-            // AmbientBed items are NOT allocated a pool voice (looping beds
-            // use ambientPlayers); voiceIndex stays nil for ambientBed.
-            var ambientBiome: String? = nil
-            var ambientVolume: Float = 1.0
-            var hasAmbientBed = false
+            // AmbientBed/ambientStop items are NOT allocated a pool voice;
+            // voiceIndex stays nil for them.
             // Per-batch release policy for deterministic occupancy: voices
             // allocated in .skipped mode have no real playback lifetime, so
             // release them all after the batch drains. This keeps the pool
@@ -959,12 +935,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 // Emit MixerTrace for ALL events (including ambientBed/ambientStop
                 // which have voiceIndex = nil since they don't use pool voices).
                 let allocation: VoiceAllocator.VoiceAllocation?
-                if item.soundID == .ambientBed, let biome = item.biome {
-                    ambientBiome = biome
-                    ambientVolume = item.volume
-                    hasAmbientBed = true
-                    allocation = nil
-                } else if item.soundID == .ambientStop {
+                if item.soundID == .ambientBed || item.soundID == .ambientStop {
                     allocation = nil
                 } else {
                     guard passesRetriggerCooldown(item) else { continue }
@@ -1003,13 +974,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             }
 
             // In .skipped mode, configure the mixer graph and start the engine so
-            // ambientBed crossfade tests can create/connect players and inspect
-            // player state (isPlaying, volume) just like .real mode.
+            // tests can inspect graph state just like .real mode.
             configureGraphIfNeeded()
             startIfNeeded()
-            if hasAmbientBed, let biome = ambientBiome {
-                handleAmbientBiomeChange(newBiome: biome, effectiveMusicVolume: ambientVolume)
-            }
         case .deterministic:
             // Hardware-free mix: no graph, no engine, no VoiceAllocator. Each
             // item that passes the retrigger cooldown is mixed in full at an
@@ -1033,25 +1000,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             startIfNeeded()
             guard started else { return }
 
-            // Handle ambientBed items separately (dual-layer with crossfade).
-            var ambientBiome: String? = nil
-            var ambientVolume: Float = 1.0
-            var hasAmbientBed = false
-
             for item in items {
                 switch item.soundID {
-                case .ambientBed:
-                    if let biome = item.biome {
-                        ambientBiome = biome
-                        ambientVolume = item.volume
-                        hasAmbientBed = true
-                    }
-                case .ambientStop:
-                    // Stop is handled by setting ambientBiome to nil and letting handleAmbientBiomeChange deal with it
-                    // For now, treat as explicit stop: clear current ambient
-                    ambientBiome = ""
-                    ambientVolume = item.volume
-                    hasAmbientBed = true
+                case .ambientBed, .ambientStop:
+                    continue // music is driven by setMusicCue
                 default:
                     guard passesRetriggerCooldown(item) else { continue }
 
@@ -1066,23 +1018,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                         schedule(request, allocation: allocation, volume: item.volume, pan: item.pan, buffer: item.buffer)
                     }
                     // If allocation is nil, the request is dropped (pool exhausted).
-                }
-            }
-
-            // If we had ambientBed events, handle biome change (crossfade or steady state).
-            if hasAmbientBed, let biome = ambientBiome {
-                if biome.isEmpty {
-                    // Explicit stop
-                    for slug in Array(ambientPlayers.keys) {
-                        stopBiomePlayers(for: slug)
-                    }
-                    currentAmbientBiome = nil
-                    crossfadeTargetBiome = nil
-                    crossfadeStartGains = [:]
-                    crossfadeStep = 0
-                    crossfadeTickPending = false
-                } else {
-                    handleAmbientBiomeChange(newBiome: biome, effectiveMusicVolume: ambientVolume)
                 }
             }
         }
@@ -1246,146 +1181,116 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Schedule players for a biome slug (base + layer1) at the given music volume.
-    /// Does NOT handle biome switching or crossfade logic — purely creates/reuses players
-    /// and starts them with the provided volume. Called from handleAmbientBiomeChange.
-    private func scheduleBiomePlayers(for slug: String, effectiveMusicVolume: Float) {
-        // Get buffers for both layers (already loaded via buffer(for:) on tick thread).
-        cacheLock.lock()
-        let layers = musicBuffers[slug]
-        let baseBuffer = layers?[0]
-        let layer1Buffer = layers?[1]
-        cacheLock.unlock()
+    private var openMusicFileCount: Int {
+        musicTracks.values.reduce(0) { $0 + $1.count }
+    }
 
-        // Base buffer is required; layer1 is optional (degrade to base-only with log).
-        guard let baseBuffer else {
-            Logger.audio.error("Missing base music buffer for biome '\(slug)'")
+    private func applyMusicCue(_ cue: MusicCue) {
+        let effectiveKey = crossfadeTargetKey ?? currentMusicKey
+        if engineStartMode != .deterministic {
+            configureGraphIfNeeded()
+            if !isInterrupted { startIfNeeded() }
+        }
+        // Music is not rendered, or the engine cannot run: record the cue only.
+        guard engineStartMode != .deterministic, !failed else {
+            guard cue.key != effectiveKey else { return }
+            crossfadeTargetKey = nil
+            currentMusicKey = cue.key
+            logMusicChange(cue.key)
             return
         }
-        if layer1Buffer == nil {
-            Logger.audio.error("Missing layer1 music buffer for biome '\(slug)' — playing base only")
-        }
 
-        // Create or reuse base player (layer 0).
-        let finalBasePlayer: AVAudioPlayerNode
-        if let existing = ambientPlayers[slug]?[0] {
-            finalBasePlayer = existing
-        } else {
-            finalBasePlayer = AVAudioPlayerNode()
-            engine.attach(finalBasePlayer)
-            // Use the buffer's native format for the connection to avoid format mismatch.
-            engine.connect(finalBasePlayer, to: musicMixer, format: baseBuffer.format)
-            if ambientPlayers[slug] == nil {
-                ambientPlayers[slug] = [:]
-            }
-            ambientPlayers[slug]![0] = finalBasePlayer
-        }
-
-        // Create or reuse layer1 player (layer 1).
-        let finalLayer1Player: AVAudioPlayerNode?
-        if let layer1Buffer = layer1Buffer {
-            let player: AVAudioPlayerNode
-            if let existing = ambientPlayers[slug]?[1] {
-                player = existing
-            } else {
-                player = AVAudioPlayerNode()
-                engine.attach(player)
-                // Use the buffer's native format for the connection.
-                engine.connect(player, to: musicMixer, format: layer1Buffer.format)
-                if ambientPlayers[slug] == nil {
-                    ambientPlayers[slug] = [:]
-                }
-                ambientPlayers[slug]![1] = player
-            }
-            finalLayer1Player = player
-        } else {
-            // Ensure any stale layer1 player is cleaned up
-            if let old = ambientPlayers[slug]?[1] {
-                old.stop()
-                engine.detach(old)
-                ambientPlayers[slug]?[1] = nil
-            }
-            finalLayer1Player = nil
-        }
-
-        // Schedule both buffers looping.
-        finalBasePlayer.scheduleBuffer(baseBuffer, at: nil, options: [.loops], completionHandler: nil)
-        if let layer1Player = finalLayer1Player, let layer1Buffer = layer1Buffer {
-            layer1Player.scheduleBuffer(layer1Buffer, at: nil, options: [.loops], completionHandler: nil)
-        }
-
-        // Start both players if not already playing.
-        if !finalBasePlayer.isPlaying {
-            finalBasePlayer.play()
-        }
-        if let layer1Player = finalLayer1Player, !layer1Player.isPlaying {
-            layer1Player.play()
-        }
-
-        // Note: volumes are set by caller (applyCrossfadeGains or direct call for steady state).
-    }
-
-    /// Stop and detach all players for a biome slug, removing the entry.
-    private func stopBiomePlayers(for slug: String) {
-        if let basePlayer = ambientPlayers[slug]?[0] {
-            basePlayer.stop()
-            engine.detach(basePlayer)
-            ambientPlayers[slug]?[0] = nil
-        }
-        if let layer1Player = ambientPlayers[slug]?[1] {
-            layer1Player.stop()
-            engine.detach(layer1Player)
-            ambientPlayers[slug]?[1] = nil
-        }
-        if ambientPlayers[slug]?.isEmpty == true {
-            ambientPlayers.removeValue(forKey: slug)
-        }
-    }
-
-    /// Handle an ambient biome change event. Called ONLY on audioQueue from drainPending.
-    private func handleAmbientBiomeChange(newBiome: String, effectiveMusicVolume: Float) {
-        let newSlug = biomeSlug(for: newBiome)
-        lastKnownMusicVolume = effectiveMusicVolume
-
-        // Re-entry to the current biome (steady state, or outgoing during a
-        // crossfade): the crossfade is unchanged; only the music volume refreshes.
-        if newSlug == currentAmbientBiome {
+        lastKnownMusicVolume = router.effectiveVolume(for: .ambientBed)
+        guard cue.key != effectiveKey else {
             applyCrossfadeGains()
             return
         }
 
-        // Already crossfading to this biome.
-        if newSlug == crossfadeTargetBiome { return }
-
-        guard let current = currentAmbientBiome else {
-            // First biome ever: no crossfade, start at full gain.
-            currentAmbientBiome = newSlug
-            crossfadeStartGains = [newSlug: 1.0]
-            crossfadeStep = 0
-            scheduleBiomePlayers(for: newSlug, effectiveMusicVolume: effectiveMusicVolume)
-            applyCrossfadeGains()
-            return
-        }
-
-        // New crossfade, also when it interrupts a running one: every audible biome
-        // fades from its present gain, so no volume jumps. A biome still at zero
-        // (interrupted before its first step) is stopped.
-        var startGains: [String: Float] = [:]
-        for slug in Set(ambientPlayers.keys).union([current]) {
-            let gain = crossfadeGain(for: slug)
-            if gain > 0 {
-                startGains[slug] = gain
-            } else if slug != newSlug {
-                stopBiomePlayers(for: slug)
+        var openedTrack: MusicTrack?
+        if cue.key != MusicCue.silenceKey && musicTracks[cue.key] == nil {
+            makeRoomForMusicFiles(cue.layerAsset == nil ? 1 : 2)
+            guard let track = openMusicTrack(for: cue) else {
+                applyMusicCue(.silence)
+                return
             }
+            musicTracks[cue.key] = track
+            peakOpenMusicFileCount = max(peakOpenMusicFileCount, openMusicFileCount)
+            openedTrack = track
         }
-        crossfadeStartGains = startGains
-        crossfadeTargetBiome = newSlug
+
+        crossfadeStartGains = Dictionary(uniqueKeysWithValues: musicTracks.keys.map { ($0, crossfadeGain(for: $0)) })
+        crossfadeTargetKey = cue.key
         crossfadeStep = 0
-        scheduleBiomePlayers(for: current, effectiveMusicVolume: effectiveMusicVolume)
-        scheduleBiomePlayers(for: newSlug, effectiveMusicVolume: effectiveMusicVolume)
+        // Gains first: a new player is at full volume until then.
         applyCrossfadeGains()
+        if let openedTrack, started, !failed, !isInterrupted {
+            startMusicTrack(openedTrack)
+        }
+        logMusicChange(cue.key)
         scheduleCrossfadeTick()
+    }
+
+    /// Drops the quietest live tracks until `fileCount` more files stay within
+    /// the cap.
+    private func makeRoomForMusicFiles(_ fileCount: Int) {
+        while openMusicFileCount + fileCount > Self.openMusicFileCap,
+              let quietest = musicTracks.keys.min(by: { crossfadeGain(for: $0) < crossfadeGain(for: $1) }) {
+            removeMusicTrack(quietest)
+            if quietest == currentMusicKey { currentMusicKey = MusicCue.silenceKey }
+        }
+    }
+
+    /// Opens the files of a non-silent cue and connects one stream per layer.
+    /// Nil, with one error logged and nothing left open, when any layer cannot
+    /// be resolved.
+    private func openMusicTrack(for cue: MusicCue) -> MusicTrack? {
+        guard let baseAsset = cue.baseAsset else {
+            Logger.audio.error("Music cue '\(cue.key)' names no base asset")
+            return nil
+        }
+        var sources: [(file: AVAudioFile, region: MusicLoopRegion)] = []
+        for asset in [baseAsset] + (cue.layerAsset.map { [$0] } ?? []) {
+            guard let region = musicLoops[asset], let url = assetLoader.streamingURL(forMusic: asset) else {
+                Logger.audio.error("No music file or loop region for '\(asset)' (cue \(cue.key))")
+                return nil
+            }
+            do {
+                sources.append((try AVAudioFile(forReading: url), region))
+            } catch {
+                Logger.audio.error("Cannot open music '\(asset)' (cue \(cue.key)): \(error.localizedDescription)")
+                return nil
+            }
+        }
+        return sources.map { source in
+            let player = AVAudioPlayerNode()
+            engine.attach(player)
+            engine.connect(player, to: musicMixer, format: source.file.processingFormat)
+            return MusicStream(file: source.file, region: source.region, player: player, queue: audioQueue)
+        }
+    }
+
+    /// (Re)starts every layer from the region start at one shared host time.
+    private func startMusicTrack(_ track: MusicTrack) {
+        track.forEach { $0.stop() }
+        let time = AVAudioTime(hostTime: mach_absolute_time() + AVAudioTime.hostTime(forSeconds: 0.05))
+        track.forEach { $0.start(at: time) }
+    }
+
+    private func removeMusicTrack(_ key: String) {
+        guard let track = musicTracks.removeValue(forKey: key) else { return }
+        for stream in track {
+            stream.stop()
+            engine.detach(stream.player)
+        }
+        crossfadeStartGains[key] = nil
+    }
+
+    private func logMusicChange(_ key: String) {
+        Logger.audio.info("music -> \(key)")
+        musicChangeLog.append(key)
+        if musicChangeLog.count > Self.musicChangeLogCapacity {
+            musicChangeLog.removeFirst()
+        }
     }
 
     /// Schedule the next crossfade tick on audioQueue (real mode only).
@@ -1401,13 +1306,13 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// Advance the crossfade by one step (1/60 s). Called from the ticker on audioQueue.
     private func advanceCrossfade() {
         stepCrossfade()
-        if crossfadeTargetBiome != nil {
+        if crossfadeTargetKey != nil {
             scheduleCrossfadeTick()
         }
     }
 
     private func stepCrossfade() {
-        guard crossfadeTargetBiome != nil, crossfadeStep < crossfadeTotalSteps else { return }
+        guard crossfadeTargetKey != nil, crossfadeStep < crossfadeTotalSteps else { return }
         crossfadeStep += 1
         applyCrossfadeGains()
         if crossfadeStep >= crossfadeTotalSteps {
@@ -1415,34 +1320,35 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Equal-power gain of a biome at the current step. Fading biomes follow
+    /// Equal-power gain of a track at the current step. Fading tracks follow
     /// start·cos; the target adds sin², so it rises from its own start gain to 1
-    /// and the squared gains of all biomes keep summing to 1.
-    private func crossfadeGain(for slug: String) -> Float {
+    /// and the squared gains never sum above 1.
+    private func crossfadeGain(for key: String) -> Float {
         let angle = Float(crossfadeStep) / Float(crossfadeTotalSteps) * .pi / 2
-        let fading = (crossfadeStartGains[slug] ?? 0) * cos(angle)
-        let rising = slug == crossfadeTargetBiome ? sin(angle) : 0
+        let fading = (crossfadeStartGains[key] ?? 0) * cos(angle)
+        let rising = key == crossfadeTargetKey ? sin(angle) : 0
         return (fading * fading + rising * rising).squareRoot()
     }
 
-    /// Apply the crossfade gains to every biome's base player (layer 0).
-    /// Layer1 players are kept at 0.
+    /// Apply the crossfade gains to every track's base layer; layer1 stays at 0.
     private func applyCrossfadeGains() {
-        for (slug, players) in ambientPlayers {
-            players[0]?.volume = lastKnownMusicVolume * crossfadeGain(for: slug)
-            players[1]?.volume = 0.0
+        for (key, track) in musicTracks {
+            let volume = lastKnownMusicVolume * crossfadeGain(for: key)
+            for (layer, stream) in track.enumerated() {
+                stream.player.volume = layer == 0 ? volume : 0
+            }
         }
     }
 
-    /// Complete the crossfade: stop every other biome and make the target current.
+    /// Complete the crossfade: drop every other track and make the target current.
     private func completeCrossfade() {
-        guard let target = crossfadeTargetBiome else { return }
-        for slug in Array(ambientPlayers.keys) where slug != target {
-            stopBiomePlayers(for: slug)
+        guard let target = crossfadeTargetKey else { return }
+        for key in Array(musicTracks.keys) where key != target {
+            removeMusicTrack(key)
         }
-        currentAmbientBiome = target
-        crossfadeTargetBiome = nil
-        crossfadeStartGains = [target: 1.0]
+        currentMusicKey = target
+        crossfadeTargetKey = nil
+        crossfadeStartGains = musicTracks[target] == nil ? [:] : [target: 1.0]
         crossfadeStep = 0
         crossfadeTickPending = false
         applyCrossfadeGains()
@@ -1462,6 +1368,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         engine.connect(musicMixer, to: masterMixer, format: bufferFormat)
         engine.connect(voiceMixer, to: masterMixer, format: bufferFormat)
         engine.connect(masterMixer, to: engine.mainMixerNode, format: bufferFormat)
+        // Hosted tests start the real output device; keep them quiet.
+        if engineStartMode == .skipped {
+            engine.mainMixerNode.outputVolume = 0
+        }
 
         // Pre-attach all 128 voice pool nodes (connect to bus mixer on first use).
         voicePool = (0..<VoiceAllocator.voiceCount).map { _ in
@@ -1559,7 +1469,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// skipped mode (no engine interaction).
     func handleInterruptionBegan() {
         guard engineStartMode == .real else { return }
-        audioQueue.async { [weak self] in self?.engine.pause() }
+        audioQueue.async { [weak self] in self?.pauseForInterruption() }
     }
 
     /// Interruption end → resume engine on the audio queue. No deadlock risk:
@@ -1567,38 +1477,46 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     func handleInterruptionEnded(shouldResume: Bool) {
         guard engineStartMode == .real else { return }
         guard shouldResume else { return }
-        audioQueue.async { [weak self] in
-            guard let self else { return }
-            guard !self.failed else { return }
-            // Only resume if engine was previously started. At launch, didBecomeActive
-            // fires before any sound plays, so started==false and graph is unconfigured.
-            // Attempting to start an unconfigured engine crashes.
-            guard self.started else { return }
-            // On macOS, isRunning is true even when paused. Stop first to ensure
-            // a clean restart — AVAudioEngine.start() can crash if graph is in
-            // an invalid state after pause/resume cycles.
-            self.engine.stop()
-            do {
-                try self.engine.start()
-                self.started = true
-                self.restartPlayersAfterEngineRestart()
-            } catch {
-                self.failed = true
-                Logger.audio.error("AVAudioEngine restart failed: \(error.localizedDescription)")
-            }
+        audioQueue.async { [weak self] in self?.resumeAfterInterruption() }
+    }
+
+    private func pauseForInterruption() {
+        isInterrupted = true
+        if started { engine.pause() }
+    }
+
+    private func resumeAfterInterruption() {
+        isInterrupted = false
+        guard !failed else { return }
+        guard started else {
+            // At launch, didBecomeActive fires before any sound plays, so the
+            // graph is unconfigured. Starting an unconfigured engine crashes.
+            guard graphConfigured else { return }
+            startIfNeeded()
+            if started { musicTracks.values.forEach(startMusicTrack) }
+            return
+        }
+        // On macOS, isRunning is true even when paused. Stop first to ensure
+        // a clean restart — AVAudioEngine.start() can crash if graph is in
+        // an invalid state after pause/resume cycles.
+        engine.stop()
+        do {
+            try engine.start()
+            restartPlayersAfterEngineRestart()
+        } catch {
+            failed = true
+            Logger.audio.error("AVAudioEngine restart failed: \(error.localizedDescription)")
         }
     }
 
     /// A player node that lived through `engine.stop()` still reports
     /// `isPlaying` but renders nothing, so every node is stopped (the next
     /// sound on a voice then calls `play()` again) and the music loops are
-    /// scheduled again at their current volumes. Called ONLY on audioQueue.
+    /// started again at their current volumes. Called ONLY on audioQueue.
     private func restartPlayersAfterEngineRestart() {
         voicePool.forEach { $0.stop() }
-        for (slug, layers) in ambientPlayers {
-            layers.values.forEach { $0.stop() }
-            scheduleBiomePlayers(for: slug, effectiveMusicVolume: lastKnownMusicVolume)
-        }
+        applyCrossfadeGains()
+        musicTracks.values.forEach(startMusicTrack)
     }
 }
 
@@ -1615,6 +1533,12 @@ extension AudioRouter.SoundID: CaseIterable {
 private enum Logger {
     enum audio {
         static func error(_ message: String) {
+            #if DEBUG
+            print("[AudioEngine] \(message)")
+            #endif
+        }
+
+        static func info(_ message: String) {
             #if DEBUG
             print("[AudioEngine] \(message)")
             #endif

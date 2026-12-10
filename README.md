@@ -79,6 +79,9 @@ tests and, for Beacon Run, by the capture tool.
 
 ## Build and test
 
+The game's audio is stored in Git LFS, so run `git lfs install && git lfs pull`
+before building.
+
 From the repository root with Xcode selected by `xcode-select`:
 
 ```sh

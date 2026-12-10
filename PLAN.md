@@ -928,5 +928,13 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   (CC-BY-NC weights), Stable Audio Open, MOSS-SoundEffect and Stable Audio 3
   Small-SFX (noise at fractional lengths, more hiss). Open: memory of decoded
   one-shots on iPhone and streaming of long loops (`sfx-integrate`).
+- **Music:** the ACE-Step tracks (`docs/music-bgm-plan.md`) ship as the AAC
+  `.m4a` files at 192 kbps unchanged, streamed from disk with `scheduleSegment`
+  loops, at most four files open. The host owns the choice of track (screen and
+  accepted run frame; the simulation core has no part in it) and picks a
+  biome's variant with a hash of seed and level that is stable across
+  processes. Music is mixed to mono; stereo is deferred. The bundled `.m4a`
+  tracks total about 103 MB; with the removed `.caf` loops (about 31 MB)
+  subtracted, the app grows by about 72 MB.
 - Scope can grow without bound. Each goal must be the smallest coherent,
   mergeable step; protect a playable, stable build on `main`.

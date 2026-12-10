@@ -1,5 +1,5 @@
 @testable import SandboxScenarios
-import SimulationCore
+@testable import SimulationCore
 import XCTest
 
 /// Each catalog scenario's advertised interaction happens inside its time box,
@@ -56,11 +56,13 @@ final class SandboxShowcaseTests: XCTestCase {
 
     // MARK: - braked-fall
 
-    func testBrakedFallHurtsOnceAndLandsTheSecondDropUnharmed() throws {
+    func testBrakedFallClimbsAtFullSpeedThenBrakesTheDropAndLandsUnharmed() throws {
         var runner = try SandboxRunner(scenario: .brakedFall)
         var landings: [(tick: Int, y: Int, health: Int)] = []
+        var positions = [runner.run.character.position]
         while !runner.isFinished {
             try runner.step()
+            positions.append(runner.run.character.position)
             if runner.run.character.landedThisTick {
                 landings.append((runner.tick, runner.run.character.position.y, runner.run.health))
             }
@@ -70,6 +72,22 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(runner.run.outcome, .playing)
         // Without braking the second drop would have hurt as well.
         XCTAssertGreaterThan(65 - 11 - 2, 24, "beyond the safe fall distance")
+
+        let rises = zip(positions, positions.dropFirst()).map { $1.y - $0.y }
+        XCTAssertTrue((0...(rises.count - 40)).contains { start in
+            let window = rises[start..<start + 40]
+            return window.allSatisfy { (1...2).contains($0) } && window.reduce(0, +) == 60
+        }, "40 ticks of full-speed climb cover 60 cells")
+        let thrust = SandboxScenario.brakedFall.inputs.compactMap { input -> (tick: Int, held: Bool)? in
+            guard case .levitate(let held) = input.action else { return nil }
+            return (input.tick, held)
+        }
+        let release = try XCTUnwrap(thrust.first { !$0.held }?.tick)
+        let brake = try XCTUnwrap(thrust.last { $0.held }?.tick)
+        XCTAssertGreaterThanOrEqual(positions[release].x, 124, "clear of the ledge before the drop")
+        XCTAssertTrue(rises[release..<brake].contains(-3), "the drop is a real free fall")
+        let apex = try XCTUnwrap(positions[release...].map(\.y).max())
+        XCTAssertGreaterThan(apex - 11, CaveRun.safeFallCells, "an unbraked drop from here would hurt")
     }
 
     // MARK: - lava-through-fire

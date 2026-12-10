@@ -28,9 +28,16 @@ edge-only collision permits it to leave such an overlap.
 - `FixtureCharacter.maxLevitationEnergy = 180` (integer ticks, 3 seconds at 60 Hz).
 - `levitationEnergy: Int` (0…max), initialized to full energy.
 - **Drain**: 1 energy/tick while `heldJump && !grounded && energy > 0 && post-gravity verticalVelocity <= levitationClimbCap`. Applies upward impulse
-  of +2 quarter-cells after gravity (−1) → net +1 quarter-cell/tick climb, capped at 1
-  quarter-cell/tick (`levitationClimbCap`). Ceiling collision clamps vertical velocity
-  to ≤0; energy continues draining while held at ceiling.
+  of +3 quarter-cells after gravity (−1) → net +2 quarter-cells/tick, capped at 6
+  quarter-cells/tick (`levitationClimbCap`), a 1.5 cells/tick climb. Ceiling collision
+  clamps vertical velocity to ≤0; energy continues draining while held at ceiling.
+- **Feel**: from a hover, full climb speed in 3 ticks. A jump comes first: with jump
+  held, thrust engages on held tick 7 of the jump (velocity back at the cap). Braking
+  from terminal fall speed reaches the safe landing speed in 4 ticks. A full tank (3 s)
+  climbs about 268 cells.
+- **Ledges**: holding jump at full climb speed past a ledge top does not land on it (a
+  sideways move onto the ledge while rising lifts off again). Release, or descend at a
+  safe speed, to land.
 - **Recharge**: 2 energy/tick while `grounded && energy < max`.
 - Zero energy produces no upward force; normal gravity applies.
 - `levitationEnergy` resets to full on new character creation (no cross-session persistence).

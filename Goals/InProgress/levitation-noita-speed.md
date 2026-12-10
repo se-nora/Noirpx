@@ -52,3 +52,21 @@ second, and about 45 cells on a full tank.
 - A showcase scenario (new or updated) shows the climb and the braked descent.
 - `## Result` states the final values and that the feel on a real device is
   unverified until Nora has played it.
+
+## Result
+
+Levitation climbs six times as fast. Final values: `levitationImpulsePerTick`
+3 (was 2), `levitationClimbCap` 6 quarter-cells/tick (was 1), a 1.5 cells/tick
+or 90 cells/s climb. From a hover, full speed takes 3 ticks; braking from
+terminal fall speed to a safe landing speed takes 4; a full tank climbs about
+268 cells (was about 45). Energy, jump, gravity, horizontal speed, terminal
+fall speed and fall damage are unchanged.
+
+- Holding jump at full climb speed past a ledge top no longer lands on it:
+  release, or descend at a safe speed.
+- The save rules version is 20, so runs saved under 19 or earlier are rejected.
+- The `braked-fall` showcase now climbs at full speed, drops and brakes.
+
+Unverified: the feel on a real device, until Nora has played it; the app was
+not launched; Noita's reference speed was not checked against its own
+`player.xml`.

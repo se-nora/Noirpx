@@ -85,7 +85,7 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
             }
         }
         XCTAssertNotEqual(simulations[0].snapshot.digest, baselineDigest, "the active chunk must move")
-        XCTAssertEqual(wokenFrozen, Set(frozenPositions), "edge wakes must reach every existing frozen neighbour")
+        XCTAssertEqual(wokenFrozen, [], "edge wakes must NOT publish frozen neighbours whose cells do not change")
         XCTAssertGreaterThan(simulations[0].phasedDiagnostics.maxObservedReach, 0)
     }
 

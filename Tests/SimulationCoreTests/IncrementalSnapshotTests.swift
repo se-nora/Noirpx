@@ -5,16 +5,11 @@ import XCTest
 
 /// PO dirty-precision gate: Σspurious / Σcomparable dirty chunks over 1000 ticks, per scene.
 private let dirtyPrecisionMaxSpuriousPercent = 10
-/// Baseline ratchet under the PO rule for measured precision between 10% and 50%.
-/// sand_avalanche measures at most 0.1578 spurious (seed 42: 2552 / 16174; seeds
-/// 1001, 123, 999: 0.1539, 0.1485, 0.1403) on fd8a9d2a, rounded up to the next
-/// 5 points. Finding; follow-up snapshot-dirty-precision.
-private let sandAvalancheDirtyPrecisionBaselineRatchetPercent = 20
 /// Per-scene limits. Equal to the gate unless the PO ratchet rule (D9) applies.
 /// cave_run gates the default and slow tiers; the full 1000-tick sand_avalanche
 /// runs in the slow tier only.
 private let caveRunSpuriousLimitPercent = dirtyPrecisionMaxSpuriousPercent
-private let sandAvalancheSpuriousLimitPercent = sandAvalancheDirtyPrecisionBaselineRatchetPercent
+private let sandAvalancheSpuriousLimitPercent = dirtyPrecisionMaxSpuriousPercent
 /// Default-tier sand_avalanche: a 128-row column for 100 ticks without digest
 /// verification, the largest candidate size whose test stays under 2.5 s in
 /// Release (128 rows x 300 ticks took 5-7.5 s; 100 ticks with digest
@@ -26,12 +21,11 @@ private let sandAvalancheReducedTicks = 100
 private let sandAvalancheReducedSpuriousLimitPercent = dirtyPrecisionMaxSpuriousPercent
 /// Active-region ratio tripwire (dirty / active chunk slots, P95). Non-binding in
 /// cave_run (at most 8 live chunks against at least 200 active chunk slots).
+/// sand_avalanche ratchet set from measured P95 after the dirty-precision fix:
+/// highest P95 across seeds 1001, 42, 123, 999 rounded up to the next 0.05.
+/// Local M3 Release measured P95 = 0.108 → 0.15 (gate at 0.15 per spec §10;
+/// the 5% target is not met by marking alone, consistent with PLAN.md).
 private let activeRatioTripwire = 0.05
-/// Baseline ratchet for the sand_avalanche active-region ratio, which is binding
-/// there (27 live chunks against 250 slots, every live chunk dirty each tick while
-/// the column collapses): measured P95 0.108 over 1000 ticks for seeds 1001, 42,
-/// 123 and 999 on fd8a9d2a, so the 5% tripwire is not met. Finding; follow-up
-/// snapshot-dirty-precision.
 private let sandAvalancheActiveRatioBaselineRatchet = 0.15
 /// Reporting budget for the publish and draw proxies; printed, never asserted.
 private let proxyBudgetMicroseconds: UInt64 = 2_000
@@ -559,6 +553,113 @@ final class IncrementalSnapshotTests: XCTestCase {
                                               verifiesDigests: false, measuresDrawProxy: true)
         print(drawProxyLine(caveRun, seed: 42))
         #endif
+    }
+}
+
+/// Default-tier tests for the wake/publish separation.
+extension IncrementalSnapshotTests {
+    func testWokenOnlyNeighbourNotPublished() throws {
+        // Neighbour chunk (1,0) must have an acting cell so it survives end-of-tick sleep,
+        // but no cell change in the test tick, so it must not appear in dirty.
+        var sim = Simulation(seed: 42)
+        // Allocate chunk (1,0) with a non-acting cell (solid) so it exists and is awake.
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 64, y: 32), material: .solid))
+        try sim.advance()
+        _ = sim.snapshot
+        _ = sim.takeDirtyChunks()
+        // Now write only at edge of chunk (0,0) in a later tick.
+        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 63, y: 32), material: .sand))
+        try sim.advance()
+        _ = sim.snapshot
+        let inc = sim.incrementalSnapshot
+        let dirtyPositions = Set(inc.dirty.map(\.position))
+        XCTAssertTrue(dirtyPositions.contains(ChunkPosition(x: 0, y: 0)),
+            "Edge chunk with real change must be published")
+        XCTAssertFalse(dirtyPositions.contains(ChunkPosition(x: 1, y: 0)),
+            "Woken-only neighbour must not be in incrementalSnapshot.dirty")
+        let taken = sim.takeDirtyChunks()
+        XCTAssertFalse(taken.contains(ChunkPosition(x: 1, y: 0)),
+            "Woken-only neighbour must not be in takeDirtyChunks()")
+    }
+
+    func testSameValueWritePublishesNothing() throws {
+        var sim = Simulation(seed: 42)
+        // Use a non-acting material so it doesn't move during the tick.
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 10, y: 10), material: .solid))
+        try sim.advance()
+        _ = sim.snapshot
+        _ = sim.takeDirtyChunks()
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0)
+        // Same-value material write (solid → solid)
+        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 10, y: 10), material: .solid))
+        try sim.advance()
+        _ = sim.snapshot
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0, "Same-value material write must not publish")
+        _ = sim.takeDirtyChunks()
+        // Same-value thermal write: first set a non-zero state, then rewrite the same.
+        try sim.setThermalState(ThermalCellState(heat: 100, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
+        _ = sim.snapshot
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 1, "First thermal write must publish")
+        _ = sim.takeDirtyChunks()
+        try sim.setThermalState(ThermalCellState(heat: 100, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
+        _ = sim.snapshot
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0, "Same-value thermal write must not publish")
+    }
+
+    func testRealChangeOnChunkBorderPublishesBoth() throws {
+        var sim = Simulation(seed: 42)
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 63, y: 32), material: .solid))
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 64, y: 32), material: .solid))
+        try sim.advance()
+        _ = sim.snapshot
+        _ = sim.takeDirtyChunks()
+        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 63, y: 32), material: .water))
+        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 64, y: 32), material: .water))
+        try sim.advance()
+        _ = sim.snapshot
+        let inc = sim.incrementalSnapshot
+        let dirtyPositions = Set(inc.dirty.map(\.position))
+        XCTAssertTrue(dirtyPositions.contains(ChunkPosition(x: 0, y: 0)))
+        XCTAssertTrue(dirtyPositions.contains(ChunkPosition(x: 1, y: 0)),
+            "Real changes on both sides of a chunk border must publish both chunks")
+    }
+
+    // Additional: motion-only real change publishes
+    func testMotionOnlyChangePublishes() throws {
+        var sim = Simulation(seed: 42)
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 10, y: 10), material: .solid))
+        try sim.advance()
+        _ = sim.snapshot
+        _ = sim.takeDirtyChunks()
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0)
+        // Write a new velocity (different from default 0)
+        sim.setMotionState(MaterialMotionState(velocityYQ8: 256, travelRemainderQ8: 0), at: CellPosition(x: 10, y: 10))
+        _ = sim.snapshot
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 1, "Motion state change must publish")
+        _ = sim.takeDirtyChunks()
+        // Same velocity again
+        sim.setMotionState(MaterialMotionState(velocityYQ8: 256, travelRemainderQ8: 0), at: CellPosition(x: 10, y: 10))
+        _ = sim.snapshot
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0, "Same motion state must not publish")
+    }
+
+    // Additional: thermal-only real change publishes
+    func testThermalOnlyChangePublishes() throws {
+        var sim = Simulation(seed: 42)
+        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 10, y: 10), material: .solid))
+        try sim.advance()
+        _ = sim.snapshot
+        _ = sim.takeDirtyChunks()
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0)
+        // First thermal write (zero → non-zero)
+        try sim.setThermalState(ThermalCellState(heat: 50, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
+        _ = sim.snapshot
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 1, "Thermal change must publish")
+        _ = sim.takeDirtyChunks()
+        // Same thermal again
+        try sim.setThermalState(ThermalCellState(heat: 50, isBurning: false, burnElapsed: 0, fireElapsed: 0, steamDragPhase: 0), at: CellPosition(x: 10, y: 10))
+        _ = sim.snapshot
+        XCTAssertEqual(sim.incrementalSnapshot.dirty.count, 0, "Same thermal must not publish")
     }
 }
 

@@ -65,6 +65,9 @@ final class PhasedWorker {
         var maxX = -1
         var minY = SimulationGrid.chunkSize
         var maxY = -1
+        /// Any written cell's material, thermal, velocityY or travelRemainder
+        /// changed vs. its previous value — gates `insertDirty` at the merge.
+        var anyCellChanged = false
     }
 
     /// An explosion a unit requested, keyed for a total order across workers.
@@ -527,7 +530,7 @@ final class PhasedWorker {
         return accumulator
     }
 
-    private func markDirty(_ accumulator: UnsafeMutablePointer<Accumulator>, x: Int, y: Int) {
+    private func accumulateWakeRect(_ accumulator: UnsafeMutablePointer<Accumulator>, x: Int, y: Int) {
         let localX = x & Self.localMask
         let localY = y & Self.localMask
         accumulator.pointee.minX = min(accumulator.pointee.minX, max(localX - 1, 0))
@@ -542,14 +545,17 @@ final class PhasedWorker {
         let entryIndex = writableEntryIndex(x: x, y: y)
         let entry = entries.unsafelyUnwrapped[entryIndex]
         let index = localIndex(x: x, y: y)
-        let previous = entry.cells[index]
+        let previousMaterial = entry.cells[index]
+        let previousThermal = entry.writableThermalStates.unsafelyUnwrapped[index]
+        let previousVelocity = entry.writableVelocityYQ8.unsafelyUnwrapped[index]
+        let previousRemainder = entry.writableTravelRemainderQ8.unsafelyUnwrapped[index]
         // Indestructible guard: no-op if trying to overwrite an indestructible material.
-        if previous.isIndestructible {
+        if previousMaterial.isIndestructible {
             return
         }
         // A provisional chunk stands for a missing one: emptying an empty cell
         // there is a no-op, as `Simulation.set` is for a missing chunk.
-        if entry.access == .provisional && previous == .empty && material == .empty {
+        if entry.access == .provisional && previousMaterial == .empty && material == .empty {
             return
         }
         let accumulator = touch(entryIndex)
@@ -560,16 +566,24 @@ final class PhasedWorker {
         entry.writableThermalStates.unsafelyUnwrapped[index] = newThermal
         entry.writableVelocityYQ8.unsafelyUnwrapped[index] = 0
         entry.writableTravelRemainderQ8.unsafelyUnwrapped[index] = 0
-        markDirty(accumulator, x: x, y: y)
+        accumulateWakeRect(accumulator, x: x, y: y)
         // Thermal-only write: no material change, but thermal changes wake the chunk.
-        guard previous != material else { return }
+        guard previousMaterial != material else {
+            if previousThermal != newThermal || previousVelocity != 0 || previousRemainder != 0 {
+                accumulator.pointee.anyCellChanged = true
+            }
+            return
+        }
         entry.writableCells.unsafelyUnwrapped[index] = material
-        if previous == .empty {
+        if previousMaterial != material || previousThermal != newThermal || previousVelocity != 0 || previousRemainder != 0 {
+            accumulator.pointee.anyCellChanged = true
+        }
+        if previousMaterial == .empty {
             accumulator.pointee.occupiedDelta += 1
         } else if material == .empty {
             accumulator.pointee.occupiedDelta -= 1
         }
-        if MaterialBehavior.acts(for: previous) != MaterialBehavior.acts(for: material) {
+        if MaterialBehavior.acts(for: previousMaterial) != MaterialBehavior.acts(for: material) {
             accumulator.pointee.touchedRows |= UInt64(1) << UInt64(y & Self.localMask)
         }
     }
@@ -584,7 +598,8 @@ final class PhasedWorker {
         let accumulator = touch(entryIndex)
         entry.writableVelocityYQ8.unsafelyUnwrapped[index] = state.velocityYQ8
         entry.writableTravelRemainderQ8.unsafelyUnwrapped[index] = state.travelRemainderQ8
-        markDirty(accumulator, x: x, y: y)
+        accumulator.pointee.anyCellChanged = true
+        accumulateWakeRect(accumulator, x: x, y: y)
     }
 
     /// Moves one cell through verified-empty space. Within a chunk the occupancy
@@ -602,6 +617,14 @@ final class PhasedWorker {
         let accumulator = touch(sourceEntry)
         let sourceIndex = localIndex(x: move.source.x, y: move.source.y)
         let destinationIndex = localIndex(x: move.destination.x, y: move.destination.y)
+        let oldSourceMaterial = entry.cells[sourceIndex]
+        let oldSourceThermal = entry.writableThermalStates.unsafelyUnwrapped[sourceIndex]
+        let oldSourceVelocity = entry.writableVelocityYQ8.unsafelyUnwrapped[sourceIndex]
+        let oldSourceRemainder = entry.writableTravelRemainderQ8.unsafelyUnwrapped[sourceIndex]
+        let oldDestMaterial = entry.cells[destinationIndex]
+        let oldDestThermal = entry.writableThermalStates.unsafelyUnwrapped[destinationIndex]
+        let oldDestVelocity = entry.writableVelocityYQ8.unsafelyUnwrapped[destinationIndex]
+        let oldDestRemainder = entry.writableTravelRemainderQ8.unsafelyUnwrapped[destinationIndex]
         let thermal = move.thermalState == .zero
             ? initialThermalStates.unsafelyUnwrapped[Int(move.material.rawValue)]
             : move.thermalState
@@ -615,7 +638,15 @@ final class PhasedWorker {
         entry.writableTravelRemainderQ8.unsafelyUnwrapped[destinationIndex] = move.motion.travelRemainderQ8
         accumulator.pointee.touchedRows |= UInt64(1) << UInt64(move.source.y & Self.localMask)
         accumulator.pointee.touchedRows |= UInt64(1) << UInt64(move.destination.y & Self.localMask)
-        markDirty(accumulator, x: move.source.x, y: move.source.y)
-        markDirty(accumulator, x: move.destination.x, y: move.destination.y)
+        // Check if source cell changed
+        if oldSourceMaterial != .empty || oldSourceThermal != .zero || oldSourceVelocity != 0 || oldSourceRemainder != 0 {
+            accumulator.pointee.anyCellChanged = true
+        }
+        // Check if destination cell changed
+        if oldDestMaterial != move.material || oldDestThermal != thermal || oldDestVelocity != move.motion.velocityYQ8 || oldDestRemainder != move.motion.travelRemainderQ8 {
+            accumulator.pointee.anyCellChanged = true
+        }
+        accumulateWakeRect(accumulator, x: move.source.x, y: move.source.y)
+        accumulateWakeRect(accumulator, x: move.destination.x, y: move.destination.y)
     }
 }

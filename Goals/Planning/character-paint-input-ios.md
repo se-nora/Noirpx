@@ -5,7 +5,7 @@ status: planning
 priority: 45
 complexity: 6
 track: noita
-depends: [character-paint-inventory]
+depends: [character-paint-inventory, material-palette-accounting-and-persistence]
 blocked-by: []
 areas: [input-adapters-ios, app-host]
 runner: claude

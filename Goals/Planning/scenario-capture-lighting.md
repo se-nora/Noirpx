@@ -1,6 +1,6 @@
 ---
 id: scenario-capture-lighting
-title: Apply the lighting pass to scenario capture videos
+title: Light scenario capture videos with the frame's transient light sources
 status: planning
 priority: 30
 track: noita
@@ -11,28 +11,25 @@ areas: [tooling]
 
 ## Why
 
-`CaptureComparison --scenario` renders showcase MP4s through `ScenarioRender`,
-which rasterizes the cells and the caption but never applies the lighting pass.
-Lighting changes, such as light tinted by water or lava in
-`light-through-liquids`, are therefore invisible in the showcase videos that
-serve as QA evidence.
+`ScenarioRender.litCells` lights showcase MP4s with `FixturePixels.lightMap`,
+whose sources are the emissive materials and the player light only
+(`LightingPass.fixtureLightSources`). The app also lights spells, explosions,
+creatures, debris and blood, so a scenario whose interaction is lit by one of
+those shows it darker in the video than in the game.
 
 ## Scope
 
-- Composite the lighting pass onto each `ScenarioRender` frame before the
-  upscale and the caption, as the app does: the light sources of the render
-  frame, occlusion from the simulation snapshot, and the frame's ambient level.
-- Use the existing `GamePresentation` light map and composite; add no second
-  lighting formula.
+- Light each `ScenarioRender` frame with the same light sources the app
+  collects for a render frame.
+- Use the existing `GamePresentation` light map; add no second lighting
+  formula. The video ambient level (`ScenarioRender.ambientLevel`) stays.
 - Out of scope: simulation rules, the lighting model, Metal rendering in the
   capture tool, the HUD, and the `--ref` capture modes.
 
-Open questions:
+Open question:
 
-- Should every scenario be lit, or may a scenario opt out when darkness hides
-  the interaction it advertises?
-- How long does a lit render of the longest scenario take with the CPU light
-  map?
+- How long does a render of the longest scenario take with the additional
+  sources on the CPU light map?
 
 ## Acceptance
 

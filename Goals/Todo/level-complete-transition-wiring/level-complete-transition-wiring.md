@@ -5,7 +5,7 @@ status: todo
 priority: 4
 complexity: 7
 track: noita
-depends: [level-transition-core, one-metal-hud, render-material-color-exhaustive]
+depends: [cave-bottom-freeze, level-transition-core, one-metal-hud, render-material-color-exhaustive]
 blocked-by: []
 areas: [app-host, ui, hud]
 group: level-complete-transition-wiring
@@ -22,8 +22,8 @@ unreachable. Found by reading code; not observed in the running app.
 
 ## Scope
 
-- The host calls `nextLevel` once when `level-transition-core`'s completion
-  latches.
+- `cave-bottom-freeze` makes the host call `nextLevel` and adds a Continue
+  control; build the panel around them.
 - A sanctuary panel component in the shared HUD factory shows offers, prices
   and gold, with Buy, Edit Wand and Continue, emitting the existing
   `.buySanctuarySpell`, `.buySanctuaryWand`, `.enterWandEdit` and

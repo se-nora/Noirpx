@@ -472,7 +472,7 @@ Commands, one per line (`#` starts a comment line):
 size W H | frames N | wait MS | until screen=<name>|loaded [timeout=MS]
 move X Y | click X Y [right] | down X Y [right] | up X Y [right]
 drag X1 Y1 X2 Y2 MS [right] | key NAME [hold=MS] | keydown NAME | keyup NAME
-type TEXT | ui | click-tag TAG | state
+type TEXT | ui | click-tag TAG | state | dig-to-exit
 capture NAME | record start NAME | record stop | quit
 ```
 

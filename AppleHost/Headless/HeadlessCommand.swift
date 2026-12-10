@@ -63,6 +63,8 @@ enum HeadlessCommand: Equatable {
     case ui
     case clickTag(String)
     case state
+    /// Clears a shaft under the character down past the cave's exit band.
+    case digToExit
     case capture(name: String)
     case recordStart(name: String)
     case recordStop
@@ -222,6 +224,9 @@ enum HeadlessCommand: Equatable {
         case "state":
             try expect(0, "state")
             return .state
+        case "dig-to-exit":
+            try expect(0, "dig-to-exit")
+            return .digToExit
         case "capture":
             try expect(1, "capture NAME")
             return .capture(name: try stem(words[0]))

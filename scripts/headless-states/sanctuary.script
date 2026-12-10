@@ -1,0 +1,12 @@
+# screen: playing
+# shows: the sanctuary overlay with its Continue button, reached by falling to the cave's exit band
+click-tag titleNewRun
+click-tag titleSeedDigit:4
+click-tag titleSeedDigit:2
+click-tag titleSeedStart
+until loaded timeout=120000
+wait 1500
+dig-to-exit
+# 10 s at 60 frames/s: the digging, the fall and the next level.
+frames 600
+capture sanctuary

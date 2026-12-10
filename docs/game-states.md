@@ -49,8 +49,13 @@ there; `HeadlessStateRouteTests` fails if a route stops working or an
 - `playing` covers cave, daily and streamed runs, and the map, inventory and
   material overlays. `key ^` opens the debug panel, which names the mode
   (`CAVE RUN`, `STREAMED RUN`), position and depth.
+- The sanctuary is `screen=playing` with the Continue control (`click-tag
+  exitSanctuary`), reached by descending to the cave's exit band.
+  `goto sanctuary` gets there: its `dig-to-exit` command (headless only) clears
+  a shaft under the character, who falls to the band.
 - `send ... ui` lists what can be clicked now, for `click-tag`. In a run with no
-  overlay open the list is empty; use keys.
+  overlay open the list is empty and keys are the way to act; the sanctuary is
+  the exception, where it lists `exitSanctuary`.
 - A failed command prints why. Stop and read it; later commands act on whatever
   screen you are really on.
 

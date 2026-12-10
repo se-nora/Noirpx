@@ -205,6 +205,11 @@ final class HeadlessSession {
             return ["x": element.center.x, "y": element.center.y]
         case .state:
             return state()
+        case .digToExit:
+            guard host.model.digToExit() else {
+                throw CommandFailure(message: "dig-to-exit needs a cave run being played")
+            }
+            await settle()
         case .capture(let name):
             return try await capture(name)
         case .recordStart(let name):

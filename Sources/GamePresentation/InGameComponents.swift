@@ -451,6 +451,55 @@ public struct TouchControlsComponent: UIComponent {
     }
 }
 
+// MARK: - Sanctuary continue
+
+/// The way out of a sanctuary: one button that leaves for the next level,
+/// centred at the bottom of the safe area above the touch button row and the
+/// hover-label pill. Shown only while the player is playing in a sanctuary with
+/// no menu, panel, or map open over the game.
+public struct SanctuaryContinueComponent: UIComponent {
+    public let id: String = "sanctuaryContinue"
+    public var frame: ComponentFrame = ComponentFrame()
+
+    private static let label = "Continue"
+
+    public init() {}
+
+    private static func isShown(for state: DisplayListState) -> Bool {
+        state.inSanctuary && !state.runEnded && state.sandboxPlayback == nil
+            && !state.titleScreen && !state.pauseOpen && !state.settingsOpen
+            && state.slotPicker == nil && state.slotConfirmation == nil
+            && !state.worldMapOpen && !state.inventoryOpen && !state.materialPickerOpen
+            && !state.debugPanelOpen && !state.wandEditMode
+            && !(state.showCraftingGrid && state.craftingAllowed)
+    }
+
+    public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
+        frame = ComponentFrame()
+        guard Self.isShown(for: state) else { return }
+        let padding = provider.scaled(provider.outerPadding)
+        let safe = state.safeAreaInsets
+        let safeLeft = provider.scaled(safe.left), safeRight = provider.scaled(safe.right)
+        let height = TouchControlsComponent.buttonSide(state: state, provider: provider)
+        let textWidth = BitmapFont.textWidth(Self.label)
+        let width = max(height, textWidth + 2 * padding)
+        let bottom = list.height - provider.scaled(safe.bottom) - padding
+            - TouchControlsComponent.bottomReserve(state: state, provider: provider)
+            - HoverLabelComponent.pillHeight(provider: provider) - padding
+        let button = DisplayRect(x: safeLeft + (list.width - safeLeft - safeRight - width) / 2,
+                                 y: bottom - height, width: width, height: height)
+        frame = append([
+            .roundRect(rect: button, color: HUDPanelStyle.background, cornerRadius: HUDPanelStyle.cornerRadius),
+            .strokeRect(rect: button, color: HUDPanelStyle.border, lineWidth: 1),
+            .text(rect: DisplayRect(x: button.x + (width - textWidth) / 2, y: button.y,
+                                    width: textWidth, height: height),
+                  runs: [DisplayTextRun(text: Self.label, color: HUDPanelStyle.text, bold: true)],
+                  baselineFromTop: BitmapFont.centeredBaseline(inHeight: height)),
+            .hitRegion(rect: button, actionTag: .exitSanctuary),
+        ], to: &list)
+    }
+}
+
 // MARK: - Panels (inventory, material picker, debug panel)
 
 /// Shared look of the text panels: a dark rounded box with a thin border,

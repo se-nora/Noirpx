@@ -31,6 +31,7 @@ final class HeadlessCommandTests: XCTestCase {
             ("ui", .ui),
             ("click-tag titleSeedDigit:4", .clickTag("titleSeedDigit:4")),
             ("state", .state),
+            ("dig-to-exit", .digToExit),
             ("capture title-1.v2", .capture(name: "title-1.v2")),
             ("record start walk", .recordStart(name: "walk")),
             ("record stop", .recordStop),
@@ -50,7 +51,7 @@ final class HeadlessCommandTests: XCTestCase {
 
     func testRejectsUnknownAndBadCommands() {
         let bad = [
-            "", "bogus", "Quit", "quit now", "ui all", "state x",
+            "", "bogus", "Quit", "quit now", "ui all", "state x", "dig-to-exit now",
             "size 800", "size 1 1", "frames 0", "frames x", "wait -1",
             "until", "until screen=nowhere", "until loaded timeout=x",
             "move 1", "move -1 2", "move nan 2", "click 1 2 middle", "drag 1 2 3 4", "down right",

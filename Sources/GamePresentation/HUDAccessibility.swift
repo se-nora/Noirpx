@@ -47,7 +47,7 @@ public enum HUDAccessibility {
         case .clearCraftingSlot(let i): return "Clear crafting slot \(i + 1)"
         case .buySanctuarySpell(let i): return "Buy sanctuary spell \(i + 1)"
         case .buySanctuaryWand: return "Buy sanctuary wand"
-        case .exitSanctuary: return "Exit Sanctuary"
+        case .exitSanctuary: return "Continue"
         case .wandSlot(let i): return "Wand slot \(i + 1)"
         case .wandDropTarget(let i): return "Wand drop target \(i + 1)"
         case .removeWandSpell(let i): return "Remove wand spell \(i + 1)"

@@ -43,6 +43,7 @@ public enum HUDAccessibility {
         case .craft: return "Craft"
         case .selectMaterial(let m): return "\(materialName(m)) material"
         case .selectErase: return "Erase"
+        case .selectExplosion: return "Explosion"
         case .craftingSlot(let i): return "Crafting slot \(i + 1)"
         case .clearCraftingSlot(let i): return "Clear crafting slot \(i + 1)"
         case .buySanctuarySpell(let i): return "Buy sanctuary spell \(i + 1)"
@@ -128,6 +129,7 @@ public enum HUDAccessibility {
         case .craft: return "Crafts the selected recipe"
         case .selectMaterial(let m): return "Selects \(materialName(m)) as the brush material"
         case .selectErase: return "Selects erase mode"
+        case .selectExplosion: return "Selects the explosion brush"
         case .craftingSlot(let i): return "Selects crafting slot \(i + 1)"
         case .clearCraftingSlot(let i): return "Clears crafting slot \(i + 1)"
         case .buySanctuarySpell(let i): return "Purchases sanctuary spell \(i + 1)"
@@ -209,9 +211,11 @@ public enum HUDAccessibility {
     public static func value(for tag: DisplayActionTag, state: DisplayListState) -> String? {
         switch tag {
         case .selectMaterial(let m):
-            return state.selectedMaterial == m ? "Selected" : nil
+            return !state.explosionBrushSelected && state.selectedMaterial == m ? "Selected" : nil
         case .selectErase:
-            return state.selectedMaterial == .empty ? "Selected" : nil
+            return !state.explosionBrushSelected && state.selectedMaterial == .empty ? "Selected" : nil
+        case .selectExplosion:
+            return state.explosionBrushSelected ? "Selected" : nil
         case .setReducedMotion(let on):
             return on ? "On" : "Off"
         case .setHighContrast(let on):

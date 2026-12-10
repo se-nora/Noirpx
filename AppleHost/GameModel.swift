@@ -2018,6 +2018,8 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             if materialDiscovery.selectable.contains(material) { selectedMaterial = material }
         case .selectErase:
             selectedMaterial = .empty
+        case .selectExplosion:
+            break
         }
     }
 

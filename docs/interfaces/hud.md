@@ -110,16 +110,18 @@ catch clicks through it.
   (`SnapshotBundle.activeWand`, `nextWandSlotIndex`); in a Cave Run its slots
   and selected slot are mirrored from `CaveRun.wands[0]`, their owner.
 - **`MaterialPicker`** (`Q`, `PAL`): bottom center inside the safe area, above
-  the bottom touch buttons. A header with the brush
-  radius, then Erase and every discovered drawable material
+  the bottom touch buttons. A header naming the selected brush and its radius,
+  then Erase, Explosion and every discovered drawable material
   (`DisplayListState.discoveredMaterials`, in `MaterialBrush.drawable` order)
-  as a swatch with its `1`–`9` / `0` shortcut and name, in rows of at most
-  five (so it clears the debug panel on landscape canvases);
-  the selected entry is outlined. The whole panel is a `.hudPanel` hit region
-  (a background that swallows the click and does nothing), and each cell on
-  top of it is a `.selectErase` / `.selectMaterial` region: a click on a
-  swatch selects it, and a click anywhere else on the panel (header, padding,
-  empty grid slots) does nothing. No click on the picker paints the world.
+  as a swatch with its name (materials also show their `1`–`9` / `0`
+  shortcut), in rows of at most five (so it clears the debug panel on
+  landscape canvases); the selected entry is outlined
+  (`DisplayListState.explosionBrushSelected` selects Explosion over the
+  material). The whole panel is a `.hudPanel` hit region (a background that
+  swallows the click and does nothing), and each cell on top of it is a
+  `.selectErase` / `.selectExplosion` / `.selectMaterial` region: a click
+  anywhere else on the panel (header, padding, empty grid slots) does nothing.
+  No click on the picker paints the world.
   `.hudPanel` regions are not controls, so they get no accessibility element.
 - **`DebugPanel`** (`^`): bottom-right inside the safe area, above the bottom
   touch buttons when they are shown. Version, run kind, seed, world size,

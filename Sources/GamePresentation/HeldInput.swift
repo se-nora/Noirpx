@@ -5,24 +5,44 @@ import SimulationCore
 public struct HeldInput: Equatable, Sendable {
     public private(set) var paintHeld = false
     public private(set) var paintCell: CellPosition?
+    /// Paint press edge: set when paint goes from released to held and kept
+    /// until the worker consumes it, so a quick tap with the explosion brush
+    /// still fires.
+    public private(set) var paintPressed = false
+    /// The cell under the cursor at the paint press.
+    public private(set) var paintPressCell: CellPosition?
     public private(set) var castHeld = false
     /// Cast press edge: set when cast goes from released to held and kept
     /// until the worker consumes it, so a press released before the next
     /// tick (a quick tap) still starts a cast.
     public private(set) var castPressed = false
-    /// Brush radius in cells (1...N, default 1). Radius 1 paints only the center cell,
-    /// identical to the previous single-cell behavior.
+    /// Brush radius in cells (1...`BrushShape.maxRadius`, default 1). Radius 1 paints
+    /// only the center cell, identical to the previous single-cell behavior.
     public private(set) var brushRadius = 1
 
     public init() {}
 
     public mutating func setPaintHeld(_ held: Bool, cell: CellPosition?) {
+        if held && !paintHeld { latchPaintPress(cell: cell) }
         paintHeld = held
         paintCell = held ? cell : nil
     }
 
     public mutating func updatePaintCell(_ cell: CellPosition?) {
         if paintHeld { paintCell = cell }
+    }
+
+    /// Records a paint press without changing the held state (used to carry
+    /// an unconsumed press into a newer payload).
+    public mutating func latchPaintPress(cell: CellPosition?) {
+        paintPressed = true
+        paintPressCell = cell
+    }
+
+    /// Clears the paint press edge once a tick has consumed it.
+    public mutating func clearPaintPress() {
+        paintPressed = false
+        paintPressCell = nil
     }
 
     public mutating func setCastHeld(_ held: Bool) {
@@ -37,9 +57,9 @@ public struct HeldInput: Equatable, Sendable {
     /// Clears the cast press edge once a tick has consumed it.
     public mutating func clearCastPress() { castPressed = false }
 
-    /// Sets the brush radius, clamped to 1...10.
+    /// Sets the brush radius, clamped to 1...`BrushShape.maxRadius`.
     public mutating func setBrushRadius(_ radius: Int) {
-        brushRadius = max(1, min(10, radius))
+        brushRadius = max(1, min(BrushShape.maxRadius, radius))
     }
 
     public mutating func reset() { self = HeldInput() }

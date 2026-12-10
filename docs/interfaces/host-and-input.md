@@ -136,6 +136,13 @@ the running app cover is in that section's "Verification status" paragraph.
 - **Determinism:** held state is part of tick-indexed input. Same seed + same
   sequence of (tick, held, cell) pairs reproduces identical snapshot digests.
   No wall-clock timers are used; paint rate is bounded to one cell per tick.
+- **Brush types (GamePresentation):** `HeldInput` latches `paintPressed` /
+  `paintPressCell` when paint goes from up to down, until `clearPaintPress()`;
+  its radius is `1...BrushShape.maxRadius`, and `BrushRadius.stepped` walks the
+  radius ladder. `brushAction(explosionSelected:material:trail:)` gives at most
+  one `BrushAction` per tick: a `.stroke`, or a `.blast` timed by
+  `PaintedBlastTrail` (a press fires once even if already released; a held
+  brush fires again after moving `radius` cells or `repeatTicks` ticks).
 
 #### World-bounded camera (this increment, v0.38.0)
 

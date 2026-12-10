@@ -145,6 +145,12 @@ final class SimulationWorker {
     /// (playback holds at that tick). Provides the scenario id and error text.
     var onSandboxFailed: ((_ scenarioId: String, _ message: String) -> Void)?
 
+    /// Called on the worker thread immediately after a bundle is published to
+    /// the double buffer. Provides the published bundle. Use this to capture
+    /// camera events at the publication boundary (before the bundle can be
+    /// overwritten by the next tick). The callback runs on the worker thread.
+    var onBundlePublished: ((_ bundle: SnapshotBundle) -> Void)?
+
     /// Called on the worker thread when a `.tryCraft` command settles:
     /// `delivered` is true when the spell is in the wand.
     var onCraftSettled: ((_ request: UInt64, _ delivered: Bool) -> Void)?
@@ -507,7 +513,7 @@ final class SimulationWorker {
                 wandIndex: 0
             )
             wandController = wc
-            doubleBuffer.write(SnapshotBundle.from(
+            let bundle = SnapshotBundle.from(
                 streamed: newRun,
                 wandController: wc,
                 activePerks: grantedPerks,
@@ -516,11 +522,14 @@ final class SimulationWorker {
                 totalSteps: 0,
                 simulatedToWallRatio: scheduler.simulatedToWallRatio,
                 runGeneration: runGeneration
-            ))
+            )
+            doubleBuffer.write(bundle)
+            onBundlePublished?(bundle)
             previousSnapshot = nil
         } catch {
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
             doubleBuffer.write(.empty)
+            onBundlePublished?(.empty)
         }
     }
 
@@ -540,6 +549,7 @@ final class SimulationWorker {
             // "no valid bundle" contract in GameModel.update().
             progressCallback?(SimulationProgress(stage: .error, message: error.localizedDescription))
             doubleBuffer.write(.empty)
+            onBundlePublished?(.empty)
         }
     }
 
@@ -593,6 +603,7 @@ final class SimulationWorker {
             runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
+        onBundlePublished?(bundle)
         // Clear previous snapshot on new run
         self.previousSnapshot = nil
     }
@@ -696,6 +707,7 @@ final class SimulationWorker {
                 runGeneration: runGeneration
             )
             doubleBuffer.write(errorBundle)
+            onBundlePublished?(errorBundle)
             return
         }
         let tickTimeUs = nowUs() - tickStartUs
@@ -725,6 +737,7 @@ final class SimulationWorker {
             runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
+        onBundlePublished?(bundle)
 
         caveRun = run
     }
@@ -814,6 +827,7 @@ final class SimulationWorker {
             runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
+        onBundlePublished?(bundle)
     }
 
     // MARK: - Sandbox Mode
@@ -838,6 +852,7 @@ final class SimulationWorker {
         } catch {
             sandboxRunner = nil
             doubleBuffer.write(.empty)
+            onBundlePublished?(.empty)
             onSandboxFailed?(scenario.id, String(describing: error))
         }
     }
@@ -892,6 +907,7 @@ final class SimulationWorker {
             )
         )
         doubleBuffer.write(bundle)
+        onBundlePublished?(bundle)
     }
 
     /// Leaves sandbox mode: drops the runner and any failure and, if a
@@ -906,6 +922,7 @@ final class SimulationWorker {
         sandboxActive = false
         if wasActive {
             doubleBuffer.write(.empty)
+            onBundlePublished?(.empty)
         }
         return wasActive
     }

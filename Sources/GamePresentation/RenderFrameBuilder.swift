@@ -504,8 +504,7 @@ public struct RenderFrameBuilder {
     /// Computes the camera event for an explosion blast flash.
     /// Returns nil if the flash is nil, empty, or not created on the current tick.
     /// Center is the center of the bounding box of the flash cells (sub-cell precision).
-    /// Radius is half the larger side of the bounding box (in cells), minimum 1.0,
-    /// multiplied by a shake scale factor of 4.0.
+    /// Radius is half the larger side of the bounding box (in cells), minimum 1.0.
     private static func computeExplosionCameraEvent(
         blastFlash: BlastFlash?,
         currentTick: UInt64
@@ -534,8 +533,7 @@ public struct RenderFrameBuilder {
         let boxWidth = Float(maxX - minX + 1)
         let boxHeight = Float(maxY - minY + 1)
         let rawRadius = max(boxWidth, boxHeight) / 2.0
-        let shakeScale: Float = 4.0
-        let shakeRadius = max(rawRadius, 1.0) * shakeScale
+        let shakeRadius = max(rawRadius, 1.0)
 
         return CameraEvent(kind: .explosion(radius: shakeRadius, center: center), tick: currentTick)
     }

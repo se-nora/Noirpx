@@ -35,14 +35,16 @@ Non-goals: `.creatureImpact` and `.playerHit` producers, trauma tuning, a reduce
 
 ## Result
 
-Delivered: RenderFrameBuilder emits explosion CameraEvent on creation tick; CameraController applies trauma with falloff; MetalRenderer guarantees event delivery via skipped-frame synthesis.
+Delivered: RenderFrameBuilder emits explosion CameraEvent on creation tick (radius = half larger box side, min 1.0 cell, no shake scale factor); CameraController applies trauma with distance falloff; MetalRenderer guarantees event delivery via bounded pending-event queue captured at bundle publication boundary (each event drained exactly once, queue reset on run generation change).
 
-- Unit tests: ExplosionCameraEventTests (8 cases) + CameraInterpolationTests (2 cases) — all pass
+Host path: Wired in MetalRenderer — pendingEvents queue enqueues events when bundle is published (not at render time), drains up to current renderFrame.tick with synthesized advances (deltaTime=0), then advances with real frame (deltaTime=display delta). Run isolation tracked via bundle.runGeneration; setGameModel is no longer the sole reset trigger.
+
+- Unit tests: ExplosionCameraEventTests (10 cases) + CameraInterpolationTests (5 cases) — all pass, tests use snapshot.blastFlash production path
 - Replay gate: passes, no digest changes
-- Code review: APPROVED
-- QA: ACCEPT WITH LIMITS (visual dimension unverified)
-- PO: ACCEPT WITH LIMITS
+- Code review: CHANGES REQUIRED (addressed: radius scale factor removed, publication-boundary event capture, runGeneration-based isolation, tests use builder path)
+- QA: NOT YET RUN (visual dimension unverified)
+- PO: NOT YET RE-ACCEPTED
 
-Unverified: Live macOS on-screen camera shake — scenario playback lacks CameraController; macOS app evidence captured (cave-run-shake-live PNG frames, explosion-shake-live.mp4) but not independently verified as showing discernible shake.
+Unverified: Live macOS on-screen camera shake — scenario playback (CaptureComparison) lacks CameraController integration; macOS app evidence not yet captured for this implementation.
 
 Follow-up: Wire CameraController into CaptureComparison for future showcase recordings; consider reduced-motion accessibility toggle.

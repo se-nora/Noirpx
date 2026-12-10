@@ -66,9 +66,17 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return FrameTarget(texture: drawable.texture, finish: { $0.present(drawable) })
     }
 
-    /// Retained camera events from the previous renderFrame, for skipped-frame synthesis.
-    /// Key = simulation tick, Value = camera events from that frame.
-    private var previousFrameEvents: [UInt64: [CameraEvent]] = [:]
+    /// Pending camera events from simulation ticks that have not yet been delivered to CameraController.
+    /// Bounded queue: simulation publishes every tick, renderer drains at display rate.
+    /// Each event is drained exactly once. Capacity bounds memory; old events drop if renderer stalls.
+    private struct PendingEvent: Equatable {
+        let tick: UInt64
+        let events: [CameraEvent]
+        let targetCenter: SIMD2<Float>
+        let zoom: Float
+    }
+    private var pendingEvents: [PendingEvent] = []
+    private let maxPendingEvents = 120  // ~2 seconds at 60Hz; drops oldest if exceeded
 
     /// A single-sample pass that clears `target` to `clearColor` and stores it.
     private static func renderPass(for target: FrameTarget, clearColor: MTLClearColor) -> MTLRenderPassDescriptor {
@@ -97,6 +105,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// Last simulation frame tick that was delivered to CameraController.
     /// Used to synthesize advance calls for skipped frames that had camera events.
     private var lastDeliveredFrameTick: UInt64 = 0
+    /// Last observed run generation; resets delivery state when it changes.
+    private var lastRunGeneration: UInt64? = nil
 
     // Stored graphics settings (read in draw, set via GraphicsSettingsSink)
     internal var _vsyncEnabled: Bool = true
@@ -246,6 +256,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // Initialize camera controller with run seed for deterministic perlin noise
         let tickInterval = 1.0 / 60.0
         self.cameraController = CameraController(seed: seed, tickInterval: tickInterval)
+        // Reset pending camera events for new run generation
+        self.pendingEvents.removeAll()
+        // Subscribe to publication-boundary camera events queue
+        // (no-op for now; draw() drains the queue each frame)
+        gameModel.onCameraEventsQueued = {}
         // Apply persisted graphics settings (main-thread only; MTKView delegate).
         gameModel.settingsStore.apply(on: graphicsSink)
     }
@@ -347,6 +362,31 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
 
+        // Run isolation: reset delivery state when run generation changes.
+        // This captures same-seed restarts and any generation change.
+        if lastRunGeneration != nil && bundle.runGeneration != lastRunGeneration! {
+            pendingEvents.removeAll()
+            cameraController = CameraController(seed: bundle.seed, tickInterval: 1.0 / 60.0)
+            lastDeliveredFrameTick = 0
+        }
+        lastRunGeneration = bundle.runGeneration
+
+        // Drain camera events from GameModel's publication-boundary queue.
+        // These events were captured at the exact moment the simulation worker
+        // published each bundle, so they include events from ticks whose frames
+        // were never rendered (overwritten before the next draw).
+        // Pass current runGeneration so stale events from a previous run are discarded.
+        let publishedEvents = gameModel.drainPendingCameraEvents(for: bundle.runGeneration)
+        for published in publishedEvents {
+            let pending = PendingEvent(
+                tick: published.tick,
+                events: published.events,
+                targetCenter: published.targetCenter,
+                zoom: published.zoom
+            )
+            pendingEvents.append(pending)
+        }
+
         // Loading screen path: a run start is in progress (GameModel clears
         // loadingProgress on that run's first valid frame). Checked regardless of
         // bundle.renderFrame, which may still be the previous run's frame.
@@ -399,44 +439,39 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         } else {
             guard var cameraController = cameraController else { return }
             
-            // Retain current frame's events for potential skipped-frame synthesis on next draw.
-            if !renderFrame.camera.events.isEmpty {
-                previousFrameEvents[renderFrame.tick] = renderFrame.camera.events
+
+            // Drain pending events up to and including the current render frame's tick.
+            // Events are delivered in tick order, each exactly once.
+            var drainedCount = 0
+            while let nextPending = pendingEvents.first, nextPending.tick <= renderFrame.tick {
+                let synthesizedFrame = RenderFrame(
+                    materialDirtyRects: [],
+                    creatures: [],
+                    particleEmitters: [],
+                    lightSources: [],
+                    camera: CameraData(
+                        targetCenter: nextPending.targetCenter,
+                        zoom: nextPending.zoom,
+                        events: nextPending.events
+                    ),
+                    tick: nextPending.tick,
+                    projectiles: [],
+                    debris: [],
+                    blastFlash: BlastFlash(cells: [], tick: 0)
+                )
+                // For synthesized frames, deltaTime = 0 (no trauma decay between synthetic advances).
+                // The real advance below will apply decay for the actual display delta.
+                let _ = cameraController.advance(
+                    newFrame: synthesizedFrame,
+                    displayTime: frameStart,
+                    deltaTime: 0
+                )
+                pendingEvents.removeFirst()
+                drainedCount += 1
             }
 
-            // Synthesize advance calls for skipped frames that had camera events,
-            // ensuring every frame with non-empty events is delivered exactly once.
-            if lastDeliveredFrameTick > 0 && renderFrame.tick > lastDeliveredFrameTick + 1 {
-                // We skipped one or more frames. Synthesize advance only for ticks
-                // that had non-empty events (retained in previousFrameEvents).
-                for missedTick in (lastDeliveredFrameTick + 1)..<renderFrame.tick {
-                    if let missedEvents = previousFrameEvents[missedTick] {
-                        let synthesizedFrame = RenderFrame(
-                            materialDirtyRects: renderFrame.materialDirtyRects,
-                            creatures: renderFrame.creatures,
-                            particleEmitters: renderFrame.particleEmitters,
-                            lightSources: renderFrame.lightSources,
-                            camera: CameraData(
-                                targetCenter: renderFrame.camera.targetCenter,
-                                zoom: renderFrame.camera.zoom,
-                                events: missedEvents
-                            ),
-                            tick: missedTick,
-                            projectiles: renderFrame.projectiles,
-                            debris: renderFrame.debris,
-                            blastFlash: BlastFlash(cells: [], tick: 0)
-                        )
-                        let _ = cameraController.advance(
-                            newFrame: synthesizedFrame,
-                            displayTime: frameStart,
-                            deltaTime: 0
-                        )
-                    }
-                    // Ticks without events: no synthesis needed; trauma decays naturally
-                    // on the next real advance call with deltaTime > 0.
-                }
-            }
-            
+            // Advance with the actual current render frame (may have empty events).
+            // This applies trauma decay for the actual display deltaTime.
             let followCamera = cameraController.advance(
                 newFrame: renderFrame,
                 displayTime: frameStart,

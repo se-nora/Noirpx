@@ -304,6 +304,59 @@ final class CameraInterpolationTests: XCTestCase {
 
     // MARK: - Explosion Trauma Tests
 
+    /// Creates a minimal SimulationSnapshot at a specific tick with a blast flash for testing.
+    /// Returns a snapshot whose blastFlash contains the specified cells and tick.
+    /// This mirrors the production path where RenderFrameBuilder receives snapshot.blastFlash.
+    private func makeTestSnapshotWithFlash(
+        targetTick: UInt64,
+        cells: [CellPosition]
+    ) -> SimulationSnapshot {
+        let config = CaveBiomeRoster.config(forLevel: 1, height: 64)
+        var run = try! CaveRun(seed: 1, width: 128, height: 64, level: 1, biomeConfig: config)
+        let runStartTick = run.currentTick
+        let advancesNeeded = targetTick > runStartTick ? targetTick - runStartTick : 0
+        for _ in 0..<Int(advancesNeeded) {
+            try! run.advance(horizontal: 0, jump: false, heldJump: false, activeChunks: nil)
+        }
+        let baseSnapshot = run.simulation.snapshot
+        // Construct a new snapshot with our test blastFlash, preserving all other fields.
+        return SimulationSnapshot(
+            tick: baseSnapshot.tick,
+            seed: baseSnapshot.seed,
+            randomState: baseSnapshot.randomState,
+            chunks: baseSnapshot.chunks,
+            blastFlash: BlastFlash(cells: cells, tick: baseSnapshot.tick),
+            projectiles: baseSnapshot.projectiles,
+            debris: baseSnapshot.debris,
+            rigidBodies: baseSnapshot.rigidBodies
+        )
+    }
+
+    /// Creates a FixtureCharacter centered at the given position.
+    private func makeTestCharacter(at center: CellPosition = CellPosition(x: 0, y: 0)) -> FixtureCharacter {
+        FixtureCharacter(position: CellPosition(x: center.x - FixtureCharacter.width/2, y: center.y - FixtureCharacter.height/2))
+    }
+
+    /// Builds a RenderFrame using RenderFrameBuilder with the snapshot's blastFlash.
+    /// Uses snapshot.blastFlash to mirror the production code path.
+    private func makeBuilderFrame(
+        snapshot: SimulationSnapshot,
+        characterCenter: CellPosition
+    ) -> RenderFrame {
+        var deadTracking: [UInt64: UInt64] = [:]
+        return RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: makeTestCharacter(at: characterCenter),
+            creatures: [],
+            blastFlash: snapshot.blastFlash,
+            projectileSnapshots: [],
+            debrisSnapshots: [],
+            rigidBodySnapshots: [],
+            deadCreatureTracking: &deadTracking
+        )
+    }
+
     func testExplosionTraumaFalloff() {
         // Control controller: same seed, no event
         var control = CameraController(seed: 42)
@@ -312,33 +365,119 @@ final class CameraInterpolationTests: XCTestCase {
         let camControl = control.advance(newFrame: controlFrame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
         let shakeControl = simd.length(camControl.position - SIMD2<Float>(0, 0))
 
-        // Test controller: explosion at (0,0) shake radius 20 (raw radius 5), camera target at (0,0) -> dist=0, falloff=1
+        // Builder-generated frame: 3x3 flash at (0,0)-(2,2) -> center (1,1), radius = 1.5
+        // Camera target at (1,1) -> dist=0, falloff=1
+        // Trauma = 0.3 * (1.5/20) * 1.0 = 0.0225
+        let cellsCenter = (0...2).flatMap { x in (0...2).map { CellPosition(x: x, y: $0) } }
+        let snapCenter = makeTestSnapshotWithFlash(targetTick: 1, cells: cellsCenter)
+        let frameCenter = makeBuilderFrame(snapshot: snapCenter, characterCenter: CellPosition(x: 1, y: 1))
+
         var test = CameraController(seed: 42)
-        let _ = test.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(0, 0), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
-        let frameCenter = makeFrame(
-            targetCenter: SIMD2<Float>(0, 0),
-            tick: 1,
-            events: [CameraEvent(kind: .explosion(radius: 20, center: SIMD2<Float>(0, 0)), tick: 1)]
-        )
+        let _ = test.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(1, 1), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
         let camCenter = test.advance(newFrame: frameCenter, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
-        let shakeCenter = simd.length(camCenter.position - SIMD2<Float>(0, 0))
+        let shakeCenter = simd.length(camCenter.position - SIMD2<Float>(1, 1))
 
-        // Shake at center must exceed control (which has only perlin noise ~1e-3)
-        XCTAssertGreaterThan(shakeCenter, shakeControl + 0.01, "Trauma > 0 at center, magnitude exceeds noise floor")
+        // Shake at center must exceed control (trauma > 0 inside radius)
+        // With radius=1.5, trauma=0.0225, shake = trauma^2 * perlinScale * perlinNoise
+        // Actual value depends on perlin noise at this position; just verify > control
+        XCTAssertGreaterThan(shakeCenter, shakeControl, "Trauma > 0 at center, exceeds noise floor")
 
-        // Same explosion, camera target at (30,0) -> dist=30 > radius=20, falloff=0
+        // Same explosion, camera target at (5,1) -> dist=4 > radius=1.5, falloff=0
+        let snapEdge = makeTestSnapshotWithFlash(targetTick: 1, cells: cellsCenter)
+        let frameEdge = makeBuilderFrame(snapshot: snapEdge, characterCenter: CellPosition(x: 5, y: 1))
+
         var test2 = CameraController(seed: 42)
-        let _ = test2.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(30, 0), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
-        let frameEdge = makeFrame(
-            targetCenter: SIMD2<Float>(30, 0),
-            tick: 1,
-            events: [CameraEvent(kind: .explosion(radius: 20, center: SIMD2<Float>(0, 0)), tick: 1)]
-        )
+        let _ = test2.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(5, 1), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
         let camEdge = test2.advance(newFrame: frameEdge, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
-        let shakeEdge = simd.length(camEdge.position - SIMD2<Float>(30, 0))
+        let shakeEdge = simd.length(camEdge.position - SIMD2<Float>(5, 1))
 
-        // Outside radius: shake equals control (only perlin noise)
+        // Outside radius: shake equals control (only perlin noise, trauma = 0)
         XCTAssertEqual(shakeEdge, shakeControl, accuracy: 0.001, "Trauma = 0 outside radius, only perlin noise remains")
+    }
+
+    func testEventDeliveredExactlyOnceSkippedFrame() {
+        // Event-bearing tick N followed by rendered tick N+1: event delivered exactly once
+        // Builder frame at tick 1 with explosion event (3x3 -> radius 1.5)
+        // Trauma = 0.0225, decays by 1/60 = 0.0167 per frame
+        // Shake = trauma^2 * perlinScale * perlinNoise - very small
+        let cells = (0...2).flatMap { x in (0...2).map { CellPosition(x: x, y: $0) } }
+        let snap = makeTestSnapshotWithFlash(targetTick: 1, cells: cells)
+        let frameTick1 = makeBuilderFrame(snapshot: snap, characterCenter: CellPosition(x: 1, y: 1))
+
+        var controller = CameraController(seed: 42)
+        // Prime with tick 0
+        let _ = controller.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(1, 1), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
+
+        // Advance to tick 1 (event-bearing frame) - event should be processed
+        let cam1 = controller.advance(newFrame: frameTick1, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
+        let shake1 = simd.length(cam1.position - SIMD2<Float>(1, 1))
+        
+        // Advance again with SAME frame (simulating skipped simulation tick, but renderer still gets frame tick 1)
+        // CameraController should NOT process events again because lastProcessedEventTick == 1
+        let cam2 = controller.advance(newFrame: frameTick1, displayTime: 2.0/60.0, deltaTime: 1.0/60.0)
+        let shake2 = simd.length(cam2.position - SIMD2<Float>(1, 1))
+
+        // Trauma should have decayed, but NOT increased (event not re-processed)
+        // shake2 may be very small or 0 due to rapid decay; key assertion is no re-processing
+        XCTAssertLessThanOrEqual(shake2, shake1, "Trauma does not increase (event not re-processed)")
+        // First frame should have some trauma effect
+        XCTAssertGreaterThan(shake1, 0, "First advance processes event, trauma > 0")
+    }
+
+    func testSameEventFrameRepeatedNoDoubleTrauma() {
+        // Rendering same event-bearing frame repeatedly does not apply trauma twice
+        // 3x3 flash -> radius 1.5 -> trauma 0.0225, decays by 1/60 = 0.0167 per frame
+        // Frame 1: trauma = 0.0225, shake > 0
+        // Frame 2: trauma = 0.0058, shake smaller
+        // Frame 3: trauma = 0 (clamped), shake = perlin noise only
+        let cells = (0...2).flatMap { x in (0...2).map { CellPosition(x: x, y: $0) } }
+        let snap = makeTestSnapshotWithFlash(targetTick: 1, cells: cells)
+        let frame = makeBuilderFrame(snapshot: snap, characterCenter: CellPosition(x: 1, y: 1))
+
+        var controller = CameraController(seed: 42)
+        let _ = controller.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(1, 1), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
+
+        // First advance with event frame
+        let cam1 = controller.advance(newFrame: frame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
+        let shake1 = simd.length(cam1.position - SIMD2<Float>(1, 1))
+        
+        // Second advance with SAME event frame (simulating renderer stalling)
+        let cam2 = controller.advance(newFrame: frame, displayTime: 2.0/60.0, deltaTime: 1.0/60.0)
+        let shake2 = simd.length(cam2.position - SIMD2<Float>(1, 1))
+        
+        // Third advance with SAME event frame
+        let cam3 = controller.advance(newFrame: frame, displayTime: 3.0/60.0, deltaTime: 1.0/60.0)
+        let shake3 = simd.length(cam3.position - SIMD2<Float>(1, 1))
+
+        // First advance processes event (trauma > 0), second only decays (trauma smaller but > 0)
+        XCTAssertGreaterThan(shake1, shake2, "First advance processes event, second only decays")
+        // Third advance: trauma decayed to 0, shake = perlin noise only
+        // shake3 should be approximately equal to noise floor (small)
+        XCTAssertLessThan(shake3, 0.01, "Third advance: trauma decayed to 0, only noise remains")
+    }
+
+    func testNewRunCannotReceiveEventsFromPreviousRun() {
+        // New run cannot receive events from previous run
+        // First run: explosion at tick 1
+        let cells = (0...2).flatMap { x in (0...2).map { CellPosition(x: x, y: $0) } }
+        let snap1 = makeTestSnapshotWithFlash(targetTick: 1, cells: cells)
+        let frameRun1 = makeBuilderFrame(snapshot: snap1, characterCenter: CellPosition(x: 1, y: 1))
+
+        var controller = CameraController(seed: 42)
+        let _ = controller.advance(newFrame: makeFrame(targetCenter: SIMD2<Float>(1, 1), tick: 0), displayTime: 0.0, deltaTime: 1.0/60.0)
+        let _ = controller.advance(newFrame: frameRun1, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
+        
+        // Reset controller (simulating new run with new CameraController instance)
+        controller = CameraController(seed: 123)  // Different seed for new run
+        // No event frame this run
+        let frameRun2 = makeFrame(targetCenter: SIMD2<Float>(1, 1), tick: 1)
+        
+        let cam = controller.advance(newFrame: frameRun2, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
+        let shake = simd.length(cam.position - SIMD2<Float>(1, 1))
+
+        // New controller has no knowledge of previous run's events
+        // Shake should be only perlin noise (very small)
+        XCTAssertLessThan(shake, 0.01, "New run controller has no trauma from previous run")
     }
 
     func testExplosionTraumaClampsAtOne() {

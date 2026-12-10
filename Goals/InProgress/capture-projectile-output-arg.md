@@ -38,3 +38,7 @@ the caller wants.
 - `swift run CaptureProjectile` with no argument exits non-zero and prints a
   usage line.
 - `scripts/checks.sh <worktree> --quick` passes.
+
+## Result
+
+Merged: CaptureProjectile now accepts output directory as required CLI argument (Sources/CaptureProjectile/main.swift:52-58). Hardcoded user-specific path removed. Fail-closed on missing/empty argument with usage to stderr and exit 1. All 4 acceptance criteria verified: git grep clean, temp dir writes 7 PNGs, no-arg/empty-arg exit 1, checks.sh --quick passes. No unverified dimensions.

@@ -1,7 +1,7 @@
 ---
 id: streamed-showcase-capture
 title: Showcase scenarios and capture for the streamed run
-status: todo
+status: inprogress
 priority: 15
 complexity: 6
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: benchmark-cave-run-script-seed-survival
 title: Declare and pin the seeds the cave_run benchmark script survives
-status: inprogress
+status: todo
 priority: 60
 track: test
 depends: [snapshot-incremental-6-perf-tests, slow-tier-failures]

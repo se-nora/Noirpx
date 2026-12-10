@@ -167,6 +167,57 @@ final class SettingsLayoutFitTests: XCTestCase {
         }
     }
 
+    func testPhoneTabLabelsClearTheirBordersAndContentClearsTheCredit() throws {
+        // Window and safe-area sizes in points, mapped as the app maps them at scale 2.
+        let phones = [(width: 440, height: 956, top: 62, bottom: 34),
+                      (width: 375, height: 667, top: 20, bottom: 0)]
+        let credit = "Sound effects powered by Stability AI"
+        for phone in phones {
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: phone.width * 2, destinationHeight: phone.height * 2))
+            let insets = HUDInsets(top: phone.top * 2 / canvas.pixelScale, left: 0,
+                                   bottom: phone.bottom * 2 / canvas.pixelScale, right: 0)
+            for tab in SettingsTab.allCases {
+                for textScale: Float in [0.75, 1, 2] {
+                    let label = "\(phone.width)x\(phone.height), \(tab.label), text scale \(textScale)"
+                    let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
+                                                        state: state(tab, textScale: textScale, insets: insets))
+                    for other in SettingsTab.allCases {
+                        let button = try XCTUnwrap(list.items.compactMap { item -> DisplayRect? in
+                            if case .hitRegion(let rect, let tag) = item, tag == .settingsTab(other) { return rect }
+                            return nil
+                        }.first, label)
+                        let border = try XCTUnwrap(list.items.compactMap { item -> Int? in
+                            if case .strokeRect(let rect, _, let lineWidth) = item, rect == button { return lineWidth }
+                            return nil
+                        }.first, label)
+                        // The tab bar precedes the content, so the first match is the tab.
+                        let text = try XCTUnwrap(list.items.compactMap { item -> DisplayRect? in
+                            if case .text(let rect, let runs, _) = item, runs.first?.text == other.label { return rect }
+                            return nil
+                        }.first, label)
+                        XCTAssertGreaterThan(text.x, button.x + border, "\(other.label) on left border: \(label)")
+                        XCTAssertLessThan(text.x + text.width, button.x + button.width - border,
+                                          "\(other.label) on right border: \(label)")
+                    }
+
+                    var creditTops: [Int] = []
+                    var contentBottoms: [Int] = []
+                    // Items 0 to 3 are the scrim, its hit region, the panel, and its border.
+                    for item in list.items.dropFirst(4) {
+                        if case .text(let rect, let runs, _) = item, let text = runs.first?.text,
+                           text.contains(" "), credit.contains(text) {
+                            creditTops.append(rect.y)
+                        } else if let other = rect(of: item) {
+                            contentBottoms.append(other.y + other.height)
+                        }
+                    }
+                    let creditTop = try XCTUnwrap(creditTops.min(), label)
+                    XCTAssertLessThanOrEqual(try XCTUnwrap(contentBottoms.max(), label), creditTop, label)
+                }
+            }
+        }
+    }
+
     func testAudioSliderTracksShareOneX() {
         for canvas in canvases {
             let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,

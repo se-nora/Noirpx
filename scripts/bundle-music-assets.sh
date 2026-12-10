@@ -127,12 +127,6 @@ for path in sorted(dest_dir.glob("music-*")):
         path.unlink()
 
 # Key order is kept, so every entry that is not music stays as it was.
-if "assets" in manifest:
-    manifest["assets"] = {
-        name: value for name, value in manifest["assets"].items() if not name.startswith("music-")
-    }
-for name in ("musicBase", "musicLayer1"):
-    manifest.get("defaults", {}).pop(name, None)
 manifest["music"] = music
 text = (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
 if manifest_path.read_bytes() != text:

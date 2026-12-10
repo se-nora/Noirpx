@@ -45,8 +45,11 @@ public enum HUDLayout {
         list.append(.roundRect(rect: panelRect, color: .rgba(0, 0, 0, 220), cornerRadius: 8))
         list.append(.strokeRect(rect: panelRect, color: .rgba(160, 160, 160, 255), lineWidth: 1))
 
-        let contentX = panelX + ip
-        let contentW = max(0, panelW - 2 * ip)
+        // A narrow panel pads its sides less, down to 6, so two tab columns fit.
+        let twoTabColumns = 2 * settingsTabMinimumWidth + settingsTabNarrowGap
+        let sidePadding = min(ip, max(6, (panelW - twoTabColumns) / 2))
+        let contentX = panelX + sidePadding
+        let contentW = max(0, panelW - 2 * sidePadding)
         let contentBottom = panelY + panelH - ip
         let creditLines = BitmapFont.textWidth(soundEffectsCredit) <= contentW
             ? [soundEffectsCredit]
@@ -130,15 +133,21 @@ public enum HUDLayout {
         list.append(.hitRegion(rect: rect, actionTag: tag))
     }
 
+    /// The longest tab label with a 4 px inset on each side.
+    private static var settingsTabMinimumWidth: Int {
+        (SettingsTab.allCases.map { BitmapFont.textWidth($0.label) }.max() ?? 0) + 8
+    }
+    private static let settingsTabNarrowGap = 2
+
     /// Tabs in 4, 2, or 1 equal columns: the most that still hold the longest
-    /// label. Returns the bottom of the bar.
+    /// label. The gap narrows before a second column is given up. Returns the
+    /// bottom of the bar.
     private static func settingsTabBar(into list: inout DisplayList, x: Int, y: Int, width: Int, state: DisplayListState, metrics: SettingsMetrics) -> Int {
         let tabs = SettingsTab.allCases
-        let gap = 8
+        let gap = width >= 2 * settingsTabMinimumWidth + 8 ? 8 : settingsTabNarrowGap
         let tabHeight = metrics.lineHeight + 10
-        let widestLabel = (tabs.map { BitmapFont.textWidth($0.label) }.max() ?? 0) + 2
         func cellWidth(_ columns: Int) -> Int { min(120, (width - (columns - 1) * gap) / columns) }
-        let columns = [4, 2].first { cellWidth($0) >= widestLabel } ?? 1
+        let columns = [4, 2].first { cellWidth($0) >= settingsTabMinimumWidth } ?? 1
         let tabWidth = max(0, cellWidth(columns))
 
         var bottom = y

@@ -106,4 +106,20 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
         XCTAssertEqual(CommandLineMode.parse(arguments: ["--incremental", "extra"]),
                        .failure(.unknownArgument("extra")))
     }
+
+    func testAllocationsAloneParses() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--allocations"]), .success(.allocations))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--allocations", "--allocations"]), .success(.allocations))
+    }
+
+    func testAllocationsCombinedWithAnyOtherFlagIsRejected() {
+        let others = [["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
+                      ["--streaming-priority"], ["--audio-sink"], ["--screenshots", "d"]]
+        for other in others {
+            for arguments in [["--allocations"] + other, other + ["--allocations"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.allocationsNotExclusive),
+                               "arguments \(arguments)")
+            }
+        }
+    }
 }

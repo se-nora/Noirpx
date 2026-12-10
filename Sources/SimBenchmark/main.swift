@@ -14,9 +14,11 @@
 /// streamed world's descent and traverse (StreamingBenchmark.swift).
 /// Pass --streaming-priority alone to drive the streamed world's descent with
 /// priority-driven residency (StreamingPriorityBenchmark.swift).
+/// Pass --allocations alone to count heap allocations per tick for the regular
+/// scenes under scan and phased on one and four workers (AllocationBenchmark.swift).
 ///
 /// Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased
-///        | --streaming [--screenshots <dir>] | --streaming-priority
+///        | --streaming [--screenshots <dir>] | --streaming-priority | --allocations
 //
 // The simulation core stays independent of clocks; this harness owns the
 // wall-clock timing used only for benchmark reporting.
@@ -138,7 +140,7 @@ func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
 Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased
-                    | --streaming [--screenshots <dir>] | --streaming-priority
+                    | --streaming [--screenshots <dir>] | --streaming-priority | --allocations
   --digest   Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
   --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene modes only)
@@ -147,6 +149,7 @@ Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | -
   --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
   --screenshots <dir>   With --streaming, also write PNG views of the live snapshot into <dir>
   --streaming-priority   Drive the streamed world's descent with priority-driven residency (exclusive)
+  --allocations   Count heap allocations per tick for the regular scenes under scan, phased on 1 and 4 workers (exclusive)
 """
     stderr.write(msg.data(using: .utf8)!)
 }
@@ -193,6 +196,9 @@ func main() throws {
         return
     case .success(.streamingPriority):
         try runStreamingPriorityMode()
+        return
+    case .success(.allocations):
+        try runAllocationsMode()
         return
     case .success(.scenes(let motionOnlyFlag, let printsDigests, let audioSinkEnabled)):
         digestEnabled = printsDigests

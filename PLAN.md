@@ -289,6 +289,64 @@ ceiling (at most 8 would also do). Below a 130-cell edge the guarantee is void
 resident throws `activeRegionNotResident` before any change. The proof is in
 [docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md).
 
+### Allocation baseline (development Mac: Apple M3, 8 cores, Swift 6.4.2)
+
+Measured 2026-12-10 with `SimBenchmark --allocations` in a Release build on
+90013ae0 (the meter leaves `SimulationCore` untouched): MacBook Air with Apple
+M3 (Darwin 27.2.0), Apple Swift 6.4.2 (swiftlang-6.4.2.1.9), macOS SDK 27.2.
+Local Mac, not iPhone evidence. Each value is heap allocations per tick over
+the 540 counted ticks that follow the warm-up and 60 uncounted scripted ticks.
+Two consecutive runs (1,015 and 1,307 s, with other work on the machine)
+printed byte-identical scan, phased-1 and unavailable lines; the phased-4 lines
+differed by at most 2.49 in the mean and 2 in the max, and those rows give the
+first run's values. cave_run_1024x512 leaves `.playing` at tick 261 under
+every schedule on 90013ae0; the planned goal `bench-cave-run-1024-outcome`
+fixes the scene and replaces its three rows with measured values.
+
+| Scene | MODE | WORKERS | ALLOCS_PER_TICK_MEAN | ALLOCS_PER_TICK_MAX |
+| --- | --- | --- | --- | --- |
+| sand_avalanche | scan | 0 | 147488.86 | 170419 |
+| sand_avalanche | phased | 1 | 69997.81 | 87354 |
+| sand_avalanche | phased | 4 | 70033.64 | 87389 |
+| water_oil_pool | scan | 0 | 3425029.19 | 4113705 |
+| water_oil_pool | phased | 1 | 1723702.14 | 2193732 |
+| water_oil_pool | phased | 4 | 1723744.20 | 2193776 |
+| fire_oil_burn | scan | 0 | 3862198.30 | 4911290 |
+| fire_oil_burn | phased | 1 | 1705865.26 | 2900040 |
+| fire_oil_burn | phased | 4 | 1705903.41 | 2900078 |
+| idle_cave | scan | 0 | 4495.91 | 4709 |
+| idle_cave | phased | 1 | 2076.81 | 2345 |
+| idle_cave | phased | 4 | 2111.64 | 2380 |
+| cave_run | scan | 0 | 4581.93 | 4955 |
+| cave_run | phased | 1 | 1990.63 | 2395 |
+| cave_run | phased | 4 | 2026.05 | 2430 |
+| idle_cave_512x256 | scan | 0 | 17736.31 | 19399 |
+| idle_cave_512x256 | phased | 1 | 7960.92 | 9790 |
+| idle_cave_512x256 | phased | 4 | 7998.79 | 9829 |
+| cave_run_512x256 | scan | 0 | 17302.31 | 18695 |
+| cave_run_512x256 | phased | 1 | 8021.20 | 9449 |
+| cave_run_512x256 | phased | 4 | 8058.94 | 9487 |
+| idle_cave_1024x512 | scan | 0 | 37899.32 | 40445 |
+| idle_cave_1024x512 | phased | 1 | 17427.83 | 20465 |
+| idle_cave_1024x512 | phased | 4 | 17466.14 | 20502 |
+| cave_run_1024x512 | scan | 0 | unavailable (left .playing at tick 261) | unavailable (left .playing at tick 261) |
+| cave_run_1024x512 | phased | 1 | unavailable (left .playing at tick 261) | unavailable (left .playing at tick 261) |
+| cave_run_1024x512 | phased | 4 | unavailable (left .playing at tick 261) | unavailable (left .playing at tick 261) |
+
+Phased on four workers counts 34 to 42 more allocations per tick in the mean
+than on one in every scene, and only that excess moves between runs, which points at the
+worker dispatch rather than the simulation (not diagnosed); compare allocation
+work against the scan and phased-1 rows. The cave scenes' ticks include the `CaveRun` game logic.
+
+Decision (`sim-allocation-meter`): the meter hooks libmalloc's `malloc_logger`
+slot, found with `dlsym`; `libsystem_malloc.tbd` exports `_malloc_logger`, but
+no public header declares it, so it has no stable contract. A fixed
+calibration workload, checked when the meter installs and after the last run,
+is the fail-closed guard: a mismatch exits 1 instead of printing counts.
+Patching the default zone's function pointers, DYLD interposing (it needs a C
+target) and `malloc_zone_statistics` (it reports net live blocks, not
+allocations made) were rejected.
+
 ### Device runs (iPhone 16 Pro, iOS 27.3, measured 2026-12-07)
 
 Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` table stays dense-only. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.

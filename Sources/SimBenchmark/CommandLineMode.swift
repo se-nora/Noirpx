@@ -19,6 +19,9 @@ enum CommandLineMode: Equatable {
     /// `--streaming-priority`: the streamed-world descent under priority-driven
     /// residency. Exclusive of every other flag.
     case streamingPriority
+    /// `--allocations`: heap allocations per tick for the regular scenes under
+    /// scan and phased on one and four workers. Exclusive of every other flag.
+    case allocations
 
     /// Parses the arguments after the program name. Mode flags may repeat;
     /// `--screenshots` takes the next argument as its directory and may appear
@@ -32,6 +35,7 @@ enum CommandLineMode: Equatable {
         var streamingPriority = false
         var screenshotsDirectory: String?
         var audioSink = false
+        var allocations = false
         var index = 0
         while index < arguments.count {
             let argument = arguments[index]
@@ -59,10 +63,19 @@ enum CommandLineMode: Equatable {
                 screenshotsDirectory = arguments[index]
             case "--audio-sink":
                 audioSink = true
+            case "--allocations":
+                allocations = true
             default:
                 return .failure(.unknownArgument(argument))
             }
             index += 1
+        }
+        if allocations {
+            guard !printsDigests, !motionOnly, !incremental, !phased, !streaming, !streamingPriority,
+                  !audioSink, screenshotsDirectory == nil else {
+                return .failure(.allocationsNotExclusive)
+            }
+            return .success(.allocations)
         }
         if audioSink && (phased || incremental || streaming || streamingPriority) {
             return .failure(.audioSinkRequiresSceneMode)
@@ -118,4 +131,6 @@ enum CommandLineUsageError: Error, Equatable {
     /// `--audio-sink` combined with `--phased`, `--incremental`, `--streaming` or
     /// `--streaming-priority`; only the scan scene modes emit contact events.
     case audioSinkRequiresSceneMode
+    /// `--allocations` combined with any other flag.
+    case allocationsNotExclusive
 }

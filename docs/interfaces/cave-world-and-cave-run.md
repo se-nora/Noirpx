@@ -394,6 +394,12 @@ public struct CaveRun {
     /// See "Paint rules".
     @discardableResult
     public mutating func paintFromPalette(material: Material, at position: CellPosition) -> Bool
+
+    /// Brush strokes and painted blasts for the next tick. See "Paint rules".
+    public mutating func enqueuePaintStroke(from: CellPosition, to: CellPosition, radius: Int,
+                                            material: Material, clip: ChunkRegion? = nil) throws
+    @discardableResult
+    public mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> Bool
 }
 ```
 
@@ -769,6 +775,16 @@ spawn. (Attach: `spawn.png`, `shaft.png`, `exploration.png`.)
 - Disabled after any terminal outcome (`outcome != .playing`).
 - Cannot paint blocking material into the character body (silently rejected).
 - Enqueued at `snapshot.tick + 1`.
+
+**Brush strokes and painted blasts** (`enqueuePaintStroke`,
+`enqueuePaintedBlast`, see
+[brush work](core-grid-commands.md#brush-work)): both do nothing after a
+terminal outcome, and a blocking stroke skips the character body as it stands
+when the stroke is queued. A painted blast hurts like any explosion: with
+power `280 + radius`, a body cell at Chebyshev distance `d` from the centre
+takes `max(0, 280 + radius - d)` damage units (30 HP each). A cave run applies
+explosion damage while it has creatures, so there any painted blast within
+about 280 cells of the character kills it.
 
 **Palette paint** (`paintFromPalette`):
 

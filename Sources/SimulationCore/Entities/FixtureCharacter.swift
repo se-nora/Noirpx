@@ -76,6 +76,12 @@ public struct FixtureCharacter: Equatable, Sendable {
         CellPosition(x: position.x + Self.width / 2, y: position.y + Self.height / 2)
     }
 
+    /// The cells occupied by the character body, as a rectangle.
+    var bodyRect: CellRect {
+        CellRect(minX: position.x, minY: position.y,
+                 maxX: position.x + Self.width - 1, maxY: position.y + Self.height - 1)
+    }
+
     /// All cells occupied by the character body.
     public var bodyCells: Set<CellPosition> {
         var cells: Set<CellPosition> = []

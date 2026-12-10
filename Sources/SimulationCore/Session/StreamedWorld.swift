@@ -214,14 +214,15 @@ public struct StreamedWorld {
 
     /// Jumps to `focus`: evicts every chunk beyond `keepRadius` and installs
     /// every wanted chunk at once, without a budget and without a tick (the
-    /// loading step). Rejected while material commands or explosions are
-    /// queued: a queued write for an evicted chunk would be lost. Commands and
-    /// explosions are the only queued writes it rejects; an in-flight
+    /// loading step). Rejected while material commands, explosions or brush
+    /// work are queued: a queued write for an evicted chunk would be lost.
+    /// Those are the only queued writes it rejects; an in-flight
     /// projectile is an entity, and after a jump its writes to cells that are
     /// no longer resident are dropped like any write outside residency.
     public mutating func recenter(on focus: CellPosition) throws -> StepReport {
         try Self.validateInWorld(focus)
-        guard simulation.pendingCommands.isEmpty, simulation.pendingExplosions.isEmpty else {
+        guard simulation.pendingCommands.isEmpty, simulation.pendingExplosions.isEmpty,
+              !simulation.hasPendingBrushWork else {
             throw StreamedWorldError.commandsPending
         }
         let plan = try plan(focus: focus, installBudget: nil)
@@ -260,12 +261,13 @@ public struct StreamedWorld {
     /// `priorityLoadGap` of it at once, without a budget and without a tick.
     /// `visible` must hold the focus chunk and stay within `visibleRadius`
     /// chunks of it; every in-world chunk of `visible` must be `.critical`.
-    /// Rejected while material commands or explosions are queued, like
-    /// `recenter(on:)`.
+    /// Rejected while material commands, explosions or brush work are queued,
+    /// like `recenter(on:)`.
     public mutating func recenter(on focus: CellPosition, visible: ChunkRegion,
                                   priorities: [ChunkPosition: ChunkPriority]) throws -> StepReport {
         try Self.validateInWorld(focus)
-        guard simulation.pendingCommands.isEmpty, simulation.pendingExplosions.isEmpty else {
+        guard simulation.pendingCommands.isEmpty, simulation.pendingExplosions.isEmpty,
+              !simulation.hasPendingBrushWork else {
             throw StreamedWorldError.commandsPending
         }
         try Self.validateVisible(visible, focus: focus)
@@ -317,6 +319,30 @@ public struct StreamedWorld {
         }
         try requireResident(command.position)
         try simulation.enqueue(command)
+    }
+
+    /// Queues a brush stroke for the next tick. Cells outside
+    /// `simulatedRegion` are not written.
+    public mutating func enqueuePaintStroke(from start: CellPosition, to end: CellPosition, radius: Int,
+                                            material: Material, characterBody: CellRect? = nil,
+                                            tick: UInt64) throws {
+        guard tick == currentTick &+ 1 else {
+            throw StreamedWorldError.commandTickNotNext(tick)
+        }
+        guard let region = simulatedRegion else { throw StreamedWorldError.notStarted }
+        try simulation.enqueuePaintStroke(PaintStroke(from: start, to: end, radius: radius, material: material,
+                                                      clip: region, characterBody: characterBody), tick: tick)
+    }
+
+    /// Queues a painted blast for the next tick at a resident cell. Returns
+    /// `false` when one is already queued for that tick.
+    @discardableResult
+    public mutating func enqueuePaintedBlast(center: CellPosition, radius: Int, tick: UInt64) throws -> Bool {
+        guard tick == currentTick &+ 1 else {
+            throw StreamedWorldError.commandTickNotNext(tick)
+        }
+        try requireResident(center)
+        return try simulation.enqueuePaintedBlast(center: center, radius: radius, tick: tick)
     }
 
     /// Spawns a projectile from a resident origin; returns its id (0 when the

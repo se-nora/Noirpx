@@ -48,8 +48,8 @@ public let debrisGravityFactor: GravityFactor = 128
 public let maxDebrisPerExplosion: Int = 32
 
 /// Maximum debris particles alive per tick (bounds the advance pass).
-/// Set >= maxBlastCellsPerTick (512) so truncation is unreachable; each debris
-/// requires a distinct destroyed cell, so at most 512 can spawn in one tick.
+/// Explosions spawn debris only while fewer than maxDebrisPerExplosion (32) are
+/// alive, so truncation to this cap is an unreachable backstop.
 public let maxDebrisPerTick: Int = 512
 
 /// Salt for deterministic debris spawn hash rolls (distinct from destruction

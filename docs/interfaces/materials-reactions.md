@@ -88,6 +88,13 @@ square of Chebyshev radius around the center with destruction chance
   destroyed nor crumbled. The material pass and the projectile pass each have
   their own claims and cap. Cells outside the world or the active region are
   not written.
+- **Painted blast.** The paint tool's blast
+  ([brush work](core-grid-commands.md#brush-work)) has the brush radius (1-128)
+  and power `paintedBlastPower(radius:)` = 280 + radius. It is processed first
+  in the material pass and shares that pass's claims, but has no cell cap: it
+  covers its whole disk. The blasts it chains from gunpowder keep the 512 cap
+  and the depth of 8, and when the tick has a painted blast its damage event is
+  the one published, not a chained one's.
 - **Blocked impact.** An explosive projectile that hits an indestructible cell
   takes as `blastOrigin` the last free cell of its path (the impact cell if the
   path holds no other), so the blast craters the near side. The event stays at

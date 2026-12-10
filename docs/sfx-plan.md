@@ -83,8 +83,8 @@ published scores, but its weights are CC-BY-NC).
 | `player/jump` | needs a hook (jump) | 4 | 0.7 s |  | young woman jumping, short soft effort exhale, light boot push-off and cloth whoosh, close, dry |
 | `player/land_soft` | needs a hook (landing) | 4 | 0.6 s |  | light landing on cave floor, soft boot thud, cloth rustle, close, dry foley |
 | `player/land_hard` | needs a hook (landing after a long fall) | 4 | 0.9 s |  | heavy landing on rock after a fall, boots hit the stone floor with a hard thud, a woman exhales sharply, close, dry foley |
-| `player/hurt` | needs a hook (player damage: audio-mlx-sfx-new-events) | 5 | 0.8 s |  | young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry |
-| `player/death` | needs a hook (player death: audio-mlx-sfx-new-events) | 2 | 3 s |  | young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark |
+| `player/hurt` | AudioEvent.playerHurt | 5 | 0.8 s |  | young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry |
+| `player/death` | AudioEvent.playerDeath | 2 | 3 s |  | young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark |
 | `player/dig` | needs a hook (dig) | 5 | 1 s |  | magic dig into rock, chunks of stone breaking loose and crumbling, close, dry |
 | `player/kick` | needs a hook (kick) | 4 | 0.7 s |  | boot kicking a stone block, solid thump, close, dry foley |
 | `player/wall_slide` | needs a hook (wall slide) | 2 | 12 s | loop | steady continuous scraping of gloves and boots sliding down a rough rock wall, even and sustained, close |
@@ -105,11 +105,11 @@ published scores, but its weights are CC-BY-NC).
 | `wand/fizzle` | needs a hook (cast with empty mana) | 4 | 0.8 s |  | failed spell fizzle, weak sputtering spark and puff, short |
 | `wand/recharge` | needs a hook (wand recharged) | 3 | 1.2 s |  | magic wand recharging, rising soft hum ending in a gentle click, short |
 | `wand/slot_switch` | needs a hook (wand slot switch) | 4 | 0.4 s |  | quick wooden wand handling click and soft magical tick, very short |
-| `wand/spell_hit` | needs a hook (spell hits a creature: audio-mlx-sfx-new-events) | 5 | 0.8 s |  | magic projectile impact on rock, sharp burst and debris crackle, short |
-| `pickup/gold` | needs a hook (gold pickup: audio-mlx-sfx-new-events) | 6 | 0.6 s |  | picking up a few gold coins, bright metallic clink, short |
-| `pickup/flask_collect` | needs a hook (flask collect: audio-mlx-sfx-new-events) | 4 | 0.8 s |  | picking up a glass potion flask, glass clink and liquid slosh, short |
-| `pickup/flask_pour` | needs a hook (flask pour: audio-mlx-sfx-new-events) | 3 | 2 s |  | pouring liquid out of a glass flask, glugging stream, close |
-| `pickup/flask_throw` | needs a hook (flask throw: audio-mlx-sfx-new-events) | 4 | 0.8 s |  | throwing a glass flask, quick whoosh with liquid slosh, short |
+| `wand/spell_hit` | AudioEvent.spellHit | 5 | 0.8 s |  | magic projectile impact on rock, sharp burst and debris crackle, short |
+| `pickup/gold` | AudioEvent.goldPickup | 6 | 0.6 s |  | picking up a few gold coins, bright metallic clink, short |
+| `pickup/flask_collect` | AudioEvent.flaskCollect | 4 | 0.8 s |  | picking up a glass potion flask, glass clink and liquid slosh, short |
+| `pickup/flask_pour` | AudioEvent.flaskPour | 3 | 2 s |  | pouring liquid out of a glass flask, glugging stream, close |
+| `pickup/flask_throw` | AudioEvent.flaskThrow | 4 | 0.8 s |  | throwing a glass flask, quick whoosh with liquid slosh, short |
 | `pickup/item` | needs a hook (item pickup, once there are items) | 4 | 0.8 s |  | picking up a small metal and leather item, short pleasant rustle and clink |
 | `pickup/perk` | needs a hook (perk taken) | 2 | 2 s |  | mystical power gained, deep resonant shimmer swelling and settling, magical |
 | `material/explosion_small` | AudioEvent.explosion (low power) | 3 | 2 s |  | small explosion in a cave, sharp blast, dirt and pebbles falling |

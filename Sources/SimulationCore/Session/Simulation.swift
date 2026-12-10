@@ -246,6 +246,11 @@ public struct Simulation {
     var contactCandidates: [ContactCandidate] = []
     /// Tick of the last played burning event per bucket. Not saved, digested or published.
     var fireCadence: [ContactBucket: UInt64] = [:]
+
+    /// Tick of the last played flask collect / pour sound. Not saved, digested or published.
+    var lastFlaskCollectAudioTick: UInt64? = nil
+    var lastFlaskPourAudioTick: UInt64? = nil
+    static let flaskAudioIntervalTicks: UInt64 = 6
     /// Owner body cells for friendly fire gating. Set by the host (e.g., CaveRun) each tick.
     /// Contains the character's occupied cells. Empty by default (no friendly fire checks).
     public var ownerBodyCells: Set<CellPosition> = []
@@ -1528,6 +1533,55 @@ public struct Simulation {
     /// Called from `CaveRun.enterSanctuary` when the biome bed must be silenced.
     public mutating func emitAmbientStopAudio() {
         audioPlayback?.play(.ambientStop(tick: self.tick))
+    }
+
+    /// Emits the player's hurt audio event.
+    /// Called from `CaveRun.flushPlayerAudio` at the end of a tick.
+    public mutating func emitPlayerHurtAudio(position: CellPosition, damage: Int) {
+        audioPlayback?.play(.playerHurt(position: position, damage: damage, tick: self.tick))
+    }
+
+    /// Emits the player's death audio event. Called from `CaveRun.killPlayer`.
+    public mutating func emitPlayerDeathAudio(position: CellPosition) {
+        audioPlayback?.play(.playerDeath(position: position, tick: self.tick))
+    }
+
+    /// Emits a gold pickup audio event.
+    /// Called from `CaveRun.flushPlayerAudio` at the end of a tick.
+    public mutating func emitGoldPickupAudio(position: CellPosition, cells: Int) {
+        audioPlayback?.play(.goldPickup(position: position, cells: cells, tick: self.tick))
+    }
+
+    /// Emits a spell hit audio event.
+    /// Called from `CaveRun.advanceCreatures` when a projectile damages a creature.
+    public mutating func emitSpellHitAudio(position: CellPosition) {
+        audioPlayback?.play(.spellHit(position: position, tick: self.tick))
+    }
+
+    /// Emits a flask throw audio event. Called from `CaveRun.throwFlask`.
+    public mutating func emitFlaskThrowAudio(impact: CellPosition) {
+        audioPlayback?.play(.flaskThrow(impact: impact, tick: self.tick))
+    }
+
+    /// Emits a flask collect audio event, at most once per `flaskAudioIntervalTicks`.
+    public mutating func emitFlaskCollectAudio(position: CellPosition, material: Material) {
+        guard let playback = audioPlayback else { return }
+        guard Self.isFlaskAudioDue(last: lastFlaskCollectAudioTick, tick: self.tick) else { return }
+        lastFlaskCollectAudioTick = self.tick
+        playback.play(.flaskCollect(position: position, material: material, tick: self.tick))
+    }
+
+    /// Emits a flask pour audio event, at most once per `flaskAudioIntervalTicks`.
+    public mutating func emitFlaskPourAudio(position: CellPosition, material: Material) {
+        guard let playback = audioPlayback else { return }
+        guard Self.isFlaskAudioDue(last: lastFlaskPourAudioTick, tick: self.tick) else { return }
+        lastFlaskPourAudioTick = self.tick
+        playback.play(.flaskPour(position: position, material: material, tick: self.tick))
+    }
+
+    private static func isFlaskAudioDue(last: UInt64?, tick: UInt64) -> Bool {
+        guard let last else { return true }
+        return tick < last || tick - last >= flaskAudioIntervalTicks
     }
 
     /// Advances all projectiles for the current tick.

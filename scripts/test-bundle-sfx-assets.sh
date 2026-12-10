@@ -56,6 +56,9 @@ keys.update({"creatureHurt": "creature/generic_hurt", "creatureDeath": "creature
              "impact-acid-corpse": "material/acid_sizzle", "impact-lava-water": "material/steam_hiss",
              "impact-rock": "material/rock_crumble", "impact-sand": "material/sand_pour",
              "impact-lava": "material/lava_bubble"})
+keys.update({"playerHurt": "player/hurt", "playerDeath": "player/death", "goldPickup": "pickup/gold",
+             "flaskCollect": "pickup/flask_collect", "flaskPour": "pickup/flask_pour",
+             "flaskThrow": "pickup/flask_throw", "spellHit": "wand/spell_hit"})
 
 entries, takes, number = [], {}, 0
 for sound in sorted(set(keys.values())):
@@ -116,7 +119,7 @@ sounds = manifest["sounds"]
 assert {key: value["takes"] for key, value in sounds.items()} == expected["sounds"], sounds
 for key, value in sounds.items():
     assert 0 < value["gain"] <= 4, (key, value["gain"])
-    assert value["retriggerTicks"] == (45 if key in {"impact-fire", "impact-acid-rock", "impact-acid-sand", "impact-acid-corpse", "impact-lava-water", "impact-rock", "impact-sand", "impact-lava"} else 4), (key, value["retriggerTicks"])
+    assert value["retriggerTicks"] == (45 if key in {"impact-fire", "impact-acid-rock", "impact-acid-sand", "impact-acid-corpse", "impact-lava-water", "impact-rock", "impact-sand", "impact-lava"} else 6 if key in {"goldPickup", "flaskCollect", "flaskPour"} else 4), (key, value["retriggerTicks"])
 beds = manifest["beds"]
 for key, value in beds.items():
     assert 0 < value.pop("gain") <= 1, key

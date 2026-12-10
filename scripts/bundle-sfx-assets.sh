@@ -96,6 +96,13 @@ impact-rock|material/rock_crumble|0.81|45
 impact-sand|material/sand_pour|0.84|45
 impact-lava|material/lava_bubble|0.85|45
 materialContact|@material-contact.caf|1.0
+playerHurt|player/hurt|1.08
+playerDeath|player/death|1.11
+goldPickup|pickup/gold|0.80|6
+flaskCollect|pickup/flask_collect|0.83|6
+flaskPour|pickup/flask_pour|0.78|6
+flaskThrow|pickup/flask_throw|0.77
+spellHit|wand/spell_hit|1.10
 '
 
 # One row per biome bed: key | sound in the source manifest | gain (at most 1,

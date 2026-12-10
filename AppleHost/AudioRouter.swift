@@ -32,6 +32,13 @@ public final class AudioRouter: @unchecked Sendable {
         case materialContact
         case ambientBed
         case ambientStop
+        case playerHurt
+        case playerDeath
+        case goldPickup
+        case flaskCollect
+        case flaskPour
+        case flaskThrow
+        case spellHit
 
         /// Which bus this sound routes to. `ambientBed`/`ambientStop` → `.music`;
         /// everything else → `.sfx`.
@@ -55,6 +62,13 @@ public final class AudioRouter: @unchecked Sendable {
             case .materialContact: return 100
             case .ambientBed: return 50
             case .ambientStop: return 50
+            case .playerDeath: return 250
+            case .playerHurt: return 230
+            case .spellHit: return 170
+            case .flaskThrow: return 130
+            case .goldPickup: return 120
+            case .flaskCollect: return 110
+            case .flaskPour: return 110
             }
         }
     }
@@ -272,6 +286,13 @@ public final class AudioRouter: @unchecked Sendable {
         case .materialContact: return .materialContact
         case .ambientBed: return .ambientBed
         case .ambientStop: return .ambientStop
+        case .playerHurt: return .playerHurt
+        case .playerDeath: return .playerDeath
+        case .goldPickup: return .goldPickup
+        case .flaskCollect: return .flaskCollect
+        case .flaskPour: return .flaskPour
+        case .flaskThrow: return .flaskThrow
+        case .spellHit: return .spellHit
         }
     }
 

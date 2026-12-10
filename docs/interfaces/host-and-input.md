@@ -175,7 +175,7 @@ the running app cover is in that section's "Verification status" paragraph.
   - `panRadius: Float = 24.0` — horizontal distance in cells at which pan saturates to ±1.0 (hard left/right). Pan is linear in x only: `pan = clamp((eventX - listenerX) / panRadius, -1, 1)`.
   - `maxDistance: Float = 60.0` — Euclidean distance in cells at which gain reaches 0 (silent). Gain is linear falloff: `gain = clamp(1 - distance / maxDistance, 0, 1)`, where `distance = hypotf(eventX - listenerX, eventY - listenerY)`.
 - **Listener position**: Character body center (`FixtureCharacter.cameraCenter`), fed from `GameModel.update(at:)` to `AudioEngine.listenerPosition` each tick. No listener ⇒ pan 0, gain 1 (legacy behavior).
-- **Event positions**: Carried by `AudioEvent` payloads (`.explosion(center:)`, `.spellCast(origin:)`, `.creatureHurt(_, position:)`, `.creatureDeath(_, position:)`, `.materialContact(_, _, position:)`). `.ambientBed` is positionless → pan 0, gain 1.
+- **Event positions**: Carried by `AudioEvent` payloads (`.explosion(center:)`, `.spellCast(origin:)`, `.creatureHurt(_, position:)`, `.creatureDeath(_, position:)`, `.materialContact(_, _, position:)`, `.playerHurt(position:)`, `.playerDeath(position:)`, `.goldPickup(position:)`, `.flaskCollect(position:)`, `.flaskPour(position:)`, `.flaskThrow(impact:)`, `.spellHit(position:)`). The player's own events carry her body center, so they play centred. `.ambientBed` is positionless → pan 0, gain 1.
 - **Determinism**: Pure `Float` arithmetic (`hypotf`, division, clamp); no SIMD, transcendental functions, or RNG. Deterministic for identical inputs on a given platform; repeated calls produce identical results.
 - **Non-goals**: True 3D audio (AVAudioEnvironmentNode), Doppler, occlusion, reverb, elevation, y-panning, ambientBed spatialization.
 
@@ -370,7 +370,7 @@ of unknown origin.
 - `retriggerTicks` defaults to 4; `impact-fire`, the reaction pair keys
   `impact-acid-rock`, `impact-acid-sand`, `impact-acid-corpse` and
   `impact-lava-water`, and `impact-rock`, `impact-sand` and `impact-lava`
-  use 45.
+  use 45; `goldPickup`, `flaskCollect` and `flaskPour` use 6.
 - `SoundCatalog` fails closed: another version, or any entry that cannot play,
   rejects the whole document, which logs one line and leaves every sound effect
   silent.
@@ -385,6 +385,13 @@ of unknown origin.
 | `creatureDeath` | `creatureDeath-<speciesId>` | `creatureDeath` |
 | `materialContact` | the first catalog key of the chain below | silent |
 | `ambientBed`, `ambientStop` | none: reported to sinks, no buffer | |
+| `playerHurt` | `playerHurt` | none |
+| `playerDeath` | `playerDeath` | none |
+| `goldPickup` | `goldPickup` | none |
+| `flaskCollect` | `flaskCollect` | none |
+| `flaskPour` | `flaskPour` | none |
+| `flaskThrow` | `flaskThrow` | none |
+| `spellHit` | `spellHit` | none |
 
 `speciesId` is `species(for: kind).id` (e.g. `smallworm` for `.smallWorm`).
 
@@ -415,7 +422,10 @@ not play until `audio-contact-emitters` lands.
 `emitCreatureDeathAudio` emit them from `CaveRun.advanceCreatures` at 3 hurt
 sites (material hazard, projectile, explosion) and 1 death site. Parent death
 audio fires at `wasAlive && !creature.alive`, before split-on-death children
-spawn.
+spawn. `CaveRun` sums the player's hurt and gold over a tick and emits each once
+after the tick's last step, without the hurt on the death tick; death has one
+emission site, and `Simulation` allows one flask collect or pour sound per 6
+ticks while the action itself always runs.
 
 **Preload.** Every take is decoded once, off the tick thread, into a mono
 float32 44.1 kHz buffer (the average of the two channels) with the key's gain

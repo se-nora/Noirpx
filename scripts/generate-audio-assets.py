@@ -3,7 +3,7 @@
 
 All sounds are synthesized procedurally (no copied game audio).
 
-Usage: python3 generate-audio-assets.py [output_dir] [--creature-vocals] [--verify]
+Usage: python3 generate-audio-assets.py [output_dir] [--creature-vocals] [--verify] [--list]
 
 - No flag: the legacy assets (explosions, spells, generic creature sounds,
   material contact, ambient beds) as 44.1 kHz mono float32 .caf, then the 42
@@ -11,6 +11,8 @@ Usage: python3 generate-audio-assets.py [output_dir] [--creature-vocals] [--veri
 - --creature-vocals: only the 42 per-species creature vocals.
 - --verify: generate into a temporary directory and compare the CAF `data`
   chunk bytes against output_dir; exit 1 on any difference.
+- --list: print the bundle file names this script owns, one per line
+  (scripts/check-bundle-audio-origin.py reads it), and write nothing.
 
 The default output_dir is AppleHost/Resources/Audio in the repository that
 contains this script.
@@ -502,7 +504,13 @@ def main():
                         help="generate only the 42 per-species creature vocals")
     parser.add_argument("--verify", action="store_true",
                         help="regenerate into a temp dir and compare CAF data bytes with out_dir")
+    parser.add_argument("--list", action="store_true",
+                        help="print the bundle file names this script owns and exit")
     args = parser.parse_args()
+
+    if args.list:
+        print("\n".join([f"{name}.caf" for name in LEGACY_TARGETS] + vocal_file_names()))
+        return
 
     if args.verify:
         sys.exit(0 if verify(args.out_dir, args.creature_vocals) else 1)

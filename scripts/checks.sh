@@ -242,8 +242,9 @@ case "$mode" in
     run_step "diagnose-goal-queue self-test" sh scripts/test-diagnose-goal-queue.sh
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
-    run_step "audio assets" python3 scripts/verify_audio_assets.py
     run_step "bundle-music-assets self-test" sh scripts/test-bundle-music-assets.sh
+    run_step "bundle-sfx-assets self-test" sh scripts/test-bundle-sfx-assets.sh
+    run_step "bundle audio origin self-test" sh scripts/test-check-bundle-audio-origin.sh
     # The app's Metal shaders compile only at run time, and a Release-only
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
@@ -273,6 +274,8 @@ case "$mode" in
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO build
+    run_step "bundle audio origin" python3 scripts/check-bundle-audio-origin.py \
+        DerivedData/mac-release/Build/Products/Release/Noirpx.app --repo "$PWD"
     run_step "headless smoke" sh scripts/headless-smoke.sh
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh

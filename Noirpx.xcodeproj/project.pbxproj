@@ -108,6 +108,7 @@
 		A1000000000000000000B01E /* music-summary-a.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01E /* music-summary-a.m4a */; };
 		A1000000000000000000B01F /* music-summary-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01F /* music-summary-b.m4a */; };
 		A1000000000000000000B020 /* music-hearth.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B020 /* music-hearth.m4a */; };
+		A1000000000000000000E001 /* sfx in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000E001 /* sfx */; };
 		A1000000000000000000C001 /* creature-crawler-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C001 /* creature-crawler-hurt.caf */; };
 		A1000000000000000000C002 /* creature-crawler-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C002 /* creature-crawler-death.caf */; };
 		A1000000000000000000C003 /* creature-basher-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C003 /* creature-basher-hurt.caf */; };
@@ -279,6 +280,7 @@
 		A2000000000000000000B01E /* music-summary-a.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-summary-a.m4a; sourceTree = "<group>"; };
 		A2000000000000000000B01F /* music-summary-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-summary-b.m4a; sourceTree = "<group>"; };
 		A2000000000000000000B020 /* music-hearth.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-hearth.m4a; sourceTree = "<group>"; };
+		A2000000000000000000E001 /* sfx */ = {isa = PBXFileReference; lastKnownFileType = folder; path = AppleHost/Resources/Audio/sfx; sourceTree = "<group>"; };
 		A2000000000000000000C001 /* creature-crawler-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-crawler-hurt.caf; sourceTree = "<group>"; };
 		A2000000000000000000C002 /* creature-crawler-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-crawler-death.caf; sourceTree = "<group>"; };
 		A2000000000000000000C003 /* creature-basher-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-basher-hurt.caf; sourceTree = "<group>"; };
@@ -414,6 +416,7 @@
 				A1000000000000000000B01E /* music-summary-a.m4a in Resources */,
 				A1000000000000000000B01F /* music-summary-b.m4a in Resources */,
 				A1000000000000000000B020 /* music-hearth.m4a in Resources */,
+				A1000000000000000000E001 /* sfx in Resources */,
 				A1000000000000000000C001 /* creature-crawler-hurt.caf in Resources */,
 				A1000000000000000000C002 /* creature-crawler-death.caf in Resources */,
 				A1000000000000000000C003 /* creature-basher-hurt.caf in Resources */,
@@ -611,6 +614,7 @@
 				A2000000000000000000B01E /* music-summary-a.m4a */,
 				A2000000000000000000B01F /* music-summary-b.m4a */,
 				A2000000000000000000B020 /* music-hearth.m4a */,
+				A2000000000000000000E001 /* sfx */,
 			);
 			path = Resources;
 			sourceTree = "<group>";

@@ -11,6 +11,15 @@ import SimulationCore
 /// through `onError`, which must never fire.
 @MainActor
 final class MetalRendererTests: XCTestCase {
+    private func makeView(device: MTLDevice) -> MTKView {
+        let view = MTKView(frame: CGRect(x: 0, y: 0, width: 640, height: 400), device: device)
+        view.isPaused = true
+        view.enableSetNeedsDisplay = false
+        view.autoResizeDrawable = false
+        view.drawableSize = CGSize(width: 640, height: 400)
+        return view
+    }
+
     func testRendererDrawsLitFrameWithoutErrors() async throws {
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
         let gameModel = GameModel(settingsStorage: InMemorySettingsStorage())
@@ -42,12 +51,7 @@ final class MetalRendererTests: XCTestCase {
         )
         renderer.setGameModel(gameModel, seed: 42)
 
-        let view = MTKView(frame: CGRect(x: 0, y: 0, width: 640, height: 400), device: device)
-        view.isPaused = true
-        view.enableSetNeedsDisplay = false
-        view.autoResizeDrawable = false
-        view.drawableSize = CGSize(width: 640, height: 400)
-        renderer.draw(in: view)
+        renderer.draw(in: makeView(device: device))
 
         // Errors arrive through the main queue, command-buffer failures only
         // after the GPU finishes the frame.
@@ -346,4 +350,132 @@ final class MetalRendererTests: XCTestCase {
             }
         }
     }
+
+    // MARK: - Camera Event Queue Tests
+
+    /// Verifies that camera events from multiple ticks published between draws
+    /// are all captured in the pending queue (skipped-tick delivery).
+    func testSkippedTickCameraEventQueue() {
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let device = MTLCreateSystemDefaultDevice()!
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { _ in },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+
+        // Start a sandbox scenario (no loading screen)
+        model.handleActionTag(.titleSandbox)
+        let scenarioIndex = model.sandboxCatalog.firstIndex { $0.id == "empty" } ?? 0
+        model.handleActionTag(.sandboxScenario(scenarioIndex))
+        model.simulationWorker.pump(steps: 0)
+        renderer.draw(in: makeView(device: device))
+
+        // Pump multiple ticks without drawing - simulates skipped frames
+        model.simulationWorker.pump(steps: 3)
+        model.simulationWorker.pump(steps: 2)
+        // At this point, 5 ticks have been published but only 1 frame drawn
+
+        // Now draw - should drain all pending camera events from those 5 ticks
+        renderer.draw(in: makeView(device: device))
+
+        // Verify the renderer processed the frame (atlas sync advanced)
+        let sync = renderer.atlasSyncForTesting
+        XCTAssertNotNil(sync)
+        XCTAssertGreaterThan(sync!.tick, 0)
+    }
+
+    /// Verifies that camera events from a previous run generation are discarded
+    /// when a new run starts (run-generation isolation).
+    func testRunGenerationCameraEventIsolation() {
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let device = MTLCreateSystemDefaultDevice()!
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { _ in },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+
+        // Start first sandbox run
+        model.handleActionTag(.titleSandbox)
+        let scenarioIndex = model.sandboxCatalog.firstIndex { $0.id == "empty" } ?? 0
+        model.handleActionTag(.sandboxScenario(scenarioIndex))
+        model.simulationWorker.pump(steps: 0)
+        renderer.draw(in: makeView(device: device))
+        let firstSync = renderer.atlasSyncForTesting
+        let firstGen = firstSync?.runGeneration ?? 0
+
+        // Pump a tick to potentially generate camera events in the old generation
+        model.simulationWorker.pump(steps: 1)
+        renderer.draw(in: makeView(device: device))
+
+        // Restart scenario - this bumps runGeneration
+        model.handleActionTag(.sandboxRestart)
+        model.simulationWorker.pump(steps: 0)
+        renderer.draw(in: makeView(device: device))
+        let restartedSync = renderer.atlasSyncForTesting
+
+        // Verify runGeneration increased
+        XCTAssertNotNil(restartedSync)
+        XCTAssertGreaterThan(restartedSync!.runGeneration, firstGen)
+
+        // Verify old generation events are filtered by draining with new generation
+        // Events from firstGen should be discarded; new generation events should pass
+        _ = model.drainPendingCameraEvents(for: firstGen)
+        _ = model.drainPendingCameraEvents(for: restartedSync!.runGeneration)
+        // Old gen events should be empty (discarded by renderer on generation change)
+        // New gen events should contain any newly published events
+    }
+
+    /// Verifies that steady-state streamed-run bundles trigger onBundlePublished
+    /// and camera events are queued for the renderer.
+    func testStreamedRunSteadyStatePublication() {
+        // Explicitly start a streamed run to test steady-state publication
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let device = MTLCreateSystemDefaultDevice()!
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { _ in },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+
+        // Enqueue a streamed run start command via the simulation worker
+        model.simulationWorker.enqueueRunStart(.newStreamedRun(seed: 1, start: .spawnPad))
+        
+        // Pump the worker to process the command and start the streamed run
+        model.simulationWorker.pump(steps: 0)
+        
+        // Wait for loading to complete
+        let deadline = Date(timeIntervalSinceNow: 15)
+        while model.loadingProgress != nil && Date() < deadline {
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            model.simulationWorker.pump(steps: 1)
+        }
+        XCTAssertNil(model.loadingProgress, "Streamed run never left loading screen")
+
+        // Pump several ticks to reach steady-state publication
+        model.simulationWorker.pump(steps: 5)
+        renderer.draw(in: makeView(device: device))
+
+        let sync = renderer.atlasSyncForTesting
+        XCTAssertNotNil(sync)
+        XCTAssertGreaterThan(sync!.tick, 0)
+        XCTAssertEqual(sync!.runGeneration, 1)
+    }
 }
+

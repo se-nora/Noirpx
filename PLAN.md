@@ -901,6 +901,10 @@ with disjoint areas may run in parallel. A goal is done when its checks pass,
 its documentation and contracts are updated, and it is merged into `main`;
 delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
+## Consequential decisions
+
+- **Explosion camera shake radius formula (goal `explosion-camera-shake`, 2026-12-09):** The shake radius is computed from the blast flash bounding box as half the larger side, minimum 1.0 cell. No additional scale factor is applied. The raw radius is passed to CameraController, which applies its own trauma formula. If the radius formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
+
 ## Open decisions and risks
 
 - Physical device access, signing, and display settings for the selected

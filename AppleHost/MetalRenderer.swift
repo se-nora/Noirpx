@@ -66,6 +66,20 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         return FrameTarget(texture: drawable.texture, finish: { $0.present(drawable) })
     }
 
+    /// Pending camera events from simulation ticks that have not yet been delivered to CameraController.
+    /// Unbounded queue: simulation publishes every tick via GameModel's publication-boundary queue,
+    /// renderer drains at display rate. Each event is drained exactly once in tick order.
+    /// Retention is unbounded (limited only by memory); overflow policy is deliberate retention
+    /// to guarantee exactly-once delivery. The renderer drains at display rate to bound memory
+    /// in practice. If a renderer stalls, events accumulate and are delivered when drawing resumes.
+    private struct PendingEvent: Equatable {
+        let tick: UInt64
+        let events: [CameraEvent]
+        let targetCenter: SIMD2<Float>
+        let zoom: Float
+    }
+    private var pendingEvents: [PendingEvent] = []
+
     /// A single-sample pass that clears `target` to `clearColor` and stores it.
     private static func renderPass(for target: FrameTarget, clearColor: MTLClearColor) -> MTLRenderPassDescriptor {
         let descriptor = MTLRenderPassDescriptor()
@@ -90,6 +104,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
     // Camera interpolation controller (renderer owns interpolation)
     private var cameraController: CameraController?
+    /// Last simulation frame tick that was delivered to CameraController.
+    /// Used to synthesize advance calls for skipped frames that had camera events.
+    private var lastDeliveredFrameTick: UInt64 = 0
+    /// Last observed run generation; resets delivery state when it changes.
+    private var lastRunGeneration: UInt64? = nil
 
     // Stored graphics settings (read in draw, set via GraphicsSettingsSink)
     internal var _vsyncEnabled: Bool = true
@@ -239,6 +258,10 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // Initialize camera controller with run seed for deterministic perlin noise
         let tickInterval = 1.0 / 60.0
         self.cameraController = CameraController(seed: seed, tickInterval: tickInterval)
+        // Reset pending camera events for new run generation
+        self.pendingEvents.removeAll()
+        // Subscribe to publication-boundary camera events queue
+        // (no-op for now; draw() drains the queue each frame)
         // Apply persisted graphics settings (main-thread only; MTKView delegate).
         gameModel.settingsStore.apply(on: graphicsSink)
     }
@@ -340,6 +363,31 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             return
         }
 
+        // Run isolation: reset delivery state when run generation changes.
+        // This captures same-seed restarts and any generation change.
+        if lastRunGeneration != nil && bundle.runGeneration != lastRunGeneration! {
+            pendingEvents.removeAll()
+            cameraController = CameraController(seed: bundle.seed, tickInterval: 1.0 / 60.0)
+            lastDeliveredFrameTick = 0
+        }
+        lastRunGeneration = bundle.runGeneration
+
+        // Drain camera events from GameModel's publication-boundary queue.
+        // These events were captured at the exact moment the simulation worker
+        // published each bundle, so they include events from ticks whose frames
+        // were never rendered (overwritten before the next draw).
+        // Pass current runGeneration so stale events from a previous run are discarded.
+        let publishedEvents = gameModel.drainPendingCameraEvents(for: bundle.runGeneration)
+        for published in publishedEvents {
+            let pending = PendingEvent(
+                tick: published.tick,
+                events: published.events,
+                targetCenter: published.targetCenter,
+                zoom: published.zoom
+            )
+            pendingEvents.append(pending)
+        }
+
         // Loading screen path: a run start is in progress (GameModel clears
         // loadingProgress on that run's first valid frame). Checked regardless of
         // bundle.renderFrame, which may still be the previous run's frame.
@@ -391,12 +439,45 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             renderViewportCenter = sandbox.cameraCenter
         } else {
             guard var cameraController = cameraController else { return }
+            
+
+            // Drain pending events up to and including the current render frame's tick.
+            // Events are delivered in tick order, each exactly once.
+            while let nextPending = pendingEvents.first, nextPending.tick <= renderFrame.tick {
+                let synthesizedFrame = RenderFrame(
+                    materialDirtyRects: [],
+                    creatures: [],
+                    particleEmitters: [],
+                    lightSources: [],
+                    camera: CameraData(
+                        targetCenter: nextPending.targetCenter,
+                        zoom: nextPending.zoom,
+                        events: nextPending.events
+                    ),
+                    tick: nextPending.tick,
+                    projectiles: [],
+                    debris: [],
+                    blastFlash: BlastFlash(cells: [], tick: 0)
+                )
+                // For synthesized frames, deltaTime = 0 (no trauma decay between synthetic advances).
+                // The real advance below will apply decay for the actual display delta.
+                let _ = cameraController.advance(
+                    newFrame: synthesizedFrame,
+                    displayTime: frameStart,
+                    deltaTime: 0
+                )
+                pendingEvents.removeFirst()
+            }
+
+            // Advance with the actual current render frame (may have empty events).
+            // This applies trauma decay for the actual display deltaTime.
             let followCamera = cameraController.advance(
                 newFrame: renderFrame,
                 displayTime: frameStart,
                 deltaTime: deltaTime
             )
             self.cameraController = cameraController
+            lastDeliveredFrameTick = renderFrame.tick
             renderCamera = followCamera
             renderViewportCenter = CellPosition(
                 x: Int(followCamera.position.x.rounded()),

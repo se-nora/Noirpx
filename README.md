@@ -290,9 +290,9 @@ bundle, then `test-without-building` runs the tests under
 `scripts/hosted-test-watchdog.py`, so the watchdog's clock never covers
 compilation. The watchdog passes xcodebuild's output and exit code through
 unchanged and disarms at the first `Test Suite '…' started at` or
-`Test Case '…' started.` line. When no test has started within 120 s
+`Test Case '…' started.` line. When no test has started within 130 s
 (`FIRST_TEST_BOUND_SECONDS`: five times the slowest measured healthy start,
-22 s, raised to a 120 s floor), it records the test host's state, sends
+22 s, raised to a 130 s floor), it records the test host's state, sends
 xcodebuild SIGINT so it can finish its result bundle, kills xcodebuild's
 process tree 15 s later together with the test host (found by its executable
 path in this worktree's `DerivedData/mac-release`, because testmanagerd, not

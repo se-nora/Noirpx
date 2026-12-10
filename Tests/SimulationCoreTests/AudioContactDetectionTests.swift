@@ -111,6 +111,21 @@ final class AudioContactDetectionTests: XCTestCase {
         XCTAssertEqual(contacts(playback), [Contact(tick: 1, material: .acid, secondary: .solid, position: p(4, 3), intensity: 180)])
     }
 
+    func testAcidOnCorpseEmitsAcidCorpse() throws {
+        var sim = Simulation(seed: 1)
+        fill(&sim, .solid, x: 3...5, y: 2...2)
+        sim.set(.solid, at: p(3, 3))
+        sim.set(.solid, at: p(5, 3))
+        sim.set(.solid, at: p(3, 4))
+        sim.set(.solid, at: p(5, 4))
+        sim.set(.corpse, at: p(4, 3))
+        sim.set(.acid, at: p(4, 4))
+        let playback = sink(&sim)
+        try advance(&sim, ticks: 5)
+
+        XCTAssertEqual(contacts(playback), [Contact(tick: 1, material: .acid, secondary: .corpse, position: p(4, 3), intensity: 180)])
+    }
+
     func testBloodNextToSlimeEmitsBloodSlime() throws {
         var sim = Simulation(seed: 1)
         fill(&sim, .solid, x: 3...6, y: 3...3)

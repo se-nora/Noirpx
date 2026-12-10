@@ -64,6 +64,10 @@ final class SoundCatalogTests: XCTestCase {
         }
         events.append((contact(.water, .solid), "impact-water"))
         events.append((contact(.fire, .solid), "impact-fire"))
+        events.append((contact(.acid, .solid), "impact-acid-rock"))
+        events.append((contact(.sand, .acid), "impact-acid-sand"))
+        events.append((contact(.corpse, .acid), "impact-acid-corpse"))
+        events.append((contact(.lava, .water), "impact-lava-water"))
 
         let takeCounts = engine.loadedTakeCountsForTesting
         for (event, key) in events {
@@ -79,12 +83,42 @@ final class SoundCatalogTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(resource).path), resource)
         }
         XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".caf") }), ["material-contact.caf"])
-        XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".m4a") }).count, 175)
+        XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".m4a") }).count, 183)
     }
 
     func testEveryKeyDecodesAllItsTakes() {
         let engine = makeEngine(mode: .skipped)
         XCTAssertEqual(engine.loadedTakeCountsForTesting, catalog.sounds.mapValues(\.takes.count))
+    }
+
+    func testReactionKeysPlayTheirSourceRegions() throws {
+        let acidFrames: [UInt32] = [77_207, 83_719, 61_516, 61_255]
+        let reactions: [(key: String, sound: String, frames: [UInt32])] = [
+            ("impact-acid-rock", "acid_sizzle", acidFrames),
+            ("impact-acid-sand", "acid_sizzle", acidFrames),
+            ("impact-acid-corpse", "acid_sizzle", acidFrames),
+            ("impact-lava-water", "steam_hiss", [85_429, 85_320, 77_142, 69_245]),
+        ]
+        let takeCounts = makeEngine(mode: .skipped).loadedTakeCountsForTesting
+        let loader = AudioAssetLoader()
+        var acidGains: Set<Float> = []
+        for (key, name, frames) in reactions {
+            let sound = try XCTUnwrap(catalog.sounds[key], key)
+            let expected = frames.enumerated().map {
+                SoundCatalog.Take(resource: "sfx/material/\(name)_\($0.offset + 1).m4a", startFrame: 0, frames: $0.element)
+            }
+            XCTAssertEqual(sound.takes, expected, key)
+            XCTAssertEqual(sound.retriggerTicks, 45, key)
+            XCTAssertEqual(takeCounts[key], 4, key)
+            if name == "acid_sizzle" { acidGains.insert(sound.gain) }
+            for take in sound.takes {
+                let buffer = try XCTUnwrap(loader.loadTake(take, gain: sound.gain), take.resource)
+                XCTAssertEqual(buffer.frameLength, take.frames, take.resource)
+                let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+                XCTAssertLessThanOrEqual(samples.map(abs).max() ?? 0, 1, take.resource)
+            }
+        }
+        XCTAssertEqual(acidGains.count, 1, "\(acidGains)")
     }
 
     // MARK: - Take decode
@@ -160,6 +194,25 @@ final class SoundCatalogTests: XCTestCase {
         XCTAssertEqual(first.samples.map(\.bitPattern), second.samples.map(\.bitPattern))
     }
 
+    func testConsecutiveReactionContactsPlayDifferentTakes() throws {
+        let reactions: [(key: String, material: Material, secondary: Material)] = [
+            ("impact-acid-rock", .acid, .solid),
+            ("impact-lava-water", .lava, .water),
+        ]
+        for (key, material, secondary) in reactions {
+            let engine = makeEngine(mode: .deterministic)
+            var picks: [Int] = []
+            for play in 0..<20 {
+                engine.play(contact(material, secondary, tick: UInt64(play * 50)))
+                engine.drainPendingForTesting()
+                picks.append(try XCTUnwrap(engine.lastPickedTakesForTesting[key], key))
+            }
+            XCTAssertEqual(picks.count, 20, key)
+            XCTAssertEqual(Set(picks), [0, 1, 2, 3], key)
+            XCTAssertFalse(zip(picks, picks.dropFirst()).contains { $0 == $1 }, "\(key) \(picks)")
+        }
+    }
+
     // MARK: - Gain and retrigger window
 
     func testGainScalesTheSamplesAndLeavesTheSinkVolume() throws {
@@ -197,6 +250,26 @@ final class SoundCatalogTests: XCTestCase {
         XCTAssertEqual(plays(secondTick: 46), 2)
     }
 
+    func testReactionContactsRetriggerOnlyAfterTheirWindow() {
+        func plays(_ material: Material, _ secondary: Material, secondTick: UInt64, secondPosition: CellPosition) -> Int {
+            let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
+            let volumes = VolumeCollector()
+            router.deterministicSink = { _, volume, _, _, _ in volumes.append(volume) }
+            let engine = AudioEngine(router: router, engineStartMode: .deterministic)
+            engine.play(contact(material, secondary, tick: 0))
+            engine.play(contact(material, secondary, tick: secondTick, position: secondPosition))
+            engine.drainPendingForTesting()
+            return volumes.all.count
+        }
+        let otherBucket = CellPosition(x: 32, y: 0)
+        for (material, secondary) in [(Material.acid, Material.solid), (.water, .lava)] {
+            let name = "\(material.assetName)+\(secondary.assetName)"
+            XCTAssertEqual(plays(material, secondary, secondTick: 44, secondPosition: center), 1, name)
+            XCTAssertEqual(plays(material, secondary, secondTick: 45, secondPosition: center), 2, name)
+            XCTAssertEqual(plays(material, secondary, secondTick: 44, secondPosition: otherBucket), 2, name)
+        }
+    }
+
     // MARK: - Memory
 
     func testDecodedSoundsFitTheMemoryBudget() {
@@ -216,8 +289,10 @@ final class SoundCatalogTests: XCTestCase {
         .spellCast(origin: center, spellId: spellId, velocity: nil, tick: tick)
     }
 
-    private func contact(_ material: Material, _ secondary: Material, tick: UInt64 = 1) -> AudioEvent {
-        .materialContact(material: material, secondaryMaterial: secondary, position: center, intensity: 255, tick: tick)
+    private func contact(_ material: Material, _ secondary: Material, tick: UInt64 = 1,
+                         position: CellPosition? = nil) -> AudioEvent {
+        .materialContact(material: material, secondaryMaterial: secondary, position: position ?? center,
+                         intensity: 255, tick: tick)
     }
 
     private func stubCatalog(_ keys: [String], gain: Float) -> SoundCatalog {

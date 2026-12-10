@@ -365,7 +365,9 @@ of unknown origin.
   source manifest counts the encoder's 2048 padding frames, which CoreAudio
   removes by trimming 2112 priming frames, so the bundle script writes
   `max(0, start_frame - 2112)` and moves the region end by the same 2112.
-- `retriggerTicks` defaults to 4; `impact-fire` uses 45.
+- `retriggerTicks` defaults to 4; `impact-fire` and the reaction pair keys
+  `impact-acid-rock`, `impact-acid-sand`, `impact-acid-corpse` and
+  `impact-lava-water` use 45.
 - `SoundCatalog` fails closed: another version, or any entry that cannot play,
   rejects the whole document, which logs one line and leaves every sound effect
   silent.
@@ -392,6 +394,12 @@ init:
 3. `impact-fire`, if either material is fire
 4. `impact-<primary>`
 5. `materialContact`
+
+The bundled contact keys are `impact-water` (splash), `impact-fire` (ignite),
+`impact-acid-rock`, `impact-acid-sand` and `impact-acid-corpse` (acid sizzle,
+one shared gain), `impact-lava-water` (steam hiss), and `materialContact` for
+every other pair. Pair keys come first, so lava meeting water hisses while fire
+or oil meeting water splashes.
 
 **Event contract.** `AudioEvent.creatureHurt` and `.creatureDeath` carry
 `kind: Creature.Kind`. `Simulation.emitCreatureHurtAudio` /

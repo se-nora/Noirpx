@@ -1430,6 +1430,110 @@
         }
       ]
     },
+    "impact-acid-rock": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-acid-sand": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-acid-corpse": {
+      "gain": 0.86,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/acid_sizzle_1.m4a",
+          "startFrame": 0,
+          "frames": 77207
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_2.m4a",
+          "startFrame": 0,
+          "frames": 83719
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_3.m4a",
+          "startFrame": 0,
+          "frames": 61516
+        },
+        {
+          "resource": "sfx/material/acid_sizzle_4.m4a",
+          "startFrame": 0,
+          "frames": 61255
+        }
+      ]
+    },
+    "impact-lava-water": {
+      "gain": 0.76,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/steam_hiss_1.m4a",
+          "startFrame": 0,
+          "frames": 85429
+        },
+        {
+          "resource": "sfx/material/steam_hiss_2.m4a",
+          "startFrame": 0,
+          "frames": 85320
+        },
+        {
+          "resource": "sfx/material/steam_hiss_3.m4a",
+          "startFrame": 0,
+          "frames": 77142
+        },
+        {
+          "resource": "sfx/material/steam_hiss_4.m4a",
+          "startFrame": 0,
+          "frames": 69245
+        }
+      ]
+    },
     "materialContact": {
       "gain": 1.0,
       "retriggerTicks": 4,

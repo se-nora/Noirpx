@@ -51,7 +51,9 @@ for name in species:
     keys[f"creatureHurt-{name}"] = f"creature/{name}_hurt"
     keys[f"creatureDeath-{name}"] = f"creature/{name}_death"
 keys.update({"creatureHurt": "creature/generic_hurt", "creatureDeath": "creature/generic_death",
-             "impact-water": "material/splash", "impact-fire": "material/ignite"})
+             "impact-water": "material/splash", "impact-fire": "material/ignite",
+             "impact-acid-rock": "material/acid_sizzle", "impact-acid-sand": "material/acid_sizzle",
+             "impact-acid-corpse": "material/acid_sizzle", "impact-lava-water": "material/steam_hiss"})
 
 entries, takes, number = [], {}, 0
 for sound in sorted(set(keys.values())):
@@ -112,7 +114,7 @@ sounds = manifest["sounds"]
 assert {key: value["takes"] for key, value in sounds.items()} == expected["sounds"], sounds
 for key, value in sounds.items():
     assert 0 < value["gain"] <= 4, (key, value["gain"])
-    assert value["retriggerTicks"] == (45 if key == "impact-fire" else 4), (key, value["retriggerTicks"])
+    assert value["retriggerTicks"] == (45 if key in {"impact-fire", "impact-acid-rock", "impact-acid-sand", "impact-acid-corpse", "impact-lava-water"} else 4), (key, value["retriggerTicks"])
 beds = manifest["beds"]
 for key, value in beds.items():
     assert 0 < value.pop("gain") <= 1, key

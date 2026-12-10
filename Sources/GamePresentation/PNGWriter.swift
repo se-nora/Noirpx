@@ -35,10 +35,8 @@ public enum PNGWriter {
         chunk.append(type.data(using: .ascii)!)
         // Data
         chunk.append(data)
-        // CRC32 (type + data)
-        var crc = crc32(type.data(using: .ascii)!)
-        crc = crc32(data, seed: crc)
-        var crcBE = crc.bigEndian
+        // CRC-32 over chunk type + data (everything after the 4-byte length), finalized once.
+        var crcBE = crc32(chunk.dropFirst(4)).bigEndian
         chunk.append(Data(bytes: &crcBE, count: 4))
         return chunk
     }
@@ -114,8 +112,8 @@ public enum PNGWriter {
         return table
     }()
 
-    private static func crc32(_ data: Data, seed: UInt32 = 0xFFFFFFFF) -> UInt32 {
-        var crc = seed
+    private static func crc32(_ data: Data) -> UInt32 {
+        var crc: UInt32 = 0xFFFFFFFF
         for byte in data {
             crc = crcTable[Int((crc ^ UInt32(byte)) & 0xFF)] ^ (crc >> 8)
         }

@@ -116,6 +116,8 @@ public final class AudioRouter: @unchecked Sendable {
     private let storage: AudioSettingsStorage
     private let lock = NSLock()
 
+    private var volumeObserver: (@Sendable () -> Void)?
+
     // Clamped 0...1. Read/written under `lock`.
     private var _masterVolume: Float
     private var _sfxVolume: Float
@@ -155,35 +157,51 @@ public final class AudioRouter: @unchecked Sendable {
         let clamped = Self.clamp(volume)
         lock.withLock { _masterVolume = clamped }
         storage.set(clamped, forKey: Keys.masterVolume)
+        notifyVolumeObserver()
     }
 
     public func setSfxVolume(_ volume: Float) {
         let clamped = Self.clamp(volume)
         lock.withLock { _sfxVolume = clamped }
         storage.set(clamped, forKey: Keys.sfxVolume)
+        notifyVolumeObserver()
     }
 
     public func setMusicVolume(_ volume: Float) {
         let clamped = Self.clamp(volume)
         lock.withLock { _musicVolume = clamped }
         storage.set(clamped, forKey: Keys.musicVolume)
+        notifyVolumeObserver()
     }
 
     public func setAmbientVolume(_ volume: Float) {
         let clamped = Self.clamp(volume)
         lock.withLock { _ambientVolume = clamped }
         storage.set(clamped, forKey: Keys.ambientVolume)
+        notifyVolumeObserver()
     }
 
     public func setVoiceVolume(_ volume: Float) {
         let clamped = Self.clamp(volume)
         lock.withLock { _voiceVolume = clamped }
         storage.set(clamped, forKey: Keys.voiceVolume)
+        notifyVolumeObserver()
     }
 
     public func setMuted(_ muted: Bool) {
         lock.withLock { _muted = muted }
         storage.set(muted, forKey: Keys.muted)
+        notifyVolumeObserver()
+    }
+
+    /// Sets the single observer called after any volume or mute change, on the
+    /// thread that made the change and outside the lock.
+    func setVolumeObserver(_ observer: @escaping @Sendable () -> Void) {
+        lock.withLock { volumeObserver = observer }
+    }
+
+    private func notifyVolumeObserver() {
+        lock.withLock { volumeObserver }?()
     }
 
     /// Computes the effective volume for a `SoundID` at play time, under the

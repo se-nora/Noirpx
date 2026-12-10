@@ -20,9 +20,19 @@ struct HostView: View {
     /// `model` nil: the view creates its own (once, as the window's state).
     init(model: GameModel? = nil,
          onSurfaceReady: ((InputMetalView, MetalRenderer) -> Void)? = nil) {
-        _model = StateObject(wrappedValue: model ?? GameModel(
-            craftAnywhere: CommandLine.arguments.contains(GameModel.craftAnywhereArgument)))
+        _model = StateObject(wrappedValue: model ?? Self.makeWindowModel())
         self.onSurfaceReady = onSurfaceReady
+    }
+
+    /// Whether this process is the app an XCTest bundle is injected into.
+    static let isXCTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
+    /// The window's own model. In an XCTest host it has no audio output and
+    /// does not advance the player's title track.
+    private static func makeWindowModel() -> GameModel {
+        GameModel(audioEngine: AudioEngine(engineStartMode: isXCTestHost ? .disabled : .real),
+                  craftAnywhere: CommandLine.arguments.contains(GameModel.craftAnywhereArgument),
+                  advancesTitleTrack: !isXCTestHost)
     }
 
     var body: some View {

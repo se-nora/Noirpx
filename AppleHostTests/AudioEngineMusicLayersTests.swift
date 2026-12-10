@@ -1,467 +1,497 @@
+import AVFoundation
 import XCTest
-@testable import SimulationCore
 @testable import Noirpx
 
-// Thread-safe sink collector for tests: `AudioRouter.sink` is `@Sendable`
-// (it is invoked from `AudioEngine`'s serial audioQueue), so captured
-// state must itself be Sendable.
-private final class SinkCollector: @unchecked Sendable {
-    let lock = NSLock()
-    private var items: [(AudioRouter.SoundID, Float, Float)] = []
+/// Serves no decoded buffers and only the music URLs it is given, recording
+/// every name asked of the full-decode path.
+private final class StubMusicLoader: AudioAssetLoading, @unchecked Sendable {
+    private let urls: [String: URL]
+    private let lock = NSLock()
+    private var names: [String] = []
 
-    func append(_ id: AudioRouter.SoundID, _ vol: Float, _ pan: Float) {
-        lock.lock(); defer { lock.unlock() }
-        items.append((id, vol, pan))
+    init(urls: [String: URL] = [:]) {
+        self.urls = urls
     }
 
-    var all: [(AudioRouter.SoundID, Float, Float)] {
-        lock.lock(); defer { lock.unlock() }
-        return items
+    var loadedNames: [String] { lock.withLock { names } }
+
+    func load(named name: String) -> AVAudioPCMBuffer? {
+        lock.withLock { names.append(name) }
+        return nil
     }
 
-    var count: Int {
-        lock.lock(); defer { lock.unlock() }
-        return items.count
-    }
-
-    func removeAll() {
-        lock.lock(); defer { lock.unlock() }
-        items.removeAll()
-    }
+    func streamingURL(forMusic name: String) -> URL? { urls[name] }
 }
 
-// Thread-safe trace collector mirroring SinkCollector.
-// `mixerSink` is invoked from `AudioEngine`'s serial `audioQueue`, so captured
-// state must itself be Sendable.
-private final class TraceCollector: @unchecked Sendable {
-    let lock = NSLock()
-    private var items: [AudioEngine.MixerTrace] = []
-
-    func append(_ trace: AudioEngine.MixerTrace) {
-        lock.lock(); defer { lock.unlock() }
-        items.append(trace)
-    }
-
-    var all: [AudioEngine.MixerTrace] {
-        lock.lock(); defer { lock.unlock() }
-        return items
-    }
-
-    var count: Int {
-        lock.lock(); defer { lock.unlock() }
-        return items.count
-    }
-}
-
+/// Music cues on `AudioEngine`. `.skipped` engines run no crossfade timer, so
+/// every step here is driven by the test.
 final class AudioEngineMusicLayersTests: XCTestCase {
+
+    private let titleA = MusicCue(key: "title/a", baseAsset: "music-title-a", layerAsset: nil)
+    private let titleB = MusicCue(key: "title/b", baseAsset: "music-title-b", layerAsset: nil)
+    private let loading = MusicCue(key: "loading", baseAsset: "music-loading", layerAsset: nil)
+    private let coal = MusicCue(key: "biome/coal/explore_a",
+                                baseAsset: "music-coal-base", layerAsset: "music-coal-layer1")
+    private let mine = MusicCue(key: "biome/mine/explore_a",
+                                baseAsset: "music-mine-base", layerAsset: "music-mine-layer1")
+    private let frozen = MusicCue(key: "biome/frozen/explore_a",
+                                  baseAsset: "music-frozen-base", layerAsset: "music-frozen-layer1")
 
     // MARK: - Helpers
 
-    private func makeEngine() -> AudioEngine {
-        AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+    private func makeEngine(storage: InMemoryAudioSettingsStorage = InMemoryAudioSettingsStorage(),
+                            mode: AudioEngine.EngineStartMode = .skipped,
+                            loader: AudioAssetLoading = AudioAssetLoader()) -> AudioEngine {
+        AudioEngine(router: AudioRouter(storage: storage), engineStartMode: mode, assetLoader: loader)
     }
 
-    // MARK: - Tests
+    private func advance(_ engine: AudioEngine, steps: Int = 120) {
+        for _ in 0..<steps { engine.advanceCrossfadeForTesting() }
+    }
 
-    /// Test 1: Verify dual-layer ambientBed creates two looping players (base + layer1) with correct initial gains.
-    func testDualLayerPlayback() throws {
+    /// Sets `cue` and runs its crossfade to completion.
+    private func settle(_ engine: AudioEngine, on cue: MusicCue) {
+        engine.setMusicCue(cue)
+        advance(engine)
+    }
+
+    private func baseVolume(_ engine: AudioEngine, _ cue: MusicCue) -> Float? {
+        engine.musicLayerState(forKey: cue.key)?.first?.volume
+    }
+
+    private func isBasePlaying(_ engine: AudioEngine, _ cue: MusicCue) -> Bool? {
+        engine.musicLayerState(forKey: cue.key)?.first?.isPlaying
+    }
+
+    // MARK: - Layers, gains and volume
+
+    func testFirstCueFadesInBothLayersFromOneStartTime() throws {
         let engine = makeEngine()
-        engine.router.setMasterVolume(1.0)
         engine.router.setMusicVolume(0.8)
-        engine.router.setSfxVolume(1.0)
+        engine.setMusicCue(coal)
 
-        // Install sink BEFORE play to capture the ambientBed call
-        let sinkCollector = SinkCollector()
-        engine.router.sink = { id, vol, pan in sinkCollector.append(id, vol, pan) }
+        var state = try XCTUnwrap(engine.musicLayerState(forKey: coal.key))
+        XCTAssertEqual(state.map(\.layer), [0, 1])
+        XCTAssertEqual(state.map(\.volume), [0, 0])
+        XCTAssertEqual(state.map(\.isPlaying), [true, true])
+        let times = engine.musicStartTimesForTesting(key: coal.key)
+        XCTAssertEqual(times.count, 2)
+        XCTAssertEqual(times.first, times.last, "base and layer1 start at one host time")
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 2)
 
-        // Play ambientBed for Mossy Surface biome using display name
-        engine.play(.ambientBed(biome: "Mossy Surface", tick: 1))
-        engine.drainPendingForTesting()
-
-        // Query player state via test hook using biome slug
-        let state = engine.musicLayerState(forBiome: "surface")
-        XCTAssertNotNil(state, "players should exist for surface biome")
-        XCTAssertEqual(state?.count, 2, "should have 2 layers (base + layer1)")
-        XCTAssertEqual(state?[0].layer, 0)
-        XCTAssertEqual(state?[0].volume ?? 0, 0.8, accuracy: 0.001, "base layer at musicVolume * 1.0")
-        XCTAssertTrue(state?[0].isPlaying ?? false, "base layer should be playing")
-        XCTAssertEqual(state?[1].layer, 1)
-        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001, "layer1 at musicVolume * 0.0")
-        XCTAssertTrue(state?[1].isPlaying ?? false, "layer1 should be playing (looped, just silent)")
-
-        // Sink receives exactly ONE .ambientBed call with volume 0.8, pan 0.0
-        XCTAssertEqual(sinkCollector.count, 1, "sink should receive exactly one call per ambientBed play")
-        let sinkCall = sinkCollector.all[0]
-        XCTAssertEqual(sinkCall.0, .ambientBed, "soundID should be ambientBed")
-        XCTAssertEqual(sinkCall.1, 0.8, accuracy: 0.001, "sink volume should be master * musicVolume = 0.8")
-        XCTAssertEqual(sinkCall.2, 0.0, accuracy: 0.001, "sink pan should be 0.0 (positionless)")
+        advance(engine)
+        state = try XCTUnwrap(engine.musicLayerState(forKey: coal.key))
+        XCTAssertEqual(state[0].volume, 0.8, accuracy: 0.001)
+        XCTAssertEqual(state[1].volume, 0, "layer1 stays silent")
+        XCTAssertNil(engine.crossfadeState().targetKey)
+        XCTAssertEqual(engine.musicChangeLogForTesting, [coal.key])
     }
 
-    /// Test 2: Verify 120-step equal-power crossfade curve (cos² + sin² ≈ 1) and monotonic gain transition.
-    func testCrossfadeCurve() throws {
+    func testCrossfadeCurve() {
         let engine = makeEngine()
-        engine.router.setMasterVolume(1.0)
-        engine.router.setMusicVolume(1.0)
+        settle(engine, on: coal)
+        engine.setMusicCue(mine)
 
-        // Start crossfade from Surface to Collapsed Mine
-        engine.play(.ambientBed(biome: "Surface", tick: 1))
-        engine.drainPendingForTesting()
-        engine.play(.ambientBed(biome: "Collapsed Mine", tick: 2))
-        engine.drainPendingForTesting()
-
-        // Track previous gains for monotonic tolerance form
-        var prevOutgoing = cos(Float(0) / 120.0 * .pi / 2)
-        var prevIncoming = sin(Float(0) / 120.0 * .pi / 2)
-
-        // Drive crossfade through steps 1...119
+        var previousOutgoing: Float = 1
+        var previousIncoming: Float = 0
         for step in 1...119 {
             engine.advanceCrossfadeForTesting()
             let state = engine.crossfadeState()
             XCTAssertEqual(state.step, step)
-            // Equal-power: outgoing^2 + incoming^2 ≈ 1.0
-            let sumOfSquares = state.outgoingGain * state.outgoingGain + state.incomingGain * state.incomingGain
-            XCTAssertEqual(sumOfSquares, 1.0, accuracy: 0.001, "Step \(step): sum of squares = \(sumOfSquares)")
-            // Monotonic: outgoing decreases, incoming increases (with Float tolerance)
-            XCTAssertLessThanOrEqual(state.outgoingGain, prevOutgoing + 0.001, "Outgoing should decrease at step \(step)")
-            XCTAssertGreaterThanOrEqual(state.incomingGain, prevIncoming - 0.001, "Incoming should increase at step \(step)")
-            prevOutgoing = state.outgoingGain
-            prevIncoming = state.incomingGain
+            let power = state.outgoingGain * state.outgoingGain + state.incomingGain * state.incomingGain
+            XCTAssertEqual(power, 1, accuracy: 0.001, "step \(step)")
+            XCTAssertLessThanOrEqual(state.outgoingGain, previousOutgoing + 0.001, "step \(step)")
+            XCTAssertGreaterThanOrEqual(state.incomingGain, previousIncoming - 0.001, "step \(step)")
+            previousOutgoing = state.outgoingGain
+            previousIncoming = state.incomingGain
         }
 
-        // Step 120 triggers completion; step resets to 0 (no active crossfade)
         engine.advanceCrossfadeForTesting()
-        let finalState = engine.crossfadeState()
-        XCTAssertEqual(finalState.step, 0)
-        XCTAssertNil(finalState.targetBiome)
-        XCTAssertEqual(finalState.outgoingGain, 1.0, accuracy: 0.001)
-        XCTAssertEqual(finalState.incomingGain, 0.0, accuracy: 0.001)
-
-        // Current biome should now be mine (slug)
-        let currentState = engine.musicLayerState(forBiome: "mine")
-        XCTAssertNotNil(currentState)
-        XCTAssertEqual(currentState?.count, 2)
-        XCTAssertEqual(currentState?[0].volume ?? 0, 1.0, accuracy: 0.001, "Base at full volume after crossfade")
-        XCTAssertTrue(currentState?[0].isPlaying ?? false)
-
-        // Old biome players should be stopped (nil after stopBiomePlayers)
-        let oldState = engine.musicLayerState(forBiome: "surface")
-        XCTAssertNil(oldState, "surface players should be detached after crossfade completion")
+        let state = engine.crossfadeState()
+        XCTAssertEqual(state.step, 0)
+        XCTAssertNil(state.targetKey)
+        XCTAssertEqual(state.outgoingGain, 1, accuracy: 0.001)
+        XCTAssertEqual(state.incomingGain, 0)
+        XCTAssertEqual(baseVolume(engine, mine) ?? 0, 1, accuracy: 0.001)
+        XCTAssertNil(engine.musicLayerState(forKey: coal.key))
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 2)
     }
 
-    /// Test 3: Verify `musicVolume` attenuates both base and layer1 equally (× musicVolume), and recovery works.
-    func testDuckingAffectsBothLayers() throws {
-        // Test at musicVolume = 0.2
+    func testVolumeAndMuteRetuneCurrentMusicAtOnce() {
         let engine = makeEngine()
-        engine.router.setMasterVolume(1.0)
-        engine.router.setMusicVolume(0.2)
+        settle(engine, on: titleA)
+        let log = engine.musicChangeLogForTesting
 
-        engine.play(.ambientBed(biome: "Surface", tick: 1))
-        engine.drainPendingForTesting()
+        engine.router.setMusicVolume(0.3)
+        engine.flushMusicForTesting()
+        XCTAssertEqual(baseVolume(engine, titleA) ?? 0, 0.3, accuracy: 0.001)
+        engine.router.setMuted(true)
+        XCTAssertEqual(baseVolume(engine, titleA), 0)
+        engine.router.setMuted(false)
+        XCTAssertEqual(baseVolume(engine, titleA) ?? 0, 0.3, accuracy: 0.001)
+        engine.router.setMasterVolume(0.5)
+        XCTAssertEqual(baseVolume(engine, titleA) ?? 0, 0.15, accuracy: 0.001)
 
-        var state = engine.musicLayerState(forBiome: "surface")
-        XCTAssertNotNil(state)
-        XCTAssertEqual(state?.count, 2)
-        XCTAssertEqual(state?[0].volume ?? 0, 0.2, accuracy: 0.001, "base volume == 1.0 * 0.2")
-        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001, "layer1 volume == 0.0 * 0.2")
-
-        // Change musicVolume to 1.0
-        engine.router.setMusicVolume(1.0)
-
-        // Re-trigger same biome (simulates volume change propagation)
-        engine.play(.ambientBed(biome: "Surface", tick: 2))
-        engine.drainPendingForTesting()
-
-        // Query again: base volume == 1.0, layer1 volume == 0.0
-        state = engine.musicLayerState(forBiome: "surface")
-        XCTAssertNotNil(state)
-        XCTAssertEqual(state?.count, 2)
-        XCTAssertEqual(state?[0].volume ?? 0, 1.0, accuracy: 0.001, "base volume == 1.0 * 1.0 after musicVolume change")
-        XCTAssertEqual(state?[1].volume ?? 0, 0.0, accuracy: 0.001, "layer1 volume == 0.0 * 1.0 after musicVolume change")
+        XCTAssertEqual(engine.musicChangeLogForTesting, log, "a volume change is not a track change")
     }
 
-    /// Test 4: Verify byte-for-byte (within FP tolerance) reproducibility of a biome sequence across two fresh engines.
-    func testDeterministicCrossfade() throws {
-        // Sequence: Surface → Mine → Coal → Flooded → Surface (5 plays, 4 crossfades)
-        let biomeSequence = [
-            ("Surface", "surface"),
-            ("Collapsed Mine", "mine"),
-            ("Coal Works", "coal"),
-            ("Flooded Galleries", "flooded"),
-            ("Surface", "surface")
-        ]
+    func testPersistedVolumeAppliesToTheFirstCue() {
+        let quiet = InMemoryAudioSettingsStorage()
+        quiet.set(Float(0.2), forKey: "noirpx.audio.musicVolume")
+        let muted = InMemoryAudioSettingsStorage()
+        muted.set(true, forKey: "noirpx.audio.muted")
 
-        func runOnce() -> (traces: [AudioEngine.MixerTrace], sinks: [(AudioRouter.SoundID, Float, Float)]) {
+        for (storage, expected) in [(quiet, Float(0.2)), (muted, Float(0))] {
+            let engine = makeEngine(storage: storage)
+            settle(engine, on: titleA)
+            XCTAssertEqual(engine.router.effectiveVolume(for: .ambientBed), expected, accuracy: 0.001)
+            XCTAssertEqual(baseVolume(engine, titleA) ?? -1, expected, accuracy: 0.001)
+        }
+    }
+
+    func testSameCueSequenceGivesSameGains() {
+        let cues = [coal, mine, .silence, frozen, coal]
+        func run() -> (log: [String], volumes: [Float]) {
             let engine = makeEngine()
-            let traceCollector = TraceCollector()
-            let sinkCollector = SinkCollector()
-
-            // Install sinks BEFORE any play()
-            engine.mixerSink = { trace in traceCollector.append(trace) }
-            engine.router.sink = { id, vol, pan in sinkCollector.append(id, vol, pan) }
-
-            engine.router.setMasterVolume(1.0)
-            engine.router.setSfxVolume(1.0)
-            engine.router.setMusicVolume(1.0)
-
-            var tick: UInt64 = 1
-            for (index, (displayName, _)) in biomeSequence.enumerated() {
-                engine.play(.ambientBed(biome: displayName, tick: tick))
-                engine.drainPendingForTesting()
-                tick += 1
-
-                // If not first biome, drive crossfade to completion (120 steps)
-                if index > 0 {
-                    for _ in 1...120 {
-                        engine.advanceCrossfadeForTesting()
-                    }
-                }
-            }
-
-            return (traceCollector.all, sinkCollector.all)
-        }
-
-        let run1 = runOnce()
-        let run2 = runOnce()
-
-        // Assert trace sequences identical
-        XCTAssertEqual(run1.traces.count, run2.traces.count, "trace count should match")
-        for (i, t1) in run1.traces.enumerated() {
-            let t2 = run2.traces[i]
-            XCTAssertEqual(t1.bus, t2.bus, "trace \(i) bus")
-            XCTAssertEqual(t1.priority, t2.priority, "trace \(i) priority")
-            XCTAssertEqual(t1.tick, t2.tick, "trace \(i) tick")
-            XCTAssertEqual(t1.effectiveVolume, t2.effectiveVolume, accuracy: 0.001, "trace \(i) effectiveVolume")
-            XCTAssertEqual(t1.voiceIndex, t2.voiceIndex, "trace \(i) voiceIndex")
-            XCTAssertEqual(t1.duckGain, t2.duckGain, accuracy: 0.001, "trace \(i) duckGain")
-        }
-
-        // Assert sink captures identical sequences
-        XCTAssertEqual(run1.sinks.count, run2.sinks.count, "sink count should match")
-        for (i, s1) in run1.sinks.enumerated() {
-            let s2 = run2.sinks[i]
-            XCTAssertEqual(s1.0, s2.0, "sink \(i) soundID")
-            XCTAssertEqual(s1.1, s2.1, accuracy: 0.001, "sink \(i) volume")
-            XCTAssertEqual(s1.2, s2.2, accuracy: 0.001, "sink \(i) pan")
-        }
-
-        // Assert final biome (Surface) base player at volume 1.0, layer1 at 0.0, playing
-        // We need to run one more time to check final state since runOnce() doesn't return engine
-        let engine = makeEngine()
-        engine.router.setMasterVolume(1.0)
-        engine.router.setSfxVolume(1.0)
-        engine.router.setMusicVolume(1.0)
-        var tick: UInt64 = 1
-        for (displayName, _) in biomeSequence {
-            engine.play(.ambientBed(biome: displayName, tick: tick))
-            engine.drainPendingForTesting()
-            tick += 1
-            if tick > 2 { // after first biome
-                for _ in 1...120 {
+            var volumes: [Float] = []
+            for cue in cues {
+                engine.setMusicCue(cue)
+                for _ in 0..<50 {
                     engine.advanceCrossfadeForTesting()
+                    volumes += [coal, mine, frozen].map { baseVolume(engine, $0) ?? -1 }
                 }
             }
+            return (engine.musicChangeLogForTesting, volumes)
         }
-        let finalState = engine.musicLayerState(forBiome: "surface")
-        XCTAssertNotNil(finalState, "final surface biome should have players")
-        XCTAssertEqual(finalState?.count, 2)
-        XCTAssertEqual(finalState?[0].volume ?? 0, 1.0, accuracy: 0.001, "final base volume should be 1.0")
-        XCTAssertTrue(finalState?[0].isPlaying ?? false, "final base should be playing")
-        XCTAssertEqual(finalState?[1].volume ?? 0, 0.0, accuracy: 0.001, "final layer1 volume should be 0.0")
-        XCTAssertTrue(finalState?[1].isPlaying ?? false, "final layer1 should be playing")
+
+        let first = run(), second = run()
+        XCTAssertEqual(first.log, cues.map(\.key))
+        XCTAssertEqual(second.log, first.log)
+        XCTAssertEqual(second.volumes, first.volumes)
     }
 
-    /// Test 5: Verify A→B→C rapid transitions (< 1s simulated, i.e., crossfade interrupted twice) complete without crash and final biome plays at full gain.
-    /// Each interrupt starts a fresh 120-step crossfade from the present gains.
-    func testRapidTransition() throws {
+    // MARK: - Cue changes
+
+    func testRepeatedCueIsLoggedOnce() {
         let engine = makeEngine()
-        engine.router.setMasterVolume(1.0)
-        engine.router.setMusicVolume(1.0)
+        engine.setMusicCue(titleA)
+        engine.setMusicCue(titleA)
+        advance(engine, steps: 10)
+        engine.setMusicCue(titleA)
+        XCTAssertEqual(engine.crossfadeState().step, 10, "the running fade is left alone")
+        advance(engine)
+        engine.setMusicCue(titleA)
 
-        // Surface (tick 1)
-        engine.play(.ambientBed(biome: "Surface", tick: 1))
-        engine.drainPendingForTesting()
-
-        // Collapsed Mine (tick 2) — crossfade starts
-        engine.play(.ambientBed(biome: "Collapsed Mine", tick: 2))
-        engine.drainPendingForTesting()
-
-        // Advance 10 steps
-        for _ in 1...10 {
-            engine.advanceCrossfadeForTesting()
-        }
-        var state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 10, "crossfade should be at step 10")
-        XCTAssertGreaterThan(state.incomingGain, 0.0, "incoming gain should be > 0 after 10 steps")
-        XCTAssertLessThan(state.outgoingGain, 1.0, "outgoing gain should be < 1 after 10 steps")
-
-        // Coal Works (tick 3) interrupt — interrupts Mine crossfade (Case 3)
-        // Immediately after interrupt: step=0, new target silent, nothing else jumps
-        let outgoingBeforeFirst = state.outgoingGain
-        engine.play(.ambientBed(biome: "Coal Works", tick: 3))
-        engine.drainPendingForTesting()
-
-        state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 0, "crossfade step should reset to 0 immediately after interrupt")
-        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incoming gain should start at 0.0 after interrupt")
-        XCTAssertEqual(state.outgoingGain, outgoingBeforeFirst, accuracy: 0.001, "outgoing gain should not jump at interrupt")
-
-        // Advance 10 steps on fresh crossfade
-        for _ in 1...10 {
-            engine.advanceCrossfadeForTesting()
-        }
-        state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 10, "crossfade should be at step 10 on new crossfade")
-
-        let outgoingBeforeSecond = engine.crossfadeState().outgoingGain
-
-        // Flooded Galleries (tick 4) interrupt — interrupts Coal crossfade (Case 3)
-        engine.play(.ambientBed(biome: "Flooded Galleries", tick: 4))
-        engine.drainPendingForTesting()
-
-        // After second interrupt, the step restarts and gains carry over
-        state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 0, "crossfade step should reset to 0 immediately after second interrupt")
-        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incoming gain should start at 0.0 after second interrupt")
-        XCTAssertEqual(state.outgoingGain, outgoingBeforeSecond, accuracy: 0.001, "outgoing gain should not jump at second interrupt")
-
-        // Drive remaining crossfade to completion: steps 1...120 (120 calls)
-        for _ in 1...120 {
-            engine.advanceCrossfadeForTesting()
-        }
-
-        // Final crossfade state: complete
-        state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 0, "crossfade step should reset to 0 after completion")
-        XCTAssertNil(state.targetBiome, "targetBiome should be nil after completion")
-        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001, "outgoingGain should reset to 1.0")
-        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incomingGain should reset to 0.0")
-
-        // Final biome (flooded) should be playing at full gain
-        let floodedState = engine.musicLayerState(forBiome: "flooded")
-        XCTAssertNotNil(floodedState, "flooded biome should have players")
-        XCTAssertEqual(floodedState?.count, 2)
-        XCTAssertEqual(floodedState?[0].volume ?? 0, 1.0, accuracy: 0.001, "flooded base volume should be 1.0")
-        XCTAssertTrue(floodedState?[0].isPlaying ?? false, "flooded base should be playing")
-        XCTAssertEqual(floodedState?[1].volume ?? 0, 0.0, accuracy: 0.001, "flooded layer1 volume should be 0.0")
-        XCTAssertTrue(floodedState?[1].isPlaying ?? false, "flooded layer1 should be playing")
-
-        // Intermediate biomes should be nil (stopBiomePlayers removes entries)
-        XCTAssertNil(engine.musicLayerState(forBiome: "surface"), "surface players should be detached")
-        XCTAssertNil(engine.musicLayerState(forBiome: "mine"), "mine players should be detached")
-        XCTAssertNil(engine.musicLayerState(forBiome: "coal"), "coal players should be detached")
+        XCTAssertNil(engine.crossfadeState().targetKey)
+        XCTAssertEqual(engine.musicChangeLogForTesting, [titleA.key])
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 1)
     }
 
-    /// An interrupt, including a return to a biome still fading out, leaves every
+    func testReturnToTheOutgoingCueFadesBackWithoutReopening() throws {
+        let engine = makeEngine()
+        settle(engine, on: coal)
+        engine.setMusicCue(mine)
+        advance(engine, steps: 10)
+        let times = engine.musicStartTimesForTesting(key: coal.key)
+        let captured = try XCTUnwrap(baseVolume(engine, coal))
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 4)
+
+        engine.setMusicCue(coal)
+        XCTAssertEqual(engine.crossfadeState().targetKey, coal.key)
+        XCTAssertEqual(engine.crossfadeState().step, 0)
+        XCTAssertEqual(baseVolume(engine, coal) ?? 0, captured, accuracy: 0.001)
+        XCTAssertEqual(engine.musicStartTimesForTesting(key: coal.key), times, "streams are not restarted")
+        engine.advanceCrossfadeForTesting()
+        XCTAssertGreaterThan(baseVolume(engine, coal) ?? 0, captured)
+
+        advance(engine, steps: 119)
+        XCTAssertEqual(baseVolume(engine, coal) ?? 0, 1, accuracy: 0.001)
+        XCTAssertNil(engine.musicLayerState(forKey: mine.key))
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 2)
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 4)
+        XCTAssertEqual(engine.musicChangeLogForTesting, [coal.key, mine.key, coal.key])
+    }
+
+    func testReturnToALiveCueReusesItsStreams() {
+        let engine = makeEngine()
+        settle(engine, on: titleA)
+        engine.setMusicCue(titleB)
+        advance(engine, steps: 10)
+        engine.setMusicCue(loading)
+        advance(engine, steps: 10)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 3)
+
+        engine.setMusicCue(titleB)
+        XCTAssertEqual(engine.crossfadeState().targetKey, titleB.key)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 3)
+        advance(engine)
+
+        XCTAssertEqual(baseVolume(engine, titleB) ?? 0, 1, accuracy: 0.001)
+        XCTAssertNil(engine.musicLayerState(forKey: titleA.key))
+        XCTAssertNil(engine.musicLayerState(forKey: loading.key))
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 1)
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 3)
+    }
+
+    func testSilenceFadesOutAndTheNextCueFadesIn() {
+        let engine = makeEngine()
+        settle(engine, on: titleA)
+
+        engine.setMusicCue(.silence)
+        advance(engine, steps: 119)
+        XCTAssertEqual(engine.crossfadeState().targetKey, MusicCue.silenceKey)
+        engine.advanceCrossfadeForTesting()
+        XCTAssertNil(engine.crossfadeState().targetKey)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 0)
+
+        engine.setMusicCue(titleB)
+        advance(engine, steps: 119)
+        XCTAssertEqual(engine.crossfadeState().targetKey, titleB.key)
+        engine.advanceCrossfadeForTesting()
+        XCTAssertNil(engine.crossfadeState().targetKey)
+        XCTAssertEqual(baseVolume(engine, titleB) ?? 0, 1, accuracy: 0.001)
+        XCTAssertEqual(engine.musicChangeLogForTesting, [titleA.key, MusicCue.silenceKey, titleB.key])
+    }
+
+    /// An interrupt, including a return to a cue still fading out, leaves every
     /// audible volume where it was and keeps the crossfade equal-power.
-    func testInterruptedCrossfadeKeepsVolumesContinuous() throws {
+    func testInterruptedCrossfadeKeepsVolumesContinuous() {
         let engine = makeEngine()
-        engine.router.setMasterVolume(1.0)
-        engine.router.setMusicVolume(1.0)
-        let biomes = ["surface", "mine", "coal"]
-        func volumes() -> [Float] {
-            biomes.map { engine.musicLayerState(forBiome: $0)?[0].volume ?? 0 }
-        }
-        func enter(_ biome: String, tick: UInt64) {
-            engine.play(.ambientBed(biome: biome, tick: tick))
-            engine.drainPendingForTesting()
-        }
+        let cues = [titleA, titleB, loading]
+        func volumes() -> [Float] { cues.map { baseVolume(engine, $0) ?? 0 } }
+        settle(engine, on: titleA)
 
-        enter("surface", tick: 1)
-        var tick: UInt64 = 1
-        // mine, then coal interrupts, then back to mine while it fades, then
-        // surface (the current biome) again, which leaves the crossfade alone.
-        for biome in ["mine", "coal", "mine", "surface"] {
+        for cue in [titleB, loading, titleB, titleA] {
             let before = volumes()
-            tick += 1
-            enter(biome, tick: tick)
-            for (name, (old, new)) in zip(biomes, zip(before, volumes())) {
-                XCTAssertEqual(new, old, accuracy: 0.001, "\(name) jumps on entering \(biome)")
+            engine.setMusicCue(cue)
+            for (target, (old, new)) in zip(cues, zip(before, volumes())) {
+                XCTAssertEqual(new, old, accuracy: 0.001, "\(target.key) jumps on entering \(cue.key)")
             }
             for _ in 1...90 {
                 engine.advanceCrossfadeForTesting()
                 let power = volumes().reduce(0) { $0 + $1 * $1 }
-                XCTAssertEqual(power, 1.0, accuracy: 0.001, "equal power after entering \(biome)")
+                XCTAssertEqual(power, 1, accuracy: 0.001, "equal power after entering \(cue.key)")
             }
         }
 
-        for _ in 1...30 {
-            engine.advanceCrossfadeForTesting()
-        }
-        XCTAssertEqual(volumes()[1], 1.0, accuracy: 0.001, "mine ends at full volume")
-        XCTAssertNil(engine.musicLayerState(forBiome: "surface"))
-        XCTAssertNil(engine.musicLayerState(forBiome: "coal"))
+        advance(engine, steps: 30)
+        XCTAssertEqual(baseVolume(engine, titleA) ?? 0, 1, accuracy: 0.001)
+        XCTAssertNil(engine.musicLayerState(forKey: titleB.key))
+        XCTAssertNil(engine.musicLayerState(forKey: loading.key))
     }
 
-    /// Test 6: Verify Case 4 race — interrupt at step 0 (before first tick) stops previous target's players.
-    /// A→B (step 0) → C should orphan B's players if not stopped.
-    func testInterruptAtStepZero() throws {
+    // MARK: - Open file cap
+
+    func testInterruptAtStepZeroDropsTheSilentTargetForRoom() {
         let engine = makeEngine()
-        engine.router.setMasterVolume(1.0)
-        engine.router.setMusicVolume(1.0)
+        settle(engine, on: coal)
+        engine.setMusicCue(mine)
+        XCTAssertEqual(baseVolume(engine, mine), 0)
 
-        // Surface (tick 1)
-        engine.play(.ambientBed(biome: "Surface", tick: 1))
-        engine.drainPendingForTesting()
+        engine.setMusicCue(frozen)
+        XCTAssertNil(engine.musicLayerState(forKey: mine.key))
+        XCTAssertEqual(baseVolume(engine, coal) ?? 0, 1, accuracy: 0.001)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 4)
 
-        // Collapsed Mine (tick 2) — crossfade starts at step 0
-        engine.play(.ambientBed(biome: "Collapsed Mine", tick: 2))
-        engine.drainPendingForTesting()
-
-        // Verify crossfade is at step 0 (before first advanceCrossfadeForTesting)
-        var state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 0, "crossfade should be at step 0 immediately after biome change")
-        XCTAssertEqual(state.targetBiome, "mine", "target biome should be mine")
-        XCTAssertEqual(state.outgoingGain, 1.0, accuracy: 0.001, "outgoing gain should be 1.0 at step 0")
-        XCTAssertEqual(state.incomingGain, 0.0, accuracy: 0.001, "incoming gain should be 0.0 at step 0")
-
-        // Coal Works (tick 3) interrupt — interrupts at step 0 (Case 4)
-        engine.play(.ambientBed(biome: "Coal Works", tick: 3))
-        engine.drainPendingForTesting()
-
-        // Crossfade should reset for new target
-        engine.advanceCrossfadeForTesting()
-        state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 1, "crossfade should advance to step 1")
-        XCTAssertEqual(state.targetBiome, "coal", "target biome should now be coal")
-
-        // Complete the crossfade to coal
-        for _ in 2...120 {
-            engine.advanceCrossfadeForTesting()
-        }
-        state = engine.crossfadeState()
-        XCTAssertEqual(state.step, 0, "crossfade should complete")
-        XCTAssertNil(state.targetBiome, "targetBiome should be nil after completion")
-
-        // Coal should be current biome at full gain
-        let coalState = engine.musicLayerState(forBiome: "coal")
-        XCTAssertNotNil(coalState, "coal biome should have players")
-        XCTAssertEqual(coalState?[0].volume ?? 0, 1.0, accuracy: 0.001, "coal base volume should be 1.0")
-
-        // Mine players should be stopped (orphaned players would leak)
-        XCTAssertNil(engine.musicLayerState(forBiome: "mine"), "mine players should be detached after step-0 interrupt")
-        // Surface players should also be stopped (outgoing of the interrupted crossfade)
-        XCTAssertNil(engine.musicLayerState(forBiome: "surface"), "surface players should be detached")
+        advance(engine)
+        XCTAssertEqual(baseVolume(engine, frozen) ?? 0, 1, accuracy: 0.001)
+        XCTAssertNil(engine.musicLayerState(forKey: coal.key))
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 2)
     }
 
-    /// Test 7: Every biome's stem pair in the manifest loads, is mono or stereo,
-    /// and shares one format and length so base and layer1 loop in step.
-    func testAllMusicStemPairsLoadWithMatchingFormatAndLength() throws {
+    func testCapDropsTheQuietestTrackAndNeverOpensAFifthFile() {
         let engine = makeEngine()
-        let manifest = engine.manifestForTesting()
+        settle(engine, on: coal)
+        engine.setMusicCue(mine)
+        advance(engine, steps: 30)
 
-        let musicKeys = manifest.keys.filter { $0.hasPrefix("music-") && ($0.hasSuffix("-base") || $0.hasSuffix("-layer1")) }
-        XCTAssertEqual(musicKeys.count, 16, "manifest should have 16 music-* keys (8 biomes × base + layer1)")
+        engine.setMusicCue(frozen)
+        XCTAssertNil(engine.musicLayerState(forKey: mine.key), "mine was quieter than coal")
+        XCTAssertNotNil(engine.musicLayerState(forKey: coal.key))
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 4)
 
-        for baseKey in musicKeys.filter({ $0.hasSuffix("-base") }).sorted() {
-            let layerKey = baseKey.dropLast("base".count) + "layer1"
-            let baseName = try XCTUnwrap(manifest[baseKey])
-            let layerName = try XCTUnwrap(manifest[String(layerKey)], "\(layerKey) should be in the manifest")
-            let base = try XCTUnwrap(engine.loadAssetForTesting(named: baseName), "\(baseKey) should load a buffer")
-            let layer = try XCTUnwrap(engine.loadAssetForTesting(named: layerName), "\(layerKey) should load a buffer")
-            XCTAssertGreaterThan(base.frameLength, 0, "\(baseKey) buffer should be non-empty")
-            XCTAssertTrue((1...2).contains(base.format.channelCount), "\(baseKey) should be mono or stereo")
-            XCTAssertEqual(layer.format, base.format, "\(layerKey) format should match \(baseKey)")
-            XCTAssertEqual(layer.frameLength, base.frameLength, "\(layerKey) length should match \(baseKey)")
+        engine.setMusicCue(titleA)
+        XCTAssertNil(engine.musicLayerState(forKey: frozen.key), "frozen had not started to rise")
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 3)
+
+        advance(engine)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 1)
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 4)
+    }
+
+    func testCapDroppingTheCurrentCueKeepsTargetDeduplicated() {
+        let engine = makeEngine()
+        settle(engine, on: coal)
+        engine.setMusicCue(mine)
+        advance(engine, steps: 110)
+
+        engine.setMusicCue(titleA)
+        XCTAssertNil(engine.musicLayerState(forKey: coal.key), "the current cue was the quietest")
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 3)
+        advance(engine, steps: 5)
+        engine.setMusicCue(titleA)
+        XCTAssertEqual(engine.crossfadeState().step, 5)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 3)
+        XCTAssertEqual(engine.musicChangeLogForTesting, [coal.key, mine.key, titleA.key])
+
+        advance(engine)
+        XCTAssertEqual(baseVolume(engine, titleA) ?? 0, 1, accuracy: 0.001)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 1)
+    }
+
+    // MARK: - Interruption
+
+    func testInterruptionRestartsEveryTrackAtItsGains() {
+        let engine = makeEngine()
+        settle(engine, on: coal)
+        engine.setMusicCue(mine)
+        advance(engine, steps: 30)
+        let cues = [coal, mine]
+        let times = cues.map { engine.musicStartTimesForTesting(key: $0.key) }
+        let volumes = cues.map { baseVolume(engine, $0) }
+
+        engine.simulateInterruptionForTesting(began: true)
+        engine.simulateInterruptionForTesting(began: false)
+
+        for (index, cue) in cues.enumerated() {
+            let restarted = engine.musicStartTimesForTesting(key: cue.key)
+            XCTAssertEqual(restarted.count, 2, cue.key)
+            XCTAssertEqual(restarted.first, restarted.last, cue.key)
+            XCTAssertNotEqual(restarted, times[index], cue.key)
+            XCTAssertEqual(isBasePlaying(engine, cue), true, cue.key)
+            XCTAssertEqual(baseVolume(engine, cue), volumes[index], cue.key)
         }
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 4)
+    }
+
+    func testCueSetDuringInterruptionStartsOnResume() {
+        let engine = makeEngine()
+        settle(engine, on: coal)
+        engine.simulateInterruptionForTesting(began: true)
+
+        engine.setMusicCue(titleA)
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 3)
+        XCTAssertEqual(isBasePlaying(engine, titleA), false)
+        XCTAssertEqual(engine.musicStartTimesForTesting(key: titleA.key), [])
+        engine.setMusicCue(mine)
+        XCTAssertEqual(isBasePlaying(engine, mine), false)
+        XCTAssertEqual(engine.musicStartTimesForTesting(key: mine.key), [])
+
+        engine.simulateInterruptionForTesting(began: false)
+        XCTAssertEqual(isBasePlaying(engine, mine), true)
+        XCTAssertEqual(engine.musicStartTimesForTesting(key: mine.key).count, 2)
+        XCTAssertEqual(isBasePlaying(engine, coal), true)
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 4)
+    }
+
+    func testResumeBeforeTheEngineEverStarted() {
+        let idle = makeEngine()
+        idle.simulateInterruptionForTesting(began: false)
+        XCTAssertFalse(idle.isEngineRunningForTesting, "an unconfigured graph is never started")
+
+        let engine = makeEngine()
+        engine.simulateInterruptionForTesting(began: true)
+        engine.setMusicCue(titleA)
+        XCTAssertFalse(engine.isEngineRunningForTesting)
+        XCTAssertEqual(isBasePlaying(engine, titleA), false)
+
+        engine.simulateInterruptionForTesting(began: false)
+        XCTAssertEqual(isBasePlaying(engine, titleA), true)
+        XCTAssertEqual(engine.musicStartTimesForTesting(key: titleA.key).count, 1)
+    }
+
+    // MARK: - Failures and modes
+
+    func testUnresolvedAssetFadesToSilenceWithoutSubstitution() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "music-title-a", withExtension: "m4a"))
+        let loader = StubMusicLoader(urls: [
+            "music-title-a": url,
+            "music-coal-base": url,
+            "music-without-region": url,
+        ])
+        let engine = makeEngine(loader: loader)
+        let failing = [
+            titleB, // no file
+            coal, // base resolves, layer1 does not
+            MusicCue(key: "regionless", baseAsset: "music-without-region", layerAsset: nil),
+            MusicCue(key: "assetless", baseAsset: nil, layerAsset: nil),
+        ]
+
+        for cue in failing {
+            settle(engine, on: titleA)
+            engine.setMusicCue(cue)
+            XCTAssertEqual(engine.crossfadeState().targetKey, MusicCue.silenceKey, cue.key)
+            XCTAssertNil(engine.musicLayerState(forKey: cue.key), cue.key)
+            XCTAssertEqual(engine.openMusicFileCountForTesting, 1, "only the fading track: \(cue.key)")
+            XCTAssertEqual(engine.musicChangeLogForTesting.last, MusicCue.silenceKey, cue.key)
+            advance(engine)
+            XCTAssertEqual(engine.openMusicFileCountForTesting, 0, cue.key)
+        }
+    }
+
+    func testDisabledEngineOpensNoMusic() {
+        let engine = makeEngine(mode: .disabled)
+        engine.setMusicCue(coal)
+
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 0)
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 0)
+        XCTAssertEqual(engine.musicChangeLogForTesting, [])
+    }
+
+    func testDeterministicEngineOnlyRecordsTheCue() {
+        let engine = makeEngine(mode: .deterministic)
+        engine.setMusicCue(coal)
+        engine.setMusicCue(coal)
+        engine.setMusicCue(.silence)
+
+        XCTAssertEqual(engine.musicChangeLogForTesting, [coal.key, MusicCue.silenceKey])
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 0)
+    }
+
+    func testAmbientEventsAndPreloadNeverTouchMusicFiles() {
+        let loader = StubMusicLoader()
+        let engine = makeEngine(loader: loader)
+        engine.play(.ambientBed(biome: "Mine", tick: 1))
+        engine.play(.ambientStop(tick: 2))
+        engine.drainPendingForTesting()
+
+        XCTAssertEqual(engine.peakOpenMusicFileCountForTesting, 0)
+        XCTAssertEqual(engine.musicChangeLogForTesting, [])
+        XCTAssertFalse(loader.loadedNames.isEmpty, "the preload ran")
+        XCTAssertEqual(loader.loadedNames.filter { $0.hasPrefix("music-") }, [])
+    }
+
+    /// `play()` runs on the tick thread, so an ambient event must not reach the
+    /// loader there.
+    func testAmbientEventsLoadNothingOnTheCallingThread() {
+        let loader = StubMusicLoader()
+        let engine = makeEngine(loader: loader)
+        engine.drainPendingForTesting()
+        engine.flushMusicForTesting() // the preload has run
+        let loaded = loader.loadedNames
+
+        engine.play(.ambientBed(biome: "Mine", tick: 1))
+        engine.play(.ambientStop(tick: 2))
+
+        XCTAssertEqual(loader.loadedNames, loaded)
+    }
+
+    func testRealModeCrossfadeCompletesOnItsOwn() {
+        let engine = makeEngine(mode: .real)
+        engine.router.setMusicVolume(0.8)
+        engine.configureGraphIfNeededForTesting()
+        engine.masterMixerNode.outputVolume = 0
+        engine.setMusicCue(titleA)
+        engine.setMusicCue(titleB)
+
+        let deadline = Date().addingTimeInterval(10)
+        while engine.crossfadeState().targetKey != nil && Date() < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+
+        XCTAssertNil(engine.crossfadeState().targetKey)
+        XCTAssertEqual(baseVolume(engine, titleB) ?? 0, 0.8, accuracy: 0.001)
+        XCTAssertNil(engine.musicLayerState(forKey: titleA.key))
+        XCTAssertEqual(engine.openMusicFileCountForTesting, 1)
     }
 }

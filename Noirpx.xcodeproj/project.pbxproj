@@ -30,6 +30,12 @@
 		A10000000000000000000002 /* SimulationCore in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000001 /* SimulationCore */; };
 		A10000000000000000000003 /* GamePresentation in Frameworks */ = {isa = PBXBuildFile; productRef = A90000000000000000000002 /* GamePresentation */; };
 		A10000000000000000000017 /* AudioEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* AudioEngine.swift */; };
+		A10000000000000000000D01 /* MusicStream.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D01 /* MusicStream.swift */; };
+		A10000000000000000000D02 /* MusicStreamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D02 /* MusicStreamTests.swift */; };
+		A10000000000000000000D03 /* MusicAssetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D03 /* MusicAssetTests.swift */; };
+		A10000000000000000000D04 /* MusicDirector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D04 /* MusicDirector.swift */; };
+		A10000000000000000000D05 /* MusicDirectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D05 /* MusicDirectorTests.swift */; };
+		A10000000000000000000D06 /* GameModelMusicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D06 /* GameModelMusicTests.swift */; };
 		A10000000000000000000012 /* AudioRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000016 /* AudioRouter.swift */; };
 		A10000000000000000000042 /* AudioVoicePool.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000042 /* AudioVoicePool.swift */; };
 		A10000000000000000000043 /* VoiceAllocatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000043 /* VoiceAllocatorTests.swift */; };
@@ -70,22 +76,38 @@
 		A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* SpatialAudioEngineTests.swift */; };
 		A10000000000000000000040 /* ChunkAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003c /* ChunkAtlas.swift */; };
 
-		A1000000000000000000002a /* music-surface-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000029 /* music-surface-base.caf */; };
-		A1000000000000000000002b /* music-surface-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002a /* music-surface-layer1.caf */; };
-		A1000000000000000000002c /* music-mine-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002b /* music-mine-base.caf */; };
-		A1000000000000000000002d /* music-mine-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002c /* music-mine-layer1.caf */; };
-		A1000000000000000000002e /* music-coal-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002d /* music-coal-base.caf */; };
-		A1000000000000000000002f /* music-coal-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002e /* music-coal-layer1.caf */; };
-		A10000000000000000000030 /* music-flooded-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000002f /* music-flooded-base.caf */; };
-		A10000000000000000000031 /* music-flooded-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000030 /* music-flooded-layer1.caf */; };
-		A10000000000000000000032 /* music-frozen-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000031 /* music-frozen-base.caf */; };
-		A10000000000000000000033 /* music-frozen-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000032 /* music-frozen-layer1.caf */; };
-		A10000000000000000000034 /* music-fungal-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000033 /* music-fungal-base.caf */; };
-		A10000000000000000000035 /* music-fungal-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000034 /* music-fungal-layer1.caf */; };
-		A10000000000000000000036 /* music-ember-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000035 /* music-ember-base.caf */; };
-		A10000000000000000000037 /* music-ember-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000036 /* music-ember-layer1.caf */; };
-		A10000000000000000000038 /* music-crystallab-base.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000037 /* music-crystallab-base.caf */; };
-		A10000000000000000000039 /* music-crystallab-layer1.caf in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000038 /* music-crystallab-layer1.caf */; };
+		A1000000000000000000B001 /* music-surface-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B001 /* music-surface-base.m4a */; };
+		A1000000000000000000B002 /* music-surface-layer1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B002 /* music-surface-layer1.m4a */; };
+		A1000000000000000000B003 /* music-surface-base-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B003 /* music-surface-base-b.m4a */; };
+		A1000000000000000000B004 /* music-mine-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B004 /* music-mine-base.m4a */; };
+		A1000000000000000000B005 /* music-mine-layer1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B005 /* music-mine-layer1.m4a */; };
+		A1000000000000000000B006 /* music-mine-base-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B006 /* music-mine-base-b.m4a */; };
+		A1000000000000000000B007 /* music-coal-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B007 /* music-coal-base.m4a */; };
+		A1000000000000000000B008 /* music-coal-layer1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B008 /* music-coal-layer1.m4a */; };
+		A1000000000000000000B009 /* music-coal-base-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B009 /* music-coal-base-b.m4a */; };
+		A1000000000000000000B00A /* music-flooded-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B00A /* music-flooded-base.m4a */; };
+		A1000000000000000000B00B /* music-flooded-layer1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B00B /* music-flooded-layer1.m4a */; };
+		A1000000000000000000B00C /* music-flooded-base-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B00C /* music-flooded-base-b.m4a */; };
+		A1000000000000000000B00D /* music-frozen-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B00D /* music-frozen-base.m4a */; };
+		A1000000000000000000B00E /* music-frozen-layer1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B00E /* music-frozen-layer1.m4a */; };
+		A1000000000000000000B00F /* music-frozen-base-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B00F /* music-frozen-base-b.m4a */; };
+		A1000000000000000000B010 /* music-fungal-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B010 /* music-fungal-base.m4a */; };
+		A1000000000000000000B011 /* music-fungal-layer1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B011 /* music-fungal-layer1.m4a */; };
+		A1000000000000000000B012 /* music-fungal-base-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B012 /* music-fungal-base-b.m4a */; };
+		A1000000000000000000B013 /* music-ember-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B013 /* music-ember-base.m4a */; };
+		A1000000000000000000B014 /* music-ember-layer1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B014 /* music-ember-layer1.m4a */; };
+		A1000000000000000000B015 /* music-ember-base-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B015 /* music-ember-base-b.m4a */; };
+		A1000000000000000000B016 /* music-crystallab-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B016 /* music-crystallab-base.m4a */; };
+		A1000000000000000000B017 /* music-crystallab-layer1.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B017 /* music-crystallab-layer1.m4a */; };
+		A1000000000000000000B018 /* music-crystallab-base-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B018 /* music-crystallab-base-b.m4a */; };
+		A1000000000000000000B019 /* music-title-a.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B019 /* music-title-a.m4a */; };
+		A1000000000000000000B01A /* music-title-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01A /* music-title-b.m4a */; };
+		A1000000000000000000B01B /* music-loading.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01B /* music-loading.m4a */; };
+		A1000000000000000000B01C /* music-sandbox-a.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01C /* music-sandbox-a.m4a */; };
+		A1000000000000000000B01D /* music-sandbox-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01D /* music-sandbox-b.m4a */; };
+		A1000000000000000000B01E /* music-summary-a.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01E /* music-summary-a.m4a */; };
+		A1000000000000000000B01F /* music-summary-b.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B01F /* music-summary-b.m4a */; };
+		A1000000000000000000B020 /* music-hearth.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B020 /* music-hearth.m4a */; };
 		A1000000000000000000C001 /* creature-crawler-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C001 /* creature-crawler-hurt.caf */; };
 		A1000000000000000000C002 /* creature-crawler-death.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C002 /* creature-crawler-death.caf */; };
 		A1000000000000000000C003 /* creature-basher-hurt.caf in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000C003 /* creature-basher-hurt.caf */; };
@@ -218,23 +240,45 @@
 		A200000000000000000000F9 /* AudioEngineDeterministicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineDeterministicTests.swift; sourceTree = "<group>"; };
 		A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerWandOwnershipTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineMusicLayersTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000D01 /* MusicStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicStream.swift; sourceTree = "<group>"; };
+		A20000000000000000000D02 /* MusicStreamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicStreamTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000D03 /* MusicAssetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicAssetTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000D04 /* MusicDirector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicDirector.swift; sourceTree = "<group>"; };
+		A20000000000000000000D05 /* MusicDirectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicDirectorTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000D06 /* GameModelMusicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GameModelMusicTests.swift; sourceTree = "<group>"; };
 
-		A20000000000000000000029 /* music-surface-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-surface-base.caf; sourceTree = "<group>"; };
-		A2000000000000000000002a /* music-surface-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-surface-layer1.caf; sourceTree = "<group>"; };
-		A2000000000000000000002b /* music-mine-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-mine-base.caf; sourceTree = "<group>"; };
-		A2000000000000000000002c /* music-mine-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-mine-layer1.caf; sourceTree = "<group>"; };
-		A2000000000000000000002d /* music-coal-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-coal-base.caf; sourceTree = "<group>"; };
-		A2000000000000000000002e /* music-coal-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-coal-layer1.caf; sourceTree = "<group>"; };
-		A2000000000000000000002f /* music-flooded-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-flooded-base.caf; sourceTree = "<group>"; };
-		A20000000000000000000030 /* music-flooded-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-flooded-layer1.caf; sourceTree = "<group>"; };
-		A20000000000000000000031 /* music-frozen-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-frozen-base.caf; sourceTree = "<group>"; };
-		A20000000000000000000032 /* music-frozen-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-frozen-layer1.caf; sourceTree = "<group>"; };
-		A20000000000000000000033 /* music-fungal-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-fungal-base.caf; sourceTree = "<group>"; };
-		A20000000000000000000034 /* music-fungal-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-fungal-layer1.caf; sourceTree = "<group>"; };
-		A20000000000000000000035 /* music-ember-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-ember-base.caf; sourceTree = "<group>"; };
-		A20000000000000000000036 /* music-ember-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-ember-layer1.caf; sourceTree = "<group>"; };
-		A20000000000000000000037 /* music-crystallab-base.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-base.caf; sourceTree = "<group>"; };
-		A20000000000000000000038 /* music-crystallab-layer1.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/music-crystallab-layer1.caf; sourceTree = "<group>"; };
+		A2000000000000000000B001 /* music-surface-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-surface-base.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B002 /* music-surface-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-surface-layer1.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B003 /* music-surface-base-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-surface-base-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B004 /* music-mine-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-mine-base.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B005 /* music-mine-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-mine-layer1.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B006 /* music-mine-base-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-mine-base-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B007 /* music-coal-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-coal-base.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B008 /* music-coal-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-coal-layer1.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B009 /* music-coal-base-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-coal-base-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B00A /* music-flooded-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-flooded-base.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B00B /* music-flooded-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-flooded-layer1.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B00C /* music-flooded-base-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-flooded-base-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B00D /* music-frozen-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-frozen-base.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B00E /* music-frozen-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-frozen-layer1.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B00F /* music-frozen-base-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-frozen-base-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B010 /* music-fungal-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-fungal-base.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B011 /* music-fungal-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-fungal-layer1.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B012 /* music-fungal-base-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-fungal-base-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B013 /* music-ember-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-ember-base.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B014 /* music-ember-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-ember-layer1.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B015 /* music-ember-base-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-ember-base-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B016 /* music-crystallab-base.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-crystallab-base.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B017 /* music-crystallab-layer1.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-crystallab-layer1.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B018 /* music-crystallab-base-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-crystallab-base-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B019 /* music-title-a.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-title-a.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B01A /* music-title-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-title-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B01B /* music-loading.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-loading.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B01C /* music-sandbox-a.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-sandbox-a.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B01D /* music-sandbox-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-sandbox-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B01E /* music-summary-a.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-summary-a.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B01F /* music-summary-b.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-summary-b.m4a; sourceTree = "<group>"; };
+		A2000000000000000000B020 /* music-hearth.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = AppleHost/Resources/Audio/music-hearth.m4a; sourceTree = "<group>"; };
 		A2000000000000000000C001 /* creature-crawler-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-crawler-hurt.caf; sourceTree = "<group>"; };
 		A2000000000000000000C002 /* creature-crawler-death.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-crawler-death.caf; sourceTree = "<group>"; };
 		A2000000000000000000C003 /* creature-basher-hurt.caf */ = {isa = PBXFileReference; lastKnownFileType = file.caf; path = AppleHost/Resources/Audio/creature-basher-hurt.caf; sourceTree = "<group>"; };
@@ -338,22 +382,38 @@
 				A10000000000000000000023 /* ambient-surface.caf in Resources */,
 				A10000000000000000000024 /* ambient-mine.caf in Resources */,
 				A10000000000000000000025 /* AudioManifest.json in Resources */,
-				A1000000000000000000002a /* music-surface-base.caf in Resources */,
-				A1000000000000000000002b /* music-surface-layer1.caf in Resources */,
-				A1000000000000000000002c /* music-mine-base.caf in Resources */,
-				A1000000000000000000002d /* music-mine-layer1.caf in Resources */,
-				A1000000000000000000002e /* music-coal-base.caf in Resources */,
-				A1000000000000000000002f /* music-coal-layer1.caf in Resources */,
-				A10000000000000000000030 /* music-flooded-base.caf in Resources */,
-				A10000000000000000000031 /* music-flooded-layer1.caf in Resources */,
-				A10000000000000000000032 /* music-frozen-base.caf in Resources */,
-				A10000000000000000000033 /* music-frozen-layer1.caf in Resources */,
-				A10000000000000000000034 /* music-fungal-base.caf in Resources */,
-				A10000000000000000000035 /* music-fungal-layer1.caf in Resources */,
-				A10000000000000000000036 /* music-ember-base.caf in Resources */,
-				A10000000000000000000037 /* music-ember-layer1.caf in Resources */,
-				A10000000000000000000038 /* music-crystallab-base.caf in Resources */,
-				A10000000000000000000039 /* music-crystallab-layer1.caf in Resources */,
+				A1000000000000000000B001 /* music-surface-base.m4a in Resources */,
+				A1000000000000000000B002 /* music-surface-layer1.m4a in Resources */,
+				A1000000000000000000B003 /* music-surface-base-b.m4a in Resources */,
+				A1000000000000000000B004 /* music-mine-base.m4a in Resources */,
+				A1000000000000000000B005 /* music-mine-layer1.m4a in Resources */,
+				A1000000000000000000B006 /* music-mine-base-b.m4a in Resources */,
+				A1000000000000000000B007 /* music-coal-base.m4a in Resources */,
+				A1000000000000000000B008 /* music-coal-layer1.m4a in Resources */,
+				A1000000000000000000B009 /* music-coal-base-b.m4a in Resources */,
+				A1000000000000000000B00A /* music-flooded-base.m4a in Resources */,
+				A1000000000000000000B00B /* music-flooded-layer1.m4a in Resources */,
+				A1000000000000000000B00C /* music-flooded-base-b.m4a in Resources */,
+				A1000000000000000000B00D /* music-frozen-base.m4a in Resources */,
+				A1000000000000000000B00E /* music-frozen-layer1.m4a in Resources */,
+				A1000000000000000000B00F /* music-frozen-base-b.m4a in Resources */,
+				A1000000000000000000B010 /* music-fungal-base.m4a in Resources */,
+				A1000000000000000000B011 /* music-fungal-layer1.m4a in Resources */,
+				A1000000000000000000B012 /* music-fungal-base-b.m4a in Resources */,
+				A1000000000000000000B013 /* music-ember-base.m4a in Resources */,
+				A1000000000000000000B014 /* music-ember-layer1.m4a in Resources */,
+				A1000000000000000000B015 /* music-ember-base-b.m4a in Resources */,
+				A1000000000000000000B016 /* music-crystallab-base.m4a in Resources */,
+				A1000000000000000000B017 /* music-crystallab-layer1.m4a in Resources */,
+				A1000000000000000000B018 /* music-crystallab-base-b.m4a in Resources */,
+				A1000000000000000000B019 /* music-title-a.m4a in Resources */,
+				A1000000000000000000B01A /* music-title-b.m4a in Resources */,
+				A1000000000000000000B01B /* music-loading.m4a in Resources */,
+				A1000000000000000000B01C /* music-sandbox-a.m4a in Resources */,
+				A1000000000000000000B01D /* music-sandbox-b.m4a in Resources */,
+				A1000000000000000000B01E /* music-summary-a.m4a in Resources */,
+				A1000000000000000000B01F /* music-summary-b.m4a in Resources */,
+				A1000000000000000000B020 /* music-hearth.m4a in Resources */,
 				A1000000000000000000C001 /* creature-crawler-hurt.caf in Resources */,
 				A1000000000000000000C002 /* creature-crawler-death.caf in Resources */,
 				A1000000000000000000C003 /* creature-basher-hurt.caf in Resources */,
@@ -430,6 +490,8 @@
 				A2000000000000000000000E /* SnapshotBundle.swift */,
 				A20000000000000000000010 /* InputSlot.swift */,
 				A20000000000000000000011 /* AudioEngine.swift */,
+				A20000000000000000000D01 /* MusicStream.swift */,
+				A20000000000000000000D04 /* MusicDirector.swift */,
 				A20000000000000000000012 /* SimulationWorker.swift */,
 				A20000000000000000000016 /* AudioRouter.swift */,
 				A20000000000000000000044 /* SettingsStore.swift */,
@@ -485,6 +547,10 @@
 				A200000000000000000000F9 /* AudioEngineDeterministicTests.swift */,
 				A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */,
 				A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */,
+				A20000000000000000000D02 /* MusicStreamTests.swift */,
+				A20000000000000000000D03 /* MusicAssetTests.swift */,
+				A20000000000000000000D05 /* MusicDirectorTests.swift */,
+				A20000000000000000000D06 /* GameModelMusicTests.swift */,
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
 				A2000000000000000000005A /* MetalRendererTests.swift */,
@@ -513,6 +579,38 @@
 			isa = PBXGroup;
 			children = (
 				A20000000000000000000018 /* explosion-low.caf */, A20000000000000000000019 /* explosion-medium.caf */, A2000000000000000000001a /* explosion-high.caf */, A2000000000000000000001b /* spell.caf */, A2000000000000000000001c /* spell-fireball.caf */, A2000000000000000000001d /* creature-hurt.caf */, A2000000000000000000001e /* creature-death.caf */, A2000000000000000000001f /* material-contact.caf */, A20000000000000000000020 /* water-splash.caf */, A20000000000000000000021 /* fire-crackle.caf */, A20000000000000000000022 /* ambient-surface.caf */, A20000000000000000000023 /* ambient-mine.caf */, A20000000000000000000024 /* AudioManifest.json */,
+				A2000000000000000000B001 /* music-surface-base.m4a */,
+				A2000000000000000000B002 /* music-surface-layer1.m4a */,
+				A2000000000000000000B003 /* music-surface-base-b.m4a */,
+				A2000000000000000000B004 /* music-mine-base.m4a */,
+				A2000000000000000000B005 /* music-mine-layer1.m4a */,
+				A2000000000000000000B006 /* music-mine-base-b.m4a */,
+				A2000000000000000000B007 /* music-coal-base.m4a */,
+				A2000000000000000000B008 /* music-coal-layer1.m4a */,
+				A2000000000000000000B009 /* music-coal-base-b.m4a */,
+				A2000000000000000000B00A /* music-flooded-base.m4a */,
+				A2000000000000000000B00B /* music-flooded-layer1.m4a */,
+				A2000000000000000000B00C /* music-flooded-base-b.m4a */,
+				A2000000000000000000B00D /* music-frozen-base.m4a */,
+				A2000000000000000000B00E /* music-frozen-layer1.m4a */,
+				A2000000000000000000B00F /* music-frozen-base-b.m4a */,
+				A2000000000000000000B010 /* music-fungal-base.m4a */,
+				A2000000000000000000B011 /* music-fungal-layer1.m4a */,
+				A2000000000000000000B012 /* music-fungal-base-b.m4a */,
+				A2000000000000000000B013 /* music-ember-base.m4a */,
+				A2000000000000000000B014 /* music-ember-layer1.m4a */,
+				A2000000000000000000B015 /* music-ember-base-b.m4a */,
+				A2000000000000000000B016 /* music-crystallab-base.m4a */,
+				A2000000000000000000B017 /* music-crystallab-layer1.m4a */,
+				A2000000000000000000B018 /* music-crystallab-base-b.m4a */,
+				A2000000000000000000B019 /* music-title-a.m4a */,
+				A2000000000000000000B01A /* music-title-b.m4a */,
+				A2000000000000000000B01B /* music-loading.m4a */,
+				A2000000000000000000B01C /* music-sandbox-a.m4a */,
+				A2000000000000000000B01D /* music-sandbox-b.m4a */,
+				A2000000000000000000B01E /* music-summary-a.m4a */,
+				A2000000000000000000B01F /* music-summary-b.m4a */,
+				A2000000000000000000B020 /* music-hearth.m4a */,
 			);
 			path = Resources;
 			sourceTree = "<group>";
@@ -699,6 +797,8 @@
 				A1000000000000000000000F /* InputSlot.swift in Sources */,
 				A10000000000000000000011 /* SimulationWorker.swift in Sources */,
 				A10000000000000000000017 /* AudioEngine.swift in Sources */,
+				A10000000000000000000D01 /* MusicStream.swift in Sources */,
+				A10000000000000000000D04 /* MusicDirector.swift in Sources */,
 				A10000000000000000000012 /* AudioRouter.swift in Sources */,
 				A10000000000000000000042 /* AudioVoicePool.swift in Sources */,
 				A10000000000000000000044 /* SettingsStore.swift in Sources */,
@@ -733,6 +833,10 @@
 				A100000000000000000000F9 /* AudioEngineDeterministicTests.swift in Sources */,
 				A100000000000000000000F8 /* WorkerWandOwnershipTests.swift in Sources */,
 				A10000000000000000000064 /* AudioEngineMusicLayersTests.swift in Sources */,
+				A10000000000000000000D02 /* MusicStreamTests.swift in Sources */,
+				A10000000000000000000D03 /* MusicAssetTests.swift in Sources */,
+				A10000000000000000000D05 /* MusicDirectorTests.swift in Sources */,
+				A10000000000000000000D06 /* GameModelMusicTests.swift in Sources */,
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
 				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,
 				A1000000000000000000005A /* MetalRendererTests.swift in Sources */,

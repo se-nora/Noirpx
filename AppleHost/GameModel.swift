@@ -687,6 +687,15 @@ final class GameModel: ObservableObject {
     /// `setAudioPlayback` (set before `start()` and on every run-control command).
     private let audioEngine: AudioEngine
     private let audioRouter: AudioRouter
+    /// Chooses the music from the screen, the loading screen and the last
+    /// accepted run frame; see `refreshMusic()`.
+    private var musicDirector: MusicDirector
+    /// The run frame `update(at:)` accepted last. Nil from the start of a run,
+    /// load or scenario until a frame of it is accepted.
+    private var acceptedMusicInput: MusicBundleInput?
+    private var lastSentMusicCue: MusicCue?
+    /// Settings-storage key of the title track the next launch plays.
+    private static let titleTrackIndexKey = "music.titleTrackIndex"
 
     /// Unified settings store for graphics, controls, accessibility, and audio delegation.
     /// Created after `audioRouter` in init; `apply(on: nil)` called after audio mirror.
@@ -715,15 +724,24 @@ final class GameModel: ObservableObject {
     ///   - sandboxCatalog: Scenarios listed on the sandbox screen.
     ///   - startsSimulationThread: When false the worker thread is never
     ///     started; tests drive the worker with `simulationWorker.pump(steps:)`.
+    ///   - advancesTitleTrack: When false the stored title track is left as it
+    ///     is for the next launch.
     init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage(),
          audioEngine: AudioEngine = AudioEngine(),
          sandboxCatalog: [SandboxScenario] = SandboxCatalog.all,
          startsSimulationThread: Bool = true,
-         craftAnywhere: Bool = false) {
+         craftAnywhere: Bool = false,
+         advancesTitleTrack: Bool = true) {
         // No loading screen at launch: the app opens on the title screen and
         // no world is generated until a run starts (see `beginRunLoading`).
 
         self.settingsStorage = settingsStorage
+        // The title track alternates between launches.
+        let titleIndex = settingsStorage.integer(forKey: Self.titleTrackIndexKey) == 1 ? 1 : 0
+        if advancesTitleTrack {
+            settingsStorage.set(1 - titleIndex, forKey: Self.titleTrackIndexKey)
+        }
+        self.musicDirector = MusicDirector(titleIndex: titleIndex)
         self.audioEngine = audioEngine
         self.sandboxCatalog = sandboxCatalog
         self.audioRouter = audioEngine.router
@@ -796,6 +814,7 @@ final class GameModel: ObservableObject {
         // Do not auto-start a run at launch: appScreen stays at .title until the
         // player starts from the title screen. The worker is running but paused.
         appScreen = .title
+        refreshMusic()
     }
 
     /// Called from SimulationWorker's progressCallback on the worker thread.
@@ -900,6 +919,7 @@ final class GameModel: ObservableObject {
         beginRunReset()
         setAppScreen(.playing)
         beginRunLoading(.restart(newSeed: false))
+        refreshMusic()
     }
 
     func newRun(seed: UInt64? = nil, modifiers: RunModifiers = .none) {
@@ -913,6 +933,7 @@ final class GameModel: ObservableObject {
         } else {
             beginRunLoading(.newRun(seed: seed, modifiers: modifiers))
         }
+        refreshMusic()
     }
 
     /// Per-run UI and input state reset shared by new run, restart, a
@@ -948,6 +969,7 @@ final class GameModel: ObservableObject {
             message: message
         )
         pendingRunRequest = simulationWorker.enqueueRunStart(command)
+        acceptedMusicInput = nil
     }
 
     /// Hides the loading screen without waiting for a frame (e.g. load failed).
@@ -977,6 +999,7 @@ final class GameModel: ObservableObject {
             sandboxError = String(describing: error)
         }
         setAppScreen(.sandboxList)
+        refreshMusic()
     }
 
     /// Plays catalog entry `index` from tick 0. The start is enqueued before
@@ -989,6 +1012,7 @@ final class GameModel: ObservableObject {
         beginRunReset()
         beginRunLoading(.startSandbox(scenario), message: "Loading scenario…")
         setAppScreen(.sandbox)
+        refreshMusic()
     }
 
     /// Replays the current scenario from tick 0 (R key, Restart button).
@@ -996,6 +1020,7 @@ final class GameModel: ObservableObject {
         guard appScreen == .sandbox, let scenario = sandboxScenario else { return }
         sandboxError = nil
         beginRunLoading(.startSandbox(scenario), message: "Loading scenario…")
+        refreshMusic()
     }
 
     /// Leaves the sandbox list or playback for the title screen. `.endSandbox`
@@ -1009,6 +1034,7 @@ final class GameModel: ObservableObject {
         heldInput.reset()
         gameplayInput = GameplayInput()
         returnToTitle()
+        refreshMusic()
     }
 
     /// Sandbox action tags handled on the sandbox screens; every other tag is
@@ -1096,6 +1122,8 @@ final class GameModel: ObservableObject {
         loadRunStartRequest = simulationWorker.enqueueRunStart(
             .loadRun(slot: slot, bytes: [UInt8](content), request: id)
         )
+        acceptedMusicInput = nil
+        refreshMusic()
     }
 
     /// The worker loaded the run: switch to the loaded run's frames.
@@ -1104,6 +1132,7 @@ final class GameModel: ObservableObject {
         guard requestGate.completeLoad(request) else { return }
         pendingLoadContent = nil
         activeStreamedStart = nil
+        acceptedMusicInput = nil
         beginRunReset()
         progressReducer.dismiss()
         loadingProgress = nil
@@ -1113,6 +1142,7 @@ final class GameModel: ObservableObject {
         setAppScreen(.playing)
         refreshSaveSlots()
         onRunRequestSettled?(.loadCompleted)
+        refreshMusic()
     }
 
     /// The worker could not load the run: stay on the current screen with the
@@ -1131,6 +1161,7 @@ final class GameModel: ObservableObject {
         loadRunStartRequest = nil
         refreshSaveSlots()
         onRunRequestSettled?(.loadFailed)
+        refreshMusic()
     }
 
     /// The worker saved the run. A matching Save & Quit returns to the title.
@@ -1400,6 +1431,8 @@ final class GameModel: ObservableObject {
     }
 
     func update(at time: Double) {
+        // Covers every return below, the sandbox frame and the death screen.
+        defer { refreshMusic() }
         let frameStartUs = nowUs()
         let now = ProcessInfo.processInfo.systemUptime
         if wallStart > 0 {
@@ -1479,13 +1512,7 @@ final class GameModel: ObservableObject {
             return
         }
 
-        // Dismiss loading screen on the first valid frame (renderFrame != nil
-        // and seed != 0). Sticky latch: never re-show on subsequent frames or R/N.
-        if !hasPublishedFirstFrame {
-            hasPublishedFirstFrame = true
-            progressReducer.dismiss()
-            loadingProgress = nil
-        }
+        acceptRunFrame(MusicBundleInput(bundle))
 
         // Feed listener position (character body center) to audio engine.
         audioEngine.listenerPosition = bundle.character.cameraCenter
@@ -1581,6 +1608,35 @@ final class GameModel: ObservableObject {
         frameWorkRing.append(frameWorkUs)
     }
 
+    /// Takes one run frame that passed `update(at:)`'s filters: dismisses the
+    /// loading screen and chooses its music.
+    private func acceptRunFrame(_ input: MusicBundleInput) {
+        // Dismiss loading screen on the first valid frame (renderFrame != nil
+        // and seed != 0). Sticky latch: never re-show on subsequent frames or R/N.
+        if !hasPublishedFirstFrame {
+            hasPublishedFirstFrame = true
+            progressReducer.dismiss()
+            loadingProgress = nil
+        }
+        acceptedMusicInput = input
+        refreshMusic()
+    }
+
+    /// Test seam: stands in for a run frame `update(at:)` accepted.
+    func acceptRunFrameForTesting(_ input: MusicBundleInput) {
+        acceptRunFrame(input)
+    }
+
+    /// Sends the director's cue to the audio engine when it changes. Called
+    /// after a whole state change, never between its steps.
+    private func refreshMusic() {
+        let cue = musicDirector.cue(screen: appScreen, isLoading: loadingProgress != nil,
+                                    input: acceptedMusicInput)
+        guard cue != lastSentMusicCue else { return }
+        lastSentMusicCue = cue
+        audioEngine.setMusicCue(cue)
+    }
+
     private var wallStart = 0.0
     private var runWallStart = 0.0   // wall time when current run started (seconds)
 
@@ -1626,6 +1682,7 @@ final class GameModel: ObservableObject {
     func openSettings() {
         settingsOrigin = appScreen
         setAppScreen(.settings)
+        refreshMusic()
     }
 
     /// Closes the settings screen and returns to the screen that opened it.
@@ -1637,6 +1694,7 @@ final class GameModel: ObservableObject {
             setAppScreen(.title)
         }
         settingsOrigin = nil
+        refreshMusic()
     }
 
     /// Pauses the simulation. Input stops flowing to the worker; the worker
@@ -1645,6 +1703,7 @@ final class GameModel: ObservableObject {
         guard !appScreen.isSandbox else { return }
         isPaused = true
         setAppScreen(.paused)
+        refreshMusic()
     }
 
     /// Resumes the simulation from a paused state.
@@ -1654,6 +1713,7 @@ final class GameModel: ObservableObject {
         slotPicker = nil
         slotConfirmation = nil
         setAppScreen(.playing)
+        refreshMusic()
     }
 
     /// Toggles the pause state. The sandbox screens have no pause.
@@ -1707,6 +1767,7 @@ final class GameModel: ObservableObject {
             activeStreamedStart = nil
             seedEntryOpen = true
             setAppScreen(.title)
+            refreshMusic()
         case .titleDailyRun:
             slotPicker = nil
             dailyRun()
@@ -1878,17 +1939,20 @@ final class GameModel: ObservableObject {
         setAppScreen(.playing)
         newRun(seed: seed, modifiers: pendingRunModifiers)
         pendingRunModifiers = .none
+        refreshMusic()
     }
 
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
         activeStreamedStart = nil
+        acceptedMusicInput = nil
         if loadingProgress != nil || pendingRunRequest != nil { endRunLoading() }
         isPaused = false
         slotPicker = nil
         slotConfirmation = nil
         setAppScreen(.title)
         refreshSaveSlots()
+        refreshMusic()
     }
 
     /// Asks `SlotPickerFlow` what `tag` does given the current picker,
@@ -2008,6 +2072,7 @@ final class GameModel: ObservableObject {
         setAppScreen(.playing)
         newRun(seed: dailySeed, modifiers: .none)
         pendingRunModifiers = .none
+        refreshMusic()
     }
 
     /// The date hash (`year*10000 + month*100 + day`) for the current UTC day.

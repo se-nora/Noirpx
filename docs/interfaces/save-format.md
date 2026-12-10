@@ -396,7 +396,8 @@ legacy Cave Run v3 encoder does not carry motion.
 (`CaveRun.pickups`) are session-only and are lost on save and load.
 `CreatureSaveState` has no `carriedFlask` field: `CaveRun.restore` re-derives
 it from the species for living creatures and sets it to `nil` for dead ones,
-so a restored death cannot drop a flask twice.
+so a restored death cannot drop a flask twice. It holds no
+`CaveRun.materialPalette` either: a restored run starts with an empty palette.
 
 Decode rejects prior canonical run formats and rules rather than migrating
 them. Motion is validated, never clamped: empty/non-profile cells require

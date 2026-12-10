@@ -115,21 +115,21 @@ published scores, but its weights are CC-BY-NC).
 | `material/explosion_small` | AudioEvent.explosion (low power) | 3 | 2 s |  | small explosion in a cave, sharp blast, dirt and pebbles falling |
 | `material/explosion_medium` | AudioEvent.explosion (mid power) | 3 | 3 s |  | medium explosion in a cave, punchy blast, rumbling debris |
 | `material/explosion_large` | AudioEvent.explosion (high power) | 3 | 4.5 s |  | huge explosion in a cave, deep boom, shockwave, long rumbling collapse |
-| `material/ignite` | materialContact fire (new fire) | 4 | 1 s |  | fire igniting, quick whoosh as flames catch, short |
-| `material/fire` | materialContact fire (ongoing) | 2 | 16 s | loop | steady crackling fire, burning wood and oil, flames, close |
+| `material/ignite` | materialContact fire | 4 | 1 s |  | fire igniting, quick whoosh as flames catch, short |
+| `material/fire` | needs a hook (burning loop: no continuous emitter) | 2 | 16 s | loop | steady crackling fire, burning wood and oil, flames, close |
 | `material/splash` | materialContact water | 5 | 1 s |  | splash into water, falling debris hitting a pool, close |
-| `material/water_flow` | materialContact water (flowing) | 2 | 16 s | loop | steady trickling water flowing over cave rocks, close |
-| `material/lava_bubble` | materialContact lava | 4 | 1.5 s |  | thick molten lava bubble popping, deep gloopy burst |
+| `material/water_flow` | needs a hook (flowing water loop: no continuous emitter) | 2 | 16 s | loop | steady trickling water flowing over cave rocks, close |
+| `material/lava_bubble` | needs a hook (lava bubbling: lava emits only lava + water; key impact-lava) | 4 | 1.5 s |  | thick molten lava bubble popping, deep gloopy burst |
 | `material/acid_sizzle` | materialContact acid | 4 | 1.5 s |  | acid eating through rock, harsh fizzing sizzle |
-| `material/steam_hiss` | materialContact water+lava/fire | 4 | 1.5 s |  | steam bursting from water on hot rock, sharp hiss |
+| `material/steam_hiss` | materialContact lava+water | 4 | 1.5 s |  | steam bursting from water on hot rock, sharp hiss |
 | `material/ice_crack` | needs a hook (ice cracks) | 4 | 1 s |  | ice cracking under stress, sharp creaking snap |
 | `material/ice_shatter` | needs a hook (ice breaks) | 4 | 1.5 s |  | block of ice shattering into pieces, crystalline crash and tinkle |
-| `material/rock_crumble` | materialContact rock | 5 | 1.5 s |  | rocks crumbling and tumbling down, gravel cascade |
-| `material/sand_pour` | materialContact sand | 4 | 2 s |  | loose sand pouring and shifting, soft hiss of grains |
-| `material/gunpowder_fizz` | materialContact gunpowder + fire | 3 | 1.5 s |  | gunpowder fuse fizzing and sparking, crackling hiss |
-| `material/electric_zap` | materialContact electricity | 5 | 1 s |  | electric spark zap, crackling discharge, short |
-| `material/gas_whoosh` | materialContact gas + fire | 3 | 2 s |  | flammable gas igniting, sudden deep whoosh of fire |
-| `material/gas_hiss` | materialContact gas | 2 | 10 s | loop | steady gas leaking from a crack, soft continuous hiss |
+| `material/rock_crumble` | needs a hook (rock landing or breaking: no contact has rock first; key impact-rock) | 5 | 1.5 s |  | rocks crumbling and tumbling down, gravel cascade |
+| `material/sand_pour` | needs a hook (sand pouring or landing: no contact has sand first; key impact-sand) | 4 | 2 s |  | loose sand pouring and shifting, soft hiss of grains |
+| `material/gunpowder_fizz` | needs a hook (gunpowder + fire: gunpowder is no contact actor; burning emits fire alone) | 3 | 1.5 s |  | gunpowder fuse fizzing and sparking, crackling hiss |
+| `material/electric_zap` | needs a hook (electricity: no electric material or source exists) | 5 | 1 s |  | electric spark zap, crackling discharge, short |
+| `material/gas_whoosh` | needs a hook (gas ignition: no flammable gas material exists) | 3 | 2 s |  | flammable gas igniting, sudden deep whoosh of fire |
+| `material/gas_hiss` | needs a hook (gas leak loop: no leaking gas material exists) | 2 | 10 s | loop | steady gas leaking from a crack, soft continuous hiss |
 | `world/cave_in` | needs a hook (world event: cave-in) | 2 | 6 s |  | cave ceiling collapsing, deep rumble, falling boulders, dust |
 | `world/flood_pulse` | needs a hook (world event: flood pulse) | 2 | 5 s |  | sudden rush of floodwater through tunnels, roaring surge |
 | `world/gas_sweep` | needs a hook (world event: gas sweep) | 2 | 5 s |  | poison gas sweeping through a cave, eerie low hissing rush |

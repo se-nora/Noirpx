@@ -68,6 +68,9 @@ final class SoundCatalogTests: XCTestCase {
         events.append((contact(.sand, .acid), "impact-acid-sand"))
         events.append((contact(.corpse, .acid), "impact-acid-corpse"))
         events.append((contact(.lava, .water), "impact-lava-water"))
+        events.append((contact(.solid, .solid), "impact-rock"))
+        events.append((contact(.sand, .sand), "impact-sand"))
+        events.append((contact(.lava, .lava), "impact-lava"))
 
         let takeCounts = engine.loadedTakeCountsForTesting
         for (event, key) in events {
@@ -83,7 +86,7 @@ final class SoundCatalogTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(resource).path), resource)
         }
         XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".caf") }), ["material-contact.caf"])
-        XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".m4a") }).count, 183)
+        XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".m4a") }).count, 196)
     }
 
     func testEveryKeyDecodesAllItsTakes() {
@@ -91,25 +94,28 @@ final class SoundCatalogTests: XCTestCase {
         XCTAssertEqual(engine.loadedTakeCountsForTesting, catalog.sounds.mapValues(\.takes.count))
     }
 
-    func testReactionKeysPlayTheirSourceRegions() throws {
+    func testContactKeysPlayTheirSourceRegions() throws {
         let acidFrames: [UInt32] = [77_207, 83_719, 61_516, 61_255]
-        let reactions: [(key: String, sound: String, frames: [UInt32])] = [
+        let contacts: [(key: String, sound: String, frames: [UInt32])] = [
             ("impact-acid-rock", "acid_sizzle", acidFrames),
             ("impact-acid-sand", "acid_sizzle", acidFrames),
             ("impact-acid-corpse", "acid_sizzle", acidFrames),
             ("impact-lava-water", "steam_hiss", [85_429, 85_320, 77_142, 69_245]),
+            ("impact-rock", "rock_crumble", [72_852, 68_887, 68_266, 68_676, 70_078]),
+            ("impact-sand", "sand_pour", [62_126, 68_670, 63_674, 60_093]),
+            ("impact-lava", "lava_bubble", [60_624, 63_846, 62_323, 84_541]),
         ]
         let takeCounts = makeEngine(mode: .skipped).loadedTakeCountsForTesting
         let loader = AudioAssetLoader()
         var acidGains: Set<Float> = []
-        for (key, name, frames) in reactions {
+        for (key, name, frames) in contacts {
             let sound = try XCTUnwrap(catalog.sounds[key], key)
             let expected = frames.enumerated().map {
                 SoundCatalog.Take(resource: "sfx/material/\(name)_\($0.offset + 1).m4a", startFrame: 0, frames: $0.element)
             }
             XCTAssertEqual(sound.takes, expected, key)
             XCTAssertEqual(sound.retriggerTicks, 45, key)
-            XCTAssertEqual(takeCounts[key], 4, key)
+            XCTAssertEqual(takeCounts[key], frames.count, key)
             if name == "acid_sizzle" { acidGains.insert(sound.gain) }
             for take in sound.takes {
                 let buffer = try XCTUnwrap(loader.loadTake(take, gain: sound.gain), take.resource)
@@ -194,21 +200,25 @@ final class SoundCatalogTests: XCTestCase {
         XCTAssertEqual(first.samples.map(\.bitPattern), second.samples.map(\.bitPattern))
     }
 
-    func testConsecutiveReactionContactsPlayDifferentTakes() throws {
-        let reactions: [(key: String, material: Material, secondary: Material)] = [
+    func testConsecutiveContactsPlayDifferentTakes() throws {
+        let contacts: [(key: String, material: Material, secondary: Material)] = [
             ("impact-acid-rock", .acid, .solid),
             ("impact-lava-water", .lava, .water),
+            ("impact-rock", .solid, .solid),
+            ("impact-sand", .sand, .sand),
+            ("impact-lava", .lava, .lava),
         ]
-        for (key, material, secondary) in reactions {
+        for (key, material, secondary) in contacts {
             let engine = makeEngine(mode: .deterministic)
+            let takeCount = try XCTUnwrap(catalog.sounds[key], key).takes.count
             var picks: [Int] = []
-            for play in 0..<20 {
+            for play in 0..<50 {
                 engine.play(contact(material, secondary, tick: UInt64(play * 50)))
                 engine.drainPendingForTesting()
                 picks.append(try XCTUnwrap(engine.lastPickedTakesForTesting[key], key))
             }
-            XCTAssertEqual(picks.count, 20, key)
-            XCTAssertEqual(Set(picks), [0, 1, 2, 3], key)
+            XCTAssertEqual(picks.count, 50, key)
+            XCTAssertEqual(Set(picks), Set(0..<takeCount), key)
             XCTAssertFalse(zip(picks, picks.dropFirst()).contains { $0 == $1 }, "\(key) \(picks)")
         }
     }
@@ -250,7 +260,7 @@ final class SoundCatalogTests: XCTestCase {
         XCTAssertEqual(plays(secondTick: 46), 2)
     }
 
-    func testReactionContactsRetriggerOnlyAfterTheirWindow() {
+    func testContactsRetriggerOnlyAfterTheirWindow() {
         func plays(_ material: Material, _ secondary: Material, secondTick: UInt64, secondPosition: CellPosition) -> Int {
             let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
             let volumes = VolumeCollector()
@@ -262,7 +272,8 @@ final class SoundCatalogTests: XCTestCase {
             return volumes.all.count
         }
         let otherBucket = CellPosition(x: 32, y: 0)
-        for (material, secondary) in [(Material.acid, Material.solid), (.water, .lava)] {
+        for (material, secondary) in [(Material.acid, Material.solid), (.water, .lava),
+                                      (.solid, .gold), (.sand, .solid), (.lava, .lava)] {
             let name = "\(material.assetName)+\(secondary.assetName)"
             XCTAssertEqual(plays(material, secondary, secondTick: 44, secondPosition: center), 1, name)
             XCTAssertEqual(plays(material, secondary, secondTick: 45, secondPosition: center), 2, name)

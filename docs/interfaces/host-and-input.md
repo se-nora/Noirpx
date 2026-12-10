@@ -365,9 +365,10 @@ of unknown origin.
   source manifest counts the encoder's 2048 padding frames, which CoreAudio
   removes by trimming 2112 priming frames, so the bundle script writes
   `max(0, start_frame - 2112)` and moves the region end by the same 2112.
-- `retriggerTicks` defaults to 4; `impact-fire` and the reaction pair keys
+- `retriggerTicks` defaults to 4; `impact-fire`, the reaction pair keys
   `impact-acid-rock`, `impact-acid-sand`, `impact-acid-corpse` and
-  `impact-lava-water` use 45.
+  `impact-lava-water`, and `impact-rock`, `impact-sand` and `impact-lava`
+  use 45.
 - `SoundCatalog` fails closed: another version, or any entry that cannot play,
   rejects the whole document, which logs one line and leaves every sound effect
   silent.
@@ -397,9 +398,15 @@ init:
 
 The bundled contact keys are `impact-water` (splash), `impact-fire` (ignite),
 `impact-acid-rock`, `impact-acid-sand` and `impact-acid-corpse` (acid sizzle,
-one shared gain), `impact-lava-water` (steam hiss), and `materialContact` for
-every other pair. Pair keys come first, so lava meeting water hisses while fire
-or oil meeting water splashes.
+one shared gain), `impact-lava-water` (steam hiss), `impact-rock` (rock
+crumble), `impact-sand` (sand pour), `impact-lava` (lava bubble), and
+`materialContact` for every other pair. Pair keys come first, so lava meeting
+water hisses while fire or oil meeting water splashes.
+
+No emitter yet: the simulation never emits a contact whose first material is
+rock or sand, and lava emits only lava + water (`MaterialContact.isActor` /
+`classify`), so `impact-rock`, `impact-sand` and `impact-lava` resolve but do
+not play until `audio-contact-emitters` lands.
 
 **Event contract.** `AudioEvent.creatureHurt` and `.creatureDeath` carry
 `kind: Creature.Kind`. `Simulation.emitCreatureHurtAudio` /

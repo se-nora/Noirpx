@@ -89,7 +89,7 @@ same screen spot. No magenta. The values below are from the first set.
   Chunks 18. No magenta.
 - `gallery:0` walking right (seed 13145155181542693392): the character stayed
   at (9252, −4649) from tick 171 to 420, so walking was blocked at x=9252. The
-  two captures differ only in the panel tick.
+  two captures differ only in the panel tick and FPS values.
 - `gallery:0` walking left (seed 12951036671410821072): state A was
   (9165, −4030) at tick 163 and state B (9086, −4004) at tick 437, so
   Δx = −79. Capture A (tick 172, panel Pos (9158, −4027)) and capture B
@@ -145,6 +145,10 @@ Capture files, under `.goal/runs/` in the goal worktree (gitignored):
 `corridor/streamed-corridor.png`, `gallery/gallery-walk-a.png` and `-b.png`
 (blocked walk right), `gallery-left/gallery-walk-a.png` and `-b.png`,
 `forced-fill/streamed-gallery.png`.
+
+App tick telemetry P50/P95 in the same windows: streamed 245/296 µs, Cave Run
+6926/7624 µs (the table's tick values are the worker's). Every app instance the
+passes started was stopped; `pgrep` matches none.
 
 Not verified: the isolated `scanAndDiscover` cost, the transient distance-5
 hole, a real window and iPhone. The two telemetry findings have no goal file

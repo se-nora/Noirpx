@@ -79,7 +79,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   behind that launch argument; core, planner and viewport behaviour is
   verified by tests. The headless Release app shows deep starts
   (`corridor:2048`, `gallery:0`) with the camera following a walk, and a
-  renderer-side count found no unloaded-fill frame during those walks; the
+  renderer-side count found no unloaded-fill frame during the gallery walks and the static `corridor:2048` view; the
   fill itself was seen only by forcing a chunk unloaded in an uncommitted
   build. The hosted `StreamedRunHostTests`, `ChunkAtlasTests` and
   `SettingsStoreTests` pass. Not verified by execution: the isolated
@@ -899,7 +899,7 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   the app; full snapshots and per-frame texture rebuilds will not scale to a
   Noita-sized world. The streaming policy is measured by `SimBenchmark
   --streaming` and in the headless app (local Mac, not device). The app's
-  publish telemetry reads about 0: `SnapshotBundle.publishTimeUs` is taken
+  publish telemetry reads about 1 to 2 µs: `SnapshotBundle.publishTimeUs` is taken
   before the bundle is built (`AppleHost/SimulationWorker.swift`, the
   `SnapshotBundle.from` calls in `advanceRun` and `advanceStreamedRun`), and
   `GameModel` samples tick and publish time once per frame, dropping zeros.

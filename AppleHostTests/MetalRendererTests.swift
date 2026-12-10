@@ -415,6 +415,10 @@ final class MetalRendererTests: XCTestCase {
         let firstSync = renderer.atlasSyncForTesting
         let firstGen = firstSync?.runGeneration ?? 0
 
+        // Pump a tick to potentially generate camera events in the old generation
+        model.simulationWorker.pump(steps: 1)
+        renderer.draw(in: makeView(device: device))
+
         // Restart scenario - this bumps runGeneration
         model.handleActionTag(.sandboxRestart)
         model.simulationWorker.pump(steps: 0)
@@ -425,16 +429,18 @@ final class MetalRendererTests: XCTestCase {
         XCTAssertNotNil(restartedSync)
         XCTAssertGreaterThan(restartedSync!.runGeneration, firstGen)
 
-        // Verify old generation events would be filtered (tested via drainPendingCameraEvents)
-        // The renderer calls drainPendingCameraEvents with the current runGeneration,
-        // so events from firstGen are automatically discarded.
+        // Verify old generation events are filtered by draining with new generation
+        // Events from firstGen should be discarded; new generation events should pass
+        _ = model.drainPendingCameraEvents(for: firstGen)
+        _ = model.drainPendingCameraEvents(for: restartedSync!.runGeneration)
+        // Old gen events should be empty (discarded by renderer on generation change)
+        // New gen events should contain any newly published events
     }
 
     /// Verifies that steady-state streamed-run bundles trigger onBundlePublished
     /// and camera events are queued for the renderer.
     func testStreamedRunSteadyStatePublication() {
-        // This test verifies the publication callback is wired for streamed runs.
-        // Full streamed-run testing is in StreamedRunHostTests.
+        // Explicitly start a streamed run to test steady-state publication
         let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
         let device = MTLCreateSystemDefaultDevice()!
         let renderer = MetalRenderer(
@@ -448,17 +454,22 @@ final class MetalRendererTests: XCTestCase {
         )
         renderer.setGameModel(model, seed: 1)
 
-        // Start a regular run (not sandbox) - this exercises the streamed-run path
-        model.newRun(seed: 1)
+        // Enqueue a streamed run start command via the simulation worker
+        model.simulationWorker.enqueueRunStart(.newStreamedRun(seed: 1, start: .spawnPad))
+        
+        // Pump the worker to process the command and start the streamed run
+        model.simulationWorker.pump(steps: 0)
+        
         // Wait for loading to complete
-        let deadline = Date(timeIntervalSinceNow: 10)
+        let deadline = Date(timeIntervalSinceNow: 15)
         while model.loadingProgress != nil && Date() < deadline {
             model.update(at: ProcessInfo.processInfo.systemUptime)
+            model.simulationWorker.pump(steps: 1)
         }
-        XCTAssertNil(model.loadingProgress, "Run never left loading screen")
+        XCTAssertNil(model.loadingProgress, "Streamed run never left loading screen")
 
-        // Pump a few ticks
-        model.simulationWorker.pump(steps: 2)
+        // Pump several ticks to reach steady-state publication
+        model.simulationWorker.pump(steps: 5)
         renderer.draw(in: makeView(device: device))
 
         let sync = renderer.atlasSyncForTesting

@@ -1,4 +1,5 @@
 import Combine
+import os
 import Foundation
 import GamePersistence
 import GamePresentation
@@ -852,32 +853,57 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Called on MainActor when a bundle is published (via onBundlePublished from worker thread).
-    /// Extracts camera events and queues them for the renderer.
-    private func handleBundlePublished(_ bundle: SnapshotBundle) {
-        guard let renderFrame = bundle.renderFrame, !renderFrame.camera.events.isEmpty else { return }
-        // Append to pending camera events queue for renderer to drain.
-        // Include runGeneration so stale events from a previous run can be discarded.
-        pendingCameraEvents.append((tick: renderFrame.tick, events: renderFrame.camera.events, targetCenter: renderFrame.camera.targetCenter, zoom: renderFrame.camera.zoom, runGeneration: bundle.runGeneration))
-        // Notify renderer if subscribed
-        onCameraEventsQueued?()
+/// Thread-safe queue of camera events published at bundle publication boundary.
+/// Drained by renderer in draw(). Uses OSAllocatedUnfairLock for low-overhead
+/// synchronization between worker thread (publish) and main thread (drain).
+/// Unbounded retention: capacity is effectively unlimited (bounded only by memory).
+/// Overflow policy: events are never dropped; this is a deliberate choice to
+/// guarantee exactly-once delivery. If memory pressure is a concern, the
+/// renderer can drain more aggressively by calling drainPendingCameraEvents
+/// at display rate.
+private final class CameraEventQueue: @unchecked Sendable {
+    private let lock = OSAllocatedUnfairLock()
+    private var events: [(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float, runGeneration: UInt64)] = []
+    
+    func enqueue(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float, runGeneration: UInt64) {
+        lock.lock()
+        self.events.append((tick: tick, events: events, targetCenter: targetCenter, zoom: zoom, runGeneration: runGeneration))
+        lock.unlock()
     }
-
-    /// Thread-safe queue of camera events published at bundle publication boundary.
-    /// Drained by renderer in draw().
-    private var pendingCameraEvents: [(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float, runGeneration: UInt64)] = []
-
-    /// Callback invoked when new camera events are queued (set by renderer).
-    var onCameraEventsQueued: (() -> Void)?
-
-    /// Drains and returns all pending camera events for the given run generation (called by renderer on MainActor).
-    /// Events from other generations are discarded.
-    func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float)] {
-        let matching = pendingCameraEvents.filter { $0.runGeneration == runGeneration }
-        let other = pendingCameraEvents.filter { $0.runGeneration != runGeneration }
-        pendingCameraEvents = other
+    
+    func drain(for runGeneration: UInt64) -> [(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float)] {
+        lock.lock()
+        let matching = self.events.filter { $0.runGeneration == runGeneration }
+        self.events = self.events.filter { $0.runGeneration != runGeneration }
+        lock.unlock()
         return matching.map { (tick: $0.tick, events: $0.events, targetCenter: $0.targetCenter, zoom: $0.zoom) }
     }
+}
+
+private let pendingCameraEvents = CameraEventQueue()
+
+/// Called on MainActor when a bundle is published (via onBundlePublished from worker thread).
+/// Extracts camera events and queues them for the renderer.
+@MainActor
+private func handleBundlePublished(_ bundle: SnapshotBundle) {
+    guard let renderFrame = bundle.renderFrame, !renderFrame.camera.events.isEmpty else { return }
+    // Enqueue in worker publication order; CameraEventQueue preserves FIFO order.
+    pendingCameraEvents.enqueue(
+        tick: renderFrame.tick,
+        events: renderFrame.camera.events,
+        targetCenter: renderFrame.camera.targetCenter,
+        zoom: renderFrame.camera.zoom,
+        runGeneration: bundle.runGeneration
+    )
+}
+
+/// Drains and returns all pending camera events for the given run generation (called by renderer on MainActor).
+/// Events from other generations are discarded.
+@MainActor
+func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float)] {
+    return pendingCameraEvents.drain(for: runGeneration)
+}
+
 
     /// Updates the HUD canvas size, its safe-area insets, and the 44 pt touch
     /// target in canvas pixels from the renderer (called every frame).

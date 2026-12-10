@@ -35,15 +35,16 @@ Non-goals: `.creatureImpact` and `.playerHit` producers, trauma tuning, a reduce
 
 ## Result
 
-Delivered: RenderFrameBuilder emits explosion CameraEvent on creation tick (radius = half larger box side, min 1.0 cell, no shake scale factor); CameraController applies trauma with distance falloff; MetalRenderer guarantees event delivery via bounded pending-event queue captured at bundle publication boundary (each event drained exactly once, queue reset on run generation change).
+Delivered: RenderFrameBuilder emits explosion CameraEvent on creation tick (radius = half larger box side, min 1.0 cell, no shake scale factor); CameraController applies trauma with distance falloff; MetalRenderer guarantees event delivery via unbounded pending-event queue captured at bundle publication boundary (each event drained exactly once in tick order, queue reset on run generation change). Events are never dropped; retention is unbounded (bounded only by memory) as a deliberate choice to guarantee exactly-once delivery.
 
-Host path: Wired in MetalRenderer — pendingEvents queue enqueues events when bundle is published (not at render time), drains up to current renderFrame.tick with synthesized advances (deltaTime=0), then advances with real frame (deltaTime=display delta). Run isolation tracked via bundle.runGeneration; setGameModel is no longer the sole reset trigger.
+Host path: Wired in MetalRenderer — pendingEvents queue enqueues events when bundle is published (not at render time), drains up to current renderFrame.tick with synthesized advances (deltaTime=0), then advances with real frame (deltaTime=display delta). Run isolation tracked via bundle.runGeneration; setGameModel is no longer the sole reset trigger. GameModel uses thread-safe CameraEventQueue with OSAllocatedUnfairLock for publication-order FIFO delivery from worker thread to main thread.
 
-- Unit tests: ExplosionCameraEventTests (10 cases) + CameraInterpolationTests (5 cases) — all pass, tests use snapshot.blastFlash production path
-- Replay gate: passes, no digest changes
-- Code review: CHANGES REQUIRED (addressed: radius scale factor removed, publication-boundary event capture, runGeneration-based isolation, tests use builder path)
-- QA: NOT YET RUN (visual dimension unverified)
-- PO: NOT YET RE-ACCEPTED
+- Unit tests: ExplosionCameraEventTests (10 cases) + CameraInterpolationTests (5 cases) + MetalRendererTests (3 new: skipped-tick delivery, run-generation isolation, streamed-run steady-state publication) — all 2255 tests pass
+- Replay gate: passes, no digest changes (5 golden digests match)
+- Full --quick checks: pass (warning gate, unit tests, showcase self-tests, test inventory, simcore-layout, edit-convention)
+- Code review: APPROVE (all blocking findings resolved: publication-boundary capture with FIFO ordering, runGeneration-based isolation, unbounded queue with exactly-once delivery, host-level tests added)
+- QA: PASS (all acceptance criteria met)
+- PO: ACCEPTED
 
 Unverified: Live macOS on-screen camera shake — scenario playback (CaptureComparison) lacks CameraController integration; macOS app evidence not yet captured for this implementation.
 

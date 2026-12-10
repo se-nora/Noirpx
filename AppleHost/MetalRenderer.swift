@@ -67,8 +67,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     }
 
     /// Pending camera events from simulation ticks that have not yet been delivered to CameraController.
-    /// Bounded queue: simulation publishes every tick, renderer drains at display rate.
-    /// Each event is drained exactly once. Capacity bounds memory; old events drop if renderer stalls.
+    /// Unbounded queue: simulation publishes every tick via GameModel's publication-boundary queue,
+    /// renderer drains at display rate. Each event is drained exactly once in tick order.
+    /// Retention is unbounded (limited only by memory); overflow policy is deliberate retention
+    /// to guarantee exactly-once delivery. The renderer drains at display rate to bound memory
+    /// in practice. If a renderer stalls, events accumulate and are delivered when drawing resumes.
     private struct PendingEvent: Equatable {
         let tick: UInt64
         let events: [CameraEvent]
@@ -76,7 +79,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         let zoom: Float
     }
     private var pendingEvents: [PendingEvent] = []
-    private let maxPendingEvents = 120  // ~2 seconds at 60Hz; drops oldest if exceeded
 
     /// A single-sample pass that clears `target` to `clearColor` and stores it.
     private static func renderPass(for target: FrameTarget, clearColor: MTLClearColor) -> MTLRenderPassDescriptor {
@@ -260,7 +262,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         self.pendingEvents.removeAll()
         // Subscribe to publication-boundary camera events queue
         // (no-op for now; draw() drains the queue each frame)
-        gameModel.onCameraEventsQueued = {}
         // Apply persisted graphics settings (main-thread only; MTKView delegate).
         gameModel.settingsStore.apply(on: graphicsSink)
     }
@@ -442,7 +443,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
 
             // Drain pending events up to and including the current render frame's tick.
             // Events are delivered in tick order, each exactly once.
-            var drainedCount = 0
             while let nextPending = pendingEvents.first, nextPending.tick <= renderFrame.tick {
                 let synthesizedFrame = RenderFrame(
                     materialDirtyRects: [],
@@ -467,7 +467,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                     deltaTime: 0
                 )
                 pendingEvents.removeFirst()
-                drainedCount += 1
             }
 
             // Advance with the actual current render frame (may have empty events).

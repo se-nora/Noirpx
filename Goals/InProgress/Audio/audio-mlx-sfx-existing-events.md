@@ -1,7 +1,7 @@
 ---
 id: audio-mlx-sfx-existing-events
 title: Contact sounds for rock, sand, lava and the reactive pairs
-status: todo
+status: inprogress
 priority: 1
 complexity: 3
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: watchdog-idle-cave-default-tier
 title: Bring the idle-cave watchdog within the default-tier time budget
-status: todo
+status: inprogress
 priority: 25
 complexity: 2
 track: test

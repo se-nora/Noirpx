@@ -53,5 +53,15 @@ newly limited steps.
 (hung mac-debug clean), C2 (ios-simulator clean under the limit) and S4 (SIGHUP
 of the process group), and T2 and T3 assert exit code 124.
 
+Checked: `sh scripts/test-checks-build-gate.sh` exits 0 (about 110 s). The same
+self-test run against main's `checks.sh` fails T2 (clean wait mark), R1, R2, C1
+and C2; removing either Release wrapper fails only R1 or only R2.
+`NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` exits 0 (2356 XCTest
+passed, 37 skipped, 31 swift-testing passed).
+
+QA skipped: tooling and tests-infra only, no app paths; code review (APPROVE) and
+test (PASS) give command evidence for each criterion.
+
 Unverified: a real `--full` runs at delivery in `merge-goal.sh`; no real hung
-`xcodebuild` was exercised, only fakes.
+`xcodebuild` was exercised, only fakes; the SIGKILL exception in the header was
+checked by reading, no test sends SIGKILL.

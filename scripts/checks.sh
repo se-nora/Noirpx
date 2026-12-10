@@ -50,22 +50,21 @@
 # list, or against whichever of the two can be read when the other cannot (none
 # when neither can).
 #
-# Each of these builds runs under scripts/build-limit.py with a wall-clock limit
-# of 3600 s (NOIRPX_CHECKS_BUILD_LIMIT overrides it); time queued for a loop
-# build slot does not count. The same limit covers the xcodebuild clean of an
-# invalidated app build (named "invalidate mac-debug" or "invalidate
+# Each of these builds runs under scripts/build-limit.py with a wall-clock
+# limit of 3600 s (NOIRPX_CHECKS_BUILD_LIMIT overrides it); time queued for a
+# loop build slot does not count. The same limit covers the xcodebuild clean
+# of an invalidated app build (named "invalidate mac-debug" or "invalidate
 # ios-simulator"), --full's two Release app builds (named after their steps,
 # "hosted tests macOS Release build" and "headless smoke app build") and the
-# two replay steps (replay-gate, phased-replay-gate). On the limit the
-# command's whole process tree is killed and the step, and with it checks.sh,
-# exits 124 with a "timeout" error naming it. A timed-out build leaves no new
-# marker; a timed-out clean keeps the build's existing one, so the next run
-# cleans again. Package invalidation is an rm -rf of the configuration
-# directory and runs without a limit. The tree is also killed when
-# build-limit.py gets SIGINT, SIGTERM or SIGHUP or this shell (its pid) is
-# gone, but not when build-limit.py itself
-# gets SIGKILL, sent to it alone or to checks.sh's whole process group: the
-# command runs in a session of its own and keeps running.
+# two replay steps (replay-gate, phased-replay-gate). On the limit the command's
+# whole process tree is killed and the step, and with it checks.sh, exits 124
+# with a "timeout" error naming it. A timed-out build leaves no new marker; a
+# timed-out clean keeps the build's existing one, so the next run cleans again.
+# Package invalidation is an rm -rf of the configuration directory and runs
+# without a limit. The tree is also killed when build-limit.py gets SIGINT,
+# SIGTERM or SIGHUP or this shell (its pid) is gone, but not when build-limit.py
+# itself gets SIGKILL, sent to it alone or to checks.sh's whole process group:
+# the command runs in a session of its own and keeps running.
 #
 # The run re-executes itself once, after its arguments are checked, as
 # `<slot wrapper> heavy 2 <this script> <args>`, whoever started it. The wrapper
@@ -128,7 +127,9 @@ run_step() {
 # run_step runs its command with set -e off, so every command in the functions
 # below handles its own failure.
 
-# build_tool <build> <command...>: run a command under the build limit (scripts/build-limit.py), named <build> in its messages; every caller names its build.
+# build_tool <build> <command...>: run a command under the build limit
+# (scripts/build-limit.py), named <build> in its messages; every caller names
+# its build.
 build_tool() {
     bt_name="$1"; shift
     python3 scripts/build-limit.py "$bt_name" "$$" "$@"

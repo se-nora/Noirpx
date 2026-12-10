@@ -13,7 +13,7 @@ extension SandboxScenario {
         title: "Round crater, wall shadow",
         summary: "A gunpowder pocket blows a round, sand-floored crater into rock; an equal pocket beside a crystal wall leaves the rock behind the wall whole.",
         durationTicks: 96,
-        durationRationale: "An 8-tick lead-in shows the rock and both pockets whole. Fire at tick 8 sets off the open pocket (measured flashes created at ticks 9, 10, 12 and 14); fire at tick 30, after that flash has faded, sets off the pocket at the wall (ticks 31 and 32), so the per-tick caps of 8 blasts and 512 cells never mix the two. Measured, the last visible change (fire burning out, sand settling) is at tick 66; a 30-tick (half-second) hold ends the box at 96.",
+        durationRationale: "An 8-tick lead-in shows the rock and both pockets whole. Fire at tick 8 sets off the open pocket (measured flashes created at ticks 9, 10, 12 and 14); fire at tick 30, after that flash has faded, sets off the pocket at the wall (ticks 31 and 32), so the per-tick caps of 8 blasts and 512 cells never mix the two. Measured, the last visible change (fire burning out, sand settling) is at tick 65; a hold of just over half a second ends the box at 96.",
         worldWidth: 64,
         worldHeight: 50,
         seed: 1,

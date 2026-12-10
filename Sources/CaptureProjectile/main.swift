@@ -49,7 +49,12 @@ func ensureOutputDirectory(_ url: URL) throws {
 
 // MARK: - Capture
 
-let outputDir = URL(fileURLWithPath: "/Users/nora/.config/opencode/skills/noirpx-loop/state/goals/projectile-overlay-proof")
+let args = CommandLine.arguments
+guard args.count >= 2, !args[1].isEmpty else {
+    fputs("Usage: CaptureProjectile <output-directory>\n", stderr)
+    exit(1)
+}
+let outputDir = URL(fileURLWithPath: args[1])
 try ensureOutputDirectory(outputDir)
 
 let viewport = FixtureViewport(

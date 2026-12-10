@@ -59,11 +59,14 @@ for sound in sorted(set(keys.values())):
     for take in (3, 2, 1):
         number += 1
         passed = not (sound == "creature/healmender_hurt" and take == 2)
+        # The bundled region is the recorded one moved back by the 2112 priming frames
+        # CoreAudio trims, cut at the first decoded frame.
+        start, region = (4000, (1888, 1000 + number)) if take == 2 else (2048, (0, 936 + number))
         entries.append({"file": f"{sound}_{take}.m4a", "sound": sound, "take": take, "qa_pass": passed,
-                        "loop": False, "start_frame": 2048, "frames": 1000 + number})
+                        "loop": False, "start_frame": start, "frames": 1000 + number})
         if passed:
             takes[sound].insert(0, {"resource": f"sfx/{sound}_{take}.m4a",
-                                    "startFrame": 2048, "frames": 1000 + number})
+                                    "startFrame": region[0], "frames": region[1]})
 beds = {}
 for biome in biomes:
     number += 1

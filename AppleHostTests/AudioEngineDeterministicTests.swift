@@ -50,7 +50,8 @@ final class AudioEngineDeterministicTests: XCTestCase {
 
     private func makeEngine(
         samplesPerTick: Int = 735,
-        assetLoader: AudioAssetLoading = AudioAssetLoader()
+        assetLoader: AudioAssetLoading = AudioAssetLoader(),
+        soundCatalog: SoundCatalog? = nil
     ) -> (AudioEngine, DeterministicCollector) {
         let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
         let collector = DeterministicCollector()
@@ -60,8 +61,16 @@ final class AudioEngineDeterministicTests: XCTestCase {
         }
         let engine = AudioEngine(router: router, engineStartMode: .deterministic,
                                  assetLoader: assetLoader,
-                                 deterministicSamplesPerTick: samplesPerTick)
+                                 deterministicSamplesPerTick: samplesPerTick,
+                                 soundCatalog: soundCatalog)
         return (engine, collector)
+    }
+
+    /// Gain 1, so a mixed sample is the stub's sample times the event volume.
+    private var unityCatalog: SoundCatalog {
+        let take = SoundCatalog.Take(resource: "stub.caf", startFrame: nil, frames: nil)
+        let sound = SoundCatalog.Sound(takes: [take], gain: 1, retriggerTicks: SoundCatalog.defaultRetriggerTicks)
+        return SoundCatalog(sounds: ["explosionLow": sound, "materialContact": sound], beds: [:])
     }
 
     /// 1000 events (explosions, spell casts, creature vocals, material
@@ -203,7 +212,8 @@ final class AudioEngineDeterministicTests: XCTestCase {
     private func assertSingleEventOffset(samplesPerTick: Int, expectedStart: Int,
                                          file: StaticString = #filePath, line: UInt = #line) {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(samplesPerTick: samplesPerTick, assetLoader: loader)
+        let (engine, collector) = makeEngine(samplesPerTick: samplesPerTick, assetLoader: loader,
+                                             soundCatalog: unityCatalog)
         let t0: UInt64 = 1000
         engine.play(.materialContact(material: .solid, secondaryMaterial: nil, position: CellPosition(x: 0, y: 0),
                                      intensity: 0, tick: t0))
@@ -230,7 +240,7 @@ final class AudioEngineDeterministicTests: XCTestCase {
     func testBufferGrowthKeepsEarlierSamplesAndMixesTheLateEventInFull() {
         let frames = 1000
         let loader = ConstantAudioAssetLoader(frames: frames) { Float($0 + 1) / Float(frames) }
-        let (engine, collector) = makeEngine(assetLoader: loader)
+        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
         engine.play(.explosion(center: CellPosition(x: 0, y: 0), power: 50, velocity: nil, tick: 3))
         let before = samples(engine.renderDeterministicBuffer()!)
 

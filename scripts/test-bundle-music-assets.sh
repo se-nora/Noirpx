@@ -96,6 +96,33 @@ grep -q 'sanctuary/hearth\.m4a is a Git LFS pointer' out || fail "the LFS pointe
 listing | cmp -s first - || fail "a failing run changed the destination"
 cp hearth.m4a src/sanctuary/hearth.m4a
 
+# A version 3 manifest has no assets or defaults section, and gets none.
+mkdir dest-v3
+cat > dest-v3/AudioManifest.json <<'EOF'
+{
+  "version": 3,
+  "sounds": {
+    "spellCast": {"gain": 1.0, "retriggerTicks": 4, "takes": [{"resource": "spell.caf"}]}
+  },
+  "beds": {
+    "ambientBed-surface": {"resource": "sfx/ambience/surface.m4a", "loopStartFrame": 1, "loopFrames": 2, "gain": 0.5}
+  },
+  "music": {}
+}
+EOF
+cp dest-v3/AudioManifest.json manifest-v3.json
+sh "$bundle" --source src --dest dest-v3 > out 2>&1 || fail "the version 3 run failed"
+python3 - > out 2>&1 <<'PY' || fail "wrong version 3 AudioManifest.json"
+import json
+before = json.load(open("manifest-v3.json"))
+manifest = json.load(open("dest-v3/AudioManifest.json"))
+assert list(manifest) == ["version", "sounds", "beds", "music"], list(manifest)
+assert manifest["version"] == 3, manifest["version"]
+assert manifest["sounds"] == before["sounds"], manifest["sounds"]
+assert manifest["beds"] == before["beds"], manifest["beds"]
+assert manifest["music"] == json.load(open("expected-music.json")), manifest["music"]
+PY
+
 sed 's/"loop_frames": 1000}/"loop_frames": null}/' src/manifest.json > manifest.json
 cp manifest.json src/manifest.json
 run && fail "a missing loop region was accepted"

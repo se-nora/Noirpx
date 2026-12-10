@@ -115,6 +115,8 @@ from pathlib import Path
 source_dir, dest_dir = Path(sys.argv[1]), Path(sys.argv[2])
 manifest_path = dest_dir / "AudioManifest.json"
 errors = []
+# CoreAudio trims the AAC priming, so a take decodes this many frames before its recorded start_frame.
+priming_frames = 2112
 
 
 def fail(messages):
@@ -196,8 +198,12 @@ for key, sound, gain_text, *retrigger in rows("SFX_TABLE", (3, 4)):
                     or not is_frame_count(entry.get("frames")) or entry["frames"] == 0):
                 errors.append(f"{entry['file']} has no one-shot region")
                 continue
-            takes.append({"resource": f"sfx/{entry['file']}",
-                          "startFrame": entry["start_frame"], "frames": entry["frames"]})
+            start = max(0, entry["start_frame"] - priming_frames)
+            frames = entry["start_frame"] + entry["frames"] - priming_frames - start
+            if frames <= 0:
+                errors.append(f"{entry['file']} lies inside the trimmed priming")
+                continue
+            takes.append({"resource": f"sfx/{entry['file']}", "startFrame": start, "frames": frames})
     sounds[key] = {"gain": gain, "retriggerTicks": int(retrigger[0]) if retrigger else 4,
                    "takes": takes}
 

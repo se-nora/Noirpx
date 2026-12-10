@@ -1,65 +1,5 @@
 {
-  "version": 2,
-  "assets": {
-    "explosionLow": "explosion-low",
-    "explosionMedium": "explosion-medium",
-    "explosionHigh": "explosion-high",
-    "spellCast": "spell",
-    "spellFireball": "spell-fireball",
-    "creatureHurt": "creature-hurt",
-    "creatureDeath": "creature-death",
-    "creatureHurt-crawler": "creature-crawler-hurt",
-    "creatureDeath-crawler": "creature-crawler-death",
-    "creatureHurt-basher": "creature-basher-hurt",
-    "creatureDeath-basher": "creature-basher-death",
-    "creatureHurt-scuttler": "creature-scuttler-hurt",
-    "creatureDeath-scuttler": "creature-scuttler-death",
-    "creatureHurt-bounder": "creature-bounder-hurt",
-    "creatureDeath-bounder": "creature-bounder-death",
-    "creatureHurt-skitter": "creature-skitter-hurt",
-    "creatureDeath-skitter": "creature-skitter-death",
-    "creatureHurt-emberwing": "creature-emberwing-hurt",
-    "creatureDeath-emberwing": "creature-emberwing-death",
-    "creatureHurt-slimeskimmer": "creature-slimeskimmer-hurt",
-    "creatureDeath-slimeskimmer": "creature-slimeskimmer-death",
-    "creatureHurt-crystalstalker": "creature-crystalstalker-hurt",
-    "creatureDeath-crystalstalker": "creature-crystalstalker-death",
-    "creatureHurt-spitling": "creature-spitling-hurt",
-    "creatureDeath-spitling": "creature-spitling-death",
-    "creatureHurt-chargeshade": "creature-chargeshade-hurt",
-    "creatureDeath-chargeshade": "creature-chargeshade-death",
-    "creatureHurt-burstback": "creature-burstback-hurt",
-    "creatureDeath-burstback": "creature-burstback-death",
-    "creatureHurt-turretmoth": "creature-turretmoth-hurt",
-    "creatureDeath-turretmoth": "creature-turretmoth-death",
-    "creatureHurt-healmender": "creature-healmender-hurt",
-    "creatureDeath-healmender": "creature-healmender-death",
-    "creatureHurt-cowardmite": "creature-cowardmite-hurt",
-    "creatureDeath-cowardmite": "creature-cowardmite-death",
-    "creatureHurt-suicidegrub": "creature-suicidegrub-hurt",
-    "creatureDeath-suicidegrub": "creature-suicidegrub-death",
-    "creatureHurt-smallworm": "creature-smallworm-hurt",
-    "creatureDeath-smallworm": "creature-smallworm-death",
-    "creatureHurt-largeworm": "creature-largeworm-hurt",
-    "creatureDeath-largeworm": "creature-largeworm-death",
-    "creatureHurt-broodmaw": "creature-broodmaw-hurt",
-    "creatureDeath-broodmaw": "creature-broodmaw-death",
-    "creatureHurt-broodmite": "creature-broodmite-hurt",
-    "creatureDeath-broodmite": "creature-broodmite-death",
-    "creatureHurt-splitwing": "creature-splitwing-hurt",
-    "creatureDeath-splitwing": "creature-splitwing-death",
-    "creatureHurt-splitling": "creature-splitling-hurt",
-    "creatureDeath-splitling": "creature-splitling-death",
-    "materialContact": "material-contact",
-    "ambientSurface": "ambient-surface",
-    "ambientMine": "ambient-mine",
-    "impact-water": "water-splash",
-    "impact-fire": "fire-crackle"
-  },
-  "defaults": {
-    "spell": "spell",
-    "ambient": "ambient-surface"
-  },
+  "version": 3,
   "music": {
     "music-surface-base": {
       "source": "biome/surface/explore_a",
@@ -229,18 +169,18 @@
       "takes": [
         {
           "resource": "sfx/material/explosion_small_1.m4a",
-          "startFrame": 2048,
-          "frames": 69408
+          "startFrame": 0,
+          "frames": 69344
         },
         {
           "resource": "sfx/material/explosion_small_2.m4a",
-          "startFrame": 2048,
-          "frames": 65754
+          "startFrame": 0,
+          "frames": 65690
         },
         {
           "resource": "sfx/material/explosion_small_3.m4a",
-          "startFrame": 2048,
-          "frames": 72506
+          "startFrame": 0,
+          "frames": 72442
         }
       ]
     },
@@ -250,18 +190,18 @@
       "takes": [
         {
           "resource": "sfx/material/explosion_medium_1.m4a",
-          "startFrame": 2048,
-          "frames": 120075
+          "startFrame": 0,
+          "frames": 120011
         },
         {
           "resource": "sfx/material/explosion_medium_2.m4a",
-          "startFrame": 2048,
-          "frames": 113502
+          "startFrame": 0,
+          "frames": 113438
         },
         {
           "resource": "sfx/material/explosion_medium_3.m4a",
-          "startFrame": 2048,
-          "frames": 124664
+          "startFrame": 0,
+          "frames": 124600
         }
       ]
     },
@@ -271,18 +211,18 @@
       "takes": [
         {
           "resource": "sfx/material/explosion_large_1.m4a",
-          "startFrame": 2048,
-          "frames": 176610
+          "startFrame": 0,
+          "frames": 176546
         },
         {
           "resource": "sfx/material/explosion_large_2.m4a",
-          "startFrame": 2048,
-          "frames": 202693
+          "startFrame": 0,
+          "frames": 202629
         },
         {
           "resource": "sfx/material/explosion_large_3.m4a",
-          "startFrame": 2048,
-          "frames": 183581
+          "startFrame": 0,
+          "frames": 183517
         }
       ]
     },
@@ -292,23 +232,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_magic_missile_1.m4a",
-          "startFrame": 2048,
-          "frames": 33437
+          "startFrame": 0,
+          "frames": 33373
         },
         {
           "resource": "sfx/wand/cast_magic_missile_2.m4a",
-          "startFrame": 2048,
-          "frames": 35214
+          "startFrame": 0,
+          "frames": 35150
         },
         {
           "resource": "sfx/wand/cast_magic_missile_3.m4a",
-          "startFrame": 2048,
-          "frames": 41134
+          "startFrame": 0,
+          "frames": 41070
         },
         {
           "resource": "sfx/wand/cast_magic_missile_4.m4a",
-          "startFrame": 2048,
-          "frames": 40144
+          "startFrame": 0,
+          "frames": 40080
         }
       ]
     },
@@ -318,23 +258,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_magic_missile_1.m4a",
-          "startFrame": 2048,
-          "frames": 33437
+          "startFrame": 0,
+          "frames": 33373
         },
         {
           "resource": "sfx/wand/cast_magic_missile_2.m4a",
-          "startFrame": 2048,
-          "frames": 35214
+          "startFrame": 0,
+          "frames": 35150
         },
         {
           "resource": "sfx/wand/cast_magic_missile_3.m4a",
-          "startFrame": 2048,
-          "frames": 41134
+          "startFrame": 0,
+          "frames": 41070
         },
         {
           "resource": "sfx/wand/cast_magic_missile_4.m4a",
-          "startFrame": 2048,
-          "frames": 40144
+          "startFrame": 0,
+          "frames": 40080
         }
       ]
     },
@@ -344,23 +284,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_firebolt_1.m4a",
-          "startFrame": 2048,
-          "frames": 77116
+          "startFrame": 0,
+          "frames": 77052
         },
         {
           "resource": "sfx/wand/cast_firebolt_2.m4a",
-          "startFrame": 2048,
-          "frames": 54321
+          "startFrame": 0,
+          "frames": 54257
         },
         {
           "resource": "sfx/wand/cast_firebolt_3.m4a",
-          "startFrame": 2048,
-          "frames": 71767
+          "startFrame": 0,
+          "frames": 71703
         },
         {
           "resource": "sfx/wand/cast_firebolt_4.m4a",
-          "startFrame": 2048,
-          "frames": 52366
+          "startFrame": 0,
+          "frames": 52302
         }
       ]
     },
@@ -370,23 +310,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_acid_spray_1.m4a",
-          "startFrame": 2048,
-          "frames": 55010
+          "startFrame": 0,
+          "frames": 54946
         },
         {
           "resource": "sfx/wand/cast_acid_spray_2.m4a",
-          "startFrame": 2048,
-          "frames": 53985
+          "startFrame": 0,
+          "frames": 53921
         },
         {
           "resource": "sfx/wand/cast_acid_spray_3.m4a",
-          "startFrame": 2048,
-          "frames": 55809
+          "startFrame": 0,
+          "frames": 55745
         },
         {
           "resource": "sfx/wand/cast_acid_spray_4.m4a",
-          "startFrame": 2048,
-          "frames": 52481
+          "startFrame": 0,
+          "frames": 52417
         }
       ]
     },
@@ -396,23 +336,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_blood_boil_1.m4a",
-          "startFrame": 2048,
-          "frames": 67465
+          "startFrame": 0,
+          "frames": 67401
         },
         {
           "resource": "sfx/wand/cast_blood_boil_2.m4a",
-          "startFrame": 2048,
-          "frames": 73369
+          "startFrame": 0,
+          "frames": 73305
         },
         {
           "resource": "sfx/wand/cast_blood_boil_3.m4a",
-          "startFrame": 2048,
-          "frames": 52155
+          "startFrame": 0,
+          "frames": 52091
         },
         {
           "resource": "sfx/wand/cast_blood_boil_4.m4a",
-          "startFrame": 2048,
-          "frames": 78840
+          "startFrame": 0,
+          "frames": 78776
         }
       ]
     },
@@ -422,23 +362,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_bomb_1.m4a",
-          "startFrame": 2048,
-          "frames": 37030
+          "startFrame": 0,
+          "frames": 36966
         },
         {
           "resource": "sfx/wand/cast_bomb_2.m4a",
-          "startFrame": 2048,
-          "frames": 28981
+          "startFrame": 0,
+          "frames": 28917
         },
         {
           "resource": "sfx/wand/cast_bomb_3.m4a",
-          "startFrame": 2048,
-          "frames": 31400
+          "startFrame": 0,
+          "frames": 31336
         },
         {
           "resource": "sfx/wand/cast_bomb_4.m4a",
-          "startFrame": 2048,
-          "frames": 34561
+          "startFrame": 0,
+          "frames": 34497
         }
       ]
     },
@@ -448,23 +388,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_dig_bolt_1.m4a",
-          "startFrame": 2048,
-          "frames": 37458
+          "startFrame": 0,
+          "frames": 37394
         },
         {
           "resource": "sfx/wand/cast_dig_bolt_2.m4a",
-          "startFrame": 2048,
-          "frames": 37858
+          "startFrame": 0,
+          "frames": 37794
         },
         {
           "resource": "sfx/wand/cast_dig_bolt_3.m4a",
-          "startFrame": 2048,
-          "frames": 37263
+          "startFrame": 0,
+          "frames": 37199
         },
         {
           "resource": "sfx/wand/cast_dig_bolt_4.m4a",
-          "startFrame": 2048,
-          "frames": 28720
+          "startFrame": 0,
+          "frames": 28656
         }
       ]
     },
@@ -474,23 +414,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_golden_touch_1.m4a",
-          "startFrame": 2048,
-          "frames": 83476
+          "startFrame": 0,
+          "frames": 83412
         },
         {
           "resource": "sfx/wand/cast_golden_touch_2.m4a",
-          "startFrame": 2048,
-          "frames": 81047
+          "startFrame": 0,
+          "frames": 80983
         },
         {
           "resource": "sfx/wand/cast_golden_touch_3.m4a",
-          "startFrame": 2048,
-          "frames": 84757
+          "startFrame": 0,
+          "frames": 84693
         },
         {
           "resource": "sfx/wand/cast_golden_touch_4.m4a",
-          "startFrame": 2048,
-          "frames": 86456
+          "startFrame": 0,
+          "frames": 86392
         }
       ]
     },
@@ -500,23 +440,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_gunpowder_blast_1.m4a",
-          "startFrame": 2048,
-          "frames": 33101
+          "startFrame": 0,
+          "frames": 33037
         },
         {
           "resource": "sfx/wand/cast_gunpowder_blast_2.m4a",
-          "startFrame": 2048,
-          "frames": 34904
+          "startFrame": 0,
+          "frames": 34840
         },
         {
           "resource": "sfx/wand/cast_gunpowder_blast_3.m4a",
-          "startFrame": 2048,
-          "frames": 39320
+          "startFrame": 0,
+          "frames": 39256
         },
         {
           "resource": "sfx/wand/cast_gunpowder_blast_4.m4a",
-          "startFrame": 2048,
-          "frames": 37606
+          "startFrame": 0,
+          "frames": 37542
         }
       ]
     },
@@ -526,23 +466,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_ice_shard_1.m4a",
-          "startFrame": 2048,
-          "frames": 31911
+          "startFrame": 0,
+          "frames": 31847
         },
         {
           "resource": "sfx/wand/cast_ice_shard_2.m4a",
-          "startFrame": 2048,
-          "frames": 37261
+          "startFrame": 0,
+          "frames": 37197
         },
         {
           "resource": "sfx/wand/cast_ice_shard_3.m4a",
-          "startFrame": 2048,
-          "frames": 40304
+          "startFrame": 0,
+          "frames": 40240
         },
         {
           "resource": "sfx/wand/cast_ice_shard_4.m4a",
-          "startFrame": 2048,
-          "frames": 39632
+          "startFrame": 0,
+          "frames": 39568
         }
       ]
     },
@@ -552,23 +492,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_lava_lob_1.m4a",
-          "startFrame": 2048,
-          "frames": 71756
+          "startFrame": 0,
+          "frames": 71692
         },
         {
           "resource": "sfx/wand/cast_lava_lob_2.m4a",
-          "startFrame": 2048,
-          "frames": 70526
+          "startFrame": 0,
+          "frames": 70462
         },
         {
           "resource": "sfx/wand/cast_lava_lob_3.m4a",
-          "startFrame": 2048,
-          "frames": 56149
+          "startFrame": 0,
+          "frames": 56085
         },
         {
           "resource": "sfx/wand/cast_lava_lob_4.m4a",
-          "startFrame": 2048,
-          "frames": 70126
+          "startFrame": 0,
+          "frames": 70062
         }
       ]
     },
@@ -578,23 +518,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_steam_cloud_1.m4a",
-          "startFrame": 2048,
-          "frames": 72696
+          "startFrame": 0,
+          "frames": 72632
         },
         {
           "resource": "sfx/wand/cast_steam_cloud_2.m4a",
-          "startFrame": 2048,
-          "frames": 81199
+          "startFrame": 0,
+          "frames": 81135
         },
         {
           "resource": "sfx/wand/cast_steam_cloud_3.m4a",
-          "startFrame": 2048,
-          "frames": 56139
+          "startFrame": 0,
+          "frames": 56075
         },
         {
           "resource": "sfx/wand/cast_steam_cloud_4.m4a",
-          "startFrame": 2048,
-          "frames": 56900
+          "startFrame": 0,
+          "frames": 56836
         }
       ]
     },
@@ -604,23 +544,23 @@
       "takes": [
         {
           "resource": "sfx/wand/cast_waterjet_1.m4a",
-          "startFrame": 2048,
-          "frames": 57497
+          "startFrame": 0,
+          "frames": 57433
         },
         {
           "resource": "sfx/wand/cast_waterjet_2.m4a",
-          "startFrame": 2048,
-          "frames": 46526
+          "startFrame": 0,
+          "frames": 46462
         },
         {
           "resource": "sfx/wand/cast_waterjet_3.m4a",
-          "startFrame": 2048,
-          "frames": 64612
+          "startFrame": 0,
+          "frames": 64548
         },
         {
           "resource": "sfx/wand/cast_waterjet_4.m4a",
-          "startFrame": 2048,
-          "frames": 62761
+          "startFrame": 0,
+          "frames": 62697
         }
       ]
     },
@@ -630,18 +570,18 @@
       "takes": [
         {
           "resource": "sfx/creature/crawler_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 16851
+          "startFrame": 0,
+          "frames": 16787
         },
         {
           "resource": "sfx/creature/crawler_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 38556
+          "startFrame": 0,
+          "frames": 38492
         },
         {
           "resource": "sfx/creature/crawler_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 19429
+          "startFrame": 0,
+          "frames": 19365
         }
       ]
     },
@@ -651,13 +591,13 @@
       "takes": [
         {
           "resource": "sfx/creature/crawler_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 21660
+          "startFrame": 0,
+          "frames": 21596
         },
         {
           "resource": "sfx/creature/crawler_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 21186
+          "startFrame": 0,
+          "frames": 21122
         }
       ]
     },
@@ -667,18 +607,18 @@
       "takes": [
         {
           "resource": "sfx/creature/basher_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 27964
+          "startFrame": 0,
+          "frames": 27900
         },
         {
           "resource": "sfx/creature/basher_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 27243
+          "startFrame": 0,
+          "frames": 27179
         },
         {
           "resource": "sfx/creature/basher_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 28416
+          "startFrame": 0,
+          "frames": 28352
         }
       ]
     },
@@ -688,13 +628,13 @@
       "takes": [
         {
           "resource": "sfx/creature/basher_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 29372
+          "startFrame": 0,
+          "frames": 29308
         },
         {
           "resource": "sfx/creature/basher_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 39491
+          "startFrame": 0,
+          "frames": 39427
         }
       ]
     },
@@ -704,18 +644,18 @@
       "takes": [
         {
           "resource": "sfx/creature/scuttler_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 37276
+          "startFrame": 0,
+          "frames": 37212
         },
         {
           "resource": "sfx/creature/scuttler_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 13974
+          "startFrame": 0,
+          "frames": 13910
         },
         {
           "resource": "sfx/creature/scuttler_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 12918
+          "startFrame": 0,
+          "frames": 12854
         }
       ]
     },
@@ -725,13 +665,13 @@
       "takes": [
         {
           "resource": "sfx/creature/scuttler_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 35445
+          "startFrame": 0,
+          "frames": 35381
         },
         {
           "resource": "sfx/creature/scuttler_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 28573
+          "startFrame": 0,
+          "frames": 28509
         }
       ]
     },
@@ -741,18 +681,18 @@
       "takes": [
         {
           "resource": "sfx/creature/bounder_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 39209
+          "startFrame": 0,
+          "frames": 39145
         },
         {
           "resource": "sfx/creature/bounder_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 37772
+          "startFrame": 0,
+          "frames": 37708
         },
         {
           "resource": "sfx/creature/bounder_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 37282
+          "startFrame": 0,
+          "frames": 37218
         }
       ]
     },
@@ -762,13 +702,13 @@
       "takes": [
         {
           "resource": "sfx/creature/bounder_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 39208
+          "startFrame": 0,
+          "frames": 39144
         },
         {
           "resource": "sfx/creature/bounder_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 23415
+          "startFrame": 0,
+          "frames": 23351
         }
       ]
     },
@@ -778,18 +718,18 @@
       "takes": [
         {
           "resource": "sfx/creature/skitter_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 16973
+          "startFrame": 0,
+          "frames": 16909
         },
         {
           "resource": "sfx/creature/skitter_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 15695
+          "startFrame": 0,
+          "frames": 15631
         },
         {
           "resource": "sfx/creature/skitter_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 18746
+          "startFrame": 0,
+          "frames": 18682
         }
       ]
     },
@@ -799,13 +739,13 @@
       "takes": [
         {
           "resource": "sfx/creature/skitter_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 14731
+          "startFrame": 0,
+          "frames": 14667
         },
         {
           "resource": "sfx/creature/skitter_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 20344
+          "startFrame": 0,
+          "frames": 20280
         }
       ]
     },
@@ -815,18 +755,18 @@
       "takes": [
         {
           "resource": "sfx/creature/emberwing_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 19225
+          "startFrame": 0,
+          "frames": 19161
         },
         {
           "resource": "sfx/creature/emberwing_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 21583
+          "startFrame": 0,
+          "frames": 21519
         },
         {
           "resource": "sfx/creature/emberwing_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 23904
+          "startFrame": 0,
+          "frames": 23840
         }
       ]
     },
@@ -836,13 +776,13 @@
       "takes": [
         {
           "resource": "sfx/creature/emberwing_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 24209
+          "startFrame": 0,
+          "frames": 24145
         },
         {
           "resource": "sfx/creature/emberwing_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 20775
+          "startFrame": 0,
+          "frames": 20711
         }
       ]
     },
@@ -852,18 +792,18 @@
       "takes": [
         {
           "resource": "sfx/creature/slimeskimmer_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 29267
+          "startFrame": 0,
+          "frames": 29203
         },
         {
           "resource": "sfx/creature/slimeskimmer_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 32874
+          "startFrame": 0,
+          "frames": 32810
         },
         {
           "resource": "sfx/creature/slimeskimmer_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 31992
+          "startFrame": 0,
+          "frames": 31928
         }
       ]
     },
@@ -873,13 +813,13 @@
       "takes": [
         {
           "resource": "sfx/creature/slimeskimmer_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 32396
+          "startFrame": 0,
+          "frames": 32332
         },
         {
           "resource": "sfx/creature/slimeskimmer_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 31881
+          "startFrame": 0,
+          "frames": 31817
         }
       ]
     },
@@ -889,18 +829,18 @@
       "takes": [
         {
           "resource": "sfx/creature/crystalstalker_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 14579
+          "startFrame": 0,
+          "frames": 14515
         },
         {
           "resource": "sfx/creature/crystalstalker_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 33382
+          "startFrame": 0,
+          "frames": 33318
         },
         {
           "resource": "sfx/creature/crystalstalker_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 20348
+          "startFrame": 0,
+          "frames": 20284
         }
       ]
     },
@@ -910,13 +850,13 @@
       "takes": [
         {
           "resource": "sfx/creature/crystalstalker_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 42571
+          "startFrame": 0,
+          "frames": 42507
         },
         {
           "resource": "sfx/creature/crystalstalker_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 36609
+          "startFrame": 0,
+          "frames": 36545
         }
       ]
     },
@@ -926,18 +866,18 @@
       "takes": [
         {
           "resource": "sfx/creature/spitling_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 37946
+          "startFrame": 0,
+          "frames": 37882
         },
         {
           "resource": "sfx/creature/spitling_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 38156
+          "startFrame": 0,
+          "frames": 38092
         },
         {
           "resource": "sfx/creature/spitling_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 38783
+          "startFrame": 0,
+          "frames": 38719
         }
       ]
     },
@@ -947,13 +887,13 @@
       "takes": [
         {
           "resource": "sfx/creature/spitling_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 36747
+          "startFrame": 0,
+          "frames": 36683
         },
         {
           "resource": "sfx/creature/spitling_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 36785
+          "startFrame": 0,
+          "frames": 36721
         }
       ]
     },
@@ -963,18 +903,18 @@
       "takes": [
         {
           "resource": "sfx/creature/chargeshade_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 39068
+          "startFrame": 0,
+          "frames": 39004
         },
         {
           "resource": "sfx/creature/chargeshade_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 40291
+          "startFrame": 0,
+          "frames": 40227
         },
         {
           "resource": "sfx/creature/chargeshade_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 34050
+          "startFrame": 0,
+          "frames": 33986
         }
       ]
     },
@@ -984,13 +924,13 @@
       "takes": [
         {
           "resource": "sfx/creature/chargeshade_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 40357
+          "startFrame": 0,
+          "frames": 40293
         },
         {
           "resource": "sfx/creature/chargeshade_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 37616
+          "startFrame": 0,
+          "frames": 37552
         }
       ]
     },
@@ -1000,18 +940,18 @@
       "takes": [
         {
           "resource": "sfx/creature/burstback_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 33195
+          "startFrame": 0,
+          "frames": 33131
         },
         {
           "resource": "sfx/creature/burstback_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 38522
+          "startFrame": 0,
+          "frames": 38458
         },
         {
           "resource": "sfx/creature/burstback_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 42531
+          "startFrame": 0,
+          "frames": 42467
         }
       ]
     },
@@ -1021,13 +961,13 @@
       "takes": [
         {
           "resource": "sfx/creature/burstback_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 37071
+          "startFrame": 0,
+          "frames": 37007
         },
         {
           "resource": "sfx/creature/burstback_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 33829
+          "startFrame": 0,
+          "frames": 33765
         }
       ]
     },
@@ -1037,18 +977,18 @@
       "takes": [
         {
           "resource": "sfx/creature/turretmoth_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 33190
+          "startFrame": 0,
+          "frames": 33126
         },
         {
           "resource": "sfx/creature/turretmoth_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 21874
+          "startFrame": 0,
+          "frames": 21810
         },
         {
           "resource": "sfx/creature/turretmoth_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 23909
+          "startFrame": 0,
+          "frames": 23845
         }
       ]
     },
@@ -1058,13 +998,13 @@
       "takes": [
         {
           "resource": "sfx/creature/turretmoth_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 35343
+          "startFrame": 0,
+          "frames": 35279
         },
         {
           "resource": "sfx/creature/turretmoth_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 34809
+          "startFrame": 0,
+          "frames": 34745
         }
       ]
     },
@@ -1074,13 +1014,13 @@
       "takes": [
         {
           "resource": "sfx/creature/healmender_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 34830
+          "startFrame": 0,
+          "frames": 34766
         },
         {
           "resource": "sfx/creature/healmender_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 36055
+          "startFrame": 0,
+          "frames": 35991
         }
       ]
     },
@@ -1090,13 +1030,13 @@
       "takes": [
         {
           "resource": "sfx/creature/healmender_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 31639
+          "startFrame": 0,
+          "frames": 31575
         },
         {
           "resource": "sfx/creature/healmender_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 35111
+          "startFrame": 0,
+          "frames": 35047
         }
       ]
     },
@@ -1106,18 +1046,18 @@
       "takes": [
         {
           "resource": "sfx/creature/cowardmite_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 8864
+          "startFrame": 0,
+          "frames": 8800
         },
         {
           "resource": "sfx/creature/cowardmite_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 20587
+          "startFrame": 0,
+          "frames": 20523
         },
         {
           "resource": "sfx/creature/cowardmite_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 14432
+          "startFrame": 0,
+          "frames": 14368
         }
       ]
     },
@@ -1127,13 +1067,13 @@
       "takes": [
         {
           "resource": "sfx/creature/cowardmite_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 19189
+          "startFrame": 0,
+          "frames": 19125
         },
         {
           "resource": "sfx/creature/cowardmite_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 16791
+          "startFrame": 0,
+          "frames": 16727
         }
       ]
     },
@@ -1143,18 +1083,18 @@
       "takes": [
         {
           "resource": "sfx/creature/suicidegrub_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 28665
+          "startFrame": 0,
+          "frames": 28601
         },
         {
           "resource": "sfx/creature/suicidegrub_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 32391
+          "startFrame": 0,
+          "frames": 32327
         },
         {
           "resource": "sfx/creature/suicidegrub_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 35883
+          "startFrame": 0,
+          "frames": 35819
         }
       ]
     },
@@ -1164,13 +1104,13 @@
       "takes": [
         {
           "resource": "sfx/creature/suicidegrub_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 37514
+          "startFrame": 0,
+          "frames": 37450
         },
         {
           "resource": "sfx/creature/suicidegrub_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 40962
+          "startFrame": 0,
+          "frames": 40898
         }
       ]
     },
@@ -1180,18 +1120,18 @@
       "takes": [
         {
           "resource": "sfx/creature/smallworm_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 36590
+          "startFrame": 0,
+          "frames": 36526
         },
         {
           "resource": "sfx/creature/smallworm_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 34051
+          "startFrame": 0,
+          "frames": 33987
         },
         {
           "resource": "sfx/creature/smallworm_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 33212
+          "startFrame": 0,
+          "frames": 33148
         }
       ]
     },
@@ -1201,13 +1141,13 @@
       "takes": [
         {
           "resource": "sfx/creature/smallworm_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 38293
+          "startFrame": 0,
+          "frames": 38229
         },
         {
           "resource": "sfx/creature/smallworm_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 20635
+          "startFrame": 0,
+          "frames": 20571
         }
       ]
     },
@@ -1217,18 +1157,18 @@
       "takes": [
         {
           "resource": "sfx/creature/largeworm_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 37272
+          "startFrame": 0,
+          "frames": 37208
         },
         {
           "resource": "sfx/creature/largeworm_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 37500
+          "startFrame": 0,
+          "frames": 37436
         },
         {
           "resource": "sfx/creature/largeworm_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 29322
+          "startFrame": 0,
+          "frames": 29258
         }
       ]
     },
@@ -1238,13 +1178,13 @@
       "takes": [
         {
           "resource": "sfx/creature/largeworm_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 35622
+          "startFrame": 0,
+          "frames": 35558
         },
         {
           "resource": "sfx/creature/largeworm_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 37913
+          "startFrame": 0,
+          "frames": 37849
         }
       ]
     },
@@ -1254,18 +1194,18 @@
       "takes": [
         {
           "resource": "sfx/creature/broodmaw_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 38454
+          "startFrame": 0,
+          "frames": 38390
         },
         {
           "resource": "sfx/creature/broodmaw_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 33384
+          "startFrame": 0,
+          "frames": 33320
         },
         {
           "resource": "sfx/creature/broodmaw_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 33881
+          "startFrame": 0,
+          "frames": 33817
         }
       ]
     },
@@ -1275,13 +1215,13 @@
       "takes": [
         {
           "resource": "sfx/creature/broodmaw_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 28279
+          "startFrame": 0,
+          "frames": 28215
         },
         {
           "resource": "sfx/creature/broodmaw_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 37792
+          "startFrame": 0,
+          "frames": 37728
         }
       ]
     },
@@ -1291,18 +1231,18 @@
       "takes": [
         {
           "resource": "sfx/creature/broodmite_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 33454
+          "startFrame": 0,
+          "frames": 33390
         },
         {
           "resource": "sfx/creature/broodmite_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 39546
+          "startFrame": 0,
+          "frames": 39482
         },
         {
           "resource": "sfx/creature/broodmite_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 35664
+          "startFrame": 0,
+          "frames": 35600
         }
       ]
     },
@@ -1312,13 +1252,13 @@
       "takes": [
         {
           "resource": "sfx/creature/broodmite_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 35153
+          "startFrame": 0,
+          "frames": 35089
         },
         {
           "resource": "sfx/creature/broodmite_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 35787
+          "startFrame": 0,
+          "frames": 35723
         }
       ]
     },
@@ -1328,18 +1268,18 @@
       "takes": [
         {
           "resource": "sfx/creature/splitwing_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 35422
+          "startFrame": 0,
+          "frames": 35358
         },
         {
           "resource": "sfx/creature/splitwing_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 37246
+          "startFrame": 0,
+          "frames": 37182
         },
         {
           "resource": "sfx/creature/splitwing_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 38782
+          "startFrame": 0,
+          "frames": 38718
         }
       ]
     },
@@ -1349,13 +1289,13 @@
       "takes": [
         {
           "resource": "sfx/creature/splitwing_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 38460
+          "startFrame": 0,
+          "frames": 38396
         },
         {
           "resource": "sfx/creature/splitwing_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 40363
+          "startFrame": 0,
+          "frames": 40299
         }
       ]
     },
@@ -1365,18 +1305,18 @@
       "takes": [
         {
           "resource": "sfx/creature/splitling_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 38398
+          "startFrame": 0,
+          "frames": 38334
         },
         {
           "resource": "sfx/creature/splitling_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 21211
+          "startFrame": 0,
+          "frames": 21147
         },
         {
           "resource": "sfx/creature/splitling_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 22940
+          "startFrame": 0,
+          "frames": 22876
         }
       ]
     },
@@ -1386,13 +1326,13 @@
       "takes": [
         {
           "resource": "sfx/creature/splitling_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 41582
+          "startFrame": 0,
+          "frames": 41518
         },
         {
           "resource": "sfx/creature/splitling_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 30281
+          "startFrame": 0,
+          "frames": 30217
         }
       ]
     },
@@ -1402,18 +1342,18 @@
       "takes": [
         {
           "resource": "sfx/creature/generic_hurt_1.m4a",
-          "startFrame": 2048,
-          "frames": 30754
+          "startFrame": 0,
+          "frames": 30690
         },
         {
           "resource": "sfx/creature/generic_hurt_2.m4a",
-          "startFrame": 2048,
-          "frames": 34451
+          "startFrame": 0,
+          "frames": 34387
         },
         {
           "resource": "sfx/creature/generic_hurt_3.m4a",
-          "startFrame": 2048,
-          "frames": 32267
+          "startFrame": 0,
+          "frames": 32203
         }
       ]
     },
@@ -1423,13 +1363,13 @@
       "takes": [
         {
           "resource": "sfx/creature/generic_death_1.m4a",
-          "startFrame": 2048,
-          "frames": 31036
+          "startFrame": 0,
+          "frames": 30972
         },
         {
           "resource": "sfx/creature/generic_death_2.m4a",
-          "startFrame": 2048,
-          "frames": 33159
+          "startFrame": 0,
+          "frames": 33095
         }
       ]
     },
@@ -1439,28 +1379,28 @@
       "takes": [
         {
           "resource": "sfx/material/splash_1.m4a",
-          "startFrame": 2048,
-          "frames": 40417
+          "startFrame": 0,
+          "frames": 40353
         },
         {
           "resource": "sfx/material/splash_2.m4a",
-          "startFrame": 2048,
-          "frames": 43758
+          "startFrame": 0,
+          "frames": 43694
         },
         {
           "resource": "sfx/material/splash_3.m4a",
-          "startFrame": 2048,
-          "frames": 41685
+          "startFrame": 0,
+          "frames": 41621
         },
         {
           "resource": "sfx/material/splash_4.m4a",
-          "startFrame": 2048,
-          "frames": 43097
+          "startFrame": 0,
+          "frames": 43033
         },
         {
           "resource": "sfx/material/splash_5.m4a",
-          "startFrame": 2048,
-          "frames": 39211
+          "startFrame": 0,
+          "frames": 39147
         }
       ]
     },
@@ -1470,23 +1410,23 @@
       "takes": [
         {
           "resource": "sfx/material/ignite_1.m4a",
-          "startFrame": 2048,
-          "frames": 27230
+          "startFrame": 0,
+          "frames": 27166
         },
         {
           "resource": "sfx/material/ignite_2.m4a",
-          "startFrame": 2048,
-          "frames": 24407
+          "startFrame": 0,
+          "frames": 24343
         },
         {
           "resource": "sfx/material/ignite_3.m4a",
-          "startFrame": 2048,
-          "frames": 20944
+          "startFrame": 0,
+          "frames": 20880
         },
         {
           "resource": "sfx/material/ignite_4.m4a",
-          "startFrame": 2048,
-          "frames": 23506
+          "startFrame": 0,
+          "frames": 23442
         }
       ]
     },

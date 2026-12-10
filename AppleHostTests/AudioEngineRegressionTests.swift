@@ -5,17 +5,21 @@ import XCTest
 
 final class AudioEngineRegressionTests: XCTestCase {
 
-    /// `play()` reads the contact table without a lock, so only `init` may build
-    /// it. A rebuild on the audio queue shows up as contact asset loads there.
-    func testContactTableIsNotRebuiltOnTheAudioQueue() {
+    /// Takes are decoded on the preload queue. `audioQueue` mixes and must
+    /// never wait for a file, neither at preload nor at play time.
+    func testNoTakeIsLoadedOnTheAudioQueue() {
         let loader = QueueRecordingLoader()
-        let engine = makeEngine(loader: loader)
-        engine.audioQueue.sync {} // preload has finished
+        let engine = AudioEngine(
+            router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
+            engineStartMode: .skipped,
+            assetLoader: loader,
+            preloadSynchronously: false
+        )
+        engine.waitForPreloadForTesting()
+        XCTAssertEqual(deliver(engine, at: CellPosition(x: 0, y: 0), tick: 1), 1)
 
-        let contactAssets = Set(engine.contactBufferTable.values).subtracting(["material-contact"])
-        XCTAssertFalse(contactAssets.isEmpty)
-        XCTAssertFalse(loader.namesLoadedOnAudioQueue.isEmpty, "preload must be observed")
-        XCTAssertEqual(loader.namesLoadedOnAudioQueue.intersection(contactAssets), [])
+        XCTAssertFalse(loader.loadedResources.isEmpty, "preload must be observed")
+        XCTAssertEqual(loader.resourcesLoadedOnAudioQueue, [])
     }
 
     func testCooldownSurvivesManyDrainBatches() {
@@ -68,13 +72,26 @@ private final class RegressionTraceCounter: @unchecked Sendable {
 private final class QueueRecordingLoader: AudioAssetLoading, @unchecked Sendable {
     private let wrapped = AudioAssetLoader()
     private let lock = NSLock()
-    private var names: Set<String> = []
-    var namesLoadedOnAudioQueue: Set<String> { lock.withLock { names } }
+    private var all: Set<String> = []
+    private var onAudioQueue: Set<String> = []
+    var loadedResources: Set<String> { lock.withLock { all } }
+    var resourcesLoadedOnAudioQueue: Set<String> { lock.withLock { onAudioQueue } }
 
     func load(named name: String) -> AVAudioPCMBuffer? {
-        if String(cString: __dispatch_queue_get_label(nil)) == "noirpx.audio.engine" {
-            _ = lock.withLock { names.insert(name) }
-        }
+        record(name)
         return wrapped.load(named: name)
+    }
+
+    func loadTake(_ take: SoundCatalog.Take, gain: Float) -> AVAudioPCMBuffer? {
+        record(take.resource)
+        return wrapped.loadTake(take, gain: gain)
+    }
+
+    private func record(_ resource: String) {
+        let isAudioQueue = String(cString: __dispatch_queue_get_label(nil)) == "noirpx.audio.engine"
+        lock.withLock {
+            all.insert(resource)
+            if isAudioQueue { onAudioQueue.insert(resource) }
+        }
     }
 }

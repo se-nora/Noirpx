@@ -10,9 +10,13 @@ import AppKit
 ///
 /// `play(_:)` is called synchronously from the fixed simulation tick on any
 /// thread. It is non-blocking: lock the router, map the event → `SoundID`,
-/// compute `effectiveVolume` at play time, resolve the asset buffer, enqueue
+/// compute `effectiveVolume` at play time, look up the decoded sound, enqueue
 /// into the bounded pending buffer, and dispatch `audioQueue.async`. Returns
 /// immediately (< 1 ms per call even under burst).
+///
+/// Sound effects are the catalog's takes, decoded to mono buffers at init: on a
+/// background queue in `.real` mode, so a key is silent until it is ready, and
+/// before init returns in the test modes. `play(_:)` never reads a file.
 ///
 /// Music is not event-driven: `setMusicCue(_:)` streams the loop region of at
 /// most `openMusicFileCap` files and crossfades between cues.
@@ -60,18 +64,6 @@ extension AudioEvent {
     }
 }
 
-/// Per-kind creature vocal buffers in the voice-pool format, built once at
-/// `AudioEngine` init. A kind whose species file is missing holds the generic
-/// buffer and asset name; a kind is absent only if the generic buffer is
-/// missing too. `fallbacks` lists one line per fallback, naming the speciesId.
-struct CreatureVocalTables {
-    var hurt: [Creature.Kind: AVAudioPCMBuffer]
-    var death: [Creature.Kind: AVAudioPCMBuffer]
-    var hurtAssetNames: [Creature.Kind: String]
-    var deathAssetNames: [Creature.Kind: String]
-    var fallbacks: [String]
-}
-
 final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     enum EngineStartMode: Sendable {
@@ -91,10 +83,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let soundID: AudioRouter.SoundID
         let volume: Float
         let pan: Float
-        let buffer: AVAudioPCMBuffer?
+        /// Nil for ambient events, and for an event with nothing loaded that
+        /// `.skipped` mode still reports to its sinks.
+        let sound: LoadedSound?
+        let soundKey: String?
         let position: CellPosition?
         let tick: UInt64
-        let resolvedAssetName: String?
     }
 
     /// Trace record emitted by .skipped mode for each drained event.
@@ -127,23 +121,22 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     let router: AudioRouter
     private let engineStartMode: EngineStartMode
     let assetLoader: AudioAssetLoading
-    // Manifest: SoundID key → asset filename (without extension), loaded from
-    // AudioManifest.json in the bundle. Fallback naming convention used if
-    // the manifest is missing or lacks an entry.
-    var manifest: [String: String] = [:]
-    // Creature vocal buffers and cooldown asset names keyed by Creature.Kind.
-    // Assigned once in init and never written afterwards, so play() reads it
-    // from the tick thread without a lock and does no file I/O.
-    private let creatureVocals: CreatureVocalTables
-    // Manifest defaults: key → fallback asset name (e.g. "ambientBed" → "ambient-surface").
-    private var manifestDefaults: [String: String] = [:]
-    // Spell-specific buffers keyed by spellId (loaded on demand). Protected by
-    // cacheLock since play() may call buffer(for:) from any thread.
-    private var spellBuffers: [String: AVAudioPCMBuffer] = [:]
+    // Sound keys, takes and gains from AudioManifest.json. This and the key
+    // tables are assigned once in init, so play() reads them without a lock.
+    private let soundCatalog: SoundCatalog
+    private let spellCastKeys: [String: String]
+    private let creatureHurtKeys: [Creature.Kind: String]
+    private let creatureDeathKeys: [Creature.Kind: String]
+    // Indexed [material.rawValue][secondary or material rawValue].
+    private let contactKeys: [[String?]]
     // Loop regions by music asset name, from the manifest's `music` section.
     private let musicLoops: [String: MusicLoopRegion]
-    // Protects spellBuffers against concurrent play() calls.
+    // Decoded sounds, published by the preload and read by play().
+    private var loadedSounds: [String: LoadedSound] = [:]
+    private var reportedSilentKeys: Set<String> = []
+    // Protects loadedSounds and reportedSilentKeys.
     private let cacheLock = NSLock()
+    private let preloadQueue = DispatchQueue(label: "noirpx.audio.preload", qos: .utility)
 
     // Serial queue owning every AVAudioEngine mutation.
     let audioQueue = DispatchQueue(label: "noirpx.audio.engine", qos: .userInitiated)
@@ -209,9 +202,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     internal var voiceMixerNode: AVAudioMixerNode { voiceMixer }
     internal var masterMixerNode: AVAudioMixerNode { masterMixer }
 
-    /// Creature vocal tables built at init (for test verification).
-    internal var creatureVocalTablesForTesting: CreatureVocalTables { creatureVocals }
-
     /// Format every voice-pool buffer must match (float32 44.1 kHz mono).
     internal var voiceBufferFormatForTesting: AVAudioFormat { bufferFormat }
 
@@ -228,16 +218,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// Synchronously drain the pending buffer on the audio queue (for tests).
     internal func drainPendingForTesting() {
         audioQueue.sync { drainPending() }
-    }
-
-    /// Expose manifest for test verification (e.g., counting music keys).
-    internal func manifestForTesting() -> [String: String] {
-        manifest
-    }
-
-    /// Load an asset buffer for test verification .
-    internal func loadAssetForTesting(named assetName: String) -> AVAudioPCMBuffer? {
-        assetLoader.load(named: assetName)
     }
 
     // mixerSink — separate from router.sink; invoked only from audioQueue (serial).
@@ -288,114 +268,73 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         interleaved: false
     )!
 
-    // Retrigger cooldown: last play tick per (assetName|bucketX|bucketY).
-    // Key format: "assetName|bx|by". Accessed ONLY on audioQueue.
-    private var lastPlayTickByAssetBucket: [String: UInt64] = [:]
+    // Retrigger cooldown: last play tick per catalog key and bucket.
+    // Key format: "soundKey|bx|by". Accessed ONLY on audioQueue.
+    private var lastPlayTickByKeyBucket: [String: UInt64] = [:]
+    // Take variation, accessed ONLY on audioQueue.
+    private var takePicker: TakePicker
+    private var lastPickedTakes: [String: Int] = [:]
 
-    // Material asset name lookup table (single source of truth for host-side keys).
-    // Built once at init from Material.allCases via assetName.
-    private let materialAssetNames: [Material: String] = Dictionary(
-        uniqueKeysWithValues: Material.allCases.map { ($0, $0.assetName) }
-    )
-
-    // Precomputed pair-key table indexed by [Material.rawValue][Material.rawValue]
-    // → canonical "impact-A-B" key (alphabetical by assetName).
-    // Zero allocation on hot path: table lookup only.
-    // Uses lazy to avoid referencing materialAssetNames during stored-property init.
-    private lazy var pairKeyTable: [[String]] = {
-        let count = Material.allCases.count
-        var table = Array(repeating: Array(repeating: "", count: count), count: count)
-        for a in Material.allCases {
-            for b in Material.allCases {
-                let nameA = materialAssetNames[a]!
-                let nameB = materialAssetNames[b]!
-                table[Int(a.rawValue)][Int(b.rawValue)] = nameA <= nameB ? "impact-\(nameA)-\(nameB)" : "impact-\(nameB)-\(nameA)"
-            }
-        }
-        return table
-    }()
-
-    private func pairKey(_ a: Material, _ b: Material) -> String {
-        pairKeyTable[Int(a.rawValue)][Int(b.rawValue)]
-    }
-
-    // Preload table: (Material, Material) canonical pair → resolved asset name that loads.
-    // Built once in init, before any play(). Key is (minRaw << 8 | maxRaw) for order independence.
-    var contactBufferTable: [UInt16: String] = [:]
-
-    /// Pair resolution function (internal, pure, order-independent except primary fallback).
-    private func resolveMaterialContactAssetPair(
-        material: Material,
-        secondaryMaterial: Material,
-        manifest: [String: String]
-    ) -> String {
-        // Step 1: Pair key (canonical, alphabetical by assetName)
-        let key = pairKey(material, secondaryMaterial)  // e.g. "impact-rock-water"
-        if let asset = manifest[key] { return asset }
-
-        // Step 2: Water special case — any pair containing water → water-splash
-        if material == .water || secondaryMaterial == .water {
-            return manifest["impact-water"] ?? "water-splash"
-        }
-
-        // Step 3: Fire special case — any pair containing fire (and not water) → fire-crackle
-        if material == .fire || secondaryMaterial == .fire {
-            return manifest["impact-fire"] ?? "fire-crackle"
-        }
-
-        // Step 4: Primary material fallback (order matters here: first argument wins)
-        let primaryKey = "impact-\(material.assetName)"
-        if let asset = manifest[primaryKey] { return asset }
-
-        // Step 5: Manifest materialContact entry
-        if let asset = manifest["materialContact"] { return asset }
-
-        // Step 6: Hardcoded ultimate fallback
-        return "material-contact"
-    }
-
-    /// Resolves the asset name for a material contact event using the fallback chain.
-    /// Exposed as `internal` for testing with custom manifests.
-    internal func resolveMaterialContactAsset(
+    /// The catalog key a material contact plays: the pair key
+    /// `impact-<a>-<b>` (names in alphabetical order), else `impact-water` or
+    /// `impact-fire` when the pair holds that material, else
+    /// `impact-<primary>`, else `materialContact`. Each only if `sounds` has
+    /// it; nil when none does.
+    static func resolveMaterialContactKey(
         material: Material,
         secondaryMaterial: Material?,
-        manifest: [String: String]
-    ) -> String {
-        // Goal algorithm: materialB = secondaryMaterial ?? material, then pair key
-        let materialB = secondaryMaterial ?? material
+        sounds: [String: SoundCatalog.Sound]
+    ) -> String? {
+        let other = secondaryMaterial ?? material
+        let names = [material.assetName, other.assetName].sorted()
+        var candidates = ["impact-\(names[0])-\(names[1])"]
+        if material == .water || other == .water { candidates.append("impact-water") }
+        if material == .fire || other == .fire { candidates.append("impact-fire") }
+        candidates.append("impact-\(material.assetName)")
+        candidates.append("materialContact")
+        return candidates.first { sounds[$0] != nil }
+    }
 
-        // Step 1: Pair key (always, including self-contact)
-        let key = pairKey(material, materialB)
-        if let asset = manifest[key],
-           assetLoader.load(named: asset) != nil { return asset }
-
-        // Step 2: Water fallback — if either material is water
-        if material == .water || materialB == .water {
-            if assetLoader.load(named: "water-splash") != nil { return "water-splash" }
+    private static func buildContactKeys(sounds: [String: SoundCatalog.Sound]) -> [[String?]] {
+        let count = Material.allCases.count
+        var keys = [[String?]](repeating: [String?](repeating: nil, count: count), count: count)
+        for material in Material.allCases {
+            for other in Material.allCases {
+                keys[Int(material.rawValue)][Int(other.rawValue)] = resolveMaterialContactKey(
+                    material: material, secondaryMaterial: other, sounds: sounds)
+            }
         }
+        return keys
+    }
 
-        // Step 3: Fire fallback — if either material is fire (and not water, handled above)
-        if material == .fire || materialB == .fire {
-            if assetLoader.load(named: "fire-crackle") != nil { return "fire-crackle" }
+    /// Each kind's `<prefix>-<speciesId>` key, else the generic `<prefix>`; a
+    /// kind is absent when the catalog has neither.
+    private static func buildCreatureKeys(
+        prefix: String,
+        sounds: [String: SoundCatalog.Sound]
+    ) -> [Creature.Kind: String] {
+        var keys: [Creature.Kind: String] = [:]
+        for kind in Creature.Kind.allCases {
+            let speciesKey = "\(prefix)-\(species(for: kind).id)"
+            keys[kind] = sounds[speciesKey] != nil ? speciesKey : (sounds[prefix] != nil ? prefix : nil)
         }
+        return keys
+    }
 
-        // Step 4: Primary material fallback (first arg is primary)
-        let primaryKey = "impact-\(materialAssetNames[material]!)"
-        if let asset = manifest[primaryKey],
-           assetLoader.load(named: asset) != nil { return asset }
-
-        // Step 5: Manifest materialContact entry
-        if let asset = manifest["materialContact"],
-           assetLoader.load(named: asset) != nil { return asset }
-
-        // Step 6: Hardcoded ultimate fallback
-        return "material-contact"
+    private static func buildSpellCastKeys(sounds: [String: SoundCatalog.Sound]) -> [String: String] {
+        let prefix = "spellCast-"
+        return Dictionary(uniqueKeysWithValues: sounds.keys
+            .filter { $0.hasPrefix(prefix) }
+            .map { (String($0.dropFirst(prefix.count)), $0) })
     }
 
     init(router: AudioRouter = AudioRouter(storage: UserDefaultsStorage()),
          engineStartMode: EngineStartMode = .real,
          assetLoader: AudioAssetLoading = AudioAssetLoader(),
-         deterministicSamplesPerTick: Int = 735) {
+         deterministicSamplesPerTick: Int = 735,
+         soundCatalog: SoundCatalog? = nil,
+         takeSeed: UInt64 = 0x4E6F_6972_5346_5831,
+         preloadSynchronously: Bool? = nil) {
         precondition(deterministicSamplesPerTick >= 1,
                      "AudioEngine: deterministicSamplesPerTick must be >= 1, got \(deterministicSamplesPerTick)")
         self.router = router
@@ -403,21 +342,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         self.assetLoader = assetLoader
         self.deterministicSamplesPerTick = deterministicSamplesPerTick
         let bundle = (assetLoader as? AudioAssetLoader)?.bundle ?? Bundle.main
-        let manifest = Self.loadManifest(from: bundle)
-        self.manifest = manifest
-        self.manifestDefaults = Self.loadDefaults(from: bundle)
+        let catalog = soundCatalog ?? SoundCatalog.load(from: bundle)
+        self.soundCatalog = catalog
         self.musicLoops = Self.loadMusicLoops(from: bundle)
-
-        // Build the creature vocal tables synchronously so play() never loads a
-        // creature file; log each fallback once here rather than per event.
-        self.creatureVocals = Self.buildCreatureVocalTables(manifest: manifest, loader: assetLoader)
-        for line in creatureVocals.fallbacks {
-            print("[AudioEngine] Creature vocal fallback: \(line)")
-        }
-
-        // Build contact buffer table synchronously so it's ready before any play()
-        // calls from other threads.
-        buildContactBufferTable()
+        self.takePicker = TakePicker(seed: takeSeed)
+        // Built here so play() makes no key strings.
+        self.spellCastKeys = Self.buildSpellCastKeys(sounds: catalog.sounds)
+        self.creatureHurtKeys = Self.buildCreatureKeys(prefix: "creatureHurt", sounds: catalog.sounds)
+        self.creatureDeathKeys = Self.buildCreatureKeys(prefix: "creatureDeath", sounds: catalog.sounds)
+        self.contactKeys = Self.buildContactKeys(sounds: catalog.sounds)
 
         if engineStartMode == .real {
             setupAudioSession()
@@ -425,53 +358,20 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         registerLifecycleObservers()
         router.setVolumeObserver { [weak self] in self?.refreshMusicVolume() }
 
-        // Pre-warm the asset cache on audioQueue so the first play() never
-        // blocks the fixed simulation tick on a synchronous file read/decode.
-        audioQueue.async { [weak self] in self?.preloadAssets() }
-    }
-
-    private static func loadManifest(from bundle: Bundle) -> [String: String] {
-        var result: [String: String] = [:]
-        guard let url = bundle.url(forResource: "AudioManifest", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let version = json["version"] as? Int,
-              version == 2,
-              let assets = json["assets"] as? [String: String] else {
-            // Missing/invalid version or assets: return empty manifest (graceful fallback).
-            return result
+        // `.disabled` plays nothing, so it decodes nothing.
+        guard engineStartMode != .disabled else { return }
+        if preloadSynchronously ?? (engineStartMode != .real) {
+            preloadSounds()
+        } else {
+            preloadQueue.async { [weak self] in self?.preloadSounds() }
         }
-        for (key, filename) in assets {
-            result[key] = filename.replacingOccurrences(of: ".caf", with: "")
-        }
-        return result
-    }
-
-    /// No-arg manifest loader for tests; reads `AudioManifest.json` from the
-    /// main bundle. Exposed `internal` so tests can @testable-import it.
-    internal static func loadManifest() -> [String: String] {
-        Self.loadManifest(from: Bundle.main)
-    }
-
-    private static func loadDefaults(from bundle: Bundle) -> [String: String] {
-        var result: [String: String] = [:]
-        guard let url = bundle.url(forResource: "AudioManifest", withExtension: "json"),
-              let data = try? Data(contentsOf: url),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let defaults = json["defaults"] as? [String: String] else {
-            return result
-        }
-        for (key, filename) in defaults {
-            result[key] = filename.replacingOccurrences(of: ".caf", with: "")
-        }
-        return result
     }
 
     private static func loadMusicLoops(from bundle: Bundle) -> [String: MusicLoopRegion] {
         guard let url = bundle.url(forResource: "AudioManifest", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              json["version"] as? Int == 2,
+              json["version"] as? Int == 3,
               let music = json["music"] as? [String: [String: Any]] else {
             return [:]
         }
@@ -484,154 +384,31 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Pre-loads every manifest asset onto the audio queue so play() hits
-    // a cached buffer on the tick thread.
-    private func preloadAssets() {
-        for soundID in AudioRouter.SoundID.allCases {
-            let assetName: String
-            switch soundID {
-            case .explosionLow:   assetName = manifest["explosionLow"]   ?? "explosion-low"
-            case .explosionMedium: assetName = manifest["explosionMedium"] ?? "explosion-medium"
-            case .explosionHigh:   assetName = manifest["explosionHigh"]   ?? "explosion-high"
-            case .spellCast:      assetName = manifest["spellCast"]      ?? "spell"
-            case .creatureHurt:   assetName = manifest["creatureHurt"]   ?? "creature-hurt"
-            case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
-            case .materialContact:assetName = manifest["materialContact"] ?? "material-contact"
-            case .ambientBed:     assetName = manifestDefaults["ambient"] ?? manifest["ambientBed"] ?? "ambient-surface"
-            case .ambientStop:    continue // control event: no asset to preload
+    /// Decodes every key's takes in key order and publishes each as it is
+    /// ready. A take that fails is left out; a key with none is not published.
+    private func preloadSounds() {
+        for (key, sound) in soundCatalog.sounds.sorted(by: { $0.key < $1.key }) {
+            let takes = sound.takes.compactMap { assetLoader.loadTake($0, gain: sound.gain) }
+            guard !takes.isEmpty else {
+                Logger.audio.error("sfx \(key): no take loaded, silent")
+                continue
             }
-            let _ = assetLoader.load(named: assetName)
+            let loaded = LoadedSound(takes: takes, retriggerTicks: sound.retriggerTicks)
+            cacheLock.withLock { loadedSounds[key] = loaded }
         }
+        let (keyCount, buffers) = cacheLock.withLock { (loadedSounds.count, distinctLoadedBuffers) }
+        Logger.audio.info("sfx preload \(keyCount) keys \(buffers.count) takes \(Self.byteCount(buffers)) bytes")
     }
 
-    /// Build the contact buffer table for all material pairs.
-    /// Called once in init before any play() calls from other threads.
-    private func buildContactBufferTable() {
-        var missingLogged: Set<String> = []
-
-        for a in Material.allCases {
-            for b in Material.allCases {
-                // Canonical key: (minRaw << 8 | maxRaw) for order independence
-                let minRaw = min(a.rawValue, b.rawValue)
-                let maxRaw = max(a.rawValue, b.rawValue)
-                let assetName = resolveMaterialContactAssetPair(
-                    material: a,
-                    secondaryMaterial: b,
-                    manifest: manifest
-                )
-                let buffer = assetLoader.load(named: assetName)
-                if buffer == nil, !missingLogged.contains(assetName) {
-                    print("[AudioEngine] Missing contact asset '\(assetName)' at preload; will be silent at runtime")
-                    missingLogged.insert(assetName)
-                }
-                contactBufferTable[UInt16(minRaw) << 8 | UInt16(maxRaw)] = assetName
-            }
-        }
+    /// Takes shared by several keys count once. Read under cacheLock.
+    private var distinctLoadedBuffers: [AVAudioPCMBuffer] {
+        var seen: Set<ObjectIdentifier> = []
+        return loadedSounds.values.flatMap(\.takes).filter { seen.insert(ObjectIdentifier($0)).inserted }
     }
 
-    /// Build the per-kind creature vocal tables. Called once in init, before
-    /// any play() call. A kind whose species key is missing from the manifest,
-    /// or whose file does not load, gets the generic buffer and asset name and
-    /// one line in `fallbacks`; if the generic buffer is missing too, the kind
-    /// has no entry and play() takes its nil-buffer path.
-    static func buildCreatureVocalTables(
-        manifest: [String: String],
-        loader: AudioAssetLoading
-    ) -> CreatureVocalTables {
-        var tables = CreatureVocalTables(hurt: [:], death: [:], hurtAssetNames: [:], deathAssetNames: [:], fallbacks: [])
-        for isHurt in [true, false] {
-            let buffers: WritableKeyPath<CreatureVocalTables, [Creature.Kind: AVAudioPCMBuffer]> = isHurt ? \.hurt : \.death
-            let names: WritableKeyPath<CreatureVocalTables, [Creature.Kind: String]> = isHurt ? \.hurtAssetNames : \.deathAssetNames
-            let genericName = genericCreatureVocalAsset(isHurt: isHurt, manifest: manifest)
-            let genericBuffer = loader.load(named: genericName).flatMap(Self.convertToBufferFormat)
-            for kind in Creature.Kind.allCases {
-                let key = creatureVocalSpeciesKey(kind: kind, isHurt: isHurt)
-                var assetName = genericName
-                var buffer = genericBuffer
-                var fallbackReason: String?
-                if let speciesName = manifest[key] {
-                    if let loaded = loader.load(named: speciesName) {
-                        if let converted = Self.convertToBufferFormat(loaded) {
-                            assetName = speciesName
-                            buffer = converted
-                        } else {
-                            fallbackReason = "\(key) -> \(speciesName): unsupported format"
-                        }
-                    } else {
-                        fallbackReason = "\(key) -> \(speciesName): missing file"
-                    }
-                } else {
-                    fallbackReason = "\(key): missing manifest key"
-                }
-                if let fallbackReason {
-                    let outcome = genericBuffer == nil
-                        ? "generic '\(genericName)' missing too, silent"
-                        : "using generic '\(genericName)'"
-                    tables.fallbacks.append("\(fallbackReason); \(outcome)")
-                }
-                if let buffer {
-                    tables[keyPath: buffers][kind] = buffer
-                    tables[keyPath: names][kind] = assetName
-                }
-            }
-        }
-        return tables
-    }
-
-    /// Resolve a creature vocal asset name through the manifest: the species
-    /// key `creatureHurt-<speciesId>` / `creatureDeath-<speciesId>`, else the
-    /// generic key `creatureHurt` / `creatureDeath`, else the built-in name
-    /// `creature-hurt` / `creature-death`.
-    static func resolveCreatureVocalAsset(
-        kind: Creature.Kind,
-        isHurt: Bool,
-        manifest: [String: String]
-    ) -> String {
-        manifest[creatureVocalSpeciesKey(kind: kind, isHurt: isHurt)]
-            ?? genericCreatureVocalAsset(isHurt: isHurt, manifest: manifest)
-    }
-
-    private static func creatureVocalSpeciesKey(kind: Creature.Kind, isHurt: Bool) -> String {
-        let prefix = isHurt ? "creatureHurt" : "creatureDeath"
-        return "\(prefix)-\(species(for: kind).id)"
-    }
-
-    private static func genericCreatureVocalAsset(isHurt: Bool, manifest: [String: String]) -> String {
-        isHurt
-            ? manifest["creatureHurt"] ?? "creature-hurt"
-            : manifest["creatureDeath"] ?? "creature-death"
-    }
-
-    /// Convert an AVAudioPCMBuffer from int16 CAF (44.1 kHz mono) to engine format
-    /// (float32 44.1 kHz mono). Returns nil if conversion fails.
-    private static func convertToBufferFormat(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
-        let targetFormat = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1)!
-        guard buffer.format.sampleRate == targetFormat.sampleRate,
-              buffer.format.channelCount == targetFormat.channelCount else {
-            return nil
-        }
-        // If already float32, return as-is
-        if buffer.format.commonFormat == .pcmFormatFloat32 {
-            return buffer
-        }
-        // Convert int16 to float32
-        guard let converter = AVAudioConverter(from: buffer.format, to: targetFormat) else {
-            return nil
-        }
-        let frameCount = buffer.frameLength
-        guard let outBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: frameCount) else {
-            return nil
-        }
-        var error: NSError?
-        let inputBlock: AVAudioConverterInputBlock = { _, outStatus in
-            outStatus.pointee = .haveData
-            return buffer
-        }
-        converter.convert(to: outBuffer, error: &error, withInputFrom: inputBlock)
-        if error != nil {
-            return nil
-        }
-        return outBuffer
+    /// Sample bytes of mono float32 buffers.
+    private static func byteCount(_ buffers: [AVAudioPCMBuffer]) -> Int {
+        buffers.reduce(0) { $0 + Int($1.frameLength) * MemoryLayout<Float>.size }
     }
 
     deinit {
@@ -645,26 +422,20 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         // Volume computed at play time, under the router lock: the value
         // enqueued with the event is the value in effect when it arrived.
         let baseVolume = router.effectiveVolume(for: soundID)
-        // Resolve buffer for this event (spell specifics handled here).
-        let buffer = buffer(for: event, soundID: soundID)
+        let key = soundKey(for: event, soundID: soundID)
+        let sound = key.flatMap { key in cacheLock.withLock { loadedSounds[key] } }
 
-        // Missing asset → silent no-op with logged warning.
-        // In .skipped mode, buffers aren't needed for sink path; only warn if asset missing.
-        // ambientBed/ambientStop carry no buffer (music is streamed through
-        // setMusicCue) and must always be enqueued.
-        // creatureHurt/creatureDeath fallbacks were already logged once at init
-        // when the vocal tables were built, so they are not logged here; this
-        // keeps the tick thread free of per-event string interpolation.
-        if buffer == nil && soundID != .ambientBed && soundID != .ambientStop {
-            if soundID != .creatureHurt && soundID != .creatureDeath {
-                logMissingAsset(event: event, soundID: soundID)
-            }
+        // A key that is unknown or not decoded yet is silent; nothing is read
+        // here. ambientBed/ambientStop never carry a sound and are always
+        // enqueued.
+        if sound == nil && soundID != .ambientBed && soundID != .ambientStop {
+            reportSilentKey(key)
             // .deterministic returns like .real so the rendered set of
             // events equals the set .real would play.
             if engineStartMode == .real || engineStartMode == .deterministic {
                 return
             }
-            // .skipped: enqueue anyway (nil buffer) so sink fires with soundID/volume.
+            // .skipped: enqueue anyway (no sound) so sink fires with soundID/volume.
         }
 
         // Compute spatial parameters (pan, gain) under listenerLock.
@@ -686,23 +457,9 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }()
         let effectiveVolume = baseVolume * gain * intensityScale
 
-        // Resolve asset name for cooldown key (used for materialContact and creature vocals).
-        let resolvedAssetName: String?
-        if case .materialContact(let mat, let sec?, _, _, _) = event {
-            resolvedAssetName = resolveMaterialContactAssetPair(material: mat, secondaryMaterial: sec, manifest: manifest)
-        } else if case .materialContact(let mat, nil, _, _, _) = event {
-            resolvedAssetName = resolveMaterialContactAssetPair(material: mat, secondaryMaterial: mat, manifest: manifest)
-        } else if case .creatureHurt(_, _, _, _, let kind, _) = event {
-            resolvedAssetName = creatureVocals.hurtAssetNames[kind]
-        } else if case .creatureDeath(_, _, _, let kind, _) = event {
-            resolvedAssetName = creatureVocals.deathAssetNames[kind]
-        } else {
-            resolvedAssetName = nil
-        }
-
         pendingLock.lock()
         let wasEmpty = pending.isEmpty
-        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, buffer: buffer, position: event.position, tick: event.tick, resolvedAssetName: resolvedAssetName))
+        pending.append(PendingItem(soundID: soundID, volume: effectiveVolume, pan: pan, sound: sound, soundKey: key, position: event.position, tick: event.tick))
         // .deterministic skips the overflow drop: which items survive it depends
         // on how fast the async drain runs, which would break byte identity.
         if pending.count > Self.pendingCap && engineStartMode != .deterministic {
@@ -720,76 +477,62 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Resolve the buffer for an event, handling spell specifics.
-    internal func buffer(for event: AudioEvent, soundID: AudioRouter.SoundID) -> AVAudioPCMBuffer? {
+    /// The catalog key an event plays, or nil when it has none. Reads only
+    /// the tables built at init.
+    private func soundKey(for event: AudioEvent, soundID: AudioRouter.SoundID) -> String? {
         switch event {
-        case .spellCast(_, let spellId, _, _):
-            // Try spell-specific buffer first, fall back to default spell buffer.
-            cacheLock.lock()
-            if let cached = spellBuffers[spellId] {
-                cacheLock.unlock()
-                return cached
-            }
-            cacheLock.unlock()
-            let assetName = manifest["spell\(spellId.prefix(1).uppercased())\(spellId.dropFirst())"]
-                ?? manifest["spellCast"]
-                ?? "spell"
-            let buffer = assetLoader.load(named: assetName)
-            cacheLock.lock()
-            if buffer != nil { spellBuffers[spellId] = buffer }
-            cacheLock.unlock()
-            return buffer
-
-        case .ambientBed, .ambientStop:
-            // Music is streamed through setMusicCue; no buffer.
-            return nil
-
-        case .materialContact(let material, let secondaryMaterial, _, _, _):
-            // Use preload table (O(1) lookup, no manifest access, no logging)
-            let materialB = secondaryMaterial ?? material
-            let minRaw = min(material.rawValue, materialB.rawValue)
-            let maxRaw = max(material.rawValue, materialB.rawValue)
-            let tableKey = UInt16(minRaw) << 8 | UInt16(maxRaw)
-            if let assetName = contactBufferTable[tableKey] {
-                return assetLoader.load(named: assetName)
-            }
-            // Fallback if table not built yet (race in tests) - resolve on demand
-            let resolvedAsset = resolveMaterialContactAsset(
-                material: material,
-                secondaryMaterial: secondaryMaterial,
-                manifest: manifest
-            )
-            return assetLoader.load(named: resolvedAsset)
-
-        case .creatureHurt(_, _, _, _, let kind, _):
-            // Init-built table: O(1) lookup, no file I/O, no key strings.
-            return creatureVocals.hurt[kind]
-
-        case .creatureDeath(_, _, _, let kind, _):
-            return creatureVocals.death[kind]
-
-        default:
-            // Load via asset loader (works in both .real and .skipped modes).
-            let assetName: String
+        case .explosion:
             switch soundID {
-            case .explosionLow:   assetName = manifest["explosionLow"]   ?? "explosion-low"
-            case .explosionMedium: assetName = manifest["explosionMedium"] ?? "explosion-medium"
-            case .explosionHigh:   assetName = manifest["explosionHigh"]   ?? "explosion-high"
-            case .spellCast:      assetName = manifest["spellCast"]      ?? "spell"
-            case .creatureHurt:   assetName = manifest["creatureHurt"]   ?? "creature-hurt"
-            case .creatureDeath:  assetName = manifest["creatureDeath"]  ?? "creature-death"
-            case .materialContact: assetName = manifest["materialContact"] ?? "material-contact"
-            case .ambientBed, .ambientStop: fatalError("unreachable - handled above")
+            case .explosionLow: return "explosionLow"
+            case .explosionMedium: return "explosionMedium"
+            case .explosionHigh: return "explosionHigh"
+            case .spellCast, .creatureHurt, .creatureDeath, .materialContact, .ambientBed, .ambientStop:
+                return nil
             }
-            return assetLoader.load(named: assetName)
+        case .spellCast(_, let spellId, _, _):
+            return spellCastKeys[spellId] ?? "spellCast"
+        case .creatureHurt(_, _, _, _, let kind, _):
+            return creatureHurtKeys[kind]
+        case .creatureDeath(_, _, _, let kind, _):
+            return creatureDeathKeys[kind]
+        case .materialContact(let material, let secondaryMaterial, _, _, _):
+            return contactKeys[Int(material.rawValue)][Int((secondaryMaterial ?? material).rawValue)]
+        case .ambientBed, .ambientStop:
+            return nil
         }
     }
 
-    private func logMissingAsset(event: AudioEvent, soundID: AudioRouter.SoundID) {
-        print("[AudioEngine] Missing asset for event \(event), soundID \(soundID) — silent no-op")
+    /// One line per key that was asked for and had nothing to play.
+    private func reportSilentKey(_ key: String?) {
+        let name = key ?? "without a catalog key"
+        guard cacheLock.withLock({ reportedSilentKeys.insert(name).inserted }) else { return }
+        Logger.audio.info("sfx \(name) not loaded, silent")
     }
 
     // MARK: - Test-accessible internals
+
+    /// Waits for a background preload started at init.
+    func waitForPreloadForTesting() {
+        preloadQueue.sync {}
+    }
+
+    var decodedSoundBytesForTesting: Int {
+        cacheLock.withLock { Self.byteCount(distinctLoadedBuffers) }
+    }
+
+    /// Decoded takes per published key.
+    var loadedTakeCountsForTesting: [String: Int] {
+        cacheLock.withLock { loadedSounds.mapValues(\.takes.count) }
+    }
+
+    func soundKeyForTesting(_ event: AudioEvent) -> String? {
+        soundKey(for: event, soundID: router.soundID(for: event))
+    }
+
+    /// The take last picked for each key that has played.
+    var lastPickedTakesForTesting: [String: Int] {
+        audioQueue.sync { lastPickedTakes }
+    }
 
     /// Number of items currently in the pending buffer (under lock).
     var pendingCount: Int {
@@ -939,6 +682,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     allocation = nil
                 } else {
                     guard passesRetriggerCooldown(item) else { continue }
+                    _ = pickTake(for: item)
 
                     // Allocate a voice via VoiceAllocator.
                     let request = VoiceAllocator.VoiceRequest(
@@ -989,7 +733,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     router.deterministicSink?(item.soundID, item.volume, item.pan, item.tick, 1.0)
                 default:
                     guard passesRetriggerCooldown(item) else { continue }
-                    mixDeterministic(item)
+                    guard let buffer = pickTake(for: item) else {
+                        preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) has no take")
+                    }
+                    mixDeterministic(item, buffer: buffer)
                     // Doppler shift 1.0 is the neutral pitch multiplier.
                     router.deterministicSink?(item.soundID, item.volume, item.pan, item.tick, 1.0)
                 }
@@ -1005,7 +752,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 case .ambientBed, .ambientStop:
                     continue // music is driven by setMusicCue
                 default:
-                    guard passesRetriggerCooldown(item) else { continue }
+                    guard passesRetriggerCooldown(item),
+                          let buffer = pickTake(for: item) else { continue }
 
                     // Non-ambient items: allocate voice and schedule via pool.
                     let request = VoiceAllocator.VoiceRequest(
@@ -1015,7 +763,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                         tick: item.tick
                     )
                     if let allocation = voiceAllocator.allocate(request) {
-                        schedule(request, allocation: allocation, volume: item.volume, pan: item.pan, buffer: item.buffer)
+                        schedule(request, allocation: allocation, volume: item.volume, pan: item.pan, buffer: buffer)
                     }
                     // If allocation is nil, the request is dropped (pool exhausted).
                 }
@@ -1023,16 +771,24 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Adds `item`'s buffer (channel 0, times `item.volume`) into the
+    /// The take an item that passed the cooldown plays; nil when its sound is
+    /// not loaded, which leaves the picker untouched. Called ONLY on audioQueue.
+    private func pickTake(for item: PendingItem) -> AVAudioPCMBuffer? {
+        guard let sound = item.sound, let key = item.soundKey else { return nil }
+        let index = takePicker.next(key: key, count: sound.takes.count)
+        if lastPickedTakes.updateValue(index, forKey: key) == nil {
+            Logger.audio.info("sfx first play \(key) take \(index)")
+        }
+        return sound.takes[index]
+    }
+
+    /// Adds `source` (channel 0, times `item.volume`) into the
     /// deterministic mix at `(item.tick - firstTick) * deterministicSamplesPerTick`,
     /// where `firstTick` is the tick of the first item ever mixed. The storage
     /// doubles until the item fits; earlier samples are kept and the new
     /// region is zero. An item older than the first mixed tick would need a
     /// negative offset and is a precondition failure. Called ONLY on audioQueue.
-    private func mixDeterministic(_ item: PendingItem) {
-        guard let source = item.buffer else {
-            preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) reached the mix without a buffer")
-        }
+    private func mixDeterministic(_ item: PendingItem, buffer source: AVAudioPCMBuffer) {
         guard source.format.commonFormat == .pcmFormatFloat32,
               source.format.channelCount >= 1,
               source.format.sampleRate == bufferFormat.sampleRate,
@@ -1088,38 +844,25 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
     }
 
-    /// Retrigger cooldown per asset and 16x16 bucket, measured in event ticks:
-    /// records and accepts `item` unless the same key played less than 4 ticks
-    /// before it. A tick earlier than the recorded one means the ticks restarted
-    /// (a new run on this engine), so the item plays. The table is cleared when
-    /// it exceeds 4096 keys. Called ONLY on audioQueue.
+    /// Retrigger cooldown per catalog key and 16x16 bucket, measured in event
+    /// ticks: records and accepts `item` unless the same key played less than
+    /// its `retriggerTicks` before it. A tick earlier than the recorded one
+    /// means the ticks restarted (a new run on this engine), so the item plays.
+    /// The table is cleared when it exceeds 4096 keys. Called ONLY on audioQueue.
     private func passesRetriggerCooldown(_ item: PendingItem) -> Bool {
-        let assetName = item.resolvedAssetName ?? assetNameForSoundID(item.soundID)
-        let cooldownKey = "\(assetName)|\(bucketKey(for: item.position))"
-        if let lastTick = lastPlayTickByAssetBucket[cooldownKey],
-           item.tick >= lastTick, item.tick - lastTick < 4 {
+        let key = item.soundKey ?? "\(item.soundID)"
+        let window = item.soundKey.flatMap { soundCatalog.sounds[$0]?.retriggerTicks }
+            ?? SoundCatalog.defaultRetriggerTicks
+        let cooldownKey = "\(key)|\(bucketKey(for: item.position))"
+        if let lastTick = lastPlayTickByKeyBucket[cooldownKey],
+           item.tick >= lastTick, item.tick - lastTick < window {
             return false
         }
-        if lastPlayTickByAssetBucket.count > 4096 {
-            lastPlayTickByAssetBucket.removeAll(keepingCapacity: true)
+        if lastPlayTickByKeyBucket.count > 4096 {
+            lastPlayTickByKeyBucket.removeAll(keepingCapacity: true)
         }
-        lastPlayTickByAssetBucket[cooldownKey] = item.tick
+        lastPlayTickByKeyBucket[cooldownKey] = item.tick
         return true
-    }
-
-    /// Get asset name for a soundID (for cooldown key)
-    private func assetNameForSoundID(_ soundID: AudioRouter.SoundID) -> String {
-        switch soundID {
-        case .explosionLow: return manifest["explosionLow"] ?? "explosion-low"
-        case .explosionMedium: return manifest["explosionMedium"] ?? "explosion-medium"
-        case .explosionHigh: return manifest["explosionHigh"] ?? "explosion-high"
-        case .spellCast: return manifest["spellCast"] ?? "spell"
-        case .creatureHurt: return manifest["creatureHurt"] ?? "creature-hurt"
-        case .creatureDeath: return manifest["creatureDeath"] ?? "creature-death"
-        case .materialContact: return manifest["materialContact"] ?? "material-contact"
-        case .ambientBed: return manifest["ambientBed"] ?? "ambient-surface"
-        case .ambientStop: return "ambient-stop"
-        }
     }
 
     /// Bucket key for 16x16 cell buckets
@@ -1517,14 +1260,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         voicePool.forEach { $0.stop() }
         applyCrossfadeGains()
         musicTracks.values.forEach(startMusicTrack)
-    }
-}
-
-// MARK: - SoundID case enumeration for buffer table coverage
-
-extension AudioRouter.SoundID: CaseIterable {
-    public static var allCases: [AudioRouter.SoundID] {
-        [.explosionLow, .explosionMedium, .explosionHigh, .spellCast, .creatureHurt, .creatureDeath, .materialContact, .ambientBed, .ambientStop]
     }
 }
 

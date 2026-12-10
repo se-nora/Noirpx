@@ -20,3 +20,8 @@ runner: claude
 Planning decides the health threshold and its hysteresis, which
 `world-dynamic-events` events count, and whether an overlay replaces the biome
 track or layers over it within the cap of four open music files.
+
+## Acceptance
+
+- Planning replaces this with testable criteria for when each overlay starts and
+  stops.

@@ -22,3 +22,7 @@ best and death.
 Planning names each hook, decides whether a stinger ducks or replaces the
 current track and how that fits the cap of four open music files, and keeps
 `Sources/SimulationCore` free of audio.
+
+## Acceptance
+
+- Planning replaces this with testable criteria per stinger hook.

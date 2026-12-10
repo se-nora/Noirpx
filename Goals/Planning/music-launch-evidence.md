@@ -18,6 +18,11 @@ unattended pass is not permitted to launch the app binary, and headless runs
 have audio disabled. Planning first needs a permitted way to launch it, or an
 attended session.
 
+## Acceptance
+
+- Each scope item below is recorded with its command and output, or reported
+  unverified with the reason.
+
 ## Scope
 
 - Launch the macOS Release app and reach the title screen, runs in two biomes,

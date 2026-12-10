@@ -1,7 +1,7 @@
 ---
 id: png-writer-crc-fix
 title: Write correct PNG chunk checksums
-status: todo
+status: inprogress
 priority: 40
 complexity: 2
 track: infra

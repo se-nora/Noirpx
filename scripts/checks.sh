@@ -196,10 +196,10 @@ invalidate() {
         rm -rf "$inv_real" || return 1
         ;;
       mac-debug)
-        xcodebuild_mac clean mac-debug || return $?
+        xcodebuild_mac clean "invalidate mac-debug" || return $?
         ;;
       ios-simulator)
-        xcodebuild_ios clean ios-simulator || return $?
+        xcodebuild_ios clean "invalidate ios-simulator" || return $?
         ;;
       *)
         echo "error: unknown build '$1'" >&2
@@ -250,6 +250,18 @@ case "$mode" in
     run_step "simcore-layout" sh scripts/simcore-layout.sh
     run_step "edit-convention" sh scripts/edit-convention-check.sh
     ;;
+  --release-build-test)
+    # Minimal mode for self-test: only the Release build step (plus required self-tests).
+    run_step "warning gate self-test" sh scripts/test-warning-gate.sh
+    run_step "checks build gate self-test" sh scripts/test-checks-build-gate.sh
+    run_step "hosted tests macOS Release build" \
+        build_tool "hosted tests macOS Release build" \
+        xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
+        -configuration Release -destination 'platform=macOS,arch=arm64' \
+        -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
+        ENABLE_TESTABILITY=YES build-for-testing
+    ;;
+
   --full)
     # The merge gate: every automated test in the repository except
     # iOSDeviceTests (it needs a physical iPhone).

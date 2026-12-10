@@ -302,9 +302,22 @@ start --quick NOIRPX_WARNING_GATE=1 FAKE_CLEAN=hang NOIRPX_CHECKS_BUILD_LIMIT=5
 if await 30; then
     want "exit status 0" [ "$(cat "$work/rc")" -ne 0 ]
     want "clean ran under the limit" called 'xcodebuild clean mark=build-wait'
-    want "timeout names mac-debug" has 'build mac-debug timeout' "$work/out"
+    want "timeout names invalidate mac-debug" has 'build invalidate mac-debug timeout' "$work/out"
     want "the limit is named" has '5s wall-clock limit' "$work/out"
     want "exit code 124" [ "$(rc_of invalidate-mac-debug-warning-gate-failed-)" = 124 ]
+    want "tree gone" gone
+fi
+finish
+
+
+begin "R1 a hung Release build is stopped at the limit"
+mkdir -p "$logs"
+start --release-build-test FAKE_MAC=hang NOIRPX_CHECKS_BUILD_LIMIT=5
+if await 30; then
+    want "exit status 0" [ "$(cat "$work/rc")" -ne 0 ]
+    want "timeout names hosted tests macOS Release build" has 'build hosted tests macOS Release build timeout' "$work/out"
+    want "the limit is named" has '5s wall-clock limit' "$work/out"
+    want "exit code 124" [ "$(rc_of hosted-tests-macos-release-build)" = 124 ]
     want "tree gone" gone
 fi
 finish

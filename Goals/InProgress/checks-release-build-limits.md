@@ -40,17 +40,18 @@ delivery indefinitely.
 
 ## Result
 
-Added time limits via `build_tool` (which uses `scripts/build-limit.py`) to:
-- "hosted tests macOS Release build"
-- "headless smoke app build"
-- `invalidate()` clean steps for mac-debug and ios-simulator
+`scripts/checks.sh` now runs `--full`'s "hosted tests macOS Release build" and
+"headless smoke app build", and the `xcodebuild clean` of an invalidated
+mac-debug or ios-simulator build, through `build_tool`
+(`scripts/build-limit.py`). On the limit the step exits 124 with a timeout error
+naming it, and its process tree is killed. The header states what a timed-out
+build or clean does to the marker, and that a SIGKILL of `build-limit.py`, alone
+or through the process group, leaves the command running. `README.md` lists the
+newly limited steps.
 
-Fixed `scripts/checks.sh` header to correctly state that a SIGKILL of build-limit.py (directly or via process-group) cannot be caught; the command keeps running and its tree is not killed.
+`scripts/test-checks-build-gate.sh` adds R1 and R2 (hung Release builds), C1
+(hung mac-debug clean), C2 (ios-simulator clean under the limit) and S4 (SIGHUP
+of the process group), and T2 and T3 assert exit code 124.
 
-Added test assertions for exit code 124 in T2 (hung xcodebuild), T3 (hung swift test list), and new F3 (hung invalidate clean). Added SIGHUP signal test case (S4).
-
-All self-tests pass: `test-checks-build-gate.sh` PASS, `test-warning-gate.sh` PASS.
-`NOIRPX_WARNING_GATE=1 scripts/checks.sh <worktree> --quick` exits 0.
-Full checks were not run (goal scope is --quick only).
-
-Unverified: --full delivery checks not executed in this pass; should run at merge.
+Unverified: a real `--full` runs at delivery in `merge-goal.sh`; no real hung
+`xcodebuild` was exercised, only fakes.

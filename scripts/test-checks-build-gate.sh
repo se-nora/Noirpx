@@ -4,8 +4,9 @@
 # xcodebuild and swift, and checks that a hung build is stopped at the limit or
 # on a signal with its whole process tree gone, that an in-time build behaves
 # as it did, and that only a warning the legitimate baseline lacks leaves
-# <build>.gate-failed. A run with NOIRPX_SLOT_WRAPPER set takes the slot once,
-# before its first step. Takes about two minutes.
+# <build>.gate-failed. --full's Release app builds and the xcodebuild cleans of
+# an invalidated build run under the same limit. A run with NOIRPX_SLOT_WRAPPER
+# set takes the slot once, before its first step. Takes about 110 s.
 #
 # usage: scripts/test-checks-build-gate.sh
 set -eu
@@ -41,9 +42,17 @@ trap 'kill_recorded; rm -rf "$work"' EXIT
 
 mkdir -p "$wt/scripts" "$wt/Tests" "$work/bin"
 cp -R "$here/." "$wt/scripts/"
-# The copied checks.sh runs its self-tests; these two must not recurse.
-echo 'exit 0' > "$wt/scripts/test-warning-gate.sh"
-echo 'exit 0' > "$wt/scripts/test-checks-build-gate.sh"
+# The copied checks.sh runs every step script: all become no-ops except what
+# the cases exercise (checks.sh, the limit, the tree killer it loads, the gate).
+for stub in "$wt/scripts/"*.sh; do
+    [ "${stub##*/}" = checks.sh ] || echo 'exit 0' > "$stub"
+done
+for stub in "$wt/scripts/"*.py; do
+    case "${stub##*/}" in
+      build-limit.py|hosted-test-watchdog.py|warning-gate.py) ;;
+      *) echo 'raise SystemExit(0)' > "$stub" ;;
+    esac
+done
 : > "$wt/Package.swift"
 printf '1\t-\told tool warning\n' > "$wt/Tests/WarningBaseline.txt"
 git -C "$wt" init -q -b main
@@ -65,13 +74,20 @@ shown=unset
 [ -z "$mark" ] || shown="$(basename "$mark" | cut -c1-10)"
 case "$tool" in
   xcodebuild)
-    what=mac; mode="${FAKE_MAC:-quiet}"
+    what=mac; mode="${FAKE_MAC:-quiet}"; release=0; action=""
     for arg in "$@"; do
-        case "$arg" in *'iOS Simulator'*) what=ios; mode="${FAKE_IOS:-quiet}" ;; esac
+        case "$arg" in
+          *'iOS Simulator'*) what=ios; mode="${FAKE_IOS:-quiet}" ;;
+          DerivedData/mac-release) release=1 ;;
+          clean|build|build-for-testing|test-without-building) action="$arg" ;;
+        esac
     done
-    for arg in "$@"; do
-        [ "$arg" != clean ] || { what=clean; mode=clean; }
-    done
+    case "$release:$action" in
+      1:build-for-testing) what=release-tests; mode="${FAKE_RELEASE_TESTS:-quiet}" ;;
+      1:build) what=release-app; mode="${FAKE_RELEASE_APP:-quiet}" ;;
+      1:test-without-building) what=release-host-tests; mode=quiet ;;
+      *:clean) what="clean-$what"; mode="${FAKE_CLEAN:-clean}" ;;
+    esac
     ;;
   swift)
     if [ "$1 $2" = "test list" ]; then
@@ -146,10 +162,11 @@ EOF
 chmod +x "$work/slot wrapper/with-slot"
 
 # checks.sh gets its own process group, which its pid names, and takes SIGINT
-# (a background shell command ignores it).
+# and SIGHUP (a background or nohup'd shell command ignores them).
 launch='import os, signal, sys
 os.setpgid(0, 0)
 signal.signal(signal.SIGINT, signal.SIG_DFL)
+signal.signal(signal.SIGHUP, signal.SIG_DFL)
 with open(sys.argv[1], "w") as out:
     out.write(str(os.getpid()))
 os.execvp(sys.argv[2], sys.argv[2:])'
@@ -159,7 +176,8 @@ checks() {
     checks_mode="$1"; shift
     env -u NOIRPX_WARNING_GATE -u NOIRPX_CHECKS_BUILD_LIMIT -u WARNING_GATE_ALLOW_GROWTH \
         -u NOIRPX_SLOT_WAIT_MARK -u NOIRPX_SLOT_WRAPPER -u NOIRPX_SLOT_SELF \
-        -u NOIRPX_HEAVY_SLOT_HELD PATH="$work/bin:$PATH" FAKE_WORK="$work" \
+        -u NOIRPX_HEAVY_SLOT_HELD -u FAKE_CLEAN -u FAKE_RELEASE_TESTS \
+        -u FAKE_RELEASE_APP PATH="$work/bin:$PATH" FAKE_WORK="$work" \
         HOME="$work/home" "$@" \
         python3 -c "$launch" "$work/pgid" sh "$wt/scripts/checks.sh" "$wt" "$checks_mode" 2>&1
 }
@@ -251,12 +269,13 @@ mkdir -p "$logs"
 echo sentinel > "$logs/mac-debug.gate-failed"
 start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=hang NOIRPX_CHECKS_BUILD_LIMIT=15
 if await 60; then
-    want "exit status 0" [ "$(cat "$work/rc")" -ne 0 ]
+    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+    want "the build step's status is not 124" [ "$(rc_of build-mac-debug)" = 124 ]
     want "no timeout error naming the build" has 'build mac-debug timeout' "$work/out"
     want "the limit is not named" has '15s wall-clock limit' "$work/out"
     want "the output before the hang is not in the log" has 'fake: compiled before hang' "$logs/mac-debug.log"
     want "the earlier marker changed" [ "$(cat "$logs/mac-debug.gate-failed" 2>/dev/null)" = sentinel ]
-    want "clean did not run unlimited" called 'xcodebuild clean mark=unset'
+    want "the clean had no wait mark" called 'xcodebuild clean-mac mark=build-wait'
     want "the build had no wait mark" called 'xcodebuild mac mark=build-wait'
 fi
 gone
@@ -265,7 +284,8 @@ finish
 begin "T3 a hung swift test list is stopped at the limit"
 start --quick FAKE_SWIFT=hang NOIRPX_CHECKS_BUILD_LIMIT=15
 if await 60; then
-    want "exit status 0" [ "$(cat "$work/rc")" -ne 0 ]
+    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+    want "the build step's status is not 124" [ "$(rc_of build-package-release)" = 124 ]
     want "no timeout error naming the build" has 'build package-release timeout' "$work/out"
     want "the output before the hang is not in the log" has 'fake: compiled before hang' "$logs/package-release.log"
     want "a test id is in the log" lacks 'Fake.T/testA' "$logs/package-release.log"
@@ -273,6 +293,69 @@ if await 60; then
     want "a marker was left" no_marker
 fi
 gone
+finish
+
+begin "R1 a hung hosted-tests Release build is stopped at the limit"
+start --full FAKE_RELEASE_TESTS=hang NOIRPX_CHECKS_BUILD_LIMIT=8
+if await 60; then
+    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+    want "the build step's status is not 124" \
+        [ "$(rc_of hosted-tests-macOS-Release-build)" = 124 ]
+    want "the limit is not named" has '8s wall-clock limit' "$work/out"
+    want "no timeout error naming the step" \
+        has 'build hosted tests macOS Release build timeout' "$work/out"
+    want "the build had no wait mark" called 'xcodebuild release-tests mark=build-wait'
+    want "the output before the hang is not in the log" \
+        has 'fake: compiled before hang' "$logs/hosted-tests-macOS-Release-build.log"
+fi
+gone
+finish
+
+begin "R2 a hung headless smoke app build is stopped at the limit"
+start --full FAKE_RELEASE_APP=hang NOIRPX_CHECKS_BUILD_LIMIT=8
+if await 60; then
+    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+    want "the build step's status is not 124" [ "$(rc_of headless-smoke-app-build)" = 124 ]
+    want "the limit is not named" has '8s wall-clock limit' "$work/out"
+    want "no timeout error naming the step" \
+        has 'build headless smoke app build timeout' "$work/out"
+    want "the build had no wait mark" called 'xcodebuild release-app mark=build-wait'
+    want "the hosted-tests Release build did not pass" \
+        [ "$(rc_of hosted-tests-macOS-Release-build)" = 0 ]
+    want "the hosted tests did not run under a heavy slot mark" \
+        called 'xcodebuild release-host-tests mark=host-slot-'
+fi
+gone
+finish
+
+begin "C1 a hung invalidate clean is stopped at the limit"
+mkdir -p "$logs"
+echo sentinel > "$logs/mac-debug.gate-failed"
+start --quick NOIRPX_WARNING_GATE=1 FAKE_CLEAN=hang NOIRPX_CHECKS_BUILD_LIMIT=8
+if await 60; then
+    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+    want "the clean step's status is not 124" \
+        [ "$(rc_of invalidate-mac-debug-warning-gate-failed-)" = 124 ]
+    want "the limit is not named" has '8s wall-clock limit' "$work/out"
+    want "no timeout error naming the clean" has 'build invalidate mac-debug timeout' "$work/out"
+    want "the clean had no wait mark" called 'xcodebuild clean-mac mark=build-wait'
+    want "the build ran after the hung clean" lacks 'xcodebuild mac ' "$work/calls"
+    want "the earlier marker changed" [ "$(cat "$logs/mac-debug.gate-failed" 2>/dev/null)" = sentinel ]
+fi
+gone
+finish
+
+begin "C2 the ios-simulator clean runs under the limit"
+mkdir -p "$logs"
+: > "$logs/ios-simulator.gate-failed"
+start --quick NOIRPX_WARNING_GATE=1
+if await 60; then
+    want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
+    want "the clean step did not pass" \
+        [ "$(rc_of invalidate-ios-simulator-warning-gate-failed-)" = 0 ]
+    want "the clean had no wait mark" called 'xcodebuild clean-ios mark=build-wait'
+    want "a marker was left" no_marker
+fi
 finish
 
 # stop_case <name> <signal> <kill target prefix>: signal a run whose build
@@ -291,6 +374,7 @@ stop_case() {
 stop_case "S1 SIGTERM of the process group" TERM -
 stop_case "S2 SIGINT of the process group" INT -
 stop_case "S3 SIGTERM of checks.sh alone" TERM ""
+stop_case "S4 SIGHUP of the process group" HUP -
 
 begin "I time queued for a build slot does not count"
 start --ios FAKE_MAC=queued NOIRPX_CHECKS_BUILD_LIMIT=15

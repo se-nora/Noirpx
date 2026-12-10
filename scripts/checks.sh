@@ -50,13 +50,21 @@
 # list, or against whichever of the two can be read when the other cannot (none
 # when neither can).
 #
-# Each of these builds runs under scripts/build-limit.py with a wall-clock limit
-# of 3600 s (NOIRPX_CHECKS_BUILD_LIMIT overrides it); time queued for a loop
-# build slot does not count. The two replay steps run under the same limit,
-# named replay-gate and phased-replay-gate. On the limit the build's whole process tree is
-# killed and the step exits 124 with a "timeout" error naming the build; a
-# timed-out build leaves no marker. The tree is also killed when the run is
-# interrupted or this shell (its pid) is gone. xcodebuild clean has no limit.
+# Each of these builds runs under scripts/build-limit.py with a wall-clock
+# limit of 3600 s (NOIRPX_CHECKS_BUILD_LIMIT overrides it); time queued for a
+# loop build slot does not count. The same limit covers the xcodebuild clean
+# of an invalidated app build (named "invalidate mac-debug" or "invalidate
+# ios-simulator"), --full's two Release app builds (named after their steps,
+# "hosted tests macOS Release build" and "headless smoke app build") and the
+# two replay steps (replay-gate, phased-replay-gate). On the limit the command's
+# whole process tree is killed and the step, and with it checks.sh, exits 124
+# with a "timeout" error naming it. A timed-out build leaves no new marker; a
+# timed-out clean keeps the build's existing one, so the next run cleans again.
+# Package invalidation is an rm -rf of the configuration directory and runs
+# without a limit. The tree is also killed when build-limit.py gets SIGINT,
+# SIGTERM or SIGHUP or this shell (its pid) is gone, but not when build-limit.py
+# itself gets SIGKILL, sent to it alone or to checks.sh's whole process group:
+# the command runs in a session of its own and keeps running.
 #
 # The run re-executes itself once, after its arguments are checked, as
 # `<slot wrapper> heavy 2 <this script> <args>`, whoever started it. The wrapper
@@ -119,37 +127,34 @@ run_step() {
 # run_step runs its command with set -e off, so every command in the functions
 # below handles its own failure.
 
-# build_tool <build> <command...>: run a build command under the build limit;
-# with an empty build name (a clean), run it as is.
+# build_tool <build> <command...>: run a command under the build limit
+# (scripts/build-limit.py), named <build> in its messages; every caller names
+# its build.
 build_tool() {
     bt_name="$1"; shift
-    if [ -n "$bt_name" ]; then
-        python3 scripts/build-limit.py "$bt_name" "$$" "$@"
-    else
-        "$@"
-    fi
+    python3 scripts/build-limit.py "$bt_name" "$$" "$@"
 }
 
-# xcodebuild_mac <action> [<build>], xcodebuild_ios <action> [<build>]
+# xcodebuild_mac <action> <build>, xcodebuild_ios <action> <build>
 xcodebuild_mac() {
-    build_tool "${2:-}" xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
+    build_tool "$2" xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
         -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac CODE_SIGNING_ALLOWED=NO "$1"
 }
 
 xcodebuild_ios() {
-    build_tool "${2:-}" xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
+    build_tool "$2" xcodebuild -project Noirpx.xcodeproj -scheme Noirpx -configuration Debug \
         -destination 'generic/platform=iOS Simulator' \
         -derivedDataPath DerivedData/ios-simulator CODE_SIGNING_ALLOWED=NO "$1"
 }
 
-# swift_test_list <config> [<build>]: `swift test list` as the unit-test step
+# swift_test_list <config> <build>: `swift test list` as the unit-test step
 # runs it. SwiftPM writes its build progress and diagnostics to stderr and the
 # ~2,000 test ids to stdout; the ids go to
 # .build/checks-logs/package-<config>.tests so that only the build output
 # reaches the screen and the build log.
 swift_test_list() {
-    build_tool "${2:-}" swift test list -c "$1" --scratch-path "$SCRATCH" > "$LOGS/package-$1.tests" || return $?
+    build_tool "$2" swift test list -c "$1" --scratch-path "$SCRATCH" > "$LOGS/package-$1.tests" || return $?
 }
 
 # logged <log> <command...>: run the command, print its output and write it to
@@ -193,10 +198,10 @@ invalidate() {
         rm -rf "$inv_real" || return 1
         ;;
       mac-debug)
-        xcodebuild_mac clean || return 1
+        xcodebuild_mac clean "invalidate mac-debug" || return $?
         ;;
       ios-simulator)
-        xcodebuild_ios clean || return 1
+        xcodebuild_ios clean "invalidate ios-simulator" || return $?
         ;;
       *)
         echo "error: unknown build '$1'" >&2
@@ -273,6 +278,7 @@ case "$mode" in
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
     run_step "hosted tests macOS Release build" \
+        build_tool "hosted tests macOS Release build" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
@@ -296,6 +302,7 @@ case "$mode" in
     # test-host build above cannot be launched on its own (no rpath to the
     # embedded frameworks), so it gets a plain Release build.
     run_step "headless smoke app build" \
+        build_tool "headless smoke app build" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO build

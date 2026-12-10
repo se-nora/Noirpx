@@ -241,6 +241,51 @@ final class SimBenchmarkAllocationRunTests: XCTestCase {
         XCTAssertEqual(scene.characters.rounds, 8)
     }
 
+    /// `runAllocationsMode` passes no tick counts: a run takes the scene's
+    /// `measuredCount` and leaves the first 60 scripted ticks uncounted.
+    func testDefaultLeavesSixtyScriptedTicksUncounted() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let scene = try AllocatingScene(warmUpCount: 0, measuredCount: 62)
+        scene.startWorker()
+        defer { scene.stopWorker() }
+
+        let run = try runAllocationScene(scene, schedule: .scan, meter: meter)
+
+        XCTAssertEqual(run.uncountedTicks, 60)
+        XCTAssertEqual(run.perTickCounts.count, 2)
+        // `advanceTick` calls 61 and 62: 100 per call number plus 50.
+        let expectedCounts: [UInt64] = [6_150, 6_250]
+        for (count, expected) in zip(run.perTickCounts, expectedCounts) {
+            XCTAssertGreaterThanOrEqual(count, expected)
+            XCTAssertLessThanOrEqual(count, expected + Self.backgroundAllocationSlack)
+        }
+    }
+
+    /// A factory that dropped the schedule would print scan runs as phased
+    /// ones, and both worker counts would still agree. The two passes end on
+    /// different digests, so equal digests here mean the schedule was lost.
+    func testEverySceneFactoryBuildsForTheGivenSchedule() throws {
+        let phased = try SimulationSchedule.phased(workers: 1)
+        for makeScene in allocationBenchmarkScenes {
+            var digests: [UInt64] = []
+            var name = ""
+            for schedule in [SimulationSchedule.scan, phased] {
+                let scene = try makeScene(schedule)
+                name = scene.name
+                try scene.prepare()
+                for tick in 0..<30 {
+                    let input = scene.input(for: tick)
+                    let viewport = try scene.currentViewport()
+                    try scene.advanceTick(horizontal: input.horizontal, jump: input.jump,
+                                          activeChunks: scene.activeChunks(for: viewport))
+                }
+                digests.append(scene.finalDigest)
+            }
+            XCTAssertNotEqual(digests.first, digests.last, name)
+        }
+    }
+
     func testRunWithNoCountedTicksThrows() throws {
         let meter = try AllocationMeter()
         defer { meter.remove() }

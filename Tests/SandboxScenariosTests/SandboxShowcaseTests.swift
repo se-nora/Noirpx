@@ -293,29 +293,35 @@ final class SandboxShowcaseTests: XCTestCase {
     func testExplosionBlastShapeCratersRoundAndShadowsBehindWallWithinTimeBox() throws {
         let scenario = SandboxScenario.explosionBlastShape
         var runner = try SandboxRunner(scenario: scenario)
-        // (31,11) is a charge of the first wave; `shadowed` and `destroyed` are
-        // both three cells from it, one behind the wall and one in the open.
-        let shadowed = CellPosition(x: 34, y: 11)
-        let destroyed = CellPosition(x: 31, y: 14)
-        // Both two cells from the nearest charge column (x = 32 and x = 28),
-        // one behind the wall and one in the open.
-        let shadowedBesidePocket = CellPosition(x: 34, y: 12)
-        let openBesidePocket = CellPosition(x: 26, y: 12)
-        let crumbled = CellPosition(x: 29, y: 7)
-        // Rock outside every charge's disk.
-        let cornerRock = CellPosition(x: 26, y: 15)
-        let behindWall = cells(x: 34...44, y: 4...15)
-        let wall = cells(x: 33...33, y: 0...23)
-        let pocket = cells(x: 29...31, y: 9...9) + cells(x: 28...32, y: 10...12) + cells(x: 29...31, y: 13...13)
+        // The two pockets are equal discs around (18, 21) and (38, 21); the wall
+        // stands at x = 42, against the second pocket's right edge (x = 41).
+        // `open` and `shadowed` sit at the same place relative to their pocket,
+        // two cells right of its edge: one in open rock, one behind the wall.
+        let open = CellPosition(x: 23, y: 22)
+        let shadowed = CellPosition(x: 43, y: 22)
+        let behindWall = cells(x: 43...57, y: 4...33)
+        let wall = cells(x: 42...42, y: 15...27)
+        func disc(centerX: Int) -> [CellPosition] {
+            cells(x: centerX - 1...centerX + 1, y: 18...18) + cells(x: centerX - 2...centerX + 2, y: 19...19)
+                + cells(x: centerX - 3...centerX + 3, y: 20...22) + cells(x: centerX - 2...centerX + 2, y: 23...23)
+                + cells(x: centerX - 1...centerX + 1, y: 24...24)
+        }
+        let openPocket = disc(centerX: 18)
+        let wallPocket = disc(centerX: 38)
+        let view = cells(x: 9...49, y: 10...32)
         func assertShadowSideWhole(_ snapshot: SimulationSnapshot) throws {
-            XCTAssertEqual(try snapshot.material(at: shadowed), .solid, "tick \(runner.tick)")
             XCTAssertEqual(try behindWall.map { try snapshot.material(at: $0) },
                            Array(repeating: .solid, count: behindWall.count), "tick \(runner.tick)")
             XCTAssertEqual(try wall.map { try snapshot.material(at: $0) },
-                           Array(repeating: .sanctuaryWall, count: wall.count), "tick \(runner.tick)")
+                           Array(repeating: .crystal, count: wall.count), "tick \(runner.tick)")
+        }
+        func isWholeGunpowder(_ pocket: [CellPosition], _ snapshot: SimulationSnapshot) throws -> Bool {
+            try pocket.allSatisfy { try snapshot.material(at: $0) == .gunpowder }
         }
         var creationTicks: [Int] = []
         var flashed: Set<CellPosition> = []
+        var previousView = try view.map { try runner.run.simulation.snapshot.material(at: $0) }
+        var lastMaterialChange = 0
 
         try assertShadowSideWhole(runner.run.simulation.snapshot)
         assertPlayerUnharmed(runner)
@@ -324,33 +330,40 @@ final class SandboxShowcaseTests: XCTestCase {
             assertPlayerUnharmed(runner)
             let snapshot = runner.run.simulation.snapshot
             try assertShadowSideWhole(snapshot)
+            if runner.tick < 9 { XCTAssertTrue(try isWholeGunpowder(openPocket, snapshot), "tick \(runner.tick)") }
+            if runner.tick < 31 { XCTAssertTrue(try isWholeGunpowder(wallPocket, snapshot), "tick \(runner.tick)") }
+            let currentView = try view.map { try snapshot.material(at: $0) }
+            if currentView != previousView { lastMaterialChange = runner.tick }
+            previousView = currentView
             // The flash expiry writes an empty flash stamped with the current tick.
-            guard snapshot.blastFlash.tick == snapshot.tick, !snapshot.blastFlash.cells.isEmpty else {
-                if creationTicks.isEmpty {
-                    XCTAssertEqual(try pocket.map { try snapshot.material(at: $0) },
-                                   Array(repeating: .gunpowder, count: pocket.count), "the charge rests until lit")
-                }
-                continue
-            }
+            guard snapshot.blastFlash.tick == snapshot.tick, !snapshot.blastFlash.cells.isEmpty else { continue }
             creationTicks.append(runner.tick)
             flashed.formUnion(snapshot.blastFlash.cells)
         }
 
         let final = runner.run.simulation.snapshot
-        XCTAssertTrue(flashed.contains(destroyed), "the open cell is destroyed, not only crumbled")
-        XCTAssertEqual(try final.material(at: destroyed), .empty)
-        XCTAssertFalse(flashed.contains(crumbled))
-        XCTAssertEqual(try final.material(at: crumbled), .sand, "rock at the crater floor ends as sand")
-        XCTAssertEqual(try final.material(at: openBesidePocket), .empty, "open rock beside the pocket changes")
-        XCTAssertEqual(try final.material(at: shadowedBesidePocket), .solid, "the wall shields its mirror cell")
-        XCTAssertEqual(try final.material(at: cornerRock), .solid, "rock off the crater's corner stays whole")
-        XCTAssertNil(materialCounts(final)[.gunpowder], "the whole pocket exploded")
-        // Measured: the fire painted at tick 8 sets off the cells around it on
-        // tick 9, and the fire they leave sets off the rest on tick 10.
-        XCTAssertEqual(creationTicks, [9, 10])
-        let lastCreation = try XCTUnwrap(creationTicks.last)
-        XCTAssertEqual(scenario.durationTicks, lastCreation + Int(BlastFlash.maxLifetimeTicks),
-                       "the time box ends on the first flash-free tick")
+        // Measured: the open cell crumbles to sand, which falls to the crater floor.
+        XCTAssertEqual(try final.material(at: open), .empty, "the open rock is blown out")
+        XCTAssertFalse(flashed.contains(shadowed))
+        XCTAssertEqual(try final.material(at: shadowed), .solid, "the wall shields the same cell beside the second pocket")
+        // Round in open rock: row 21 is opened (destroyed or crumbled) from
+        // x = 13 to x = 23, five cells each side of the pocket's center.
+        for x in 13...23 {
+            XCTAssertNotEqual(try final.material(at: CellPosition(x: x, y: 21)), .solid, "x \(x)")
+        }
+        XCTAssertEqual(try final.material(at: CellPosition(x: 12, y: 21)), .solid)
+        XCTAssertEqual(try final.material(at: CellPosition(x: 24, y: 21)), .solid)
+        XCTAssertTrue(try final.material(at: CellPosition(x: 18, y: 16)) == .sand, "crumbled rock settles as the crater floor")
+        // The rock mass holds the craters: its outer ring stays whole.
+        for position in cells(x: 4...57, y: 4...10) + cells(x: 4...57, y: 31...33) + cells(x: 4...8, y: 11...30) {
+            XCTAssertEqual(try final.material(at: position), .solid, "\(position)")
+        }
+        XCTAssertNil(materialCounts(final)[.gunpowder], "both pockets exploded")
+        // Measured: the open pocket's chain flashes at ticks 9, 10, 12 and 14,
+        // the pocket at the wall at ticks 31 and 32 (fire painted at 8 and 30).
+        XCTAssertEqual(creationTicks, [9, 10, 12, 14, 31, 32])
+        XCTAssertLessThanOrEqual(lastMaterialChange, 66, "the aftermath settles by tick 66")
+        XCTAssertEqual(scenario.durationTicks, 66 + 30, "a half-second hold after the last visible change")
         XCTAssertTrue(final.blastFlash.cells.isEmpty, "the flash is gone at the end of the time box")
     }
 

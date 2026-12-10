@@ -65,8 +65,8 @@ final class PhasedWorker {
         var maxX = -1
         var minY = SimulationGrid.chunkSize
         var maxY = -1
-        /// Any written cell's material, thermal, velocityY or travelRemainder
-        /// changed vs. its previous value — gates `insertDirty` at the merge.
+        /// Any written cell's `StoredCell` changed vs. its previous value —
+        /// gates `insertDirty` at the merge.
         var anyCellChanged = false
     }
 
@@ -541,14 +541,19 @@ final class PhasedWorker {
 
     // MARK: - Writes (scan semantics, metadata deferred to the merge)
 
+    private func storedCell(of entry: PhasedChunkTable.Entry, at index: Int) -> Simulation.StoredCell {
+        Simulation.StoredCell(material: entry.cells[index],
+                              thermal: entry.thermalStates[index],
+                              velocityYQ8: entry.velocityYQ8[index],
+                              travelRemainderQ8: entry.travelRemainderQ8[index])
+    }
+
     private func set(_ material: Material, x: Int, y: Int, thermal: ThermalCellState = .zero) {
         let entryIndex = writableEntryIndex(x: x, y: y)
         let entry = entries.unsafelyUnwrapped[entryIndex]
         let index = localIndex(x: x, y: y)
-        let previousMaterial = entry.cells[index]
-        let previousThermal = entry.writableThermalStates.unsafelyUnwrapped[index]
-        let previousVelocity = entry.writableVelocityYQ8.unsafelyUnwrapped[index]
-        let previousRemainder = entry.writableTravelRemainderQ8.unsafelyUnwrapped[index]
+        let previous = storedCell(of: entry, at: index)
+        let previousMaterial = previous.material
         // Indestructible guard: no-op if trying to overwrite an indestructible material.
         if previousMaterial.isIndestructible {
             return
@@ -569,15 +574,13 @@ final class PhasedWorker {
         accumulateWakeRect(accumulator, x: x, y: y)
         // Thermal-only write: no material change, but thermal changes wake the chunk.
         guard previousMaterial != material else {
-            if previousThermal != newThermal || previousVelocity != 0 || previousRemainder != 0 {
+            if storedCell(of: entry, at: index) != previous {
                 accumulator.pointee.anyCellChanged = true
             }
             return
         }
         entry.writableCells.unsafelyUnwrapped[index] = material
-        if previousMaterial != material || previousThermal != newThermal || previousVelocity != 0 || previousRemainder != 0 {
-            accumulator.pointee.anyCellChanged = true
-        }
+        accumulator.pointee.anyCellChanged = true
         if previousMaterial == .empty {
             accumulator.pointee.occupiedDelta += 1
         } else if material == .empty {
@@ -617,14 +620,8 @@ final class PhasedWorker {
         let accumulator = touch(sourceEntry)
         let sourceIndex = localIndex(x: move.source.x, y: move.source.y)
         let destinationIndex = localIndex(x: move.destination.x, y: move.destination.y)
-        let oldSourceMaterial = entry.cells[sourceIndex]
-        let oldSourceThermal = entry.writableThermalStates.unsafelyUnwrapped[sourceIndex]
-        let oldSourceVelocity = entry.writableVelocityYQ8.unsafelyUnwrapped[sourceIndex]
-        let oldSourceRemainder = entry.writableTravelRemainderQ8.unsafelyUnwrapped[sourceIndex]
-        let oldDestMaterial = entry.cells[destinationIndex]
-        let oldDestThermal = entry.writableThermalStates.unsafelyUnwrapped[destinationIndex]
-        let oldDestVelocity = entry.writableVelocityYQ8.unsafelyUnwrapped[destinationIndex]
-        let oldDestRemainder = entry.writableTravelRemainderQ8.unsafelyUnwrapped[destinationIndex]
+        let previousSource = storedCell(of: entry, at: sourceIndex)
+        let previousDestination = storedCell(of: entry, at: destinationIndex)
         let thermal = move.thermalState == .zero
             ? initialThermalStates.unsafelyUnwrapped[Int(move.material.rawValue)]
             : move.thermalState
@@ -638,12 +635,8 @@ final class PhasedWorker {
         entry.writableTravelRemainderQ8.unsafelyUnwrapped[destinationIndex] = move.motion.travelRemainderQ8
         accumulator.pointee.touchedRows |= UInt64(1) << UInt64(move.source.y & Self.localMask)
         accumulator.pointee.touchedRows |= UInt64(1) << UInt64(move.destination.y & Self.localMask)
-        // Check if source cell changed
-        if oldSourceMaterial != .empty || oldSourceThermal != .zero || oldSourceVelocity != 0 || oldSourceRemainder != 0 {
-            accumulator.pointee.anyCellChanged = true
-        }
-        // Check if destination cell changed
-        if oldDestMaterial != move.material || oldDestThermal != thermal || oldDestVelocity != move.motion.velocityYQ8 || oldDestRemainder != move.motion.travelRemainderQ8 {
+        if storedCell(of: entry, at: sourceIndex) != previousSource
+            || storedCell(of: entry, at: destinationIndex) != previousDestination {
             accumulator.pointee.anyCellChanged = true
         }
         accumulateWakeRect(accumulator, x: move.source.x, y: move.source.y)

@@ -21,11 +21,11 @@ private let sandAvalancheReducedTicks = 100
 private let sandAvalancheReducedSpuriousLimitPercent = dirtyPrecisionMaxSpuriousPercent
 /// Active-region ratio tripwire (dirty / active chunk slots, P95). Non-binding in
 /// cave_run (at most 8 live chunks against at least 200 active chunk slots).
+private let activeRatioTripwire = 0.05
 /// sand_avalanche ratchet set from measured P95 after the dirty-precision fix:
 /// highest P95 across seeds 1001, 42, 123, 999 rounded up to the next 0.05.
 /// Local M3 Release measured P95 = 0.108 → 0.15 (gate at 0.15 per spec §10;
 /// the 5% target is not met by marking alone, consistent with PLAN.md).
-private let activeRatioTripwire = 0.05
 private let sandAvalancheActiveRatioBaselineRatchet = 0.15
 /// Reporting budget for the publish and draw proxies; printed, never asserted.
 private let proxyBudgetMicroseconds: UInt64 = 2_000
@@ -558,28 +558,39 @@ final class IncrementalSnapshotTests: XCTestCase {
 
 /// Default-tier tests for the wake/publish separation.
 extension IncrementalSnapshotTests {
+    /// The neighbour's oil, sealed in rock, is an acting cell: the end-of-tick
+    /// sleep sweep keeps the chunk, so only the publication gate can keep it out.
     func testWokenOnlyNeighbourNotPublished() throws {
-        // Neighbour chunk (1,0) must have an acting cell so it survives end-of-tick sleep,
-        // but no cell change in the test tick, so it must not appear in dirty.
-        var sim = Simulation(seed: 42)
-        // Allocate chunk (1,0) with a non-acting cell (solid) so it exists and is awake.
-        try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 64, y: 32), material: .solid))
-        try sim.advance()
-        _ = sim.snapshot
-        _ = sim.takeDirtyChunks()
-        // Now write only at edge of chunk (0,0) in a later tick.
-        try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 63, y: 32), material: .sand))
-        try sim.advance()
-        _ = sim.snapshot
-        let inc = sim.incrementalSnapshot
-        let dirtyPositions = Set(inc.dirty.map(\.position))
-        XCTAssertTrue(dirtyPositions.contains(ChunkPosition(x: 0, y: 0)),
-            "Edge chunk with real change must be published")
-        XCTAssertFalse(dirtyPositions.contains(ChunkPosition(x: 1, y: 0)),
-            "Woken-only neighbour must not be in incrementalSnapshot.dirty")
-        let taken = sim.takeDirtyChunks()
-        XCTAssertFalse(taken.contains(ChunkPosition(x: 1, y: 0)),
-            "Woken-only neighbour must not be in takeDirtyChunks()")
+        let source = ChunkPosition(x: 0, y: 0)
+        let neighbour = ChunkPosition(x: 1, y: 0)
+        for schedule in [SimulationSchedule.scan, try .phased(workers: 2)] {
+            var sim = Simulation(seed: 42, schedule: schedule)
+            for y in 31...33 {
+                for x in 83...85 {
+                    let material: Material = x == 84 && y == 32 ? .oil : .solid
+                    try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: x, y: y), material: material))
+                }
+            }
+            try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 60, y: 40), material: .solid))
+            try sim.enqueue(SimulationCommand(tick: 1, position: CellPosition(x: 61, y: 40), material: .solid))
+            try sim.advance()
+            _ = sim.takeDirtyChunks()
+            let rectBefore = try XCTUnwrap(sim.currentDirtyRect(at: neighbour), "\(schedule): neighbour is awake")
+            XCTAssertGreaterThan(rectBefore.minX, 0, "\(schedule): the neighbour's edge is not yet woken")
+
+            // The sand lands one cell short of the border, then the material pass
+            // slides it onto the edge column.
+            try sim.enqueue(SimulationCommand(tick: 2, position: CellPosition(x: 61, y: 41), material: .sand))
+            try sim.advance()
+
+            XCTAssertEqual(sim.material(at: CellPosition(x: 61, y: 41)), .empty, "\(schedule): the sand moved")
+            XCTAssertEqual(sim.currentDirtyRect(at: neighbour)?.minX, 0, "\(schedule): the neighbour is woken")
+            let published = Set(sim.incrementalSnapshot.dirty.map(\.position))
+            XCTAssertTrue(published.contains(source), "\(schedule): the changed chunk is published")
+            XCTAssertFalse(published.contains(neighbour), "\(schedule): woken-only neighbour is not published")
+            XCTAssertFalse(sim.takeDirtyChunks().contains(neighbour),
+                           "\(schedule): woken-only neighbour is not in takeDirtyChunks()")
+        }
     }
 
     func testSameValueWritePublishesNothing() throws {

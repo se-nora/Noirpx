@@ -252,4 +252,25 @@ final class SimulationResidencyTests: XCTestCase {
         XCTAssertFalse(simulation.isExternallyModified(upper))
         XCTAssertFalse(simulation.isExternallyModified(lower))
     }
+
+    /// Otherwise eviction would drop the chunk and its terrain would regenerate.
+    func testExternalWriteThatEmptiesAChunkFlagsItAndStaysEmptyAfterReload() throws {
+        var simulation = gatedSimulation()
+        let target = ChunkPosition(x: 1, y: -2)
+        let terrain = cell(target, 20, 20)
+        try simulation.installResidentChunk(content(target) { x, y in x == 20 && y == 20 ? .solid : .empty },
+                                            externallyModified: false)
+
+        simulation.set(.empty, at: terrain)
+
+        XCTAssertEqual(simulation.allocatedChunkCount, 0, "the emptied chunk is deallocated")
+        XCTAssertTrue(simulation.isExternallyModified(target))
+        let removed = try XCTUnwrap(simulation.removeResidentChunk(at: target))
+        XCTAssertTrue(removed.externallyModified)
+        XCTAssertNil(removed.content)
+        // An externally modified chunk reloads from its stored content, empty here.
+        try simulation.installResidentChunk(content(target), externallyModified: removed.externallyModified)
+        XCTAssertEqual(simulation.material(at: terrain), .empty)
+        XCTAssertTrue(simulation.isExternallyModified(target))
+    }
 }

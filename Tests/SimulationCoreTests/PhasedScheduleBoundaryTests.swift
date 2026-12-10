@@ -31,9 +31,9 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
             // Frozen chunk (1, 0): sand that would fall if it were active.
             Fill(material: .sand, x: 64..<90, y: 5..<20),
             // Frozen chunk (0, -1): water that would flow if it were active.
-            Fill(material: .water, x: 0..<64, y: -20 ..< -1),
-            // Frozen corner chunk (1, -1): a solid block, so a corner wake finds an existing chunk.
-            Fill(material: .solid, x: 64..<70, y: -10 ..< -5),
+            Fill(material: .water, x: 0..<64, y: -20 ..< -4),
+            // Frozen corner chunk (1, -1): sand keeps it acting, so a corner wake stays in its dirty rect.
+            Fill(material: .sand, x: 64..<70, y: -10 ..< -5),
         ]
         var simulations = try [1, 4].map { workers in
             var simulation = Simulation(seed: 2001, schedule: try .phased(workers: workers))
@@ -51,8 +51,14 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
             XCTAssertNotNil(baselines[0].chunk(at: position), "frozen chunk \(position) must exist")
         }
         XCTAssertNil(baselines[0].chunk(at: ChunkPosition(x: -1, y: 0)), "an absent neighbour must stay absent")
+        // The sides facing the active chunk start outside every frozen dirty rect.
+        for simulation in simulations {
+            XCTAssertGreaterThan(try XCTUnwrap(simulation.currentDirtyRect(at: frozenPositions[0])).minY, 0)
+            XCTAssertLessThan(try XCTUnwrap(simulation.currentDirtyRect(at: frozenPositions[1])).maxY, 63)
+            XCTAssertLessThan(try XCTUnwrap(simulation.currentDirtyRect(at: frozenPositions[2])).maxY, 63)
+        }
 
-        var wokenFrozen: Set<ChunkPosition> = []
+        var publishedFrozen: Set<ChunkPosition> = []
         for tick in 1...40 {
             for index in simulations.indices {
                 try simulations[index].advance(activeChunks: active)
@@ -64,7 +70,7 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
                 XCTAssertEqual(simulations[index].dirtyChunkCount, incremental.dirty.count + incremental.removed.count,
                                "raw dirty set differs from published dirty plus removed at tick \(tick)")
                 if index == 0 {
-                    wokenFrozen.formUnion(incremental.dirty.map(\.position).filter(frozenPositions.contains))
+                    publishedFrozen.formUnion(incremental.dirty.map(\.position).filter(frozenPositions.contains))
                 }
                 _ = simulations[index].takeDirtyChunks()
                 _ = simulations[index].takeRemovedChunks()
@@ -85,7 +91,12 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
             }
         }
         XCTAssertNotEqual(simulations[0].snapshot.digest, baselineDigest, "the active chunk must move")
-        XCTAssertEqual(wokenFrozen, [], "edge wakes must NOT publish frozen neighbours whose cells do not change")
+        for simulation in simulations {
+            XCTAssertEqual(simulation.currentDirtyRect(at: frozenPositions[0])?.minY, 0, "bottom-edge wake")
+            XCTAssertEqual(simulation.currentDirtyRect(at: frozenPositions[1])?.maxY, 63, "wake from above")
+            XCTAssertEqual(simulation.currentDirtyRect(at: frozenPositions[2])?.maxY, 63, "corner wake")
+        }
+        XCTAssertEqual(publishedFrozen, [], "edge wakes must NOT publish frozen neighbours whose cells do not change")
         XCTAssertGreaterThan(simulations[0].phasedDiagnostics.maxObservedReach, 0)
     }
 

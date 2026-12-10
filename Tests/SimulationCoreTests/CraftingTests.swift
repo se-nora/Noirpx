@@ -144,11 +144,11 @@ final class CraftingTests: XCTestCase {
 
     func testAllRecipesConstructible() {
         let registry = RecipeRegistry.standard
-        // 10 base recipes + bomb + dig_bolt + 6 modifiers = 18
-        XCTAssertEqual(registry.recipes.count, 18)
+        // 10 base recipes + bomb + dig_bolt + 9 modifiers = 21
+        XCTAssertEqual(registry.recipes.count, 21)
 
         let ids = Set(registry.recipes.map { $0.id })
-        XCTAssertEqual(ids.count, 18) // All unique IDs
+        XCTAssertEqual(ids.count, 21) // All unique IDs
 
         for recipe in registry.recipes {
             XCTAssertEqual(recipe.pattern.count, 9)
@@ -208,7 +208,7 @@ final class CraftingTests: XCTestCase {
                 }.map(\.id), [recipe.id])
             }
         }
-        XCTAssertEqual(total, 43)
+        XCTAssertEqual(total, 61)
     }
 
     func testAnyExtraFilledCellCraftsAndConsumesNothing() {

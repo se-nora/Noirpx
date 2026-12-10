@@ -254,12 +254,17 @@ public struct WandController: Equatable, Sendable {
 
     /// Main per-tick update. Returns all projectiles to spawn this tick (origin/target supplied by host).
     /// Handles cast state machine: fires spells, applies castDelay/recharge, consumes modifiers.
+    /// A carrier with a payload trigger (trigger/timer/death) takes the next
+    /// non-modifier slot as its payload: that slot's mana and cooldown are spent
+    /// at the carrier's fire, every carrier copy carries its id, and the
+    /// sequence continues after it. `CastEvent.manaCost` stays the carrier's cost.
     ///
     /// **RNG contract** (determinism): each wand owns exactly one `SplitMix64`.
     ///   - Spread: exactly 1 draw per fired non-modifier spell (consumed before spawning).
     ///   - Multicast: exactly 1 draw per copy (3 draws total for N=3).
     ///   - Divide By: exactly 1 draw per copy (3 draws total for N=3).
     ///   - Total per cast with multicast/divide_by: 1 (spread) + 3×(modifier applications).
+    ///   - A payload spell attached by trigger/timer/death draws nothing.
     /// No other code path consumes from this stream.
     public mutating func tick() -> [PendingCast] {
         tickCooldowns()
@@ -323,6 +328,38 @@ public struct WandController: Equatable, Sendable {
             spell.modifierApplied = modifiersApplied
             wand.slots[spellIndex] = spell
 
+            // Payload: a trigger/timer/death modifier attaches the next spell
+            // slot as the carrier's payload. That slot is consumed now (mana,
+            // cooldown) and skipped by the sequence; modifier slots between
+            // carrier and payload are skipped too, neither firing nor applying
+            // to the payload (nested payloads belong to modifier chaining).
+            // Without an available payload the carrier fires plain.
+            var payloadIndex: Int?
+            if blueprintsToSpawn.contains(where: { $0.payloadTrigger != nil }) {
+                if let index = payloadSlotIndex(after: spellIndex),
+                   var payload = wand.slots[index],
+                   payload.cooldownRemaining == 0,
+                   manaPool.canAfford(payload.blueprint.manaCost) {
+                    _ = manaPool.spend(payload.blueprint.manaCost)
+                    payload.cooldownRemaining = payload.blueprint.cooldownTicks
+                    payload.modifierApplied = false
+                    wand.slots[index] = payload
+                    let payloadId = payload.blueprint.id
+                    blueprintsToSpawn = blueprintsToSpawn.map { blueprint in
+                        var copy = blueprint
+                        copy.payloadBlueprintId = payloadId
+                        return copy
+                    }
+                    payloadIndex = index
+                } else {
+                    blueprintsToSpawn = blueprintsToSpawn.map { blueprint in
+                        var copy = blueprint
+                        copy.payloadTrigger = nil
+                        return copy
+                    }
+                }
+            }
+
             // Compute spread aim offset using per-wand RNG (one draw per fired spell).
             // Integer-only, aim-relative: one signed Q8 scalar in [-spread/2, +spread/2].
             let spreadScalar: Int8
@@ -370,8 +407,8 @@ public struct WandController: Equatable, Sendable {
                 manaCost: cost
             ))
 
-            // Advance to next slot
-            advanceToNextSlot(after: spellIndex)
+            // Advance to next slot, past a consumed payload slot
+            advanceToNextSlot(after: payloadIndex ?? spellIndex)
 
         case .recharging(var remaining):
             if remaining > 1 {
@@ -403,6 +440,15 @@ public struct WandController: Equatable, Sendable {
         endSequence()
     }
 
+    /// The payload slot for a carrier fired from slot `index`: the first
+    /// occupied non-modifier slot after it (no wrap), whatever its cooldown.
+    private func payloadSlotIndex(after index: Int) -> Int? {
+        (index + 1..<wand.capacity).first { slot in
+            guard let spell = wand.slots[slot] else { return false }
+            return !spell.blueprint.flags.contains(.isModifier)
+        }
+    }
+
     /// Pending aimOffsets produced by a multicast modifier, consumed by tick()
     /// when wrapping blueprints into PendingCast entries.
     public var pendingAimOffsets: [CellPosition] = []
@@ -418,6 +464,9 @@ public struct WandController: Equatable, Sendable {
     ///   - divide_by: returns N copies (N=3) with symmetric perpendicular aim offsets
     ///     {-1, 0, +1} on the y-axis relative to aim direction plus deterministic jitter;
     ///     consumes rng.next() for jitter; stores aimOffsets in pendingAimOffsets.
+    ///   - trigger / timer / death: set `payloadTrigger` to `.onImpact`,
+    ///     `.afterTicks(60)`, or `.onDeath` on every blueprint; the last one
+    ///     applied wins. `tick()` attaches the payload id when the carrier fires.
     ///   - unknown modifiers: passed through unchanged.
     private mutating func applyModifier(_ modifier: ProjectileBlueprint, to blueprints: [ProjectileBlueprint]) -> [ProjectileBlueprint] {
         switch modifier.id {
@@ -467,6 +516,27 @@ public struct WandController: Equatable, Sendable {
             return blueprints.map { bp in
                 var copy = bp
                 copy.damageBonus += 5
+                return copy
+            }
+
+        case "trigger":
+            return blueprints.map { bp in
+                var copy = bp
+                copy.payloadTrigger = .onImpact
+                return copy
+            }
+
+        case "timer":
+            return blueprints.map { bp in
+                var copy = bp
+                copy.payloadTrigger = .afterTicks(60)
+                return copy
+            }
+
+        case "death":
+            return blueprints.map { bp in
+                var copy = bp
+                copy.payloadTrigger = .onDeath
                 return copy
             }
 

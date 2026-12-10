@@ -122,6 +122,8 @@ struct HeadlessOptions: Equatable {
                     throw HeadlessError.usage("--idle-timeout must be seconds in \(idleTimeoutRange): \(text)")
                 }
                 idleTimeout = parsed
+            case AudioRouter.mutedArgument, AudioRouter.soundArgument:
+                break  // Accepted for shared launch commands; headless plays no audio.
             default:
                 throw HeadlessError.usage("unknown argument: \(argument)")
             }

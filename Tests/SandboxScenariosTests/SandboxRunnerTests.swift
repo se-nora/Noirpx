@@ -133,6 +133,51 @@ final class SandboxRunnerTests: XCTestCase {
         }
     }
 
+    /// Ids of the projectiles in flight, by blueprint, in the order they first appeared.
+    private func castOrder(_ scenario: SandboxScenario, ticks: Int) throws -> [String] {
+        var runner = try SandboxRunner(scenario: scenario)
+        var seen: Set<UInt64> = []
+        var order: [String] = []
+        for _ in 0..<ticks {
+            try runner.step()
+            for projectile in runner.run.simulation.snapshot.projectiles.sorted(by: { $0.id < $1.id }) where seen.insert(projectile.id).inserted {
+                order.append(projectile.blueprintId)
+            }
+        }
+        return order
+    }
+
+    func testCastWandFiresTheLoadoutInSlotOrderWithPayload() throws {
+        let castWand = [SandboxInput(tick: 1, action: .castWand(aim: CellPosition(x: 28, y: 20)))]
+        let slotOrder = try castOrder(SandboxFixture.scenario(durationTicks: 80, spells: ["firebolt", "bomb"], inputs: castWand),
+                                      ticks: 80)
+        XCTAssertEqual(slotOrder, ["firebolt", "bomb"], "each slot fires in order after the cast starts")
+
+        // A timer makes the firebolt carry the bomb: the bomb is not cast with it.
+        let wide = SandboxFixture.scenario(durationTicks: 50, worldWidth: 128,
+                                           spells: ["timer", "firebolt", "bomb"], inputs: castWand)
+        XCTAssertEqual(try castOrder(wide, ticks: 50), ["firebolt"], "the payload waits for the timer")
+    }
+
+    func testCastWandThatCannotStartThrows() throws {
+        let aim = CellPosition(x: 28, y: 20)
+        var empty = try SandboxRunner(scenario: SandboxFixture.scenario(inputs: [SandboxInput(tick: 0, action: .castWand(aim: aim))]))
+        XCTAssertThrowsError(try empty.step()) { error in
+            XCTAssertEqual(error as? SandboxError, .wandCastFailed(tick: 0, result: .noActiveSpell))
+        }
+
+        var busy = try SandboxRunner(scenario: SandboxFixture.scenario(
+            spells: ["firebolt"], inputs: [SandboxInput(tick: 0, action: .castWand(aim: aim)),
+                                           SandboxInput(tick: 1, action: .castWand(aim: aim))]))
+        try busy.step()
+        XCTAssertThrowsError(try busy.step()) { error in
+            guard case .wandCastFailed(let tick, .onCooldown)? = error as? SandboxError else {
+                return XCTFail("expected wandCastFailed(onCooldown), got \(error)")
+            }
+            XCTAssertEqual(tick, 1)
+        }
+    }
+
     // MARK: - Determinism
 
     private struct CreatureState: Equatable {

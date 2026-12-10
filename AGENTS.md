@@ -51,6 +51,7 @@
 - After each implementation iteration: run applicable automated checks, build
   the macOS app, launch it locally, and report results and blockers. No
   physical-iPhone build/install/launch unless the project owner asks.
+- Launch the app muted (`--muted`); use `--sound` only for audio testing.
 - Afterward, close only the game instances you started, verify they exited,
   and leave all others alone.
 - Local performance numbers are not iPhone evidence. When changing threading,

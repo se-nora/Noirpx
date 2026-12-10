@@ -21,6 +21,21 @@ XCTAssertEqual(router.soundID(for: .explosion(center: center, power: 10, velocit
         XCTAssertEqual(router.soundID(for: .materialContact(material: .sand, secondaryMaterial: nil, position: center, intensity: 4, tick: 1)), .materialContact)
         XCTAssertEqual(router.soundID(for: .ambientBed(biome: "cave", tick: 1)), .ambientBed)
         XCTAssertEqual(router.soundID(for: .ambientStop(tick: 1)), .ambientStop)
+
+        let playerEvents: [(AudioEvent, AudioRouter.SoundID, UInt8)] = [
+            (.playerHurt(position: center, damage: 3, tick: 1), .playerHurt, 230),
+            (.playerDeath(position: center, tick: 1), .playerDeath, 250),
+            (.goldPickup(position: center, cells: 2, tick: 1), .goldPickup, 120),
+            (.flaskCollect(position: center, material: .water, tick: 1), .flaskCollect, 110),
+            (.flaskPour(position: center, material: .water, tick: 1), .flaskPour, 110),
+            (.flaskThrow(impact: center, tick: 1), .flaskThrow, 130),
+            (.spellHit(position: center, tick: 1), .spellHit, 170),
+        ]
+        for (event, soundID, priority) in playerEvents {
+            XCTAssertEqual(router.soundID(for: event), soundID)
+            XCTAssertEqual(soundID.bus, .sfx, "\(soundID)")
+            XCTAssertEqual(soundID.priority, priority, "\(soundID)")
+        }
     }
 
     func testSoundIDMappingIncludesAmbientStop() {
@@ -117,5 +132,63 @@ XCTAssertEqual(router.soundID(for: .explosion(center: center, power: 10, velocit
 
         XCTAssertEqual(first, 1.0, accuracy: 0.001)
         XCTAssertEqual(second, 0.25, accuracy: 0.001)
+    }
+
+    func testStartMutedOverrideResolution() {
+        let cases: [(arguments: [String], value: String?, expected: Bool?, warnings: Int)] = [
+            ([], nil, nil, 0),
+            (["--craft-anywhere"], nil, nil, 0),
+            (["--muted"], nil, true, 0),
+            (["--sound"], nil, false, 0),
+            ([], "1", true, 0),
+            ([], "0", false, 0),
+            ([], "yes", true, 1),
+            ([], "", true, 1),
+            (["--sound"], "1", false, 0),
+            (["--muted"], "0", true, 0),
+            (["--sound"], "yes", false, 0),
+            (["--sound", "--muted"], nil, true, 0),
+            (["--muted", "--sound"], "0", true, 0),
+        ]
+        for testCase in cases {
+            var warnings: [String] = []
+            let environment = testCase.value.map { ["NOIRPX_MUTED": $0] } ?? [:]
+            let result = AudioRouter.startMutedOverride(arguments: ["Noirpx"] + testCase.arguments,
+                                                        environment: environment,
+                                                        warn: { warnings.append($0) })
+            let label = "\(testCase.arguments) \(testCase.value ?? "unset")"
+            XCTAssertEqual(result, testCase.expected, label)
+            XCTAssertEqual(warnings.count, testCase.warnings, label)
+        }
+    }
+
+    func testStartMutedOverrideDoesNotWriteStorage() {
+        for saved in [false, true] {
+            let storage = InMemoryAudioSettingsStorage()
+            storage.set(saved, forKey: "noirpx.audio.muted")
+            let router = AudioRouter(storage: storage, startMuted: !saved)
+            XCTAssertEqual(router.isMuted, !saved)
+            router.setMuted(!saved) // unchanged value
+            XCTAssertEqual(storage.bool(forKey: "noirpx.audio.muted"), saved)
+        }
+    }
+
+    @MainActor
+    func testGameModelKeepsSavedMuteUntilToggled() {
+        let storage = InMemoryAudioSettingsStorage()
+        let router = AudioRouter(storage: storage, startMuted: true)
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(),
+                              audioEngine: AudioEngine(router: router, engineStartMode: .disabled),
+                              startsSimulationThread: false)
+
+        XCTAssertTrue(model.isMuted)
+        XCTAssertFalse(storage.bool(forKey: "noirpx.audio.muted"))
+
+        model.isMuted.toggle()
+        XCTAssertFalse(router.isMuted)
+        XCTAssertFalse(storage.bool(forKey: "noirpx.audio.muted"))
+        model.isMuted.toggle()
+        XCTAssertTrue(router.isMuted)
+        XCTAssertTrue(storage.bool(forKey: "noirpx.audio.muted"))
     }
 }

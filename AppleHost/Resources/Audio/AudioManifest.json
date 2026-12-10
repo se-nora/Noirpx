@@ -1625,6 +1625,193 @@
           "resource": "material-contact.caf"
         }
       ]
+    },
+    "playerHurt": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/player/hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 12875
+        },
+        {
+          "resource": "sfx/player/hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 22057
+        },
+        {
+          "resource": "sfx/player/hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 15475
+        },
+        {
+          "resource": "sfx/player/hurt_4.m4a",
+          "startFrame": 0,
+          "frames": 19422
+        },
+        {
+          "resource": "sfx/player/hurt_5.m4a",
+          "startFrame": 0,
+          "frames": 25760
+        }
+      ]
+    },
+    "playerDeath": {
+      "gain": 1.11,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/player/death_1.m4a",
+          "startFrame": 0,
+          "frames": 98793
+        },
+        {
+          "resource": "sfx/player/death_2.m4a",
+          "startFrame": 0,
+          "frames": 87116
+        }
+      ]
+    },
+    "goldPickup": {
+      "gain": 0.8,
+      "retriggerTicks": 6,
+      "takes": [
+        {
+          "resource": "sfx/pickup/gold_1.m4a",
+          "startFrame": 0,
+          "frames": 18180
+        },
+        {
+          "resource": "sfx/pickup/gold_2.m4a",
+          "startFrame": 0,
+          "frames": 30565
+        },
+        {
+          "resource": "sfx/pickup/gold_3.m4a",
+          "startFrame": 0,
+          "frames": 14596
+        },
+        {
+          "resource": "sfx/pickup/gold_4.m4a",
+          "startFrame": 0,
+          "frames": 18936
+        },
+        {
+          "resource": "sfx/pickup/gold_5.m4a",
+          "startFrame": 0,
+          "frames": 22461
+        },
+        {
+          "resource": "sfx/pickup/gold_6.m4a",
+          "startFrame": 0,
+          "frames": 14144
+        }
+      ]
+    },
+    "flaskCollect": {
+      "gain": 0.83,
+      "retriggerTicks": 6,
+      "takes": [
+        {
+          "resource": "sfx/pickup/flask_collect_1.m4a",
+          "startFrame": 0,
+          "frames": 27286
+        },
+        {
+          "resource": "sfx/pickup/flask_collect_2.m4a",
+          "startFrame": 0,
+          "frames": 22492
+        },
+        {
+          "resource": "sfx/pickup/flask_collect_3.m4a",
+          "startFrame": 0,
+          "frames": 17995
+        },
+        {
+          "resource": "sfx/pickup/flask_collect_4.m4a",
+          "startFrame": 0,
+          "frames": 18414
+        }
+      ]
+    },
+    "flaskPour": {
+      "gain": 0.78,
+      "retriggerTicks": 6,
+      "takes": [
+        {
+          "resource": "sfx/pickup/flask_pour_1.m4a",
+          "startFrame": 0,
+          "frames": 55710
+        },
+        {
+          "resource": "sfx/pickup/flask_pour_2.m4a",
+          "startFrame": 0,
+          "frames": 58202
+        },
+        {
+          "resource": "sfx/pickup/flask_pour_3.m4a",
+          "startFrame": 0,
+          "frames": 59881
+        }
+      ]
+    },
+    "flaskThrow": {
+      "gain": 0.77,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/pickup/flask_throw_1.m4a",
+          "startFrame": 0,
+          "frames": 22099
+        },
+        {
+          "resource": "sfx/pickup/flask_throw_2.m4a",
+          "startFrame": 0,
+          "frames": 18195
+        },
+        {
+          "resource": "sfx/pickup/flask_throw_3.m4a",
+          "startFrame": 0,
+          "frames": 24631
+        },
+        {
+          "resource": "sfx/pickup/flask_throw_4.m4a",
+          "startFrame": 0,
+          "frames": 18711
+        }
+      ]
+    },
+    "spellHit": {
+      "gain": 1.1,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/spell_hit_1.m4a",
+          "startFrame": 0,
+          "frames": 34928
+        },
+        {
+          "resource": "sfx/wand/spell_hit_2.m4a",
+          "startFrame": 0,
+          "frames": 29721
+        },
+        {
+          "resource": "sfx/wand/spell_hit_3.m4a",
+          "startFrame": 0,
+          "frames": 31725
+        },
+        {
+          "resource": "sfx/wand/spell_hit_4.m4a",
+          "startFrame": 0,
+          "frames": 21784
+        },
+        {
+          "resource": "sfx/wand/spell_hit_5.m4a",
+          "startFrame": 0,
+          "frames": 29040
+        }
+      ]
     }
   },
   "beds": {

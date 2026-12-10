@@ -57,10 +57,20 @@ extension SandboxScenario {
             throw SandboxError.tooManySpells(layout.spells.count)
         }
         for spell in layout.spells {
-            guard let blueprint = RecipeRegistry.blueprintById[spell], blueprint.lifetimeTicks > 0 else {
+            guard let blueprint = RecipeRegistry.blueprintById[spell],
+                  blueprint.lifetimeTicks > 0 || blueprint.flags.contains(.isModifier) else {
                 throw SandboxError.spellNotCastable(spell)
             }
         }
+        // A modifier alone releases nothing: the loadout needs a spell that flies.
+        if let first = layout.spells.first, !layout.spells.contains(where: Self.flies) {
+            throw SandboxError.spellNotCastable(first)
+        }
+    }
+
+    /// True for a spell that flies (lifetime above 0); modifiers only change the next one.
+    private static func flies(_ spell: String) -> Bool {
+        (RecipeRegistry.blueprintById[spell]?.lifetimeTicks ?? 0) > 0
     }
 
     private func validateInputs() throws {
@@ -79,6 +89,9 @@ extension SandboxScenario {
                 guard layout.spells.contains(spell) else {
                     throw SandboxError.castSpellNotInLoadout(tick: input.tick, spell: spell)
                 }
+                guard Self.flies(spell) else { throw SandboxError.spellNotCastable(spell) }
+            case .castWand(let aim):
+                guard contains(aim) else { throw SandboxError.aimOutsideWorld(tick: input.tick) }
             case .paint(_, let rect):
                 guard fits(rect) else { throw SandboxError.paintOutsideWorld(tick: input.tick) }
                 // A validated rect lies inside a world of at most 512x512 cells,

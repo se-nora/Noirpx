@@ -51,6 +51,13 @@ extension AudioEvent {
         case .materialContact(_, _, let position, _, _): return position
         case .ambientBed: return nil
         case .ambientStop: return nil
+        case .playerHurt(let position, _, _): return position
+        case .playerDeath(let position, _): return position
+        case .goldPickup(let position, _, _): return position
+        case .flaskCollect(let position, _, _): return position
+        case .flaskPour(let position, _, _): return position
+        case .flaskThrow(let impact, _): return impact
+        case .spellHit(let position, _): return position
         }
     }
     var tick: UInt64 {
@@ -62,6 +69,13 @@ extension AudioEvent {
         case .materialContact(_, _, _, _, let tick): return tick
         case .ambientBed(_, let tick): return tick
         case .ambientStop(let tick): return tick
+        case .playerHurt(_, _, let tick): return tick
+        case .playerDeath(_, let tick): return tick
+        case .goldPickup(_, _, let tick): return tick
+        case .flaskCollect(_, _, let tick): return tick
+        case .flaskPour(_, _, let tick): return tick
+        case .flaskThrow(_, let tick): return tick
+        case .spellHit(_, let tick): return tick
         }
     }
 }
@@ -497,7 +511,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             case .explosionLow: return "explosionLow"
             case .explosionMedium: return "explosionMedium"
             case .explosionHigh: return "explosionHigh"
-            case .spellCast, .creatureHurt, .creatureDeath, .materialContact, .ambientBed, .ambientStop:
+            case .spellCast, .creatureHurt, .creatureDeath, .materialContact, .ambientBed, .ambientStop,
+                 .playerHurt, .playerDeath, .goldPickup, .flaskCollect, .flaskPour, .flaskThrow, .spellHit:
                 return nil
             }
         case .spellCast(_, let spellId, _, _):
@@ -510,6 +525,20 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             return contactKeys[Int(material.rawValue)][Int((secondaryMaterial ?? material).rawValue)]
         case .ambientBed, .ambientStop:
             return nil
+        case .playerHurt:
+            return "playerHurt"
+        case .playerDeath:
+            return "playerDeath"
+        case .goldPickup:
+            return "goldPickup"
+        case .flaskCollect:
+            return "flaskCollect"
+        case .flaskPour:
+            return "flaskPour"
+        case .flaskThrow:
+            return "flaskThrow"
+        case .spellHit:
+            return "spellHit"
         }
     }
 

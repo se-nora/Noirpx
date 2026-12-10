@@ -77,6 +77,11 @@ final class SoundCatalogTests: XCTestCase {
             XCTAssertEqual(engine.soundKeyForTesting(event), key)
             XCTAssertGreaterThan(takeCounts[key] ?? 0, 0, key)
         }
+        for (key, _, frames, _) in newEventKeys {
+            XCTAssertEqual(engine.soundKeyForTesting(newEvent(key)), key)
+            XCTAssertEqual(takeCounts[key], frames.count, key)
+        }
+        XCTAssertEqual(newEventKeys.map(\.frames.count), [5, 2, 6, 4, 3, 4, 5])
     }
 
     func testEveryResourceIsInTheBundleAndNoneIsARetiredSound() throws {
@@ -86,7 +91,7 @@ final class SoundCatalogTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(resource).path), resource)
         }
         XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".caf") }), ["material-contact.caf"])
-        XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".m4a") }).count, 196)
+        XCTAssertEqual(Set(takes.filter { $0.hasSuffix(".m4a") }).count, 225)
     }
 
     func testEveryKeyDecodesAllItsTakes() {
@@ -125,6 +130,24 @@ final class SoundCatalogTests: XCTestCase {
             }
         }
         XCTAssertEqual(acidGains.count, 1, "\(acidGains)")
+    }
+
+    func testNewEventKeysPlayTheirSourceRegions() throws {
+        let loader = AudioAssetLoader()
+        for (key, name, frames, retriggerTicks) in newEventKeys {
+            let sound = try XCTUnwrap(catalog.sounds[key], key)
+            let expected = frames.enumerated().map {
+                SoundCatalog.Take(resource: "sfx/\(name)_\($0.offset + 1).m4a", startFrame: 0, frames: $0.element)
+            }
+            XCTAssertEqual(sound.takes, expected, key)
+            XCTAssertEqual(sound.retriggerTicks, retriggerTicks, key)
+            for take in sound.takes {
+                let buffer = try XCTUnwrap(loader.loadTake(take, gain: sound.gain), take.resource)
+                XCTAssertEqual(buffer.frameLength, take.frames, take.resource)
+                let samples = UnsafeBufferPointer(start: buffer.floatChannelData![0], count: Int(buffer.frameLength))
+                XCTAssertLessThanOrEqual(samples.map(abs).max() ?? 0, 1, take.resource)
+            }
+        }
     }
 
     // MARK: - Take decode
@@ -223,7 +246,54 @@ final class SoundCatalogTests: XCTestCase {
         }
     }
 
+    func testConsecutivePlaysOfNewKeysUseDifferentTakes() throws {
+        for (key, _, frames, _) in newEventKeys {
+            let engine = makeEngine(mode: .deterministic)
+            var picks: [Int] = []
+            for play in 0..<50 {
+                engine.play(newEvent(key, tick: UInt64(play * 10)))
+                engine.drainPendingForTesting()
+                picks.append(try XCTUnwrap(engine.lastPickedTakesForTesting[key], key))
+            }
+            XCTAssertEqual(Set(picks), Set(frames.indices), key)
+            XCTAssertFalse(zip(picks, picks.dropFirst()).contains { $0 == $1 }, "\(key) \(picks)")
+        }
+    }
+
     // MARK: - Gain and retrigger window
+
+    func testFlaskAndGoldRetriggerAfterSixTicks() {
+        for key in ["goldPickup", "flaskCollect", "flaskPour"] {
+            let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
+            let volumes = VolumeCollector()
+            router.deterministicSink = { _, volume, _, _, _ in volumes.append(volume) }
+            let engine = AudioEngine(router: router, engineStartMode: .deterministic)
+            for (tick, plays) in [(UInt64(0), 1), (5, 1), (6, 2)] {
+                engine.play(newEvent(key, tick: tick))
+                engine.drainPendingForTesting()
+                XCTAssertEqual(volumes.all.count, plays, "\(key) tick \(tick)")
+            }
+        }
+    }
+
+    // MARK: - Run end
+
+    /// A death switches the music to the summary track and drops the ambience
+    /// bed; neither may swallow the death sound queued just before.
+    func testDeathSoundSurvivesRunEnd() {
+        let router = AudioRouter(storage: InMemoryAudioSettingsStorage())
+        let sounds = SoundCollector()
+        router.sink = { soundID, _, _ in sounds.append(soundID) }
+        let engine = AudioEngine(router: router, engineStartMode: .skipped)
+        var director = MusicDirector(titleIndex: 0)
+
+        engine.play(newEvent("playerDeath"))
+        engine.setMusicCue(director.cue(screen: .died, isLoading: false, input: nil))
+        engine.setAmbienceBed(nil)
+        engine.drainPendingForTesting()
+
+        XCTAssertEqual(sounds.all, [.playerDeath])
+    }
 
     func testGainScalesTheSamplesAndLeavesTheSinkVolume() throws {
         func render(gain: Float) throws -> (sample: Float, volume: Float) {
@@ -296,6 +366,31 @@ final class SoundCatalogTests: XCTestCase {
         AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: mode)
     }
 
+    /// The keys of the player, flask and spell-hit events, with the bundled
+    /// take lengths in take order.
+    private let newEventKeys: [(key: String, sound: String, frames: [UInt32], retriggerTicks: UInt64)] = [
+        ("playerHurt", "player/hurt", [12_875, 22_057, 15_475, 19_422, 25_760], 4),
+        ("playerDeath", "player/death", [98_793, 87_116], 4),
+        ("goldPickup", "pickup/gold", [18_180, 30_565, 14_596, 18_936, 22_461, 14_144], 6),
+        ("flaskCollect", "pickup/flask_collect", [27_286, 22_492, 17_995, 18_414], 6),
+        ("flaskPour", "pickup/flask_pour", [55_710, 58_202, 59_881], 6),
+        ("flaskThrow", "pickup/flask_throw", [22_099, 18_195, 24_631, 18_711], 4),
+        ("spellHit", "wand/spell_hit", [34_928, 29_721, 31_725, 21_784, 29_040], 4),
+    ]
+
+    private func newEvent(_ key: String, tick: UInt64 = 1) -> AudioEvent {
+        switch key {
+        case "playerHurt": return .playerHurt(position: center, damage: 1, tick: tick)
+        case "playerDeath": return .playerDeath(position: center, tick: tick)
+        case "goldPickup": return .goldPickup(position: center, cells: 1, tick: tick)
+        case "flaskCollect": return .flaskCollect(position: center, material: .water, tick: tick)
+        case "flaskPour": return .flaskPour(position: center, material: .water, tick: tick)
+        case "flaskThrow": return .flaskThrow(impact: center, tick: tick)
+        case "spellHit": return .spellHit(position: center, tick: tick)
+        default: preconditionFailure("no event for \(key)")
+        }
+    }
+
     private func spellCast(_ spellId: String, tick: UInt64 = 1) -> AudioEvent {
         .spellCast(origin: center, spellId: spellId, velocity: nil, tick: tick)
     }
@@ -341,6 +436,14 @@ private final class GatedLoader: AudioAssetLoading, @unchecked Sendable {
         for index in 0..<Self.frames { buffer.floatChannelData![0][index] = 0.5 }
         return buffer
     }
+}
+
+/// Thread-safe collector for `AudioRouter.sink` sound ids.
+private final class SoundCollector: @unchecked Sendable {
+    private let lock = NSLock()
+    private var sounds: [AudioRouter.SoundID] = []
+    var all: [AudioRouter.SoundID] { lock.withLock { sounds } }
+    func append(_ sound: AudioRouter.SoundID) { lock.withLock { sounds.append(sound) } }
 }
 
 /// Thread-safe collector for `AudioRouter.deterministicSink` volumes.

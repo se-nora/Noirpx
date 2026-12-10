@@ -20,6 +20,12 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public let damageType: DamageType        // damage type for creature pipeline
     public var damageBonus: Int              // flat damage added to creature hits (default 0) — mutated by heavy_shot / damage_plus modifiers
     public var recoil: Int                   // character recoil impulse (default 0) — mutated by heavy_shot modifier
+    /// When this projectile releases its payload; set by the trigger / timer /
+    /// death modifiers. `nil` = no payload.
+    public var payloadTrigger: PayloadTrigger?
+    /// Registry id of the spell released as payload; attached by the wand when
+    /// the carrier fires. Released only when `payloadTrigger` is set too.
+    public var payloadBlueprintId: String?
 
     /// Lifetime cap for a projectile without a range: the most ticks a
     /// `UInt16` lifetime holds (about 18 minutes at 60 Hz). Not a range — it
@@ -57,7 +63,9 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 explosionPower: Int = 0,
                 damageType: DamageType = .physical,
                 damageBonus: Int = 0,
-                recoil: Int = 0) {
+                recoil: Int = 0,
+                payloadTrigger: PayloadTrigger? = nil,
+                payloadBlueprintId: String? = nil) {
         precondition(maxRange.map { (1...Self.unrangedLifetimeTicks).contains($0) } ?? true,
                      "maxRange must be 1…\(Self.unrangedLifetimeTicks) cells when set")
         precondition(budgetPerTick >= 1 && budgetPerTick <= 8, "budgetPerTick must be 1…8")
@@ -85,6 +93,8 @@ public struct ProjectileBlueprint: Equatable, Sendable {
         self.damageType = damageType
         self.damageBonus = damageBonus
         self.recoil = recoil
+        self.payloadTrigger = payloadTrigger
+        self.payloadBlueprintId = payloadBlueprintId
     }
 
     public struct Flags: OptionSet, Sendable {

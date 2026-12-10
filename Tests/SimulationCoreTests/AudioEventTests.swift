@@ -163,6 +163,23 @@ let event = AudioEvent.materialContact(material: material, secondaryMaterial: ni
         XCTAssertEqual(set.count, 2, "Equal events should hash to same bucket")
     }
 
+    func testPlayerFlaskAndSpellHitEventConstructionAndEquality() {
+        func events(tick: UInt64) -> [AudioEvent] {
+            [.playerHurt(position: p(1, 2), damage: 30, tick: tick),
+             .playerDeath(position: p(1, 2), tick: tick),
+             .goldPickup(position: p(1, 2), cells: 3, tick: tick),
+             .flaskCollect(position: p(1, 2), material: .water, tick: tick),
+             .flaskPour(position: p(1, 2), material: .water, tick: tick),
+             .flaskThrow(impact: p(1, 2), tick: tick),
+             .spellHit(position: p(1, 2), tick: tick)]
+        }
+        XCTAssertEqual(events(tick: 1), events(tick: 1))
+        XCTAssertEqual(Set(events(tick: 1)).count, 7, "each case is distinct")
+        for (first, second) in zip(events(tick: 1), events(tick: 2)) {
+            XCTAssertNotEqual(first, second)
+        }
+    }
+
     func testSendableConformance() {
         // If this compiles, AudioEvent is Sendable.
         let event: any Sendable = AudioEvent.explosion(center: p(0, 0), power: 1, velocity: CellVelocity.zero, tick: 1)

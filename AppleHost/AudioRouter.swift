@@ -32,6 +32,13 @@ public final class AudioRouter: @unchecked Sendable {
         case materialContact
         case ambientBed
         case ambientStop
+        case playerHurt
+        case playerDeath
+        case goldPickup
+        case flaskCollect
+        case flaskPour
+        case flaskThrow
+        case spellHit
 
         /// Which bus this sound routes to. `ambientBed`/`ambientStop` → `.music`;
         /// everything else → `.sfx`.
@@ -55,6 +62,13 @@ public final class AudioRouter: @unchecked Sendable {
             case .materialContact: return 100
             case .ambientBed: return 50
             case .ambientStop: return 50
+            case .playerDeath: return 250
+            case .playerHurt: return 230
+            case .spellHit: return 170
+            case .flaskThrow: return 130
+            case .goldPickup: return 120
+            case .flaskCollect: return 110
+            case .flaskPour: return 110
             }
         }
     }
@@ -126,7 +140,9 @@ public final class AudioRouter: @unchecked Sendable {
     private var _voiceVolume: Float
     private var _muted: Bool
 
-    public init(storage: AudioSettingsStorage) {
+    /// `startMuted` non-nil overrides the saved mute setting for this router
+    /// and writes nothing to storage.
+    public init(storage: AudioSettingsStorage, startMuted: Bool? = nil) {
         self.storage = storage
         storage.registerFloatDefaults([
             Keys.masterVolume: Defaults.masterVolume,
@@ -141,7 +157,32 @@ public final class AudioRouter: @unchecked Sendable {
         self._musicVolume = Self.clamp(storage.float(forKey: Keys.musicVolume))
         self._ambientVolume = Self.clamp(storage.float(forKey: Keys.ambientVolume))
         self._voiceVolume = Self.clamp(storage.float(forKey: Keys.voiceVolume))
-        self._muted = storage.bool(forKey: Keys.muted)
+        self._muted = startMuted ?? storage.bool(forKey: Keys.muted)
+    }
+
+    // MARK: - Launch override
+
+    static let mutedArgument = "--muted"
+    static let soundArgument = "--sound"
+    static let mutedEnvironmentKey = "NOIRPX_MUTED"
+
+    /// The mute state this launch asks for, or nil to use the saved setting.
+    /// `--muted` and `--sound` beat `NOIRPX_MUTED` (`1` or `0`); with both
+    /// arguments the launch is muted, as it is for any other variable value,
+    /// which is also reported through `warn`.
+    static func startMutedOverride(arguments: [String],
+                                   environment: [String: String],
+                                   warn: (String) -> Void) -> Bool? {
+        if arguments.contains(mutedArgument) { return true }
+        if arguments.contains(soundArgument) { return false }
+        switch environment[mutedEnvironmentKey] {
+        case nil: return nil
+        case "1": return true
+        case "0": return false
+        case let value?:
+            warn("Noirpx: \(mutedEnvironmentKey) must be 1 or 0, got \"\(value)\"; starting muted.")
+            return true
+        }
     }
 
     // MARK: - Volume / mute (public API, thread-safe)
@@ -188,9 +229,17 @@ public final class AudioRouter: @unchecked Sendable {
         notifyVolumeObserver()
     }
 
+    /// Saves only a change, so mirroring a launch override back here leaves
+    /// the saved setting alone.
     public func setMuted(_ muted: Bool) {
-        lock.withLock { _muted = muted }
-        storage.set(muted, forKey: Keys.muted)
+        let changed = lock.withLock {
+            let changed = _muted != muted
+            _muted = muted
+            return changed
+        }
+        if changed {
+            storage.set(muted, forKey: Keys.muted)
+        }
         notifyVolumeObserver()
     }
 
@@ -237,6 +286,13 @@ public final class AudioRouter: @unchecked Sendable {
         case .materialContact: return .materialContact
         case .ambientBed: return .ambientBed
         case .ambientStop: return .ambientStop
+        case .playerHurt: return .playerHurt
+        case .playerDeath: return .playerDeath
+        case .goldPickup: return .goldPickup
+        case .flaskCollect: return .flaskCollect
+        case .flaskPour: return .flaskPour
+        case .flaskThrow: return .flaskThrow
+        case .spellHit: return .spellHit
         }
     }
 

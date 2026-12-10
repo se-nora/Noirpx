@@ -1,7 +1,7 @@
 ---
 id: light-material-tint
 title: Light takes on the colour of the translucent material it passes through
-status: todo
+status: inprogress
 priority: 30
 complexity: 5
 track: noita

@@ -13,7 +13,8 @@
 # usage: scripts/test-run-unit-tests.sh
 set -eu
 # The cases below must not queue for, or inherit, a real slot.
-unset NOIRPX_SLOT_WRAPPER NOIRPX_SLOT_SELF NOIRPX_SLOT_WAIT_MARK NOIRPX_HEAVY_SLOT_HELD
+unset NOIRPX_SLOT_SELF NOIRPX_SLOT_WAIT_MARK NOIRPX_HEAVY_SLOT_HELD
+export NOIRPX_SLOT_WRAPPER=
 
 runner="$(cd "$(dirname "$0")" && pwd)/run-unit-tests.py"
 work="$(mktemp -d "${TMPDIR:-/tmp}/run-unit-tests-selftest.XXXXXX")"
@@ -191,7 +192,20 @@ args="--jobs 0"
 expect slot-usage 2 "at least 1"
 [ ! -e "$SLOT_CALLS" ] || { echo "FAIL slot-usage: a usage error took a slot"; exit 1; }
 args=""
-unset NOIRPX_SLOT_WRAPPER SLOT_CALLS
+# With the variable unset, the loop's installed wrapper under HOME is used. This
+# one only records the request, so no test runs.
+installed="$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
+mkdir -p "$installed"
+printf '#!/bin/sh\necho "$1 $2" >> "$SLOT_CALLS"\n' > "$installed/with-slot.sh"
+chmod +x "$installed/with-slot.sh"
+rm -f "$SLOT_CALLS"
+(unset NOIRPX_SLOT_WRAPPER; cd "$pkg" && HOME="$work/home" python3 "$runner") \
+    > "$work/out-slot-installed.txt" 2>&1 \
+    && [ "$(cat "$SLOT_CALLS")" = "heavy 2" ] \
+    || { echo "FAIL slot-installed: no request to the installed wrapper"; cat "$work/out-slot-installed.txt"; exit 1; }
+echo "ok   slot-installed"
+export NOIRPX_SLOT_WRAPPER=
+unset SLOT_CALLS
 
 # Time spent queued for a build slot does not count against the wall limit: a
 # child that keeps touching its wait mark for longer than the limit completes,

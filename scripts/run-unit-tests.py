@@ -52,9 +52,11 @@ Per-test durations are written back to the timings file (default
 wall-clock times inside one process while other batches run, not CPU times.
 Environment variables such as NOIRPX_SLOW_TESTS pass through to every test.
 
-When NOIRPX_SLOT_WRAPPER is set, the runner re-executes itself once, after its
-arguments are checked, as `$NOIRPX_SLOT_WRAPPER heavy 2 <python> <runner> <args>`
-and so holds a machine-wide heavy slot before any timer or limit starts. The
+The runner re-executes itself once, after its arguments are checked, as
+`<slot wrapper> heavy 2 <python> <runner> <args>`, whoever started it. The
+wrapper is $NOIRPX_SLOT_WRAPPER, else the loop's installed with-slot.sh under
+$HOME; with neither, or with NOIRPX_SLOT_WRAPPER set to nothing, the run does not
+queue. It so holds a machine-wide heavy slot before any timer or limit starts. The
 wrapper must exec its command (the pid marks the re-executed run); under a
 caller that already holds a slot it execs at once.
 """
@@ -407,6 +409,10 @@ def run_swift_testing(root, configuration, scratch, expected, name_filter, limit
 def take_heavy_slot():
     """Re-execute this runner under the slot wrapper, once per process."""
     wrapper = os.environ.get("NOIRPX_SLOT_WRAPPER")
+    if wrapper is None:
+        installed = os.path.expanduser(
+            "~/.config/opencode/skills/noirpx-loop-v2/scripts/with-slot.sh")
+        wrapper = installed if os.access(installed, os.X_OK) else ""
     if not wrapper or os.environ.get("NOIRPX_SLOT_SELF") == str(os.getpid()):
         return
     os.environ["NOIRPX_SLOT_SELF"] = str(os.getpid())  # exec keeps the pid

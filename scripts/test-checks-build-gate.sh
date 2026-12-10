@@ -159,7 +159,8 @@ checks() {
     checks_mode="$1"; shift
     env -u NOIRPX_WARNING_GATE -u NOIRPX_CHECKS_BUILD_LIMIT -u WARNING_GATE_ALLOW_GROWTH \
         -u NOIRPX_SLOT_WAIT_MARK -u NOIRPX_SLOT_WRAPPER -u NOIRPX_SLOT_SELF \
-        -u NOIRPX_HEAVY_SLOT_HELD PATH="$work/bin:$PATH" FAKE_WORK="$work" "$@" \
+        -u NOIRPX_HEAVY_SLOT_HELD PATH="$work/bin:$PATH" FAKE_WORK="$work" \
+        HOME="$work/home" "$@" \
         python3 -c "$launch" "$work/pgid" sh "$wt/scripts/checks.sh" "$wt" "$checks_mode" 2>&1
 }
 
@@ -384,6 +385,24 @@ if await 60; then
     want "a slot was requested" [ ! -e "$work/slot-calls" ]
 fi
 finish
+
+begin "W3 with no variable the installed wrapper under HOME is used"
+mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
+cp "$work/slot wrapper/with-slot" "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts/with-slot.sh"
+start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42
+if await 60; then
+    want "not one request for heavy 2" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "heavy 2" ]
+fi
+finish
+
+begin "W4 an empty variable turns the slot off"
+start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42 NOIRPX_SLOT_WRAPPER=
+if await 60; then
+    want "not the build's exit status" [ "$(cat "$work/rc")" = 42 ]
+    want "a slot was requested" [ ! -e "$work/slot-calls" ]
+fi
+finish
+rm -rf "$work/home"
 
 if [ -s "$failures" ]; then
     echo "test-checks-build-gate: FAIL" >&2

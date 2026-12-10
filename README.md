@@ -217,10 +217,12 @@ on `main` list, or against whichever of the two can be read when the other
 cannot (none when neither can). Each of these builds is stopped, with its whole
 process tree and a `timeout` error, after 3600 seconds
 (`NOIRPX_CHECKS_BUILD_LIMIT` overrides it; time queued for a build slot does not
-count); the replay steps run under the same limit. With `NOIRPX_SLOT_WRAPPER`
-set, `checks.sh` and a standalone `run-unit-tests.py` re-execute themselves under
-`$NOIRPX_SLOT_WRAPPER heavy 2`, holding one of the machine's heavy slots before
-any timer or limit starts. A new warning must be fixed. After fixing a baselined one, delete its
+count); the replay steps run under the same limit. On a machine with the loop
+installed, `checks.sh` and a standalone `run-unit-tests.py` re-execute themselves
+under its `with-slot.sh heavy 2`, whoever started them, holding one of the
+machine's heavy slots before any timer or limit starts
+(`NOIRPX_SLOT_WRAPPER` names another wrapper; set to nothing, the run does not
+queue). A new warning must be fixed. After fixing a baselined one, delete its
 line from the file; never add one: a branch whose file has entries `main` lacks
 fails. Only the project owner re-records a larger file, for example after a
 toolchain update: `WARNING_GATE_ALLOW_GROWTH=1`, with `--print` giving the new

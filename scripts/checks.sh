@@ -58,9 +58,11 @@
 # timed-out build leaves no marker. The tree is also killed when the run is
 # interrupted or this shell (its pid) is gone. xcodebuild clean has no limit.
 #
-# When NOIRPX_SLOT_WRAPPER is set, the run re-executes itself once, after its
-# arguments are checked, as `$NOIRPX_SLOT_WRAPPER heavy 2 <this script> <args>`:
-# it holds one of the machine's heavy slots from before its first step to its
+# The run re-executes itself once, after its arguments are checked, as
+# `<slot wrapper> heavy 2 <this script> <args>`, whoever started it. The wrapper
+# is $NOIRPX_SLOT_WRAPPER, else the loop's installed with-slot.sh under $HOME;
+# with neither, or with NOIRPX_SLOT_WRAPPER set to nothing, the run does not
+# queue. It holds one of the machine's heavy slots from before its first step to its
 # end, so the wait for that slot is in no step's elapsed time, in the total or
 # under any limit. The wrapper must exec its command (the pid marks the
 # re-executed run).
@@ -75,11 +77,14 @@ mode="${2:---quick}"
 
 # Take a heavy slot before any timer or build (an unknown mode falls through to
 # its error below).
-if [ -n "${NOIRPX_SLOT_WRAPPER:-}" ] && [ "${NOIRPX_SLOT_SELF:-}" != "$$" ]; then
+installed="${HOME:-}/.config/opencode/skills/noirpx-loop-v2/scripts/with-slot.sh"
+[ -x "$installed" ] || installed=""
+wrapper="${NOIRPX_SLOT_WRAPPER-$installed}"
+if [ -n "$wrapper" ] && [ "${NOIRPX_SLOT_SELF:-}" != "$$" ]; then
     case "$mode" in
       --quick|--full|--ios)
         export NOIRPX_SLOT_SELF="$$"
-        exec "$NOIRPX_SLOT_WRAPPER" heavy 2 /bin/sh "$0" "$@"
+        exec "$wrapper" heavy 2 /bin/sh "$0" "$@"
         ;;
     esac
 fi

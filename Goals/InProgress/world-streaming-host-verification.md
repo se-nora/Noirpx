@@ -1,7 +1,7 @@
 ---
 id: world-streaming-host-verification
 title: Verify the streamed run in the running app
-status: todo
+status: inprogress
 priority: 12
 complexity: 3
 track: noita

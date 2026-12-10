@@ -70,3 +70,6 @@ fall speed and fall damage are unchanged.
 Unverified: the feel on a real device, until Nora has played it; the app was
 not launched; Noita's reference speed was not checked against its own
 `player.xml`.
+
+QA skipped: no visual area or path in the diff, and the reviewer's APPROVE and
+the tester's PASS give command evidence for every criterion.

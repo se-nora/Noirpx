@@ -1,7 +1,7 @@
 ---
 id: sim-allocation-meter
 title: Allocation meter for the simulation tick in SimBenchmark
-status: todo
+status: inprogress
 priority: 41
 complexity: 4
 runner: claude

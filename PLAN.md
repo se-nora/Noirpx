@@ -81,9 +81,10 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   (`corridor:2048`, `gallery:0`) with the camera following a walk, and a
   renderer-side count found no unloaded-fill frame during those walks; the
   fill itself was seen only by forcing a chunk unloaded in an uncommitted
-  build. Not verified by execution: the AppleHost test suites in the app host
-  (the hosted runner did not connect), the isolated `scanAndDiscover` cost,
-  the transient distance-5 hole, a real window and iPhone.
+  build. The hosted `StreamedRunHostTests`, `ChunkAtlasTests` and
+  `SettingsStoreTests` pass. Not verified by execution: the isolated
+  `scanAndDiscover` cost, the transient distance-5 hole, a real window and
+  iPhone.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world via an incremental chunk atlas updated from `IncrementalSnapshot.dirty`/`removed`/`allKeys` each frame, with the full `SimulationSnapshot` as the digest authority and fallback, and every screen and the in-game HUD from one display-list
   tree (`GameUI.standard`, shared with the headless capture tools); macOS

@@ -66,22 +66,23 @@ to reach the deep starts; the default launch shows the title screen.
 
 ## Result
 
-Status: BLOCKED. The hosted AppleHost test run did not start. Exit 124, from
-`.goal/logs/step1-test-run1.log`: "error: test host never connected: no test
-started within 120s (elapsed 121s); stopped xcodebuild and its test host /
-last output: (none) / host: no host process launched / session: console user
-nora, watchdog user nora / likely cause (not proven): a modal macOS privacy
-(TCC) prompt blocking the test host at launch". It was not rerun unchanged.
-`build-for-testing` succeeded. Open criterion: the three host suites. The
-other steps ran.
+Status: verified. The three hosted suites ran in an attended session:
+"Executed 33 tests, with 0 failures (0 unexpected) in 6.880 (6.894) seconds",
+the test host connecting about 7 s after launch. An earlier unattended run
+ended with "test host never connected" (exit 124, no host process launched);
+its cause is not proven (load, or a macOS privacy prompt in the background
+session).
 
 The merge gate does not run only MetalRendererTests: `scripts/checks.sh:256-266`
 runs every AppleHostTests suite (`-only-testing:AppleHostTests`) in Release
 under `--full`.
 
 Captures come from the headless Release app (`scripts/noirpx-headless`,
-2686 × 1534 px, about 5.28 px per cell). They were not made with
-`goalq.py visual`, which this pass was told not to run.
+2686 × 1534 px, about 5.28 px per cell). The `goalq.py visual` record (PASS)
+holds a second set: `build/launch/vc-corridor-1210/corridor.png` at Pos
+(7576, −2253), and `build/launch/vc-gallery-1210/walk-a.png` and `walk-b.png`,
+Pos (9320, −4516) then (9450, −4675) while `d` was held, the character at the
+same screen spot. No magenta. The values below are from the first set.
 - `corridor:2048`, seed 10906301345944032089: state shows playing/streamed at
   (8424, −2267), tick 112; −2267 is below −1536. The capture shows a vertical
   shaft through dark rock, the character centred, and panel Pos (8424, −2267),
@@ -145,23 +146,6 @@ Capture files, under `.goal/runs/` in the goal worktree (gitignored):
 (blocked walk right), `gallery-left/gallery-walk-a.png` and `-b.png`,
 `forced-fill/streamed-gallery.png`.
 
-Also open: the `goalq.py visual` record, and independent review and QA of these
-results and doc edits. Showcase scenario: exempt (verification pass).
-
-Next pass (the role guard refused the manager's `HANDOFF.md` update, so the
-note is here):
-- Check the console for a pending privacy prompt. The cause is unproven: load
-  was about 30 around the run and the job ran at background priority. Then run
-  the three suites once and quote the result line here.
-- Rebuild Release and record `goalq.py visual` with captures under
-  `build/launch/`. If the `gallery:0` walk right is blocked, walk left.
-- Before merging, rewrite the "hosted runner did not connect" wording in
-  `PLAN.md` and `docs/interfaces/world-streaming.md`. Deliveries with `--full`
-  run every AppleHostTests suite, so check that claim against `main` too.
-- Then code review, test, QA, PO acceptance and `merge-goal.sh --checks full`.
-  The two telemetry findings have no goal file yet.
-
-The pass changed only `PLAN.md`, `docs/interfaces/world-streaming.md` and this
-file. The temporary instrumentation was reverted: `git status --porcelain`
-and `git diff HEAD --stat` were empty before the docs were edited. All eight
-headless sessions this pass started were stopped, and `pgrep -fl` matches none.
+Not verified: the isolated `scanAndDiscover` cost, the transient distance-5
+hole, a real window and iPhone. The two telemetry findings have no goal file
+yet. Showcase scenario: exempt (verification pass).

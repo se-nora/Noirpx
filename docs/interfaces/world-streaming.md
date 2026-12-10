@@ -476,10 +476,9 @@ surface, `gallery:0` in a gallery) with the camera keeping the character
 centred while terrain scrolls during a walk, and a renderer-side count of
 unloaded chunks in view stayed at zero through those walks. The unloaded fill
 was seen on screen only by forcing one chunk unloaded in an uncommitted build.
-Cost is in the PLAN.md baselines. Untested in the running app: the
-AppleHost suites in the app host (the hosted runner did not connect when
-checked), the cost of the visible-only `scanAndDiscover` scan, the transient
-distance-5 hole, a real window and iPhone.
+Cost is in the PLAN.md baselines. Untested in the running app: the cost of
+the visible-only `scanAndDiscover` scan, the transient distance-5 hole, a real
+window and iPhone.
 
 ## Modified chunks
 

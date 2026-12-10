@@ -469,11 +469,17 @@ absolute entry.
 
 **Verification status.** Tests cover the core (`StreamedRun`, the replay
 golden), the planner and `UnloadedChunkFill` pixel math, the viewport, and the
-AppleHost worker, `GameModel`, `SettingsStore`, `ChunkAtlas` and bundle. The
-running Release app is checked for the title button, the spawn pad, Restart,
-New Run and the return to Cave Run. The on-screen appearance of the unloaded
-fill, the cost of the visible-only `scanAndDiscover` scan and the transient
-distance-5 hole are untested in the running app.
+AppleHost worker, `GameModel`, `SettingsStore`, `ChunkAtlas` and bundle;
+`scripts/checks.sh --full` runs every AppleHostTests suite in Release. The
+headless Release app shows the deep starts (`corridor:2048` below the
+surface, `gallery:0` in a gallery) with the camera keeping the character
+centred while terrain scrolls during a walk, and a renderer-side count of
+unloaded chunks in view stayed at zero through those walks. The unloaded fill
+was seen on screen only by forcing one chunk unloaded in an uncommitted build.
+Cost is in the PLAN.md baselines. Untested in the running app: the
+AppleHost suites in the app host (the hosted runner did not connect when
+checked), the cost of the visible-only `scanAndDiscover` scan, the transient
+distance-5 hole, a real window and iPhone.
 
 ## Modified chunks
 

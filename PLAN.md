@@ -77,8 +77,13 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; no
   health, creatures, hazards, save or world map yet). It is wired into the app
   behind that launch argument; core, planner and viewport behaviour is
-  verified by tests, but the app-side behaviour (host tests, screenshots of the
-  running app) was not yet verified by execution when this landed.
+  verified by tests. The headless Release app shows deep starts
+  (`corridor:2048`, `gallery:0`) with the camera following a walk, and a
+  renderer-side count found no unloaded-fill frame during those walks; the
+  fill itself was seen only by forcing a chunk unloaded in an uncommitted
+  build. Not verified by execution: the AppleHost test suites in the app host
+  (the hosted runner did not connect), the isolated `scanAndDiscover` cost,
+  the transient distance-5 hole, a real window and iPhone.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world via an incremental chunk atlas updated from `IncrementalSnapshot.dirty`/`removed`/`allKeys` each frame, with the full `SimulationSnapshot` as the digest authority and fallback, and every screen and the in-game HUD from one display-list
   tree (`GameUI.standard`, shared with the headless capture tools); macOS
@@ -222,6 +227,7 @@ bounds; the ranking is the useful part.
 | `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche (seed 1001): spurious/comparable dirty 2475/16079 = 0.1539; dirty/active P50=0.0600 P95=0.1080, activeChunksMin=250, gateBinding=true; dirty/live P50=1.0000 P95=1.0000, liveChunksMax=27; publish proxy P50=44µs P95=70µs; draw proxy not recorded; digestMatch true for seeds 1001, 42, 123, 999 (1000/1000 each). cave_run (seed 42): spurious/comparable dirty 0/7148 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=17µs P95=19µs; draw proxy P50=391µs P95=448µs; digestMatch true for seeds 42, 123 (1000/1000 each) |
 | `SimBenchmark --streaming` (Release; local M3 proxy under other agents' load, load average 24/57/69, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world: tick P50=209µs P95=533µs P99=629µs MAX=3,283µs; descent first/last 10% P95=458µs/682µs; publish proxy P50=60µs P95=79µs; generation per 64 × 64 chunk P50=74µs P95=87µs MAX=209µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 9 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 180/256 acting cells (P95 98); RSS 16 MiB after the fill, 44 MiB at the end (+28 MiB) |
 | `SimBenchmark --streaming-priority` (Release; measured through `testFullPriorityDescentPasses`, the slow test that runs the same `StreamingPriorityBenchmark.run()`; the standalone binary run is pending; local Mac under heavy load, load average 7.25/15.66/22.80, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8: tick P50=174µs P95=782µs P99=863µs MAX=3,061µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=30µs; initial fill 119 chunks in 9 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 200/256 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 37 MiB after the fill, 60 MiB at the end (+23 MiB) |
+| Headless app, Streamed Run and Cave Run (Release with temporary stderr timing lines; local Mac, headless, not device, background priority; 1343 × 767 points at scale 2; each walking right for 13 s) | Streamed Run (`gallery:0`, seed 2234898074736690163, start (9214, −4073), ticks 332–1319, load average 11.81/29.30/31.05): worker tick P50=259µs P95=300µs; worker publish (bundle build + buffer write) P50=467µs P95=494µs (600 ticks); `GameModel.update` frame work P50=4,890µs P95=5,260µs (600 frames); app publish telemetry 1µs (168 of 600 frames had a sample). Cave Run (seed 42, start (−495, 234), ticks 221–1174, load average 10.46/27.59/30.39): worker tick P50=6,920µs P95=7,966µs; worker publish P50=364µs P95=548µs (600 ticks); frame work P50=4,105µs P95=5,019µs (600 frames); app publish telemetry 1–2µs. Frames come from a 60 Hz offscreen timer; presentation, vsync and GPU compositing are not measured |
 
 `SimBenchmark` numbers are Release; idle_cave and cave_run include character
 physics in the measured tick (Scene 4 keeps a stationary character per PO
@@ -890,8 +896,13 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   M4 MacBook Air and iPhone 16 Pro remain to be confirmed.
 - Chunk size, cell layout and snapshot buffering still need measurement in
   the app; full snapshots and per-frame texture rebuilds will not scale to a
-  Noita-sized world. The streaming policy is measured only headless
-  (`SimBenchmark --streaming`, local Mac), and the streamed world's tick cost
+  Noita-sized world. The streaming policy is measured by `SimBenchmark
+  --streaming` and in the headless app (local Mac, not device). The app's
+  publish telemetry reads about 0: `SnapshotBundle.publishTimeUs` is taken
+  before the bundle is built (`AppleHost/SimulationWorker.swift`, the
+  `SnapshotBundle.from` calls in `advanceRun` and `advanceStreamedRun`), and
+  `GameModel` samples tick and publish time once per frame, dropping zeros.
+  The streamed world's tick cost
   is held only by its acting-cell budget: content that adds acting cells
   (biome materials, creatures) must stay within it, and generation runs on
   the tick until `world-streaming-parallel-generation`.

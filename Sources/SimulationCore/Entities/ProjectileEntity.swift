@@ -29,6 +29,15 @@ public struct ProjectileEntity: Sendable {
     /// the origin cell and the terminal (impact or destination) cell.
     /// Session-only data for creature hit detection; not part of any snapshot.
     public private(set) var lastPath: [CellPosition] = []
+    /// When the payload is released, captured at spawn; `nil` = no payload.
+    /// Session-only, like the payload fields below: not part of any snapshot.
+    public let payloadTrigger: PayloadTrigger?
+    /// Registry id of the payload spell, captured at spawn.
+    public let payloadBlueprintId: String?
+    /// True once the payload was released; a carrier releases at most once.
+    public private(set) var payloadFired = false
+    /// Cell the projectile bounced off during the most recent advance, or nil.
+    private(set) var lastBounceCell: CellPosition?
 
     public init(id: UInt64,
                 blueprintId: String,
@@ -40,7 +49,9 @@ public struct ProjectileEntity: Sendable {
                 damageBonus: Int = 0,
                 ownerId: UInt64 = 0,
                 flags: ProjectileBlueprint.Flags = [],
-                maxRange: Int? = nil) {
+                maxRange: Int? = nil,
+                payloadTrigger: PayloadTrigger? = nil,
+                payloadBlueprintId: String? = nil) {
         self.id = id
         self.blueprintId = blueprintId
         self.position = position
@@ -52,7 +63,39 @@ public struct ProjectileEntity: Sendable {
         self.ownerId = ownerId
         self.flags = flags
         self.maxRange = maxRange
+        self.payloadTrigger = payloadTrigger
+        self.payloadBlueprintId = payloadBlueprintId
         self.distanceTraveled = 0
+    }
+
+    /// Consumes the payload release for the advance that just ran and returns
+    /// the cell the payload spawns at, or nil when nothing is released this
+    /// tick. `impactCell` is what that advance returned.
+    ///   - `.onImpact`: the impact cell, or the cell bounced off (a bounce
+    ///     counts as an impact).
+    ///   - `.afterTicks(n)`: the current cell once `age` reaches `n` while the
+    ///     carrier is still in flight; a carrier that ends first releases nothing.
+    ///   - `.onDeath`: where the carrier ends: the impact cell, or the current
+    ///     cell on lifetime or range expiry.
+    /// A carrier without a trigger or payload id, or one that already
+    /// released, returns nil. Any release marks `payloadFired`, even if the
+    /// caller then cannot spawn the payload.
+    mutating func takePayloadRelease(impactCell: CellPosition?) -> CellPosition? {
+        guard let payloadTrigger, payloadBlueprintId != nil, !payloadFired else { return nil }
+        let alive = impactCell == nil && !hasImpacted && lifetimeTicks > 0
+        let release: CellPosition?
+        switch payloadTrigger {
+        case .onImpact:
+            release = impactCell ?? lastBounceCell
+        case .afterTicks(let ticks):
+            release = alive && age >= ticks ? position.cell() : nil
+        case .onDeath:
+            release = alive ? nil : (impactCell ?? position.cell())
+        }
+        if release != nil {
+            payloadFired = true
+        }
+        return release
     }
 
     /// Advances the projectile by one simulation tick.
@@ -64,6 +107,7 @@ public struct ProjectileEntity: Sendable {
                           blueprint: ProjectileBlueprint,
                           isFriendlyCell: (CellPosition) -> Bool) -> CellPosition? {
         guard !hasImpacted, lifetimeTicks > 0 else { return nil }
+        lastBounceCell = nil
 
         // Range clamp: expire when distance traveled reaches maxRange.
         // Uses the entity's spawn-captured maxRange (not the registry blueprint)
@@ -153,6 +197,7 @@ public struct ProjectileEntity: Sendable {
                 } else if stepDY != 0 {
                     velocity.y = 0 &- velocity.y
                 }
+                lastBounceCell = hitCell
 
                 // Bounce continues: do NOT set hasImpacted, do NOT return impact cell.
                 // Return nil so the caller keeps the projectile active.

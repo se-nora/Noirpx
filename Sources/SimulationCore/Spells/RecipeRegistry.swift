@@ -495,6 +495,69 @@ public extension RecipeRegistry {
                 )
             ),
 
+            // trigger: [.magicLiquid, nil, nil, .gunpowder, nil, nil, nil, nil, nil] — marks modifier spells
+            Recipe(
+                id: "trigger",
+                pattern: [.magicLiquid, nil, nil, .gunpowder, nil, nil, nil, nil, nil],
+                output: ProjectileBlueprint(
+                    id: "trigger",
+                    name: "Trigger",
+                    primaryMaterial: .magicLiquid,
+                    secondaryMaterial: nil,
+                    budgetPerTick: 1,
+                    cooldownTicks: 0,
+                    manaCost: 0,
+                    flags: [.isModifier],
+                    footprint: SpellFootprint(id: "modifier_trigger", cells: []),
+                    gravityFactor: 0,
+                    speed: 0,
+                    explosionRadius: 0,
+                    explosionPower: 0
+                )
+            ),
+
+            // timer: [.magicLiquid, nil, nil, .sand, nil, nil, nil, nil, nil] — marks modifier spells
+            Recipe(
+                id: "timer",
+                pattern: [.magicLiquid, nil, nil, .sand, nil, nil, nil, nil, nil],
+                output: ProjectileBlueprint(
+                    id: "timer",
+                    name: "Timer",
+                    primaryMaterial: .magicLiquid,
+                    secondaryMaterial: nil,
+                    budgetPerTick: 1,
+                    cooldownTicks: 0,
+                    manaCost: 0,
+                    flags: [.isModifier],
+                    footprint: SpellFootprint(id: "modifier_timer", cells: []),
+                    gravityFactor: 0,
+                    speed: 0,
+                    explosionRadius: 0,
+                    explosionPower: 0
+                )
+            ),
+
+            // death: [.magicLiquid, nil, nil, .blood, nil, nil, nil, nil, nil] — marks modifier spells
+            Recipe(
+                id: "death",
+                pattern: [.magicLiquid, nil, nil, .blood, nil, nil, nil, nil, nil],
+                output: ProjectileBlueprint(
+                    id: "death",
+                    name: "Death Trigger",
+                    primaryMaterial: .magicLiquid,
+                    secondaryMaterial: nil,
+                    budgetPerTick: 1,
+                    cooldownTicks: 0,
+                    manaCost: 0,
+                    flags: [.isModifier],
+                    footprint: SpellFootprint(id: "modifier_death", cells: []),
+                    gravityFactor: 0,
+                    speed: 0,
+                    explosionRadius: 0,
+                    explosionPower: 0
+                )
+            ),
+
             // dig_bolt: [.sand, .sand, .sand, nil, .ice, nil, nil, nil, .gunpowder] — gravityFactor=128 (0.5), speed=384 (1.5)
             Recipe(
                 id: "dig_bolt",

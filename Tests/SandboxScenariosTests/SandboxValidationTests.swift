@@ -190,6 +190,20 @@ final class SandboxValidationTests: XCTestCase {
         }
     }
 
+    func testModifiersNeedACastableSpell() throws {
+        try SandboxFixture.scenario(spells: ["trigger", "firebolt"]).validate()
+        assertRejects(SandboxFixture.scenario(spells: ["trigger"]), .spellNotCastable("trigger"))
+        assertRejects(SandboxFixture.scenario(spells: ["trigger", "timer"]), .spellNotCastable("trigger"))
+        assertRejects(SandboxFixture.scenario(
+            spells: ["trigger", "firebolt"],
+            inputs: [SandboxInput(tick: 1, action: .cast(spell: "trigger", aim: CellPosition(x: 20, y: 20)))]),
+                      .spellNotCastable("trigger"))
+        let outside = SandboxInput(tick: 1, action: .castWand(aim: CellPosition(x: 32, y: 5)))
+        assertRejects(SandboxFixture.scenario(spells: ["firebolt"], inputs: [outside]), .aimOutsideWorld(tick: 1))
+        try SandboxFixture.scenario(spells: ["firebolt"],
+                                    inputs: [SandboxInput(tick: 1, action: .castWand(aim: CellPosition(x: 31, y: 5)))]).validate()
+    }
+
     // MARK: - Inputs
 
     func testInputAtOrBeyondTimeBoxRejected() throws {

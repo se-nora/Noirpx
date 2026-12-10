@@ -250,7 +250,8 @@ public struct Simulation {
     /// Contains the character's occupied cells. Empty by default (no friendly fire checks).
     public var ownerBodyCells: Set<CellPosition> = []
     /// Active projectiles in the simulation. Advanced after material/explosion pass each tick.
-    private var projectiles: [ProjectileEntity] = []
+    /// Readable inside the module for session-only entity state the snapshot omits.
+    private(set) var projectiles: [ProjectileEntity] = []
     /// Monotonically increasing ID for new projectiles.
     private var nextProjectileId: UInt64 = 1
     /// Active debris particles in the simulation. Advanced after projectiles each tick.
@@ -1480,7 +1481,9 @@ public struct Simulation {
             damageBonus: blueprint.damageBonus,
             ownerId: ownerId,
             flags: blueprint.flags,
-            maxRange: blueprint.maxRange
+            maxRange: blueprint.maxRange,
+            payloadTrigger: blueprint.payloadTrigger,
+            payloadBlueprintId: blueprint.payloadBlueprintId
         )
         nextProjectileId &+= 1
         projectiles.append(entity)
@@ -1531,6 +1534,14 @@ public struct Simulation {
     /// Handles standard projectiles, digging projectiles, and explosive projectiles.
     /// Explosions from projectiles are enqueued to `pendingExplosions` and drained
     /// within the same tick (bounded by maxChainDepth) so gunpowder chains process immediately.
+    ///
+    /// Payloads: a carrier with a payload trigger releases its payload spell at
+    /// most once (`ProjectileEntity.takePayloadRelease`). Releases are collected
+    /// during the loop and spawned after it, in carrier order, as the unmodified
+    /// registry blueprint flying along the carrier's velocity with the carrier's
+    /// owner. A payload starts at age 0 and first moves on the next tick; it has
+    /// no trigger of its own, so payloads do not nest. A release outside the
+    /// world, with an unknown id, or with zero velocity spawns nothing.
     mutating func advanceProjectiles(tick: UInt64, moved: inout MovedTracker, activeChunks: ChunkRegion?) -> [CellPosition] {
         guard !projectiles.isEmpty else { return [] }
 
@@ -1548,6 +1559,7 @@ public struct Simulation {
         var impactedEntities: [(projectile: ProjectileEntity, impactCell: CellPosition, blueprint: ProjectileBlueprint)] = []
         var stillActive: [ProjectileEntity] = []
         stillActive.reserveCapacity(projectiles.count)
+        var payloadReleases: [(blueprintId: String, cell: CellPosition, velocity: FixedPoint, ownerId: UInt64)] = []
 
         for var entity in projectiles {
             guard let blueprint = RecipeRegistry.blueprintById[entity.blueprintId] else {
@@ -1569,6 +1581,11 @@ public struct Simulation {
                                                 damageType: blueprint.damageType,
                                                 damageBonus: entity.damageBonus))
                 }
+                // Before the copy is stored, so `payloadFired` persists.
+                if let cell = entity.takePayloadRelease(impactCell: impact),
+                   let payloadId = entity.payloadBlueprintId {
+                    payloadReleases.append((payloadId, cell, entity.velocity, entity.ownerId))
+                }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
                 } else if entity.lifetimeTicks > 0 && !entity.hasImpacted {
@@ -1581,18 +1598,24 @@ public struct Simulation {
                     // Friendly body cell: ownerBodyCells contains it AND ownerId != 0
                     ownerId != 0 && ownerBodyCells.contains(cell)
                 }
-                if let impactCell = entity.advance(canVisit: canVisit, materialAt: materialAt,
-                                                   blueprint: blueprint,
-                                                   isFriendlyCell: isFriendlyCell) {
-                    impactedEntities.append((entity, impactCell, blueprint))
-                } else if entity.lifetimeTicks > 0 && !entity.hasImpacted {
-                    stillActive.append(entity)
-                }
+                let impact = entity.advance(canVisit: canVisit, materialAt: materialAt,
+                                            blueprint: blueprint,
+                                            isFriendlyCell: isFriendlyCell)
                 // Record the path this tick for creature hit detection.
                 if !entity.lastPath.isEmpty {
                     lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath,
                                                 damageType: blueprint.damageType,
                                                 damageBonus: entity.damageBonus))
+                }
+                // Before the copy is stored, so `payloadFired` persists.
+                if let cell = entity.takePayloadRelease(impactCell: impact),
+                   let payloadId = entity.payloadBlueprintId {
+                    payloadReleases.append((payloadId, cell, entity.velocity, entity.ownerId))
+                }
+                if let impactCell = impact {
+                    impactedEntities.append((entity, impactCell, blueprint))
+                } else if entity.lifetimeTicks > 0 && !entity.hasImpacted {
+                    stillActive.append(entity)
                 }
             }
 
@@ -1610,6 +1633,17 @@ public struct Simulation {
         }
 
         projectiles = stillActive
+
+        // Payload spawns: the carrier's raw Q8 velocity is the aim vector, so
+        // the payload flies along the carrier's direction at its own speed.
+        for release in payloadReleases {
+            guard isInBounds(release.cell),
+                  let payload = RecipeRegistry.blueprintById[release.blueprintId] else { continue }
+            let target = CellPosition(x: release.cell.x + Int(release.velocity.x),
+                                      y: release.cell.y + Int(release.velocity.y))
+            _ = spawnProjectile(blueprint: payload, origin: release.cell, target: target,
+                                ownerId: release.ownerId)
+        }
 
         // Impact handling: explosive projectiles enqueue to pendingExplosions;
         // non-explosive projectiles apply their footprint (if in bounds).

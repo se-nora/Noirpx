@@ -48,6 +48,8 @@ public struct ProjectileBlueprint: Equatable, Sendable {
     public let footprint: SpellFootprint     // deterministic impact footprint
     public let explosionRadius: Int          // blast radius in cells (0 = no explosion), max 16
     public let explosionPower: Int           // blast power vs hardness (0 = none), max 500
+    public var payloadTrigger: PayloadTrigger?   // when this projectile releases its payload; nil = none
+    public var payloadBlueprintId: String?       // registry id of the payload spell, attached by the wand at fire
 
     public init(id: String,
                 name: String,
@@ -62,7 +64,15 @@ public struct ProjectileBlueprint: Equatable, Sendable {
                 gravityFactor: GravityFactor = 0,
                 speed: ProjectileSpeed = 0,
                 explosionRadius: Int = 0,
-                explosionPower: Int = 0)
+                explosionPower: Int = 0,
+                payloadTrigger: PayloadTrigger? = nil,
+                payloadBlueprintId: String? = nil)
+}
+
+public enum PayloadTrigger: Equatable, Sendable {
+    case onImpact              // release at the impact cell; a bounce counts as an impact
+    case afterTicks(UInt16)    // release at the carrier's cell once its age reaches the given ticks
+    case onDeath               // release where the carrier ends: impact, lifetime expiry, or range expiry
 }
 
 public struct Flags: OptionSet, Sendable {
@@ -161,7 +171,7 @@ public struct RecipePlacement: Equatable, Sendable {
     public let cells: [Int]   // grid indices the shape occupies, ascending
 }
 ```
-- `RecipeRegistry.standard` contains 18 recipes (see table below). Their shapes allow 43 placements, and no grid matches two recipes.
+- `RecipeRegistry.standard` contains 21 recipes (see table below). Their shapes allow 61 placements, and no grid matches two recipes.
 - `tryCraft` consumes the cells of the matched placement.
 
 ### `ManaPool`
@@ -230,7 +240,7 @@ Manages in-flight spell casts, advances them each tick via `WandCastProgress`, r
 | `wandSlotCount` | 4 | `Wand.slots` capacity |
 | `craftingGridSize` | 9 | `CraftingGrid.slots` count |
 
-## Recipe Registry (Standard — 18 Recipes)
+## Recipe Registry (Standard — 21 Recipes)
 
 | ID | Name | Shape (row-major, nil=empty) | Primary | Secondary | Range | Budget | Cooldown | Mana | Flags |
 |----|------|-----------------------------------|---------|-----------|-------|--------|----------|------|-------|
@@ -257,8 +267,34 @@ Modifier spells (no footprint, no mana cost, no cooldown):
 | damage_plus | [magicLiquid, nil, nil, nil, magicLiquid, nil, nil, nil, nil] |
 | multicast | [magicLiquid, magicLiquid, magicLiquid, nil, nil, nil, nil, nil, nil] |
 | divide_by | [magicLiquid, nil, nil, nil, magicLiquid, nil, nil, nil, magicLiquid] |
+| trigger | [magicLiquid, nil, nil, gunpowder, nil, nil, nil, nil, nil] |
+| timer | [magicLiquid, nil, nil, sand, nil, nil, nil, nil, nil] |
+| death ("Death Trigger") | [magicLiquid, nil, nil, blood, nil, nil, nil, nil, nil] |
 
 - Every shape cell consumes 1 count per craft.
+
+### Payload modifiers
+
+`trigger`, `timer` and `death` turn the next spell on the wand into a payload that the modified projectile (the carrier) releases later in flight. Like every modifier they apply to the next non-modifier spell that fires.
+
+| Modifier | `PayloadTrigger` | The payload is released |
+|----------|------------------|--------------------------|
+| trigger | `.onImpact` | on impact; a bounce counts as an impact |
+| timer | `.afterTicks(60)` | when the carrier's age reaches 60 ticks, only if it is still alive then |
+| death | `.onDeath` | on any end of life: impact, lifetime expiry, or range expiry |
+
+The timer delay is a fixed 60 ticks. When several payload modifiers precede one carrier, the last one applied wins.
+
+**Choosing the payload.** When the carrier fires, `WandController.tick()` takes the first non-modifier slot after the carrier's slot, with no wrap past the last slot: a single-level lookahead. Modifier slots between the carrier and the payload are consumed by the sequence and do not apply to the payload; nested payloads belong to spell-modifier-chaining. The payload slot's mana cost and cooldown are spent once, at the carrier's fire, and the sequence continues after the payload slot. Every carrier copy of a `multicast`, `double_cast` or `divide_by` cast carries the payload id, so each copy releases its own payload; `CastEvent.manaCost` stays the carrier's cost. The carrier fires as a plain spell, and the payload slot is not consumed, when no non-modifier slot follows it, when the payload slot is on cooldown, or when its mana cost is unaffordable. The sequence then reaches the payload slot under the normal rules: a slot on cooldown is skipped without firing and the sequence continues after it, and an unaffordable slot ends the sequence into recharge.
+
+**Release.**
+- A carrier releases at most once. The payload spawns at the carrier's cell at release and flies along the carrier's velocity direction at its own speed, as the registry's unmodified blueprint with the carrier's owner. It has no trigger of its own, so payloads do not nest.
+- Releases collect during `Simulation.advanceProjectiles` and spawn after the projectile loop, in carrier order. The payload starts at age 0 and first moves on the next tick, so a payload released into a blocking cell usually impacts on its first advance.
+- Nothing spawns when the carrier's velocity is zero (for example at the apex of a gravity arc), when the release cell is outside the world (an impact or expiry at the world edge), or when the payload id is unknown. A release that cannot spawn still counts as the carrier's one release.
+- A creature hit is not an impact: `CaveRun` reads `lastProjectilePaths` only to apply creature damage, and the carrier keeps flying, so only terrain impact, the world edge, a bounce, or expiry trigger a release.
+- The payload spawns through `Simulation.spawnProjectile`, which emits the normal spell-cast audio event for the payload spell.
+- The payload spell draws no RNG; the wand's spread draw is taken once per fired non-modifier spell, so a carrier with a payload draws once.
+- `payloadTrigger`, `payloadBlueprintId` and the carrier's release state (`ProjectileEntity.payloadFired`, the last bounce cell) are session-only: they are neither saved nor part of `ProjectileSnapshot`.
 
 ## Crafting Delivery
 
@@ -291,6 +327,7 @@ Modifier spells (no footprint, no mana cost, no cooldown):
 4. Each simulation tick the projectile moves `speed` (Q8 cells per tick) along a Bresenham segment, with gravity applied after the move. It impacts on a solid cell, on a non-empty cell unless piercing, or at the world edge, and passes through its owner's body unless `friendlyFire`.
 5. A projectile has no range unless its blueprint sets `maxRange`: it flies until it impacts. Its lifetime is then only a safety cap (`ProjectileBlueprint.unrangedLifetimeTicks`, 65,535 ticks) that ends one which never hits anything, such as a bomb thrown into open void. With a range it expires after that many cells. Lifetime expiry without impact detonates an explosive projectile and removes any other.
 6. On impact an explosive projectile enqueues an explosion; any other applies its `footprint` at the impact cell.
+6a. A carrier with a payload releases it as described under [Payload modifiers](#payload-modifiers): after the carrier's advance in the same tick, `Simulation.advanceProjectiles` collects the release, and the payload spawns after the projectile loop and moves from the next tick.
 7. Releasing cast calls `WandController.cancelCast()`: the remaining slots do not fire, spent mana stays spent, and the wand enters its recharge. A release while recharging or idle changes nothing.
 
 ## Cooldown & Mana Rules
@@ -357,6 +394,7 @@ The `craftAnywhere` perk has no other effect and is never offered by a sanctuary
 - `ManaPoolTests` — Spend, refund, regenerate, caps, equality, Sendable
 - `CommandBudgetTests` — Spell command precedence over paint, budget cap (real pipeline)
 - `DeterministicReplayTests` — Seeded reproducibility with spell commands
+- `PayloadModifierTests` — trigger/timer/death recipes and modifier application, next-spell payload attachment and slot consumption, mana and cooldown spent once, fallbacks (nothing follows, cooldown, unaffordable), multicast copies, last modifier wins, release cell and tick per trigger (impact, age 60, range expiry, death, bounce once, digging carrier), no spawn for unknown id, zero velocity and world edge, owner inheritance, replay determinism
 - `DiggingSpellsTests` — Digging bolt path/removal, bomb fuse+impact detonation, gunpowder chain, digestVersion 8
 - `ProjectileEntityTests` — digestVersion assertion updated to 8
 - `SaveFormatValidationTests` — rulesVersion 7 / digestVersion 8 rejection tests

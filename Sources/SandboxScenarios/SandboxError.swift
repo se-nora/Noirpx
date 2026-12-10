@@ -28,6 +28,7 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
     case paintBudgetExceeded(tick: Int, cells: Int)
     case invalidCamera
     case castFailed(tick: Int, spell: String)
+    case wandCastFailed(tick: Int, result: CastStartResult)
     case alreadyFinished
 
     public var description: String {
@@ -74,6 +75,8 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
             return "camera center is outside the world or longEdgeCells is outside \(SandboxValidation.longEdgeRange)"
         case .castFailed(let tick, let spell):
             return "cast of \"\(spell)\" at tick \(tick) spawned no projectile"
+        case .wandCastFailed(let tick, let result):
+            return "wand cast at tick \(tick) did not start: \(result)"
         case .alreadyFinished:
             return "scenario already ran for its whole time box"
         }

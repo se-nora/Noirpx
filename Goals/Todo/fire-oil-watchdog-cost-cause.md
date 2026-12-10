@@ -1,7 +1,7 @@
 ---
 id: fire-oil-watchdog-cost-cause
 title: Explain the variance of the 10 000-tick watchdog CPU times and state a bound that holds
-status: inprogress
+status: todo
 priority: 12
 complexity: 4
 track: perf

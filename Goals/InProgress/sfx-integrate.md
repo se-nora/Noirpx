@@ -158,3 +158,63 @@ pointer file with a clear message rather than bundle it.
   species can be told apart.
 - No showcase scenario: audio only, scenario MP4s carry no sound. Say so in
   `## Result`.
+
+## Result
+
+The game now plays the generated sound effects: take variants, creature
+vocals and one looping ambience bed per biome. A v3 sound catalog replaces the
+procedural files (only `material-contact.caf` remains), and the settings screen
+credits Stability AI. No showcase scenario: the change is audio only and
+scenario videos carry no sound.
+
+Not verified:
+
+- Nobody listened: audible output, the mix against music, loop seams, the click
+  on the hard bed stop, and whether the species sound distinct.
+- Second live biome: unverified, covered by hosted test. The live app log shows
+  one-shots and the surface bed only.
+- Explosions and creature hurt or death sounds were never triggered in the live
+  app.
+- Physical iPhone and iOS Simulator: AAC decode and trim, CPU, memory, the
+  credit and safe areas. Release timing and memory.
+
+Open owner steps: Stability AI registration, and the licence section IV(a)
+decision (`docs/audio-licences.md`).
+
+Deviations:
+
+- Apple's decoder trims 2112 priming frames where the encoder padded 2048, so
+  the bundle script moves each start 64 frames earlier (clamped at 0); about 64
+  head frames of each one-shot are lost.
+- The start-of-sound test window is 20 ms, not 10 ms: `splitling_hurt_2` and
+  `cast_magic_missile_1` open quietly.
+- `spellFireball` is dropped; firebolt casts use `spellCast-firebolt`.
+
+Measured:
+
+- Five groups moved over 6 dB: crystalstalker -10.59, smallworm -7.29 and
+  spitling -6.23 (0.97 peak limit); flooded bed -9.04 and mine bed -9.71 (bed
+  gain capped at 1).
+- Decoded takes 28.12 MiB (limit 48); 63 keys, 176 takes. Audio engine init,
+  median of 5 (hosted Debug): 4.05 ms before, 2.44 ms after; background preload
+  done 386 ms after init.
+- Added sound folder: 183 files, 15.64 MiB (gross; removed CAF files offset
+  part of it).
+
+Existing tests changed because the files they read are gone:
+
+- `AudioAssetContentTests`, `AudioAssetLoaderTests`: duration, dominant
+  frequency, silence, per-category load and total-size tests of the procedural
+  files removed; `material-contact` tests remain. `SoundCatalogTests` covers
+  decoding every take and the memory budget.
+- `AudioCreatureVocalTests`: tests of the per-species WAV files (including
+  distinctness) removed; resolution, preload and fallback tests use catalog
+  keys.
+- `ContactSoundResolutionTests`, `AudioEngineRegressionTests`: assertions on
+  loaded buffers and contact tables now assert catalog keys and preload.
+
+Leftover mentions of removed names: `scripts/generate-sfx.ps1` and
+`Assets/audio/sfx/manifest.json` (generation records),
+`ContactCandidate.swift` (unrelated), and
+`Goals/Todo/Audio/audio-liquid-impact-splash.md`, which still says
+`water-splash` (the key is now `impact-water`).

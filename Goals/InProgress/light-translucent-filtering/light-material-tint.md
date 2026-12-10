@@ -123,6 +123,48 @@ Tests live in `Tests/GamePresentationTests/LightTranslucentFilteringTests.swift`
 
 ## Result
 
+Delivered: light reaching a surface is tinted by the translucent material it
+passes through (`GamePresentation/MaterialOptics`, CPU and Metal), with the
+`light-through-liquids` showcase scenario. Presentation only.
+
+Changed test expectations:
+
+- The four golden light-map digests (`LightingMetalTests`) moved because each
+  scene holds tinting material: fixture `eced3b8a` to `f358e462` and seeded
+  `79b36759` to `efb3b5e3` (water pool, ice column); cave `0e653d9b` to
+  `ce910c53` (ice, slime, acid, oil, blood, magic liquid); lava `e8085a29` to
+  `a190ad2a` (the cave's materials plus lava).
+- `LightingTests`: steam still does not dim but now tints red behind the block;
+  the water-cell expectation keeps blue unabsorbed.
+- The untinted scene digest is unchanged (`fa2981dc...a28`).
+
+Measured:
+
+- CPU lit render, shift `s` = 0, T_stable = 0: submerged over dry B/R gain
+  1.0989 (raw gain the same; bar 1.08), `build/launch/headless-lit.png`.
+- App (Metal): sand B/R 0.497 submerged, 0.467 dry (x1.064, direction only; the
+  boxes are different cells and include pillar shadow). Captures
+  `build/launch/tint-headless/list/tint-before.png` (tick 8) and
+  `tint-after.png` (tick 120) are both this branch, not before and after the
+  change.
+- CPU against Metal on the tinted fixture: at most 1/255 per channel.
+- By eye the submerged sand reads darker olive-brown, not clearly bluer. In the
+  app the lava glow hides any lava tint; that rests on the CPU tests. The
+  in-app box saved as `lava_surface` is the sand receiver under the lava.
+- Showcase video: `.goal/showcase/light-through-liquids.mp4` (ambient 0.5).
+
+Unverified:
+
+- Cave GPU cost (ruling below).
+- All benchmarks predate the rebase onto newer `main`, which changed only
+  optics table entries (corpse, bone, ash at T = 1) and the scenario catalog.
+  CPU light map p50 rose 45% (lava) and 14% (cave) on a loaded Mac; not gated.
+- Whether a player can see the tint, in the app or in the video.
+- Anything on an iPhone.
+
+Follow-ups: `lighting-tint-cave-regate`, `scenario-capture-lighting`,
+`light-tint-perceptibility`.
+
 Ruling (PO, 2026-12-08): The GPU kernel p50 limit is met for lava (+0.0%
 median, 15.55 ms) and NOT met for the cave (+26.3% median of five consecutive
 p50s; base spread 14.0%, so the median rule decides; lowest-to-lowest +13.3%,

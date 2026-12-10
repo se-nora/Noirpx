@@ -106,6 +106,45 @@ final class PaintedBlastTests: XCTestCase {
         XCTAssertEqual(results[0], results[1])
     }
 
+    /// A stroke and the largest blast on one tick in mixed material, run twice:
+    /// every cell and every debris particle agrees on every tick after it.
+    func testTheLargestBlastReplaysIdenticallyWithDebrisInFlight() throws {
+        let radius = BrushShape.maxRadius
+        let extent = radius + 4
+        func replay() throws -> (materials: [[SimulationCore.Material]], debris: [[DebrisParticleSnapshot]]) {
+            var sim = block(.solid, radius: radius)
+            fill(&sim, .sand, x: -90 ... -40, y: -60...60)
+            fill(&sim, .water, x: -39...0, y: -60...60)
+            fill(&sim, .gunpowder, x: 20...60, y: -30...30)
+            try sim.enqueuePaintStroke(PaintStroke(from: p(-20, 0), to: p(40, 10), radius: 6, material: .solid),
+                                       tick: 1)
+            XCTAssertTrue(try sim.enqueuePaintedBlast(center: p(0, 0), radius: radius, tick: 1))
+            var materials: [[SimulationCore.Material]] = []
+            var debris: [[DebrisParticleSnapshot]] = []
+            for _ in 0..<5 {
+                try sim.advance()
+                var tickMaterials: [SimulationCore.Material] = []
+                for y in -extent...extent {
+                    for x in -extent...extent {
+                        tickMaterials.append(sim.material(at: p(x, y)))
+                    }
+                }
+                materials.append(tickMaterials)
+                debris.append(sim.snapshot.debris)
+            }
+            return (materials, debris)
+        }
+
+        let first = try replay()
+        let second = try replay()
+        for tick in first.materials.indices {
+            XCTAssertTrue(first.materials[tick] == second.materials[tick], "cells differ at tick \(tick + 1)")
+            XCTAssertEqual(first.debris[tick], second.debris[tick], "tick \(tick + 1)")
+            XCTAssertLessThanOrEqual(first.debris[tick].count, maxDebrisPerExplosion, "tick \(tick + 1)")
+        }
+        XCTAssertFalse(first.debris[0].isEmpty, "a rock blast must spawn debris for the limit to be tested")
+    }
+
     func testOnlyOneBlastIsQueuedPerTick() throws {
         var sim = block(.sand, radius: 10)
         XCTAssertTrue(try sim.enqueuePaintedBlast(center: p(0, 0), radius: 1, tick: 1))

@@ -44,6 +44,15 @@ final class BrushActionRunTests: XCTestCase {
             let clip = try XCTUnwrap(FixtureViewport(drawableWidth: 1_600, drawableHeight: 900,
                                                      center: center)).activeChunks
             let stroke = try solidStroke(at: center, radius: radius)
+            // The footprint must be painted into empty space, not onto cave rock.
+            try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
+                                       material: .empty, clip: clip)
+            try run.advance(horizontal: 0, jump: false, activeChunks: clip)
+            var rock = 0
+            run.mutateSimulation { sim in
+                rock = disk(center: center, radius: radius).filter { sim.material(at: $0) == .solid }.count
+            }
+            XCTAssertEqual(rock, 0, "radius \(radius): not cleared")
             try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
                                        material: stroke.material, clip: clip)
             try run.advance(horizontal: 0, jump: false, activeChunks: clip)
@@ -64,6 +73,12 @@ final class BrushActionRunTests: XCTestCase {
             // Low enough that the largest disk stays under the top of the world.
             let center = p(run.character.position.x, run.character.position.y - 88)
             let stroke = try solidStroke(at: center, radius: radius)
+            try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
+                                       material: .empty)
+            try run.advance(horizontal: 0, jump: false)
+            let rock = disk(center: center, radius: radius)
+                .filter { run.world.simulation.material(at: $0) == .solid }
+            XCTAssertEqual(rock.count, 0, "radius \(radius): not cleared")
             try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
                                        material: stroke.material)
             try run.advance(horizontal: 0, jump: false)

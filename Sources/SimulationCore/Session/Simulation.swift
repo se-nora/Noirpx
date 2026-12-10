@@ -1613,12 +1613,20 @@ public struct Simulation {
 
         // Impact handling: explosive projectiles enqueue to pendingExplosions;
         // non-explosive projectiles apply their footprint (if in bounds).
-        for (_, impactCell, blueprint) in impactedEntities {
+        for (projectile, impactCell, blueprint) in impactedEntities {
             if blueprint.flags.contains(.explosive) && blueprint.explosionRadius > 0 {
+                // A blast set off inside an indestructible cell spreads from the
+                // cell the projectile came from, so it craters the near side.
+                var blastOrigin = impactCell
+                if self.isInBounds(impactCell) && material(at: impactCell).isIndestructible,
+                   let approach = projectile.lastPath.last(where: { $0 != impactCell }) {
+                    blastOrigin = approach
+                }
                 pendingExplosions.append(ExplosionInput(
                     center: impactCell,
                     radius: blueprint.explosionRadius,
-                    power: blueprint.explosionPower
+                    power: blueprint.explosionPower,
+                    blastOrigin: blastOrigin
                 ))
             } else if self.isInBounds(impactCell) {
                 let characterBody: Set<CellPosition> = [] // Simulation doesn't know character; CaveRun will handle body rejection
@@ -2038,6 +2046,25 @@ public struct Simulation {
 // MARK: - Explosion processing
 
 extension Simulation {
+    /// What the plan pass of `applyExplosion` decided for one cell of the blast disk.
+    fileprivate enum BlastFate: UInt8 {
+        /// No power reached the cell: it is left alone and not claimed for the tick.
+        case unreached
+        /// Power reached the cell but it stays as it is (claimed for the tick).
+        case spared
+        case destroyed
+        /// A `solid` cell that turns to `sand`.
+        case crumbled
+    }
+
+    /// One cell of the blast disk in `applyExplosion`'s plan.
+    fileprivate struct BlastPlanCell {
+        var fate: BlastFate = .unreached
+        /// Power the cell takes out of the blast toward the cells behind it;
+        /// `blastBlocked` stops it.
+        var absorption = 0
+    }
+
     /// Hash-derived deterministic roll for blast conversion.
     /// Uses position, tick, and a salt to avoid consuming the seeded random stream.
     private func blastRoll(at position: CellPosition, tick: UInt64, salt: UInt64) -> UInt64 {
@@ -2055,13 +2082,30 @@ extension Simulation {
 
     /// Applies an explosion to the simulation grid.
     ///
-    /// Cells within `radius` (Chebyshev distance) of `center` are considered
-    /// for destruction in global y-then-x order. Each non-empty cell consumes
-    /// one hash-derived RNG draw; it is destroyed when the roll is below the
-    /// destruction chance derived from `power` versus the material's hardness.
-    /// Destroyed cells become empty; some convert to fire or steam (hot gas).
-    /// Flammable neighbors receive heat. Destroyed gunpowder enqueues a chained
-    /// explosion (radius 3, power 100) processed after this pass.
+    /// The blast covers the disk `dx*dx + dy*dy <= radius*radius` around
+    /// `input.blastOrigin`. It runs in two passes over that disk.
+    ///
+    /// The plan pass only reads the grid. It visits the disk outward (rows of
+    /// growing `|dy|`, then growing `|dx|`) and gives every cell the power that
+    /// reaches it: `blastFalloffPower` of its squared distance, less what the
+    /// cells strictly between the origin and it on the `blastLineMinor` line
+    /// absorb. An indestructible cell on that line stops the power; any other
+    /// cell that survives absorbs `blastAbsorptionPercent` percent of its
+    /// hardness; a destroyed cell absorbs nothing. A reached destructible cell
+    /// is destroyed when one hash-derived roll is below the reached power minus
+    /// its hardness; a `solid` cell that is not destroyed but receives at least
+    /// half its hardness crumbles to `sand`. An origin inside an indestructible
+    /// cell reaches nothing.
+    ///
+    /// The apply pass writes the plan in global y-then-x order. Destroyed cells
+    /// become empty, fire or steam (hot gas), may throw debris, heat flammable
+    /// neighbours, and destroyed gunpowder enqueues a chained explosion
+    /// (radius 3, power 100) processed after this pass. Crumbled cells only
+    /// turn to sand. Every reached cell is claimed in `explodedCells`, and
+    /// destroyed cells count toward `maxBlastCellsPerTick`.
+    ///
+    /// Damage, audio, the flash at the center and the rigid-body impulse use
+    /// `input.center`.
     ///
     /// - Parameter input: The explosion parameters.
     /// - Parameter tick: Current tick for deterministic hash.
@@ -2097,33 +2141,102 @@ extension Simulation {
             blastFlash.insert(center)
         }
 
-        // Global y-then-x iteration over the blast bounding box.
+        let origin = input.blastOrigin
+        let radiusSquared = radius * radius
+        let side = 2 * radius + 1
+        func planIndex(_ dx: Int, _ dy: Int) -> Int { (dy + radius) * side + (dx + radius) }
+
+        // Plan pass: read-only on the grid. Visiting by growing |dy|, then |dx|
+        // plans every cell strictly between the origin and a target before it.
+        var plan = [BlastPlanCell](repeating: BlastPlanCell(), count: side * side)
+        if isInBounds(origin) && material(at: origin).isIndestructible {
+            plan[planIndex(0, 0)].fate = .spared
+        } else {
+            for ay in 0...radius {
+                for ax in 0...radius {
+                    let distanceSquared = ax * ax + ay * ay
+                    guard distanceSquared <= radiusSquared else { continue }
+                    let falloffPower = blastFalloffPower(power: power, radiusSquared: radiusSquared,
+                                                         distanceSquared: distanceSquared)
+                    let major = max(ax, ay)
+                    let minor = min(ax, ay)
+                    let xMajor = ax >= ay
+                    for sy in stride(from: ay == 0 ? 1 : -1, through: 1, by: 2) {
+                        for sx in stride(from: ax == 0 ? 1 : -1, through: 1, by: 2) {
+                            var accumulated = 0
+                            var blocked = false
+                            for step in stride(from: 1, to: major, by: 1) {
+                                let offset = blastLineMinor(step: step, major: major, minor: minor)
+                                let ix = xMajor ? step : offset
+                                let iy = xMajor ? offset : step
+                                let absorption = plan[planIndex(sx * ix, sy * iy)].absorption
+                                if absorption == blastBlocked {
+                                    blocked = true
+                                    break
+                                }
+                                accumulated += absorption
+                            }
+                            let received = blocked || accumulated >= falloffPower ? 0 : falloffPower - accumulated
+
+                            let pos = CellPosition(x: origin.x + sx * ax, y: origin.y + sy * ay)
+                            let cellMaterial = isInBounds(pos) ? material(at: pos) : .empty
+                            let hardness = MaterialBehavior.forMaterial(cellMaterial).hardness
+                            let fate: BlastFate
+                            if received <= 0 {
+                                fate = .unreached
+                            } else if !canVisit(pos) || explodedCells.contains(pos) || cellMaterial == .empty
+                                        || cellMaterial.isIndestructible || hardness == 0 {
+                                fate = .spared
+                            } else {
+                                let destroyChance = max(0, min(100, received - hardness))
+                                if destroyChance > 0
+                                    && Int(blastRoll(at: pos, tick: tick, salt: 0x517cc1b727220a95) % 100) < destroyChance {
+                                    fate = .destroyed
+                                } else if cellMaterial == .solid && 2 * received >= hardness {
+                                    fate = .crumbled
+                                } else {
+                                    fate = .spared
+                                }
+                            }
+
+                            let index = planIndex(sx * ax, sy * ay)
+                            plan[index].fate = fate
+                            if cellMaterial.isIndestructible {
+                                plan[index].absorption = blastBlocked
+                            } else if fate == .destroyed || hardness == 0 {
+                                plan[index].absorption = 0
+                            } else {
+                                plan[index].absorption = hardness * blastAbsorptionPercent / 100
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Apply pass: global y-then-x iteration over the blast disk.
         for dy in -radius...radius {
             for dx in -radius...radius {
-                let distance = max(abs(dx), abs(dy))
-                guard distance <= radius else { continue }
+                guard dx * dx + dy * dy <= radiusSquared else { continue }
 
-                let pos = CellPosition(x: center.x + dx, y: center.y + dy)
+                let pos = CellPosition(x: origin.x + dx, y: origin.y + dy)
                 guard canVisit(pos) else { continue }
+                let fate = plan[planIndex(dx, dy)].fate
+                guard fate != .unreached else { continue }
                 guard explodedCells.insert(pos).inserted else { continue } // Each cell detonates at most once per tick
                 guard blastCellCount < maxBlastCellsPerTick else { continue } // Per-tick blast cap
 
-                let cellMaterial = material(at: pos)
-                guard cellMaterial != .empty else { continue }
-
-                // Indestructible guard: sanctuary walls cannot be destroyed by explosions.
-                if cellMaterial.isIndestructible {
+                switch fate {
+                case .unreached, .spared:
                     continue
+                case .crumbled:
+                    set(.sand, at: pos, thermal: .zero)
+                    continue
+                case .destroyed:
+                    break
                 }
 
-                let hardness = MaterialBehavior.forMaterial(cellMaterial).hardness
-                guard hardness > 0 else { continue } // hardness 0 = never targeted (empty, fire, steam)
-
-                let destroyChance = max(0, min(100, power - hardness))
-                guard destroyChance > 0 else { continue }
-
-                let roll = Int(blastRoll(at: pos, tick: tick, salt: 0x517cc1b727220a95) % 100)
-                guard roll < destroyChance else { continue }
+                let cellMaterial = material(at: pos)
 
                 // Determine conversion: fire or steam (hot gas) based on material and a second roll.
                 // Fire for flammables and organics; steam for liquids and ice.
@@ -2175,8 +2288,8 @@ extension Simulation {
                 if newMaterial == .empty {
                     let roll = blastRoll(at: pos, tick: tick, salt: debrisSpawnSalt)
                     if roll % 100 < debrisSpawnChance && debris.count < maxDebrisPerExplosion {
-                        let dx = pos.x - center.x
-                        let dy = pos.y - center.y
+                        let dx = pos.x - origin.x
+                        let dy = pos.y - origin.y
                         let distance = max(abs(dx), abs(dy))
                         let speedQ8: Int32
                         if distance == 0 {
@@ -2208,9 +2321,9 @@ extension Simulation {
                     let nmat = material(at: npos)
                     let behavior = MaterialBehavior.forMaterial(nmat)
                     if let threshold = behavior.ignitionThreshold, threshold > 0 {
-                        // Heating amount scales with power and distance (falloff with Chebyshev distance from blast center)
-                        let distFromCenter = max(abs(npos.x - center.x), abs(npos.y - center.y))
-                        let falloff = max(1, radius + 1 - distFromCenter)
+                        // Heating amount scales with power and distance (falloff with Chebyshev distance from blast origin)
+                        let distFromOrigin = max(abs(npos.x - origin.x), abs(npos.y - origin.y))
+                        let falloff = max(1, radius + 1 - distFromOrigin)
                         let heatAmount = UInt16(min(Int(UInt16.max), max(0, (power / 2) * falloff)))
                         let currentThermal = thermalUnchecked(at: npos)
                         let heatedThermal = behavior.heated(currentThermal, amount: heatAmount)

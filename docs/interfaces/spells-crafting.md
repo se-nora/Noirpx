@@ -323,7 +323,7 @@ Digging projectiles (`dig_bolt`) use `advanceDigging()` instead of standard `adv
 
 Explosive projectiles (`bomb`, `gunpowder_blast`):
 
-1. Detonates on impact — enqueues `ExplosionInput` to `pendingExplosions` at impact cell.
+1. Detonates on impact — enqueues `ExplosionInput` to `pendingExplosions` at impact cell; a hit on an indestructible cell spreads the blast from the cell in front of it ([Explosions](materials-reactions.md#explosions)).
 2. Detonates on fuse expiry — when `lifetimeTicks == 0` without prior impact, enqueues `ExplosionInput` at current position.
 3. Explosions drain `pendingExplosions` within the same tick, chained bounded by `maxChainDepth = 8` — gunpowder cells trigger chain explosions.
 4. Gunpowder cells destroyed by explosion trigger further explosions (chaining).

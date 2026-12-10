@@ -33,8 +33,8 @@ projectiles, creature/character impacts, fall impacts).
 IDs kept for determinism).
 
 **Velocity (Q8 FixedPoint):**
-- Direction: outward from blast center `input.center` to cell `pos`.
-- `dx = pos.x - center.x`, `dy = pos.y - center.y`
+- Direction: outward from the blast origin `input.blastOrigin` to cell `pos`.
+- `dx = pos.x - blastOrigin.x`, `dy = pos.y - blastOrigin.y`
 - Distance = `max(|dx|, |dy|)` (Chebyshev).
 - Speed Q8 = `clamp(128..512, (power * 128) / max(1, distance))` → 0.5–2.0 cells/tick.
 - If distance == 0: velocity = (0, 0).

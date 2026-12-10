@@ -371,7 +371,7 @@ command-enqueueing API other than validated restoration.
 
 ## Version 5: deterministic material motion
 
-The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 17`
+The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 18`
 and `digestVersion = 20`. Material identifiers run 0-20; the remains materials
 `corpse`, `bone` and `ash` (18-20) are ordinary cells and round-trip with the
 chunks. Player `health` is a hit-point pool (u8): decode and
@@ -388,7 +388,7 @@ are omitted and therefore have zero motion on restore. The arrays are part of
 the chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two fields after `fireElapsed`
-(20 bytes per nonempty cell). `rulesVersion = 17` (shared with the canonical
+(20 bytes per nonempty cell). `rulesVersion = 18` (shared with the canonical
 run format) rejects earlier v1 files. The
 legacy Cave Run v3 encoder does not carry motion.
 

@@ -73,6 +73,43 @@ final class PhasedScheduleTests: XCTestCase {
         XCTAssertGreaterThan(explosionTicks, 0, "the scene must explode at least once")
     }
 
+    /// A gunpowder pocket in rock beside a sanctuary wall, lit from above:
+    /// planned blasts that the wall shadows and that crumble the rock rim
+    /// into sand must leave every worker count with the same world.
+    func testOneTwoAndFourWorkersAgreeEveryTickOnBlastInRockBesideWall() throws {
+        var explosionTicks = 0
+        var sandNearPocket = 0
+        var changedBehindWall = 0
+        try assertWorkerCountsAgreeEveryTick(seed: 1005, fills: [
+            Fill(material: .solid, x: -48..<4, y: -112 ..< -72),
+            Fill(material: .solid, x: -48..<4, y: -59 ..< -16),
+            Fill(material: .solid, x: -48 ..< -8, y: -72 ..< -59),
+            Fill(material: .solid, x: 5..<48, y: -112 ..< -16),
+            Fill(material: .sanctuaryWall, x: 4..<5, y: -112 ..< -16),
+            Fill(material: .gunpowder, x: -8..<4, y: -72 ..< -60),
+            Fill(material: .fire, x: -8..<4, y: -60 ..< -59),
+        ]) { simulation in
+            let snapshot = simulation.snapshot
+            if snapshot.blastFlash.tick == snapshot.tick && !snapshot.blastFlash.cells.isEmpty {
+                explosionTicks += 1
+            }
+            sandNearPocket = 0
+            for y in -76 ..< -56 {
+                for x in -12..<8 where simulation.material(at: CellPosition(x: x, y: y)) == .sand {
+                    sandNearPocket += 1
+                }
+            }
+            for y in -112 ..< -16 {
+                for x in 5..<48 where simulation.material(at: CellPosition(x: x, y: y)) != .solid {
+                    changedBehindWall += 1
+                }
+            }
+        }
+        XCTAssertGreaterThan(explosionTicks, 0, "the scene must explode at least once")
+        XCTAssertGreaterThan(sandNearPocket, 0, "the blast rim must crumble rock into sand")
+        XCTAssertEqual(changedBehindWall, 0, "the rock behind the wall stays whole on every tick")
+    }
+
     /// A Cave Run driven by a fixed input script (movement, jumps and painted
     /// water, sand, gunpowder and fire next to the character) publishes the
     /// same session digest on one and four workers after every tick.

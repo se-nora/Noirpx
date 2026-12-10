@@ -34,6 +34,7 @@
 		A10000000000000000000D02 /* MusicStreamTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D02 /* MusicStreamTests.swift */; };
 		A1000000000000000000F001 /* SoundCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F001 /* SoundCatalog.swift */; };
 		A1000000000000000000F002 /* SoundCatalogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F002 /* SoundCatalogTests.swift */; };
+		A1000000000000000000F003 /* AmbienceBedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F003 /* AmbienceBedTests.swift */; };
 		A10000000000000000000D03 /* MusicAssetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D03 /* MusicAssetTests.swift */; };
 		A10000000000000000000D04 /* MusicDirector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D04 /* MusicDirector.swift */; };
 		A10000000000000000000D05 /* MusicDirectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000D05 /* MusicDirectorTests.swift */; };
@@ -183,6 +184,7 @@
 		A20000000000000000000D02 /* MusicStreamTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicStreamTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000F001 /* SoundCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundCatalog.swift; sourceTree = "<group>"; };
 		A2000000000000000000F002 /* SoundCatalogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoundCatalogTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000F003 /* AmbienceBedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbienceBedTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D03 /* MusicAssetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicAssetTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D04 /* MusicDirector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicDirector.swift; sourceTree = "<group>"; };
 		A20000000000000000000D05 /* MusicDirectorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicDirectorTests.swift; sourceTree = "<group>"; };
@@ -398,6 +400,7 @@
 				A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */,
 				A20000000000000000000D02 /* MusicStreamTests.swift */,
 				A2000000000000000000F002 /* SoundCatalogTests.swift */,
+				A2000000000000000000F003 /* AmbienceBedTests.swift */,
 				A20000000000000000000D03 /* MusicAssetTests.swift */,
 				A20000000000000000000D05 /* MusicDirectorTests.swift */,
 				A20000000000000000000D06 /* GameModelMusicTests.swift */,
@@ -687,6 +690,7 @@
 				A10000000000000000000064 /* AudioEngineMusicLayersTests.swift in Sources */,
 				A10000000000000000000D02 /* MusicStreamTests.swift in Sources */,
 				A1000000000000000000F002 /* SoundCatalogTests.swift in Sources */,
+				A1000000000000000000F003 /* AmbienceBedTests.swift in Sources */,
 				A10000000000000000000D03 /* MusicAssetTests.swift in Sources */,
 				A10000000000000000000D05 /* MusicDirectorTests.swift in Sources */,
 				A10000000000000000000D06 /* GameModelMusicTests.swift in Sources */,

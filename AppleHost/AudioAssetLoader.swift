@@ -13,9 +13,10 @@ protocol AudioAssetLoading: Sendable {
     /// or shared source buffers are never scaled in place.
     func loadTake(_ take: SoundCatalog.Take, gain: Float) -> AVAudioPCMBuffer?
 
-    /// File URL of a streamed music asset (extension omitted), or nil when the
-    /// loader has none. Music is never decoded through `load(named:)`.
-    func streamingURL(forMusic name: String) -> URL?
+    /// File URL of an asset named by its path below the resource directory,
+    /// with extension, or nil when the loader has none. Music and ambience
+    /// beds are streamed from it, never decoded through `load(named:)`.
+    func url(forResource relativePath: String) -> URL?
 }
 
 extension AudioAssetLoading {
@@ -23,7 +24,7 @@ extension AudioAssetLoading {
         load(named: (take.resource as NSString).deletingPathExtension)?.monoCopy(gain: gain)
     }
 
-    func streamingURL(forMusic name: String) -> URL? { nil }
+    func url(forResource relativePath: String) -> URL? { nil }
 }
 
 extension AVAudioPCMBuffer {
@@ -128,11 +129,6 @@ public final class AudioAssetLoader: AudioAssetLoading, @unchecked Sendable {
         guard let url = bundle.resourceURL?.appendingPathComponent(relativePath),
               FileManager.default.fileExists(atPath: url.path) else { return nil }
         return url
-    }
-
-    /// Bundle URL of the `.m4a` file for a music asset.
-    func streamingURL(forMusic name: String) -> URL? {
-        bundle.url(forResource: name, withExtension: "m4a")
     }
 
     /// Clear the cache (mainly for tests).

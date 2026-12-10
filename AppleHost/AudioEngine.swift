@@ -19,7 +19,9 @@ import AppKit
 /// before init returns in the test modes. `play(_:)` never reads a file.
 ///
 /// Music is not event-driven: `setMusicCue(_:)` streams the loop region of at
-/// most `openMusicFileCap` files and crossfades between cues.
+/// most `openMusicFileCap` files and crossfades between cues. Neither are the
+/// ambience beds: `setAmbienceBed(_:)` loops one more file on a player of its
+/// own, at the music volume times the bed's gain.
 ///
 /// All `AVAudioEngine` mutations happen exclusively on `audioQueue`, so the
 /// engine is a single-owner thread (serial queue). `AudioRouter` state is
@@ -255,6 +257,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var peakOpenMusicFileCount = 0
     private var musicChangeLog: [String] = []
     private var isInterrupted = false
+
+    // Ambience bed state, accessed ONLY on audioQueue. `bedStream` is nil
+    // without a bed, and wherever beds are not played.
+    private let bedPlayer = AVAudioPlayerNode()
+    private var bedStream: MusicStream?
+    private var currentBedKey: String?
+    // The format `bedPlayer` is connected with; nil until it is connected.
+    private var bedFormat: AVAudioFormat?
+    private var bedLogSink: (@Sendable (String) -> Void)?
 
     // Lifecycle observers removed in deinit.
     private var interruptionObservers: [Any] = []
@@ -604,9 +615,28 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.sync { musicTracks[key]?.compactMap(\.startHostTime) ?? [] }
     }
 
-    /// Waits for every cue and volume change submitted so far.
+    /// Waits for every cue, bed and volume change submitted so far.
     func flushMusicForTesting() {
         audioQueue.sync {}
+    }
+
+    /// The bed in place, its player's volume and the segments its stream ever
+    /// scheduled.
+    var ambienceBedStateForTesting: (key: String?, volume: Float, scheduledSegments: Int) {
+        audioQueue.sync {
+            (key: currentBedKey, volume: bedPlayer.volume,
+             scheduledSegments: bedStream?.scheduledSegmentCountForTesting ?? 0)
+        }
+    }
+
+    /// The region of the file the bed's stream loops.
+    var ambienceBedRegionForTesting: MusicLoopRegion? {
+        audioQueue.sync { bedStream?.region }
+    }
+
+    /// Receives each bed start, switch and stop line.
+    func setBedLogSinkForTesting(_ sink: @escaping @Sendable (String) -> Void) {
+        audioQueue.sync { bedLogSink = sink }
     }
 
     /// Runs the interruption transitions synchronously, without a notification.
@@ -630,13 +660,25 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.async { [weak self] in self?.applyMusicCue(cue) }
     }
 
-    /// Re-reads the music volume from the router and applies it to the live tracks.
+    /// Re-reads the music volume from the router and applies it to the live
+    /// tracks and the bed.
     func refreshMusicVolume() {
         audioQueue.async { [weak self] in
             guard let self else { return }
             self.lastKnownMusicVolume = self.router.effectiveVolume(for: .ambientBed)
             self.applyCrossfadeGains()
+            self.applyBedVolume()
         }
+    }
+
+    // MARK: - Ambience
+
+    /// Loops the bed of the biome `biomeSlug` in place of the current one; nil
+    /// stops it. Safe on any thread; the file is opened on audioQueue.
+    func setAmbienceBed(_ biomeSlug: String?) {
+        guard engineStartMode != .disabled else { return }
+        let key = biomeSlug.map { "ambientBed-\($0)" }
+        audioQueue.async { [weak self] in self?.applyAmbienceBed(key) }
     }
 
     // MARK: - Private
@@ -750,7 +792,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             for item in items {
                 switch item.soundID {
                 case .ambientBed, .ambientStop:
-                    continue // music is driven by setMusicCue
+                    continue // the host drives setMusicCue and setAmbienceBed
                 default:
                     guard passesRetriggerCooldown(item),
                           let buffer = pickTake(for: item) else { continue }
@@ -993,7 +1035,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         }
         var sources: [(file: AVAudioFile, region: MusicLoopRegion)] = []
         for asset in [baseAsset] + (cue.layerAsset.map { [$0] } ?? []) {
-            guard let region = musicLoops[asset], let url = assetLoader.streamingURL(forMusic: asset) else {
+            guard let region = musicLoops[asset], let url = assetLoader.url(forResource: "\(asset).m4a") else {
                 Logger.audio.error("No music file or loop region for '\(asset)' (cue \(cue.key))")
                 return nil
             }
@@ -1097,6 +1139,85 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         applyCrossfadeGains()
     }
 
+    private func applyAmbienceBed(_ key: String?) {
+        if engineStartMode != .deterministic {
+            configureGraphIfNeeded()
+            if !isInterrupted { startIfNeeded() }
+        }
+        // Beds are not rendered, or the engine cannot run: record the key only.
+        guard engineStartMode != .deterministic, !failed else {
+            guard key != currentBedKey else { return }
+            logBedChange(from: currentBedKey, to: key)
+            currentBedKey = key
+            return
+        }
+
+        lastKnownMusicVolume = router.effectiveVolume(for: .ambientBed)
+        guard key != currentBedKey else {
+            applyBedVolume()
+            return
+        }
+
+        let previousKey = currentBedKey
+        bedStream?.stop()
+        bedStream = nil
+        currentBedKey = key.flatMap { openBed($0) ? $0 : nil }
+        // Volume first: a new player is at full volume until then.
+        applyBedVolume()
+        if started, !isInterrupted { startBedIfLoaded() }
+        logBedChange(from: previousKey, to: currentBedKey)
+    }
+
+    /// Opens `key`'s file and makes `bedStream` loop its region on `bedPlayer`.
+    /// False, with one line logged, when the key has no bed that can play.
+    private func openBed(_ key: String) -> Bool {
+        guard let bed = soundCatalog.beds[key], let url = assetLoader.url(forResource: bed.resource) else {
+            reportSilentKey(key)
+            return false
+        }
+        do {
+            let file = try AVAudioFile(forReading: url)
+            guard bed.region.startFrame + AVAudioFramePosition(bed.region.frameCount) <= file.length else {
+                Logger.audio.error("Bed '\(key)': the loop region ends past the file")
+                return false
+            }
+            if bedFormat != file.processingFormat {
+                engine.disconnectNodeOutput(bedPlayer)
+                engine.connect(bedPlayer, to: ambientMixer, format: file.processingFormat)
+                bedFormat = file.processingFormat
+            }
+            bedStream = MusicStream(file: file, region: bed.region, player: bedPlayer, queue: audioQueue)
+            return true
+        } catch {
+            Logger.audio.error("Cannot open bed '\(key)': \(error.localizedDescription)")
+            return false
+        }
+    }
+
+    /// (Re)starts the bed from the region start. The engine must be running.
+    private func startBedIfLoaded() {
+        guard let bedStream else { return }
+        bedStream.stop()
+        bedStream.start(at: nil)
+    }
+
+    private func applyBedVolume() {
+        guard let gain = currentBedKey.flatMap({ soundCatalog.beds[$0]?.gain }) else { return }
+        bedPlayer.volume = lastKnownMusicVolume * gain
+    }
+
+    private func logBedChange(from previousKey: String?, to key: String?) {
+        let line: String
+        switch (previousKey, key) {
+        case (nil, let key?): line = "bed start \(key)"
+        case (_?, let key?): line = "bed switch \(key)"
+        case (let previousKey?, nil): line = "bed stop \(previousKey)"
+        case (nil, nil): return
+        }
+        Logger.audio.info(line)
+        bedLogSink?(line)
+    }
+
     private func configureGraphIfNeeded() {
         guard !graphConfigured else { return }
         graphConfigured = true
@@ -1106,6 +1227,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         engine.attach(musicMixer)
         engine.attach(voiceMixer)
         engine.attach(masterMixer)
+        // Connected to ambientMixer by the first bed, in its file's format.
+        engine.attach(bedPlayer)
         engine.connect(sfxMixer, to: masterMixer, format: bufferFormat)
         engine.connect(ambientMixer, to: masterMixer, format: bufferFormat)
         engine.connect(musicMixer, to: masterMixer, format: bufferFormat)
@@ -1237,6 +1360,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             guard graphConfigured else { return }
             startIfNeeded()
             if started { musicTracks.values.forEach(startMusicTrack) }
+            if started { startBedIfLoaded() }
             return
         }
         // On macOS, isRunning is true even when paused. Stop first to ensure
@@ -1254,12 +1378,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     /// A player node that lived through `engine.stop()` still reports
     /// `isPlaying` but renders nothing, so every node is stopped (the next
-    /// sound on a voice then calls `play()` again) and the music loops are
-    /// started again at their current volumes. Called ONLY on audioQueue.
+    /// sound on a voice then calls `play()` again) and the music and bed loops
+    /// are started again at their current volumes. Called ONLY on audioQueue.
     private func restartPlayersAfterEngineRestart() {
         voicePool.forEach { $0.stop() }
         applyCrossfadeGains()
         musicTracks.values.forEach(startMusicTrack)
+        applyBedVolume()
+        startBedIfLoaded()
     }
 }
 

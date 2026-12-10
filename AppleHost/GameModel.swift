@@ -694,6 +694,7 @@ final class GameModel: ObservableObject {
     /// load or scenario until a frame of it is accepted.
     private var acceptedMusicInput: MusicBundleInput?
     private var lastSentMusicCue: MusicCue?
+    private var lastSentBedSlug: String?
     /// Settings-storage key of the title track the next launch plays.
     private static let titleTrackIndexKey = "music.titleTrackIndex"
 
@@ -1627,11 +1628,15 @@ final class GameModel: ObservableObject {
         acceptRunFrame(input)
     }
 
-    /// Sends the director's cue to the audio engine when it changes. Called
-    /// after a whole state change, never between its steps.
+    /// Sends the director's cue and ambience bed to the audio engine when they
+    /// change. Called after a whole state change, never between its steps.
     private func refreshMusic() {
         let cue = musicDirector.cue(screen: appScreen, isLoading: loadingProgress != nil,
                                     input: acceptedMusicInput)
+        if musicDirector.bedSlug != lastSentBedSlug {
+            lastSentBedSlug = musicDirector.bedSlug
+            audioEngine.setAmbienceBed(lastSentBedSlug)
+        }
         guard cue != lastSentMusicCue else { return }
         lastSentMusicCue = cue
         audioEngine.setMusicCue(cue)

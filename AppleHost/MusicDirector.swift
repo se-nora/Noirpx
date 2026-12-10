@@ -50,7 +50,7 @@ struct MusicDirector {
         let input: MusicBundleInput?
     }
 
-    private static let biomeSlugs = [
+    static let biomeSlugs = [
         "Mossy Surface": "surface",
         "Collapsed Mine": "mine",
         "Coal Works": "coal",
@@ -79,6 +79,9 @@ struct MusicDirector {
     /// Which title track this launch plays.
     private let titleIndex: Int
     private var previousCue = MusicCue.silence
+    /// The slug of the biome whose ambience bed belongs under the screen `cue`
+    /// was last asked about; nil for no bed.
+    private(set) var bedSlug: String?
     private var lastArguments: Arguments?
     /// The screen group last entered; pause and settings belong to none.
     private var lastGroup: ScreenGroup?
@@ -98,6 +101,7 @@ struct MusicDirector {
         lastArguments = arguments
         countEntry(into: screen)
         previousCue = choose(arguments)
+        bedSlug = chooseBed(arguments)
         return previousCue
     }
 
@@ -126,6 +130,20 @@ struct MusicDirector {
         case .died: return Self.summaryCues[(diedEntries - 1) % 2]
         case .playing: return arguments.input.map(Self.runCue) ?? previousCue
         case .paused, .settings, .sandboxList, .sandbox: return previousCue
+        }
+    }
+
+    /// A bed plays in a biome run only. Pause, settings and a run without a
+    /// frame keep what was there; loading and every other screen have none.
+    private func chooseBed(_ arguments: Arguments) -> String? {
+        if arguments.isLoading { return nil }
+        switch arguments.screen {
+        case .playing:
+            guard let input = arguments.input else { return bedSlug }
+            if input.isStreamed || input.inSanctuary { return nil }
+            return Self.biomeSlugs[input.biomeName]
+        case .paused, .settings: return bedSlug
+        case .title, .died, .sandboxList, .sandbox: return nil
         }
     }
 

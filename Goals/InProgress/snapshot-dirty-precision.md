@@ -110,4 +110,29 @@ not raise the ratchet or redefine spurious.
 
 ## Result
 
-Written at delivery.
+A chunk is now published only when its stored cell data changed; waking a
+neighbour no longer publishes it. The scan and phased schedules share one
+comparison. In `sand_avalanche` the spurious fraction is 2.09%, 0.26%, 1.07% and
+0.94% on seeds 1001, 42, 123 and 999 (gate 10%, ratchet removed), with
+dirty/active P95 0.108 on all four (ratchet stays 0.15). `cave_run` seeds 42 and
+123 have no spurious chunks. These are local Release results. No visual check or
+showcase scenario: a performance change with no visible or behavioral effect.
+
+`snapshot-incremental-unblock` asks for a dirty-chunk ratio of at most 5% in
+`cave_run` and `sand_avalanche`. That cannot pass for `sand_avalanche`, and the
+rulings in `snapshot-incremental-6-perf-tests` replaced it. Its text needs
+amending (spurious at most 10%, digest invariance 100%, active ratio reported and
+ratcheted); its 2 ms publish and draw criteria are also unverified.
+
+Unverified:
+
+- iPhone and other device performance; publish and draw timings are local
+  proxies.
+- An interactive windowed launch. The direct launch was not permitted in this
+  pass; the delivery headless smoke test of the Release app covers startup.
+- The `SimBenchmark --digest` scene `cave_run_1024x512`: it stops at tick 261 on
+  the base commit too (`bench-cave-run-1024-outcome`). The other eight digests
+  match the base.
+- Repainting a held brush onto a moving cell probably still publishes an
+  unchanged chunk (read from the code, not measured). No test rewrites non-zero
+  heat through `set()`.

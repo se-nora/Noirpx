@@ -27,12 +27,23 @@ struct HostView: View {
     /// Whether this process is the app an XCTest bundle is injected into.
     static let isXCTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
 
+    /// The `--muted` / `--sound` / `NOIRPX_MUTED` launch override, resolved
+    /// once per process.
+    private static let startMutedOverride = AudioRouter.startMutedOverride(
+        arguments: CommandLine.arguments,
+        environment: ProcessInfo.processInfo.environment,
+        warn: { message in
+            FileHandle.standardError.write(Data((message + "\n").utf8))
+        })
+
     /// The window's own model. In an XCTest host it has no audio output and
     /// does not advance the player's title track.
     private static func makeWindowModel() -> GameModel {
-        GameModel(audioEngine: AudioEngine(engineStartMode: isXCTestHost ? .disabled : .real),
-                  craftAnywhere: CommandLine.arguments.contains(GameModel.craftAnywhereArgument),
-                  advancesTitleTrack: !isXCTestHost)
+        let router = AudioRouter(storage: UserDefaultsStorage(), startMuted: startMutedOverride)
+        let audioEngine = AudioEngine(router: router, engineStartMode: isXCTestHost ? .disabled : .real)
+        return GameModel(audioEngine: audioEngine,
+                         craftAnywhere: CommandLine.arguments.contains(GameModel.craftAnywhereArgument),
+                         advancesTitleTrack: !isXCTestHost)
     }
 
     var body: some View {

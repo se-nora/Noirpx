@@ -39,3 +39,14 @@ when audio itself is under test.
 - Showcase scenario: exempt (tooling).
 
 ## Result
+
+`--muted`, `--sound` and `NOIRPX_MUTED` set the starting mute state of one
+launch; nothing is saved until the Mute button is used. Headless mode accepts
+both arguments. Loop passes export `NOIRPX_MUTED=1` and the loop's launch
+commands pass `--muted` (skill repository).
+
+Verification: quick checks pass with warning gates clean; AudioRouter,
+HeadlessCommand and related hosted tests pass. Real window launches with
+`--muted` and with `NOIRPX_MUTED=1` show "Muted" in Settings and leave the
+saved value at false. `--sound` on a real launch is covered by the resolver
+tests only. Full hosted suite not run. Showcase scenario: exempt (tooling).

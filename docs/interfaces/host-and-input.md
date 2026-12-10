@@ -213,7 +213,9 @@ select music.
   track is dropped to stay within that. A cue whose files cannot be opened
   logs an error and plays silence. Music is mixed down to mono.
 - **Volume.** The master and music volume settings and mute apply to the live
-  tracks at once, from launch on.
+  tracks at once, from launch on. `--muted`, `--sound` or `NOIRPX_MUTED`
+  (`AudioRouter.startMutedOverride`) sets the starting mute state for one
+  process without saving it.
 - **Engine modes.** `.skipped` engines (hosted tests) are muted and run no
   crossfade timer, `.disabled` (headless) ignores cues, and `.deterministic`
   records the cue and renders no music.

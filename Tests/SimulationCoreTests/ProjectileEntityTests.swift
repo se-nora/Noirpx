@@ -609,7 +609,7 @@ final class ProjectileEntityTests: XCTestCase {
 
         let origin = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 10, y: 0)
-        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 42)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
 
         // Simulate owner body at x=5
         sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
@@ -653,7 +653,7 @@ final class ProjectileEntityTests: XCTestCase {
 
         let origin = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 10, y: 0)
-        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 42)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
 
         // Simulate owner body at x=5
         sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
@@ -695,7 +695,7 @@ final class ProjectileEntityTests: XCTestCase {
 
         let origin = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 10, y: 0)
-        _ = sim.spawnProjectile(blueprint: bp, origin: origin, target: target, ownerId: 99)
+        _ = sim.spawnProjectile(blueprint: bp, origin: origin, target: target, owner: .player)
 
         // Owner body cell
         sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
@@ -716,7 +716,7 @@ final class ProjectileEntityTests: XCTestCase {
 
         let origin = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 10, y: 0)
-        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 99)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
 
         // Owner body cell
         sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
@@ -734,8 +734,8 @@ final class ProjectileEntityTests: XCTestCase {
         XCTAssertEqual(sim.snapshot.projectiles[0].cell.x, 5)
     }
 
-    /// Test ownerId=0 (no owner): friendlyFire flag has no effect
-    func testNoOwnerIdIgnoresFriendlyFire() throws {
+    /// A world-owned shot: friendlyFire flag has no effect
+    func testWorldOwnedShotIgnoresFriendlyFire() throws {
         var sim = Simulation(seed: 14)
         var blueprint = RecipeRegistry.blueprintById["firebolt"]!
         blueprint = ProjectileBlueprint(
@@ -757,10 +757,10 @@ final class ProjectileEntityTests: XCTestCase {
 
         let origin = CellPosition(x: 0, y: 0)
         let target = CellPosition(x: 10, y: 0)
-        // ownerId = 0 (default)
-        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 0)
+        // World-owned (the default)
+        _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .world)
 
-        // Body cell set but ownerId=0
+        // Body cell set, but a world shot has no owner body
         sim.ownerBodyCells = [CellPosition(x: 5, y: 0)]
 
         // Should pass through (no owner to be friendly to)
@@ -869,7 +869,7 @@ final class ProjectileEntityTests: XCTestCase {
             )
             let origin = CellPosition(x: 0, y: 0)
             let target = CellPosition(x: 10, y: 0)
-            _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: 42)
+            _ = sim.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
             sim.ownerBodyCells = [CellPosition(x: 4, y: 0)]
 
             var positions: [CellPosition] = []

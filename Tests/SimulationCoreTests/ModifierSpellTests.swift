@@ -260,7 +260,7 @@ final class ModifierSpellTests: XCTestCase {
             projectilePaths: [(projectileId: 1,
                                cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
                                damageType: .physical,
-                               damageBonus: 10)],
+                               damageBonus: 10, owner: .player)],
             explosion: nil
         )
         run.advanceCreatures()
@@ -289,7 +289,7 @@ final class ModifierSpellTests: XCTestCase {
             projectilePaths: [(projectileId: 1,
                                cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
                                damageType: .physical,
-                               damageBonus: 5)],
+                               damageBonus: 5, owner: .player)],
             explosion: nil
         )
         run.advanceCreatures()
@@ -318,7 +318,7 @@ final class ModifierSpellTests: XCTestCase {
             projectilePaths: [(projectileId: 1,
                                cells: [CellPosition(x: spawn.x + 100, y: spawn.y)],
                                damageType: .physical,
-                               damageBonus: 100)],
+                               damageBonus: 100, owner: .player)],
             explosion: nil
         )
         run.advanceCreatures()
@@ -405,7 +405,7 @@ final class ModifierSpellTests: XCTestCase {
             projectilePaths: [(projectileId: 1,
                                cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
                                damageType: .physical,
-                               damageBonus: 10)],
+                               damageBonus: 10, owner: .player)],
             explosion: nil
         )
         run.advanceCreatures()
@@ -431,11 +431,11 @@ final class ModifierSpellTests: XCTestCase {
                 (projectileId: 1,
                  cells: [spawn2, CellPosition(x: spawn2.x + 1, y: spawn2.y)],
                  damageType: .physical,
-                 damageBonus: 10),
+                 damageBonus: 10, owner: .player),
                 (projectileId: 2,
                  cells: [spawn2, CellPosition(x: spawn2.x + 1, y: spawn2.y)],
                  damageType: .physical,
-                 damageBonus: 10),
+                 damageBonus: 10, owner: .player),
             ],
             explosion: nil
         )
@@ -461,7 +461,7 @@ final class ModifierSpellTests: XCTestCase {
             projectilePaths: [(projectileId: 1,
                                cells: [spawn3, CellPosition(x: spawn3.x + 1, y: spawn3.y)],
                                damageType: .physical,
-                               damageBonus: 1)],
+                               damageBonus: 1, owner: .player)],
             explosion: nil
         )
         run3.advanceCreatures()
@@ -492,7 +492,7 @@ final class ModifierSpellTests: XCTestCase {
             projectilePaths: [(projectileId: 1,
                                cells: [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)],
                                damageType: .physical,
-                               damageBonus: 5)],
+                               damageBonus: 5, owner: .player)],
             explosion: nil
         )
         run.advanceCreatures()
@@ -518,11 +518,11 @@ final class ModifierSpellTests: XCTestCase {
                 (projectileId: 1,
                  cells: [spawn2, CellPosition(x: spawn2.x + 1, y: spawn2.y)],
                  damageType: .physical,
-                 damageBonus: 5),
+                 damageBonus: 5, owner: .player),
                 (projectileId: 2,
                  cells: [spawn2, CellPosition(x: spawn2.x + 1, y: spawn2.y)],
                  damageType: .physical,
-                 damageBonus: 5),
+                 damageBonus: 5, owner: .player),
             ],
             explosion: nil
         )
@@ -547,7 +547,7 @@ final class ModifierSpellTests: XCTestCase {
             projectilePaths: [(projectileId: 1,
                                cells: [spawn3, CellPosition(x: spawn3.x + 1, y: spawn3.y)],
                                damageType: .physical,
-                               damageBonus: 1)],
+                               damageBonus: 1, owner: .player)],
             explosion: nil
         )
         run3.advanceCreatures()

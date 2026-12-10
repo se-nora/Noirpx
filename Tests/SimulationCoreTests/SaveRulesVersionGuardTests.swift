@@ -172,6 +172,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                 pinned: [
                     "nil=0", "contact=1", "explosion=2", "fire=3", "lava=4",
                     "acid=5", "fallDamage=6", "fellBelowLimit=7", "fallingIce=8",
+                    "creatureProjectile=9",
                 ],
                 live: ["nil=\(code { $0.writeDamageCauseCode(nil) })"]
                     + CaveRun.DamageCause.allCases.map { cause in

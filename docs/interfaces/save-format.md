@@ -374,7 +374,9 @@ command-enqueueing API other than validated restoration.
 The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 20`
 and `digestVersion = 20`. Material identifiers run 0-20; the remains materials
 `corpse`, `bone` and `ash` (18-20) are ordinary cells and round-trip with the
-chunks. Player `health` is a hit-point pool (u8): decode and
+chunks. The damage-cause codes (u8) are 0 none, 1 contact,
+2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the limit,
+8 falling ice, 9 creature projectile. Player `health` is a hit-point pool (u8): decode and
 `CaveRun.restore` reject values above `CaveRun.maxHealthCeiling` (the
 `baseMaxHealth` pool plus the max-health perk bonus) with
 `SaveError.invalidGameplayField(.health)`. The character block ends with the
@@ -388,8 +390,10 @@ are omitted and therefore have zero motion on restore. The arrays are part of
 the chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two fields after `fireElapsed`
+<<<<<<< HEAD
 (20 bytes per nonempty cell). `rulesVersion = 20` (shared with the canonical
-run format) rejects earlier v1 files. The
+run format) rejects earlier v1 files: saves written under rules 19 and earlier are rejected
+with `SaveError.unsupportedRulesVersion`. The
 legacy Cave Run v3 encoder does not carry motion.
 
 `RunSaveState` holds no loot pickups and no creature carried flask. Pickups

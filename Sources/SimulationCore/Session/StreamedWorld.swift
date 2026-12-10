@@ -348,9 +348,9 @@ public struct StreamedWorld {
     /// Spawns a projectile from a resident origin; returns its id (0 when the
     /// blueprint cannot fly).
     public mutating func spawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition,
-                                         target: CellPosition, ownerId: UInt64 = 0) throws -> UInt64 {
+                                         target: CellPosition, owner: ProjectileOwner = .world) throws -> UInt64 {
         try requireResident(origin)
-        return simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: ownerId)
+        return simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: owner)
     }
 
     /// Queues an explosion centered on a resident cell for the next tick.

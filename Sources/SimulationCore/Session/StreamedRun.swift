@@ -205,7 +205,7 @@ public struct StreamedRun {
     public mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64 {
         do {
             return try world.spawnProjectile(blueprint: blueprint, origin: origin, target: toward,
-                                             ownerId: character.id)
+                                             owner: .player)
         } catch {
             return 0
         }

@@ -391,6 +391,9 @@ public struct CaveRun {
 
     // Gameplay advance
     /// Advances one tick. See "Tick order and outcome checks" for step-by-step order.
+    /// The creature pass gives the player contact, then explosion, then
+    /// creature-shot damage, each gated on `damageProtectionTimer == 0` (see
+    /// "Health and damage").
     /// Latch guard: if levelComplete is true, returns immediately (no damage, no death).
     public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
                                  activeChunks: ChunkRegion? = nil) throws
@@ -501,6 +504,9 @@ tick ends after step 7):
 8. **Protection timer decrement**: `damageProtectionTimer = max(0, damageProtectionTimer - 1)`.
 9. **Creature pass** (`advanceCreatures()`): spawns, AI, movement, hazards,
    projectile, explosion and contact damage to creatures and the player.
+   The player takes contact, then explosion, then creature-shot damage, each
+   gated on `damageProtectionTimer == 0` (see
+   [Health and damage](#health-and-damage)).
    Deaths of this tick leave their remains and loot after the projectile and
    explosion spawns and before the contact damage (see
    [Creature death outputs](#creature-death-outputs)).
@@ -591,13 +597,23 @@ Tests spawn a pickup through the same path with the internal
 - `health` is a hit-point pool: it starts at `maxHealth` (`CaveRun.baseMaxHealth`
   = 100; 1 in hardcore). The max-health perk adds one damage unit (30 HP) to the
   maximum and heals the same amount once on selection.
-- World damage (creature contact, explosion power, falling ice, material
-  hazards) stays in damage units shared with creature-vs-creature damage and is
+- World damage (creature contact, creature shots, explosion power, falling ice,
+  material hazards) stays in damage units shared with creature-vs-creature damage and is
   converted at the player boundary by `damagePlayer(units:cause:)`
   (× `playerHitPointsPerDamageUnit` = 30). Fall damage is already in hit points
   (`damagePlayer(hitPoints:cause:)`). Every player-damage site goes through
   `damagePlayer`, which clamps at 0, records `lastDamageCause`, sets
   `damageProtectionTimer = 30`, and on 0 sets `causeOfDeath` and `.died`.
+- A creature-owned projectile whose path crosses the character body deals the
+  shooter species' `projectileDamage` plus the shot's `damageBonus` in damage
+  units (`DamageCause.creatureProjectile`). The species is captured at spawn, so
+  a shot still counts after its shooter dies. Several shots in one tick are one
+  hit of the maximum. The creature pass applies contact, then explosion, then
+  creature-shot damage, each gated on `damageProtectionTimer == 0`, so a shot
+  landing in the same tick as a damaging blast is absorbed. A creature never
+  takes damage from its own shot. Generated Cave Run rosters contain no ranged
+  creatures, so these shots occur only where a ranged creature is placed
+  explicitly.
 - Material damage deals one unit per hit when `damageProtectionTimer == 0`.
 - Fall damage is computed from the landing event's apex-to-landing distance and
   is also gated on `damageProtectionTimer == 0`. This prevents stacking material

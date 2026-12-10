@@ -234,9 +234,9 @@ public struct Simulation {
     var lastExplosionDamage: ExplosionDamageEvent?
     /// Presentation-only blast flash cells from the completed tick; excluded from digest.
     var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
-    /// Projectile paths recorded during the projectile pass; (projectileId, cells).
-    /// Reset each tick; session-only data for creature hit detection.
-    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)] = []
+    /// Projectile paths recorded during the projectile pass.
+    /// Reset each tick; session-only data for creature and player hit detection.
+    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)] = []
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     public var audioPlayback: AudioPlayback? = nil
@@ -246,13 +246,15 @@ public struct Simulation {
     var contactCandidates: [ContactCandidate] = []
     /// Tick of the last played burning event per bucket. Not saved, digested or published.
     var fireCadence: [ContactBucket: UInt64] = [:]
-
     /// Tick of the last played flask collect / pour sound. Not saved, digested or published.
     var lastFlaskCollectAudioTick: UInt64? = nil
     var lastFlaskPourAudioTick: UInt64? = nil
     static let flaskAudioIntervalTicks: UInt64 = 6
-    /// Owner body cells for friendly fire gating. Set by the host (e.g., CaveRun) each tick.
-    /// Contains the character's occupied cells. Empty by default (no friendly fire checks).
+    /// The player's body cells, set by Cave Run before each tick's projectile pass.
+    /// A shot with an owner (player or creature) passes through them unless it has
+    /// friendlyFire; a world shot does not. CaveRun.advanceCreatures tests
+    /// creature-owned paths against them for player damage. Empty means no
+    /// pass-through and no player hits (the StreamedRun case).
     public var ownerBodyCells: Set<CellPosition> = []
     /// Active projectiles in the simulation. Advanced after material/explosion pass each tick.
     /// Readable inside the module for session-only entity state the snapshot omits.
@@ -1501,7 +1503,7 @@ public struct Simulation {
 
     /// Spawns a new projectile from the given blueprint at the origin toward the target.
     /// Returns the projectile ID if successful.
-    public mutating func spawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition, target: CellPosition, ownerId: UInt64 = 0) -> UInt64 {
+    public mutating func spawnProjectile(blueprint: ProjectileBlueprint, origin: CellPosition, target: CellPosition, owner: ProjectileOwner = .world) -> UInt64 {
         let dx = target.x - origin.x
         let dy = target.y - origin.y
         let distance = max(abs(dx), abs(dy))
@@ -1524,7 +1526,7 @@ public struct Simulation {
             maxSpeed: blueprint.speed,
             lifetimeTicks: lifetime,
             damageBonus: blueprint.damageBonus,
-            ownerId: ownerId,
+            owner: owner,
             flags: blueprint.flags,
             maxRange: blueprint.maxRange,
             payloadTrigger: blueprint.payloadTrigger,
@@ -1653,7 +1655,7 @@ public struct Simulation {
         var impactedEntities: [(projectile: ProjectileEntity, impactCell: CellPosition, blueprint: ProjectileBlueprint)] = []
         var stillActive: [ProjectileEntity] = []
         stillActive.reserveCapacity(projectiles.count)
-        var payloadReleases: [(blueprintId: String, cell: CellPosition, velocity: FixedPoint, ownerId: UInt64)] = []
+        var payloadReleases: [(blueprintId: String, cell: CellPosition, velocity: FixedPoint, owner: ProjectileOwner)] = []
 
         for var entity in projectiles {
             guard let blueprint = RecipeRegistry.blueprintById[entity.blueprintId] else {
@@ -1673,12 +1675,13 @@ public struct Simulation {
                 if !entity.lastPath.isEmpty {
                     lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath,
                                                 damageType: blueprint.damageType,
-                                                damageBonus: entity.damageBonus))
+                                                damageBonus: entity.damageBonus,
+                                                owner: entity.owner))
                 }
                 // Before the copy is stored, so `payloadFired` persists.
                 if let cell = entity.takePayloadRelease(impactCell: impact),
                    let payloadId = entity.payloadBlueprintId {
-                    payloadReleases.append((payloadId, cell, entity.velocity, entity.ownerId))
+                    payloadReleases.append((payloadId, cell, entity.velocity, entity.owner))
                 }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
@@ -1687,10 +1690,10 @@ public struct Simulation {
                 }
             } else {
                 // Standard projectile (may be explosive, piercing, homing, etc.).
-                let ownerId = entity.ownerId
+                let owner = entity.owner
                 let isFriendlyCell: (CellPosition) -> Bool = { cell in
-                    // Friendly body cell: ownerBodyCells contains it AND ownerId != 0
-                    ownerId != 0 && ownerBodyCells.contains(cell)
+                    // Friendly body cell: ownerBodyCells contains it AND the shot has an owner
+                    owner != .world && ownerBodyCells.contains(cell)
                 }
                 let impact = entity.advance(canVisit: canVisit, materialAt: materialAt,
                                             blueprint: blueprint,
@@ -1699,12 +1702,13 @@ public struct Simulation {
                 if !entity.lastPath.isEmpty {
                     lastProjectilePaths.append((projectileId: entity.id, cells: entity.lastPath,
                                                 damageType: blueprint.damageType,
-                                                damageBonus: entity.damageBonus))
+                                                damageBonus: entity.damageBonus,
+                                                owner: entity.owner))
                 }
                 // Before the copy is stored, so `payloadFired` persists.
                 if let cell = entity.takePayloadRelease(impactCell: impact),
                    let payloadId = entity.payloadBlueprintId {
-                    payloadReleases.append((payloadId, cell, entity.velocity, entity.ownerId))
+                    payloadReleases.append((payloadId, cell, entity.velocity, entity.owner))
                 }
                 if let impactCell = impact {
                     impactedEntities.append((entity, impactCell, blueprint))
@@ -1736,7 +1740,7 @@ public struct Simulation {
             let target = CellPosition(x: release.cell.x + Int(release.velocity.x),
                                       y: release.cell.y + Int(release.velocity.y))
             _ = spawnProjectile(blueprint: payload, origin: release.cell, target: target,
-                                ownerId: release.ownerId)
+                                owner: release.owner)
         }
 
         // Impact handling: explosive projectiles enqueue to pendingExplosions;

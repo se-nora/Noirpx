@@ -76,7 +76,7 @@ final class CreatureRemainsTests: XCTestCase {
             let position = run.creatures[index].position
             run.testInjectDamage(projectilePaths: [(projectileId: 1,
                                                     cells: [position, CellPosition(x: position.x + 1, y: position.y)],
-                                                    damageType: .physical, damageBonus: 0)],
+                                                    damageType: .physical, damageBonus: 0, owner: .player)],
                                  explosion: nil)
             run.advanceCreatures()
         }

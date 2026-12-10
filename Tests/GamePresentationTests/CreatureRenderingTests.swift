@@ -461,7 +461,7 @@ final class CreatureRenderingTests: XCTestCase {
         )
         let path = [spawn, CellPosition(x: spawn.x + 1, y: spawn.y)]
         while run.creatures[0].alive {
-            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical, damageBonus: 0)],
+            run.testInjectDamage(projectilePaths: [(projectileId: 1, cells: path, damageType: .physical, damageBonus: 0, owner: .player)],
                                  explosion: nil)
             run.advanceCreatures()
         }

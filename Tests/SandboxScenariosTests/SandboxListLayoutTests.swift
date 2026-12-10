@@ -115,33 +115,32 @@ final class SandboxListLayoutTests: XCTestCase {
 
     // MARK: - Real catalog
 
-    func testRealCatalogFitsOnePageAndEveryEntryIsReachable() throws {
+    func testEveryRealCatalogEntryIsReachableAndNamed() throws {
         try SandboxCatalog.validate()
         let titles = SandboxCatalog.all.map(\.title)
-        // Catalog has 7 entries. It may fit on 1 or 2 pages depending on canvas size.
-        // Just verify every entry is reachable on some page and every entry's title is correct.
         for canvas in canvases {
             for insets in insetCases {
                 let context = "\(canvas.width)x\(canvas.height) insets \(insets)"
                 let pages = walkPages(titles: titles, canvas: canvas, insets: insets, context)
-                // Every entry appears exactly once across all pages
-                let allIndices = pages.flatMap { $0 }
-                XCTAssertEqual(allIndices.sorted(), Array(0..<titles.count), "every entry once: \(context)")
-                // Each entry shows its scenario title (fitted when the canvas is narrow).
-                for (index, title) in titles.enumerated() {
-                    // Find which page this entry is on
-                    let entryPage = pages.firstIndex { $0.contains(index) } ?? 0
-                    let pageState = SandboxListDisplay(titles: titles, page: entryPage)
-                    let pageList = render(state(pageState, canvas: canvas, insets: insets), canvas: canvas)
-                    guard let entry = hitRegions(pageList).first(where: { $0.tag == .sandboxScenario(index) }) else {
-                        XCTFail("no entry \(index) on page \(entryPage): \(context)")
-                        continue
+                XCTAssertEqual(pages.flatMap { $0 }, Array(titles.indices), "every entry once, in catalog order: \(context)")
+                for (page, indices) in pages.enumerated() {
+                    let list = render(state(SandboxListDisplay(titles: titles, page: page), canvas: canvas, insets: insets),
+                                      canvas: canvas)
+                    XCTAssertEqual(hitRegions(list).contains { if case .sandboxPage = $0.tag { return true }; return false },
+                                   pages.count > 1, "a pager only for several pages: \(context)")
+                    // Each entry shows its scenario title (fitted when the canvas is narrow).
+                    for index in indices {
+                        let title = titles[index]
+                        guard let entry = hitRegions(list).first(where: { $0.tag == .sandboxScenario(index) }) else {
+                            XCTFail("no entry \(index): \(context)")
+                            continue
+                        }
+                        let label = texts(list).first { entry.rect.x <= $0.rect.x && $0.rect.x < entry.rect.x + entry.rect.width
+                            && entry.rect.y == $0.rect.y }
+                        XCTAssertEqual(label?.text, HUDLayout.fitText(title, maxWidth: entry.rect.width - 8), context)
+                        XCTAssertTrue(label.map { title.hasPrefix($0.text.replacingOccurrences(of: "...", with: "")) } ?? false,
+                                      "\(label?.text ?? "nil") names \(title): \(context)")
                     }
-                    let label = texts(pageList).first { entry.rect.x <= $0.rect.x && $0.rect.x < entry.rect.x + entry.rect.width
-                        && entry.rect.y == $0.rect.y }
-                    XCTAssertEqual(label?.text, HUDLayout.fitText(title, maxWidth: entry.rect.width - 8), context)
-                    XCTAssertTrue(label.map { title.hasPrefix($0.text.replacingOccurrences(of: "...", with: "")) } ?? false,
-                                  "\(label?.text ?? "nil") names \(title): \(context)")
                 }
             }
         }

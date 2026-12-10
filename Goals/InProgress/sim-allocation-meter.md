@@ -76,8 +76,8 @@ ranges sand_avalanche 70033.64 to 70036.13, water_oil_pool 1723743.99 to
 2111.64, cave_run 2025.53 to 2026.05, idle_cave_512x256 7997.27 to 7998.79,
 cave_run_512x256 8058.94 to 8059.24, idle_cave_1024x512 17466.14 to
 17466.16; max values at most 2 apart. The largest mean spread is 2.49 per
-tick, under max(1%, 1/tick). Phased-4 counts 34 to 42 more per tick than
-phased-1 in every scene and only that excess moves, so the probable cause is
+tick, under max(1%, 1/tick). On 90013ae0, phased-4 counts 34 to 42 more per tick than
+phased-1 (about 32 to 42 across all five runs) in every scene and only that excess moves, so the probable cause is
 worker dispatch on four threads (scheduling-dependent allocations in the
 dispatch path), not the simulation; not diagnosed further. The meter is
 therefore deterministic for scan and phased-1 and states the phased-4 spread.
@@ -95,8 +95,9 @@ not .playing at tick 261`), and still does at the same tick on 90013ae0; the
 cause is not diagnosed in this goal. The one
 exempt scene is the constant `allocationNotPlayingExemptScenes`; only its
 `sceneNotPlaying` becomes the unavailable line, any other scene or error exits
-1. Planning goal `bench-cave-run-1024-outcome` now depends on this goal and
-removes the exemption. Acceptance line 1 is therefore met with 24 measured
+1. Removing the exemption belongs to planning goal
+`bench-cave-run-1024-outcome`; the text it needs is in planning goal
+`allocation-goals-meter-acceptance`. Acceptance line 1 is therefore met with 24 measured
 and 3 unavailable lines, not 27 measured ones.
 
 Debug finding: at `-Onone` each `for`-in iteration made one counted heap
@@ -114,3 +115,10 @@ Verification (Release unless stated):
 - On 90013ae0 `--digest` prints the same 8 `DIGEST=` lines and the same error (exit 1), and `--phased` the same 12 digests (exit 0).
 - `git diff main...HEAD` and the working tree leave `Sources/SimulationCore`, `Sources/GamePresentation` and `Package.swift` unchanged; `grep -rnE 'malloc_logger|malloc_zone|AllocationMeter' Sources/SimulationCore` finds nothing.
 - `python3 scripts/warning-gate.py --logs .goal/build-release-r2.log` (incremental Release build of the `SimBenchmark` product): PASS, no new warning; the same on `.goal/merged-build.txt` (90013ae0).
+- Exit statuses and stderr of the two 90013ae0 `--allocations` runs, and the exit status of `--allocations --digest`, were observed when the commands ran but not saved to files. The 8501a59f runs' exit 0 and empty stderr are saved.
+
+Verdicts: code review APPROVE, tester PASS, QA PASS (accept with limits), product owner ACCEPT. No showcase scenario (tooling goal).
+
+Unverified: iPhone behaviour and counts (not claimed); macOS and iOS app builds before delivery; end-to-end CLI exit 1 for a foreign logger, a calibration mismatch or a phased disagreement (unit-tested only in parts); the cause of the extra phased-4 allocations and their variation; `malloc_logger` has no stable contract.
+
+Follow-up: planning goal `allocation-goals-meter-acceptance` (rewrite the acceptance of `sim-thermal-transfers-inline`, `sim-destinations-in-scratch` and `sim-allocation-free-tick`, whose "P95 <= 3.5 us" bar cannot be met, and complete `bench-cave-run-1024-outcome`).

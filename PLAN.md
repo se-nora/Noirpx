@@ -521,12 +521,13 @@ Follow-up goal: `lighting-lava-ray-cost` tested two exact levers against the
 shipping tile-list kernel (16 × 16 lists, 16 × h threadgroups) on the same
 machine, same session:
 
-- **Lever A: Early exit on zero transmission** — already present in shipping
-  CPU (LightingPass.swift:493) and Metal (LightingShaderSource.swift:147-149).
+- **Lever A: Early exit on zero transmission** — part of the shipping CPU ray
+  walk (`LightingPass`) and Metal kernel (`LightingShaderSource`).
   Measures: A-only kernel (early exit + texture reads) vs shipping.
 - **Lever B: Threadgroup-shared attenuation tile** — GPU-only, 1 KB shared
   memory, strided cooperative load + barrier + tile-origin bounds check with
-  texture fallback for out-of-tile cells. Measures: A+B kernel vs A-only.
+  texture fallback for out-of-tile cells. Measures: A+B kernel vs A-only. Not
+  adopted; the source has no such variant.
 
 Benchmarks run with `NOIRPX_BENCHMARK=1` on 509 × 318 cave (17 lights) and
 lava (2,897 lights, 2,880 lava) scenes, 16 × 16 threadgroups. Shipping
@@ -552,12 +553,15 @@ runs test only the A+B configuration; interleaved runs compare all variants.
 Per goal brief, since exact levers fall short, measured levers are recorded
 here and `emissive-light-merging` is the stated next step.
 
-Parity verified: all LightingMetalTests pass (testGoldenDigestCPU with
-recorded SHA-256 digests for fixture/cave/lava/seeded; testEarlyExitParity at
-maxEffectiveDepth ≈ 31.607; testThreadgroupParity 16×8 and 16×1 max_diff=0;
-testKernelMatchesCPU* max_diff ≤ 1/255; testCulledKernelMatchesUnculledKernel;
-testCompositeHelperMatchesCPU; testSharedMemoryPathCompiles). CPU byte-identical
-to shipping ✓; CPU↔Metal parity ≤ 2/255 ✓.
+Parity verified: `testGoldenDigestCPU` pins SHA-256 digests of the
+fixture/cave/lava/seeded CPU light maps, and `testUntintedSceneMatchesBaseDigest`
+pins a scene without tinted materials. `testKernelMatchesCPU*` and
+`testTintedSceneKernelMatchesCPU` (all lights, then the white light alone,
+keeping the channel order behind water and lava) hold CPU and Metal within
+2/255. `testMaskTextureKeepsChannelOrderInHalfPrecision`, `testEarlyExitParity`
+(at maxEffectiveDepth ≈ 31.607), `testThreadgroupParity` (16×8 and 16×1),
+`testCulledKernelMatchesUnculledKernel`, and `testCompositeHelperMatchesCPU`
+cover the mask upload, early exit, dispatch, culling, and composite.
 
 Memory: with `c_i` and `r_i` the tile columns and rows light `i`'s clamped
 outer-radius box spans, the lists hold `E = sum(c_i * r_i)` entries, and
@@ -591,6 +595,76 @@ pairs (1.23 % of grid steps) in the cave scene, and 0.19 % (0.79 %) in the
 lava scene, are fully clear. Without tile lists the GPU kernel takes 5.1 ms in
 the cave, and the lava scene 11.0 ms with hard shadows and 23.3 ms with soft
 shadows.
+
+### Lighting pass baseline (material tint) (measured 2026-12-08 on agent/light-material-tint)
+
+Release, `NOIRPX_BENCHMARK=1 swift test -c release --filter LightingBenchmarkTests`,
+on a local Mac that was loaded with other work; nothing here is iPhone
+evidence. Base is 6b64d6fd (`r32Float` depth mask) running the same benchmark
+harness; the branch is the tinted lighting with one `rgba16Float` mask. Five
+runs per side alternate, base first, on the 509 × 318 cave (17 lights) and
+lava (2,897 lights) scenes above. Each run reports the p50 of 30 consecutive
+GPU dispatches of the shipping kernel (the gated figure), the p50 of 30
+interleaved dispatches, and CPU medians of 10. The limit is a 25 % rise in the
+median of the five consecutive p50s; the lowest values decide instead when the
+base runs spread by more than 25 % (here 14.0 % in the cave and 10.8 % in the
+lava, so the median decides).
+
+| Scene | Median of 5 runs | Base | Tinted | Change |
+| --- | --- | --- | --- | --- |
+| cave | GPU kernel p50, consecutive | 5.05 ms | 6.38 ms | +26.3 % |
+| cave | GPU kernel, lowest consecutive p50 | 4.72 ms | 5.35 ms | +13.3 % |
+| cave | GPU kernel p50, interleaved | 6.16 ms | 6.74 ms | +9.4 % |
+| cave | CPU attenuation mask p50 | 8.74 ms | 7.86 ms | −10.1 % |
+| cave | CPU light map p50 | 624.33 ms | 711.86 ms | +14.0 % |
+| lava | GPU kernel p50, consecutive | 15.55 ms | 15.55 ms | +0.0 % |
+| lava | GPU kernel, lowest consecutive p50 | 14.82 ms | 15.35 ms | +3.6 % |
+| lava | GPU kernel p50, interleaved | 14.90 ms | 15.95 ms | +7.0 % |
+| lava | CPU attenuation mask p50 | 9.61 ms | 10.51 ms | +9.4 % |
+| lava | CPU light map p50 | 1149.11 ms | 1667.96 ms | +45.2 % |
+
+The lava kernel meets the limit and takes 15.55 ms of the 16.67 ms frame
+budget. **The cave exceeds the 25 % limit** (+26.3 % on the median). Its
+lowest-to-lowest rise is +13.3 %, and the readings are noisy: the tinted runs
+range from 5.35 to 12.36 ms against 4.72 to 5.38 ms for the base. The lava CPU
+light map (headless captures, tests, and the Metal fallback) also varies
+widely, 953.76 to 1928.04 ms tinted against 937.47 to 1189.40 ms.
+
+| Run values (ms) | Side | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- | --- |
+| cave GPU consecutive | base | 4.72 | 5.16 | 5.38 | 4.77 | 5.05 |
+| cave GPU consecutive | tinted | 6.38 | 12.36 | 8.70 | 5.35 | 6.08 |
+| cave GPU interleaved | base | 7.32 | 6.00 | 6.02 | 6.20 | 6.16 |
+| cave GPU interleaved | tinted | 5.38 | 12.34 | 9.69 | 6.29 | 6.74 |
+| cave CPU mask | base | 7.47 | 7.11 | 9.57 | 8.74 | 9.29 |
+| cave CPU mask | tinted | 12.90 | 4.47 | 7.86 | 11.11 | 7.57 |
+| cave CPU light map | base | 611.87 | 568.17 | 624.33 | 685.48 | 1053.92 |
+| cave CPU light map | tinted | 799.06 | 445.70 | 711.86 | 1201.09 | 660.11 |
+| lava GPU consecutive | base | 15.15 | 16.28 | 14.82 | 16.42 | 15.55 |
+| lava GPU consecutive | tinted | 15.37 | 15.57 | 15.35 | 16.32 | 15.55 |
+| lava GPU interleaved | base | 14.90 | 14.41 | 15.01 | 14.36 | 18.61 |
+| lava GPU interleaved | tinted | 16.06 | 15.41 | 19.99 | 15.95 | 15.56 |
+| lava CPU mask | base | 17.25 | 6.67 | 9.61 | 11.15 | 5.15 |
+| lava CPU mask | tinted | 10.51 | 18.63 | 9.11 | 6.80 | 10.78 |
+| lava CPU light map | base | 1189.40 | 984.13 | 1167.90 | 937.47 | 1149.11 |
+| lava CPU light map | tinted | 1808.47 | 1667.96 | 953.76 | 1928.04 | 1603.04 |
+
+| 1-minute load, before → after | 1 | 2 | 3 | 4 | 5 |
+| --- | --- | --- | --- | --- | --- |
+| base | 12.34 → 11.62 | 11.60 → 12.21 | 10.36 → 10.10 | 13.09 → 11.70 | 15.49 → 18.77 |
+| tinted | 11.62 → 11.60 | 12.21 → 10.36 | 10.10 → 13.09 | 11.70 → 15.49 | 18.77 → 42.45 |
+
+The fifth tinted run was the most loaded (1-minute load 64.54 when its cave
+scene started).
+
+Two other GPU mask layouts were measured, each in its own session against the
+same base, and rejected:
+
+| GPU mask layout | Cave median / lowest | Lava median | Rejected on |
+| --- | --- | --- | --- |
+| one `rgba16Float` texture, 8 B/texel (shipping) | +26.3 % / +13.3 % | +0.0 % | shipping |
+| one `rgba32Float` texture, 16 B/texel | +23.3 % / +29.8 % | +11.4 % | cave lowest-to-lowest, +29.8 % (base spread over 25 %) |
+| `rg16Float` depth plane, `rgba16Float` tint plane read only in tinted cells | +17.8 % / +34.8 % | +34.9 % | cave lowest-to-lowest, +34.8 %, and lava median, +34.9 % |
 
 ## Architecture and invariants
 
@@ -684,21 +758,34 @@ shadows.
   frame without one composites with ambient 0), so a full white light shows a
   material at its own base colour, coloured light tints by multiplication, and
   nothing is pushed past
-  its base colour; the HUD is drawn unlit on top. Light enters materials: each
-  material has a presentation-only penetration depth
-  (`LightingPass.lightPenetrationDepth`: rock and other dense solids 1 cell,
-  loose powders 1.5, ice and crystal 3, liquids 4 to 8, air, fire, and steam
-  clear), a ray accumulates `D = sum(path / depth)` including the lit cell,
-  and transmits `1 / (1 + D^2)`, cut to 0 below 0.001 (about 31.6 cells of
-  rock), so a wall's face and first cells are lit and thick walls still shadow
-  fully. Each light is a disc of radius `shadowSoftness` (1.5 cells for every
-  built light); its transmission is the average over a fixed 4-ray Vogel disc,
-  so penumbrae widen with softness and with distance from the occluder, with no
-  randomness. Ray work grows linearly with the sample count, which is 4; the
-  measured cost of 8, 6, and 4 rays is in "Lighting pass baseline", and counts
-  below 4 are unmeasured. The Metal kernel and the CPU light map (headless
-  captures, tests, and the Metal fallback) share the packed lights, the
-  attenuation mask, the constants, and the light tile lists. Lights are culled
+  its base colour; the HUD is drawn unlit on top. Light enters materials, and
+  translucent ones colour it. `MaterialOptics` holds every per-material optical
+  value, all presentation-only: a penetration depth (rock and other dense
+  solids 1 cell, loose powders 1.5 and ash 2, ice and crystal 3, liquids 4 to
+  8; air, fire, and steam do not dim) and a per-cell RGB transmission `T`. `T`
+  is hue only, with its largest channel exactly 1, so all dimming stays in the
+  depth; air, fire, rock, sanctuary wall, gold, pitch, sand, gunpowder,
+  corpse, bone, and ash have `T = (1, 1, 1)`, and every other material tints.
+  A ray accumulates the
+  effective depth `D = sum(path / depth)` and, per channel, the optical depth
+  `τ = sum(path × σ)` with absorption `σ = -ln T`, over the cells it crosses
+  (the lit cell included, the light's own cell not), and transmits
+  `1 / (1 + D^2) × exp(-τ)`. All channels are cut to 0 when `1 / (1 + D^2)`
+  falls below 0.001 (about 31.6 cells of rock), so a wall's face and first
+  cells are lit and thick walls still shadow fully. Each light is a disc of
+  radius `shadowSoftness` (1.5 cells for every built light); its transmission
+  is the RGB average over a fixed 4-ray Vogel disc, so penumbrae widen with
+  softness and with distance from the occluder, with no randomness. Ray work
+  grows linearly with the sample count, which is 4; the measured cost of 8, 6,
+  and 4 rays is in "Lighting pass baseline", and counts below 4 are
+  unmeasured. The Metal kernel and the CPU light map (headless captures,
+  tests, and the Metal fallback) share the packed lights, the attenuation
+  mask, the constants, and the light tile lists. The mask
+  (`LightAttenuationMask`) holds `1 / depth` and `σ` for R, G, and B per
+  light-map texel: `SIMD4<Float>` on the CPU, and one `rgba16Float` texture
+  (8 bytes per texel) on the GPU, which the app and the parity test fill
+  through the same upload and the kernel reads once per ray step. No
+  per-material value appears in the shader source. Lights are culled
   per 16 × 16 texel tile: `LightTileLists`, built serially on the CPU each
   frame, lists in buffer order every light whose clamped outer-radius box
   (`floor(p - 2r)` to `ceil(p + 2r)`) overlaps the tile. The CPU light map and

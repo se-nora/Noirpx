@@ -222,8 +222,8 @@ public struct RenderLightSource: Equatable, Sendable {
     public let color: SIMD3<Float>
     /// Full-intensity radius in cells; light fades smoothly to zero at twice this distance.
     public let radius: Float
-    /// Whether materials along the ray attenuate this light (see
-    /// `LightingPass.lightPenetrationDepth`).
+    /// Whether materials along the ray dim and tint this light (see
+    /// `MaterialOptics`).
     public let castsOcclusion: Bool
     /// Intensity multiplier (0..1).
     public let intensity: Float

@@ -140,7 +140,7 @@ final class LightingTests: XCTestCase {
 
     // MARK: - Material table (criterion 6)
 
-    func testLiquidsAttenuateLessThanSolidsGasesAreClear() throws {
+    func testLiquidsAttenuateLessThanSolidsGasesDoNotDim() throws {
         let solids: [Material] = [.solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal,
                                   .corpse, .bone, .ash]
         let liquids: [Material] = [.water, .oil, .lava, .acid, .blood, .slime, .magicLiquid]
@@ -148,12 +148,12 @@ final class LightingTests: XCTestCase {
         XCTAssertEqual(Set(solids + liquids + clear), Set(Material.allCases))
         XCTAssertEqual(solids.count + liquids.count + clear.count, Material.allCases.count)
 
-        let solidDepths = try solids.map { try XCTUnwrap(LightingPass.lightPenetrationDepth($0), "\($0)") }
-        let liquidDepths = try liquids.map { try XCTUnwrap(LightingPass.lightPenetrationDepth($0), "\($0)") }
+        let solidDepths = try solids.map { try XCTUnwrap(MaterialOptics.of($0).penetrationDepth, "\($0)") }
+        let liquidDepths = try liquids.map { try XCTUnwrap(MaterialOptics.of($0).penetrationDepth, "\($0)") }
         XCTAssertLessThan(try XCTUnwrap(solidDepths.max()), try XCTUnwrap(liquidDepths.min()),
                           "Every liquid lets light deeper than every solid")
         for material in clear {
-            XCTAssertNil(LightingPass.lightPenetrationDepth(material), "\(material)")
+            XCTAssertNil(MaterialOptics.of(material).penetrationDepth, "\(material)")
         }
 
         let light = makeLight(position: CellPosition(x: -8, y: 0), radius: 20, softness: RenderLightSource.defaultShadowSoftness)
@@ -161,10 +161,14 @@ final class LightingTests: XCTestCase {
             (-4...(-2)).flatMap { x in (-3...3).map { (CellPosition(x: x, y: $0), material) } }
         }
         let emptyMap = lightMap([light], snapshot: try makeSnapshot([]))
-        for gas in [Material.fire, .steam] {
-            XCTAssertEqual(lightMap([light], snapshot: try makeSnapshot(block(gas))), emptyMap, "\(gas) is clear")
-        }
+        XCTAssertEqual(lightMap([light], snapshot: try makeSnapshot(block(.fire))), emptyMap, "fire is clear")
+        // Steam does not dim (blue, its untinted channel, is unchanged) but
+        // tints: red behind the block drops.
+        let steamMap = lightMap([light], snapshot: try makeSnapshot(block(.steam)))
+        XCTAssertEqual(stride(from: 2, to: steamMap.count, by: 4).map { steamMap[$0] },
+                       stride(from: 2, to: emptyMap.count, by: 4).map { emptyMap[$0] }, "steam keeps blue")
         let behind = CellPosition(x: 0, y: 0)
+        XCTAssertLessThan(pixel(steamMap, at: behind).red, pixel(emptyMap, at: behind).red, "steam tints red")
         let throughWater = pixel(lightMap([light], snapshot: try makeSnapshot(block(.water))), at: behind).red
         let throughRock = pixel(lightMap([light], snapshot: try makeSnapshot(block(.solid))), at: behind).red
         XCTAssertGreaterThan(throughWater, throughRock)
@@ -174,11 +178,11 @@ final class LightingTests: XCTestCase {
         let clearSnapshot = try makeSnapshot([])
         let liquidSnapshot = try makeSnapshot([(CellPosition(x: -1, y: 0), .water)])
         let light = makeLight(position: CellPosition(x: -2, y: 0), radius: 16)
-        let clear = pixel(lightMap([light], snapshot: clearSnapshot), at: CellPosition(x: 0, y: 0)).red
-        let throughLiquid = pixel(lightMap([light], snapshot: liquidSnapshot), at: CellPosition(x: 0, y: 0)).red
+        let clear = pixel(lightMap([light], snapshot: clearSnapshot), at: CellPosition(x: 0, y: 0)).blue
+        let throughLiquid = pixel(lightMap([light], snapshot: liquidSnapshot), at: CellPosition(x: 0, y: 0)).blue
 
         XCTAssertGreaterThan(throughLiquid, 0)
-        // One full water cell: D = 1/8, T = 1 / (1 + 1/64).
+        // One full water cell: D = 1/8, T = 1 / (1 + 1/64); water absorbs no blue.
         XCTAssertEqual(Double(throughLiquid) / Double(clear), 1 / (1 + 1.0 / 64), accuracy: 0.01)
     }
 
@@ -214,11 +218,13 @@ final class LightingTests: XCTestCase {
                     origin: centre, targetX: x, targetY: y, lightCellX: lightCellX, lightCellY: lightCellY,
                     attenuationMask: mask, width: width, height: height
                 )
-                XCTAssertEqual(shadow.bitPattern, ray.bitPattern, "texel (\(x), \(y))")
                 let negativeZeroShadow = LightingPass.shadowTransmission(
                     light: packedNegativeZero, targetX: x, targetY: y, attenuationMask: mask, width: width, height: height
                 )
-                XCTAssertEqual(negativeZeroShadow.bitPattern, ray.bitPattern, "-0.0 texel (\(x), \(y))")
+                for lane in 0..<3 {
+                    XCTAssertEqual(shadow[lane].bitPattern, ray[lane].bitPattern, "texel (\(x), \(y)) lane \(lane)")
+                    XCTAssertEqual(negativeZeroShadow[lane].bitPattern, ray[lane].bitPattern, "-0.0 texel (\(x), \(y)) lane \(lane)")
+                }
             }
         }
         XCTAssertEqual(lightMap([negativeZero], snapshot: snapshot), lightMap([hard], snapshot: snapshot))
@@ -522,9 +528,9 @@ final class LightingTests: XCTestCase {
     /// from a light two cells before it to the first clear cell behind it.
     private func wallRayTransmission(thickness: Int) -> Float {
         let width = thickness + 6
-        var mask = [Float](repeating: 0, count: width)
+        var mask = [LightAttenuationMask.Texel](repeating: .zero, count: width)
         for x in 3..<(3 + thickness) {
-            mask[x] = 1 / LightingPass.lightPenetrationDepth(.solid)!
+            mask[x] = MaterialOptics.of(.solid).maskTexel
         }
         return LightingPass.rayTransmission(
             origin: SIMD2<Float>(1.5, 0.5),
@@ -535,7 +541,7 @@ final class LightingTests: XCTestCase {
             attenuationMask: mask,
             width: width,
             height: 1
-        )
+        ).x
     }
 
     private func pixel(_ bytes: [UInt8], at position: CellPosition) -> (red: UInt8, green: UInt8, blue: UInt8) {
@@ -564,7 +570,7 @@ struct LightingFixtureScene {
     let viewport: FixtureViewport
     let sources: [RenderLightSource]
     let packedLights: [GPULight]
-    let attenuationMask: [Float]
+    let attenuationMask: [LightAttenuationMask.Texel]
 
     var width: Int { viewport.columns }
     var height: Int { viewport.rows }
@@ -652,7 +658,7 @@ struct LightingFixtureScene {
     /// public per-ray helpers.
     static func serialReferenceLightMap(
         lights: [GPULight],
-        mask attenuationMask: [Float],
+        mask attenuationMask: [LightAttenuationMask.Texel],
         width: Int,
         height: Int
     ) -> [UInt8] {
@@ -666,17 +672,17 @@ struct LightingFixtureScene {
                     let deltaY = Float(y) - light.positionRadius.y
                     let distanceSquared = deltaX * deltaX + deltaY * deltaY
                     guard distanceSquared < outerRadius * outerRadius else { continue }
-                    var transmission: Float = 1
+                    var transmission = SIMD3<Float>(repeating: 1)
                     if light.positionRadius.w > 0.5 {
                         transmission = LightingPass.shadowTransmission(
                             light: light, targetX: x, targetY: y,
                             attenuationMask: attenuationMask, width: width, height: height
                         )
-                        guard transmission > 0 else { continue }
+                        guard transmission.max() > 0 else { continue }
                     }
                     let falloff = LightingPass.pointLightFalloff(distanceSquared: distanceSquared, radius: radius)
                     let color = SIMD3<Float>(light.colorIntensity.x, light.colorIntensity.y, light.colorIntensity.z)
-                    accumulated[y * width + x] += color * (light.colorIntensity.w * falloff * transmission)
+                    accumulated[y * width + x] += color * ((light.colorIntensity.w * falloff) * transmission)
                 }
             }
         }
@@ -778,7 +784,7 @@ struct LightingCaveScene {
         )
     }
 
-    var attenuationMask: [Float] {
+    var attenuationMask: [LightAttenuationMask.Texel] {
         LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport, camera: camera)
     }
 

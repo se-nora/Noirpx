@@ -14,6 +14,7 @@ public enum SandboxCatalog {
         .levelTransitionShowcase,
         .corpseBurnLoot,
         .timerPayloadBomb,
+        .lightThroughLiquids,
     ]
 
     /// The catalog scenario with `id`, or nil.

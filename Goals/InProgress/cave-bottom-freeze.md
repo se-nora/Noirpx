@@ -1,7 +1,7 @@
 ---
 id: cave-bottom-freeze
 title: Cave Run freezes on reaching the bottom of the cave
-status: todo
+status: inprogress
 priority: 1
 complexity: 4
 track: noita

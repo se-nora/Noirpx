@@ -48,9 +48,9 @@ final class CaveRunLevitationIntegrationTests: XCTestCase {
 
         // Deplete energy by holding jump
         try run.advance(horizontal: 0, jump: true, heldJump: true)
-        for _ in 2...FixtureCharacter.maxLevitationEnergy + 5 {
+        for _ in 2...FixtureCharacter.maxLevitationEnergy + 12 {
             try run.advance(horizontal: 0, jump: false, heldJump: true)
-            if run.outcome == .died { break }
+            if run.outcome == .died || run.character.levitationEnergy == 0 { break }
         }
         // Energy depletes only while airborne and below climb cap; character may land early.
         // Energy may not deplete at all with wide corridors (no ceiling hits) — that is valid.

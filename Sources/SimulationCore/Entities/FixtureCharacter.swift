@@ -11,11 +11,11 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// Levitation energy recharged per tick while grounded.
     public static let levitationRechargePerTick = 2
     /// Levitation thrust added per tick while holding jump (after gravity).
-    /// Net +1 quarter-cell/tick climb when combined with gravity's −1.
-    public static let levitationImpulsePerTick = 2
-    /// Maximum upward vertical velocity while levitating (1 quarter-cell/tick,
-    /// i.e. 0.25 cell/tick climb after the impulse counters gravity).
-    public static let levitationClimbCap = 1
+    /// Net +2 quarter-cells/tick when combined with gravity's −1.
+    public static let levitationImpulsePerTick = 3
+    /// Maximum upward vertical velocity while levitating (6 quarter-cells/tick,
+    /// i.e. a 1.5 cells/tick climb).
+    public static let levitationClimbCap = 6
 
     /// Fastest downward speed, in quarter-cells/tick, that is safe to land at.
     /// A fall no faster than this has not accumulated anything, so braking to it
@@ -147,8 +147,8 @@ public struct FixtureCharacter: Equatable, Sendable {
         } else if !grounded {
             verticalVelocity = max(verticalVelocity - 1, -12)
             // Levitation: hold jump in the air to climb against gravity.
-            // Gravity already applied −1; add +2 impulse → net +1 quarter-cell/tick,
-            // capped at levitationClimbCap so the climb is a steady 0.25 cell/tick.
+            // Gravity already applied −1; add +3 impulse → net +2 quarter-cells/tick,
+            // capped at levitationClimbCap so the climb is a steady 1.5 cells/tick.
             // Levitation only engages after gravity naturally reduces velocity to <= climbCap.
             if heldJump && levitationEnergy > 0 && verticalVelocity <= Self.levitationClimbCap {
                 levitationEnergy = max(levitationEnergy - Self.levitationDrainPerTick, 0)

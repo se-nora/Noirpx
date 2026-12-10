@@ -190,9 +190,9 @@ final class PlayerHealthFallDamageTests: XCTestCase {
     }
 
     func testLevitationResetsFallApexSoOnlyFinalDropCounts() throws {
-        // Fall about 40 cells, levitate (resets the apex), release, land.
+        // Fall about 50 cells, levitate (resets the fall start), release, land.
         var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 90)))
-        while run.character.position.y > 50 {
+        while run.character.position.y > 40 {
             try run.advance(horizontal: 0, jump: false)
         }
         // Hold jump: decelerate, then climb at the levitation cap for a while.
@@ -202,15 +202,16 @@ final class PlayerHealthFallDamageTests: XCTestCase {
             XCTAssertFalse(run.character.landedThisTick)
             if run.character.verticalVelocity == FixtureCharacter.levitationClimbCap { climbTicks += 1 }
         }
-        let apexY = try XCTUnwrap(run.character.fallStartY)
-        XCTAssertEqual(apexY, run.character.position.y, "apex follows the levitating character")
-        XCTAssertLessThan(apexY, 50, "levitation bottomed out below the release height")
+        let releaseY = try XCTUnwrap(run.character.fallStartY)
+        XCTAssertEqual(releaseY, run.character.position.y, "fall start follows the levitating character")
+        XCTAssertLessThan(releaseY, 50, "fall start is reset far below the y=90 takeoff")
 
         // Release and drop to the floor.
         try advanceUntilLanding(&run)
         XCTAssertEqual(run.character.position.y, -1)
-        // The first cell of the drop is slower than the safe speed: not counted.
-        let finalDrop = apexY - run.character.position.y - 1
+        // After release the body coasts up 4 cells, then falls 2 cells no faster
+        // than the safe speed (>= -4), which still resets the fall start.
+        let finalDrop = releaseY - run.character.position.y + 2
         XCTAssertEqual(run.character.lastLandingFallDistance, finalDrop)
         XCTAssertEqual(run.health, 100 - CaveRun.fallDamage(fallDistanceCells: finalDrop))
         XCTAssertEqual(run.outcome, .playing)
@@ -220,7 +221,7 @@ final class PlayerHealthFallDamageTests: XCTestCase {
 
     func testBrakingToSafeSpeedResetsTheAccumulatedFall() throws {
         var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 300)))
-        while run.character.position.y > 40 {
+        while run.character.position.y > 33 {
             try run.advance(horizontal: 0, jump: false)
         }
         XCTAssertEqual(run.character.verticalVelocity, -12)
@@ -242,7 +243,7 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         while run.character.position.y > 80 {
             try run.advance(horizontal: 0, jump: false)
         }
-        for _ in 0..<4 { try run.advance(horizontal: 0, jump: false, heldJump: true) }
+        for _ in 0..<3 { try run.advance(horizontal: 0, jump: false, heldJump: true) }
         XCTAssertLessThan(run.character.verticalVelocity, -FixtureCharacter.safeLandingSpeed)
         XCTAssertEqual(run.character.fallStartY, 148)
         try advanceUntilLanding(&run)
@@ -260,7 +261,8 @@ final class PlayerHealthFallDamageTests: XCTestCase {
 
     func testSidewaysMoveOntoLedgeIsOneLandingMeasuredFromApex() throws {
         // Walk off a high platform (takeoff y = 100), fall beside a rock ledge,
-        // levitate up its wall while holding right, and pop sideways onto it.
+        // levitate up its wall while holding right until above the ledge top, then
+        // sink at a safe speed to its standing height and step sideways onto it.
         // The landing happens on the horizontal move (standing at the start of
         // the tick while the stored `grounded` is false).
         let platform = (-30...(-1)).map { CellPosition(x: $0, y: 99) }
@@ -285,9 +287,23 @@ final class PlayerHealthFallDamageTests: XCTestCase {
 
         var landings = 0
         var landingTick: (wasGrounded: Bool, startY: Int, startX: Int)? = nil
+        var climbedPastTop = false
         for _ in 0..<400 {
             let before = run.character
-            try run.advance(horizontal: 1, jump: false, heldJump: true)
+            if before.position.y > ledgeTop + 1 { climbedPastTop = true }
+            let horizontal: Int
+            let heldJump: Bool
+            if !climbedPastTop {
+                horizontal = before.position.y <= ledgeTop ? 1 : 0
+                heldJump = true
+            } else if before.position.y == ledgeTop + 1 && before.verticalVelocity <= 0 {
+                horizontal = 1
+                heldJump = false
+            } else {
+                horizontal = 0
+                heldJump = before.verticalVelocity <= -3
+            }
+            try run.advance(horizontal: horizontal, jump: false, heldJump: heldJump)
             if run.character.landedThisTick {
                 landings += 1
                 landingTick = (before.grounded, before.position.y, before.position.x)

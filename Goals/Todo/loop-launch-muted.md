@@ -6,7 +6,7 @@ priority: 1
 track: tooling
 depends: []
 blocked-by: []
-areas: [app-host, tooling]
+areas: [app-host]
 complexity: 3
 ---
 

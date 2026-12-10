@@ -72,6 +72,9 @@ case "$tool" in
     for arg in "$@"; do
         [ "$arg" != clean ] || { what=clean; mode=clean; }
     done
+    if [ "$what" = clean ] && [ "$mode" = clean ] && [ "${FAKE_CLEAN:-}" = hang ]; then
+        mode=clean-hang
+    fi
     ;;
   swift)
     if [ "$1 $2" = "test list" ]; then
@@ -84,6 +87,21 @@ esac
 echo "$tool $what mark=$shown" >> "$work/calls"
 case "$mode" in
   clean) ;;
+  clean-hang)
+    trap '' INT TERM
+    "$work/bin/fake-sleeper" 3600 &
+    child=$!
+    python3 -c '
+import os, sys
+os.setpgid(0, 0)
+open(sys.argv[1], "w").close()
+os.execv(sys.argv[2], sys.argv[2:])' "$work/ready" "$work/bin/fake-sleeper" 3600 &
+    grandchild=$!
+    while [ ! -e "$work/ready" ]; do sleep 0.1; done
+    printf '%s\n' "$$" "$child" "$grandchild" > "$work/pids.tmp"
+    mv "$work/pids.tmp" "$work/pids"
+    wait
+    ;;
   quiet) echo 'Build succeeded' ;;
   warn) echo 'ld: warning: fresh warning' ;;
   fail42) exit 42 ;;
@@ -256,8 +274,9 @@ if await 60; then
     want "the limit is not named" has '15s wall-clock limit' "$work/out"
     want "the output before the hang is not in the log" has 'fake: compiled before hang' "$logs/mac-debug.log"
     want "the earlier marker changed" [ "$(cat "$logs/mac-debug.gate-failed" 2>/dev/null)" = sentinel ]
-    want "clean did not run unlimited" called 'xcodebuild clean mark=unset'
+    want "clean runs under the limit" called 'xcodebuild clean mark=build-wait'
     want "the build had no wait mark" called 'xcodebuild mac mark=build-wait'
+    want "exit code 124" [ "$(rc_of build-mac-debug)" = 124 ]
 fi
 gone
 finish
@@ -270,9 +289,24 @@ if await 60; then
     want "the output before the hang is not in the log" has 'fake: compiled before hang' "$logs/package-release.log"
     want "a test id is in the log" lacks 'Fake.T/testA' "$logs/package-release.log"
     want "the test id is not in .tests" has 'Fake.T/testA' "$logs/package-release.tests"
+    want "exit code 124" [ "$(rc_of build-package-release)" = 124 ]
     want "a marker was left" no_marker
 fi
 gone
+finish
+
+begin "F3 hung invalidate mac-debug clean"
+mkdir -p "$logs"
+echo sentinel > "$logs/mac-debug.gate-failed"
+start --quick NOIRPX_WARNING_GATE=1 FAKE_CLEAN=hang NOIRPX_CHECKS_BUILD_LIMIT=5
+if await 30; then
+    want "exit status 0" [ "$(cat "$work/rc")" -ne 0 ]
+    want "clean ran under the limit" called 'xcodebuild clean mark=build-wait'
+    want "timeout names mac-debug" has 'build mac-debug timeout' "$work/out"
+    want "the limit is named" has '5s wall-clock limit' "$work/out"
+    want "exit code 124" [ "$(rc_of invalidate-mac-debug-warning-gate-failed-)" = 124 ]
+    want "tree gone" gone
+fi
 finish
 
 # stop_case <name> <signal> <kill target prefix>: signal a run whose build
@@ -291,6 +325,7 @@ stop_case() {
 stop_case "S1 SIGTERM of the process group" TERM -
 stop_case "S2 SIGINT of the process group" INT -
 stop_case "S3 SIGTERM of checks.sh alone" TERM ""
+stop_case "S4 SIGHUP of the process group" HUP -
 
 begin "I time queued for a build slot does not count"
 start --ios FAKE_MAC=queued NOIRPX_CHECKS_BUILD_LIMIT=15
@@ -359,7 +394,7 @@ begin "M3 a stalled reader loses no output"
 if await 60; then
     want "the log lacks its end" \
         sh -c 'grep . "$1" | tail -n 1 | grep -q "trailing warning"' sh "$logs/mac-debug.log"
-    want "no marker for the warning" [ -e "$logs/mac-debug.gate-failed" ]
+    want "marker exists for unbaselined warning" [ -e "$logs/mac-debug.gate-failed" ]
 fi
 finish
 

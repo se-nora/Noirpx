@@ -56,7 +56,10 @@
 # named replay-gate and phased-replay-gate. On the limit the build's whole process tree is
 # killed and the step exits 124 with a "timeout" error naming the build; a
 # timed-out build leaves no marker. The tree is also killed when the run is
-# interrupted or this shell (its pid) is gone. xcodebuild clean has no limit.
+# interrupted or this shell (its pid) is gone. xcodebuild clean for mac-debug
+# and ios-simulator runs under the same limit via invalidate(); package clean
+# removes a directory instantly. A SIGKILL of build-limit.py itself (directly
+# or via process-group SIGKILL) cannot be caught; the command keeps running and its tree is not killed.
 #
 # The run re-executes itself once, after its arguments are checked, as
 # `<slot wrapper> heavy 2 <this script> <args>`, whoever started it. The wrapper
@@ -193,10 +196,10 @@ invalidate() {
         rm -rf "$inv_real" || return 1
         ;;
       mac-debug)
-        xcodebuild_mac clean || return 1
+        xcodebuild_mac clean mac-debug || return $?
         ;;
       ios-simulator)
-        xcodebuild_ios clean || return 1
+        xcodebuild_ios clean ios-simulator || return $?
         ;;
       *)
         echo "error: unknown build '$1'" >&2
@@ -273,6 +276,7 @@ case "$mode" in
     # break is the one a Debug build misses, so the hosted tests run against
     # a Release build (ENABLE_TESTABILITY for @testable import).
     run_step "hosted tests macOS Release build" \
+        build_tool "hosted tests macOS Release build" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO \
@@ -296,6 +300,7 @@ case "$mode" in
     # test-host build above cannot be launched on its own (no rpath to the
     # embedded frameworks), so it gets a plain Release build.
     run_step "headless smoke app build" \
+        build_tool "headless smoke app build" \
         xcodebuild -project Noirpx.xcodeproj -scheme Noirpx \
         -configuration Release -destination 'platform=macOS,arch=arm64' \
         -derivedDataPath DerivedData/mac-release CODE_SIGNING_ALLOWED=NO build

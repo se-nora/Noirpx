@@ -35,6 +35,8 @@ final class SimulationWorker {
     private var streamedRunFailureLogged = false
     private var scheduler = FixedTickScheduler()
     private var wandController: WandController?
+    /// Where and when the held explosion brush last fired.
+    private var paintedBlastTrail = PaintedBlastTrail()
     private var worldBounds: FixtureViewport.CellRange?
     private var worldSize: (Int, Int) = (0, 0)
     private var totalSteps: UInt64 = 0
@@ -189,6 +191,9 @@ final class SimulationWorker {
         condition.lock()
         isPaused = paused
         condition.unlock()
+        if paused {
+            inputSlot.clearPaintPress()
+        }
         condition.broadcast()
     }
 
@@ -497,6 +502,7 @@ final class SimulationWorker {
             let newRun = try StreamedRun(seed: seed, start: start)
             caveRun = nil
             streamedRun = newRun
+            resetPaintedBlast()
             caveRunSession.seed = seed
             streamedRunFailureLogged = false
             scheduler.reset()
@@ -531,6 +537,13 @@ final class SimulationWorker {
             doubleBuffer.write(.empty)
             onBundlePublished?(.empty)
         }
+    }
+
+    /// Forgets the explosion brush's trail and its unconsumed press: neither
+    /// carries over into another run.
+    private func resetPaintedBlast() {
+        inputSlot.clearPaintPress()
+        paintedBlastTrail.reset()
     }
 
     /// Applies a run-control command that produces a new `CaveRun`. Writes a
@@ -569,6 +582,7 @@ final class SimulationWorker {
         caveRun = newRun
         streamedRun = nil
         activeStreamedStart = nil
+        resetPaintedBlast()
         currentSeed = newRun.seed
         runDeathCaptured = false
         scheduler.reset()
@@ -677,12 +691,18 @@ final class SimulationWorker {
             }
         }
 
-        // Process held paint actions
-        for (cell, material) in payload.heldInput.paintThisTick(
+        // Held brush: this tick's dab or painted blast
+        switch payload.heldInput.brushAction(
+            explosionSelected: payload.explosionBrushSelected,
             material: payload.selectedMaterial,
-            activeChunks: activeChunks
+            trail: &paintedBlastTrail
         ) {
-            try? run.paint(material, at: cell)
+        case let .stroke(from, to, radius, material):
+            try? run.enqueuePaintStroke(from: from, to: to, radius: radius, material: material, clip: activeChunks)
+        case let .blast(center, radius):
+            _ = try? run.enqueuePaintedBlast(center: center, radius: radius)
+        case nil:
+            break
         }
 
         // Tick the simulation
@@ -789,11 +809,17 @@ final class SimulationWorker {
             }
         }
 
-        for (cell, material) in payload.heldInput.paintThisTick(
+        switch payload.heldInput.brushAction(
+            explosionSelected: payload.explosionBrushSelected,
             material: payload.selectedMaterial,
-            activeChunks: nil
+            trail: &paintedBlastTrail
         ) {
-            _ = try? streamedRun?.paint(material, at: cell)
+        case let .stroke(from, to, radius, material):
+            try? streamedRun?.enqueuePaintStroke(from: from, to: to, radius: radius, material: material)
+        case let .blast(center, radius):
+            _ = try? streamedRun?.enqueuePaintedBlast(center: center, radius: radius)
+        case nil:
+            break
         }
 
         let tickStartUs = nowUs()
@@ -844,6 +870,7 @@ final class SimulationWorker {
         sandboxFailure = nil
         sandboxActive = true
         sandboxScenarioId = scenario.id
+        resetPaintedBlast()
         scheduler.reset()
         totalSteps = 0
         do {
@@ -939,6 +966,10 @@ final class SimulationWorker {
         case .paint(at: let cell, material: let material):
             try? run.paint(material, at: cell)
 
+        case let .paintStroke(from, to, radius, material):
+            try? run.enqueuePaintStroke(from: from, to: to, radius: radius, material: material,
+                                        clip: computeActiveChunks(run: run))
+
         case .fluidAction(let action):
             switch action {
             case .collect(at: let cell):
@@ -1027,6 +1058,9 @@ final class SimulationWorker {
         switch command {
         case .paint(at: let cell, material: let material):
             _ = try? streamedRun?.paint(material, at: cell)
+
+        case let .paintStroke(from, to, radius, material):
+            try? streamedRun?.enqueuePaintStroke(from: from, to: to, radius: radius, material: material)
 
         case .cycleWandSlot(let delta):
             wandController?.cycleActiveSlot(delta)

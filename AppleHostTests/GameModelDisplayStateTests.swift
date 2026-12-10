@@ -107,6 +107,33 @@ final class GameModelDisplayStateTests: XCTestCase {
         XCTAssertGreaterThan(strip.frame.size.height, 0, "WandSlotStrip frame height must be > 0")
     }
 
+    // MARK: - Brush
+
+    func testOneUpdateClearsThePaintPress() {
+        let model = makeModel()
+        model.startTitleRun(seed: 12345)
+        pumpUntilLoaded(model, expectedSeed: 12345)
+        model.setPaintHeld(true, cell: CellPosition(x: 1, y: 2))
+        XCTAssertTrue(model.heldInput.paintPressed)
+
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+
+        XCTAssertFalse(model.heldInput.paintPressed, "the press goes to the worker once")
+        XCTAssertTrue(model.heldInput.paintHeld)
+    }
+
+    func testPickingAMaterialLeavesTheExplosionBrushInTheDisplayState() throws {
+        let model = makeModel()
+        model.startTitleRun(seed: 12345)
+        pumpUntilLoaded(model, expectedSeed: 12345)
+        model.updateHUDCanvas(width: 480, height: 270, safeAreaInsets: .zero)
+
+        model.handleActionTag(.selectExplosion)
+        XCTAssertTrue(try XCTUnwrap(model.displayState).explosionBrushSelected)
+        model.handleActionTag(.selectErase)
+        XCTAssertFalse(try XCTUnwrap(model.displayState).explosionBrushSelected)
+    }
+
     // MARK: - Menu screens (title, settings) - verify they correctly show nil outcome
 
     func testDisplayStateOutcomeIsNilOnTitleScreen() throws {

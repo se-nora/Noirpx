@@ -6,7 +6,7 @@ import SimulationCore
 import SwiftUI  // NSViewRepresentable conformance of MetalSurface (below)
 
 final class InputMetalView: MTKView, InputMetalViewProtocol {
-    var onPaint: ((CellPosition) -> Void)?
+    var onPaintStroke: ((CellPosition, CellPosition) -> Void)?
     var onAim: ((CellPosition?) -> Void)?
     var onHover: ((CellPosition?) -> Void)?
     var onCastChanged: ((Bool) -> Void)?
@@ -35,8 +35,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
-    var onBrushRadiusChanged: ((Int) -> Void)?
-    var brushRadius: Int = 1
+    var onBrushRadiusStep: ((Int) -> Void)?
 
     init(frame frameRect: CGRect) {
         super.init(frame: frameRect, device: MTLCreateSystemDefaultDevice())
@@ -212,7 +211,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
             if event.keyCode == 27 || event.keyCode == 24 {
                 if event.type == .keyDown && !event.isARepeat {
                     let delta = event.keyCode == 24 ? 1 : -1
-                    self.onBrushRadiusChanged?(delta)
+                    self.onBrushRadiusStep?(delta)
                 }
                 return nil
             }
@@ -334,13 +333,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     private func paintCell(_ cell: CellPosition) {
-        if let lastCell {
-            for position in FixtureStroke.cells(from: lastCell, to: cell, radius: brushRadius) {
-                onPaint?(position)
-            }
-        } else {
-            onPaint?(cell)
-        }
+        onPaintStroke?(lastCell ?? cell, cell)
         lastCell = cell
     }
 
@@ -375,7 +368,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
 extension MetalSurface: NSViewRepresentable {
     func makeNSView(context: Context) -> InputMetalView {
         let view = InputMetalView(frame: .zero)
-        view.onPaint = onPaint
+        view.onPaintStroke = onPaintStroke
         view.onAim = onAim
         view.onHover = onHover
         view.onCastChanged = onCastChanged
@@ -394,7 +387,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onToggleMaterialPicker = onToggleMaterialPicker
         view.onToggleDebugPanel = onToggleDebugPanel
         view.onToggleWorldMap = onToggleWorldMap
-        view.onBrushRadiusChanged = onBrushRadiusChanged
+        view.onBrushRadiusStep = onBrushRadiusStep
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle
         // Seed input camera center from the character before the renderer's
@@ -414,7 +407,7 @@ extension MetalSurface: NSViewRepresentable {
         // Update GameModel on coordinator for renderFrame, snapshot, etc.
         let seed = gameModel.currentBundle?.seed ?? 42
         context.coordinator.setGameModel(gameModel, seed: seed)
-        view.onPaint = onPaint
+        view.onPaintStroke = onPaintStroke
         view.onAim = onAim
         view.onHover = onHover
         view.onCastChanged = onCastChanged
@@ -433,7 +426,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onToggleMaterialPicker = onToggleMaterialPicker
         view.onToggleDebugPanel = onToggleDebugPanel
         view.onToggleWorldMap = onToggleWorldMap
-        view.onBrushRadiusChanged = onBrushRadiusChanged
+        view.onBrushRadiusStep = onBrushRadiusStep
         view.onActionTag = onActionTag
         view.onPauseToggle = onPauseToggle
         view.cameraCenter = gameModel.character?.cameraCenter ?? CellPosition(x: 0, y: 0)

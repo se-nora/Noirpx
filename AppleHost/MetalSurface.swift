@@ -8,7 +8,7 @@ struct MetalSurface {
     let worldBounds: FixtureViewport.CellRange?
     let onError: (String) -> Void
     let onViewport: (FixtureViewport) -> Void
-    let onPaint: (CellPosition) -> Void
+    let onPaintStroke: (CellPosition, CellPosition) -> Void
     let onAim: (CellPosition?) -> Void
     let onHover: (CellPosition?) -> Void
     let onCastChanged: (Bool) -> Void
@@ -46,8 +46,7 @@ struct MetalSurface {
     /// Called when Escape is pressed (macOS) or equivalent gesture. GameModel
     /// decides whether to dismiss seed entry or toggle pause.
     let onEscape: (() -> Void)?
-    let onBrushRadiusChanged: ((Int) -> Void)?
-    let brushRadius: Int
+    let onBrushRadiusStep: ((Int) -> Void)?
     let onRasterizeTime: (UInt64) -> Void
     let onLightMapTime: (UInt64) -> Void
     let onFrameTime: (UInt64) -> Void
@@ -88,12 +87,11 @@ struct MetalSurface {
             inputView.onToggleMaterialPicker = onToggleMaterialPicker
             inputView.onToggleDebugPanel = onToggleDebugPanel
             inputView.onToggleWorldMap = onToggleWorldMap
-            inputView.onBrushRadiusChanged = onBrushRadiusChanged
-            inputView.brushRadius = brushRadius
+            inputView.onBrushRadiusStep = onBrushRadiusStep
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask
-            inputView.onPaint = onPaint
+            inputView.onPaintStroke = onPaintStroke
             inputView.onAim = onAim
             inputView.onHover = onHover
             inputView.onCastChanged = onCastChanged
@@ -110,8 +108,7 @@ struct MetalSurface {
         }
         #else
         if let inputView = view as? InputMetalViewProtocol {
-            inputView.onBrushRadiusChanged = onBrushRadiusChanged
-            inputView.brushRadius = brushRadius
+            inputView.onBrushRadiusStep = onBrushRadiusStep
             inputView.onCollectFluid = onCollectFluid
             inputView.onPourFluid = onPourFluid
             inputView.onThrowFlask = onThrowFlask

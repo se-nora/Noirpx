@@ -14,6 +14,8 @@ struct HUDRender {
         var seed: UInt64 = 42
         var tick: UInt64 = 0
         var material: Material = .sand
+        var brushRadius = 1
+        var explosionBrush = false
         var includeMap = false
         var openInventory = false
         var openPicker = false
@@ -319,6 +321,8 @@ struct HUDRender {
             collectedBeacons: 0,
             warden: nil,
             selectedMaterial: scene.material,
+            brushRadius: scene.brushRadius,
+            explosionBrushSelected: scene.explosionBrush,
             discoveredMaterials: discovered,
             wand: wand,
             nextWandSlot: 0,

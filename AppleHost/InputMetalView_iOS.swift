@@ -6,7 +6,7 @@ import SwiftUI  // UIViewRepresentable conformance of MetalSurface (below)
 import UIKit
 
 final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizerDelegate {
-    var onPaint: ((CellPosition) -> Void)?
+    var onPaintStroke: ((CellPosition, CellPosition) -> Void)?
     var onAim: ((CellPosition?) -> Void)?
     var onHover: ((CellPosition?) -> Void)?
     var onCastChanged: ((Bool) -> Void)?
@@ -34,8 +34,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     var onCollectFluid: (() -> Void)?
     var onPourFluid: (() -> Void)?
     var onThrowFlask: (() -> Void)?
-    var onBrushRadiusChanged: ((Int) -> Void)?
-    var brushRadius: Int = 1
+    var onBrushRadiusStep: ((Int) -> Void)?
     var onCastHeld: ((Bool) -> Void)?
     var onCycleMaterial: ((Bool) -> Void)?
 
@@ -126,14 +125,14 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     }
 
     @objc private func handleTwoFingerTap(_ recognizer: UITapGestureRecognizer) {
-        onBrushRadiusChanged?(-1)
+        onBrushRadiusStep?(-1)
     }
 
     @objc private func handleLongPress(_ recognizer: UILongPressGestureRecognizer) {
         guard recognizer.state == .began else { return }
         // Long press on the cycle material button grows the brush.
         if hudTag(at: recognizer.location(in: self)) == .cycleMaterial {
-            onBrushRadiusChanged?(1)
+            onBrushRadiusStep?(1)
         }
     }
 
@@ -238,13 +237,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
     }
 
     private func paintCell(_ cell: CellPosition) {
-        if let lastCell {
-            for position in FixtureStroke.cells(from: lastCell, to: cell, radius: brushRadius) {
-                onPaint?(position)
-            }
-        } else {
-            onPaint?(cell)
-        }
+        onPaintStroke?(lastCell ?? cell, cell)
         lastCell = cell
     }
 
@@ -279,7 +272,7 @@ final class InputMetalView: MTKView, InputMetalViewProtocol, UIGestureRecognizer
 extension MetalSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> InputMetalView {
         let view = InputMetalView(frame: .zero)
-        view.onPaint = onPaint
+        view.onPaintStroke = onPaintStroke
         view.onAim = onAim
         view.onHover = onHover
         view.onCastChanged = onCastChanged
@@ -310,7 +303,7 @@ extension MetalSurface: UIViewRepresentable {
         // Update GameModel on coordinator for renderFrame, snapshot, etc.
         let seed = gameModel.currentBundle?.seed ?? 42
         context.coordinator.setGameModel(gameModel, seed: seed)
-        view.onPaint = onPaint
+        view.onPaintStroke = onPaintStroke
         view.onAim = onAim
         view.onHover = onHover
         view.onCastChanged = onCastChanged

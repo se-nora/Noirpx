@@ -161,8 +161,9 @@ begins:
   action on end (not on cancel).
 - Elsewhere: it starts painting, if no paint touch is active.
 
-A long press on `MAT` grows the brush radius by one. The two-finger tap only
-receives touches off the HUD.
+A long press on `MAT` grows the brush by one radius step
+(`BrushRadius.steps`) and a two-finger tap shrinks it by one. The two-finger tap
+only receives touches off the HUD.
 
 ## Keyboard (macOS)
 
@@ -170,7 +171,7 @@ receives touches off the HUD.
 (playback: restart scenario), `N` new run, `C` crafting, `M` world map, `Tab`
 inventory (Shift+Tab also passes through, for focus traversal), `Q` material
 picker, `^` debug panel, `F` cycle material, `[` / `]` wand slot, `V` collect
-fluid, `B` pour fluid, `T` throw flask, `-` / `=` brush radius, `1`–`9` and
+fluid, `B` pour fluid, `T` throw flask, `-` / `=` brush radius steps, `1`–`9` and
 `0` material shortcuts, `A` / `D` / arrows move, `W` / Space / Up jump. Keys
 pressed with Command, Control or Option pass through to the system.
 

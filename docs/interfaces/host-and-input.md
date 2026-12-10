@@ -22,8 +22,12 @@ outside the visible rectangle. Frozen chunks remain in complete snapshots.
 
 The material brush maps mouse or single-touch strokes through the same
 following drawable viewport as the renderer, ignores letterboxing and cells
-outside the world, and fills gaps between sampled cells. The overlay shows Erase first (no shortcut), then discovered drawable materials (keys 1–9, 0 for the first ten); each cell replacement is enqueued in event order for
-the next tick. A stroke leaving the viewport is disconnected until it re-enters.
+outside the world, and fills gaps between sampled cells. The overlay shows Erase
+first (no shortcut), then Explosion, then discovered drawable materials (keys
+1–9, 0 for the first ten). Each click or drag segment is enqueued in event order
+for the next tick as one `.paintStroke` of the brush radius; with the Explosion
+brush, events enqueue nothing and blasts come from the held state. A stroke
+leaving the viewport is disconnected until it re-enters.
 The host surfaces enqueue and tick-overflow failures; inputs are not recorded
 for replay. Missing Metal devices, renderer initialization failures, simulation
 errors and GPU command errors are displayed; a missing drawable skips a frame.
@@ -89,10 +93,10 @@ the running app cover is in that section's "Verification status" paragraph.
   The streamed run is mutated in place (never copied: its chunk table has
   131,072 slots).
 - **Tick:** `advanceStreamedRun` mirrors the Cave Run step: input, wand,
-  commands, casts from the body center, held paint (no `activeChunks`
-  restriction: the world drops non-resident writes), then
+  commands, casts from the body center, the held brush (strokes are clipped to
+  the simulated region, not to `activeChunks`), then
   `StreamedRun.advance`. `StreamedRun.advance` itself is transactional, but the
-  worker has already ticked the wand, enqueued paints and spawned projectiles
+  worker has already ticked the wand, enqueued brush work and spawned projectiles
   before calling it, so those effects are not rolled back. A throw is treated
   as an invariant violation: it is logged once per run and nothing is
   published.
@@ -118,10 +122,12 @@ the running app cover is in that section's "Verification status" paragraph.
 - **Held state model:** `HeldInput` (GamePresentation) tracks `paintHeld` +
   `paintCell` (left button / touch) and `castHeld` (right button, macOS only).
   The host consumes it once per simulation tick inside `GameModel.update(at:)`.
-- **Material paint (hold):** while `paintHeld` and `paintCell != nil`, exactly one
-  `CaveRun.paint(selectedMaterial, at: paintCell)` is enqueued per tick. Cursor
-  movement while held updates `paintCell` via `mouseDragged`/`touchesMoved`; the
-  stroke interpolation on drag still enqueues intermediate cells as before.
+- **Held brush:** once per tick the worker takes
+  `HeldInput.brushAction(explosionSelected:material:trail:)`: while `paintHeld`
+  and `paintCell != nil`, one dab of the brush radius, or with the Explosion brush
+  the blast due this tick, if any. Cursor movement while held updates `paintCell`
+  via `mouseDragged`/`touchesMoved`, and each drag segment is also enqueued as
+  its own `.paintStroke`. The cave clips strokes to `activeChunks`.
 - **Wand cast (hold, macOS right button):** `rightMouseDown` sets `castHeld=true`;
   each tick, if `castHeld && !isCasting`, `startCasting()` is attempted (gated by
   cooldown/mana via `WandController.tryStartCast()`). While `isCasting`, the
@@ -133,9 +139,14 @@ the running app cover is in that section's "Verification status" paragraph.
   `castHeld` stays false on iOS.
 - **Reset:** `clearControls()` (restart, focus loss, lifecycle reset) clears all
   held state.
+- **Paint press latch:** `GameModel.update(at:)` clears `paintPressed` once it has
+  put it in the `InputPayload`. `InputSlot` keeps an unconsumed press and its cell
+  when a later payload replaces it, so a click released before the next tick
+  still reaches the worker; pausing and starting a run drop it
+  (`InputSlot.clearPaintPress`), and a run start also resets the blast trail.
 - **Determinism:** held state is part of tick-indexed input. Same seed + same
   sequence of (tick, held, cell) pairs reproduces identical snapshot digests.
-  No wall-clock timers are used; paint rate is bounded to one cell per tick.
+  No wall-clock timers are used; the held brush acts at most once per tick.
 - **Brush types (GamePresentation):** `HeldInput` latches `paintPressed` /
   `paintPressCell` when paint goes from up to down, until `clearPaintPress()`;
   its radius is `1...BrushShape.maxRadius`, and `BrushRadius.stepped` walks the

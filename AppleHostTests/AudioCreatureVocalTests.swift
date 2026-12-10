@@ -1,11 +1,10 @@
 import XCTest
 import AVFoundation
-import Accelerate
 @testable import SimulationCore
 @testable import Noirpx
 
-/// Tests for the per-species creature vocal assets, the init-built vocal
-/// tables, their fallbacks, and playback that never reads a creature file.
+/// Tests for the per-species creature vocal keys and their fallbacks, and
+/// playback that never reads a file.
 final class AudioCreatureVocalTests: XCTestCase {
 
     private let center = CellPosition(x: 1, y: 2)
@@ -23,256 +22,104 @@ final class AudioCreatureVocalTests: XCTestCase {
         .splitling: "splitling",
     ]
 
-    /// Timbre families copied from `VOCAL_FAMILIES` in
-    /// scripts/generate-audio-assets.py.
-    private let vocalFamilies: [Creature.Kind: String] = [
-        .smallWorm: "burrower", .largeWorm: "burrower",
-        .basher: "armored", .crystalstalker: "armored", .turretmoth: "armored",
-        .slimeskimmer: "swimmer",
-        .crawler: "ground-fleshy", .scuttler: "ground-fleshy",
-        .broodmaw: "ground-fleshy", .broodmite: "ground-fleshy",
-        .bounder: "hopper", .skitter: "hopper",
-        .chargeshade: "ground-soft", .cowardmite: "ground-soft",
-        .suicidegrub: "ground-soft", .splitling: "ground-soft",
-        .spitling: "flyer", .burstback: "flyer", .healmender: "flyer", .splitwing: "flyer",
-        .emberwing: "elemental",
-    ]
-
-    private func makeEngine(assetLoader: AudioAssetLoading = AudioAssetLoader()) -> AudioEngine {
+    private func makeEngine(assetLoader: AudioAssetLoading = AudioAssetLoader(),
+                            catalog: SoundCatalog? = nil) -> AudioEngine {
         AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()),
                     engineStartMode: .skipped,
-                    assetLoader: assetLoader)
+                    assetLoader: assetLoader,
+                    soundCatalog: catalog)
     }
 
-    // MARK: - Bundled assets
-
-    func testSpeciesFilesAreBundledInt16Mono44k() throws {
-        var totalBytes: Int64 = 0
-        for name in allSpeciesNames {
-            guard let url = Bundle.main.url(forResource: name, withExtension: "caf") else {
-                XCTFail("\(name).caf missing from the app bundle")
-                continue
-            }
-            let file = try AVAudioFile(forReading: url)
-            XCTAssertEqual(file.fileFormat.commonFormat, .pcmFormatInt16, "\(name): sample format")
-            XCTAssertEqual(file.fileFormat.channelCount, 1, "\(name): channel count")
-            XCTAssertEqual(file.fileFormat.sampleRate, 44100, "\(name): sample rate")
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            totalBytes += try XCTUnwrap(attributes[.size] as? NSNumber, "\(name): size").int64Value
-        }
-        XCTAssertLessThanOrEqual(totalBytes, 2_097_152, "42 creature vocals total \(totalBytes) bytes")
+    /// One `.caf` take per key, named after the key.
+    private func stubCatalog(_ keys: [String]) -> SoundCatalog {
+        SoundCatalog(sounds: Dictionary(uniqueKeysWithValues: keys.map { key in
+            (key, SoundCatalog.Sound(takes: [SoundCatalog.Take(resource: "\(key).caf", startFrame: nil, frames: nil)],
+                                     gain: 1, retriggerTicks: SoundCatalog.defaultRetriggerTicks))
+        }), beds: [:])
     }
 
-    func testSpeciesVocalDurationsAndLevels() throws {
-        for kind in Creature.Kind.allCases {
-            var durations: [Bool: Double] = [:]
-            for isHurt in [true, false] {
-                let name = speciesName(kind, isHurt: isHurt)
-                let (_, frames, samples) = try readAllSamples(name)
-                let duration = Double(frames) / 44100
-                durations[isHurt] = duration
-                if isHurt {
-                    XCTAssertGreaterThanOrEqual(duration, 0.08, "\(name): duration \(duration)s")
-                    XCTAssertLessThanOrEqual(duration, 0.25, "\(name): duration \(duration)s")
-                } else {
-                    XCTAssertGreaterThanOrEqual(duration, 0.25, "\(name): duration \(duration)s")
-                    XCTAssertLessThanOrEqual(duration, 0.60, "\(name): duration \(duration)s")
-                }
-                var peak: Float = 0
-                vDSP_maxmgv(samples, 1, &peak, vDSP_Length(samples.count))
-                var rms: Float = 0
-                vDSP_rmsqv(samples, 1, &rms, vDSP_Length(samples.count))
-                XCTAssertGreaterThanOrEqual(peak, 0.2, "\(name): peak \(peak)")
-                XCTAssertLessThanOrEqual(peak, 0.9, "\(name): peak \(peak)")
-                XCTAssertGreaterThanOrEqual(rms, 0.02, "\(name): RMS \(rms)")
-            }
-            let hurt = try XCTUnwrap(durations[true])
-            let death = try XCTUnwrap(durations[false])
-            XCTAssertGreaterThan(death, hurt, "\(kind): death \(death)s not longer than hurt \(hurt)s")
-        }
+    private func hurt(_ kind: Creature.Kind, tick: UInt64 = 1) -> AudioEvent {
+        .creatureHurt(creatureId: 1, position: center, damage: 1, velocity: nil, kind: kind, tick: tick)
     }
 
-    func testSpeciesVocalsAreDistinguishable() throws {
-        XCTAssertEqual(Set(vocalFamilies.keys), Set(Creature.Kind.allCases), "family table must cover every kind")
-        let kinds = Creature.Kind.allCases
-        for isHurt in [true, false] {
-            let event = isHurt ? "hurt" : "death"
-            var metrics: [Creature.Kind: VocalMetrics] = [:]
-            for kind in kinds {
-                metrics[kind] = try vocalMetrics(speciesName(kind, isHurt: isHurt))
-            }
-            for i in 0..<kinds.count {
-                for j in (i + 1)..<kinds.count {
-                    let a = kinds[i], b = kinds[j]
-                    let ma = try XCTUnwrap(metrics[a]), mb = try XCTUnwrap(metrics[b])
-                    let dur = relativeDifference(ma.duration, mb.duration)
-                    let dom = relativeDifference(ma.dominant, mb.dominant)
-                    let cent = relativeDifference(ma.centroid, mb.centroid)
-                    let detail = "\(event) \(a) [\(ma)] vs \(b) [\(mb)]: rel dur \(dur), dom \(dom), cent \(cent)"
-                    XCTAssertGreaterThanOrEqual(max(dur, dom, cent), 0.10, "under 10% apart: \(detail)")
-                    if vocalFamilies[a] != vocalFamilies[b] {
-                        XCTAssertGreaterThanOrEqual(max(dom, cent), 0.20,
-                            "families \(vocalFamilies[a]!) vs \(vocalFamilies[b]!) under 20% apart: \(detail)")
-                    }
-                }
-            }
-        }
+    private func death(_ kind: Creature.Kind, tick: UInt64 = 1) -> AudioEvent {
+        .creatureDeath(creatureId: 1, position: center, velocity: nil, kind: kind, tick: tick)
     }
 
-    // MARK: - Resolution and init-built tables
+    // MARK: - Species keys
 
-    func testEveryKindResolvesToItsSpeciesFile() throws {
+    func testEveryKindResolvesToItsSpeciesKey() throws {
         let engine = makeEngine()
-        let tables = engine.creatureVocalTablesForTesting
-        XCTAssertEqual(tables.fallbacks, [], "no creature vocal should fall back with the shipped bundle")
-        let manifest = engine.manifest
-        let engineFormat = engine.voiceBufferFormatForTesting
+        let takeCounts = engine.loadedTakeCountsForTesting
         for kind in Creature.Kind.allCases {
             let id = try XCTUnwrap(expectedSpeciesIds[kind], "\(kind): no expected id")
-            for isHurt in [true, false] {
-                let event = isHurt ? "hurt" : "death"
-                let key = "\(isHurt ? "creatureHurt" : "creatureDeath")-\(id)"
-                let expected = "creature-\(id)-\(event)"
-                XCTAssertEqual(speciesName(kind, isHurt: isHurt), expected, "\(kind): species id")
-                XCTAssertEqual(manifest[key], expected, "manifest \(key)")
-                XCTAssertEqual(AudioEngine.resolveCreatureVocalAsset(kind: kind, isHurt: isHurt, manifest: manifest),
-                               expected, "\(kind) \(event): resolved asset")
-                let names = isHurt ? tables.hurtAssetNames : tables.deathAssetNames
-                XCTAssertEqual(names[kind], expected, "\(kind) \(event): table asset name")
-
-                let buffer = try XCTUnwrap((isHurt ? tables.hurt : tables.death)[kind], "\(kind) \(event): no buffer")
-                XCTAssertEqual(buffer.format.commonFormat, engineFormat.commonFormat, "\(expected): sample format")
-                XCTAssertEqual(buffer.format.sampleRate, engineFormat.sampleRate, "\(expected): sample rate")
-                XCTAssertEqual(buffer.format.channelCount, engineFormat.channelCount, "\(expected): channels")
-                XCTAssertEqual(buffer.format.isInterleaved, engineFormat.isInterleaved, "\(expected): interleaving")
-                let url = try XCTUnwrap(Bundle.main.url(forResource: expected, withExtension: "caf"))
-                let file = try AVAudioFile(forReading: url)
-                XCTAssertEqual(buffer.frameLength, AVAudioFrameCount(file.length), "\(expected): frame count")
-
-                let audioEvent: AudioEvent = isHurt
-                    ? .creatureHurt(creatureId: 1, position: center, damage: 1, velocity: nil, kind: kind, tick: 1)
-                    : .creatureDeath(creatureId: 1, position: center, velocity: nil, kind: kind, tick: 1)
-                let played = engine.buffer(for: audioEvent, soundID: isHurt ? .creatureHurt : .creatureDeath)
-                XCTAssertTrue(played === buffer, "\(kind) \(event): play path must use the table buffer")
-            }
+            XCTAssertEqual(species(for: kind).id, id, "\(kind): species id")
+            XCTAssertEqual(engine.soundKeyForTesting(hurt(kind)), "creatureHurt-\(id)")
+            XCTAssertEqual(engine.soundKeyForTesting(death(kind)), "creatureDeath-\(id)")
+            XCTAssertGreaterThan(takeCounts["creatureHurt-\(id)"] ?? 0, 0, "\(kind): hurt takes")
+            XCTAssertGreaterThan(takeCounts["creatureDeath-\(id)"] ?? 0, 0, "\(kind): death takes")
         }
     }
 
-    func testResolveFallsBackToGenericThenBuiltin() {
-        let partial = [
-            "creatureHurt": "creature-hurt",
-            "creatureDeath": "creature-death",
-            "creatureHurt-crawler": "creature-crawler-hurt",
-            // creatureDeath-crawler is missing.
-        ]
-        XCTAssertEqual(AudioEngine.resolveCreatureVocalAsset(kind: .crawler, isHurt: true, manifest: partial),
-                       "creature-crawler-hurt")
-        XCTAssertEqual(AudioEngine.resolveCreatureVocalAsset(kind: .crawler, isHurt: false, manifest: partial),
-                       "creature-death", "missing species key falls back to the generic key")
+    func testMissingSpeciesKeyFallsBackToGenericThenSilent() {
+        let engine = makeEngine(assetLoader: StubAudioAssetLoader(missing: []),
+                                catalog: stubCatalog(["creatureHurt", "creatureDeath", "creatureHurt-crawler"]))
+        XCTAssertEqual(engine.soundKeyForTesting(hurt(.crawler)), "creatureHurt-crawler")
+        XCTAssertEqual(engine.soundKeyForTesting(death(.crawler)), "creatureDeath")
+        XCTAssertEqual(engine.soundKeyForTesting(hurt(.basher)), "creatureHurt")
 
-        let empty: [String: String] = [:]
-        XCTAssertEqual(AudioEngine.resolveCreatureVocalAsset(kind: .crawler, isHurt: true, manifest: empty),
-                       "creature-hurt")
-        XCTAssertEqual(AudioEngine.resolveCreatureVocalAsset(kind: .crawler, isHurt: false, manifest: empty),
-                       "creature-death", "empty manifest falls back to the built-in names")
+        let empty = makeEngine(assetLoader: StubAudioAssetLoader(missing: []), catalog: .empty)
+        XCTAssertNil(empty.soundKeyForTesting(hurt(.crawler)))
+        XCTAssertNil(empty.soundKeyForTesting(death(.crawler)))
     }
 
-    func testBuildTablesFallsBackForMissingKeyOrFile() throws {
-        var manifest = AudioEngine.loadManifest()
-        XCTAssertNotNil(manifest.removeValue(forKey: "creatureHurt-crawler"))
-        let loader = StubAudioAssetLoader(missing: ["creature-basher-death"])
-        let tables = AudioEngine.buildCreatureVocalTables(manifest: manifest, loader: loader)
-
-        XCTAssertEqual(tables.hurtAssetNames[.crawler], "creature-hurt")
-        XCTAssertNotNil(loader.buffer("creature-hurt"))
-        XCTAssertTrue(tables.hurt[.crawler] === loader.buffer("creature-hurt"))
-        XCTAssertEqual(tables.deathAssetNames[.basher], "creature-death")
-        XCTAssertNotNil(loader.buffer("creature-death"))
-        XCTAssertTrue(tables.death[.basher] === loader.buffer("creature-death"))
-        XCTAssertEqual(tables.hurtAssetNames[.basher], "creature-basher-hurt")
-        XCTAssertEqual(tables.deathAssetNames[.crawler], "creature-crawler-death")
-
-        XCTAssertEqual(tables.fallbacks.count, 2, "\(tables.fallbacks)")
-        XCTAssertEqual(tables.fallbacks.filter {
-            $0.contains("creatureHurt-crawler") && $0.contains("missing manifest key")
-        }.count, 1, "\(tables.fallbacks)")
-        XCTAssertEqual(tables.fallbacks.filter {
-            $0.contains("creatureDeath-basher") && $0.contains("creature-basher-death")
-        }.count, 1, "\(tables.fallbacks)")
-    }
-
-    func testBuildTablesOmitsKindWhenGenericAlsoMissing() throws {
-        let missing: Set<String> = ["creature-basher-death", "creature-death"]
-        let tables = AudioEngine.buildCreatureVocalTables(manifest: AudioEngine.loadManifest(),
-                                                          loader: StubAudioAssetLoader(missing: missing))
-        XCTAssertNil(tables.death[.basher])
-        XCTAssertNil(tables.deathAssetNames[.basher])
-        XCTAssertNotNil(tables.death[.crawler])
-        let deathLines = tables.fallbacks.filter { $0.contains("creatureDeath") }
-        XCTAssertFalse(deathLines.isEmpty)
-        for line in deathLines {
-            XCTAssertTrue(line.contains("missing too, silent"), line)
-        }
-        XCTAssertEqual(deathLines.filter { $0.contains("creatureDeath-basher") }.count, 1, "\(deathLines)")
-
-        let loader = StubAudioAssetLoader(missing: missing)
-        let engine = makeEngine(assetLoader: loader)
-        let event = AudioEvent.creatureDeath(creatureId: 1, position: center, velocity: nil, kind: .basher, tick: 1)
-        XCTAssertNil(engine.buffer(for: event, soundID: .creatureDeath))
+    func testSpeciesTakeThatFailsToLoadIsSilentAndReadOnce() {
+        let loader = StubAudioAssetLoader(missing: ["creatureDeath-basher"])
+        let engine = makeEngine(assetLoader: loader,
+                                catalog: stubCatalog(["creatureDeath", "creatureDeath-basher"]))
+        XCTAssertNil(engine.loadedTakeCountsForTesting["creatureDeath-basher"])
         for tick in UInt64(1)...3 {
-            engine.play(.creatureDeath(creatureId: tick, position: center, velocity: nil, kind: .basher, tick: tick))
+            engine.play(death(.basher, tick: tick * 100))
         }
-        XCTAssertEqual(loader.count("creature-basher-death"), 1)
+        engine.drainPendingForTesting()
+        XCTAssertEqual(engine.lastPickedTakesForTesting, [:], "no generic take stands in")
+        XCTAssertEqual(loader.count("creatureDeath-basher"), 1)
     }
 
-    // MARK: - Playback reads no creature file
+    // MARK: - Playback reads no file
 
-    func testPlayReadsNoCreatureFileAfterInit() {
+    func testPlayLoadsNothingAfterPreload() {
         let loader = StubAudioAssetLoader(missing: [])
         let engine = makeEngine(assetLoader: loader)
-        for name in allSpeciesNames {
-            XCTAssertEqual(loader.count(name), 1, "\(name): loads at init")
-        }
-        var tick: UInt64 = 0
-        for _ in 0..<3 {
-            for (i, kind) in Creature.Kind.allCases.enumerated() {
-                let position = CellPosition(x: 32 * i, y: 0)
-                tick += 1
-                engine.play(.creatureHurt(creatureId: 1, position: position, damage: 1, velocity: nil, kind: kind, tick: tick))
-                tick += 1
-                engine.play(.creatureDeath(creatureId: 1, position: position, velocity: nil, kind: kind, tick: tick))
-            }
-        }
-        for name in allSpeciesNames {
-            XCTAssertEqual(loader.count(name), 1, "\(name): play() must not load creature files")
-        }
-    }
+        engine.waitForPreloadForTesting()
+        let loadsAtPreload = loader.totalCount
+        XCTAssertGreaterThan(loadsAtPreload, 0)
 
-    func testMissingSpeciesFileIsReadOnceAndFallsBack() {
-        let loader = StubAudioAssetLoader(missing: ["creature-basher-death"])
-        let engine = makeEngine(assetLoader: loader)
-        XCTAssertEqual(loader.count("creature-basher-death"), 1)
-        XCTAssertEqual(engine.creatureVocalTablesForTesting.deathAssetNames[.basher], "creature-death")
-        for tick in UInt64(1)...3 {
-            engine.play(.creatureDeath(creatureId: tick, position: center, velocity: nil, kind: .basher, tick: tick))
+        for index in 0..<100 {
+            let tick = UInt64(index * 100)
+            let position = CellPosition(x: 32 * index, y: 0)
+            let kind = Creature.Kind.allCases[index % Creature.Kind.allCases.count]
+            let material = Material.allCases[index % Material.allCases.count]
+            engine.play(.creatureHurt(creatureId: 1, position: position, damage: 1, velocity: nil, kind: kind, tick: tick))
+            engine.play(.creatureDeath(creatureId: 1, position: position, velocity: nil, kind: kind, tick: tick))
+            engine.play(.explosion(center: position, power: 50, velocity: nil, tick: tick))
+            engine.play(.spellCast(origin: position, spellId: "firebolt", velocity: nil, tick: tick))
+            engine.play(.materialContact(material: material, secondaryMaterial: .water,
+                                         position: position, intensity: 255, tick: tick))
+            engine.drainPendingForTesting()
         }
-        XCTAssertEqual(loader.count("creature-basher-death"), 1)
-        let event = AudioEvent.creatureDeath(creatureId: 1, position: center, velocity: nil, kind: .basher, tick: 4)
-        let buffer = engine.buffer(for: event, soundID: .creatureDeath)
-        XCTAssertNotNil(buffer)
-        XCTAssertTrue(buffer === loader.buffer("creature-death"))
+        XCTAssertEqual(loader.totalCount, loadsAtPreload)
     }
 
     // MARK: - Playback hook tests (tick thread, zero I/O)
 
-    func testPlayCreatureHurtUsesPreloadTable() async throws {
+    func testPlayCreatureHurtReachesTheSinkForEveryKind() async throws {
         let engine = makeEngine()
         let captured = SinkCollector()
         engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
         engine.router.setMasterVolume(1.0)
         engine.router.setSfxVolume(1.0)
 
-        // Play hurt for each species - should use preloaded buffers (no disk I/O)
         for kind in Creature.Kind.allCases {
             captured.removeAll()
             engine.play(.creatureHurt(creatureId: 1, position: center, damage: 1, velocity: nil, kind: kind, tick: 1))
@@ -282,7 +129,7 @@ final class AudioCreatureVocalTests: XCTestCase {
         }
     }
 
-    func testPlayCreatureDeathUsesPreloadTable() async throws {
+    func testPlayCreatureDeathReachesTheSinkForEveryKind() async throws {
         let engine = makeEngine()
         let captured = SinkCollector()
         engine.router.sink = { id, vol, pan in captured.append(id, vol, pan) }
@@ -312,7 +159,7 @@ final class AudioCreatureVocalTests: XCTestCase {
         try await drainExpectation(on: engine, sink: captured, expectedCount: 1)
         XCTAssertEqual(captured.all.count, 1, "4 rapid hurts for same species at same position should be cooldown-suppressed")
 
-        // Different species at same position: should play (different resolvedAssetName)
+        // Different species at same position: should play (different catalog key)
         engine.play(.creatureHurt(creatureId: 2, position: center, damage: 1, velocity: nil, kind: .basher, tick: 2))
         try await drainExpectation(on: engine, sink: captured, expectedCount: 2)
         XCTAssertEqual(captured.all.count, 2, "Different species should bypass cooldown")
@@ -324,96 +171,6 @@ final class AudioCreatureVocalTests: XCTestCase {
     }
 
     // MARK: - Helpers
-
-    private var allSpeciesNames: [String] {
-        Creature.Kind.allCases.flatMap { [speciesName($0, isHurt: true), speciesName($0, isHurt: false)] }
-    }
-
-    private func speciesName(_ kind: Creature.Kind, isHurt: Bool) -> String {
-        "creature-\(species(for: kind).id)-\(isHurt ? "hurt" : "death")"
-    }
-
-    /// Every sample of a bundled CAF, read straight from the file in the
-    /// processing format (float32), independent of `AudioAssetLoader`.
-    private func readAllSamples(_ name: String) throws -> (fileFormat: AVAudioFormat, frames: Int, samples: [Float]) {
-        let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: "caf"), "\(name).caf not bundled")
-        let file = try AVAudioFile(forReading: url)
-        let frameCount = Int(file.length)
-        var samples: [Float] = []
-        samples.reserveCapacity(frameCount)
-        while samples.count < frameCount {
-            let remaining = AVAudioFrameCount(frameCount - samples.count)
-            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: remaining))
-            try file.read(into: buffer, frameCount: remaining)
-            if buffer.frameLength == 0 { break }
-            let channel = try XCTUnwrap(buffer.floatChannelData)[0]
-            samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
-        }
-        XCTAssertEqual(samples.count, frameCount, "\(name): short read")
-        return (file.fileFormat, frameCount, samples)
-    }
-
-    private struct VocalMetrics: CustomStringConvertible {
-        let duration: Double
-        let dominant: Double
-        let centroid: Double
-
-        var description: String {
-            String(format: "dur %.4fs dom %.1fHz cent %.1fHz", duration, dominant, centroid)
-        }
-    }
-
-    /// Duration, dominant frequency, and spectral centroid from a real FFT of
-    /// the whole file zero-padded to 32768 samples.
-    private func vocalMetrics(_ name: String) throws -> VocalMetrics {
-        let log2n: vDSP_Length = 15
-        let n = 1 << Int(log2n)
-        let (_, frames, samples) = try readAllSamples(name)
-        XCTAssertLessThanOrEqual(samples.count, n, "\(name): longer than the FFT window")
-        var padded = [Float](repeating: 0, count: n)
-        padded.replaceSubrange(0..<min(samples.count, n), with: samples.prefix(n))
-
-        let setup = try XCTUnwrap(vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)), "FFT setup")
-        defer { vDSP_destroy_fftsetup(setup) }
-        var real = [Float](repeating: 0, count: n / 2)
-        var imag = [Float](repeating: 0, count: n / 2)
-        real.withUnsafeMutableBufferPointer { realPointer in
-            imag.withUnsafeMutableBufferPointer { imagPointer in
-                var split = DSPSplitComplex(realp: realPointer.baseAddress!, imagp: imagPointer.baseAddress!)
-                padded.withUnsafeBytes { raw in
-                    let complex = raw.bindMemory(to: DSPComplex.self)
-                    vDSP_ctoz(complex.baseAddress!, 2, &split, 1, vDSP_Length(n / 2))
-                }
-                vDSP_fft_zrip(setup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
-            }
-        }
-
-        // Packed bin 0 holds DC and Nyquist; it is dropped.
-        var maxMagnitude = 0.0
-        var dominant = 0.0
-        var weightedSum = 0.0
-        var magnitudeSum = 0.0
-        for k in 1..<(n / 2) {
-            let magnitude = (Double(real[k]) * Double(real[k]) + Double(imag[k]) * Double(imag[k])).squareRoot()
-            let frequency = Double(k) * 44100 / Double(n)
-            if magnitude > maxMagnitude {
-                maxMagnitude = magnitude
-                dominant = frequency
-            }
-            weightedSum += frequency * magnitude
-            magnitudeSum += magnitude
-        }
-        if magnitudeSum == 0 || maxMagnitude == 0 {
-            XCTFail("\(name): empty spectrum")
-        }
-        let centroid = magnitudeSum > 0 ? weightedSum / magnitudeSum : 0
-        return VocalMetrics(duration: Double(frames) / 44100, dominant: dominant, centroid: centroid)
-    }
-
-    private func relativeDifference(_ a: Double, _ b: Double) -> Double {
-        let largest = max(a, b)
-        return largest == 0 ? 0 : abs(a - b) / largest
-    }
 
     private func drainExpectation(on engine: AudioEngine, sink: SinkCollector, expectedCount: Int, timeout: TimeInterval = 1.0) async throws {
         let start = CFAbsoluteTimeGetCurrent()
@@ -475,10 +232,9 @@ private final class StubAudioAssetLoader: AudioAssetLoading, @unchecked Sendable
         return counts[name] ?? 0
     }
 
-    /// The buffer `load(named:)` returns for `name`, without counting a load.
-    func buffer(_ name: String) -> AVAudioPCMBuffer? {
+    var totalCount: Int {
         lock.lock(); defer { lock.unlock() }
-        return cachedBuffer(name)
+        return counts.values.reduce(0, +)
     }
 
     private func cachedBuffer(_ name: String) -> AVAudioPCMBuffer? {

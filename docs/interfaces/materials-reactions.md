@@ -183,7 +183,8 @@ events, and `play()` never runs inside the pass.
 | burning flammable | `pitch`, `oil`, `blood` or `corpse` | `fire` | first burning cell visited in the bucket | 96 |
 
 A burning flammable carries `fire` as its secondary material because the host
-falls back to the fire-crackle sound only for pairs that contain fire.
+falls back to the `impact-fire` sound (`material/ignite` takes) only for pairs
+that contain fire.
 
 ### Classification
 

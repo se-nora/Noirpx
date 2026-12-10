@@ -31,6 +31,9 @@ final class RetriggerCooldownTests: XCTestCase {
 
         let played = (1...5).map { deliver(engine, at: [position], tick: UInt64($0)) }
 
+        XCTAssertEqual(engine.soundKeyForTesting(.materialContact(material: .solid, secondaryMaterial: .water,
+                                                                  position: position, intensity: 255, tick: 1)),
+                       "impact-water")
         XCTAssertEqual(played, [1, 0, 0, 0, 1], "Ticks 2-4 are suppressed; the cooldown expires at tick 5")
     }
 

@@ -29,8 +29,8 @@ final class MusicStream: @unchecked Sendable {
     /// Segments ever scheduled.
     private(set) var scheduledSegmentCountForTesting = 0
 
+    let region: MusicLoopRegion
     private let file: AVAudioFile
-    private let region: MusicLoopRegion
     private let queue: DispatchQueue
     private var generation = 0
 

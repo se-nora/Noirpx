@@ -1,65 +1,5 @@
 {
-  "version": 2,
-  "assets": {
-    "explosionLow": "explosion-low",
-    "explosionMedium": "explosion-medium",
-    "explosionHigh": "explosion-high",
-    "spellCast": "spell",
-    "spellFireball": "spell-fireball",
-    "creatureHurt": "creature-hurt",
-    "creatureDeath": "creature-death",
-    "creatureHurt-crawler": "creature-crawler-hurt",
-    "creatureDeath-crawler": "creature-crawler-death",
-    "creatureHurt-basher": "creature-basher-hurt",
-    "creatureDeath-basher": "creature-basher-death",
-    "creatureHurt-scuttler": "creature-scuttler-hurt",
-    "creatureDeath-scuttler": "creature-scuttler-death",
-    "creatureHurt-bounder": "creature-bounder-hurt",
-    "creatureDeath-bounder": "creature-bounder-death",
-    "creatureHurt-skitter": "creature-skitter-hurt",
-    "creatureDeath-skitter": "creature-skitter-death",
-    "creatureHurt-emberwing": "creature-emberwing-hurt",
-    "creatureDeath-emberwing": "creature-emberwing-death",
-    "creatureHurt-slimeskimmer": "creature-slimeskimmer-hurt",
-    "creatureDeath-slimeskimmer": "creature-slimeskimmer-death",
-    "creatureHurt-crystalstalker": "creature-crystalstalker-hurt",
-    "creatureDeath-crystalstalker": "creature-crystalstalker-death",
-    "creatureHurt-spitling": "creature-spitling-hurt",
-    "creatureDeath-spitling": "creature-spitling-death",
-    "creatureHurt-chargeshade": "creature-chargeshade-hurt",
-    "creatureDeath-chargeshade": "creature-chargeshade-death",
-    "creatureHurt-burstback": "creature-burstback-hurt",
-    "creatureDeath-burstback": "creature-burstback-death",
-    "creatureHurt-turretmoth": "creature-turretmoth-hurt",
-    "creatureDeath-turretmoth": "creature-turretmoth-death",
-    "creatureHurt-healmender": "creature-healmender-hurt",
-    "creatureDeath-healmender": "creature-healmender-death",
-    "creatureHurt-cowardmite": "creature-cowardmite-hurt",
-    "creatureDeath-cowardmite": "creature-cowardmite-death",
-    "creatureHurt-suicidegrub": "creature-suicidegrub-hurt",
-    "creatureDeath-suicidegrub": "creature-suicidegrub-death",
-    "creatureHurt-smallworm": "creature-smallworm-hurt",
-    "creatureDeath-smallworm": "creature-smallworm-death",
-    "creatureHurt-largeworm": "creature-largeworm-hurt",
-    "creatureDeath-largeworm": "creature-largeworm-death",
-    "creatureHurt-broodmaw": "creature-broodmaw-hurt",
-    "creatureDeath-broodmaw": "creature-broodmaw-death",
-    "creatureHurt-broodmite": "creature-broodmite-hurt",
-    "creatureDeath-broodmite": "creature-broodmite-death",
-    "creatureHurt-splitwing": "creature-splitwing-hurt",
-    "creatureDeath-splitwing": "creature-splitwing-death",
-    "creatureHurt-splitling": "creature-splitling-hurt",
-    "creatureDeath-splitling": "creature-splitling-death",
-    "materialContact": "material-contact",
-    "ambientSurface": "ambient-surface",
-    "ambientMine": "ambient-mine",
-    "impact-water": "water-splash",
-    "impact-fire": "fire-crackle"
-  },
-  "defaults": {
-    "spell": "spell",
-    "ambient": "ambient-surface"
-  },
+  "version": 3,
   "music": {
     "music-surface-base": {
       "source": "biome/surface/explore_a",
@@ -220,6 +160,1334 @@
       "source": "sanctuary/hearth",
       "loopStartFrame": 48000,
       "loopFrames": 8639687
+    }
+  },
+  "sounds": {
+    "explosionLow": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/material/explosion_small_1.m4a",
+          "startFrame": 0,
+          "frames": 69344
+        },
+        {
+          "resource": "sfx/material/explosion_small_2.m4a",
+          "startFrame": 0,
+          "frames": 65690
+        },
+        {
+          "resource": "sfx/material/explosion_small_3.m4a",
+          "startFrame": 0,
+          "frames": 72442
+        }
+      ]
+    },
+    "explosionMedium": {
+      "gain": 1.67,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/material/explosion_medium_1.m4a",
+          "startFrame": 0,
+          "frames": 120011
+        },
+        {
+          "resource": "sfx/material/explosion_medium_2.m4a",
+          "startFrame": 0,
+          "frames": 113438
+        },
+        {
+          "resource": "sfx/material/explosion_medium_3.m4a",
+          "startFrame": 0,
+          "frames": 124600
+        }
+      ]
+    },
+    "explosionHigh": {
+      "gain": 2.03,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/material/explosion_large_1.m4a",
+          "startFrame": 0,
+          "frames": 176546
+        },
+        {
+          "resource": "sfx/material/explosion_large_2.m4a",
+          "startFrame": 0,
+          "frames": 202629
+        },
+        {
+          "resource": "sfx/material/explosion_large_3.m4a",
+          "startFrame": 0,
+          "frames": 183517
+        }
+      ]
+    },
+    "spellCast": {
+      "gain": 1.06,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_magic_missile_1.m4a",
+          "startFrame": 0,
+          "frames": 33373
+        },
+        {
+          "resource": "sfx/wand/cast_magic_missile_2.m4a",
+          "startFrame": 0,
+          "frames": 35150
+        },
+        {
+          "resource": "sfx/wand/cast_magic_missile_3.m4a",
+          "startFrame": 0,
+          "frames": 41070
+        },
+        {
+          "resource": "sfx/wand/cast_magic_missile_4.m4a",
+          "startFrame": 0,
+          "frames": 40080
+        }
+      ]
+    },
+    "spellCast-magic_missile": {
+      "gain": 1.06,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_magic_missile_1.m4a",
+          "startFrame": 0,
+          "frames": 33373
+        },
+        {
+          "resource": "sfx/wand/cast_magic_missile_2.m4a",
+          "startFrame": 0,
+          "frames": 35150
+        },
+        {
+          "resource": "sfx/wand/cast_magic_missile_3.m4a",
+          "startFrame": 0,
+          "frames": 41070
+        },
+        {
+          "resource": "sfx/wand/cast_magic_missile_4.m4a",
+          "startFrame": 0,
+          "frames": 40080
+        }
+      ]
+    },
+    "spellCast-firebolt": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_firebolt_1.m4a",
+          "startFrame": 0,
+          "frames": 77052
+        },
+        {
+          "resource": "sfx/wand/cast_firebolt_2.m4a",
+          "startFrame": 0,
+          "frames": 54257
+        },
+        {
+          "resource": "sfx/wand/cast_firebolt_3.m4a",
+          "startFrame": 0,
+          "frames": 71703
+        },
+        {
+          "resource": "sfx/wand/cast_firebolt_4.m4a",
+          "startFrame": 0,
+          "frames": 52302
+        }
+      ]
+    },
+    "spellCast-acid_spray": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_acid_spray_1.m4a",
+          "startFrame": 0,
+          "frames": 54946
+        },
+        {
+          "resource": "sfx/wand/cast_acid_spray_2.m4a",
+          "startFrame": 0,
+          "frames": 53921
+        },
+        {
+          "resource": "sfx/wand/cast_acid_spray_3.m4a",
+          "startFrame": 0,
+          "frames": 55745
+        },
+        {
+          "resource": "sfx/wand/cast_acid_spray_4.m4a",
+          "startFrame": 0,
+          "frames": 52417
+        }
+      ]
+    },
+    "spellCast-blood_boil": {
+      "gain": 1.06,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_blood_boil_1.m4a",
+          "startFrame": 0,
+          "frames": 67401
+        },
+        {
+          "resource": "sfx/wand/cast_blood_boil_2.m4a",
+          "startFrame": 0,
+          "frames": 73305
+        },
+        {
+          "resource": "sfx/wand/cast_blood_boil_3.m4a",
+          "startFrame": 0,
+          "frames": 52091
+        },
+        {
+          "resource": "sfx/wand/cast_blood_boil_4.m4a",
+          "startFrame": 0,
+          "frames": 78776
+        }
+      ]
+    },
+    "spellCast-bomb": {
+      "gain": 1.07,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_bomb_1.m4a",
+          "startFrame": 0,
+          "frames": 36966
+        },
+        {
+          "resource": "sfx/wand/cast_bomb_2.m4a",
+          "startFrame": 0,
+          "frames": 28917
+        },
+        {
+          "resource": "sfx/wand/cast_bomb_3.m4a",
+          "startFrame": 0,
+          "frames": 31336
+        },
+        {
+          "resource": "sfx/wand/cast_bomb_4.m4a",
+          "startFrame": 0,
+          "frames": 34497
+        }
+      ]
+    },
+    "spellCast-dig_bolt": {
+      "gain": 1.06,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_dig_bolt_1.m4a",
+          "startFrame": 0,
+          "frames": 37394
+        },
+        {
+          "resource": "sfx/wand/cast_dig_bolt_2.m4a",
+          "startFrame": 0,
+          "frames": 37794
+        },
+        {
+          "resource": "sfx/wand/cast_dig_bolt_3.m4a",
+          "startFrame": 0,
+          "frames": 37199
+        },
+        {
+          "resource": "sfx/wand/cast_dig_bolt_4.m4a",
+          "startFrame": 0,
+          "frames": 28656
+        }
+      ]
+    },
+    "spellCast-golden_touch": {
+      "gain": 1.06,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_golden_touch_1.m4a",
+          "startFrame": 0,
+          "frames": 83412
+        },
+        {
+          "resource": "sfx/wand/cast_golden_touch_2.m4a",
+          "startFrame": 0,
+          "frames": 80983
+        },
+        {
+          "resource": "sfx/wand/cast_golden_touch_3.m4a",
+          "startFrame": 0,
+          "frames": 84693
+        },
+        {
+          "resource": "sfx/wand/cast_golden_touch_4.m4a",
+          "startFrame": 0,
+          "frames": 86392
+        }
+      ]
+    },
+    "spellCast-gunpowder_blast": {
+      "gain": 1.06,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_gunpowder_blast_1.m4a",
+          "startFrame": 0,
+          "frames": 33037
+        },
+        {
+          "resource": "sfx/wand/cast_gunpowder_blast_2.m4a",
+          "startFrame": 0,
+          "frames": 34840
+        },
+        {
+          "resource": "sfx/wand/cast_gunpowder_blast_3.m4a",
+          "startFrame": 0,
+          "frames": 39256
+        },
+        {
+          "resource": "sfx/wand/cast_gunpowder_blast_4.m4a",
+          "startFrame": 0,
+          "frames": 37542
+        }
+      ]
+    },
+    "spellCast-ice_shard": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_ice_shard_1.m4a",
+          "startFrame": 0,
+          "frames": 31847
+        },
+        {
+          "resource": "sfx/wand/cast_ice_shard_2.m4a",
+          "startFrame": 0,
+          "frames": 37197
+        },
+        {
+          "resource": "sfx/wand/cast_ice_shard_3.m4a",
+          "startFrame": 0,
+          "frames": 40240
+        },
+        {
+          "resource": "sfx/wand/cast_ice_shard_4.m4a",
+          "startFrame": 0,
+          "frames": 39568
+        }
+      ]
+    },
+    "spellCast-lava_lob": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_lava_lob_1.m4a",
+          "startFrame": 0,
+          "frames": 71692
+        },
+        {
+          "resource": "sfx/wand/cast_lava_lob_2.m4a",
+          "startFrame": 0,
+          "frames": 70462
+        },
+        {
+          "resource": "sfx/wand/cast_lava_lob_3.m4a",
+          "startFrame": 0,
+          "frames": 56085
+        },
+        {
+          "resource": "sfx/wand/cast_lava_lob_4.m4a",
+          "startFrame": 0,
+          "frames": 70062
+        }
+      ]
+    },
+    "spellCast-steam_cloud": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_steam_cloud_1.m4a",
+          "startFrame": 0,
+          "frames": 72632
+        },
+        {
+          "resource": "sfx/wand/cast_steam_cloud_2.m4a",
+          "startFrame": 0,
+          "frames": 81135
+        },
+        {
+          "resource": "sfx/wand/cast_steam_cloud_3.m4a",
+          "startFrame": 0,
+          "frames": 56075
+        },
+        {
+          "resource": "sfx/wand/cast_steam_cloud_4.m4a",
+          "startFrame": 0,
+          "frames": 56836
+        }
+      ]
+    },
+    "spellCast-waterjet": {
+      "gain": 1.07,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/wand/cast_waterjet_1.m4a",
+          "startFrame": 0,
+          "frames": 57433
+        },
+        {
+          "resource": "sfx/wand/cast_waterjet_2.m4a",
+          "startFrame": 0,
+          "frames": 46462
+        },
+        {
+          "resource": "sfx/wand/cast_waterjet_3.m4a",
+          "startFrame": 0,
+          "frames": 64548
+        },
+        {
+          "resource": "sfx/wand/cast_waterjet_4.m4a",
+          "startFrame": 0,
+          "frames": 62697
+        }
+      ]
+    },
+    "creatureHurt-crawler": {
+      "gain": 1.24,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/crawler_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 16787
+        },
+        {
+          "resource": "sfx/creature/crawler_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 38492
+        },
+        {
+          "resource": "sfx/creature/crawler_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 19365
+        }
+      ]
+    },
+    "creatureDeath-crawler": {
+      "gain": 1.24,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/crawler_death_1.m4a",
+          "startFrame": 0,
+          "frames": 21596
+        },
+        {
+          "resource": "sfx/creature/crawler_death_2.m4a",
+          "startFrame": 0,
+          "frames": 21122
+        }
+      ]
+    },
+    "creatureHurt-basher": {
+      "gain": 1.84,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/basher_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 27900
+        },
+        {
+          "resource": "sfx/creature/basher_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 27179
+        },
+        {
+          "resource": "sfx/creature/basher_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 28352
+        }
+      ]
+    },
+    "creatureDeath-basher": {
+      "gain": 1.84,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/basher_death_1.m4a",
+          "startFrame": 0,
+          "frames": 29308
+        },
+        {
+          "resource": "sfx/creature/basher_death_2.m4a",
+          "startFrame": 0,
+          "frames": 39427
+        }
+      ]
+    },
+    "creatureHurt-scuttler": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/scuttler_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 37212
+        },
+        {
+          "resource": "sfx/creature/scuttler_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 13910
+        },
+        {
+          "resource": "sfx/creature/scuttler_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 12854
+        }
+      ]
+    },
+    "creatureDeath-scuttler": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/scuttler_death_1.m4a",
+          "startFrame": 0,
+          "frames": 35381
+        },
+        {
+          "resource": "sfx/creature/scuttler_death_2.m4a",
+          "startFrame": 0,
+          "frames": 28509
+        }
+      ]
+    },
+    "creatureHurt-bounder": {
+      "gain": 1.22,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/bounder_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 39145
+        },
+        {
+          "resource": "sfx/creature/bounder_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 37708
+        },
+        {
+          "resource": "sfx/creature/bounder_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 37218
+        }
+      ]
+    },
+    "creatureDeath-bounder": {
+      "gain": 1.22,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/bounder_death_1.m4a",
+          "startFrame": 0,
+          "frames": 39144
+        },
+        {
+          "resource": "sfx/creature/bounder_death_2.m4a",
+          "startFrame": 0,
+          "frames": 23351
+        }
+      ]
+    },
+    "creatureHurt-skitter": {
+      "gain": 1.71,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/skitter_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 16909
+        },
+        {
+          "resource": "sfx/creature/skitter_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 15631
+        },
+        {
+          "resource": "sfx/creature/skitter_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 18682
+        }
+      ]
+    },
+    "creatureDeath-skitter": {
+      "gain": 1.71,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/skitter_death_1.m4a",
+          "startFrame": 0,
+          "frames": 14667
+        },
+        {
+          "resource": "sfx/creature/skitter_death_2.m4a",
+          "startFrame": 0,
+          "frames": 20280
+        }
+      ]
+    },
+    "creatureHurt-emberwing": {
+      "gain": 1.58,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/emberwing_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 19161
+        },
+        {
+          "resource": "sfx/creature/emberwing_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 21519
+        },
+        {
+          "resource": "sfx/creature/emberwing_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 23840
+        }
+      ]
+    },
+    "creatureDeath-emberwing": {
+      "gain": 1.58,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/emberwing_death_1.m4a",
+          "startFrame": 0,
+          "frames": 24145
+        },
+        {
+          "resource": "sfx/creature/emberwing_death_2.m4a",
+          "startFrame": 0,
+          "frames": 20711
+        }
+      ]
+    },
+    "creatureHurt-slimeskimmer": {
+      "gain": 1.91,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/slimeskimmer_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 29203
+        },
+        {
+          "resource": "sfx/creature/slimeskimmer_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 32810
+        },
+        {
+          "resource": "sfx/creature/slimeskimmer_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 31928
+        }
+      ]
+    },
+    "creatureDeath-slimeskimmer": {
+      "gain": 1.91,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/slimeskimmer_death_1.m4a",
+          "startFrame": 0,
+          "frames": 32332
+        },
+        {
+          "resource": "sfx/creature/slimeskimmer_death_2.m4a",
+          "startFrame": 0,
+          "frames": 31817
+        }
+      ]
+    },
+    "creatureHurt-crystalstalker": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/crystalstalker_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 14515
+        },
+        {
+          "resource": "sfx/creature/crystalstalker_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 33318
+        },
+        {
+          "resource": "sfx/creature/crystalstalker_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 20284
+        }
+      ]
+    },
+    "creatureDeath-crystalstalker": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/crystalstalker_death_1.m4a",
+          "startFrame": 0,
+          "frames": 42507
+        },
+        {
+          "resource": "sfx/creature/crystalstalker_death_2.m4a",
+          "startFrame": 0,
+          "frames": 36545
+        }
+      ]
+    },
+    "creatureHurt-spitling": {
+      "gain": 1.15,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/spitling_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 37882
+        },
+        {
+          "resource": "sfx/creature/spitling_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 38092
+        },
+        {
+          "resource": "sfx/creature/spitling_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 38719
+        }
+      ]
+    },
+    "creatureDeath-spitling": {
+      "gain": 1.15,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/spitling_death_1.m4a",
+          "startFrame": 0,
+          "frames": 36683
+        },
+        {
+          "resource": "sfx/creature/spitling_death_2.m4a",
+          "startFrame": 0,
+          "frames": 36721
+        }
+      ]
+    },
+    "creatureHurt-chargeshade": {
+      "gain": 1.47,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/chargeshade_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 39004
+        },
+        {
+          "resource": "sfx/creature/chargeshade_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 40227
+        },
+        {
+          "resource": "sfx/creature/chargeshade_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 33986
+        }
+      ]
+    },
+    "creatureDeath-chargeshade": {
+      "gain": 1.47,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/chargeshade_death_1.m4a",
+          "startFrame": 0,
+          "frames": 40293
+        },
+        {
+          "resource": "sfx/creature/chargeshade_death_2.m4a",
+          "startFrame": 0,
+          "frames": 37552
+        }
+      ]
+    },
+    "creatureHurt-burstback": {
+      "gain": 1.15,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/burstback_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 33131
+        },
+        {
+          "resource": "sfx/creature/burstback_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 38458
+        },
+        {
+          "resource": "sfx/creature/burstback_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 42467
+        }
+      ]
+    },
+    "creatureDeath-burstback": {
+      "gain": 1.15,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/burstback_death_1.m4a",
+          "startFrame": 0,
+          "frames": 37007
+        },
+        {
+          "resource": "sfx/creature/burstback_death_2.m4a",
+          "startFrame": 0,
+          "frames": 33765
+        }
+      ]
+    },
+    "creatureHurt-turretmoth": {
+      "gain": 1.8,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/turretmoth_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 33126
+        },
+        {
+          "resource": "sfx/creature/turretmoth_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 21810
+        },
+        {
+          "resource": "sfx/creature/turretmoth_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 23845
+        }
+      ]
+    },
+    "creatureDeath-turretmoth": {
+      "gain": 1.8,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/turretmoth_death_1.m4a",
+          "startFrame": 0,
+          "frames": 35279
+        },
+        {
+          "resource": "sfx/creature/turretmoth_death_2.m4a",
+          "startFrame": 0,
+          "frames": 34745
+        }
+      ]
+    },
+    "creatureHurt-healmender": {
+      "gain": 1.92,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/healmender_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 34766
+        },
+        {
+          "resource": "sfx/creature/healmender_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 35991
+        }
+      ]
+    },
+    "creatureDeath-healmender": {
+      "gain": 1.92,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/healmender_death_1.m4a",
+          "startFrame": 0,
+          "frames": 31575
+        },
+        {
+          "resource": "sfx/creature/healmender_death_2.m4a",
+          "startFrame": 0,
+          "frames": 35047
+        }
+      ]
+    },
+    "creatureHurt-cowardmite": {
+      "gain": 2.15,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/cowardmite_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 8800
+        },
+        {
+          "resource": "sfx/creature/cowardmite_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 20523
+        },
+        {
+          "resource": "sfx/creature/cowardmite_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 14368
+        }
+      ]
+    },
+    "creatureDeath-cowardmite": {
+      "gain": 2.15,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/cowardmite_death_1.m4a",
+          "startFrame": 0,
+          "frames": 19125
+        },
+        {
+          "resource": "sfx/creature/cowardmite_death_2.m4a",
+          "startFrame": 0,
+          "frames": 16727
+        }
+      ]
+    },
+    "creatureHurt-suicidegrub": {
+      "gain": 1.47,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/suicidegrub_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 28601
+        },
+        {
+          "resource": "sfx/creature/suicidegrub_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 32327
+        },
+        {
+          "resource": "sfx/creature/suicidegrub_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 35819
+        }
+      ]
+    },
+    "creatureDeath-suicidegrub": {
+      "gain": 1.47,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/suicidegrub_death_1.m4a",
+          "startFrame": 0,
+          "frames": 37450
+        },
+        {
+          "resource": "sfx/creature/suicidegrub_death_2.m4a",
+          "startFrame": 0,
+          "frames": 40898
+        }
+      ]
+    },
+    "creatureHurt-smallworm": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/smallworm_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 36526
+        },
+        {
+          "resource": "sfx/creature/smallworm_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 33987
+        },
+        {
+          "resource": "sfx/creature/smallworm_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 33148
+        }
+      ]
+    },
+    "creatureDeath-smallworm": {
+      "gain": 1.08,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/smallworm_death_1.m4a",
+          "startFrame": 0,
+          "frames": 38229
+        },
+        {
+          "resource": "sfx/creature/smallworm_death_2.m4a",
+          "startFrame": 0,
+          "frames": 20571
+        }
+      ]
+    },
+    "creatureHurt-largeworm": {
+      "gain": 1.98,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/largeworm_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 37208
+        },
+        {
+          "resource": "sfx/creature/largeworm_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 37436
+        },
+        {
+          "resource": "sfx/creature/largeworm_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 29258
+        }
+      ]
+    },
+    "creatureDeath-largeworm": {
+      "gain": 1.98,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/largeworm_death_1.m4a",
+          "startFrame": 0,
+          "frames": 35558
+        },
+        {
+          "resource": "sfx/creature/largeworm_death_2.m4a",
+          "startFrame": 0,
+          "frames": 37849
+        }
+      ]
+    },
+    "creatureHurt-broodmaw": {
+      "gain": 1.69,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/broodmaw_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 38390
+        },
+        {
+          "resource": "sfx/creature/broodmaw_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 33320
+        },
+        {
+          "resource": "sfx/creature/broodmaw_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 33817
+        }
+      ]
+    },
+    "creatureDeath-broodmaw": {
+      "gain": 1.69,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/broodmaw_death_1.m4a",
+          "startFrame": 0,
+          "frames": 28215
+        },
+        {
+          "resource": "sfx/creature/broodmaw_death_2.m4a",
+          "startFrame": 0,
+          "frames": 37728
+        }
+      ]
+    },
+    "creatureHurt-broodmite": {
+      "gain": 1.18,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/broodmite_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 33390
+        },
+        {
+          "resource": "sfx/creature/broodmite_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 39482
+        },
+        {
+          "resource": "sfx/creature/broodmite_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 35600
+        }
+      ]
+    },
+    "creatureDeath-broodmite": {
+      "gain": 1.18,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/broodmite_death_1.m4a",
+          "startFrame": 0,
+          "frames": 35089
+        },
+        {
+          "resource": "sfx/creature/broodmite_death_2.m4a",
+          "startFrame": 0,
+          "frames": 35723
+        }
+      ]
+    },
+    "creatureHurt-splitwing": {
+      "gain": 1.79,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/splitwing_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 35358
+        },
+        {
+          "resource": "sfx/creature/splitwing_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 37182
+        },
+        {
+          "resource": "sfx/creature/splitwing_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 38718
+        }
+      ]
+    },
+    "creatureDeath-splitwing": {
+      "gain": 1.79,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/splitwing_death_1.m4a",
+          "startFrame": 0,
+          "frames": 38396
+        },
+        {
+          "resource": "sfx/creature/splitwing_death_2.m4a",
+          "startFrame": 0,
+          "frames": 40299
+        }
+      ]
+    },
+    "creatureHurt-splitling": {
+      "gain": 2.16,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/splitling_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 38334
+        },
+        {
+          "resource": "sfx/creature/splitling_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 21147
+        },
+        {
+          "resource": "sfx/creature/splitling_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 22876
+        }
+      ]
+    },
+    "creatureDeath-splitling": {
+      "gain": 2.16,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/splitling_death_1.m4a",
+          "startFrame": 0,
+          "frames": 41518
+        },
+        {
+          "resource": "sfx/creature/splitling_death_2.m4a",
+          "startFrame": 0,
+          "frames": 30217
+        }
+      ]
+    },
+    "creatureHurt": {
+      "gain": 0.99,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/generic_hurt_1.m4a",
+          "startFrame": 0,
+          "frames": 30690
+        },
+        {
+          "resource": "sfx/creature/generic_hurt_2.m4a",
+          "startFrame": 0,
+          "frames": 34387
+        },
+        {
+          "resource": "sfx/creature/generic_hurt_3.m4a",
+          "startFrame": 0,
+          "frames": 32203
+        }
+      ]
+    },
+    "creatureDeath": {
+      "gain": 0.99,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/creature/generic_death_1.m4a",
+          "startFrame": 0,
+          "frames": 30972
+        },
+        {
+          "resource": "sfx/creature/generic_death_2.m4a",
+          "startFrame": 0,
+          "frames": 33095
+        }
+      ]
+    },
+    "impact-water": {
+      "gain": 1.05,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "sfx/material/splash_1.m4a",
+          "startFrame": 0,
+          "frames": 40353
+        },
+        {
+          "resource": "sfx/material/splash_2.m4a",
+          "startFrame": 0,
+          "frames": 43694
+        },
+        {
+          "resource": "sfx/material/splash_3.m4a",
+          "startFrame": 0,
+          "frames": 41621
+        },
+        {
+          "resource": "sfx/material/splash_4.m4a",
+          "startFrame": 0,
+          "frames": 43033
+        },
+        {
+          "resource": "sfx/material/splash_5.m4a",
+          "startFrame": 0,
+          "frames": 39147
+        }
+      ]
+    },
+    "impact-fire": {
+      "gain": 0.39,
+      "retriggerTicks": 45,
+      "takes": [
+        {
+          "resource": "sfx/material/ignite_1.m4a",
+          "startFrame": 0,
+          "frames": 27166
+        },
+        {
+          "resource": "sfx/material/ignite_2.m4a",
+          "startFrame": 0,
+          "frames": 24343
+        },
+        {
+          "resource": "sfx/material/ignite_3.m4a",
+          "startFrame": 0,
+          "frames": 20880
+        },
+        {
+          "resource": "sfx/material/ignite_4.m4a",
+          "startFrame": 0,
+          "frames": 23442
+        }
+      ]
+    },
+    "materialContact": {
+      "gain": 1.0,
+      "retriggerTicks": 4,
+      "takes": [
+        {
+          "resource": "material-contact.caf"
+        }
+      ]
+    }
+  },
+  "beds": {
+    "ambientBed-surface": {
+      "resource": "sfx/ambience/surface.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 2622176,
+      "gain": 0.52
+    },
+    "ambientBed-mine": {
+      "resource": "sfx/ambience/mine.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 2674427,
+      "gain": 1.0
+    },
+    "ambientBed-coal": {
+      "resource": "sfx/ambience/coal.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 2604188,
+      "gain": 0.85
+    },
+    "ambientBed-flooded": {
+      "resource": "sfx/ambience/flooded.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 2646713,
+      "gain": 1.0
+    },
+    "ambientBed-frozen": {
+      "resource": "sfx/ambience/frozen.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 2657792,
+      "gain": 0.89
+    },
+    "ambientBed-fungal": {
+      "resource": "sfx/ambience/fungal.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 2643247,
+      "gain": 1.0
+    },
+    "ambientBed-ember": {
+      "resource": "sfx/ambience/ember.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 2646430,
+      "gain": 0.92
+    },
+    "ambientBed-crystallab": {
+      "resource": "sfx/ambience/crystallab.m4a",
+      "loopStartFrame": 44100,
+      "loopFrames": 2604004,
+      "gain": 0.54
     }
   }
 }

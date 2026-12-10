@@ -171,6 +171,61 @@ final class MusicDirectorTests: XCTestCase {
                        ["music-sandbox-a", "music-sandbox-b", "music-sandbox-a"])
     }
 
+    // MARK: - Ambience bed
+
+    private func bed(_ director: inout MusicDirector, _ screen: AppScreen, isLoading: Bool = false,
+                     input: MusicBundleInput? = nil) -> String? {
+        _ = director.cue(screen: screen, isLoading: isLoading, input: input)
+        return director.bedSlug
+    }
+
+    func testEveryBiomeNameHasItsBed() {
+        var director = MusicDirector(titleIndex: 0)
+        for (index, slug) in slugs.enumerated() {
+            let name = CaveBiomeRoster.biomeName(forLevel: index + 1)
+            XCTAssertEqual(bed(&director, .playing, input: input(level: index + 1)), slug, name)
+        }
+    }
+
+    func testOnlyABiomeRunHasABed() {
+        let run = input(level: 1)
+        let screens: [(screen: AppScreen, isLoading: Bool, input: MusicBundleInput?)] = [
+            (.title, false, run),
+            (.playing, true, run),
+            // Loading wins over a run that has no frame yet.
+            (.playing, true, nil),
+            (.paused, true, run),
+            (.playing, false, input(level: 1, inSanctuary: true)),
+            (.playing, false, input(level: 1, isStreamed: true)),
+            (.playing, false, input(level: 1, biomeName: "Streamed world")),
+            (.died, false, run),
+            (.sandboxList, false, run),
+            (.sandbox, false, run),
+        ]
+        for (screen, isLoading, frame) in screens {
+            var director = MusicDirector(titleIndex: 0)
+            XCTAssertEqual(bed(&director, .playing, input: run), "surface")
+            let label = "\(screen) loading: \(isLoading) input: \(String(describing: frame))"
+            XCTAssertNil(bed(&director, screen, isLoading: isLoading, input: frame), label)
+        }
+    }
+
+    /// A run without a frame keeps the bed, as it keeps the music; after a
+    /// screen with no bed it has none.
+    func testPauseSettingsAndAMissingFrameKeepTheBed() {
+        var director = MusicDirector(titleIndex: 0)
+        let run = input(level: 2)
+        XCTAssertEqual(bed(&director, .playing, input: run), "mine")
+        XCTAssertEqual(bed(&director, .paused, input: run), "mine")
+        XCTAssertEqual(bed(&director, .settings, input: run), "mine")
+        XCTAssertEqual(bed(&director, .playing), "mine")
+        XCTAssertNil(bed(&director, .title))
+        XCTAssertNil(bed(&director, .settings))
+        XCTAssertNil(bed(&director, .playing))
+    }
+
+    // MARK: - Sandbox visits
+
     func testSettingsDoesNotEndASandboxVisit() {
         var director = MusicDirector(titleIndex: 0)
         XCTAssertEqual(cue(&director, .sandboxList).key, "sandbox/workshop_a")

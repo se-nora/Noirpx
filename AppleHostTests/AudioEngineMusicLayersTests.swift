@@ -20,7 +20,7 @@ private final class StubMusicLoader: AudioAssetLoading, @unchecked Sendable {
         return nil
     }
 
-    func streamingURL(forMusic name: String) -> URL? { urls[name] }
+    func url(forResource relativePath: String) -> URL? { urls[(relativePath as NSString).deletingPathExtension] }
 }
 
 /// Music cues on `AudioEngine`. `.skipped` engines run no crossfade timer, so

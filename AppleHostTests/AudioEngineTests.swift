@@ -200,6 +200,7 @@ final class AudioEngineTests: XCTestCase {
     /// restart reports `isPlaying` while producing nothing.
     func testMusicAndEffectsAreAudibleAfterResume() throws {
         let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.waitForPreloadForTesting()
         engine.router.setMasterVolume(1)
         engine.router.setMusicVolume(1)
         engine.router.setSfxVolume(1)

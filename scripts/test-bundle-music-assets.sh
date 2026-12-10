@@ -53,18 +53,19 @@ printf 'old\n' > dest/music-surface-base.caf
 printf 'stale\n' > dest/music-stale.m4a
 cat > dest/AudioManifest.json <<'EOF'
 {
-  "version": 2,
-  "assets": {
-    "spellCast": "spell",
-    "music-surface-base": "music-surface-base"
+  "version": 3,
+  "sounds": {
+    "spellCast": {"gain": 1.0, "retriggerTicks": 4, "takes": [{"resource": "spell.caf"}]}
   },
-  "defaults": {
-    "spell": "spell",
-    "musicBase": "music-surface-base",
-    "musicLayer1": "music-surface-layer1"
+  "beds": {
+    "ambientBed-surface": {"resource": "sfx/ambience/surface.m4a", "loopStartFrame": 1, "loopFrames": 2, "gain": 0.5}
+  },
+  "music": {
+    "music-stale": {"source": "stale", "loopStartFrame": 0, "loopFrames": 1}
   }
 }
 EOF
+cp dest/AudioManifest.json manifest-before.json
 
 run || fail "the first run failed"
 while read -r key asset; do
@@ -76,10 +77,12 @@ count="$(find dest -name 'music-*.m4a' | wc -l | tr -d ' ')"
 [ "$(cat dest/spell.caf)" = sfx ] || fail "a non-music asset changed"
 python3 - > out 2>&1 <<'PY' || fail "wrong AudioManifest.json"
 import json
+before = json.load(open("manifest-before.json"))
 manifest = json.load(open("dest/AudioManifest.json"))
-assert manifest["version"] == 2, manifest["version"]
-assert manifest["assets"] == {"spellCast": "spell"}, manifest["assets"]
-assert manifest["defaults"] == {"spell": "spell"}, manifest["defaults"]
+assert list(manifest) == ["version", "sounds", "beds", "music"], list(manifest)
+assert manifest["version"] == 3, manifest["version"]
+assert manifest["sounds"] == before["sounds"], manifest["sounds"]
+assert manifest["beds"] == before["beds"], manifest["beds"]
 assert manifest["music"] == json.load(open("expected-music.json")), manifest["music"]
 PY
 

@@ -195,6 +195,42 @@ final class GameModelMusicTests: XCTestCase {
         assertCrossfades(engine, to: "sandbox/workshop_b")
     }
 
+    // MARK: - Ambience bed
+
+    func testBedFollowsTheBiomeAndStopsOutsideARun() {
+        let seed: UInt64 = 0x5EED
+        let (model, engine) = makeModel()
+        func bedKey() -> String? { engine.ambienceBedStateForTesting.key }
+        XCTAssertNil(bedKey(), "title")
+
+        model.startTitleRun(seed: seed)
+        XCTAssertNil(bedKey(), "loading")
+        model.acceptRunFrameForTesting(input(seed: seed, level: 1))
+        XCTAssertEqual(bedKey(), "ambientBed-surface")
+        model.pause()
+        model.openSettings()
+        XCTAssertEqual(bedKey(), "ambientBed-surface", "settings over a pause")
+        model.closeSettings()
+        model.resume()
+
+        model.acceptRunFrameForTesting(input(seed: seed, level: 2))
+        XCTAssertEqual(bedKey(), "ambientBed-mine")
+        model.acceptRunFrameForTesting(input(seed: seed, level: 2, inSanctuary: true))
+        XCTAssertNil(bedKey(), "sanctuary")
+
+        model.acceptRunFrameForTesting(input(seed: seed, level: 3))
+        XCTAssertEqual(bedKey(), "ambientBed-coal")
+        model.returnToTitle()
+        XCTAssertNil(bedKey(), "title after a run")
+
+        model.startTitleRun(seed: seed)
+        model.acceptRunFrameForTesting(input(seed: seed, level: 1))
+        XCTAssertEqual(bedKey(), "ambientBed-surface")
+        model.appScreen = .died
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertNil(bedKey(), "death screen")
+    }
+
     // MARK: - Frames from the worker
 
     func testNewRunFromTitleIgnoresOldBundle() {

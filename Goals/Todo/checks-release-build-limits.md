@@ -1,7 +1,7 @@
 ---
 id: checks-release-build-limits
 title: Time-limit the remaining checks.sh xcodebuild steps
-status: inprogress
+status: todo
 priority: 3
 complexity: 3
 track: infra

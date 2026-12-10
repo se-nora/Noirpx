@@ -1,7 +1,7 @@
 ---
 id: character-paint-inventory
 title: Character paint from material inventory
-status: todo
+status: inprogress
 priority: 30
 complexity: 7
 track: noita

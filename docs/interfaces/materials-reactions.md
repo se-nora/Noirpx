@@ -53,7 +53,7 @@ added.
 ## Explosions
 
 These rules are `Simulation.applyExplosion` and belong to
-`SaveCodec.rulesVersion` 18. `ResidentSimulation` has its own explosion code: a
+`SaveCodec.rulesVersion` 19. `ResidentSimulation` has its own explosion code: a
 square of Chebyshev radius around the center with destruction chance
 `max(0, min(100, power - hardness))`.
 
@@ -80,9 +80,10 @@ square of Chebyshev radius around the center with destruction chance
   destroyed gunpowder queues a chained blast (radius 3, power 100).
 - **Order and limits.** Powers and outcomes are planned from the grid as it was
   before the blast, then written in global y-then-x order. Queued blasts are
-  processed FIFO, at most 8 per pass (`maxChainDepth`). Every reached cell is
-  claimed for the pass, so no later blast in it destroys or crumbles that
-  cell. At most 512 cells are destroyed per pass (`maxBlastCellsPerTick`);
+  processed FIFO, at most 8 per pass (`maxChainDepth`). A destroyed or
+  crumbled cell is claimed for the pass, so no later blast in it changes that
+  cell again; a cell a blast reaches but spares is not claimed, so a later,
+  stronger blast in the same pass may still destroy or crumble it. At most 512 cells are destroyed per pass (`maxBlastCellsPerTick`);
   once the cap is reached, the rest of the disk in y-then-x order is neither
   destroyed nor crumbled. The material pass and the projectile pass each have
   their own claims and cap. Cells outside the world or the active region are
@@ -101,7 +102,7 @@ square of Chebyshev radius around the center with destruction chance
 Creature deaths leave remains cells (see
 [Cave world and Cave Run](cave-world-and-cave-run.md#creature-death-outputs)).
 All three are powders that block the character and settle like sand. These
-rules belong to `SaveCodec.rulesVersion` 18.
+rules belong to `SaveCodec.rulesVersion` 19.
 
 - `corpse` (18): `CorpseBehavior` is a `FlammableBehavior` (hardness 20,
   ignition threshold 60, burnout age 40) that moves through a private

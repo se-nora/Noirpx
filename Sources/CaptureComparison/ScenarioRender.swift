@@ -4,11 +4,19 @@ import SandboxScenarios
 import SimulationCore
 
 /// Headless render of one sandbox scenario: one frame every 2 ticks (30 fps
-/// at the fixed 60 Hz tick), the scenario title burned in as a caption.
+/// at the fixed 60 Hz tick), lit like the game but over a brighter ambient
+/// (`ambientLevel`), the scenario title burned in as a caption.
 /// Frames go to `sink` one at a time; none are kept.
 enum ScenarioRender {
     static let ticksPerFrame = 2
     static let framesPerSecond = 30
+    /// Ambient light of every scenario video. Brighter than the game's
+    /// `RenderLightSource.defaultAmbientLevel` (0.15), at which unlit rock is
+    /// nearly black and a crater cannot be told from the rock around it; at
+    /// 0.5 rock, sand and empty cells stay distinct while fire and other light
+    /// sources still visibly brighten their surroundings. The game keeps its own
+    /// ambient.
+    static let ambientLevel: Float = 0.5
 
     struct Result: Equatable {
         let frameCount: Int
@@ -36,9 +44,7 @@ enum ScenarioRender {
             try runner.step()
             guard runner.tick % ticksPerFrame == 0 || runner.isFinished else { continue }
             let run = runner.run
-            let (cells, _) = FixturePixels.rasterize(snapshot: run.simulation.snapshot, viewport: viewport,
-                                                     character: run.character, creatures: run.creatures,
-                                                     pickups: run.pickups, frame: UInt64(frameCount))
+            let cells = litCells(run, viewport: viewport, frame: UInt64(frameCount))
             var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                         toWidth: width, toHeight: height)
             DisplayListRaster.composite(onto: &pixels, caption)
@@ -46,6 +52,19 @@ enum ScenarioRender {
             frameCount += 1
         }
         return Result(frameCount: frameCount, finalSessionDigest: runner.run.sessionDigest)
+    }
+
+    /// The camera's cells as the game lights them (emissive and player light
+    /// over `ambientLevel`), one RGBA pixel per cell, before upscale and caption.
+    static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
+        let snapshot = run.simulation.snapshot
+        var (cells, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
+                                                 character: run.character, creatures: run.creatures,
+                                                 pickups: run.pickups, frame: frame)
+        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
+        FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,
+                                    ambient: ambientLevel)
+        return cells
     }
 
     /// A translucent black band across the top with the title in white, at

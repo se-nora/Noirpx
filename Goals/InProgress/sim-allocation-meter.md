@@ -68,25 +68,29 @@ can add allocations of its own; `malloc_logger` has no stable contract, which
 the calibration guards against but cannot rule out for future libmalloc
 versions.
 
-Spread (narrows acceptance line 1): three consecutive Release runs printed
-byte-identical scan, phased-1 and unavailable lines (19 of 27 lines). The 8
-measured phased-4 lines differ between runs, digests always equal: mean
-ranges sand_avalanche 70034.90 to 70036.59, water_oil_pool 1723744.10 to
-1723744.11, fire_oil_burn 1705903.27 to 1705903.38, idle_cave 2109.13 to
-2111.10, cave_run 2023.14 to 2025.90, idle_cave_512x256 7994.67 to 7998.76,
-cave_run_512x256 8054.46 to 8059.28, idle_cave_1024x512 17465.52 to
-17466.11; max ranges at most 3 apart. The largest mean spread is 4.82 per
-tick, under max(1%, 1/tick). Phased-4 counts 32 to 42 more per tick than
+Spread (narrows acceptance line 1): two consecutive Release runs on 90013ae0
+printed byte-identical scan, phased-1 and unavailable lines (19 of 27 lines).
+The 8 measured phased-4 lines differ between runs, digests always equal: mean
+ranges sand_avalanche 70033.64 to 70036.13, water_oil_pool 1723743.99 to
+1723744.20, fire_oil_burn 1705903.37 to 1705903.41, idle_cave 2111.04 to
+2111.64, cave_run 2025.53 to 2026.05, idle_cave_512x256 7997.27 to 7998.79,
+cave_run_512x256 8058.94 to 8059.24, idle_cave_1024x512 17466.14 to
+17466.16; max values at most 2 apart. The largest mean spread is 2.49 per
+tick, under max(1%, 1/tick). Phased-4 counts 34 to 42 more per tick than
 phased-1 in every scene and only that excess moves, so the probable cause is
 worker dispatch on four threads (scheduling-dependent allocations in the
 dispatch path), not the simulation; not diagnosed further. The meter is
 therefore deterministic for scan and phased-1 and states the phased-4 spread.
-Wall time per run 1,160, 1,065 and 1,157 s at load average 11 to 19.
+The PLAN.md rows are the first run's. Wall time per run 1,015 and 1,307 s with
+other work on the machine (1-minute load average 8 to 28 at start and end).
+The scan and phased-1 lines, cave scenes included, are byte-identical to the
+runs on 8501a59f, before `main`'s levitation change.
 
 Unavailable lines: cave_run_1024x512 leaves `.playing` at tick 261 under scan,
 phased 1 and phased 4 on the claim commit 8501a59f before any change here
 (`--digest` already exits 1 there with `Error: cave_run_1024x512: outcome is
-not .playing at tick 261`); the cause is not diagnosed in this goal. The one
+not .playing at tick 261`), and still does at the same tick on 90013ae0; the
+cause is not diagnosed in this goal. The one
 exempt scene is the constant `allocationNotPlayingExemptScenes`; only its
 `sceneNotPlaying` becomes the unavailable line, any other scene or error exits
 1. Planning goal `bench-cave-run-1024-outcome` now depends on this goal and
@@ -101,8 +105,9 @@ use a Release build and that Debug counts are not comparable.
 
 Verification (Release unless stated):
 - `python3 scripts/run-unit-tests.py --filter AllocationMeterTests --scratch-path .build`: 10 passed; same with `-c debug`: 10 passed; 20 direct Release `xcrun xctest -XCTest SimulationCoreTests.AllocationMeterTests` runs plus 1 Debug run: 0 failures each, other-thread excess over 1000 = 0 in all.
-- Focused `AllocationMeterTests|SimBenchmarkAllocationRunTests|SimBenchmarkCommandLineModeTests|StreamingPriorityBenchmarkTests`: 42 passed.
-- `--allocations` x3: exit 0, 27 lines (24 `TICKS=540`, 3 `AT_TICK=261`), empty stderr. All 8 scan digests equal `--digest`, the dense phased digests equal `--phased`, phased-1 equals phased-4 for every scene. `--allocations --digest`: exit 1, usage, empty stdout.
+- Focused `AllocationMeterTests|SimBenchmarkAllocationRunTests|SimBenchmarkCommandLineModeTests|StreamingPriorityBenchmarkTests`: 44 passed on 90013ae0.
+- `--allocations` x2 on 90013ae0 (`swift run -c release --skip-build`): exit 0, 27 lines (24 `TICKS=540`, 3 `AT_TICK=261`), empty stderr. All 8 scan digests equal `--digest`, the dense phased digests equal `--phased`, phased-1 equals phased-4 for every scene. `--allocations --digest`: exit 1, usage, empty stdout.
 - `--digest` with and without the branch changes on 8501a59f: the 8 `DIGEST=` lines are byte-identical, both exit 1 with `Error: cave_run_1024x512: outcome is not .playing at tick 261`; `--phased`: all 12 digests identical, exit 0.
+- On 90013ae0 `--digest` prints the same 8 `DIGEST=` lines and the same error (exit 1), and `--phased` the same 12 digests (exit 0).
 - `git diff main...HEAD` and the working tree leave `Sources/SimulationCore`, `Sources/GamePresentation` and `Package.swift` unchanged; `grep -rnE 'malloc_logger|malloc_zone|AllocationMeter' Sources/SimulationCore` finds nothing.
-- `python3 scripts/warning-gate.py --logs .goal/build-release-r2.log` (incremental Release build of the `SimBenchmark` product): PASS, no new warning.
+- `python3 scripts/warning-gate.py --logs .goal/build-release-r2.log` (incremental Release build of the `SimBenchmark` product): PASS, no new warning; the same on `.goal/merged-build.txt` (90013ae0).

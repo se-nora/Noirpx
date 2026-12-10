@@ -156,7 +156,7 @@ final class ExplosionBlastShapeTests: XCTestCase {
 
     /// A crystal slab (hardness 255) receives 189, survives and absorbs 127:
     /// sand behind it receives 156 - 127 = 29, below its hardness 30, and
-    /// survives though claimed, while the mirrored sand in the open is destroyed.
+    /// survives unclaimed, while the mirrored sand in the open is destroyed.
     func testSurvivingSlabAbsorbsAndShadowsTarget() {
         var sim = Simulation(seed: 1)
         fill(&sim, .crystal, x: 2...2, y: -1...1)
@@ -172,7 +172,7 @@ final class ExplosionBlastShapeTests: XCTestCase {
             XCTAssertEqual(sim.material(at: p(2, y)), .crystal, "slab cell (2, \(y)) survives")
         }
         XCTAssertEqual(sim.material(at: p(4, 0)), .sand, "shadowed target survives")
-        XCTAssertTrue(explodedCells.contains(p(4, 0)), "shadowed target is still reached")
+        XCTAssertFalse(explodedCells.contains(p(4, 0)), "the spared shadowed target is not claimed")
         XCTAssertTrue(result.destroyed.contains(p(-4, 0)), "open target is destroyed")
     }
 
@@ -205,6 +205,43 @@ final class ExplosionBlastShapeTests: XCTestCase {
                       "second blast destroys the target, found \(chain.material(at: target))")
     }
 
+    /// A blast that reaches a cell but spares it does not claim it: a later,
+    /// stronger blast in the same pass still destroys it, and the cell ends the
+    /// same whichever blast is queued first. The weak blast (power 60, radius 6)
+    /// gives the rock at distance 5 a received power of 40: no destroy chance
+    /// against hardness 90 and below the crumble threshold of 45. The strong
+    /// blast (power 400) gives it 350, a certain destroy.
+    func testSparedCellStaysOpenToLaterStrongerBlast() {
+        let target = p(5, 0)
+        let weak = ExplosionInput(center: p(0, 0), radius: 6, power: 60)
+        let strong = ExplosionInput(center: p(5, 3), radius: 6, power: 400)
+        func run(_ queue: [ExplosionInput]) -> (Material, Set<CellPosition>) {
+            var sim = Simulation(seed: 1)
+            sim.set(.solid, at: target, thermal: .zero)
+            sim.pendingExplosions = queue
+            var exploded: Set<CellPosition> = []
+            var count = 0
+            _ = sim.processPendingExplosions(tick: 1, explodedCells: &exploded, blastCellCount: &count)
+            return (sim.material(at: target), exploded)
+        }
+
+        var weakOnly = Simulation(seed: 1)
+        weakOnly.set(.solid, at: target, thermal: .zero)
+        var weakExploded: Set<CellPosition> = []
+        var weakCount = 0
+        let weakResult = weakOnly.applyExplosion(input: weak, tick: 1, explodedCells: &weakExploded, blastCellCount: &weakCount)
+        XCTAssertEqual(weakOnly.material(at: target), .solid, "the weak blast alone spares the rock")
+        XCTAssertFalse(weakResult.destroyed.contains(target))
+        XCTAssertFalse(weakExploded.contains(target), "a spared cell is not claimed")
+
+        let (weakFirst, weakFirstExploded) = run([weak, strong])
+        let (strongFirst, _) = run([strong, weak])
+        XCTAssertTrue([Material.empty, .fire].contains(weakFirst),
+                      "the stronger later blast destroys the spared rock, found \(weakFirst)")
+        XCTAssertTrue(weakFirstExploded.contains(target), "the destroyed cell is claimed")
+        XCTAssertEqual(weakFirst, strongFirst, "the outcome does not depend on queue order")
+    }
+
     /// A blast whose origin is an indestructible cell reaches only that cell.
     func testIndestructibleOriginReachesOnlyItself() {
         var sim = filledSimulation(.solid, extent: 6)
@@ -215,7 +252,7 @@ final class ExplosionBlastShapeTests: XCTestCase {
         let result = explode(&sim, radius: 3, power: 200, explodedCells: &explodedCells, blastCellCount: &blastCellCount)
 
         XCTAssertEqual(changedCells(before, sim), [])
-        XCTAssertEqual(explodedCells, [p(0, 0)])
+        XCTAssertEqual(explodedCells, [], "the spared origin is not claimed")
         XCTAssertEqual(result.destroyed, [])
         XCTAssertEqual(blastCellCount, 0)
     }

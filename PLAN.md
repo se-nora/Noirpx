@@ -589,7 +589,10 @@ shadows.
   power falls to 50% at the rim, a surviving cell absorbs 50% of its hardness
   from the power behind it, an indestructible cell stops it, and rock that
   holds but receives half its hardness crumbles to sand, so walls give cover
-  and craters have loose rims instead of square holes. Accepted limits: the
+  and craters have loose rims instead of square holes. A blast claims only the
+  cells it destroys or crumbles, so overlapping blasts in one tick do not
+  depend on queue order for a cell the first one merely reaches (open-rock
+  craters stay symmetric). Accepted limits: the
   512-cell cap truncates a blast in y-then-x order, a diagonal staircase wall
   may leak power between its cells, and `ResidentSimulation` keeps the square
   rule until it is removed. An explosive projectile that hits an indestructible

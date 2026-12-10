@@ -1157,7 +1157,7 @@ public struct Simulation {
         allFlashCells.append(contentsOf: blastFlashCells)
         pendingExplosions.removeAll()
 
-        // Union blast-affected cells into moved to prevent double-update in this tick.
+        // Mark the destroyed and crumbled (claimed) cells as moved this tick.
         moved.formUnion(Array(explodedCells))
 
         // PROJECTILE PASS: advance projectiles after explosions, before tick publish.
@@ -2189,8 +2189,10 @@ extension Simulation {
     /// become empty, fire or steam (hot gas), may throw debris, heat flammable
     /// neighbours, and destroyed gunpowder enqueues a chained explosion
     /// (radius 3, power 100) processed after this pass. Crumbled cells only
-    /// turn to sand. Every reached cell is claimed in `explodedCells`, and
-    /// destroyed cells count toward `maxBlastCellsPerTick`.
+    /// turn to sand. Destroyed and crumbled cells are claimed in
+    /// `explodedCells` (no later blast in the pass changes them again); a
+    /// spared cell is not claimed, so a later blast may still destroy it.
+    /// Destroyed cells count toward `maxBlastCellsPerTick`.
     ///
     /// Damage, audio, the flash at the center and the rigid-body impulse use
     /// `input.center`.
@@ -2310,8 +2312,11 @@ extension Simulation {
                 let pos = CellPosition(x: origin.x + dx, y: origin.y + dy)
                 guard canVisit(pos) else { continue }
                 let fate = plan[planIndex(dx, dy)].fate
-                guard fate != .unreached else { continue }
-                guard explodedCells.insert(pos).inserted else { continue } // Each cell detonates at most once per tick
+                // A spared cell is not claimed, so a later, stronger blast in the
+                // same pass can still destroy or crumble it. Destroyed and
+                // crumbled cells are claimed: each changes at most once per pass.
+                guard fate != .unreached, fate != .spared else { continue }
+                guard explodedCells.insert(pos).inserted else { continue }
                 guard blastCellCount < maxBlastCellsPerTick else { continue } // Per-tick blast cap
 
                 switch fate {

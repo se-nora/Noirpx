@@ -209,6 +209,52 @@ final class ScenarioCaptureTests: XCTestCase {
         XCTAssertEqual(result.finalSessionDigest, mirror.run.sessionDigest)
     }
 
+    /// Every scenario frame is lit: the cells pass through the game's light
+    /// map over `ScenarioRender.ambientLevel` before upscale and caption: each
+    /// channel is its base value times `ambientLevel` plus the light there.
+    func testRenderAppliesLightingOverScenarioAmbient() throws {
+        XCTAssertGreaterThan(ScenarioRender.ambientLevel, RenderLightSource.defaultAmbientLevel)
+        XCTAssertLessThan(ScenarioRender.ambientLevel, 1)
+        let scenario = SandboxFixture.scenario(durationTicks: 2)
+        let width = 128
+        let height = 128
+        let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
+                                                     center: scenario.camera.center,
+                                                     longEdgeCells: scenario.camera.longEdgeCells,
+                                                     worldBounds: worldBounds))
+        var mirror = try SandboxRunner(scenario: scenario)
+        try mirror.step()
+        try mirror.step()
+        let run = mirror.run
+        let snapshot = run.simulation.snapshot
+        let unlit = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
+                                            creatures: run.creatures, pickups: run.pickups, frame: 0).pixels
+        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
+        let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0)
+
+        var dimmed = 0
+        for pixel in 0..<(viewport.columns * viewport.rows) {
+            let offset = pixel * 4
+            for channel in offset..<(offset + 3) {
+                let factor = min(max(ScenarioRender.ambientLevel + Float(light[channel]) / 255, 0), LightingPass.maxBrightness)
+                let expected = min(255, (Float(unlit[channel]) * factor).rounded(.toNearestOrEven))
+                XCTAssertEqual(lit[channel], UInt8(expected), "pixel \(pixel)")
+                if lit[channel] < unlit[channel] { dimmed += 1 }
+            }
+            XCTAssertEqual(lit[offset + 3], unlit[offset + 3])
+        }
+        XCTAssertGreaterThan(dimmed, 0, "cells away from light are dimmed toward the ambient")
+
+        var expectedFrame = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows,
+                                           toWidth: width, toHeight: height)
+        DisplayListRaster.composite(onto: &expectedFrame, ScenarioRender.captionList(title: scenario.title, width: width, height: height))
+        var frames: [[UInt8]] = []
+        _ = try ScenarioRender.render(scenario, width: width, height: height) { frames.append($0) }
+        XCTAssertEqual(frames.count, 1)
+        XCTAssertEqual(frames.first, expectedFrame, "the rendered frame is the lit frame")
+    }
+
     func testOddAndSingleTickDurationsEndOnTheFinalFrame() throws {
         for (ticks, expected) in [(1, 1), (2, 1), (5, 3)] {
             let result = try ScenarioRender.render(SandboxFixture.scenario(durationTicks: ticks), width: 64, height: 64) { _ in }

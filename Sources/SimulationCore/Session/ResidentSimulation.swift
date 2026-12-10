@@ -302,8 +302,7 @@ public struct ResidentSimulation {
 
                 let pos = CellPosition(x: center.x + dx, y: center.y + dy)
                 guard Self.contains(pos) else { continue }
-                guard explodedCells.insert(pos).inserted else { continue }
-                guard blastCellCount < maxBlastCellsPerTick else { continue }
+                guard !explodedCells.contains(pos) else { continue }
 
                 let cellMaterial = material(at: pos)
                 guard cellMaterial != .empty else { continue }
@@ -316,6 +315,11 @@ public struct ResidentSimulation {
 
                 let roll = Int(blastRoll(at: pos, tick: tick, salt: 0x517cc1b727220a95) % 100)
                 guard roll < destroyChance else { continue }
+
+                // Only a destroyed cell is claimed: a cell this blast spares stays
+                // open to a later, stronger blast in the same pass.
+                explodedCells.insert(pos)
+                guard blastCellCount < maxBlastCellsPerTick else { continue }
 
                 // Determine conversion: fire or steam based on material.
                 let conversionRoll = Int(blastRoll(at: pos, tick: tick, salt: 0x9a2e8b4f7c3d1a6e) % 100)

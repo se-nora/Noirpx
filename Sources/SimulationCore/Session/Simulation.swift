@@ -206,7 +206,7 @@ public struct Simulation {
     /// `mergePhasedWorkers` for the phased pass); `installResidentChunk`,
     /// `deallocateChunk` and `commitPhasedTable`'s provisional chunks publish too.
     /// Waking (`wakeChunk`/`wakeEdgeNeighbour`) never publishes.
-    /// Cleared by `takeDirtyChunks()` or at the start of the next tick (`advance()` line 413).
+    /// Cleared by `takeDirtyChunks()` or at the start of the next tick (`advance()`).
     private var dirtyChunks: Set<ChunkPosition> = []
     /// Bumped whenever `dirtyChunks` is cleared, so `SimulationChunk.dirtyGeneration`
     /// can prove membership without hashing on every cell write.
@@ -214,7 +214,7 @@ public struct Simulation {
 
     /// Set of chunk positions deallocated this tick (occupiedCount reached 0).
     /// Populated by `deallocateChunk(at:)`. Cleared by `takeRemovedChunks()` or at the
-    /// start of the next tick (`advance()` line 414).
+    /// start of the next tick (`advance()`).
     private var removedChunksThisTick: Set<ChunkPosition> = []
     /// Cache box for previous tick's published chunk snapshots (copy-on-write reuse).
     /// Clean chunks share these ChunkSnapshot values (arrays shared via Swift COW);

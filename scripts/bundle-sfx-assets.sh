@@ -88,6 +88,10 @@ creatureHurt|creature/generic_hurt|0.99
 creatureDeath|creature/generic_death|0.99
 impact-water|material/splash|1.05
 impact-fire|material/ignite|0.39|45
+impact-acid-rock|material/acid_sizzle|0.86|45
+impact-acid-sand|material/acid_sizzle|0.86|45
+impact-acid-corpse|material/acid_sizzle|0.86|45
+impact-lava-water|material/steam_hiss|0.76|45
 materialContact|@material-contact.caf|1.0
 '
 

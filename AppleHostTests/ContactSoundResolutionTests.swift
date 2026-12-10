@@ -38,7 +38,38 @@ final class ContactSoundResolutionTests: XCTestCase {
 
     func testWaterWinsOverFire() {
         XCTAssertEqual(resolve(.water, .fire), "impact-water")
-        XCTAssertEqual(resolve(.water, .lava), "impact-water")
+        XCTAssertEqual(resolve(.oil, .water), "impact-water")
+    }
+
+    func testReactionPairsResolveToTheirOwnSounds() {
+        let reactions: [(Material, Material, String)] = [
+            (.acid, .solid, "impact-acid-rock"),
+            (.acid, .sand, "impact-acid-sand"),
+            (.acid, .corpse, "impact-acid-corpse"),
+            (.lava, .water, "impact-lava-water"),
+        ]
+        for (a, b, key) in reactions {
+            XCTAssertEqual(resolve(a, b), key)
+            XCTAssertEqual(resolve(b, a), key)
+        }
+    }
+
+    func testOnlyTheFourReactionPairsChanged() {
+        let reactionKeys: Set = ["impact-acid-rock", "impact-acid-sand", "impact-acid-corpse", "impact-lava-water"]
+        let baseline = sounds.filter { !reactionKeys.contains($0.key) }
+
+        var changed: Set<Set<Material>> = []
+        for a in Material.allCases {
+            for b in Material.allCases where resolve(a, b) != resolve(a, b, in: baseline) {
+                changed.insert([a, b])
+            }
+        }
+        XCTAssertEqual(changed, [[.acid, .solid], [.acid, .sand], [.acid, .corpse], [.lava, .water]])
+
+        XCTAssertEqual(resolve(.acid, .solid, in: baseline), "materialContact")
+        XCTAssertEqual(resolve(.solid, .acid, in: baseline), "materialContact")
+        XCTAssertEqual(resolve(.lava, .water, in: baseline), "impact-water")
+        XCTAssertEqual(resolve(.water, .lava, in: baseline), "impact-water")
     }
 
     func testFireWinsOverOthers() {

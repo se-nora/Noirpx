@@ -117,7 +117,8 @@ Agents launch the app muted with `--muted` (or `NOIRPX_MUTED=1`) and use
 launch alone and leaves the saved mute setting as it is; the in-game Mute button
 still works. An argument beats the variable, `--muted` beats `--sound`, and any
 other variable value mutes with a warning on stderr. With neither, the saved
-setting applies:
+setting applies. Through `scripts/open-app.sh`, pass the argument rather than the
+variable:
 
 ```sh
 scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --muted

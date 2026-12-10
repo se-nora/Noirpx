@@ -86,6 +86,14 @@ final class HeadlessCommandTests: XCTestCase {
         }
     }
 
+    func testLaunchAcceptsSoundArguments() throws {
+        let base = ["Noirpx", "--headless", "--out", "/tmp/out", "--serve"]
+        let plain = try HeadlessOptions.parse(base)
+        for extra in ["--muted", "--sound"] {
+            XCTAssertEqual(try HeadlessOptions.parse(base + [extra]), plain, extra)
+        }
+    }
+
     func testStreamedRunStartIsParsedStrictly() throws {
         let base = ["Noirpx", "--headless", "--out", "/tmp/out", "--serve"]
         XCTAssertNil(try HeadlessOptions.parse(base).streamedRun)

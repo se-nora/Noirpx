@@ -1,7 +1,7 @@
 ---
 id: audio-mlx-sfx-new-events
 title: Sounds for player hurt and death, gold pickup, flask use and spell hits
-status: todo
+status: inprogress
 priority: 1
 complexity: 6
 track: noita

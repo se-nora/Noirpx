@@ -73,7 +73,7 @@ its own shot).
   applied after contact and blast damage.
 - The shooter is excluded from its own shot's creature hits. Player shots keep
   the `friendlyFire` behavior.
-- `SaveCodec.rulesVersion` is 19: saves from rules 18 are rejected.
+- `SaveCodec.rulesVersion` is 21: saves from rules 20 are rejected.
 - Showcase: `turretmoth-bolt-hits-player`, 73 ticks. MP4:
   `.goal/showcase/turretmoth-bolt-hits-player.mp4`.
 

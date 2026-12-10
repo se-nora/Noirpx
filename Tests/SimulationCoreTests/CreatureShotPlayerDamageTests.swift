@@ -171,11 +171,11 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
     func testSaveFromThePreviousRulesVersionIsRejected() throws {
         let codec = SaveCodec()
         var bytes = try codec.encodeRun(try CaveRun(seed: 1, width: 128, height: 64))
-        bytes[8] = 18
+        bytes[8] = 20
         bytes[9] = 0
 
         XCTAssertThrowsError(try codec.decodeRun(bytes)) {
-            XCTAssertEqual($0 as? SaveError, .unsupportedRulesVersion(18))
+            XCTAssertEqual($0 as? SaveError, .unsupportedRulesVersion(20))
         }
     }
 

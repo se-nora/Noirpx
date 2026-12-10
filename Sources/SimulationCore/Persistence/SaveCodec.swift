@@ -14,7 +14,7 @@ public struct SaveCodec: Sendable {
     /// Canonical run format; v5 adds deterministic material motion state.
     public static let v5FormatVersion: UInt16 = 5
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 20
+    public static let rulesVersion: UInt16 = 21
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)

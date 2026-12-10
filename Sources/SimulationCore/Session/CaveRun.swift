@@ -69,6 +69,12 @@ public struct CaveRun {
     /// applied through ordinary enqueued material commands, so it is not part of
     /// the simulation snapshot digest.
     public var flask: Flask = Flask()
+    /// Collected cells per material, filled by `collectFluid` and spent by `paintFromPalette`.
+    /// Session state: not in the snapshot, its digest, `sessionDigest` or saves; carried across levels.
+    public private(set) var materialPalette: [Material: Int] = [:]
+    public func paletteCount(for material: Material) -> Int { materialPalette[material] ?? 0 }
+    /// Palette keys by ascending `rawValue` (deterministic order for hosts).
+    public var paletteMaterials: [Material] { materialPalette.keys.sorted { $0.rawValue < $1.rawValue } }
     /// Player sounds accumulated during the current tick.
     struct PendingPlayerAudio {
         var hurtHitPoints = 0
@@ -79,6 +85,10 @@ public struct CaveRun {
 
     /// Chebyshev reach, in cells from the character center, for fluid interaction.
     public static let flaskReach = 3
+    /// Most distinct materials the palette holds; a new material beyond this is not stored.
+    public static let paletteMaxDistinctMaterials = 8
+    /// Most cells the palette stores for one material.
+    public static let paletteMaxCellsPerMaterial = 99
 
     /// Current level index (starts at 1). The next level's run, built by `exitSanctuary()` or the
     /// `.noSanctuary` branch of `nextLevel`, carries `level + 1`.
@@ -1158,6 +1168,7 @@ public struct CaveRun {
         var wands: [Wand]
         var runGold: Int
         var flask: Flask
+        var materialPalette: [Material: Int]
         var runKills: Int
         var activePerks: Set<PerkType>
         var perkMaxHealthBonus: Int
@@ -1175,6 +1186,7 @@ public struct CaveRun {
             wands: wands,
             runGold: runGold,
             flask: flask,
+            materialPalette: materialPalette,
             runKills: runKills,
             activePerks: activePerks,
             perkMaxHealthBonus: perkMaxHealthBonus,
@@ -1192,6 +1204,7 @@ public struct CaveRun {
         wands = state.wands
         runGold = state.runGold
         flask = state.flask
+        materialPalette = state.materialPalette
         runKills = state.runKills
         activePerks = state.activePerks
         perkMaxHealthBonus = state.perkMaxHealthBonus
@@ -1332,6 +1345,12 @@ public struct CaveRun {
         self.runGold = gold
     }
 
+    /// Test helper: sets one palette count directly; 0 removes the key. Ignores the slot cap.
+    mutating func testSetPaletteCount(_ count: Int, for material: Material) {
+        precondition((0...Self.paletteMaxCellsPerMaterial).contains(count))
+        materialPalette[material] = count == 0 ? nil : count
+    }
+
     /// Core-owned purchase API for sanctuary shop offers.
     /// Validates gold, deducts, grants spell/wand to first wand, removes offer from inventory.
     /// Returns .success, .insufficientGold, or .invalidOffer.
@@ -1456,6 +1475,7 @@ public struct CaveRun {
     /// Attempts to collect a single cell of liquid at `position` into the flask.
     /// - Returns: `true` if a liquid cell was collected.
     /// - Requires: playing outcome, flask not full, position within reach, and target is a collectible liquid.
+    /// Also adds the cell to the material palette unless level completion is latched.
     @discardableResult
     public mutating func collectFluid(at position: CellPosition) -> Bool {
         guard outcome == .playing, !flask.isFull else { return false }
@@ -1471,6 +1491,7 @@ public struct CaveRun {
 
         let collected = flask.collect(material: material, cells: 1)
         guard collected > 0 else { return false }
+        if !levelComplete { addToPalette(material) }
 
         try? simulation.enqueue(SimulationCommand(tick: nextTick, position: position, material: .empty))
         simulation.emitFlaskCollectAudio(position: position, material: material)
@@ -1503,6 +1524,40 @@ public struct CaveRun {
         try? simulation.enqueue(SimulationCommand(tick: nextTick, position: position, material: material))
         simulation.emitFlaskPourAudio(position: position, material: material)
         return true
+    }
+
+    /// Paints one palette cell of `material` at `position` on the next tick and spends it.
+    /// Requires: playing, completion not latched, `material` not `.empty` or indestructible,
+    /// a palette cell of it, position in flask reach and bounds, target empty, outside the body.
+    /// Emits no audio. Limitation: checks the pre-tick snapshot, so repeated same-tick calls
+    /// on one target each spend a cell.
+    @discardableResult
+    public mutating func paintFromPalette(material: Material, at position: CellPosition) -> Bool {
+        guard outcome == .playing, !levelComplete else { return false }
+        guard material != .empty, !material.isIndestructible else { return false }
+        guard let count = materialPalette[material], count > 0 else { return false }
+        guard withinFlaskReach(position) else { return false }
+        guard Simulation.coordinateBounds.contains(position.x),
+              Simulation.coordinateBounds.contains(position.y) else { return false }
+        guard simulation.materialForGameplay(at: position) == .empty else { return false }
+        guard !character.contains(position) else { return false }
+        let (nextTick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
+        guard !overflow else { return false }
+        do {
+            try simulation.enqueue(SimulationCommand(tick: nextTick, position: position, material: material))
+        } catch { return false }
+        materialPalette[material] = count > 1 ? count - 1 : nil
+        return true
+    }
+
+    /// Adds one cell: an existing slot grows up to the per-material cap; a new
+    /// material takes a slot only while fewer than 8 are used. Otherwise no-op.
+    private mutating func addToPalette(_ material: Material) {
+        if let count = materialPalette[material] {
+            materialPalette[material] = min(count + 1, Self.paletteMaxCellsPerMaterial)
+        } else if materialPalette.count < Self.paletteMaxDistinctMaterials {
+            materialPalette[material] = 1
+        }
     }
 
     /// Shatters the flask at `impact`, spilling all contents around the impact cell.

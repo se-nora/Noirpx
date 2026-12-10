@@ -2,7 +2,7 @@ import SimulationCore
 
 extension SandboxScenario {
     /// Two equal, round pockets of gunpowder blow inside one thick rock mass.
-    /// The open pocket leaves a round, sand-floored crater; the pocket beside an
+    /// The open pocket leaves a round, sand-floored crater; the pocket beside a
     /// crystal wall leaves the same crater cut flat at the wall, with the rock
     /// behind the wall whole. Crystal (hardness 255) survives every blast and
     /// absorbs more than a gunpowder blast's power, so it shadows like an

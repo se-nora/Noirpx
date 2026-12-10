@@ -362,7 +362,7 @@ final class SandboxShowcaseTests: XCTestCase {
         // Measured: the open pocket's chain flashes at ticks 9, 10, 12 and 14,
         // the pocket at the wall at ticks 31 and 32 (fire painted at 8 and 30).
         XCTAssertEqual(creationTicks, [9, 10, 12, 14, 31, 32])
-        XCTAssertLessThanOrEqual(lastMaterialChange, 66, "the aftermath settles by tick 66")
+        XCTAssertEqual(lastMaterialChange, 66, "the aftermath settles at tick 66")
         XCTAssertEqual(scenario.durationTicks, 66 + 30, "a half-second hold after the last visible change")
         XCTAssertTrue(final.blastFlash.cells.isEmpty, "the flash is gone at the end of the time box")
     }

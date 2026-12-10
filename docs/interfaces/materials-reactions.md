@@ -102,7 +102,7 @@ square of Chebyshev radius around the center with destruction chance
 Creature deaths leave remains cells (see
 [Cave world and Cave Run](cave-world-and-cave-run.md#creature-death-outputs)).
 All three are powders that block the character and settle like sand. These
-rules belong to `SaveCodec.rulesVersion` 18.
+rules belong to `SaveCodec.rulesVersion` 19.
 
 - `corpse` (18): `CorpseBehavior` is a `FlammableBehavior` (hardness 20,
   ignition threshold 60, burnout age 40) that moves through a private

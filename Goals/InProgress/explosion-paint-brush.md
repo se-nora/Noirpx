@@ -1,7 +1,7 @@
 ---
 id: explosion-paint-brush
 title: Draw explosions with the paint tool, sized by the brush radius
-status: todo
+status: inprogress
 priority: 3
 complexity: 6
 track: noita

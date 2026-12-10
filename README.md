@@ -265,10 +265,10 @@ xcodebuild test -scheme Noirpx -destination 'platform=macOS'
 `scripts/checks.sh <worktree> --full` is the merge gate and runs every
 automated test: the warning gate, the test inventory, the unit tests with the
 slow tier and the env-gated tests (`NOIRPX_SLOW_TESTS` and `NOIRPX_BENCHMARK`
-are set by the step), the script self-tests, the audio asset
-check, all of `AppleHostTests`, the replay cross-check, the phased replay gate
-under ThreadSanitizer, the headless smoke test and the repository gates. It
-ends with the executed and skipped counts. The host tests run against a
+are set by the step), the script self-tests, all of `AppleHostTests`, the audio
+origin check of the Release bundle, the replay cross-check, the phased replay
+gate under ThreadSanitizer, the headless smoke test and the repository gates.
+It ends with the executed and skipped counts. The host tests run against a
 Release build (`ENABLE_TESTABILITY=YES`, into `DerivedData/mac-release`): the
 app's Metal shaders compile only at run time, and a Release-only break is the
 one a Debug run misses. `iOSDeviceTests` (physical iPhone) is the only suite

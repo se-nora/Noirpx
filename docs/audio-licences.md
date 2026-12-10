@@ -9,10 +9,14 @@ model or its licence version changes.
 
 | Assets | Made with | Licence of the tool | May ship in a sold build | Obligations |
 |---|---|---|---|---|
-| `Assets/audio/sfx/<category>/*.m4a` (394 takes) | Stable Audio 3 Medium (`stabilityai/stable-audio-3-medium`, SAME-L autoencoder, T5Gemma text encoder) | Stability AI Community License; Gemma Terms of Use for the text encoder | Yes, below USD 1 M annual revenue | See below |
+| `Assets/audio/sfx/<category>/*.m4a` (394 takes); the wired takes ship as unchanged copies in `AppleHost/Resources/Audio/sfx/` | Stable Audio 3 Medium (`stabilityai/stable-audio-3-medium`, SAME-L autoencoder, T5Gemma text encoder) | Stability AI Community License; Gemma Terms of Use for the text encoder | Yes, below USD 1 M annual revenue | See below |
 | `Assets/audio/music/**/*.m4a` | ACE-Step 1.5 (code and weights MIT) | MIT | Yes | None for the audio; MIT binds copies of the software, which the game does not ship |
-| `Assets/audio/sfx/*.wav` (22 files, in the folder root) | AudioGen (`facebook/audiogen-medium` through mlx-audiocraft) | Weights CC-BY-NC 4.0 | **No.** Development builds only, never a sold or public release | Replace before release (`sfx-integrate`) |
-| `AppleHost/Resources/Audio/*.caf` today | `scripts/generate-audio-assets.py` (procedural, own code) | Project licence | Yes | None |
+| `AppleHost/Resources/Audio/material-contact.caf` | `scripts/generate-audio-assets.py` (procedural, own code) | Project licence | Yes | None |
+
+AudioGen (`facebook/audiogen-medium`) weights are CC-BY-NC 4.0, so no file
+derived from them may ship; the repository holds none, and
+`scripts/check-bundle-audio-origin.py` fails a bundle that holds an audio file
+of unknown origin.
 
 Used only during generation and not shipped: LAION CLAP
 (`laion/larger_clap_general`) scores takes in `sfx_qa.py`; Stable Audio 3
@@ -34,8 +38,8 @@ Small-SFX, Stable Audio Open and MOSS-SoundEffect were tried and not used.
   agreement, a "Notice" file and "Powered by Stability AI" are required. The
   game contains outputs but no part of the model, so it is arguably not such
   a product; that reading is the one open point. The game shows "Sound
-  effects powered by Stability AI" in its credits anyway, which costs nothing
-  and covers the attribution part of the doubt.
+  effects powered by Stability AI" at the foot of its settings screen anyway,
+  which costs nothing and covers the attribution part of the doubt.
 - **Use restrictions.** Use must follow Stability AI's Acceptable Use Policy,
   and outputs must not be used to train or improve a foundational generative
   model.
@@ -55,12 +59,14 @@ shipped audio.
 ## Release checklist
 
 - [ ] Owner registered commercial use at stability.ai/community-license.
-- [ ] Credits show "Sound effects powered by Stability AI" (`sfx-integrate`).
+- [x] Credits show "Sound effects powered by Stability AI" (settings screen,
+      every tab).
 - [ ] Owner decided on the open point of section IV(a): if the game is read
       as "a product that uses any portion of" the model, it must also ship a
       copy of the Community License and a "Notice" text file with the
       attribution sentence from IV(a)(ii). Shipping both is the conservative
       choice and costs two text files in the bundle.
-- [ ] No file derived from the AudioGen WAVs is in the app bundle
-      (`sfx-integrate` checks this).
+- [x] No file derived from the AudioGen WAVs is in the app bundle
+      (`scripts/checks.sh <worktree> --full` checks the Release bundle's audio
+      origins).
 - [ ] This page re-checked against the current licence files.

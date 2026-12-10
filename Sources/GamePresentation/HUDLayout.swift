@@ -10,12 +10,17 @@ import SimulationCore
 public enum HUDLayout {
     // MARK: - Settings screen
 
+    /// Attribution of the generated sound effects (docs/audio-licences.md).
+    static let soundEffectsCredit = "Sound effects powered by Stability AI"
+
     /// Full-screen settings overlay: dim scrim + panel with a tab bar
     /// (Audio/Graphics/Controls/Accessibility) and the selected tab's content.
     /// The panel lies inside the safe-area rect, and tabs and controls are
     /// placed from the panel's width: the tab bar takes fewer columns, option
     /// buttons wrap, and a control moves under its label when the panel is
     /// narrow. Spacing tightens when the roomy rows are too tall for the panel.
+    /// The sound-effects credit closes the panel on every tab, on two lines
+    /// when it is too wide for one.
     public static func settingsScreen(width: Int, height: Int, state: DisplayListState) -> DisplayList {
         var list = DisplayList(width: width, height: height)
         guard width > 0, height > 0 else { return list }
@@ -43,6 +48,11 @@ public enum HUDLayout {
         let contentX = panelX + ip
         let contentW = max(0, panelW - 2 * ip)
         let contentBottom = panelY + panelH - ip
+        let creditLines = BitmapFont.textWidth(soundEffectsCredit) <= contentW
+            ? [soundEffectsCredit]
+            : ["Sound effects powered by", "Stability AI"]
+        let creditTop = contentBottom - creditLines.count * lh
+        let bodyBottom = creditTop - 6
 
         func body(_ metrics: SettingsMetrics) -> (items: [DisplayItem], bottom: Int) {
             var body = DisplayList(width: width, height: height)
@@ -64,10 +74,14 @@ public enum HUDLayout {
         }
 
         let roomy = body(SettingsMetrics(lineHeight: lh, rowHeight: lh + 20, rowGap: 12, sectionGap: 16))
-        let fitted = roomy.bottom <= contentBottom
+        let fitted = roomy.bottom <= bodyBottom
             ? roomy
             : body(SettingsMetrics(lineHeight: lh, rowHeight: max(24, lh + 8), rowGap: 4, sectionGap: 6))
         list.append(contentsOf: fitted.items)
+
+        for (index, line) in creditLines.enumerated() {
+            list.append(.text(rect: DisplayRect(x: contentX, y: creditTop + index * lh, width: BitmapFont.textWidth(line), height: lh), runs: [DisplayTextRun(text: line, color: .rgba(180, 180, 180, 255))], baselineFromTop: BitmapFont.centeredBaseline(inHeight: lh)))
+        }
 
         return list
     }
@@ -122,7 +136,7 @@ public enum HUDLayout {
         let tabs = SettingsTab.allCases
         let gap = 8
         let tabHeight = metrics.lineHeight + 10
-        let widestLabel = (tabs.map { BitmapFont.textWidth($0.label) }.max() ?? 0) + 8
+        let widestLabel = (tabs.map { BitmapFont.textWidth($0.label) }.max() ?? 0) + 2
         func cellWidth(_ columns: Int) -> Int { min(120, (width - (columns - 1) * gap) / columns) }
         let columns = [4, 2].first { cellWidth($0) >= widestLabel } ?? 1
         let tabWidth = max(0, cellWidth(columns))

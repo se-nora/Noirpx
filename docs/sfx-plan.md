@@ -2,16 +2,16 @@
 
 Catalog of the game's generated sound effects: what plays each sound, how many
 takes, how long, and the prompt. The source of truth is
-`scripts/generate-sfx.ps1` (one `Gen` line per sound); this table is its
-`-Catalog` output. Setup and workflow: [audio-generation.md](audio-generation.md).
+`scripts/generate-sfx.ps1` (one `Gen` line per sound); this table lists its
+catalog. Setup and workflow: [audio-generation.md](audio-generation.md).
 Goal: `Goals/Todo/sfx-generate.md`.
 
 ## Design
 
 - **Takes.** Sounds heard many times a minute get 4-6 takes (footsteps, gold,
   hits, casts, splashes); explosions 3 per tier; rare one-offs 1-2. The game
-  picks a take at random per play (a later goal), so repeats stop sounding
-  like one recording.
+  picks a take per play from a seeded generator, never the same one twice in a
+  row, so repeats do not sound like one recording.
 - **Generator.** Stable Audio 3 Medium (1.4B), 44.1 kHz stereo, 8 steps;
   about 1 s per take and 8.7 GB of VRAM on an RTX 2080 Ti, so the whole
   catalog renders in about 6 minutes. Without Triton (Windows) the generator
@@ -35,7 +35,7 @@ Goal: `Goals/Todo/sfx-generate.md`.
 - **Level.** Every take is levelled to -20 dBFS RMS (measured over its louder
   half, so silence does not count) with peaks at most -1 dBFS. Peak
   normalisation alone made noisy sounds (fire, steam) far louder than tonal
-  ones. The mixer sets the per-event level in the game.
+  ones. The game sets each key's level with its gain in `AudioManifest.json`.
 - **Checked.** `scripts/audio-gen/sfx_qa.py` scores every take against its
   prompt (LAION CLAP) and for noise (spectral flatness), and every loop for
   its seam (spectral change across the wrap, no bigger than the loop's own
@@ -48,13 +48,12 @@ Goal: `Goals/Todo/sfx-generate.md`.
   landing, hurt, death, low-stamina breathing) and lighter footsteps say so.
 - **Spells.** Casts are dark and mysterious, low-pitched whooshes and hums,
   not bright fairy chimes.
-- **Plays on.** `AudioEvent` cases that exist today, or "needs a hook" with
-  the action that would play it. "today X.wav" names the existing AudioGen
-  file a sound replaces.
+- **Plays on.** The `AudioEvent` case that plays the sound, or "needs a hook"
+  with the action that would play it. The wired keys, their takes and gains are
+  in `scripts/bundle-sfx-assets.sh`; see
+  [host-and-input.md](interfaces/host-and-input.md#sound-effects).
 - **Creature vocals.** Each of the 21 species gets its own hurt (3 takes)
-  and death (2 takes), plus a generic pair for the fallback, replacing the
-  procedural `creature-<id>-hurt/-death.caf` from
-  `audio-assets-creature-vocals`.
+  and death (2 takes), plus a generic pair for the fallback.
 
 ## Licence
 
@@ -84,8 +83,8 @@ published scores, but its weights are CC-BY-NC).
 | `player/jump` | needs a hook (jump) | 4 | 0.7 s |  | young woman jumping, short soft effort exhale, light boot push-off and cloth whoosh, close, dry |
 | `player/land_soft` | needs a hook (landing) | 4 | 0.6 s |  | light landing on cave floor, soft boot thud, cloth rustle, close, dry foley |
 | `player/land_hard` | needs a hook (landing after a long fall) | 4 | 0.9 s |  | heavy landing on rock after a fall, boots hit the stone floor with a hard thud, a woman exhales sharply, close, dry foley |
-| `player/hurt` | needs a hook (player damage: audio-mlx-sfx-new-events; today player_hurt.wav) | 5 | 0.8 s |  | young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry |
-| `player/death` | needs a hook (player death: audio-mlx-sfx-new-events; today player_death.wav) | 2 | 3 s |  | young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark |
+| `player/hurt` | needs a hook (player damage: audio-mlx-sfx-new-events) | 5 | 0.8 s |  | young woman getting hit, short sharp female pain grunt, dull impact thud with leather armour rattle, close, dry |
+| `player/death` | needs a hook (player death: audio-mlx-sfx-new-events) | 2 | 3 s |  | young woman dying, final pained female gasp and fading breath, body collapsing onto rock, gear clattering, dark |
 | `player/dig` | needs a hook (dig) | 5 | 1 s |  | magic dig into rock, chunks of stone breaking loose and crumbling, close, dry |
 | `player/kick` | needs a hook (kick) | 4 | 0.7 s |  | boot kicking a stone block, solid thump, close, dry foley |
 | `player/wall_slide` | needs a hook (wall slide) | 2 | 12 s | loop | steady continuous scraping of gloves and boots sliding down a rough rock wall, even and sustained, close |
@@ -106,31 +105,31 @@ published scores, but its weights are CC-BY-NC).
 | `wand/fizzle` | needs a hook (cast with empty mana) | 4 | 0.8 s |  | failed spell fizzle, weak sputtering spark and puff, short |
 | `wand/recharge` | needs a hook (wand recharged) | 3 | 1.2 s |  | magic wand recharging, rising soft hum ending in a gentle click, short |
 | `wand/slot_switch` | needs a hook (wand slot switch) | 4 | 0.4 s |  | quick wooden wand handling click and soft magical tick, very short |
-| `wand/spell_hit` | needs a hook (spell hits a creature: audio-mlx-sfx-new-events; today spell_hit.wav) | 5 | 0.8 s |  | magic projectile impact on rock, sharp burst and debris crackle, short |
+| `wand/spell_hit` | needs a hook (spell hits a creature: audio-mlx-sfx-new-events) | 5 | 0.8 s |  | magic projectile impact on rock, sharp burst and debris crackle, short |
 | `pickup/gold` | needs a hook (gold pickup: audio-mlx-sfx-new-events) | 6 | 0.6 s |  | picking up a few gold coins, bright metallic clink, short |
-| `pickup/flask_collect` | needs a hook (flask collect: audio-mlx-sfx-new-events; today flask_collect.wav) | 4 | 0.8 s |  | picking up a glass potion flask, glass clink and liquid slosh, short |
-| `pickup/flask_pour` | needs a hook (flask pour: audio-mlx-sfx-new-events; today flask_pour.wav) | 3 | 2 s |  | pouring liquid out of a glass flask, glugging stream, close |
-| `pickup/flask_throw` | needs a hook (flask throw: audio-mlx-sfx-new-events; today flask_throw.wav) | 4 | 0.8 s |  | throwing a glass flask, quick whoosh with liquid slosh, short |
-| `pickup/item` | needs a hook (item pickup, once there are items; today item_pickup.wav) | 4 | 0.8 s |  | picking up a small metal and leather item, short pleasant rustle and clink |
+| `pickup/flask_collect` | needs a hook (flask collect: audio-mlx-sfx-new-events) | 4 | 0.8 s |  | picking up a glass potion flask, glass clink and liquid slosh, short |
+| `pickup/flask_pour` | needs a hook (flask pour: audio-mlx-sfx-new-events) | 3 | 2 s |  | pouring liquid out of a glass flask, glugging stream, close |
+| `pickup/flask_throw` | needs a hook (flask throw: audio-mlx-sfx-new-events) | 4 | 0.8 s |  | throwing a glass flask, quick whoosh with liquid slosh, short |
+| `pickup/item` | needs a hook (item pickup, once there are items) | 4 | 0.8 s |  | picking up a small metal and leather item, short pleasant rustle and clink |
 | `pickup/perk` | needs a hook (perk taken) | 2 | 2 s |  | mystical power gained, deep resonant shimmer swelling and settling, magical |
 | `material/explosion_small` | AudioEvent.explosion (low power) | 3 | 2 s |  | small explosion in a cave, sharp blast, dirt and pebbles falling |
 | `material/explosion_medium` | AudioEvent.explosion (mid power) | 3 | 3 s |  | medium explosion in a cave, punchy blast, rumbling debris |
 | `material/explosion_large` | AudioEvent.explosion (high power) | 3 | 4.5 s |  | huge explosion in a cave, deep boom, shockwave, long rumbling collapse |
 | `material/ignite` | materialContact fire (new fire) | 4 | 1 s |  | fire igniting, quick whoosh as flames catch, short |
-| `material/fire` | materialContact fire (ongoing); today fire_crackle.wav | 2 | 16 s | loop | steady crackling fire, burning wood and oil, flames, close |
-| `material/splash` | materialContact water; today water_splash.wav | 5 | 1 s |  | splash into water, falling debris hitting a pool, close |
-| `material/water_flow` | materialContact water (flowing); today water_flow.wav | 2 | 16 s | loop | steady trickling water flowing over cave rocks, close |
-| `material/lava_bubble` | materialContact lava; today lava_bubble.wav | 4 | 1.5 s |  | thick molten lava bubble popping, deep gloopy burst |
-| `material/acid_sizzle` | materialContact acid; today acid_sizzle.wav | 4 | 1.5 s |  | acid eating through rock, harsh fizzing sizzle |
-| `material/steam_hiss` | materialContact water+lava/fire; today steam_hiss.wav | 4 | 1.5 s |  | steam bursting from water on hot rock, sharp hiss |
+| `material/fire` | materialContact fire (ongoing) | 2 | 16 s | loop | steady crackling fire, burning wood and oil, flames, close |
+| `material/splash` | materialContact water | 5 | 1 s |  | splash into water, falling debris hitting a pool, close |
+| `material/water_flow` | materialContact water (flowing) | 2 | 16 s | loop | steady trickling water flowing over cave rocks, close |
+| `material/lava_bubble` | materialContact lava | 4 | 1.5 s |  | thick molten lava bubble popping, deep gloopy burst |
+| `material/acid_sizzle` | materialContact acid | 4 | 1.5 s |  | acid eating through rock, harsh fizzing sizzle |
+| `material/steam_hiss` | materialContact water+lava/fire | 4 | 1.5 s |  | steam bursting from water on hot rock, sharp hiss |
 | `material/ice_crack` | needs a hook (ice cracks) | 4 | 1 s |  | ice cracking under stress, sharp creaking snap |
 | `material/ice_shatter` | needs a hook (ice breaks) | 4 | 1.5 s |  | block of ice shattering into pieces, crystalline crash and tinkle |
-| `material/rock_crumble` | materialContact rock; today rock_crumble.wav | 5 | 1.5 s |  | rocks crumbling and tumbling down, gravel cascade |
-| `material/sand_pour` | materialContact sand; today sand_shift.wav | 4 | 2 s |  | loose sand pouring and shifting, soft hiss of grains |
+| `material/rock_crumble` | materialContact rock | 5 | 1.5 s |  | rocks crumbling and tumbling down, gravel cascade |
+| `material/sand_pour` | materialContact sand | 4 | 2 s |  | loose sand pouring and shifting, soft hiss of grains |
 | `material/gunpowder_fizz` | materialContact gunpowder + fire | 3 | 1.5 s |  | gunpowder fuse fizzing and sparking, crackling hiss |
-| `material/electric_zap` | materialContact electricity; today electric_zap.wav | 5 | 1 s |  | electric spark zap, crackling discharge, short |
+| `material/electric_zap` | materialContact electricity | 5 | 1 s |  | electric spark zap, crackling discharge, short |
 | `material/gas_whoosh` | materialContact gas + fire | 3 | 2 s |  | flammable gas igniting, sudden deep whoosh of fire |
-| `material/gas_hiss` | materialContact gas; today gas_hiss.wav | 2 | 10 s | loop | steady gas leaking from a crack, soft continuous hiss |
+| `material/gas_hiss` | materialContact gas | 2 | 10 s | loop | steady gas leaking from a crack, soft continuous hiss |
 | `world/cave_in` | needs a hook (world event: cave-in) | 2 | 6 s |  | cave ceiling collapsing, deep rumble, falling boulders, dust |
 | `world/flood_pulse` | needs a hook (world event: flood pulse) | 2 | 5 s |  | sudden rush of floodwater through tunnels, roaring surge |
 | `world/gas_sweep` | needs a hook (world event: gas sweep) | 2 | 5 s |  | poison gas sweeping through a cave, eerie low hissing rush |
@@ -138,8 +137,8 @@ published scores, but its weights are CC-BY-NC).
 | `world/falling_ice` | needs a hook (BiomeHazard.fallingIce) | 4 | 2 s |  | icicle breaking off a cave ceiling and smashing on the ground |
 | `world/level_exit` | needs a hook (level exit) | 2 | 3 s |  | magical portal opening and pulling you through, deep whoosh and shimmer |
 | `world/sanctuary_enter` | needs a hook (sanctuary enter) | 1 | 4 s |  | heavy stone door opening into a calm sanctuary, warm resonant hum |
-| `world/door_open` | needs a hook (door opens, once there are doors; today door_open.wav) | 2 | 1.5 s |  | heavy wooden door creaking open, iron hinges |
-| `world/door_close` | needs a hook (door closes, once there are doors; today door_close.wav) | 2 | 1.2 s |  | heavy wooden door slamming shut, iron latch |
+| `world/door_open` | needs a hook (door opens, once there are doors) | 2 | 1.5 s |  | heavy wooden door creaking open, iron hinges |
+| `world/door_close` | needs a hook (door closes, once there are doors) | 2 | 1.2 s |  | heavy wooden door slamming shut, iron latch |
 | `creature/attack_swipe` | needs a hook (melee attack) | 5 | 0.7 s |  | creature claw swipe, fast whoosh, short |
 | `creature/spit` | needs a hook (spitling, turretmoth shot) | 4 | 0.8 s |  | creature spitting a glob of slime, wet launch, short |
 | `creature/alert` | needs a hook (creature notices player) | 4 | 1 s |  | small cave creature alarmed chitter and hiss, short, no human voice |
@@ -148,50 +147,50 @@ published scores, but its weights are CC-BY-NC).
 | `creature/boss_roar` | needs a hook (boss appears) | 2 | 4 s |  | monstrous roar of a huge cave beast, deep and terrifying, echoing |
 | `creature/boss_phase` | needs a hook (boss phase change) | 2 | 4 s |  | giant monster enraged, deep guttural growl with rumbling ground |
 | `creature/boss_slam` | needs a hook (boss slam attack) | 3 | 2.5 s |  | enormous creature slamming the ground, heavy impact, rocks shaking |
-| `creature/generic_hurt` | creatureHurt (fallback; today creature-hurt.caf) | 3 | 0.5 s |  | small cave creature hurt, short pained squeal, close, dry, no human voice |
-| `creature/generic_death` | creatureDeath (fallback; today creature-death.caf) | 2 | 1 s |  | small cave creature dying, fading pained cry, close, dry, no human voice |
-| `creature/crawler_hurt` | creatureHurt crawler (today creature-crawler-hurt.caf) | 3 | 0.5 s |  | small fleshy cave crawler bug, chittering insect, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/crawler_death` | creatureDeath crawler (today creature-crawler-death.caf) | 2 | 1 s |  | small fleshy cave crawler bug, chittering insect, dying, fading death cry, close, dry, no human voice |
-| `creature/basher_hurt` | creatureHurt basher (today creature-basher-hurt.caf) | 3 | 0.5 s |  | armored beetle-like cave brute, heavy shell, low growl, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/basher_death` | creatureDeath basher (today creature-basher-death.caf) | 2 | 1 s |  | armored beetle-like cave brute, heavy shell, low growl, dying, fading death cry, close, dry, no human voice |
-| `creature/scuttler_hurt` | creatureHurt scuttler (today creature-scuttler-hurt.caf) | 3 | 0.5 s |  | small insect bug, fast clicking chitter, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/scuttler_death` | creatureDeath scuttler (today creature-scuttler-death.caf) | 2 | 1 s |  | small insect bug, fast clicking chitter, dying, fading death cry, close, dry, no human voice |
-| `creature/bounder_hurt` | creatureHurt bounder (today creature-bounder-hurt.caf) | 3 | 0.5 s |  | round fleshy hopping cave creature, springy croak, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/bounder_death` | creatureDeath bounder (today creature-bounder-death.caf) | 2 | 1 s |  | round fleshy hopping cave creature, springy croak, dying, fading death cry, close, dry, no human voice |
-| `creature/skitter_hurt` | creatureHurt skitter (today creature-skitter-hurt.caf) | 3 | 0.5 s |  | tiny skittering cave critter, squeaky chirp, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/skitter_death` | creatureDeath skitter (today creature-skitter-death.caf) | 2 | 1 s |  | tiny skittering cave critter, squeaky chirp, dying, fading death cry, close, dry, no human voice |
-| `creature/emberwing_hurt` | creatureHurt emberwing (today creature-emberwing-hurt.caf) | 3 | 0.5 s |  | fiery flying cave bat creature, crackling embers, screech, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/emberwing_death` | creatureDeath emberwing (today creature-emberwing-death.caf) | 2 | 1 s |  | fiery flying cave bat creature, crackling embers, screech, dying, fading death cry, close, dry, no human voice |
-| `creature/slimeskimmer_hurt` | creatureHurt slimeskimmer (today creature-slimeskimmer-hurt.caf) | 3 | 0.5 s |  | slimy swimming cave creature, wet gurgle, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/slimeskimmer_death` | creatureDeath slimeskimmer (today creature-slimeskimmer-death.caf) | 2 | 1 s |  | slimy swimming cave creature, wet gurgle, dying, fading death cry, close, dry, no human voice |
-| `creature/crystalstalker_hurt` | creatureHurt crystalstalker (today creature-crystalstalker-hurt.caf) | 3 | 0.5 s |  | crystal-shelled climbing cave stalker, glassy clicking, resonant chime, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/crystalstalker_death` | creatureDeath crystalstalker (today creature-crystalstalker-death.caf) | 2 | 1 s |  | crystal-shelled climbing cave stalker, glassy clicking, resonant chime, dying, fading death cry, close, dry, no human voice |
-| `creature/spitling_hurt` | creatureHurt spitling (today creature-spitling-hurt.caf) | 3 | 0.5 s |  | small flying fire-spitting cave creature, hissing gurgle, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/spitling_death` | creatureDeath spitling (today creature-spitling-death.caf) | 2 | 1 s |  | small flying fire-spitting cave creature, hissing gurgle, dying, fading death cry, close, dry, no human voice |
-| `creature/chargeshade_hurt` | creatureHurt chargeshade (today creature-chargeshade-hurt.caf) | 3 | 0.5 s |  | shadowy charging cave beast, breathy snarl, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/chargeshade_death` | creatureDeath chargeshade (today creature-chargeshade-death.caf) | 2 | 1 s |  | shadowy charging cave beast, breathy snarl, dying, fading death cry, close, dry, no human voice |
-| `creature/burstback_hurt` | creatureHurt burstback (today creature-burstback-hurt.caf) | 3 | 0.5 s |  | bloated flying spore creature, puffy wheeze, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/burstback_death` | creatureDeath burstback (today creature-burstback-death.caf) | 2 | 1 s |  | bloated flying spore creature, puffy wheeze, dying, fading death cry, close, dry, no human voice |
-| `creature/turretmoth_hurt` | creatureHurt turretmoth (today creature-turretmoth-hurt.caf) | 3 | 0.5 s |  | armored stationary giant moth, dry rattling buzz, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/turretmoth_death` | creatureDeath turretmoth (today creature-turretmoth-death.caf) | 2 | 1 s |  | armored stationary giant moth, dry rattling buzz, dying, fading death cry, close, dry, no human voice |
-| `creature/healmender_hurt` | creatureHurt healmender (today creature-healmender-hurt.caf) | 3 | 0.5 s |  | small floating cave creature, soft cooing warble, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/healmender_death` | creatureDeath healmender (today creature-healmender-death.caf) | 2 | 1 s |  | small floating cave creature, soft cooing warble, dying, fading death cry, close, dry, no human voice |
-| `creature/cowardmite_hurt` | creatureHurt cowardmite (today creature-cowardmite-hurt.caf) | 3 | 0.5 s |  | tiny timid cave mite, high frightened squeak, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/cowardmite_death` | creatureDeath cowardmite (today creature-cowardmite-death.caf) | 2 | 1 s |  | tiny timid cave mite, high frightened squeak, dying, fading death cry, close, dry, no human voice |
-| `creature/suicidegrub_hurt` | creatureHurt suicidegrub (today creature-suicidegrub-hurt.caf) | 3 | 0.5 s |  | swollen fizzing cave grub, wet bubbling squeal, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/suicidegrub_death` | creatureDeath suicidegrub (today creature-suicidegrub-death.caf) | 2 | 1 s |  | swollen fizzing cave grub, wet bubbling squeal, dying, fading death cry, close, dry, no human voice |
-| `creature/smallworm_hurt` | creatureHurt smallworm (today creature-smallworm-hurt.caf) | 3 | 0.5 s |  | small burrowing worm, slimy squelch, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/smallworm_death` | creatureDeath smallworm (today creature-smallworm-death.caf) | 2 | 1 s |  | small burrowing worm, slimy squelch, dying, fading death cry, close, dry, no human voice |
-| `creature/largeworm_hurt` | creatureHurt largeworm (today creature-largeworm-hurt.caf) | 3 | 0.5 s |  | giant burrowing cave worm, deep earthy groan, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/largeworm_death` | creatureDeath largeworm (today creature-largeworm-death.caf) | 2 | 1 s |  | giant burrowing cave worm, deep earthy groan, dying, fading death cry, close, dry, no human voice |
-| `creature/broodmaw_hurt` | creatureHurt broodmaw (today creature-broodmaw-hurt.caf) | 3 | 0.5 s |  | large brood mother cave creature, deep wet gurgling growl, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/broodmaw_death` | creatureDeath broodmaw (today creature-broodmaw-death.caf) | 2 | 1 s |  | large brood mother cave creature, deep wet gurgling growl, dying, fading death cry, close, dry, no human voice |
-| `creature/broodmite_hurt` | creatureHurt broodmite (today creature-broodmite-hurt.caf) | 3 | 0.5 s |  | medium brood cave creature, wet chittering, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/broodmite_death` | creatureDeath broodmite (today creature-broodmite-death.caf) | 2 | 1 s |  | medium brood cave creature, wet chittering, dying, fading death cry, close, dry, no human voice |
-| `creature/splitwing_hurt` | creatureHurt splitwing (today creature-splitwing-hurt.caf) | 3 | 0.5 s |  | winged splitting cave creature, raspy flutter and screech, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/splitwing_death` | creatureDeath splitwing (today creature-splitwing-death.caf) | 2 | 1 s |  | winged splitting cave creature, raspy flutter and screech, dying, fading death cry, close, dry, no human voice |
-| `creature/splitling_hurt` | creatureHurt splitling (today creature-splitling-hurt.caf) | 3 | 0.5 s |  | tiny split-off cave creature, high squeal, hit and hurt, short pained cry, close, dry, no human voice |
-| `creature/splitling_death` | creatureDeath splitling (today creature-splitling-death.caf) | 2 | 1 s |  | tiny split-off cave creature, high squeal, dying, fading death cry, close, dry, no human voice |
+| `creature/generic_hurt` | creatureHurt (fallback) | 3 | 0.5 s |  | small cave creature hurt, short pained squeal, close, dry, no human voice |
+| `creature/generic_death` | creatureDeath (fallback) | 2 | 1 s |  | small cave creature dying, fading pained cry, close, dry, no human voice |
+| `creature/crawler_hurt` | creatureHurt crawler | 3 | 0.5 s |  | small fleshy cave crawler bug, chittering insect, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/crawler_death` | creatureDeath crawler | 2 | 1 s |  | small fleshy cave crawler bug, chittering insect, dying, fading death cry, close, dry, no human voice |
+| `creature/basher_hurt` | creatureHurt basher | 3 | 0.5 s |  | armored beetle-like cave brute, heavy shell, low growl, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/basher_death` | creatureDeath basher | 2 | 1 s |  | armored beetle-like cave brute, heavy shell, low growl, dying, fading death cry, close, dry, no human voice |
+| `creature/scuttler_hurt` | creatureHurt scuttler | 3 | 0.5 s |  | small insect bug, fast clicking chitter, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/scuttler_death` | creatureDeath scuttler | 2 | 1 s |  | small insect bug, fast clicking chitter, dying, fading death cry, close, dry, no human voice |
+| `creature/bounder_hurt` | creatureHurt bounder | 3 | 0.5 s |  | round fleshy hopping cave creature, springy croak, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/bounder_death` | creatureDeath bounder | 2 | 1 s |  | round fleshy hopping cave creature, springy croak, dying, fading death cry, close, dry, no human voice |
+| `creature/skitter_hurt` | creatureHurt skitter | 3 | 0.5 s |  | tiny skittering cave critter, squeaky chirp, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/skitter_death` | creatureDeath skitter | 2 | 1 s |  | tiny skittering cave critter, squeaky chirp, dying, fading death cry, close, dry, no human voice |
+| `creature/emberwing_hurt` | creatureHurt emberwing | 3 | 0.5 s |  | fiery flying cave bat creature, crackling embers, screech, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/emberwing_death` | creatureDeath emberwing | 2 | 1 s |  | fiery flying cave bat creature, crackling embers, screech, dying, fading death cry, close, dry, no human voice |
+| `creature/slimeskimmer_hurt` | creatureHurt slimeskimmer | 3 | 0.5 s |  | slimy swimming cave creature, wet gurgle, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/slimeskimmer_death` | creatureDeath slimeskimmer | 2 | 1 s |  | slimy swimming cave creature, wet gurgle, dying, fading death cry, close, dry, no human voice |
+| `creature/crystalstalker_hurt` | creatureHurt crystalstalker | 3 | 0.5 s |  | crystal-shelled climbing cave stalker, glassy clicking, resonant chime, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/crystalstalker_death` | creatureDeath crystalstalker | 2 | 1 s |  | crystal-shelled climbing cave stalker, glassy clicking, resonant chime, dying, fading death cry, close, dry, no human voice |
+| `creature/spitling_hurt` | creatureHurt spitling | 3 | 0.5 s |  | small flying fire-spitting cave creature, hissing gurgle, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/spitling_death` | creatureDeath spitling | 2 | 1 s |  | small flying fire-spitting cave creature, hissing gurgle, dying, fading death cry, close, dry, no human voice |
+| `creature/chargeshade_hurt` | creatureHurt chargeshade | 3 | 0.5 s |  | shadowy charging cave beast, breathy snarl, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/chargeshade_death` | creatureDeath chargeshade | 2 | 1 s |  | shadowy charging cave beast, breathy snarl, dying, fading death cry, close, dry, no human voice |
+| `creature/burstback_hurt` | creatureHurt burstback | 3 | 0.5 s |  | bloated flying spore creature, puffy wheeze, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/burstback_death` | creatureDeath burstback | 2 | 1 s |  | bloated flying spore creature, puffy wheeze, dying, fading death cry, close, dry, no human voice |
+| `creature/turretmoth_hurt` | creatureHurt turretmoth | 3 | 0.5 s |  | armored stationary giant moth, dry rattling buzz, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/turretmoth_death` | creatureDeath turretmoth | 2 | 1 s |  | armored stationary giant moth, dry rattling buzz, dying, fading death cry, close, dry, no human voice |
+| `creature/healmender_hurt` | creatureHurt healmender | 3 | 0.5 s |  | small floating cave creature, soft cooing warble, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/healmender_death` | creatureDeath healmender | 2 | 1 s |  | small floating cave creature, soft cooing warble, dying, fading death cry, close, dry, no human voice |
+| `creature/cowardmite_hurt` | creatureHurt cowardmite | 3 | 0.5 s |  | tiny timid cave mite, high frightened squeak, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/cowardmite_death` | creatureDeath cowardmite | 2 | 1 s |  | tiny timid cave mite, high frightened squeak, dying, fading death cry, close, dry, no human voice |
+| `creature/suicidegrub_hurt` | creatureHurt suicidegrub | 3 | 0.5 s |  | swollen fizzing cave grub, wet bubbling squeal, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/suicidegrub_death` | creatureDeath suicidegrub | 2 | 1 s |  | swollen fizzing cave grub, wet bubbling squeal, dying, fading death cry, close, dry, no human voice |
+| `creature/smallworm_hurt` | creatureHurt smallworm | 3 | 0.5 s |  | small burrowing worm, slimy squelch, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/smallworm_death` | creatureDeath smallworm | 2 | 1 s |  | small burrowing worm, slimy squelch, dying, fading death cry, close, dry, no human voice |
+| `creature/largeworm_hurt` | creatureHurt largeworm | 3 | 0.5 s |  | giant burrowing cave worm, deep earthy groan, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/largeworm_death` | creatureDeath largeworm | 2 | 1 s |  | giant burrowing cave worm, deep earthy groan, dying, fading death cry, close, dry, no human voice |
+| `creature/broodmaw_hurt` | creatureHurt broodmaw | 3 | 0.5 s |  | large brood mother cave creature, deep wet gurgling growl, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/broodmaw_death` | creatureDeath broodmaw | 2 | 1 s |  | large brood mother cave creature, deep wet gurgling growl, dying, fading death cry, close, dry, no human voice |
+| `creature/broodmite_hurt` | creatureHurt broodmite | 3 | 0.5 s |  | medium brood cave creature, wet chittering, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/broodmite_death` | creatureDeath broodmite | 2 | 1 s |  | medium brood cave creature, wet chittering, dying, fading death cry, close, dry, no human voice |
+| `creature/splitwing_hurt` | creatureHurt splitwing | 3 | 0.5 s |  | winged splitting cave creature, raspy flutter and screech, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/splitwing_death` | creatureDeath splitwing | 2 | 1 s |  | winged splitting cave creature, raspy flutter and screech, dying, fading death cry, close, dry, no human voice |
+| `creature/splitling_hurt` | creatureHurt splitling | 3 | 0.5 s |  | tiny split-off cave creature, high squeal, hit and hurt, short pained cry, close, dry, no human voice |
+| `creature/splitling_death` | creatureDeath splitling | 2 | 1 s |  | tiny split-off cave creature, high squeal, dying, fading death cry, close, dry, no human voice |
 | `ui/menu_move` | needs a hook (menu move) | 4 | 0.3 s |  | soft subtle interface tick, short wooden click |
 | `ui/confirm` | needs a hook (menu confirm) | 3 | 0.6 s |  | pleasant interface confirm sound, soft magical chime, short |
 | `ui/back` | needs a hook (menu back) | 3 | 0.5 s |  | soft interface back sound, low muted wooden tap, short |

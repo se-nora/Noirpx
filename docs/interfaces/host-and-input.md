@@ -326,57 +326,128 @@ advances every chunk in `activeChunks`.
   between `low` and `frozen`. The 30-update and 64-cell limits are untuned
   assumptions.
 
-#### Material contact audio (this increment, v0.40.0)
+#### Sound effects
 
-- **Preloaded pair table**: At startup, `AudioEngine` builds a `contactBufferTable` mapping every `(Material, Material)` pair (18×18 = 324 entries) to its resolved asset name using the manifest fallback chain. The tick thread performs **zero I/O** — only an O(1) dictionary lookup.
+Sound effects are generated recordings, several takes per sound, so a sound
+heard often does not repeat as one recording. The host maps each `AudioEvent`
+to a catalog key, decodes every key's takes ahead of play, and picks a take at
+play time. Nothing here feeds back into the simulation.
 
-- **Fallback chain** (order matters):
-  1. Manifest pair key: `impact-A-B` (alphabetical by `assetName`, e.g., `impact-rock-water`)
-  2. Water fallback: any pair containing `.water` → `impact-water` (`water-splash.caf`)
-  3. Fire fallback: any pair containing `.fire` (and not `.water`) → `impact-fire` (`fire-crackle.caf`)
-  4. Primary material fallback: `impact-{primaryMaterial}` (first argument wins)
-  5. Manifest `materialContact` entry
-  6. Hardcoded ultimate fallback: `material-contact`
+**Files.** `scripts/bundle-sfx-assets.sh [--source DIR] [--dest DIR]` copies the
+takes the game uses from `Assets/audio/sfx/` unchanged into
+`AppleHost/Resources/Audio/sfx/` and writes the `sounds` and `beds` sections of
+`AudioManifest.json`; its key tables name the source sound, gain and retrigger
+window of every key. It validates every row before writing, rejects a Git LFS
+pointer, and a second run changes nothing. The Xcode project bundles `sfx/` as a
+folder reference, which an incremental build may not copy again when only file
+contents change, so make a clean build after running the script.
+`material-contact.caf` is the one procedural sound
+(`scripts/generate-audio-assets.py`).
+`scripts/check-bundle-audio-origin.py` fails a bundle that holds an audio file
+of unknown origin.
 
-- **Pending queue overflow**: When the bounded queue (cap 256) overflows, the **oldest item among those with the lowest `SoundID.priority`** is dropped. Higher-priority sounds (explosions, creature death) are preserved over lower-priority (material contact, ambient).
+**Manifest** (`AudioManifest.json`, version 3):
 
-- **Single drain scheduling**: `drainPending()` is dispatched to `audioQueue` **only when the pending queue transitions from empty to non-empty**. Under burst (1000+ events/tick), this reduces async dispatches from O(events) to O(1) per tick.
+```
+{ "version": 3,
+  "music":  { ... },
+  "sounds": { "<key>": { "gain": Float, "retriggerTicks": Int?,
+                         "takes": [ { "resource": String,
+                                      "startFrame": Int?, "frames": Int? } ] } },
+  "beds":   { "ambientBed-<slug>": { "resource": String, "loopStartFrame": Int,
+                                     "loopFrames": Int, "gain": Float } } }
+```
 
-- **Retrigger cooldown**: Per `(assetName, 16×16-cell bucket)`, 4-tick cooldown.
-  - Bucket key: `assetName|bucketX|bucketY` where `bucketX = position.x / 16`, `bucketY = position.y / 16` (floor division, works for negative coordinates).
-  - Events within the same bucket and asset are suppressed for 4 ticks, measured in event ticks. An event with an earlier tick than the recorded one plays, so a new run on the same engine is not silenced.
-  - The table is cleared when it exceeds 4096 keys. Entries do not expire by age: an old entry suppresses nothing.
+- `resource` is a path below the bundle's resource directory, with extension.
+- An `.m4a` take plays the region `startFrame` + `frames`; a `.caf` take has
+  neither and is decoded whole.
+- `startFrame` and `frames` count frames as the Apple decoder returns them. The
+  source manifest counts the encoder's 2048 padding frames, which CoreAudio
+  removes by trimming 2112 priming frames, so the bundle script writes
+  `max(0, start_frame - 2112)` and moves the region end by the same 2112.
+- `retriggerTicks` defaults to 4; `impact-fire` uses 45.
+- `SoundCatalog` fails closed: another version, or any entry that cannot play,
+  rejects the whole document, which logs one line and leaves every sound effect
+  silent.
 
-- **AudioManifest.json**: Reduced to exactly **2 `impact-*` keys**:
-  - `impact-water` → `water-splash`
-  - `impact-fire` → `fire-crackle`
-  - All 31 single-material `impact-*` keys removed (no corresponding `.caf` files).
-  - Pair keys (e.g., `impact-rock-water`) retained only where `.caf` exists.
+**Keys.** The key tables are built at `AudioEngine.init`.
 
-- **Determinism**: All logic uses tick counters, integer arithmetic, and dictionary lookups. No wall-clock time, no RNG. Same seed → same audio event sequence → same sounds played.
+| Event | Key | Fallback |
+|---|---|---|
+| `explosion` | `explosionLow`, `explosionMedium`, `explosionHigh` by `SoundID` | none |
+| `spellCast` | `spellCast-<spellId>` (the 12 spell blueprint ids) | `spellCast` |
+| `creatureHurt` | `creatureHurt-<speciesId>` (21 species) | `creatureHurt` |
+| `creatureDeath` | `creatureDeath-<speciesId>` | `creatureDeath` |
+| `materialContact` | the first catalog key of the chain below | silent |
+| `ambientBed`, `ambientStop` | none: reported to sinks, no buffer | |
 
-- **Non-goals**: Audible quality/loudness balance is explicitly **unverified** per acceptance criteria. Crossfade, ambient, music, voice systems unchanged.
+`speciesId` is `species(for: kind).id` (e.g. `smallworm` for `.smallWorm`).
 
-#### Per-species creature hurt and death vocals
+A material contact takes the first of these the catalog holds
+(`AudioEngine.resolveMaterialContactKey`), looked up for every material pair at
+init:
 
-- **Event contract**: `AudioEvent.creatureHurt` and `.creatureDeath` carry `kind: Creature.Kind`. `Simulation.emitCreatureHurtAudio` / `emitCreatureDeathAudio` emit them from `CaveRun.advanceCreatures` at 3 hurt sites (material hazard, projectile, explosion) and 1 death site. Parent death audio fires at `wasAlive && !creature.alive`, before split-on-death children spawn.
+1. `impact-<a>-<b>`, the two `assetName`s in alphabetical order
+2. `impact-water`, if either material is water
+3. `impact-fire`, if either material is fire
+4. `impact-<primary>`
+5. `materialContact`
 
-- **Manifest keys**: `creatureHurt-<speciesId>` / `creatureDeath-<speciesId>` for all 21 species, beside the generic `creatureHurt` / `creatureDeath`. `speciesId` is `species(for: kind).id` (e.g. `smallworm` for `.smallWorm`).
+**Event contract.** `AudioEvent.creatureHurt` and `.creatureDeath` carry
+`kind: Creature.Kind`. `Simulation.emitCreatureHurtAudio` /
+`emitCreatureDeathAudio` emit them from `CaveRun.advanceCreatures` at 3 hurt
+sites (material hazard, projectile, explosion) and 1 death site. Parent death
+audio fires at `wasAlive && !creature.alive`, before split-on-death children
+spawn.
 
-- **Fallback chain** (`AudioEngine.resolveCreatureVocalAsset(kind:isHurt:manifest:)`):
-  1. Species key `creatureHurt-<speciesId>` / `creatureDeath-<speciesId>`
-  2. Generic key `creatureHurt` / `creatureDeath`
-  3. Built-in name `creature-hurt` / `creature-death`
+**Preload.** Every take is decoded once, off the tick thread, into a mono
+float32 44.1 kHz buffer (the average of the two channels) with the key's gain
+multiplied into the samples, because a player node's volume stops at 1. Keys that
+name the same take at the same gain share one buffer, process-wide. A `.real`
+engine preloads in key order on the utility queue
+`noirpx.audio.preload` and publishes each key as it is ready; `.skipped` and
+`.deterministic` engines preload inside `init`, and `.disabled` decodes nothing.
+A take that fails to decode is left out, and a key with no take stays silent.
 
-- **Init-built tables**: `AudioEngine.init` calls `buildCreatureVocalTables(manifest:loader:)` once and keeps the immutable `CreatureVocalTables`: per-kind hurt and death buffers in the voice-pool format (float32 44.1 kHz mono) plus their asset names. A missing species key or file falls back to the generic buffer. Every kind has a species or generic buffer from init; `play()` does no file I/O and builds no key strings for creature vocals; fallbacks are logged once at init. A kind is silent only if the generic buffer is missing too. Voice bus and priorities are unchanged.
+**Playback.**
 
-- **Retrigger cooldown**: Per `(assetName, 16×16-cell bucket)`, 4 ticks. The table's asset names are the cooldown keys, so different species at the same position do not suppress each other.
+- `play()` does one locked dictionary lookup and no file I/O. A key that is not
+  loaded is silent and logged once (`.skipped` engines still report it to
+  sinks). Volume is the router's effective volume times the spatial gain, and
+  for a material contact times `intensity / 255`.
+- The pending queue holds 256 items; on overflow the oldest item among those
+  with the lowest `SoundID.priority` is dropped. `drainPending()` is dispatched
+  to `audioQueue` only when the queue goes from empty to non-empty.
+- Retrigger cooldown: per key and 16 x 16 cell bucket (floor division, so
+  negative coordinates work), for the key's `retriggerTicks`, measured in event
+  ticks. An event with an earlier tick than the recorded one plays, so a new run
+  on the same engine is not silenced. The table is cleared above 4096 entries.
+- Takes: `TakePicker`, a seeded SplitMix64 generator, picks one per event that
+  passes the cooldown, never the same take of a key twice in a row. The same
+  seed and event sequence pick the same takes.
 
-- **Assets**: 42 int16 mono 44.1 kHz CAFs (`creature-<speciesId>-hurt.caf` / `-death.caf`), at most 2 MiB in total, generated with fixed seeds from 8 timbre families by defense profile and movement mode, one slot per species. Regenerate with `python3 scripts/generate-audio-assets.py --creature-vocals`; check the committed files with `python3 scripts/generate-audio-assets.py --creature-vocals --verify`.
+#### Ambience beds
+
+Each of the 8 biomes has one looped bed. `MusicDirector.bedSlug` names it and
+`GameModel` passes each change to `AudioEngine.setAmbienceBed(_:)`:
+
+| Shown | Bed |
+|---|---|
+| Level in a biome | that biome's |
+| Pause, settings, or a run without a frame yet | the previous one |
+| Loading, sanctuary, streamed run, unknown biome name | none |
+| Title, death summary, sandbox list or scenario | none |
+
+The bed's loop region is streamed with `MusicStream` on a player of its own
+under the ambient mixer; no bed is decoded whole. Its volume is the effective
+master and music volume (0 when muted) times the bed's gain, applied to the
+playing bed at once when settings change. It restarts after an interruption or
+engine restart. A missing or unreadable bed logs and is silent;
+`.deterministic` records the key and renders no bed.
 
 #### Deterministic render mode
 
-`AudioEngine(engineStartMode: .deterministic, deterministicSamplesPerTick: 735)` is a hardware-free test mode that renders the same event sequence to the same bytes, so replays can be compared with `memcmp` instead of by ear. It never activates an audio session, configures the node graph or starts `AVAudioEngine`; assets load and preload as in `.real`, and an event whose asset is missing is dropped in `play()` as in `.real`, so the rendered set equals the played set. `drainPending()` mixes every event that passes the retrigger cooldown into one mono float32 44.1 kHz buffer: the sample offset is `(event tick - firstTick) * deterministicSamplesPerTick`, where `firstTick` is the tick of the first event ever mixed, so how `audioQueue` batches the drains cannot change the output, and each event adds its channel-0 samples times its effective volume. An event whose tick precedes `firstTick` is a precondition failure, because it would need a negative offset. The buffer doubles its capacity when an event ends past it and never wraps or drops. Excluded from the samples: ambient beds and stops (reported only), pan (reported only), and voice allocation and stealing (every event that passes the cooldown is mixed in full). The pending cap of 256 does not apply in this mode, because which events survive the overflow drop depends on drain timing; pending grows without bound, which a test-only mode accepts. `renderDeterministicBuffer()` drains on `audioQueue` and returns a copy whose `frameLength` is the last written frame, or `nil` in any other mode. `AudioRouter.deterministicSink` receives `(soundID, volume, pan, eventTick, dopplerShift)` for every mixed event and every ambient bed or stop; `dopplerShift` is the neutral pitch multiplier `1.0`. Identity holds for one CPU architecture and Swift toolchain, not across them.
+`AudioEngine(engineStartMode: .deterministic, deterministicSamplesPerTick: 735)` is a hardware-free test mode that renders the same event sequence to the same bytes, so replays can be compared with `memcmp` instead of by ear. It never activates an audio session, configures the node graph or starts `AVAudioEngine`; takes are preloaded inside `init`, takes are picked by the same seeded picker as in `.real`, and an event whose sound is not loaded is dropped in `play()` as in `.real`, so the rendered set equals the played set. `drainPending()` mixes every event that passes the retrigger cooldown into one mono float32 44.1 kHz buffer: the sample offset is `(event tick - firstTick) * deterministicSamplesPerTick`, where `firstTick` is the tick of the first event ever mixed, so how `audioQueue` batches the drains cannot change the output, and each event adds its channel-0 samples times its effective volume. An event whose tick precedes `firstTick` is a precondition failure, because it would need a negative offset. The buffer doubles its capacity when an event ends past it and never wraps or drops. Excluded from the samples: ambient beds and stops (reported only), pan (reported only), and voice allocation and stealing (every event that passes the cooldown is mixed in full). The pending cap of 256 does not apply in this mode, because which events survive the overflow drop depends on drain timing; pending grows without bound, which a test-only mode accepts. `renderDeterministicBuffer()` drains on `audioQueue` and returns a copy whose `frameLength` is the last written frame, or `nil` in any other mode. `AudioRouter.deterministicSink` receives `(soundID, volume, pan, eventTick, dopplerShift)` for every mixed event and every ambient bed or stop; `dopplerShift` is the neutral pitch multiplier `1.0`. Identity holds for one CPU architecture and Swift toolchain, not across them.
 
 ## Headless mode (macOS)
 

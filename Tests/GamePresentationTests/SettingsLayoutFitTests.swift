@@ -131,6 +131,42 @@ final class SettingsLayoutFitTests: XCTestCase {
         }
     }
 
+    func testSoundEffectsCreditShowsOnEveryTabClearOfItsContent() {
+        let credit = "Sound effects powered by Stability AI"
+        for canvas in canvases {
+            for tab in SettingsTab.allCases {
+                let label = "\(canvas.name), \(tab.label)"
+                let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,
+                                                    state: state(tab, insets: canvas.insets))
+                guard list.items.count > 3, let panel = rect(of: list.items[2]) else {
+                    XCTFail("no panel: \(label)")
+                    continue
+                }
+                var lines: [(text: String, rect: DisplayRect)] = []
+                var content: [DisplayRect] = []
+                // Item 3 is the panel's border, which surrounds everything.
+                for item in list.items.dropFirst(4) {
+                    if case .text(let rect, let runs, _) = item, let text = runs.first?.text,
+                       text.contains(" "), credit.contains(text) {
+                        lines.append((text, rect))
+                    } else if let other = rect(of: item) {
+                        content.append(other)
+                    }
+                }
+                XCTAssertEqual(lines.map(\.text).joined(separator: " "), credit, label)
+                for line in lines {
+                    XCTAssertTrue(contains(panel, line.rect), "\(line.text) outside panel \(panel): \(label)")
+                    XCTAssertGreaterThanOrEqual(line.rect.width, BitmapFont.textWidth(line.text), label)
+                    for other in content {
+                        let overlaps = line.rect.x < other.x + other.width && other.x < line.rect.x + line.rect.width
+                            && line.rect.y < other.y + other.height && other.y < line.rect.y + line.rect.height
+                        XCTAssertFalse(overlaps, "\(line.text) overlaps \(other): \(label)")
+                    }
+                }
+            }
+        }
+    }
+
     func testAudioSliderTracksShareOneX() {
         for canvas in canvases {
             let list = HUDLayout.settingsScreen(width: canvas.width, height: canvas.height,

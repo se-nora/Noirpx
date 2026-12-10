@@ -30,6 +30,8 @@ struct HUDRender {
         var craftingGrid: CraftingGrid?
         /// Wand edit in a sanctuary.
         var wandEdit = false
+        /// Playing in a sanctuary.
+        var inSanctuary = false
         var touchControls = false
         var minimumTouchTarget = 44
         var pauseOpen = false
@@ -281,7 +283,7 @@ struct HUDRender {
             for material in chunk.cells where material != .empty { discovered.insert(material) }
         }
 
-        let sanctuary: SanctuaryState? = scene.wandEdit
+        let sanctuary: SanctuaryState? = scene.wandEdit || scene.inSanctuary
             ? .inSanctuary(level: run.level,
                            shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil,
                                                                  generationSeed: scene.seed),

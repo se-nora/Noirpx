@@ -14,16 +14,15 @@ runner: claude
 
 ## Why
 
-PLAN.md pillar 4 (descent and run structure). Nothing in the app calls
-`GameModel.nextLevel()`, and the app's HUD has no sanctuary panel: the only
-sanctuary shop UI sits in the legacy `HUDLayout.gameUI` builder, which
-`one-metal-hud` removes. So the sanctuary and every later biome are
-unreachable. Found by reading code; not observed in the running app.
+PLAN.md pillar 4 (descent and run structure). The app's HUD has no sanctuary
+panel: the only sanctuary shop UI sits in the legacy `HUDLayout.gameUI`
+builder, which `one-metal-hud` removes. So a player can pass through the
+sanctuary but cannot buy or edit wands in it.
 
 ## Scope
 
-- `cave-bottom-freeze` makes the host call `nextLevel` and adds a Continue
-  control; build the panel around them.
+- `cave-bottom-freeze` makes the host call `nextLevel`, adds a Continue control
+  and refuses saving in the sanctuary; build the panel around them.
 - A sanctuary panel component in the shared HUD factory shows offers, prices
   and gold, with Buy, Edit Wand and Continue, emitting the existing
   `.buySanctuarySpell`, `.buySanctuaryWand`, `.enterWandEdit` and
@@ -50,6 +49,9 @@ later replaces level transitions, so keep this wiring small).
   a sanctuary bundle; the `.exitSanctuary` tag then yields a level-2 bundle with
   gold, wands, health, perks, flask, kills and play time carried over.
 - With `.noSanctuary`, level 2 starts directly and no panel appears.
+- Continue and the panel's other actions can be activated by keyboard, and by
+  controller where the app maps one, pinned by a test that maps the Continue
+  binding to `.exitSanctuary`.
 - A component test pins the panel's hit regions to the four action tags. Buy
   deducts gold and removes the offer; an unaffordable offer changes nothing;
   closing Edit Wand returns to the panel.

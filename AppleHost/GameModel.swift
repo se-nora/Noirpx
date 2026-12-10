@@ -304,6 +304,8 @@ final class GameModel: ObservableObject {
     private var currentSeed: UInt64 = 0
     /// Latched once the current run's death has been captured into session best.
     private var runDeathCaptured = false
+    /// Run generation whose exit-band completion has already asked for the next level.
+    private var levelCompleteRequestGeneration: UInt64?
 
     /// Last non-nil hover cell for fluid interaction when hover clears (iOS touch end).
     private var lastHoverCell: CellPosition?
@@ -1049,8 +1051,9 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Advances to the next cave level. Called when the character reaches the goal cell.
-    func nextLevel() {
+    /// Requests the next level once the run latches completion at the exit band;
+    /// `update(at:)` calls it once per run generation.
+    private func nextLevel() {
         heldInput.reset()
         simulationWorker.enqueueCommand(.nextLevel, targetTick: 0)
     }
@@ -1265,6 +1268,44 @@ final class GameModel: ObservableObject {
         guard !appScreen.isSandbox, errorMessage == nil else { return }
         simulationWorker.enqueueCommand(.paint(at: position, material: selectedMaterial), targetTick: nextTargetTick)
     }
+
+    #if os(macOS)
+    /// Headless `dig-to-exit` only: clears a shaft under the character down past the
+    /// cave's exit band. The deepest cells go first, in one batch per tick that the
+    /// core does not truncate, so the floor goes last and the character falls once,
+    /// latching completion in mid-air without landing damage. A new run started before
+    /// the queued batches apply would receive them (headless scripts only).
+    /// - Returns: false when no cave run is being played above the band.
+    func digToExit() -> Bool {
+        guard appScreen == .playing, errorMessage == nil, let bundle = currentBundle,
+              case .notInSanctuary = bundle.sanctuaryState, !bundle.isLevelComplete,
+              bundle.runWorldKind == .cave, let bounds = bundle.worldBounds else { return false }
+        let body = bundle.character.position
+        let bandTop = bounds.y.lowerBound + bundle.worldSize.height / CaveRun.completionBandFraction
+        guard body.y > bandTop else { return false }
+        let columns = (body.x - 1)...(body.x + FixtureCharacter.width)
+        let cells = (bandTop - 16..<body.y).flatMap { y in columns.map { CellPosition(x: $0, y: y) } }
+        let batchSize = Simulation.maxSpellCommandsPerTick
+        let shaft = stride(from: 0, to: cells.count, by: batchSize).map {
+            cells[$0..<min($0 + batchSize, cells.count)]
+        }
+        // What the shaft cuts through pours into it and would catch the character above
+        // the band, so the deepest batch is cleared again on every tick of the fall. A
+        // fall takes more ticks than this (at most 3 cells each), so none of these are
+        // still queued to paint the next world.
+        let refills = Array(repeating: shaft[0], count: (body.y - bandTop) / 3)
+        // The worker can be some ticks past the last bundle; batches due in the past
+        // would all land on one tick and be truncated.
+        let firstTick = nextTargetTick + 30
+        for (offset, batch) in (shaft + refills).enumerated() {
+            for cell in batch {
+                simulationWorker.enqueueCommand(.paint(at: cell, material: .empty),
+                                                targetTick: firstTick + UInt64(offset))
+            }
+        }
+        return true
+    }
+    #endif
 
     func setCastAim(_ position: CellPosition?) {
         guard !appScreen.isSandbox else { return }
@@ -1596,6 +1637,16 @@ final class GameModel: ObservableObject {
             if appScreen == .playing {
                 setAppScreen(.died)
             }
+        }
+
+        // The run stands still after the exit-band latch until the next level
+        // is requested. The generation stops a repeat while the worker has not
+        // yet applied the request.
+        if bundle.isLevelComplete, bundle.outcome == .playing,
+           case .notInSanctuary = bundle.sanctuaryState,
+           levelCompleteRequestGeneration != bundle.runGeneration {
+            levelCompleteRequestGeneration = bundle.runGeneration
+            nextLevel()
         }
 
         // Throttled summary recompute (~1 Hz at 60 Hz)

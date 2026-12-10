@@ -119,6 +119,7 @@ enum UICatalog {
             try run("debug-panel") { $0.openDebug = true; $0.framesPerSecond = 60; $0.renderedChunks = 12 },
             try run("world-map") { $0.includeMap = true },
             try run("wand-edit") { $0.wandEdit = true },
+            try run("sanctuary-continue") { $0.inSanctuary = true },
             // During play: in a sanctuary, or anywhere with the craftAnywhere perk.
             try run("crafting") { $0.craftingGrid = craftingGrid() },
             try run("touch-controls") { $0.touchControls = true },

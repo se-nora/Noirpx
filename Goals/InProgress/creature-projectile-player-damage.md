@@ -54,3 +54,37 @@ and explosion damage.
 - [ ] Same seed and inputs give identical health and session digest.
 - [ ] A showcase scenario shows a ranged creature's shot lowering player health
       within its time box, and its rendered MP4 path is in the QA evidence.
+
+## Result
+
+Creature shots now damage the player in Cave Run. Normal play does not show it
+yet: no generated Cave Run roster contains a ranged creature
+(`ranged-creatures-in-generated-caves`).
+
+Reproduced on main: `CreatureShotRegressionTests` failed 2 of 2 (the turretmoth
+bolt never lowered player health in 200 ticks; the turretmoth took damage from
+its own shot).
+
+- `ProjectileOwner` (world, player, creature) replaces `ownerId`, from spawn
+  through `lastProjectilePaths`.
+- A creature-owned path crossing the player's body deals the species'
+  projectile damage plus bonus, at most once per tick (strongest shot), under
+  `DamageCause.creatureProjectile` (save code 9), gated by damage protection and
+  applied after contact and blast damage.
+- The shooter is excluded from its own shot's creature hits. Player shots keep
+  the `friendlyFire` behavior.
+- `SaveCodec.rulesVersion` is 19: saves from rules 18 are rejected.
+- Showcase: `turretmoth-bolt-hits-player`, 73 ticks. MP4:
+  `.goal/showcase/turretmoth-bolt-hits-player.mp4`.
+
+Deferred: the showcase player stands at the edge of the turret's detection range
+(x=90; x=91 does not fire), guarded by the showcase test and fingerprint.
+`docs/interfaces/materials-reactions.md` lines 56 and 104 still say those rules
+belong to rules version 18, the version that introduced them.
+
+Unverified: MP4 frames not viewed; no play-test, device or performance evidence;
+one turretmoth hit takes 60 of 100 health and shots pass through the player
+(`creature-shot-damage-tuning`); once-only damage is tested for `firebolt`, the
+only creature shot, not for a slower shot that could stay in the body past the
+30-tick protection. In the streamed run creature shots still cannot hit the
+player.

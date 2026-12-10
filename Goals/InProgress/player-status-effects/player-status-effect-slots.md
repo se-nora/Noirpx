@@ -1,7 +1,7 @@
 ---
 id: player-status-effect-slots
 title: Player status slots and tick pipeline
-status: todo
+status: inprogress
 priority: 25
 complexity: 5
 track: noita

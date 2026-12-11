@@ -22,8 +22,9 @@ final class InputSlot: @unchecked Sendable {
     }
 
     /// Writes a new input payload (main thread). Edges the worker has not
-    /// consumed yet (jump press, cast press) carry over into the new payload,
-    /// so a press is not lost when two frames are written before one tick.
+    /// consumed yet (jump, paint and cast presses) carry over into the new
+    /// payload, so a press is not lost when two frames are written before one
+    /// tick.
     func write(_ newPayload: InputPayload) {
         lock.lock()
         var merged = newPayload
@@ -36,6 +37,9 @@ final class InputSlot: @unchecked Sendable {
         }
         if payload.heldInput.castPressed {
             merged.heldInput.latchCastPress()
+        }
+        if payload.heldInput.paintPressed && !merged.heldInput.paintPressed {
+            merged.heldInput.latchPaintPress(cell: payload.heldInput.paintPressCell)
         }
         payload = merged
         lock.unlock()
@@ -50,14 +54,15 @@ final class InputSlot: @unchecked Sendable {
     }
 
     /// Returns the latest payload as written and, in the same lock, clears its
-    /// edges (jump press, cast press) so catch-up ticks do not repeat them.
-    /// Held state is kept.
+    /// edges (jump, paint and cast presses) so catch-up ticks do not repeat
+    /// them. Held state is kept.
     func consumeTransient() -> InputPayload {
         lock.lock()
         let written = payload
         var value = payload
         // Clear one-shot edges, keep held state
         value.heldInput.clearCastPress()
+        value.heldInput.clearPaintPress()
         value.controls = GameplayInputResult(
             horizontal: value.controls.horizontal,
             jump: false,
@@ -67,6 +72,14 @@ final class InputSlot: @unchecked Sendable {
         payload = value
         lock.unlock()
         return written
+    }
+
+    /// Drops an unconsumed paint press, so a click made before a pause or a
+    /// run start does not blast afterwards.
+    func clearPaintPress() {
+        lock.lock()
+        payload.heldInput.clearPaintPress()
+        lock.unlock()
     }
 
     /// Enqueues a world-mutating command with a target tick (main thread).
@@ -101,6 +114,9 @@ struct InputPayload: @unchecked Sendable {
 
     /// Current selected material for painting.
     var selectedMaterial: Material = .sand
+
+    /// Whether the brush draws explosions instead of `selectedMaterial`.
+    var explosionBrushSelected = false
 }
 
 /// Fluid action types for one-shot flask operations.
@@ -116,6 +132,8 @@ enum FluidAction: Sendable, Equatable {
 enum SimulationCommand: Sendable, Equatable {
     /// Paint one cell at `cell` with `material`.
     case paint(at: CellPosition, material: Material)
+    /// Paint the brush stroke from `from` to `to`, both ends included.
+    case paintStroke(from: CellPosition, to: CellPosition, radius: Int, material: Material)
     /// One-shot fluid action.
     case fluidAction(FluidAction)
     /// Cycle active wand slot by `delta` (+1 or -1).

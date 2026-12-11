@@ -72,6 +72,43 @@ reactions cannot cross into frozen chunks. When a chunk becomes active again it
 updates normally without replaying missed ticks. Reproducibility requires the
 same active region on each tick as well as the same seed and commands.
 
+## Brush work
+
+The paint tool queues whole strokes and blasts rather than one command per
+cell, so a large brush neither floods the command queue nor loses cells to the
+spell command budget.
+
+```swift
+// World/BrushShape.swift, World/BrushRow.swift
+BrushShape.maxRadius == 128
+BrushShape.halfWidth(radius: Int, dy: Int) -> Int?
+BrushShape.strokeRows(from: CellPosition, to: CellPosition, radius: Int,
+                      includeStart: Bool = true) -> [BrushRow]  // BrushRow: y, x range
+
+// Session/PaintStroke.swift
+PaintStroke(from:to:radius:material:clip: ChunkRegion? = nil, characterBody: CellRect? = nil)
+simulation.hasPendingBrushWork: Bool
+simulation.enqueuePaintStroke(_ stroke: PaintStroke, tick: UInt64) throws
+simulation.enqueuePaintedBlast(center: CellPosition, radius: Int, tick: UInt64) throws -> Bool
+```
+
+- The footprint is the union of the disks `dx*dx + dy*dy < radius*radius`
+  centred on the Bresenham line from `from` to `to`, so a fast drag leaves no
+  gaps. `strokeRows` returns one range per row in ascending y, clipped to the
+  coordinate bounds, and clamps the radius to 1...128. `includeStart: false`
+  leaves out the disk on `from`.
+- Both writers throw for a tick already completed or an out-of-bounds point,
+  and trap on a radius outside 1...128.
+- The strokes of a tick apply in enqueue order before that tick's commands, so
+  a spell command wins on a shared cell. A stroke writes like a command (a
+  cell repainted with its own material keeps its motion), skips cells outside
+  `clip` when set, and skips `characterBody` when the material blocks the
+  character.
+- A tick holds at most one painted blast; a second `enqueuePaintedBlast` for it
+  returns `false`. See [Explosions](materials-reactions.md#explosions).
+- Brush work is transient input. It is applied once, is not saved, digested or
+  replayed, and does not count toward `maxSpellCommandsPerTick`.
+
 ## Material pass schedule
 
 `Simulation(seed:worldRect:schedule:)` takes a `SimulationSchedule` that

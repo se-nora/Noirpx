@@ -175,6 +175,29 @@ public struct StreamedRun {
         return true
     }
 
+    /// Queues a brush stroke for the next tick. Only cells in the simulated
+    /// region are written, and blocking material skips the character body.
+    public mutating func enqueuePaintStroke(from start: CellPosition, to end: CellPosition, radius: Int,
+                                            material: Material) throws {
+        let (tick, overflow) = currentTick.addingReportingOverflow(1)
+        guard !overflow else { throw SimulationError.tickOverflow }
+        try world.enqueuePaintStroke(from: start, to: end, radius: radius, material: material,
+                                     characterBody: character.bodyRect, tick: tick)
+    }
+
+    /// Queues a painted blast for the next tick. Returns false and changes
+    /// nothing when `center` is not resident or one is already queued.
+    @discardableResult
+    public mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> Bool {
+        let (tick, overflow) = currentTick.addingReportingOverflow(1)
+        guard !overflow else { throw SimulationError.tickOverflow }
+        do {
+            return try world.enqueuePaintedBlast(center: center, radius: radius, tick: tick)
+        } catch StreamedWorldError.positionNotResident {
+            return false
+        }
+    }
+
     /// Casts a spell projectile owned by the character from `origin` toward
     /// `toward`. Returns its id, or 0 when nothing was spawned (the origin is
     /// not resident, or the blueprint cannot fly).

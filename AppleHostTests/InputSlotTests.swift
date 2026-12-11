@@ -14,6 +14,43 @@ final class InputSlotTests: XCTestCase {
         return payload
     }
 
+    private let tapCell = CellPosition(x: 3, y: 4)
+
+    private func explosionPaintTapPayload() -> InputPayload {
+        var payload = InputPayload()
+        payload.explosionBrushSelected = true
+        payload.heldInput.setPaintHeld(true, cell: tapCell)
+        payload.heldInput.setPaintHeld(false, cell: nil)
+        return payload
+    }
+
+    /// The painted blasts of the next `ticks` ticks the worker would run.
+    private func paintedBlasts(from slot: InputSlot, ticks: Int) -> [BrushAction] {
+        var trail = PaintedBlastTrail()
+        return (0..<ticks).compactMap { _ in
+            let payload = slot.consumeTransient()
+            return payload.heldInput.brushAction(explosionSelected: payload.explosionBrushSelected,
+                                                 material: payload.selectedMaterial, trail: &trail)
+        }
+    }
+
+    func testPaintTapOverSeveralFramesGivesOneBlast() {
+        let slot = InputSlot()
+        slot.write(explosionPaintTapPayload())
+        var idle = InputPayload()
+        idle.explosionBrushSelected = true
+        slot.write(idle)  // two more frames without a press, written before the worker ticks
+        slot.write(idle)
+        XCTAssertEqual(paintedBlasts(from: slot, ticks: 5), [.blast(center: tapCell, radius: 1)])
+    }
+
+    func testClearPaintPressDropsAnUnconsumedTap() {
+        let slot = InputSlot()
+        slot.write(explosionPaintTapPayload())
+        slot.clearPaintPress()
+        XCTAssertEqual(paintedBlasts(from: slot, ticks: 3), [])
+    }
+
     func testCastTapBetweenFramesReachesWorkerOnce() {
         let slot = InputSlot()
         slot.write(tapPayload())

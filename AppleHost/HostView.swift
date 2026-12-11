@@ -55,7 +55,7 @@ struct HostView: View {
                     worldBounds: model.worldBounds,
                     onError: { model.errorMessage = $0 },
                     onViewport: { model.setViewport($0) },
-                    onPaint: { model.paint($0) },
+                    onPaintStroke: { model.paintStroke(from: $0, to: $1) },
                     onAim: { model.setCastAim($0) },
                     onHover: { model.setHover($0) },
                     onCastChanged: { casting in
@@ -86,10 +86,7 @@ struct HostView: View {
                     onActionTag: { tag in model.handleActionTag(tag) },
                     onPauseToggle: { model.togglePause() },
                     onEscape: { model.handleEscape() },
-                    onBrushRadiusChanged: { delta in
-                        model.setBrushRadius(model.brushRadius + delta)
-                    },
-                    brushRadius: model.brushRadius,
+                    onBrushRadiusStep: { model.stepBrushRadius($0) },
                     onRasterizeTime: { model.recordRasterizeTime($0) },
                     onLightMapTime: { model.recordLightMapTime($0) },
                     onFrameTime: { model.recordFrameInterval($0) },

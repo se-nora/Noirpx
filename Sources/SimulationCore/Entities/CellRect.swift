@@ -14,6 +14,10 @@ public struct CellRect: Equatable, Sendable {
         self.maxY = maxY
     }
 
+    public func contains(_ cell: CellPosition) -> Bool {
+        cell.x >= minX && cell.x <= maxX && cell.y >= minY && cell.y <= maxY
+    }
+
     /// Returns the penetration depth on X axis with another rect (0 if no overlap).
     public func penetrationX(with other: CellRect) -> Int {
         let overlapX = min(maxX, other.maxX) - max(minX, other.minX) + 1

@@ -52,7 +52,8 @@ final class HeadlessStateRouteTests: XCTestCase {
         for route in try routes() {
             let directory = root.appendingPathComponent(route.name, isDirectory: true)
             var options = HeadlessOptions(outputDirectory: directory, mode: .serve(idleTimeoutSeconds: 60))
-            options.scale = 1
+            // `click x y` counts capture pixels, so such a route needs the scale `goto` runs at.
+            options.scale = route.lines.contains { $0.hasPrefix("click ") } ? HeadlessOptions.defaultScale : 1
             options.streamedRun = route.streamedRun
             let trace = try HeadlessSession.claimTrace(in: directory)
             let host = try HeadlessHost(options: options)
@@ -68,8 +69,8 @@ final class HeadlessStateRouteTests: XCTestCase {
             let state = await session.execute("state").fields
             let inRun = [AppScreen.playing, .paused, .died].contains(route.screen)
             XCTAssertEqual(state["position"] is [String: Any], inRun, "\(route.name): position")
-            XCTAssertEqual(state["world"] as? String,
-                           inRun ? (route.name.hasPrefix("streamed") ? "streamed" : "cave") : nil, route.name)
+            let streamed = route.streamedRun != nil || route.lines.contains("click-tag titleStreamedRun")
+            XCTAssertEqual(state["world"] as? String, inRun ? (streamed ? "streamed" : "cave") : nil, route.name)
             if route.name == "seed-entry" {
                 let tags = session.clickableElements().map(\.tag)
                 XCTAssertTrue(tags.contains(.titleSeedRandom))

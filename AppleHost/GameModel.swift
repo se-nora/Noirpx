@@ -103,8 +103,15 @@ final class GameModel: ObservableObject {
     /// publishes. Non-nil only during initial launch; cleared by `update()` on
     /// first valid bundle and suppressed on R/N restart/new-run.
     @Published private(set) var loadingProgress: LoadingProgress?
-    @Published var selectedMaterial: SimulationCore.Material = .sand
-    /// Current paint brush radius (1...10); resets to 1 on new run/restart.
+    @Published var selectedMaterial: SimulationCore.Material = .sand {
+        // Picking any material, also the current one, leaves the explosion brush.
+        didSet { explosionBrushSelected = false }
+    }
+    /// Whether the brush draws explosions instead of `selectedMaterial`; off
+    /// again on new run/restart.
+    @Published private(set) var explosionBrushSelected = false
+    /// Current brush radius (1...`BrushShape.maxRadius`); resets to 1 on new
+    /// run/restart.
     @Published var brushRadius: Int = 1
 
     /// App version from CFBundleShortVersionString, read once at init.
@@ -384,6 +391,7 @@ final class GameModel: ObservableObject {
                 worldHeight: 0,
                 tick: 0,
                 selectedMaterial: selectedMaterial,
+                explosionBrushSelected: explosionBrushSelected,
                 worldMap: nil,
                 statusError: saveError,
                 worldMapOpen: false,
@@ -461,6 +469,7 @@ final class GameModel: ObservableObject {
                 warden: nil,
                 selectedMaterial: selectedMaterial,
                 brushRadius: brushRadius,
+                explosionBrushSelected: explosionBrushSelected,
                 discoveredMaterials: materialDiscovery.selectable,
                 wand: bundle.activeWand,
                 nextWandSlot: bundle.nextWandSlotIndex,
@@ -1005,6 +1014,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// panels closed.
     private func beginRunReset() {
         brushRadius = 1
+        explosionBrushSelected = false
         heldInput.reset()
         gameplayInput = GameplayInput()
         isPaused = false
@@ -1287,9 +1297,15 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
     func setBrushRadius(_ radius: Int) {
         guard !appScreen.isSandbox else { return }
-        let clamped = max(1, min(10, radius))
+        let clamped = max(1, min(BrushShape.maxRadius, radius))
         brushRadius = clamped
         // Worker reads brushRadius from InputPayload
+    }
+
+    /// One press of a size control: up for a positive `direction`, down for a
+    /// negative one, along `BrushRadius.steps`.
+    func stepBrushRadius(_ direction: Int) {
+        setBrushRadius(BrushRadius.stepped(from: brushRadius, direction: direction))
     }
 
     // MARK: - Flask / fluid
@@ -1328,6 +1344,17 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     func paint(_ position: CellPosition) {
         guard !appScreen.isSandbox, errorMessage == nil else { return }
         simulationWorker.enqueueCommand(.paint(at: position, material: selectedMaterial), targetTick: nextTargetTick)
+    }
+
+    /// One click or drag segment of the pointer. With the explosion brush this
+    /// does nothing: the held input alone fires blasts.
+    func paintStroke(from start: CellPosition, to end: CellPosition) {
+        guard !appScreen.isSandbox, errorMessage == nil,
+              case let .stroke(from, to, radius, material)? = BrushAction.perCell(
+                  from: start, to: end, radius: brushRadius, material: selectedMaterial,
+                  explosionSelected: explosionBrushSelected) else { return }
+        simulationWorker.enqueueCommand(.paintStroke(from: from, to: to, radius: radius, material: material),
+                                        targetTick: nextTargetTick)
     }
 
     #if os(macOS)
@@ -1576,13 +1603,15 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         // Build input payload with all continuous/per-tick state
         var payload = InputPayload()
         payload.controls = inputResult
-        // Held paint/cast state plus the cast press edge: a press released
+        // Held paint/cast state plus their press edges: a press released
         // before this frame (a quick tap) still reaches the worker once.
         payload.heldInput = heldInput
         payload.heldInput.setBrushRadius(brushRadius)
         if heldInput.castPressed { heldInput.clearCastPress() }
+        if heldInput.paintPressed { heldInput.clearPaintPress() }
         payload.castAim = castAim
         payload.selectedMaterial = selectedMaterial
+        payload.explosionBrushSelected = explosionBrushSelected
 
         // Write input to worker
         simulationWorker.writeInput(payload)
@@ -2018,6 +2047,8 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             if materialDiscovery.selectable.contains(material) { selectedMaterial = material }
         case .selectErase:
             selectedMaterial = .empty
+        case .selectExplosion:
+            explosionBrushSelected = true
         }
     }
 

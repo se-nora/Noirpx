@@ -96,6 +96,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
     case craft
     case selectMaterial(Material)
     case selectErase
+    case selectExplosion
     case craftingSlot(Int)
     case clearCraftingSlot(Int)
 
@@ -192,6 +193,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case .craft: return "craft"
         case .selectMaterial(let m): return "selectMaterial:\(m.rawValue)"
         case .selectErase: return "selectErase"
+        case .selectExplosion: return "selectExplosion"
         case .craftingSlot(let i): return "craftingSlot:\(i)"
         case .clearCraftingSlot(let i): return "clearCraftingSlot:\(i)"
         case .buySanctuarySpell(let i): return "buySanctuarySpell:\(i)"
@@ -305,6 +307,7 @@ public enum DisplayActionTag: Equatable, Sendable, Hashable {
         case "closeCrafting": return .closeCrafting
         case "craft": return .craft
         case "selectErase": return .selectErase
+        case "selectExplosion": return .selectExplosion
         case "buySanctuaryWand": return .buySanctuaryWand
         case "exitSanctuary": return .exitSanctuary
         case "commitWandEdit": return .commitWandEdit

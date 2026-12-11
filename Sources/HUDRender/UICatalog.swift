@@ -116,6 +116,7 @@ enum UICatalog {
             try run("playing-hud") { _ in },
             try run("inventory") { $0.openInventory = true },
             try run("material-picker") { $0.openPicker = true },
+            try run("material-picker-explosion") { $0.openPicker = true; $0.explosionBrush = true; $0.brushRadius = 32 },
             try run("debug-panel") { $0.openDebug = true; $0.framesPerSecond = 60; $0.renderedChunks = 12 },
             try run("world-map") { $0.includeMap = true },
             try run("wand-edit") { $0.wandEdit = true },

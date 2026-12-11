@@ -35,11 +35,16 @@ the same seed, New Run advances the seed deterministically.
 | M | Toggle the explored-world map overlay |
 | R / N | Restart (same seed) / New Run |
 | Tab | Open or close the inventory (closes the map first) |
-| Q | Open or close the material picker (click a swatch to select) |
+| Q | Open or close the material picker (click a swatch to select a material or Explosion) |
 | ^ (key left of 1) | Open or close the debug panel |
-| - / = | Shrink / grow the brush |
+| - / = | Shrink / grow the brush, in steps from radius 1 to 128 |
 
 The health bar always shows while playing; each panel opens on its own key.
+
+With Explosion picked, the brush sets off blasts of its own radius instead of
+painting: one per press, and while held another after the cursor has moved that
+radius or a quarter second has passed. Picking a material goes back to painting.
+The picker's header names the current brush and radius.
 
 **iOS:** on-screen left, right, jump, cycle-material, map, pause, inventory
 (`INV`), and material picker (`PAL`) buttons; drag to paint. Wand casting and crafting are not yet available on

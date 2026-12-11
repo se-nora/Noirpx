@@ -1,0 +1,27 @@
+# screen: playing
+# shows: spawn chamber of a streamed run with a small crater in its left wall and a large one past its right side, blasted by the explosion brush
+click-tag titleStreamedRun
+until loaded timeout=120000
+wait 1500
+key q
+click-tag selectExplosion
+key =
+key =
+key =
+key =
+key =
+capture explosion-brush-picker
+key q
+click 1150 290
+wait 500
+capture explosion-brush-small
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+click 1760 330
+wait 500
+capture explosion-brush-large

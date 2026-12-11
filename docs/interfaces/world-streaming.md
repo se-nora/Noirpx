@@ -141,15 +141,22 @@ failures are invariant violations and stop the process instead of leaving a
 half-applied step. `stream(focus:)` is the same step without a tick and is
 allowed on a fresh world. `recenter(on:)` is the only jump: it plans every
 eviction and every wanted chunk without a budget (the loading step, outside
-the tick budget) and is rejected (`commandsPending`) while material commands
-or queued explosions are pending; these are the only queued writes it
-rejects. An in-flight projectile is an entity: after a jump its writes to cells
+the tick budget) and is rejected (`commandsPending`) while material commands,
+queued explosions or brush work are pending; these are the only queued writes
+it rejects. An in-flight projectile is an entity: after a jump its writes to cells
 that are no longer resident are dropped like any write outside residency.
+`stream(focus:)` and the priority `stream` do not wait for queued brush work:
+the part of a stroke that reaches a chunk they evict is dropped, as for queued
+commands.
 
 Writers go through the world and require a resident cell
 (`positionNotResident`): `enqueue` (only for the next tick,
 `commandTickNotNext`), `spawnProjectile` (origin), and the internal
-`excavateSand` and `queueExplosion`.
+`excavateSand` and `queueExplosion`. The brush writers
+([brush work](core-grid-commands.md#brush-work)) also take only the next tick:
+`enqueuePaintedBlast` needs a resident centre, and `enqueuePaintStroke` throws
+`notStarted` before the first focus and writes only inside `simulatedRegion`,
+whatever its end points.
 
 **Visibility.** At the declared speed and cap every chunk within
 `visibleRadius` is resident on every tick, so the simulated region is always
@@ -347,6 +354,8 @@ opt-in through the entry key below.
 StreamedRun(seed: UInt64, start: StreamedRun.Start = .spawnPad) throws
 mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false) throws -> StreamedWorld.StepReport
 mutating func paint(_ material: Material, at position: CellPosition) throws -> Bool
+mutating func enqueuePaintStroke(from: CellPosition, to: CellPosition, radius: Int, material: Material) throws
+mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> Bool
 mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64
 static func focus(forCameraCenter center: CellPosition) -> CellPosition
 // state: seed, start, spawn, world, character, snapshot, lastReport,
@@ -399,7 +408,10 @@ character, so the 509-row view at spawn would reach chunk distance 7, outside
 to a non-resident cell is dropped and never allocates: `paint` returns false
 (for a non-resident cell, or a blocking material that would land in the
 character's body, the Cave Run rule) and changes nothing; `castSpell` returns 0
-when the origin is not resident. A paint is enqueued for the next tick. The
+when the origin is not resident. A paint is enqueued for the next tick, as are
+brush strokes (clipped to the simulated region, blocking material skipping the
+character's body) and painted blasts (`false` for a non-resident centre or a
+tick that already has one). The
 run never drains the dirty or removed sets: the next tick clears them, and the
 host reads `incrementalSnapshot` from the run after each step. `ownerBodyCells`
 stays empty: Cave Run sets it to the character's body each tick so a

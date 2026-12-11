@@ -14,7 +14,8 @@ enum LiveViewport {
 /// Common interface for platform-specific MTKView subclasses handling input.
 @MainActor
 protocol InputMetalViewProtocol: AnyObject {
-    var onPaint: ((CellPosition) -> Void)? { get set }
+    /// One click or drag segment in world cells; both ends are equal on the press.
+    var onPaintStroke: ((CellPosition, CellPosition) -> Void)? { get set }
     var onAim: ((CellPosition?) -> Void)? { get set }
     var onHover: ((CellPosition?) -> Void)? { get set }
     var onCastChanged: ((Bool) -> Void)? { get set }
@@ -43,8 +44,8 @@ protocol InputMetalViewProtocol: AnyObject {
     var onCollectFluid: (() -> Void)? { get set }
     var onPourFluid: (() -> Void)? { get set }
     var onThrowFlask: (() -> Void)? { get set }
-    var onBrushRadiusChanged: ((Int) -> Void)? { get set }
-    var brushRadius: Int { get set }
+    /// A size control press: +1 grows the brush one step, -1 shrinks it.
+    var onBrushRadiusStep: ((Int) -> Void)? { get set }
     var cameraCenter: CellPosition { get set }
     var worldBounds: FixtureViewport.CellRange? { get set }
     var renderViewport: FixtureViewport? { get set }

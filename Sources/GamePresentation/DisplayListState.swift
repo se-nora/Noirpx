@@ -103,8 +103,10 @@ public struct DisplayListState: Equatable, Sendable {
 
     // Brush / wand
     public let selectedMaterial: Material
-    /// Paint brush radius in cells (1...10).
+    /// Paint brush radius in cells (1...`BrushShape.maxRadius`).
     public let brushRadius: Int
+    /// The brush paints explosions instead of `selectedMaterial`.
+    public let explosionBrushSelected: Bool
     /// Materials the player has discovered (`MaterialDiscovery.selectable`);
     /// the material picker offers Erase plus these.
     public let discoveredMaterials: Set<Material>
@@ -245,6 +247,7 @@ public struct DisplayListState: Equatable, Sendable {
         warden: DisplayWarden? = nil,
         selectedMaterial: Material,
         brushRadius: Int = 1,
+        explosionBrushSelected: Bool = false,
         discoveredMaterials: Set<Material> = [],
         wand: Wand = Wand(),
         nextWandSlot: Int? = nil,
@@ -323,6 +326,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.warden = warden
         self.selectedMaterial = selectedMaterial
         self.brushRadius = brushRadius
+        self.explosionBrushSelected = explosionBrushSelected
         self.discoveredMaterials = discoveredMaterials
         self.wand = wand
         self.nextWandSlot = nextWandSlot

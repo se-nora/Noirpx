@@ -16,6 +16,9 @@ public enum MaterialBrush {
     /// Title for the erase button.
     public static let eraseTitle = "Erase"
 
+    /// Title for the explosion brush button.
+    public static let explosionTitle = "Explosion"
+
     /// Keyboard shortcut character for a drawable material.
     /// The first ten materials in `drawable` order get '1'..'9' and '0';
     /// materials beyond the tenth get no single-key shortcut.

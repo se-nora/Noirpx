@@ -27,10 +27,11 @@ projectiles, creature/character impacts, fall impacts).
 - Does **NOT** consume the seeded `nextRandom()` stream — material-pass RNG
   order is unchanged.
 
-**Per-explosion cap:** 32 particles (stops spawning when reached).
+**Spawn cap:** explosions spawn debris only while fewer than 32 particles are
+alive (`maxDebrisPerExplosion`).
 
-**Per-tick cap:** 128 particles (enforced at start of `advanceDebris`; lowest
-IDs kept for determinism).
+**Per-tick cap:** 512 particles (enforced at start of `advanceDebris`; lowest
+IDs kept for determinism). The spawn cap keeps it unreachable.
 
 **Velocity (Q8 FixedPoint):**
 - Direction: outward from the blast origin `input.blastOrigin` to cell `pos`.
@@ -182,7 +183,7 @@ explosion carving already applied.
 public let debrisLifetimeTicks: UInt16 = 120
 public let debrisGravityFactor: GravityFactor = 128
 public let maxDebrisPerExplosion: Int = 32
-public let maxDebrisPerTick: Int = 128
+public let maxDebrisPerTick: Int = 512
 public let debrisSpawnSalt: UInt64 = 0xdeadbeefcafebabe
 public let debrisSpawnChance: Int = 40
 ```

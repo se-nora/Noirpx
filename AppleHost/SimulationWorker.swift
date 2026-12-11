@@ -35,6 +35,8 @@ final class SimulationWorker {
     private var streamedRunFailureLogged = false
     private var scheduler = FixedTickScheduler()
     private var wandController: WandController?
+    /// Where and when the held explosion brush last fired.
+    private var paintedBlastTrail = PaintedBlastTrail()
     private var worldBounds: FixtureViewport.CellRange?
     private var worldSize: (Int, Int) = (0, 0)
     private var totalSteps: UInt64 = 0
@@ -189,6 +191,9 @@ final class SimulationWorker {
         condition.lock()
         isPaused = paused
         condition.unlock()
+        if paused {
+            inputSlot.clearPaintPress()
+        }
         condition.broadcast()
     }
 
@@ -497,6 +502,7 @@ final class SimulationWorker {
             let newRun = try StreamedRun(seed: seed, start: start)
             caveRun = nil
             streamedRun = newRun
+            resetPaintedBlast()
             caveRunSession.seed = seed
             streamedRunFailureLogged = false
             scheduler.reset()
@@ -531,6 +537,13 @@ final class SimulationWorker {
             doubleBuffer.write(.empty)
             onBundlePublished?(.empty)
         }
+    }
+
+    /// Forgets the explosion brush's trail and its unconsumed press: neither
+    /// carries over into another run.
+    private func resetPaintedBlast() {
+        inputSlot.clearPaintPress()
+        paintedBlastTrail.reset()
     }
 
     /// Applies a run-control command that produces a new `CaveRun`. Writes a
@@ -569,6 +582,7 @@ final class SimulationWorker {
         caveRun = newRun
         streamedRun = nil
         activeStreamedStart = nil
+        resetPaintedBlast()
         currentSeed = newRun.seed
         runDeathCaptured = false
         scheduler.reset()
@@ -608,6 +622,17 @@ final class SimulationWorker {
         self.previousSnapshot = nil
     }
 
+    /// The drain of a tick whose input is already consumed. A run start in it
+    /// drops that input's paint press, as `resetPaintedBlast` does for one
+    /// still in the slot.
+    private func drainCommands(afterConsuming payload: inout InputPayload) {
+        let generation = runGeneration
+        drainAndProcessCommands(upToTick: totalSteps + 1)
+        if runGeneration != generation {
+            payload.heldInput.clearPaintPress()
+        }
+    }
+
     /// Advances the simulation by one tick and publishes the bundle.
     /// Consumes transient input exactly once per tick via `consumeTransient()` so
     /// edges (jump press, cast press) do not repeat on catch-up ticks. Drains commands due at or
@@ -621,7 +646,7 @@ final class SimulationWorker {
 
         // One atomic read: this tick's input including its edges (jump press,
         // cast press); the slot keeps only held state for later ticks.
-        let payload = inputSlot.consumeTransient()
+        var payload = inputSlot.consumeTransient()
         let controls = payload.controls
 
         // Compute active chunks from worker's viewport + character camera center
@@ -656,7 +681,7 @@ final class SimulationWorker {
         }
 
         // Drain commands due at or before the next worker tick.
-        drainAndProcessCommands(upToTick: totalSteps + 1)
+        drainCommands(afterConsuming: &payload)
 
         // Re-fetch run after drain (run-control may have replaced it).
         guard let newRun = caveRun else { return }
@@ -677,12 +702,18 @@ final class SimulationWorker {
             }
         }
 
-        // Process held paint actions
-        for (cell, material) in payload.heldInput.paintThisTick(
+        // Held brush: this tick's dab or painted blast
+        switch payload.heldInput.brushAction(
+            explosionSelected: payload.explosionBrushSelected,
             material: payload.selectedMaterial,
-            activeChunks: activeChunks
+            trail: &paintedBlastTrail
         ) {
-            try? run.paint(material, at: cell)
+        case let .stroke(from, to, radius, material):
+            try? run.enqueuePaintStroke(from: from, to: to, radius: radius, material: material, clip: activeChunks)
+        case let .blast(center, radius):
+            _ = try? run.enqueuePaintedBlast(center: center, radius: radius)
+        case nil:
+            break
         }
 
         // Tick the simulation
@@ -747,7 +778,7 @@ final class SimulationWorker {
     /// place. A throwing step leaves the run unchanged, is logged once per run
     /// and publishes nothing.
     private func advanceStreamedRun() {
-        let payload = inputSlot.consumeTransient()
+        var payload = inputSlot.consumeTransient()
         let controls = payload.controls
 
         let isCasting: Bool
@@ -773,7 +804,7 @@ final class SimulationWorker {
             self.wandController = wc
         }
 
-        drainAndProcessCommands(upToTick: totalSteps + 1)
+        drainCommands(afterConsuming: &payload)
 
         // Run control may have replaced or ended the streamed run.
         guard let character = streamedRun?.character else { return }
@@ -789,11 +820,17 @@ final class SimulationWorker {
             }
         }
 
-        for (cell, material) in payload.heldInput.paintThisTick(
+        switch payload.heldInput.brushAction(
+            explosionSelected: payload.explosionBrushSelected,
             material: payload.selectedMaterial,
-            activeChunks: nil
+            trail: &paintedBlastTrail
         ) {
-            _ = try? streamedRun?.paint(material, at: cell)
+        case let .stroke(from, to, radius, material):
+            try? streamedRun?.enqueuePaintStroke(from: from, to: to, radius: radius, material: material)
+        case let .blast(center, radius):
+            _ = try? streamedRun?.enqueuePaintedBlast(center: center, radius: radius)
+        case nil:
+            break
         }
 
         let tickStartUs = nowUs()
@@ -844,6 +881,7 @@ final class SimulationWorker {
         sandboxFailure = nil
         sandboxActive = true
         sandboxScenarioId = scenario.id
+        resetPaintedBlast()
         scheduler.reset()
         totalSteps = 0
         do {
@@ -939,6 +977,10 @@ final class SimulationWorker {
         case .paint(at: let cell, material: let material):
             try? run.paint(material, at: cell)
 
+        case let .paintStroke(from, to, radius, material):
+            try? run.enqueuePaintStroke(from: from, to: to, radius: radius, material: material,
+                                        clip: computeActiveChunks(run: run))
+
         case .fluidAction(let action):
             switch action {
             case .collect(at: let cell):
@@ -1027,6 +1069,9 @@ final class SimulationWorker {
         switch command {
         case .paint(at: let cell, material: let material):
             _ = try? streamedRun?.paint(material, at: cell)
+
+        case let .paintStroke(from, to, radius, material):
+            try? streamedRun?.enqueuePaintStroke(from: from, to: to, radius: radius, material: material)
 
         case .cycleWandSlot(let delta):
             wandController?.cycleActiveSlot(delta)

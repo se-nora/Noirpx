@@ -736,6 +736,16 @@ same base, and rejected:
   (`ExplosionInput.blastOrigin`); the event center (damage, audio, flash,
   impulse) stays the impact cell. Contract:
   [explosions](docs/interfaces/materials-reactions.md#explosions).
+- **Brush work is transient input.** The paint tool queues strokes and one
+  blast per tick on the simulation outside the command list: large brushes
+  would exceed the 148 spell command budget and cost a command per cell. The
+  queues are not saved, digested or replayed, so a replay of a painted session
+  does not reproduce it. The painted blast has the brush radius, power 280 +
+  radius so rock gives way across most of it, and no 512-cell cap; chains keep
+  the cap. It hurts under the unchanged damage rule, (280 + radius - d) × 30 HP
+  at Chebyshev distance d, so in a cave run with creatures any painted blast
+  within about 280 cells kills the player. Contract:
+  [brush work](docs/interfaces/core-grid-commands.md#brush-work).
 
 ### Rendering and scheduling
 
@@ -856,7 +866,7 @@ scenarios instead.
   an authored layout (material rectangles, player, creatures, wand spells),
   tick-indexed scripted inputs (move, jump, hold or release levitation, cast
   toward an aim cell, start the wand's cast sequence (`castWand`), paint a
-  rectangle), and a fixed camera. `SandboxCatalog.all` lists every scenario;
+  rectangle, place a painted blast), and a fixed camera. `SandboxCatalog.all` lists every scenario;
   each lives in its own file in `Sources/SandboxScenarios/Scenarios/`, so a
   new scenario is one file and one catalog line.
 - **Validation is fail-closed.** `validate()` reports the first violation in

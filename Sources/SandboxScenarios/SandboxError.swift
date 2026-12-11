@@ -26,6 +26,9 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
     case aimOutsideWorld(tick: Int)
     case castSpellNotInLoadout(tick: Int, spell: String)
     case paintBudgetExceeded(tick: Int, cells: Int)
+    case paintedBlastOutsideWorld(tick: Int)
+    case invalidBlastRadius(tick: Int, radius: Int)
+    case paintedBlastRejected(tick: Int)
     case invalidCamera
     case castFailed(tick: Int, spell: String)
     case wandCastFailed(tick: Int, result: CastStartResult)
@@ -71,6 +74,12 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
             return "cast at tick \(tick) uses \"\(spell)\", which is not in the layout's spells"
         case .paintBudgetExceeded(let tick, let cells):
             return "tick \(tick) paints \(cells) cells; at most \(Simulation.maxSpellCommandsPerTick) apply per tick"
+        case .paintedBlastOutsideWorld(let tick):
+            return "painted blast at tick \(tick) is centred outside the world"
+        case .invalidBlastRadius(let tick, let radius):
+            return "painted blast radius \(radius) at tick \(tick) is outside 1...\(BrushShape.maxRadius)"
+        case .paintedBlastRejected(let tick):
+            return "painted blast at tick \(tick) was not queued: the run is over or the tick already has one"
         case .invalidCamera:
             return "camera center is outside the world or longEdgeCells is outside \(SandboxValidation.longEdgeRange)"
         case .castFailed(let tick, let spell):

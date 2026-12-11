@@ -351,14 +351,15 @@ final class StandardHUDTests: XCTestCase {
         let s = state(width: width, height: height, picker: true)
         let drawn = items(of: "materialPicker", state: s)
         let tags = drawn.compactMap(\.actionTag)
-        XCTAssertEqual(tags, [.hudPanel, .selectErase, .selectMaterial(.sand), .selectMaterial(.water), .selectMaterial(.lava)],
-                       "the panel background, then Erase and the discovered materials in drawable order")
+        XCTAssertEqual(tags, [.hudPanel, .selectErase, .selectExplosion,
+                              .selectMaterial(.sand), .selectMaterial(.water), .selectMaterial(.lava)],
+                       "the panel background, then Erase, Explosion and the discovered materials in drawable order")
         let lines = texts(drawn)
         for material in [Material.sand, .water, .lava] {
             let key = MaterialBrush.shortcutCharacter(for: material).map(String.init) ?? " "
             XCTAssertTrue(lines.contains("\(key) \(MaterialBrush.title(for: material))"), "\(material) label: \(lines)")
         }
-        XCTAssertTrue(lines.contains { $0.contains("brush 3") }, "brush radius shown: \(lines)")
+        XCTAssertTrue(lines.contains { $0.contains("Sand r3") }, "brush and radius shown: \(lines)")
         // A click on a swatch hits its tag in the full tree, never the world.
         let list = standardHUDList(width: width, height: height, state: s)
         for case .hitRegion(let rect, let tag) in drawn where tag != .hudPanel {

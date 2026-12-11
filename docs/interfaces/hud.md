@@ -110,16 +110,18 @@ catch clicks through it.
   (`SnapshotBundle.activeWand`, `nextWandSlotIndex`); in a Cave Run its slots
   and selected slot are mirrored from `CaveRun.wands[0]`, their owner.
 - **`MaterialPicker`** (`Q`, `PAL`): bottom center inside the safe area, above
-  the bottom touch buttons. A header with the brush
-  radius, then Erase and every discovered drawable material
+  the bottom touch buttons. A header naming the selected brush and its radius,
+  then Erase, Explosion and every discovered drawable material
   (`DisplayListState.discoveredMaterials`, in `MaterialBrush.drawable` order)
-  as a swatch with its `1`–`9` / `0` shortcut and name, in rows of at most
-  five (so it clears the debug panel on landscape canvases);
-  the selected entry is outlined. The whole panel is a `.hudPanel` hit region
-  (a background that swallows the click and does nothing), and each cell on
-  top of it is a `.selectErase` / `.selectMaterial` region: a click on a
-  swatch selects it, and a click anywhere else on the panel (header, padding,
-  empty grid slots) does nothing. No click on the picker paints the world.
+  as a swatch with its name (materials also show their `1`–`9` / `0`
+  shortcut), in rows of at most five (so it clears the debug panel on
+  landscape canvases); the selected entry is outlined
+  (`DisplayListState.explosionBrushSelected` selects Explosion over the
+  material). The whole panel is a `.hudPanel` hit region (a background that
+  swallows the click and does nothing), and each cell on top of it is a
+  `.selectErase` / `.selectExplosion` / `.selectMaterial` region: a click
+  anywhere else on the panel (header, padding, empty grid slots) does nothing.
+  No click on the picker paints the world.
   `.hudPanel` regions are not controls, so they get no accessibility element.
 - **`DebugPanel`** (`^`): bottom-right inside the safe area, above the bottom
   touch buttons when they are shown. Version, run kind, seed, world size,
@@ -159,8 +161,9 @@ begins:
   action on end (not on cancel).
 - Elsewhere: it starts painting, if no paint touch is active.
 
-A long press on `MAT` grows the brush radius by one. The two-finger tap only
-receives touches off the HUD.
+A long press on `MAT` grows the brush by one radius step
+(`BrushRadius.steps`) and a two-finger tap shrinks it by one. The two-finger tap
+only receives touches off the HUD.
 
 ## Keyboard (macOS)
 
@@ -168,7 +171,7 @@ receives touches off the HUD.
 (playback: restart scenario), `N` new run, `C` crafting, `M` world map, `Tab`
 inventory (Shift+Tab also passes through, for focus traversal), `Q` material
 picker, `^` debug panel, `F` cycle material, `[` / `]` wand slot, `V` collect
-fluid, `B` pour fluid, `T` throw flask, `-` / `=` brush radius, `1`–`9` and
+fluid, `B` pour fluid, `T` throw flask, `-` / `=` brush radius steps, `1`–`9` and
 `0` material shortcuts, `A` / `D` / arrows move, `W` / Space / Up jump. Keys
 pressed with Command, Control or Option pass through to the system.
 

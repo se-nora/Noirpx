@@ -5,6 +5,7 @@ import SimulationCore
 /// Per tick, in declaration order, the tick's actions apply: `move` sets the
 /// held direction, `jump` jumps this tick, `levitate` sets the held jump,
 /// `paint` enqueues cells (y then x),
+/// `paintedBlast` queues the paint tool's explosion-brush blast,
 /// `cast` spawns a projectile while the run is playing, `castWand` starts the
 /// loaded wand's cast sequence. The wand then ticks, and the casts it releases
 /// spawn toward the latest `castWand` aim while the run is playing; an idle
@@ -79,7 +80,8 @@ public struct SandboxRunner {
     /// Applies this tick's scripted actions and advances one tick.
     /// - Throws: `SandboxError.alreadyFinished` past the time box;
     ///   `SandboxError.castFailed` when a cast spawns no projectile;
-    ///   `SandboxError.wandCastFailed` when `castWand` cannot start the wand.
+    ///   `SandboxError.wandCastFailed` when `castWand` cannot start the wand;
+    ///   `SandboxError.paintedBlastRejected` when the run queues no blast.
     public mutating func step() throws {
         guard !isFinished else { throw SandboxError.alreadyFinished }
         var jump = false
@@ -94,6 +96,10 @@ public struct SandboxRunner {
             case .paint(let material, let rect):
                 for cell in rect.cells {
                     try run.paint(material, at: cell)
+                }
+            case .paintedBlast(let center, let radius):
+                guard try run.enqueuePaintedBlast(center: center, radius: radius) else {
+                    throw SandboxError.paintedBlastRejected(tick: tick)
                 }
             case .cast(let spell, let aim):
                 guard run.outcome == .playing else { continue }

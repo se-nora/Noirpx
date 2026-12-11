@@ -2,7 +2,17 @@
 internal let maxChainDepth = 8
 
 /// Maximum number of cells that can be destroyed by a single explosion (including chains).
+/// A painted blast is exempt; the chain explosions it starts are not.
 internal let maxBlastCellsPerTick = 512
+
+/// Power of a painted blast before its radius is added.
+public let paintedBlastBasePower = 280
+
+/// Power of the blast the paint tool places with a brush of `radius`: enough to
+/// remove rock out to most of the radius at every brush size.
+public func paintedBlastPower(radius: Int) -> Int {
+    paintedBlastBasePower + radius
+}
 
 /// Percent of the blast power that still reaches a cell on the rim
 /// (`dx*dx + dy*dy == radius*radius`); the power falls off linearly in the

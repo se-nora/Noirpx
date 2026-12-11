@@ -272,6 +272,11 @@ public struct Simulation {
     /// Entity commands queued by tick (spawn, remove, applyImpulse).
     /// Applied in command phase after material commands, before material pass.
     var entityCommands: [UInt64: [RigidBodyCommand]] = [:]
+    /// Brush work queued by tick, applied once. It is transient input: not
+    /// saved, digested or replayed, and outside the spell command budget.
+    var paintStrokes: [UInt64: [PaintStroke]] = [:]
+    /// At most one painted blast per tick.
+    var paintedBlasts: [UInt64: ExplosionInput] = [:]
 
     /// Creates a new simulation with the given seed and world rectangle.
     /// - Parameters:
@@ -726,16 +731,12 @@ public struct Simulation {
         dirtyChunks.removeAll(keepingCapacity: true)
         dirtyGeneration &+= 1
         removedChunksThisTick.removeAll()
+        // Brush strokes first, so a spell cast on the same tick wins its cells.
+        for stroke in paintStrokes.removeValue(forKey: nextTick) ?? [] {
+            applyPaintStroke(stroke)
+        }
         for command in tickCommands {
-            // Repainting a material onto itself is a held brush or pour, not a
-            // replacement: keep its motion or the stream would hang in place.
-            let heldMotion = command.material != .empty
-                && material(at: command.position) == command.material
-                ? motionUnchecked(at: command.position) : .zero
-            set(command.material, at: command.position)
-            if heldMotion != .zero {
-                setMotionState(heldMotion, at: command.position)
-            }
+            writeBrushCell(command.material, at: command.position)
         }
 
         // Process entity commands (rigid body spawn/remove/impulse) after material commands.
@@ -1153,6 +1154,15 @@ public struct Simulation {
         var explodedCells: Set<CellPosition> = []
         var blastCellCount = 0
         var allFlashCells: [CellPosition] = []
+        // The painted blast goes first and counts its cells apart, so the
+        // chain explosions it starts keep the whole per-tick cap.
+        var paintedDamage: ExplosionDamageEvent? = nil
+        if let painted = paintedBlasts.removeValue(forKey: nextTick) {
+            var paintedCellCount = 0
+            let result = applyExplosion(input: painted, tick: nextTick, explodedCells: &explodedCells, blastCellCount: &paintedCellCount, cellBudget: .max, activeChunks: activeChunks)
+            allFlashCells.append(contentsOf: result.blastFlash)
+            paintedDamage = lastExplosionDamage
+        }
         let blastFlashCells = processPendingExplosions(tick: nextTick, explodedCells: &explodedCells, blastCellCount: &blastCellCount, activeChunks: activeChunks)
         allFlashCells.append(contentsOf: blastFlashCells)
         pendingExplosions.removeAll()
@@ -1164,6 +1174,11 @@ public struct Simulation {
         // Returns projectile-triggered flash cells for accumulation into allFlashCells.
         let projectileFlashCells = advanceProjectiles(tick: nextTick, moved: &moved, activeChunks: activeChunks)
         allFlashCells.append(contentsOf: projectileFlashCells)
+        // One damage event is published per tick; the painted blast is the
+        // strongest, so its chains and a projectile hit do not replace it.
+        if let paintedDamage {
+            lastExplosionDamage = paintedDamage
+        }
 
         // DEBRIS PASS: advance debris particles after projectiles, before tick publish
         advanceDebris(tick: nextTick, moved: &moved, activeChunks: activeChunks)
@@ -1250,6 +1265,31 @@ public struct Simulation {
             velocityYQ8: c.velocityYQ8.storage[index],
             travelRemainderQ8: c.travelRemainderQ8.storage[index]
         )
+    }
+
+    /// Writes one brushed or cast cell in the command phase.
+    private mutating func writeBrushCell(_ material: Material, at position: CellPosition) {
+        // Repainting a material onto itself is a held brush or pour, not a
+        // replacement: keep its motion or the stream would hang in place.
+        let heldMotion = material != .empty
+            && self.material(at: position) == material
+            ? motionUnchecked(at: position) : .zero
+        set(material, at: position)
+        if heldMotion != .zero {
+            setMotionState(heldMotion, at: position)
+        }
+    }
+
+    private mutating func applyPaintStroke(_ stroke: PaintStroke) {
+        let blockedBody = stroke.material.blocksCharacter ? stroke.characterBody : nil
+        for row in BrushShape.strokeRows(from: stroke.from, to: stroke.to, radius: stroke.radius) {
+            for x in row.x {
+                let cell = CellPosition(x: x, y: row.y)
+                if let clip = stroke.clip, !clip.contains(ChunkPosition(cell: cell)) { continue }
+                if let blockedBody, blockedBody.contains(cell) { continue }
+                writeBrushCell(stroke.material, at: cell)
+            }
+        }
     }
 
     private func motionUnchecked(at position: CellPosition) -> MaterialMotionState {
@@ -2192,7 +2232,7 @@ extension Simulation {
     /// turn to sand. Destroyed and crumbled cells are claimed in
     /// `explodedCells` (no later blast in the pass changes them again); a
     /// spared cell is not claimed, so a later blast may still destroy it.
-    /// Destroyed cells count toward `maxBlastCellsPerTick`.
+    /// Destroyed cells count toward `cellBudget`.
     ///
     /// Damage, audio, the flash at the center and the rigid-body impulse use
     /// `input.center`.
@@ -2200,7 +2240,7 @@ extension Simulation {
     /// - Parameter input: The explosion parameters.
     /// - Parameter tick: Current tick for deterministic hash.
     /// - Returns: An `ExplosionResult` describing destroyed cells and flash.
-    mutating func applyExplosion(input: ExplosionInput, tick: UInt64, explodedCells: inout Set<CellPosition>, blastCellCount: inout Int, activeChunks: ChunkRegion? = nil) -> ExplosionResult {
+    mutating func applyExplosion(input: ExplosionInput, tick: UInt64, explodedCells: inout Set<CellPosition>, blastCellCount: inout Int, cellBudget: Int = maxBlastCellsPerTick, activeChunks: ChunkRegion? = nil) -> ExplosionResult {
         var destroyed: [CellPosition] = []
         var blastFlash: Set<CellPosition> = []
 
@@ -2317,7 +2357,7 @@ extension Simulation {
                 // crumbled cells are claimed: each changes at most once per pass.
                 guard fate != .unreached, fate != .spared else { continue }
                 guard explodedCells.insert(pos).inserted else { continue }
-                guard blastCellCount < maxBlastCellsPerTick else { continue } // Per-tick blast cap
+                guard blastCellCount < cellBudget else { continue } // Blast cell cap
 
                 switch fate {
                 case .unreached, .spared:

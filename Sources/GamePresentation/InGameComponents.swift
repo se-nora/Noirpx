@@ -667,14 +667,14 @@ public struct InventoryPanelComponent: UIComponent {
 }
 
 /// The material picker, bottom-center inside the safe area (above the bottom
-/// touch buttons when shown): Erase and every
+/// touch buttons when shown): Erase, Explosion and every
 /// discovered drawable material as a swatch with its `1`–`9` / `0` shortcut
 /// and name, in `MaterialBrush.drawable` order, wrapping into rows of at
 /// most `maxColumns` (so it clears the bottom-right debug panel); the
-/// selected one is outlined, and the header shows the brush radius. Opened by
-/// `materialPickerOpen`. Every swatch cell is a `.selectErase` /
-/// `.selectMaterial` hit region; the cells tile the content area without gaps,
-/// so a click on a swatch never reaches the world.
+/// selected one is outlined, and the header names the brush and its radius.
+/// Opened by `materialPickerOpen`. Every swatch cell is a `.selectErase` /
+/// `.selectExplosion` / `.selectMaterial` hit region; the cells tile the
+/// content area without gaps, so a click on a swatch never reaches the world.
 public struct MaterialPickerComponent: UIComponent {
     public let id: String = "materialPicker"
     public var frame: ComponentFrame = ComponentFrame()
@@ -684,17 +684,58 @@ public struct MaterialPickerComponent: UIComponent {
 
     public init() {}
 
-    /// The picker entries in display order: Erase (`.empty`), then the
-    /// discovered drawable materials.
-    static func entries(state: DisplayListState) -> [Material] {
-        [.empty] + MaterialBrush.drawable.filter { state.discoveredMaterials.contains($0) }
+    /// One swatch of the picker.
+    private enum Entry: Equatable {
+        case erase
+        case explosion
+        case material(Material)
+
+        var title: String {
+            switch self {
+            case .erase: return MaterialBrush.eraseTitle
+            case .explosion: return MaterialBrush.explosionTitle
+            case .material(let material): return MaterialBrush.title(for: material)
+            }
+        }
+
+        /// Cell label: shortcut key (blank when none) and name.
+        var label: String {
+            var key: Character = " "
+            if case .material(let material) = self, let shortcut = MaterialBrush.shortcutCharacter(for: material) {
+                key = shortcut
+            }
+            return "\(key) \(title)"
+        }
+
+        var swatchColor: DisplayColor {
+            switch self {
+            case .erase: return .rgba(255, 255, 255, 60)
+            case .explosion: return .rgba(255, 90, 30, 255)
+            case .material(let material): return .material(material)
+            }
+        }
+
+        var actionTag: DisplayActionTag {
+            switch self {
+            case .erase: return .selectErase
+            case .explosion: return .selectExplosion
+            case .material(let material): return .selectMaterial(material)
+            }
+        }
     }
 
-    /// Cell label: shortcut key (blank when none) and name.
-    static func label(for material: Material) -> String {
-        if material == .empty { return "  \(MaterialBrush.eraseTitle)" }
-        let key = MaterialBrush.shortcutCharacter(for: material).map(String.init) ?? " "
-        return "\(key) \(MaterialBrush.title(for: material))"
+    /// The picker entries in display order: Erase, Explosion, then the
+    /// discovered drawable materials.
+    private static func entries(state: DisplayListState) -> [Entry] {
+        [.erase, .explosion] + MaterialBrush.drawable
+            .filter { state.discoveredMaterials.contains($0) }
+            .map(Entry.material)
+    }
+
+    /// The entry the brush currently paints.
+    private static func selectedEntry(state: DisplayListState) -> Entry {
+        if state.explosionBrushSelected { return .explosion }
+        return state.selectedMaterial == .empty ? .erase : .material(state.selectedMaterial)
     }
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
@@ -713,11 +754,12 @@ public struct MaterialPickerComponent: UIComponent {
         let top = provider.scaled(safe.top) + padding
 
         let entries = Self.entries(state: state)
-        let labelWidth = entries.map { BitmapFont.textWidth(Self.label(for: $0)) }.max() ?? 0
+        let labelWidth = entries.map { BitmapFont.textWidth($0.label) }.max() ?? 0
         let cellWidth = cellPadding + swatchSide + cellPadding + labelWidth + cellPadding
         let cellHeight = lineHeight + provider.scaled(2)
         let header = "MATERIALS"
-        let headerDetail = "  brush \(state.brushRadius)  -/= size"
+        let selectedEntry = Self.selectedEntry(state: state)
+        let headerDetail = "  \(selectedEntry.title) r\(state.brushRadius)  -/= size"
         let headerWidth = BitmapFont.textWidth(header + headerDetail)
         let available = right - left - 2 * inner
         guard available >= cellWidth else { return }
@@ -746,24 +788,24 @@ public struct MaterialPickerComponent: UIComponent {
         let gridX = panel.x + inner + (contentWidth - columns * cellWidth) / 2
         let gridY = panel.y + inner + lineHeight
         var regions: [DisplayItem] = []
-        for (index, material) in entries.enumerated() {
+        for (index, entry) in entries.enumerated() {
             let cell = DisplayRect(x: gridX + (index % columns) * cellWidth, y: gridY + (index / columns) * cellHeight,
                                    width: cellWidth, height: cellHeight)
-            let selected = material == state.selectedMaterial
+            let selected = entry == selectedEntry
             if selected {
                 items.append(.fillRect(rect: cell, color: HUDPanelStyle.selectedRow))
                 items.append(.strokeRect(rect: cell, color: HUDPanelStyle.selected, lineWidth: 1))
             }
             let swatch = DisplayRect(x: cell.x + cellPadding, y: cell.y + (cellHeight - swatchSide) / 2,
                                      width: swatchSide, height: swatchSide)
-            items.append(.fillRect(rect: swatch, color: material == .empty ? .rgba(255, 255, 255, 60) : .material(material)))
+            items.append(.fillRect(rect: swatch, color: entry.swatchColor))
             items.append(.strokeRect(rect: swatch, color: HUDPanelStyle.dim, lineWidth: 1))
-            let label = Self.label(for: material)
+            let label = entry.label
             items.append(.text(rect: DisplayRect(x: swatch.x + swatchSide + cellPadding, y: cell.y,
                                                  width: BitmapFont.textWidth(label), height: cellHeight),
                                runs: [DisplayTextRun(text: label, color: selected ? HUDPanelStyle.selected : HUDPanelStyle.text)],
                                baselineFromTop: BitmapFont.centeredBaseline(inHeight: cellHeight)))
-            regions.append(.hitRegion(rect: cell, actionTag: material == .empty ? .selectErase : .selectMaterial(material)))
+            regions.append(.hitRegion(rect: cell, actionTag: entry.actionTag))
         }
         items.append(.clip(rect: nil))
         // The whole panel swallows clicks (header, padding, empty grid slots);

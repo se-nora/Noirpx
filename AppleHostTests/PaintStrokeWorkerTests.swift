@@ -1,0 +1,167 @@
+import XCTest
+import GamePersistence
+import GamePresentation
+import SimulationCore
+@testable import Noirpx
+
+/// The brush on a never-started worker: a queued stroke fills its rows, and an
+/// explosion tap does not outlive a pause or a run start.
+final class PaintStrokeWorkerTests: XCTestCase {
+
+    private static let seed: UInt64 = 7
+    private static let radius = 32
+
+    /// A started run with a solid stroke painted below the character.
+    private struct PaintedRun {
+        let worker: SimulationWorker
+        let start: CellPosition
+        let end: CellPosition
+
+        var cells: [CellPosition] {
+            BrushShape.strokeRows(from: start, to: end, radius: PaintStrokeWorkerTests.radius)
+                .flatMap { row in row.x.map { CellPosition(x: $0, y: row.y) } }
+        }
+
+        func materials() throws -> [SimulationCore.Material] {
+            let snapshot = worker.readFront().snapshot
+            return try cells.map { try snapshot.material(at: $0) }
+        }
+    }
+
+    private func runStart(streamed: Bool) -> Noirpx.SimulationCommand {
+        streamed
+            ? .newStreamedRun(seed: Self.seed, start: .spawnPad)
+            : .newRun(seed: Self.seed, modifiers: .none)
+    }
+
+    private func startRun(_ worker: SimulationWorker, streamed: Bool) {
+        worker.enqueueRunStart(runStart(streamed: streamed))
+        worker.pump(steps: 0)
+    }
+
+    private func makePaintedRun(streamed: Bool) throws -> PaintedRun {
+        let worker = SimulationWorker()
+        startRun(worker, streamed: streamed)
+        let character = worker.readFront().character
+        // The cave run's brush is clipped to the chunks around the viewport.
+        worker.writeViewport(FixtureViewport(drawableWidth: 1600, drawableHeight: 900,
+                                             center: character.cameraCenter))
+        let start = CellPosition(x: character.position.x - 20, y: character.position.y - 64)
+        let painted = PaintedRun(worker: worker, start: start, end: CellPosition(x: start.x + 39, y: start.y))
+
+        worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
+                                           material: .empty), targetTick: 1)
+        worker.pump(steps: 1)
+        XCTAssertFalse(try painted.materials().contains(.solid), "the area starts cleared of rock")
+        worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
+                                           material: .solid), targetTick: 2)
+        worker.pump(steps: 1)
+        return painted
+    }
+
+    func testPaintStrokeFillsItsRowsInACaveRun() throws {
+        let painted = try makePaintedRun(streamed: false)
+        let materials = try painted.materials()
+        XCTAssertEqual(materials.filter { $0 != .solid }.count, 0)
+    }
+
+    func testPaintStrokeFillsItsRowsInAStreamedRun() throws {
+        let painted = try makePaintedRun(streamed: true)
+        let materials = try painted.materials()
+        XCTAssertEqual(materials.filter { $0 != .solid }.count, 0)
+    }
+
+    // MARK: - Explosion tap
+
+    /// An explosion tap on the middle of the painted stroke, not yet consumed.
+    private func writeExplosionTap(on painted: PaintedRun) {
+        var payload = InputPayload()
+        payload.explosionBrushSelected = true
+        payload.heldInput.setBrushRadius(8)
+        payload.heldInput.setPaintHeld(true, cell: CellPosition(x: painted.start.x + 20, y: painted.start.y))
+        payload.heldInput.setPaintHeld(false, cell: nil)
+        painted.worker.writeInput(payload)
+    }
+
+    func testExplosionTapBreaksPaintedRock() throws {
+        for streamed in [false, true] {
+            let painted = try makePaintedRun(streamed: streamed)
+            writeExplosionTap(on: painted)
+            painted.worker.pump(steps: 3)
+            XCTAssertTrue(try painted.materials().contains { $0 != .solid }, "streamed: \(streamed)")
+        }
+    }
+
+    func testExplosionTapMadeBeforeAPauseDoesNotBlast() throws {
+        for streamed in [false, true] {
+            let painted = try makePaintedRun(streamed: streamed)
+            writeExplosionTap(on: painted)
+            painted.worker.setSimulationPaused(true)
+            painted.worker.pump(steps: 1)
+            painted.worker.setSimulationPaused(false)
+            painted.worker.pump(steps: 3)
+            XCTAssertTrue(try painted.materials().allSatisfy { $0 == .solid }, "streamed: \(streamed)")
+        }
+    }
+
+    func testExplosionTapMadeBeforeARunStartDoesNotBlast() throws {
+        for streamed in [false, true] {
+            let painted = try makePaintedRun(streamed: streamed)
+            writeExplosionTap(on: painted)
+            startRun(painted.worker, streamed: streamed)  // same seed: the same terrain again
+            painted.worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
+                                                       material: .solid), targetTick: 1)
+            painted.worker.pump(steps: 3)
+            XCTAssertTrue(try painted.materials().allSatisfy { $0 == .solid }, "streamed: \(streamed)")
+        }
+    }
+
+    /// The run start reaches the worker in the pump step that has already
+    /// consumed the tap: it is queued from the callback of a command that the
+    /// step drains first.
+    func testExplosionTapDoesNotBlastARunStartedInTheSamePumpStep() throws {
+        let spell = Spell(blueprint: try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"]))
+        for streamed in [false, true] {
+            let painted = try makePaintedRun(streamed: streamed)
+            let worker = painted.worker
+            let command = runStart(streamed: streamed)  // same seed: the same terrain again
+            worker.onCraftSettled = { [unowned worker] _, _ in
+                worker.enqueueRunStart(command)
+                worker.enqueueCommand(.paintStroke(from: painted.start, to: painted.end, radius: Self.radius,
+                                                   material: .solid), targetTick: 1)
+            }
+            writeExplosionTap(on: painted)
+            worker.enqueueCommand(.tryCraft(spell: spell, request: 1), targetTick: 0)
+            worker.pump(steps: 3)
+            worker.onCraftSettled = nil
+            XCTAssertEqual(worker.runStartsApplied(), 2, "streamed: \(streamed)")
+            XCTAssertTrue(try painted.materials().allSatisfy { $0 == .solid }, "streamed: \(streamed)")
+        }
+    }
+
+    // MARK: - GameModel
+
+    @MainActor
+    func testGameModelQueuesNoStrokeWithTheExplosionBrush() {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("noirpx_stroke_\(UUID().uuidString)")
+        SaveStore.setSharedForTesting(SaveStore(directory: directory))
+        defer {
+            SaveStore.setSharedForTesting(nil)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let start = CellPosition(x: 1, y: 2)
+        let end = CellPosition(x: 9, y: 2)
+
+        model.handleActionTag(.selectExplosion)
+        model.paintStroke(from: start, to: end)
+        XCTAssertEqual(model.simulationWorker.drainTestCommands(upToTick: .max), [])
+
+        model.selectedMaterial = .sand  // picking the current material leaves explosion mode
+        XCTAssertFalse(model.explosionBrushSelected)
+        model.paintStroke(from: start, to: end)
+        XCTAssertEqual(model.simulationWorker.drainTestCommands(upToTick: .max),
+                       [.paintStroke(from: start, to: end, radius: 1, material: .sand)])
+    }
+}

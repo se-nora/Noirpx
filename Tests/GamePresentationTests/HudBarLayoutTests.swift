@@ -244,6 +244,28 @@ final class HudBarLayoutTests: XCTestCase {
         XCTAssertEqual(list.items, [])
     }
 
+    func testWandSlotStripMakesRoomForTheExitReadout() {
+        let provider = ScaledFrameProvider(scale: 1, outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
+        func frames(cellsToExit: Int?) -> (bar: DisplayRect, strip: DisplayRect) {
+            let state = DisplayListState(
+                version: "test", worldKind: .cave, seed: 42, worldWidth: 800, worldHeight: 450, tick: 100,
+                cellsToExit: cellsToExit, outcome: .playing, selectedMaterial: .sand,
+                wand: Wand(), viewportWidth: canvasWidth, viewportHeight: canvasHeight)
+            var list = DisplayList(width: canvasWidth, height: canvasHeight)
+            var bar = HudBar()
+            bar.renderScaled(into: &list, state: state, provider: provider)
+            var strip = WandSlotStrip()
+            strip.renderScaled(into: &list, state: state, provider: provider)
+            return (bar.frame.rect, strip.frame.rect)
+        }
+        let without = frames(cellsToExit: nil)
+        let with = frames(cellsToExit: 12)
+        XCTAssertGreaterThan(with.strip.height, 0)
+        XCTAssertGreaterThanOrEqual(with.strip.y, with.bar.y + with.bar.height, "strip covers the exit line")
+        XCTAssertEqual(with.strip.y - without.strip.y, with.bar.height - without.bar.height)
+        XCTAssertGreaterThan(with.strip.y, without.strip.y)
+    }
+
     private func texts(_ list: DisplayList) -> [String] {
         list.items.flatMap { item -> [String] in
             if case .text(_, let runs, _) = item { return runs.map(\.text) }

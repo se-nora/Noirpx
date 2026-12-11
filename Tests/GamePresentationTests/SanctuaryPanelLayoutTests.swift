@@ -361,6 +361,27 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
         }
     }
 
+    /// The canvases the app publishes on 3x phones in landscape, where a canvas
+    /// pixel is smaller than a point, so the touch target is 64-66 pixels
+    /// (`MetalRenderer.hudMinimumTouchTarget`) and the insets are the points'
+    /// canvas pixels, rounded up.
+    func testPanelFitsALandscapePhoneCanvasWithLargeTouchTargets() throws {
+        let phones: [(name: String, drawable: (width: Int, height: Int), canvas: (width: Int, height: Int),
+                      touchTarget: Int, insets: HUDInsets)] = [
+            // 852x393 points; insets 59 left/right, 21 bottom.
+            ("iPhone landscape 3x", (2556, 1179), (1278, 589), 66, HUDInsets(left: 89, bottom: 32, right: 89)),
+            // 812x375 points; insets 50 left/right, 21 bottom.
+            ("iPhone mini landscape", (2340, 1080), (1170, 540), 64, HUDInsets(left: 72, bottom: 31, right: 72)),
+        ]
+        for phone in phones {
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: phone.drawable.width,
+                                                 destinationHeight: phone.drawable.height))
+            XCTAssertEqual([canvas.width, canvas.height], [phone.canvas.width, phone.canvas.height], phone.name)
+            let screen = Screen(name: phone.name, canvas: canvas, minimumTouchTarget: phone.touchTarget)
+            assertPanelClearOfTheHud(screen, insets: phone.insets)
+        }
+    }
+
     /// With touch controls and a long hover label: every panel rect is inside
     /// the safe area, its texts and buttons keep apart, and it covers nothing
     /// else on the HUD.

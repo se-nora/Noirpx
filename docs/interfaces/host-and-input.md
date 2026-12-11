@@ -213,10 +213,15 @@ the running app cover is in that section's "Verification status" paragraph.
 - **Spatial audio constants** (defined in `AppleHost/SpatialAudio.swift`):
   - `panRadius: Float = 24.0` — horizontal distance in cells at which pan saturates to ±1.0 (hard left/right). Pan is linear in x only: `pan = clamp((eventX - listenerX) / panRadius, -1, 1)`.
   - `maxDistance: Float = 60.0` — Euclidean distance in cells at which gain reaches 0 (silent). Gain is linear falloff: `gain = clamp(1 - distance / maxDistance, 0, 1)`, where `distance = hypotf(eventX - listenerX, eventY - listenerY)`.
+- **Occlusion** (`SpatialAudio.occlusionGain`): applies only while `AudioEngine.worldProvider` is set; the app sets none, so its occlusion factor is 1.0 and playback depends on distance alone.
+  - The occluding materials (`SpatialAudio.occludesAudio`) are solid, sanctuaryWall, crystal and gold; sand, pitch, ice and gunpowder, among others, do not occlude. This rule is separate from collision and hardness.
+  - Each occluding cell multiplies gain by 0.5. The walk counts the cells the centre-to-centre segment crosses, both end cells excluded. At an exact corner crossing it steps diagonally and counts neither side cell, so a wall whose cells touch only at corners does not block a ray passing exactly through those corners.
+  - Gain becomes 0 once below 1/1024. Cells for which the provider returns nil are open. The result is the same in both directions.
+  - `worldProvider` (a `WorldProvider`, held strongly, nil by default) is read once per `play`. The walk runs only with a listener set and a spatial gain above 0, and the provider is never called under an engine lock. `.deterministic` engines share this path.
 - **Listener position**: Character body center (`FixtureCharacter.cameraCenter`), fed from `GameModel.update(at:)` to `AudioEngine.listenerPosition` each tick. No listener ⇒ pan 0, gain 1 (legacy behavior).
 - **Event positions**: Carried by `AudioEvent` payloads (`.explosion(center:)`, `.spellCast(origin:)`, `.creatureHurt(_, position:)`, `.creatureDeath(_, position:)`, `.materialContact(_, _, position:)`, `.playerHurt(position:)`, `.playerDeath(position:)`, `.goldPickup(position:)`, `.flaskCollect(position:)`, `.flaskPour(position:)`, `.flaskThrow(impact:)`, `.spellHit(position:)`). The player's own events carry her body center, so they play centred. `.ambientBed` is positionless → pan 0, gain 1.
-- **Determinism**: Pure `Float` arithmetic (`hypotf`, division, clamp); no SIMD, transcendental functions, or RNG. Deterministic for identical inputs on a given platform; repeated calls produce identical results.
-- **Non-goals**: True 3D audio (AVAudioEnvironmentNode), Doppler, occlusion, reverb, elevation, y-panning, ambientBed spatialization.
+- **Determinism**: Pure `Float` arithmetic (`hypotf`, division, clamp); no SIMD, transcendental functions, or RNG. Deterministic for identical inputs on a given platform; repeated calls produce identical results. The occlusion walk is integer-only.
+- **Non-goals**: True 3D audio (AVAudioEnvironmentNode), Doppler, reverb, elevation, y-panning, ambientBed spatialization.
 
 #### Music
 
@@ -484,8 +489,10 @@ A take that fails to decode is left out, and a key with no take stays silent.
 
 - `play()` does one locked dictionary lookup and no file I/O. A key that is not
   loaded is silent and logged once (`.skipped` engines still report it to
-  sinks). Volume is the router's effective volume times the spatial gain, and
-  for a material contact times `intensity / 255`.
+  sinks). Volume is the router's effective volume times the spatial gain
+  (distance falloff, times occlusion when a `worldProvider` is set; the app sets
+  none, so the factor is 1.0), and for a material contact times
+  `intensity / 255`.
 - The pending queue holds 256 items; on overflow the oldest item among those
   with the lowest `SoundID.priority` is dropped. `drainPending()` is dispatched
   to `audioQueue` only when the queue goes from empty to non-empty.

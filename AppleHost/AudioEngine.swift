@@ -39,6 +39,9 @@ import AppKit
 /// derived from the event tick, so `renderDeterministicBuffer()` is byte
 /// identical for identical event sequences, and reports every mixed event to
 /// `router.deterministicSink`.
+///
+/// While `worldProvider` is set, `play(_:)` also muffles a positioned sound by
+/// the occluding cells between it and the listener.
 
 /// Extracts the spatial position from an `AudioEvent`, or `nil` for positionless events.
 extension AudioEvent {
@@ -78,6 +81,12 @@ extension AudioEvent {
         case .spellHit(_, let tick): return tick
         }
     }
+}
+
+/// Host-side read seam into the world for audio occlusion. Nil means the cell
+/// is unknown and counts as open.
+protocol WorldProvider: Sendable {
+    func material(at position: CellPosition) -> Material?
 }
 
 final class AudioEngine: AudioPlayback, @unchecked Sendable {
@@ -166,6 +175,18 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     var listenerPosition: CellPosition? {
         get { listenerLock.withLock { _listenerPosition } }
         set { listenerLock.withLock { _listenerPosition = newValue } }
+    }
+
+    // World read seam for occlusion; read once per play(). Protected by
+    // worldProviderLock, never nested with listenerLock.
+    private let worldProviderLock = NSLock()
+    private var _worldProvider: (any WorldProvider)?
+
+    /// World that occludes positioned sounds, or nil (default) for none.
+    /// Held strongly. Thread-safe accessor.
+    var worldProvider: (any WorldProvider)? {
+        get { worldProviderLock.withLock { _worldProvider } }
+        set { worldProviderLock.withLock { _worldProvider = newValue } }
     }
 
     // Pending buffer — mutated only on audioQueue except `play()`, which
@@ -463,15 +484,23 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // .skipped: enqueue anyway (no sound) so sink fires with soundID/volume.
         }
 
-        // Compute spatial parameters (pan, gain) under listenerLock.
+        // Compute spatial parameters (pan, gain). The listener and the world
+        // provider are each taken once under their own lock; no engine lock is
+        // held while the provider is called.
         // ambientBed is positionless → pan 0, gain 1.
         var pan: Float = 0
         var gain: Float = 1
         if soundID != .ambientBed, let eventPos = event.position {
-            let listenerPos = _listenerPosition ?? eventPos // no listener → at-listener
+            let listener = listenerPosition
+            let listenerPos = listener ?? eventPos // no listener → at-listener
             let mix = SpatialAudio.mix(eventPos: eventPos, listenerPos: listenerPos)
             pan = mix.pan
             gain = mix.gain
+            if gain > 0, listener != nil, let provider = worldProvider {
+                gain *= SpatialAudio.occlusionGain(eventPos: eventPos, listenerPos: listenerPos) {
+                    provider.material(at: $0)
+                }
+            }
         }
 
         let intensityScale: Float = {

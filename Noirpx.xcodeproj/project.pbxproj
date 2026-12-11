@@ -67,6 +67,7 @@
 		A20000000000000000000050 /* MetalAccessibilityOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalAccessibilityOverlay.swift; sourceTree = "<group>"; };
 		A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003d /* ChunkAtlasTests.swift */; };
 		A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000028 /* SpatialAudioEngineTests.swift */; };
+		A1000000000000000000AC01 /* AudioEngineOcclusionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000AC01 /* AudioEngineOcclusionTests.swift */; };
 		A10000000000000000000040 /* ChunkAtlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003c /* ChunkAtlas.swift */; };
 
 		A1000000000000000000B001 /* music-surface-base.m4a in Resources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000B001 /* music-surface-base.m4a */; };
@@ -171,6 +172,7 @@
 		A20000000000000000000024 /* AudioManifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = AppleHost/Resources/Audio/AudioManifest.json; sourceTree = "<group>"; };
 		A20000000000000000000025 /* AudioAssetLoaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleHostTests/AudioAssetLoaderTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000028 /* SpatialAudioEngineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudioEngineTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000AC01 /* AudioEngineOcclusionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineOcclusionTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000026 /* SpatialAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudio.swift; sourceTree = "<group>"; };
 		A20000000000000000000027 /* SpatialAudioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpatialAudioTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000003c /* ChunkAtlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChunkAtlas.swift; sourceTree = "<group>"; };
@@ -395,6 +397,7 @@
 				A20000000000000000000014 /* AudioEngineTests.swift */,
 				A20000000000000000000027 /* SpatialAudioTests.swift */,
 				A20000000000000000000028 /* SpatialAudioEngineTests.swift */,
+				A2000000000000000000AC01 /* AudioEngineOcclusionTests.swift */,
 				A2000000000000000000003b /* LoadingProgressTests.swift */,
 				A2000000000000000000003d /* ChunkAtlasTests.swift */,
 				A2000000000000000000003e /* AudioEngineMixerTests.swift */,
@@ -688,6 +691,7 @@
 				A10000000000000000000043 /* VoiceAllocatorTests.swift in Sources */,
 				A10000000000000000000028 /* SpatialAudioTests.swift in Sources */,
 				A10000000000000000000029 /* SpatialAudioEngineTests.swift in Sources */,
+				A1000000000000000000AC01 /* AudioEngineOcclusionTests.swift in Sources */,
 				A1000000000000000000003c /* LoadingProgressTests.swift in Sources */,
 				A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */,
 				A100000000000000000000F7 /* AudioEngineRegressionTests.swift in Sources */,
@@ -777,7 +781,7 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.287.0;
+MARKETING_VERSION = 0.288.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -801,7 +805,7 @@ MARKETING_VERSION = 0.287.0;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
-MARKETING_VERSION = 0.287.0;
+MARKETING_VERSION = 0.288.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.Noirpx;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -821,7 +825,7 @@ MARKETING_VERSION = 0.287.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.287.0;
+MARKETING_VERSION = 0.288.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -841,7 +845,7 @@ MARKETING_VERSION = 0.287.0;
 				GENERATE_INFOPLIST_FILE = YES;
 				MACOSX_DEPLOYMENT_TARGET = 15.0;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-MARKETING_VERSION = 0.287.0;
+MARKETING_VERSION = 0.288.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = auto;
@@ -861,7 +865,7 @@ MARKETING_VERSION = 0.287.0;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.287.0;
+				MARKETING_VERSION = 0.288.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -880,7 +884,7 @@ MARKETING_VERSION = 0.287.0;
 				ENABLE_TESTING_SEARCH_PATHS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 0.287.0;
+				MARKETING_VERSION = 0.288.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.NoirpxDeviceTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

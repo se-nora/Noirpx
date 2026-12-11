@@ -64,8 +64,12 @@ The paint tool has an Explosion entry that blasts with the brush radius (power
 blast; holding or dragging gives a spaced trail. The brush cap of 10 is now one
 bound of 128 for materials and explosions, with larger steps at larger sizes.
 A stroke segment is queued as one item and filled row by row, instead of one
-command per cell. Bomb and spell explosions and the 11 existing scenario
+command per cell. Bomb and spell explosions and the existing scenario
 fingerprints are unchanged. New scenario: `explosion-brush-craters`.
+
+Painted blasts shake the camera like any other explosion. From the shake rules
+(not measured or tested): holding the brush near the player at about radius 17
+or more keeps the shake at its maximum.
 
 Behaviour to know about: the damage rule is unchanged, so a painted blast takes
 (280 + radius - d) x 30 HP from the player, where d is the Chebyshev distance

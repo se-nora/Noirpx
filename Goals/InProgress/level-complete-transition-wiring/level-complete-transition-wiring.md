@@ -68,4 +68,28 @@ later replaces level transitions, so keep this wiring small).
 
 ## Result
 
-Written at delivery.
+Reaching the bottom of the cave leads to a working sanctuary. A shared-HUD panel
+shows gold, offers with prices, buy (G H J K L U), Edit Wand (E) and Continue
+(Return) and replaces the Continue-only control. Unaffordable rows are dimmed
+and take no click. On landscape phones the offers lay out in two columns. The
+HUD shows `Exit N` in a Cave Run and hides it in the sanctuary, Streamed Run and
+sandbox. The world map has no goal marker. Play time carries across the
+sanctuary and later levels with no save-format or rules-version change. Headless
+mode has `grant-gold N`, usable only in the sanctuary.
+
+No showcase scenario: scenarios draw no HUD, and the change is HUD, host wiring
+and play-time bookkeeping.
+
+Unverified:
+- A windowed `--muted` launch of the Release build (permission denied in the
+  pass); only the headless Release run launched it.
+- iPhone touch, physical device, controller, hand-driven window mouse and keys.
+- The panel rendered on a phone (layout tests only).
+- Without a capture, test evidence only: the readout falling, greyed Save in the
+  sanctuary, the `.noSanctuary` path, Edit Wand commit, carried gold and play
+  time in level 2.
+- The macOS key monitor is tested for first key-down and repeats only; keypad
+  Enter does not trigger Continue.
+
+Follow-ups: `sanctuary-panel-clears-player` (five or six rows cover the player),
+`sanctuary-purchase-target-wand` (purchases always go to the first wand).

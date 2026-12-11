@@ -337,6 +337,54 @@ final class ExplosionBlastShapeTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(sandTotal, 1)
     }
 
+    /// Radius 4, power 150 in rock: every disk cell ends as its received power
+    /// allows (falloff less 45 per surviving cell on its line). Rock stays only
+    /// below half its hardness 90, sand means at least half, and a destroyed
+    /// cell received more than the hardness.
+    func testCrumbleInvariantHoldsForEveryReachedCell() {
+        let falloff = [0, 1, 2, 4, 5, 8, 9, 10, 13, 16].map {
+            blastFalloffPower(power: 150, radiusSquared: 16, distanceSquared: $0)
+        }
+        XCTAssertEqual(falloff, [150, 146, 141, 132, 127, 113, 108, 104, 90, 75])
+
+        var outerSand = 0
+        var reachedSolid = 0
+        for tick in UInt64(1)...20 {
+            var sim = filledSimulation(.solid, extent: 6)
+            var explodedCells: Set<CellPosition> = []
+            var blastCellCount = 0
+            _ = explode(&sim, radius: 4, power: 150, tick: tick,
+                        explodedCells: &explodedCells, blastCellCount: &blastCellCount)
+            let cells = disk(radius: 4)
+            XCTAssertEqual(cells.count, 49)
+            for cell in cells {
+                let distanceSquared = cell.x * cell.x + cell.y * cell.y
+                let survivors = lineIntermediates(cell.x, cell.y).filter {
+                    let between = sim.material(at: $0)
+                    return between == .solid || between == .sand
+                }.count
+                let received = max(0, blastFalloffPower(power: 150, radiusSquared: 16,
+                                                        distanceSquared: distanceSquared) - 45 * survivors)
+                let material = sim.material(at: cell)
+                let context = "tick \(tick): \(cell) received \(received)"
+                switch material {
+                case .solid:
+                    XCTAssertLessThan(2 * received, 90, context)
+                    if received > 0 { reachedSolid += 1 }
+                case .sand:
+                    XCTAssertGreaterThanOrEqual(2 * received, 90, context)
+                    if distanceSquared > 4 { outerSand += 1 }
+                case .empty, .fire:
+                    XCTAssertGreaterThan(received, 90, context)
+                default:
+                    XCTFail("\(context): unexpected \(material)")
+                }
+            }
+        }
+        XCTAssertGreaterThanOrEqual(outerSand, 1, "sand beyond distance 2")
+        XCTAssertGreaterThanOrEqual(reachedSolid, 1, "rock reached below the crumble threshold")
+    }
+
     // MARK: - Projectile into a wall
 
     /// A bomb that hits a one-cell-thick sanctuary-wall floor explodes from

@@ -747,8 +747,8 @@ same base, and rejected:
   radius so rock gives way across most of it, and no 512-cell cap; chains keep
   the cap. It hurts like any explosion: a player body inside the disk loses
   min(45, 6 × radius) HP, so a painted blast takes at most 45 HP, and a
-  creature takes its power within max(radius, 4) cells (the creature rule
-  above). Contract:
+  creature takes its power within max(radius, 4) cells along an axis (the
+  creature rule above). Contract:
   [brush work](docs/interfaces/core-grid-commands.md#brush-work).
 
 ### Rendering and scheduling

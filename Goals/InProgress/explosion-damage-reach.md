@@ -75,4 +75,6 @@ No replay golden changed; `SaveCodec.rulesVersion` stays 22. Showcase scenario
 `painted-blast-creature-reach`: the crawler dies in tick 31, the view settles at
 tick 84 (free blood excluded, it keeps flowing), duration 90.
 
-Unverified: iOS Simulator behavior and physical devices.
+Unverified: iOS Simulator behavior, physical devices, and the frames of the
+showcase video (the scenario was checked in headless captures of the macOS app
+and by its box test).

@@ -1,7 +1,7 @@
 ---
 id: remove-damage-protection-window
 title: Remove the damage protection window; Noita-like damage and bites
-status: todo
+status: inprogress
 priority: 1
 complexity: 5
 track: noita

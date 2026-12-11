@@ -1,6 +1,6 @@
-/// `SimBenchmark --phased`: the three dense scenes under the scan schedule and
-/// under the phased schedule on one, two and four workers, with unchanged seeds,
-/// geometry and tick counts.
+/// `SimBenchmark --phased`: five scenes (three dense plus idle_cave and
+/// cave_run_512x256) under the scan schedule and under the phased schedule on
+/// one, two and four workers, with unchanged seeds, geometry and tick counts.
 ///
 /// Each run prints one line with its tick timings, final digest and material
 /// counts; each scene then prints the P50 ratios (phased-1 over phased-2,
@@ -66,7 +66,7 @@ func summaryLine(sceneName: String, scanP50: UInt64, oneWorkerP50: UInt64, twoWo
         "PHASED_DIGEST_MATCH=\(digestsMatch ? "yes" : "no")"
 }
 
-/// Runs every dense scene under scan, phased-1, phased-2 and phased-4 and
+/// Runs every scene under scan, phased-1, phased-2 and phased-4 and
 /// prints the run and scene lines. Exits 1 after printing every line when a
 /// scene's phased runs end on different digests from phased-1.
 func runPhasedMode(audioSink: Bool) throws {
@@ -74,6 +74,8 @@ func runPhasedMode(audioSink: Bool) throws {
         { try SandAvalancheScene(schedule: $0) },
         { try WaterOilPoolScene(schedule: $0) },
         { try FireOilBurnScene(schedule: $0) },
+        { try IdleCaveScene(schedule: $0) },
+        { try CaveRun512x256Scene(schedule: $0) },
     ]
     var mismatchedScenes: [String] = []
     for makeScene in scenes {

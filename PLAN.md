@@ -349,7 +349,7 @@ allocations made) were rejected.
 
 ### Device runs (iPhone 16 Pro, iOS 27.3, measured 2026-12-07)
 
-Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` table stays dense-only. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.
+Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` run has no `cave_run`; its sparse scenes are `idle_cave` and `cave_run_512x256`. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.
 
 | Scene | Schedule | WORKERS | P50_TICK_US | P95_TICK_US | Thermal |
 | --- | --- | --- | --- | --- | --- |
@@ -392,7 +392,36 @@ A second run on the same phone and date, P50_TICK_US:
 
 Phased digests of both runs (same at 1, 2 and 4 workers): `sand_avalanche` 596690AE648FBAAF, `water_oil_pool` 8AB9C497AEB91B40, `fire_oil_burn` 962CB9C7D70A9E7B, `cave_run` 5716F942E0A055C7. The harness on the iOS Simulator reproduces them.
 
-**Worker count:** open. No app code selects the phased schedule; `host-phased-schedule` chooses it, and these measurements narrow the choice to 2 or 4 workers without settling it.
+**Worker count:** 2 on machines with 2+ active cores, otherwise 1 (device data: 2 wins on `cave_run` and `sand_avalanche` in both iPhone runs; 2 and 4 trade wins on dense liquids). Local Release results recorded below.
+
+### Local Release results (Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2, measured 2026-12-11)
+
+Release `SimBenchmark --phased --audio-sink` on macOS, so both schedules collect material contacts as the app host does; these are local Mac numbers, not device evidence. Fifteen whole invocations ran back to back at normal priority (31, nice 0) while other worktrees' builds and tests loaded the machine (1-minute load average mostly 5 to 15 at invocation start and end, peaks 29 and 49); the first five were warm-ups and are discarded. Each value is the median over the ten measured invocations of that invocation's 600-tick P50, P95 or maximum tick time in µs; P95 spread is (largest − smallest) / median of those ten P95 values. Every invocation ended each phased scene on one digest at 1, 2 and 4 workers, and each configuration played the same number of audio events in every invocation (phased identical at 1, 2 and 4 workers: 3744 on `fire_oil_burn`, 57 on `idle_cave`, 332 on `cave_run_512x256`). The host world is 1024×512; `idle_cave` is 256×128 and `cave_run_512x256` 512×256.
+
+| Scene | Schedule | Workers | P50_TICK_US | P95_TICK_US | MAX_TICK_US | P95 spread |
+| --- | --- | --- | --- | --- | --- | --- |
+| sand_avalanche | scan | 0 | 24185 | 34645 | 77926 | 405.2% |
+| sand_avalanche | phased | 1 | 8820 | 10334 | 45731 | 565.8% |
+| sand_avalanche | phased | 2 | 6443 | 10153 | 12971 | 460.3% |
+| sand_avalanche | phased | 4 | 5936 | 8933 | 41199 | 299.1% |
+| water_oil_pool | scan | 0 | 313870 | 536651 | 1142409 | 146.9% |
+| water_oil_pool | phased | 1 | 160756 | 228202 | 378421 | 82.5% |
+| water_oil_pool | phased | 2 | 86409 | 134762 | 242122 | 120.3% |
+| water_oil_pool | phased | 4 | 69276 | 109517 | 229509 | 133.5% |
+| fire_oil_burn | scan | 0 | 275723 | 729272 | 1549151 | 184.5% |
+| fire_oil_burn | phased | 1 | 175218 | 297695 | 897715 | 327.8% |
+| fire_oil_burn | phased | 2 | 102230 | 202442 | 325504 | 88.7% |
+| fire_oil_burn | phased | 4 | 71787 | 105706 | 210540 | 209.1% |
+| idle_cave | scan | 0 | 512 | 646 | 1014 | 1872.1% |
+| idle_cave | phased | 1 | 357 | 437 | 606 | 859.7% |
+| idle_cave | phased | 2 | 350 | 449 | 882 | 3606.5% |
+| idle_cave | phased | 4 | 327 | 449 | 783 | 587.8% |
+| cave_run_512x256 | scan | 0 | 1907 | 2340 | 3000 | 315.9% |
+| cave_run_512x256 | phased | 1 | 1047 | 1297 | 2238 | 522.9% |
+| cave_run_512x256 | phased | 2 | 700 | 1031 | 4030 | 2639.7% |
+| cave_run_512x256 | phased | 4 | 777 | 940 | 1618 | 3066.6% |
+
+**Sparse regression gate** (phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`): the medians give 449 / 646 = 0.70 and 1031 / 2340 = 0.44, and each half of the measured invocations alone also puts phased-2 below scan (0.67 and 0.41, then 0.65 and 0.46). Within single invocations, phased-2 P95 exceeded scan P95 × 1.05 three times in ten on `idle_cave` (16434 against 12548, 1.31; 2993 against 1763, 1.70; 1176 against 909, 1.29) and once on `cave_run_512x256` (27851 against 4459, 6.25), always in invocations where scan P95 itself was 1.4 to 19 times its median, so load hit both schedules; in the other invocations phased-2 P95 was 0.54 to 0.81 of scan on `idle_cave` and 0.34 to 0.79 on `cave_run_512x256`. The spread between invocations of the same configuration is 82% to 3607%, far wider than the gate's 5% margin, so this measurement neither passes nor fails the gate; the host runs on 2 workers.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 
@@ -680,7 +709,8 @@ same base, and rejected:
   collisions, and competing reactions are explicit, and a moved cell cannot
   advance twice in a tick.
 - **Material pass schedule.** `SimulationSchedule.scan`, the default, is the
-  serial reference: the golden digests, replays and the host run on it.
+  serial reference: the golden digests and replays run on it; the app host runs
+  the phased schedule with the host worker count (2 on 2+ core, 1 otherwise).
   `SimulationSchedule.phased(workers:)` (1...64 workers) runs the material
   pass in four checkerboard phases of 32 × 32 tiles; tiles of a phase are at
   least 32 cells apart and a cell reaches at most four cells, so the workers

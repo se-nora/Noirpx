@@ -123,7 +123,7 @@ run serially and identically under both schedules.
 - **`.scan`** visits the active cells in one global y-then-x order on the
   calling thread and draws from the sequential seeded stream. It is the
   reference rule set: the `GoldenDigests.table` entries, the replay gate,
-  saved replays and the app host all run on it.
+  and saved replays run on it; the app host runs the phased schedule with the host worker count.
 - **`.phased(workers:)`** accepts 1...64 workers
   (`SimulationSchedule.maximumWorkerCount`) and throws
   `SimulationError.invalidWorkerCount(n)` for any other count;
@@ -169,7 +169,7 @@ run serially and identically under both schedules.
   (default `.scan`).
 
 Why: the scan order is what every recorded digest and save depends on, so it
-stays the default and the only schedule the host uses. The phased schedule is
+stays the core default; the app host runs the phased schedule with the host worker count (2 workers on machines with 2+ active cores, otherwise 1). The phased schedule is
 opt-in, so a dense material pass can use several cores while staying
 reproducible for every worker count, measured by `SimBenchmark --phased`.
 

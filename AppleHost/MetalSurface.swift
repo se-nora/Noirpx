@@ -27,6 +27,8 @@ struct MetalSurface {
     let onCycleMaterial: ((Bool) -> Void)?
     /// macOS material shortcut keys `1`–`9`, `0` (the character pressed).
     let onSelectMaterialShortcut: (Character) -> Void
+    /// macOS sanctuary panel keys; returns whether the panel claimed the key.
+    let onPanelKey: (SanctuaryPanelKey, Bool) -> Bool
     /// Tab: opens or closes the inventory (closing the world map first).
     let onToggleInventory: (() -> Void)?
     /// Q: opens or closes the material picker.

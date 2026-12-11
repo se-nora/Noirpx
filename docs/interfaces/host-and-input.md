@@ -61,6 +61,25 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
   - iOS: Metal-drawn touch controls (`TouchControlsComponent`, see [hud.md](hud.md)): left/right/jump held per touch, cycle material, world map, pause, inventory, material picker; no pulse, no wand, no spell crafting in CaveRun
 - **Restart / New Run:** Restart reuses same seed; New Run advances seed by
   golden-ratio constant `0x9e3779b97f4a7c15` (Knuth).
+- **Sanctuary run control:** `.exitSanctuary`,
+  `.purchaseSanctuaryOffer(offerId:)` and `.grantGold(amount)` target tick 0 and
+  apply as soon as the worker drains them. A purchase or grant outside the
+  sanctuary does nothing; either one republishes the run's frame with a wand
+  controller built from the run's first wand. `.grantGold` is headless tooling
+  only: `GameModel.grantHeadlessGold(_:)` (macOS) is its one sender, and it
+  returns false unless the app is playing a Cave Run that is in the sanctuary,
+  with no error showing.
+- **Sanctuary panel keys (macOS):** after its other keys, the view's key monitor
+  offers a key to `onPanelKey` as a `SanctuaryPanelKey` (Return, E, and one
+  letter per shop row). Movement keys and Command, Control or Option chords are
+  never offered. `GameModel.handleSanctuaryPanelKey(_:fire:)` claims the key
+  only while `SanctuaryPanelComponent.isShown` holds for the current display
+  state; otherwise the event passes through. A claimed key is consumed, and only
+  its first key-down (not a repeat or key-up) runs the row's action, through the
+  same `handleActionTag` path as a click.
+- **Exit readout:** `SnapshotBundle.cellsToExit` is the Cave Run's
+  `cellsToExitBand` floored at 0, nil in the sanctuary and in streamed runs;
+  `GameModel` passes it to `DisplayListState.cellsToExit`.
 - **Error handling:** `CaveRun(seed:, width:, height:)` throws
   `SimulationError.worldGenerationFailed` on invalid size (< 128×64) or layout
   failure; host surfaces error in HUD, clears on Restart/New Run.
@@ -89,7 +108,8 @@ the running app cover is in that section's "Verification status" paragraph.
   start emits error progress and publishes `.empty`, as for Cave Run.
   `.loadRun` still builds a Cave Run; `.saveRun` is refused with
   `noActiveRun`, so Save & Quit shows a save error in streamed mode (expected);
-  `.nextLevel`, `.exitSanctuary` and `.purchaseSanctuaryOffer` do nothing.
+  `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer` and `.grantGold`
+  do nothing.
   The streamed run is mutated in place (never copied: its chunk table has
   131,072 slots).
 - **Tick:** `advanceStreamedRun` mirrors the Cave Run step: input, wand,
@@ -103,7 +123,7 @@ the running app cover is in that section's "Verification status" paragraph.
 - **Bundle:** `SnapshotBundle.from(streamed:)` fills the snapshot, character,
   incremental snapshot and `residentChunks` from the run, `worldBounds` with
   `StreamedWorld.worldCells` (negative y), `worldSize` 16,384 × 32,768,
-  `worldSpawnY` -1, `worldSpawn` and `worldGoal` the character's start, and
+  `worldSpawnY` -1, `worldSpawn` the character's start, `cellsToExit` nil, and
   neutral Cave Run-only values (full health, level 1, "Streamed world", no
   creatures, perks, flask contents, gold or kills, outcome `.playing`).
   `residentChunks` is nil for Cave Run.

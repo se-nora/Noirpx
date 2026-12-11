@@ -78,6 +78,7 @@ struct HostView: View {
                     onNewRun: { model.newRun() },
                     onCycleMaterial: { model.cycleWandMaterial($0 ? 1 : -1) },
                     onSelectMaterialShortcut: { model.selectMaterialShortcut($0) },
+                    onPanelKey: { model.handleSanctuaryPanelKey($0, fire: $1) },
                     onToggleInventory: { model.toggleInventory() },
                     onToggleMaterialPicker: { model.toggleMaterialPicker() },
                     onToggleDebugPanel: { model.toggleDebugPanel() },

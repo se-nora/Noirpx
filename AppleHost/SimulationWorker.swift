@@ -346,8 +346,8 @@ final class SimulationWorker {
     }
 
     /// Drains and processes commands due at or before `upToTick`.
-    /// Run-control commands (restart/newRun/nextLevel/exitSanctuary) have targetTick=0
-    /// and are applied immediately. Other commands apply when targetTick == upToTick.
+    /// Run-control commands (restart/newRun/nextLevel/exitSanctuary, sanctuary
+    /// purchase and gold grant) have targetTick=0 and are applied immediately. Other commands apply when targetTick == upToTick.
     private func drainAndProcessCommands(upToTick: UInt64) {
         let commands = inputSlot.drainCommands(upToTick: upToTick)
         // if !commands.isEmpty { NSLog("[Worker] draining %d commands, upToTick=%llu", commands.count, upToTick) }
@@ -395,6 +395,11 @@ final class SimulationWorker {
             case .purchaseSanctuaryOffer(let offerId):
                 if var run = caveRun, case .inSanctuary = run.sanctuaryState {
                     _ = run.purchaseSanctuaryOffer(offerId)
+                    applyRunControl { run }
+                }
+            case .grantGold(let amount):
+                if var run = caveRun, case .inSanctuary = run.sanctuaryState {
+                    run.grantGold(amount)
                     applyRunControl { run }
                 }
             case let .saveRun(slot, request):
@@ -604,10 +609,11 @@ final class SimulationWorker {
                 wandIndex: 0
             )
         }
-        // Publish baseline bundle immediately
+        // Publish baseline bundle immediately, from the controller just installed
+        // (the parameter is nil for every run but a load).
         let bundle = SnapshotBundle.from(
             &newRun,
-            wandController: wandController ?? WandController(),
+            wandController: self.wandController ?? WandController(),
             tickTimeUs: 0,
             publishTimeUs: 0,
             totalSteps: 0,
@@ -970,7 +976,7 @@ final class SimulationWorker {
     /// Applies a world-mutating command to the run. Called on the worker thread
     /// before each tick's `advance`. Commands are applied in FIFO order.
     /// Run-control commands (.restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary,
-    /// .purchaseSanctuaryOffer) are handled in `drainAndProcessCommands` and
+    /// .purchaseSanctuaryOffer, .grantGold) are handled in `drainAndProcessCommands` and
     /// are not passed here.
     private func applyCommand(_ command: SimulationCommand, run: inout CaveRun) {
         switch command {
@@ -1041,7 +1047,8 @@ final class SimulationWorker {
             scheduler.reset()
             totalSteps = 0
 
-        case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .saveRun, .loadRun,
+        case .restart, .newRun, .newStreamedRun, .nextLevel, .exitSanctuary, .purchaseSanctuaryOffer, .grantGold,
+             .saveRun, .loadRun,
              .startSandbox, .endSandbox, .tryCraft:
             // Handled in drainAndProcessCommands; should not reach here.
             break

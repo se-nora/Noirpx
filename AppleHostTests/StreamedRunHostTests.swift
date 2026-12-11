@@ -60,7 +60,7 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(bundle.worldSize.height, 32_768)
         XCTAssertEqual(bundle.worldSpawnY, -1)
         XCTAssertEqual(bundle.worldSpawn, run.spawn)
-        XCTAssertEqual(bundle.worldGoal, run.spawn)
+        XCTAssertNil(bundle.cellsToExit)
         XCTAssertNotNil(bundle.renderFrame)
         XCTAssertEqual(bundle.tickTimeUs, 11)
         XCTAssertEqual(bundle.publishTimeUs, 22)

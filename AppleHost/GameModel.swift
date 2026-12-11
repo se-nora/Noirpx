@@ -54,7 +54,8 @@ final class GameModel: ObservableObject {
     var titleSeed: UInt64 = 42
     /// Tick of the first bundle observed for the current run (latches on the
     /// first non-empty bundle). Only drives the world-map and wall-clock
-    /// re-latch in `update()`; play time uses `SnapshotBundle.runStartTick`.
+    /// re-latch in `update()`; play time is the wrapping difference from
+    /// `SnapshotBundle.runStartTick`.
     private var observedStartTick: UInt64 = 0
     /// Seed entry keypad open state (title screen).
     @Published var seedEntryOpen: Bool = false
@@ -450,6 +451,7 @@ final class GameModel: ObservableObject {
                 position: bundle.character.position,
                 tick: bundle.tick,
                 depth: depth,
+                cellsToExit: bundle.cellsToExit,
                 level: bundle.level,
                 biomeName: bundle.biomeName,
                 outcome: displayOutcome,
@@ -529,7 +531,7 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Elapsed run ticks (bundle.tick - bundle.runStartTick), 0 when no active run.
+    /// Elapsed run ticks (bundle.tick &- bundle.runStartTick), 0 when no active run.
     var playTimeTicks: UInt64 {
         guard let bundle = currentBundle else { return 0 }
         return RunRequestGate.playTimeTicks(tick: bundle.tick, runStartTick: bundle.runStartTick)
@@ -1134,6 +1136,19 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         simulationWorker.enqueueCommand(.purchaseSanctuaryOffer(offerId: id), targetTick: 0)
     }
 
+    /// Sanctuary panel keys. While the panel shows it claims its keys, whether
+    /// or not the key has anything to act on.
+    /// - Parameter fire: true on the key's first key-down; repeats and releases
+    ///   are claimed without acting.
+    /// - Returns: false when the panel is hidden.
+    func handleSanctuaryPanelKey(_ key: SanctuaryPanelKey, fire: Bool) -> Bool {
+        guard let state = displayState, SanctuaryPanelComponent.isShown(for: state) else { return false }
+        if fire, let tag = SanctuaryPanelComponent.actionTag(for: key, state: state) {
+            handleActionTag(tag)
+        }
+        return true
+    }
+
     /// Exits the sanctuary, generating the actual next level.
     func exitSanctuary() {
         heldInput.reset()
@@ -1391,6 +1406,15 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
                                                 targetTick: firstTick + UInt64(offset))
             }
         }
+        return true
+    }
+
+    /// Headless `grant-gold` only: adds gold to the run in the sanctuary.
+    /// - Returns: false when no cave run is being played in a sanctuary.
+    func grantHeadlessGold(_ amount: Int) -> Bool {
+        guard appScreen == .playing, errorMessage == nil, let bundle = currentBundle,
+              bundle.runWorldKind == .cave, case .inSanctuary = bundle.sanctuaryState else { return false }
+        simulationWorker.enqueueCommand(.grantGold(amount), targetTick: 0)
         return true
     }
     #endif

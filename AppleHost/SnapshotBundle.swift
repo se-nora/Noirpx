@@ -76,7 +76,8 @@ public struct SnapshotBundle: Sendable {
     public let tick: UInt64
 
     /// Tick at which the run began (restored from the save after a load).
-    /// Play time is `tick - runStartTick`, floored at 0.
+    /// Play time is `tick &- runStartTick` (`CaveRun.playTimeTicks`): the origin
+    /// is rebased on every level and may lie "before" tick 0.
     public let runStartTick: UInt64
 
     /// Run outcome.
@@ -97,8 +98,9 @@ public struct SnapshotBundle: Sendable {
     /// World spawn cell, used by the presentation-only world map to mark the spawn POI.
     public let worldSpawn: CellPosition
 
-    /// World goal cell, used by the presentation-only world map to mark the goal POI.
-    public let worldGoal: CellPosition
+    /// Cells left down to the cave's exit, floored at 0; nil where there is no
+    /// exit to reach (sanctuary and streamed runs).
+    public let cellsToExit: Int?
 
     /// Worker telemetry: tick time in microseconds (advance only).
     public let tickTimeUs: UInt64
@@ -169,7 +171,7 @@ public struct SnapshotBundle: Sendable {
         worldSize: (width: Int, height: Int),
         worldSpawnY: Int,
         worldSpawn: CellPosition,
-        worldGoal: CellPosition,
+        cellsToExit: Int? = nil,
         tickTimeUs: UInt64,
         publishTimeUs: UInt64,
         totalSteps: UInt64,
@@ -210,7 +212,7 @@ public struct SnapshotBundle: Sendable {
         self.worldSize = worldSize
         self.worldSpawnY = worldSpawnY
         self.worldSpawn = worldSpawn
-        self.worldGoal = worldGoal
+        self.cellsToExit = cellsToExit
         self.tickTimeUs = tickTimeUs
         self.publishTimeUs = publishTimeUs
         self.totalSteps = totalSteps
@@ -263,7 +265,6 @@ public struct SnapshotBundle: Sendable {
             worldSize: (0, 0),
             worldSpawnY: 0,
             worldSpawn: CellPosition(x: 0, y: 0),
-            worldGoal: CellPosition(x: 0, y: 0),
             tickTimeUs: 0,
             publishTimeUs: 0,
             totalSteps: 0,
@@ -350,7 +351,7 @@ public struct SnapshotBundle: Sendable {
             worldSize: (run.world.size.width, run.world.size.height),
             worldSpawnY: run.world.spawn.y,
             worldSpawn: run.world.spawn,
-            worldGoal: run.world.goal,
+            cellsToExit: run.sanctuaryState == .notInSanctuary ? max(0, run.cellsToExitBand) : nil,
             tickTimeUs: tickTimeUs,
             publishTimeUs: publishTimeUs,
             totalSteps: totalSteps,
@@ -429,7 +430,7 @@ public struct SnapshotBundle: Sendable {
             worldSize: (run.world.size.width, run.world.size.height),
             worldSpawnY: run.world.spawn.y,
             worldSpawn: run.world.spawn,
-            worldGoal: run.world.goal,
+            cellsToExit: run.sanctuaryState == .notInSanctuary ? max(0, run.cellsToExitBand) : nil,
             tickTimeUs: tickTimeUs,
             publishTimeUs: publishTimeUs,
             totalSteps: totalSteps,
@@ -505,7 +506,6 @@ public struct SnapshotBundle: Sendable {
             worldSize: (cells.maxX - cells.minX + 1, cells.maxY - cells.minY + 1),
             worldSpawnY: cells.maxY,
             worldSpawn: run.spawn,
-            worldGoal: run.spawn,
             tickTimeUs: tickTimeUs,
             publishTimeUs: publishTimeUs,
             totalSteps: totalSteps,

@@ -1,7 +1,7 @@
 ---
 id: explosion-blast-edge-tests
 title: Cover the blast rule's edge cases with tests
-status: todo
+status: inprogress
 priority: 40
 complexity: 3
 track: infra

@@ -42,17 +42,7 @@ final class SimulationWorker {
     private var totalSteps: UInt64 = 0
     private var runDeathCaptured = false
     private var currentSeed: UInt64 = 42
-    
-    /// The host's phased schedule, computed once at init from the active
-    /// processor count (2 on 2+ core machines, 1 otherwise, clamped to 1…64).
-    /// Used for every CaveRun created by this host.
-    private lazy var hostPhasedSchedule: SimulationSchedule = {
-        let coreCount = ProcessInfo.processInfo.activeProcessorCount
-        let workers = max(1, min(64, coreCount >= 2 ? 2 : 1))
-        return try! SimulationSchedule.phased(workers: workers)
-    }()
-    
-    private lazy var caveRunSession = CaveRunSession(seed: 42, schedule: hostPhasedSchedule)
+    private var caveRunSession: CaveRunSession
     
     // Previous snapshot for dirty rect computation
     private var previousSnapshot: SimulationSnapshot?
@@ -98,10 +88,17 @@ final class SimulationWorker {
     /// the current mode is the Cave Run.
     private var activeStreamedStart: StreamedRun.Start?
 
-    init() {
+    /// Worker count of the phased schedule every Cave Run of the app host
+    /// runs on: 2 on a machine with 2 or more active cores, otherwise 1.
+    static let hostPhasedWorkerCount = ProcessInfo.processInfo.activeProcessorCount >= 2 ? 2 : 1
+
+    /// - Parameter phasedWorkerCount: Worker count of the phased schedule of
+    ///   every Cave Run this worker builds or restores; tests pass their own.
+    init(phasedWorkerCount: Int = SimulationWorker.hostPhasedWorkerCount) {
         self.doubleBuffer = DoubleBuffer(initial: .empty)
         self.inputSlot = InputSlot()
         self.threadExitSemaphore = DispatchSemaphore(value: 0)
+        self.caveRunSession = CaveRunSession(phasedWorkerCount: phasedWorkerCount)
     }
 
     // MARK: - Public API (called from MainActor)
@@ -292,69 +289,10 @@ final class SimulationWorker {
         set { wandController = newValue }
     }
 
-    /// The schedule of the current CaveRun, for testing.
-    internal var currentScheduleForTesting: SimulationSchedule? {
-        caveRun?.schedule
-    }
-
-    /// The current CaveRun, for testing.
-    internal var currentCaveRunForTesting: CaveRun? {
-        caveRun
-    }
-
-    /// The snapshot digest of the current CaveRun, for testing.
-    internal var currentSnapshotDigestForTesting: UInt64? {
-        caveRun?.simulation.snapshot.digest
-    }
-
-    /// The character position of the current CaveRun, for testing.
-    internal var currentCharacterPositionForTesting: CellPosition? {
-        caveRun?.character.position
-    }
-
-    /// The level of the current CaveRun, for testing.
-    internal var currentLevelForTesting: Int? {
-        caveRunSession.level
-    }
-
-    /// Sets levelComplete on the current CaveRun for testing level transitions.
-    internal func setLevelCompleteForTesting(_ complete: Bool) {
-        caveRun?.setLevelCompleteForTesting(complete)
-    }
-
-    /// Encodes the current CaveRun for testing load/save (full v5 save format).
-    internal func encodedCaveRunForTesting(
-        digest: UInt64,
-        characterPosition: CellPosition,
-        characterGrounded: Bool,
-        characterVerticalVelocity: Int,
-        characterVerticalRemainder: Int
-    ) -> [UInt8]? {
-        guard let run = caveRun, let wc = wandController else { return nil }
-        do {
-            // Build wandRuntimes for all wands: active wand from wandController, others default.
-            var wandRuntimes: [WandController.WandRuntimeState] = []
-            for (i, wand) in run.wands.enumerated() {
-                if i == 0 {
-                    wandRuntimes.append(wc.saveRuntimeState())
-                } else {
-                    wandRuntimes.append(WandController.WandRuntimeState(
-                        manaCurrent: 0,
-                        cooldowns: Array(repeating: 0, count: wand.capacity),
-                        castState: .idle,
-                        nextSlotIndex: 0,
-                        rngState: 0,
-                        modifierQueue: [],
-                        pendingAimOffsets: []
-                    ))
-                }
-            }
-            let state = try run.makeSaveState(wandRuntime: wandRuntimes)
-            guard let state = state else { return nil }
-            return try SaveCodec().encodeRun(state)
-        } catch {
-            return nil
-        }
+    /// The cave run; nil outside cave-run mode. Valid only while the thread is not running.
+    internal var caveRunForTesting: CaveRun? {
+        get { caveRun }
+        set { caveRun = newValue }
     }
 
     // MARK: - Worker Thread Loop
@@ -498,7 +436,7 @@ final class SimulationWorker {
                 runGeneration &+= 1
                 do {
                     let state = try SaveCodec().decodeRun([UInt8](bytes))
-                    var newRun = try CaveRun.restore(from: state, schedule: hostPhasedSchedule)
+                    var newRun = try CaveRun.restore(from: state, schedule: caveRunSession.schedule())
                     newRun.setAudioPlayback(audioPlayback)
                     // Rebuild wand controller with restored runtime state for active wand.
                     // Secondary wands are created with default runtime state.
@@ -516,8 +454,8 @@ final class SimulationWorker {
                     if state.wandRuntimes.indices.contains(0) {
                         wc.restoreRuntimeState(state.wandRuntimes[0])
                     }
-                    // Sync session seed from restored run; schedule comes from host.
-                    caveRunSession = CaveRunSession(seed: newRun.seed, schedule: hostPhasedSchedule)
+                    // Sync session seed from restored run so restart/level flows match.
+                    caveRunSession = CaveRunSession(seed: newRun.seed, phasedWorkerCount: caveRunSession.phasedWorkerCount)
                     applyNewRun(&newRun, wandController: wc)
                     onLoadCompleted?(request, slot)
                 } catch {
@@ -1227,19 +1165,24 @@ final class SimulationWorker {
         var seed: UInt64
         var level: Int = 1
         var progressCallback: (@Sendable (SimulationProgress) -> Void)? = nil
-        let schedule: SimulationSchedule
-        init(seed: UInt64 = 42, schedule: SimulationSchedule) {
+        /// Worker count of the phased schedule of every run this session builds.
+        let phasedWorkerCount: Int
+        init(seed: UInt64 = 42, phasedWorkerCount: Int) {
             self.seed = seed
-            self.schedule = schedule
+            self.phasedWorkerCount = phasedWorkerCount
+        }
+        /// Throws `SimulationError.invalidWorkerCount` outside 1...64, failing the run start.
+        func schedule() throws -> SimulationSchedule {
+            try .phased(workers: phasedWorkerCount)
         }
         func restart() throws -> CaveRun {
             let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            return try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config, progressCallback: progressCallback, schedule: schedule)
+            return try CaveRun(seed: seed, width: 1024, height: 512, level: 1, biomeConfig: config, progressCallback: progressCallback, schedule: schedule())
         }
         mutating func newRun(seed: UInt64? = nil, modifiers: RunModifiers = .none) throws -> CaveRun {
             let effectiveSeed = seed ?? (self.seed &+ 0x9e3779b97f4a7c15)
             let config = CaveBiomeRoster.config(forLevel: 1, height: 512)
-            let run = try CaveRun(seed: effectiveSeed, width: 1024, height: 512, level: 1, biomeConfig: config, modifiers: modifiers, progressCallback: progressCallback, schedule: schedule)
+            let run = try CaveRun(seed: effectiveSeed, width: 1024, height: 512, level: 1, biomeConfig: config, modifiers: modifiers, progressCallback: progressCallback, schedule: schedule())
             self.seed = effectiveSeed
             level = 1
             return run
@@ -1248,7 +1191,7 @@ final class SimulationWorker {
             level += 1
             let next = seed &+ 0x9e3779b97f4a7c15 &* UInt64(level)
             let config = CaveBiomeRoster.config(forLevel: level, height: 512)
-            let run = try CaveRun(seed: next, width: 1024, height: 512, level: level, biomeConfig: config, progressCallback: progressCallback, schedule: schedule)
+            let run = try CaveRun(seed: next, width: 1024, height: 512, level: level, biomeConfig: config, progressCallback: progressCallback, schedule: schedule())
             seed = next
             return run
         }

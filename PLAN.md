@@ -349,7 +349,7 @@ allocations made) were rejected.
 
 ### Device runs (iPhone 16 Pro, iOS 27.3, measured 2026-12-07)
 
-Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` table stays dense-only. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.
+Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` run has no `cave_run`; its sparse scenes are `idle_cave` and `cave_run_512x256`. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.
 
 | Scene | Schedule | WORKERS | P50_TICK_US | P95_TICK_US | Thermal |
 | --- | --- | --- | --- | --- | --- |
@@ -394,29 +394,34 @@ Phased digests of both runs (same at 1, 2 and 4 workers): `sand_avalanche` 59669
 
 **Worker count:** 2 on machines with 2+ active cores, otherwise 1 (device data: 2 wins on `cave_run` and `sand_avalanche` in both iPhone runs; 2 and 4 trade wins on dense liquids). Local Release results recorded below.
 
-### Local Release results (M4 MacBook Air, macOS 15.2, Xcode 16.2, measured 2026-12-08)
+### Local Release results (Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2, measured 2026-12-11)
 
-Release build on macOS; these are local Mac numbers, not iPhone evidence. The run covers five scenes (three dense plus `idle_cave` 256×128 and `cave_run_512x256` 512×256) under scan and phased on 1 and 2 workers, recording P50/P95 tick time. Note: host world size is 1024×512, so sparse-scene sizes differ from the host.
+Release `SimBenchmark --phased` on macOS; these are local Mac numbers, not device evidence. Fifteen whole invocations ran back to back at normal priority (31, nice 0) while other worktrees' builds and tests loaded the machine (load average between 25 and 5.5 on 8 cores); the first five were warm-ups and are discarded. Each value is the median over the ten measured invocations of that invocation's 600-tick P50, P95 or maximum tick time in µs; P95 spread is (largest − smallest) / median of those ten P95 values. Every invocation ended each phased scene on one digest at 1, 2 and 4 workers. The host world is 1024×512; `idle_cave` is 256×128 and `cave_run_512x256` 512×256.
 
-| Scene | Schedule | Workers | P50_TICK_US | P95_TICK_US |
-| --- | --- | --- | --- | --- |
-| sand_avalanche | scan | 0 | 18969 | 27312 |
-| sand_avalanche | phased | 1 | 11901 | 26328 |
-| sand_avalanche | phased | 2 | 5587 | 8472 |
-| water_oil_pool | scan | 0 | 239048 | 281138 |
-| water_oil_pool | phased | 1 | 136781 | 207496 |
-| water_oil_pool | phased | 2 | 94257 | 114066 |
-| fire_oil_burn | scan | 0 | 261858 | 571832 |
-| fire_oil_burn | phased | 1 | 197785 | 316929 |
-| fire_oil_burn | phased | 2 | 113647 | 169193 |
-| idle_cave | scan | 0 | 424 | 668 |
-| idle_cave | phased | 1 | 313 | 513 |
-| idle_cave | phased | 2 | 425 | 547 |
-| cave_run_512x256 | scan | 0 | 1697 | 2602 |
-| cave_run_512x256 | phased | 1 | 1042 | 1795 |
-| cave_run_512x256 | phased | 2 | 1234 | 1537 |
+| Scene | Schedule | Workers | P50_TICK_US | P95_TICK_US | MAX_TICK_US | P95 spread |
+| --- | --- | --- | --- | --- | --- | --- |
+| sand_avalanche | scan | 0 | 27258 | 38807 | 86064 | 252.8% |
+| sand_avalanche | phased | 1 | 9245 | 15635 | 22080 | 200.0% |
+| sand_avalanche | phased | 2 | 6324 | 10386 | 43936 | 287.2% |
+| sand_avalanche | phased | 4 | 5922 | 7398 | 16572 | 233.4% |
+| water_oil_pool | scan | 0 | 298893 | 537805 | 933982 | 100.4% |
+| water_oil_pool | phased | 1 | 174138 | 263922 | 427569 | 186.5% |
+| water_oil_pool | phased | 2 | 97431 | 164437 | 262586 | 170.5% |
+| water_oil_pool | phased | 4 | 69893 | 87791 | 170498 | 116.4% |
+| fire_oil_burn | scan | 0 | 340871 | 726785 | 1341279 | 100.3% |
+| fire_oil_burn | phased | 1 | 183403 | 354930 | 531251 | 127.2% |
+| fire_oil_burn | phased | 2 | 106372 | 170566 | 301107 | 200.6% |
+| fire_oil_burn | phased | 4 | 71489 | 106402 | 178503 | 215.0% |
+| idle_cave | scan | 0 | 491 | 595 | 768 | 52.9% |
+| idle_cave | phased | 1 | 356 | 406 | 800 | 63.8% |
+| idle_cave | phased | 2 | 295 | 427 | 679 | 138.2% |
+| idle_cave | phased | 4 | 293 | 399 | 548 | 277.8% |
+| cave_run_512x256 | scan | 0 | 1919 | 2272 | 3632 | 1060.7% |
+| cave_run_512x256 | phased | 1 | 1229 | 1557 | 2246 | 1066.4% |
+| cave_run_512x256 | phased | 2 | 892 | 1420 | 2032 | 794.5% |
+| cave_run_512x256 | phased | 4 | 885 | 1217 | 2353 | 916.6% |
 
-Sparse regression gate: phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`. If gate fails, fallback to N=1 or revert to scan, noted here.
+**Sparse regression gate** (phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`): the medians give 427 / 595 = 0.72 and 1420 / 2272 = 0.63, and each half of the measured invocations alone also puts phased-2 below scan (0.90 and 0.66, then 0.59 and 0.45). Within single invocations, phased-2 P95 exceeded scan P95 × 1.05 once in ten on `idle_cave` (851 against 790, 1.08) and never on `cave_run_512x256`. The spread between invocations of the same configuration is 53% to 1067% (on `cave_run_512x256` one invocation measured scan P95 25714 and phased-2 P95 11937), far wider than the gate's 5% margin, so this measurement neither passes nor fails the gate; the host runs on 2 workers.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 

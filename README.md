@@ -572,10 +572,10 @@ each listed seed survives, and the slow-tier precision gate runs `cave_run` on
 the list.
 
 `--phased` combines only with `--audio-sink`. It runs the three dense scenes
-(sand_avalanche, water_oil_pool, fire_oil_burn) with their usual seeds,
-geometry and 600 measured ticks, once under the scan schedule and once under
-the phased schedule on one, two and four workers, and prints one line per run
-and one per scene:
+(sand_avalanche, water_oil_pool, fire_oil_burn) and the sparse idle_cave and
+cave_run_512x256 with their usual seeds, geometry and 600 measured ticks, once
+under the scan schedule and once under the phased schedule on one, two and four
+workers, and prints one line per run and one per scene:
 
 ```text
 SCENE=<name> MODE=scan|phased WORKERS=0|1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> DIGEST=<16 hex> COUNTS=<material:count,...>

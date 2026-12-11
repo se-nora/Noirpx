@@ -173,10 +173,6 @@ public struct CaveRun {
     internal var levelComplete: Bool = false
     /// Public getter for levelComplete for cross-module access.
     public var isLevelComplete: Bool { levelComplete }
-    /// Test-only setter for levelComplete. Do not use in production code.
-    public mutating func setLevelCompleteForTesting(_ complete: Bool) {
-        levelComplete = complete
-    }
 
     /// Current simulation tick (completed tick count).
     public var currentTick: UInt64 {

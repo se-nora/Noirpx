@@ -1,160 +1,159 @@
 import XCTest
 import GamePersistence
+import GamePresentation
 import SimulationCore
 @testable import Noirpx
 
-/// Host-level tests verifying that every CaveRun construction path uses the
-/// phased schedule with the host-chosen worker count.
+/// Every Cave Run construction path of a never-started worker builds its run
+/// on the phased schedule with the host worker count, and the published
+/// snapshots of the same seed and inputs do not depend on the worker count.
 final class HostPhasedScheduleTests: XCTestCase {
 
-    private var worker: SimulationWorker!
+    private static let seed: UInt64 = 42
 
-    override func setUp() {
-        worker = SimulationWorker()
+    /// A worker on the host worker count with a new run of `modifiers` applied.
+    private func startedWorker(modifiers: RunModifiers = .none) -> SimulationWorker {
+        let worker = SimulationWorker()
+        worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: modifiers))
+        worker.pump(steps: 0)
+        return worker
     }
 
-    override func tearDown() {
-        worker = nil
-        super.tearDown()
+    private func assertHostSchedule(_ worker: SimulationWorker, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(worker.caveRunForTesting?.schedule.phasedWorkerCount, SimulationWorker.hostPhasedWorkerCount,
+                       file: file, line: line)
     }
 
-    /// Helper to pump the worker without starting its thread.
-    private func pump(steps: Int = 1) {
-        for _ in 0..<steps { worker.pump(steps: 1) }
+    /// Latches level completion on the worker's run, as reaching the exit band does.
+    private func completeLevel(_ worker: SimulationWorker) throws {
+        var run = try XCTUnwrap(worker.caveRunForTesting)
+        XCTAssertTrue(run.requestLevelComplete())
+        worker.caveRunForTesting = run
     }
 
-    /// Expected worker count: 2 on 2+ core machines, otherwise 1.
-    /// Matches SimulationWorker.hostPhasedSchedule() formula.
-    private var expectedHostPhasedWorkerCount: Int {
-        min(max(ProcessInfo.processInfo.activeProcessorCount, 1), 2)
+    /// Runs one run-control command enqueued at tick 0 without advancing.
+    private func apply(_ command: Noirpx.SimulationCommand, on worker: SimulationWorker) {
+        worker.enqueueCommand(command, targetTick: 0)
+        worker.pump(steps: 0)
     }
 
-    /// Generates the standard cave_run input script: 600 ticks of
-    /// walk right, walk left, idle, walk right, jump, walk right, idle.
-    private func generateCaveRunInputs(ticks: Int) -> [(horizontal: Int, jump: Bool)] {
-        var inputs: [(Int, Bool)] = []
-        inputs.reserveCapacity(ticks)
-        // 0-119: walk right (1, false)
-        inputs.append(contentsOf: repeatElement((1, false), count: min(120, ticks)))
-        if inputs.count >= ticks { return Array(inputs.prefix(ticks)) }
-        // 120-239: walk left (-1, false)
-        inputs.append(contentsOf: repeatElement((-1, false), count: min(120, ticks - inputs.count)))
-        if inputs.count >= ticks { return Array(inputs.prefix(ticks)) }
-        // 240-359: idle (0, false)
-        inputs.append(contentsOf: repeatElement((0, false), count: min(120, ticks - inputs.count)))
-        if inputs.count >= ticks { return Array(inputs.prefix(ticks)) }
-        // 360-479: walk right (1, false)
-        inputs.append(contentsOf: repeatElement((1, false), count: min(120, ticks - inputs.count)))
-        if inputs.count >= ticks { return Array(inputs.prefix(ticks)) }
-        // 480: jump (1, true)
-        inputs.append((1, true))
-        if inputs.count >= ticks { return Array(inputs.prefix(ticks)) }
-        // 481-539: walk right (1, false)
-        inputs.append(contentsOf: repeatElement((1, false), count: min(59, ticks - inputs.count)))
-        if inputs.count >= ticks { return Array(inputs.prefix(ticks)) }
-        // 540-599: idle (0, false)
-        inputs.append(contentsOf: repeatElement((0, false), count: min(60, ticks - inputs.count)))
-        return Array(inputs.prefix(ticks))
-    }
+    // MARK: - Construction paths
 
-    // MARK: - Construction Path Tests
-
-    func testNewRunUsesPhasedSchedule() throws {
-        worker.enqueueRunStart(.newRun(seed: 42, modifiers: []))
-        pump(steps: 1) // world stamping tick
-        let schedule = try XCTUnwrap(worker.currentScheduleForTesting)
-        XCTAssertEqual(schedule.phasedWorkerCount, expectedHostPhasedWorkerCount)
+    func testNewRunUsesPhasedSchedule() {
+        let worker = SimulationWorker()
+        XCTAssertNil(worker.caveRunForTesting)
+        worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: .none))
+        worker.pump(steps: 0)
+        XCTAssertEqual(worker.caveRunForTesting?.seed, Self.seed)
+        assertHostSchedule(worker)
     }
 
     func testRestartUsesPhasedSchedule() throws {
-        // Start a run
-        worker.enqueueRunStart(.newRun(seed: 42, modifiers: []))
-        pump(steps: 1)
-        // Restart
+        let worker = startedWorker()
+        let freshTick = try XCTUnwrap(worker.caveRunForTesting?.currentTick)
+        worker.pump(steps: 3)
+        XCTAssertEqual(worker.caveRunForTesting?.currentTick, freshTick + 3)
+
         worker.enqueueRunStart(.restart(newSeed: false))
-        pump(steps: 1)
-        let schedule = try XCTUnwrap(worker.currentScheduleForTesting)
-        XCTAssertEqual(schedule.phasedWorkerCount, expectedHostPhasedWorkerCount)
+        worker.pump(steps: 0)
+        XCTAssertEqual(worker.caveRunForTesting?.currentTick, freshTick, "the restart built a new run")
+        XCTAssertEqual(worker.caveRunForTesting?.seed, Self.seed)
+        assertHostSchedule(worker)
+
+        worker.enqueueRunStart(.restart(newSeed: true))
+        worker.pump(steps: 0)
+        XCTAssertNotEqual(worker.caveRunForTesting?.seed, Self.seed, "the restart drew a new seed")
+        assertHostSchedule(worker)
     }
 
     func testLoadRunUsesPhasedSchedule() throws {
-        // Start a run and save it
-        worker.enqueueRunStart(.newRun(seed: 42, modifiers: []))
-        pump(steps: 5)  // allow run to fully initialize
-        let saveBytes = try XCTUnwrap(
-            worker.encodedCaveRunForTesting(
-                digest: worker.currentSnapshotDigestForTesting!,
-                characterPosition: worker.currentCharacterPositionForTesting!,
-                characterGrounded: true,
-                characterVerticalVelocity: 0,
-                characterVerticalRemainder: 0
-            )
-        )
-        // Create a new worker and load
-        let worker2 = SimulationWorker()
-        worker2.enqueueRunStart(.loadRun(slot: 1, bytes: saveBytes, request: 1))
-        for _ in 0..<20 { worker2.pump(steps: 1) } // process the load command and run initialization
+        let saved = startedWorker()
+        saved.pump(steps: 5)
+        let run = try XCTUnwrap(saved.caveRunForTesting)
+        let wandController = try XCTUnwrap(saved.wandControllerForTesting)
+        let bytes = try SaveCodec().encodeRun(RunSavePreparation.saveState(run: run, wandController: wandController))
 
-        let schedule = try XCTUnwrap(worker2.currentScheduleForTesting)
-        XCTAssertEqual(schedule.phasedWorkerCount, expectedHostPhasedWorkerCount)
+        let worker = SimulationWorker()
+        worker.enqueueRunStart(.loadRun(slot: 1, bytes: bytes, request: 1))
+        worker.pump(steps: 0)
+        let loaded = try XCTUnwrap(worker.caveRunForTesting, "the load restored a run")
+        XCTAssertEqual(loaded.seed, run.seed)
+        XCTAssertEqual(loaded.character.position, run.character.position)
+        assertHostSchedule(worker)
     }
 
     func testNextLevelUsesPhasedSchedule() throws {
-        worker.enqueueRunStart(.newRun(seed: 42, modifiers: []))
-        pump(steps: 1)
-        let initialSchedule = try XCTUnwrap(worker.currentScheduleForTesting)
-        XCTAssertEqual(initialSchedule.phasedWorkerCount, expectedHostPhasedWorkerCount)
+        let worker = startedWorker(modifiers: .noSanctuary)
+        XCTAssertEqual(worker.readFront().level, 1)
+        try completeLevel(worker)
 
-        worker.setLevelCompleteForTesting(true)
-        pump(steps: 1) // process level completion and advance to next level
-        let nextSchedule = try XCTUnwrap(worker.currentScheduleForTesting)
-        XCTAssertEqual(nextSchedule.phasedWorkerCount, expectedHostPhasedWorkerCount,
-                       "nextLevel should preserve the host's phased schedule")
+        apply(.nextLevel, on: worker)
+        XCTAssertEqual(worker.readFront().level, 2)
+        XCTAssertEqual(worker.readFront().sanctuaryState, .notInSanctuary)
+        assertHostSchedule(worker)
     }
 
     func testSanctuaryEnterExitUsesPhasedSchedule() throws {
-        // Similar to nextLevel, the core's enterSanctuary/exitSanctuary preserve
-        // the schedule. This test verifies the host's initial run uses phased.
-        worker.enqueueRunStart(.newRun(seed: 42, modifiers: []))
-        pump(steps: 1)
-        let schedule = try XCTUnwrap(worker.currentScheduleForTesting)
-        XCTAssertEqual(schedule.phasedWorkerCount, expectedHostPhasedWorkerCount)
-        // Core tests (PhasedScheduleTests) verify schedule propagation through
-        // sanctuary enter/exit.
+        let worker = startedWorker()
+        try completeLevel(worker)
+
+        apply(.nextLevel, on: worker)
+        guard case .inSanctuary = worker.readFront().sanctuaryState else {
+            return XCTFail("the completed level entered the sanctuary")
+        }
+        assertHostSchedule(worker)
+
+        apply(.exitSanctuary, on: worker)
+        XCTAssertEqual(worker.readFront().sanctuaryState, .notInSanctuary)
+        XCTAssertEqual(worker.readFront().level, 2)
+        assertHostSchedule(worker)
     }
 
-    // MARK: - Parity Test
+    // MARK: - Worker-count parity
 
-    func testParityN1vsN4IdenticalDigests() throws {
-        // Drive two runs with identical seed (42) and scripted inputs
-        // (same as cave_run scene: 600 ticks of horizontal/jump pattern),
-        // run with 1 worker and 4 workers, compare snapshot.digest,
-        // character position, level at every tick. Tick budget 600.
-
-        // We use the core's ability to create CaveRun with explicit schedules.
-        let schedule1 = try SimulationSchedule.phased(workers: 1)
-        let schedule4 = try SimulationSchedule.phased(workers: 4)
-
-        var run1 = try CaveRun(seed: 42, width: 1024, height: 512, schedule: schedule1)
-        var run4 = try CaveRun(seed: 42, width: 1024, height: 512, schedule: schedule4)
-
-        let inputs = generateCaveRunInputs(ticks: 600)
-
-        for i in 0..<600 {
-            let input = inputs[i]
-            try run1.advance(horizontal: input.horizontal, jump: input.jump, activeChunks: nil)
-            try run4.advance(horizontal: input.horizontal, jump: input.jump, activeChunks: nil)
-
-            let digest1 = run1.simulation.snapshot.digest
-            let digest4 = run4.simulation.snapshot.digest
-            let pos1 = run1.character.position
-            let pos4 = run4.character.position
-            let level1 = run1.level
-            let level4 = run4.level
-
-            XCTAssertEqual(digest1, digest4, "Digests differ at tick \(i)")
-            XCTAssertEqual(pos1, pos4, "Character positions differ at tick \(i)")
-            XCTAssertEqual(level1, level4, "Levels differ at tick \(i)")
+    /// Two workers on 1 and 4 phased workers get the same seed, a sand stroke
+    /// above the character and 600 ticks of walking and jumping, and publish
+    /// the same snapshot digest, character position and level every tick.
+    func testOneAndFourWorkersPublishIdenticalSnapshots() throws {
+        let workers = [1, 4].map { count -> SimulationWorker in
+            let worker = SimulationWorker(phasedWorkerCount: count)
+            worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: .none))
+            worker.pump(steps: 0)
+            // The material pass runs in the chunks around the viewport.
+            worker.writeViewport(FixtureViewport(drawableWidth: 1600, drawableHeight: 900,
+                                                 center: worker.readFront().character.cameraCenter))
+            return worker
         }
+        XCTAssertEqual(workers.map { $0.caveRunForTesting?.schedule.phasedWorkerCount }, [1, 4])
+
+        let spawn = workers[0].readFront().character.position
+        let strokeStart = CellPosition(x: spawn.x - 20, y: spawn.y + FixtureCharacter.height + 6)
+        let strokeEnd = CellPosition(x: strokeStart.x + 40, y: strokeStart.y)
+        for worker in workers {
+            worker.enqueueCommand(.paintStroke(from: strokeStart, to: strokeEnd, radius: 4, material: .sand),
+                                  targetTick: 1)
+        }
+
+        var digests: Set<UInt64> = []
+        var positions: Set<CellPosition> = []
+        for tick in 1...600 {
+            var payload = InputPayload()
+            payload.controls = GameplayInputResult(horizontal: (201...300).contains(tick) ? -1 : 1,
+                                                   jump: tick % 60 == 30)
+            for worker in workers {
+                worker.writeInput(payload)
+                worker.pump(steps: 1)
+            }
+            let one = workers[0].readFront()
+            let four = workers[1].readFront()
+            XCTAssertEqual(one.snapshot.digest, four.snapshot.digest, "digest at tick \(tick)")
+            XCTAssertEqual(one.character.position, four.character.position, "character at tick \(tick)")
+            XCTAssertEqual(one.level, four.level, "level at tick \(tick)")
+            digests.insert(one.snapshot.digest)
+            positions.insert(one.character.position)
+        }
+        // The comparison means something only if the inputs moved the world and the character.
+        XCTAssertGreaterThan(digests.count, 20, "the world changed over the ticks")
+        XCTAssertGreaterThan(positions.count, 20, "the character moved over the ticks")
     }
 }

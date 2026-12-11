@@ -1685,8 +1685,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
                 worldMap?.update(snapshot: bundle.snapshot,
                                  visibleCells: visibleCells,
                                  biomeConfig: biomeConfig,
-                                 spawn: bundle.worldSpawn,
-                                 goal: bundle.worldGoal)
+                                 spawn: bundle.worldSpawn)
             }
         }
 

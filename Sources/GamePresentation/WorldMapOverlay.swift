@@ -143,7 +143,6 @@ public enum WorldMapOverlay {
             ("Sanctuary", .rgba(255, 255, 0, 255)),
             ("Biome", .rgba(180, 180, 180, 255)),
             ("Spawn", .rgba(255, 165, 0, 255)),
-            ("Goal", .rgba(255, 0, 255, 255)),
         ]
         let legendRowHeight = 14
         let legendWidth = 18 + (legendItems.map { BitmapFont.textWidth($0.0) }.max() ?? 0) + 4
@@ -190,7 +189,6 @@ public enum WorldMapOverlay {
         if flags & WorldMap.POI.magicLiquid.rawValue != 0 { return .material(.magicLiquid) }
         if flags & WorldMap.POI.sanctuaryWall.rawValue != 0 { return .rgba(255, 255, 0, 255) }
         if flags & WorldMap.POI.spawnPad.rawValue != 0 { return .rgba(255, 165, 0, 255) }
-        if flags & WorldMap.POI.goal.rawValue != 0 { return .rgba(255, 0, 255, 255) }
         return .white
     }
 }

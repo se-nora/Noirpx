@@ -75,6 +75,9 @@ public struct DisplayListState: Equatable, Sendable {
     public let position: CellPosition?
     public let tick: UInt64
     public let depth: Int?
+    /// Cells left down to the cave's exit; nil where there is no exit to reach
+    /// (sanctuary, streamed and sandbox runs, menus).
+    public let cellsToExit: Int?
     public let outcome: DisplayOutcome?
     /// True once the run is over and the death summary is on screen.
     public var runEnded: Bool { outcome == .died }
@@ -194,7 +197,6 @@ public struct DisplayListState: Equatable, Sendable {
 
     // Sanctuary
     public let sanctuaryState: SanctuaryState?
-    public let sanctuaryShopInventory: SanctuaryShopInventory?
     public var inSanctuary: Bool {
         if case .inSanctuary = sanctuaryState { return true }
         return false
@@ -228,6 +230,7 @@ public struct DisplayListState: Equatable, Sendable {
         position: CellPosition? = nil,
         tick: UInt64,
         depth: Int? = nil,
+        cellsToExit: Int? = nil,
         level: Int? = nil,
         biomeName: String? = nil,
         outcome: DisplayOutcome? = nil,
@@ -269,7 +272,6 @@ public struct DisplayListState: Equatable, Sendable {
         touchControls: Bool = false,
         minimumTouchTarget: Int = 44,
         sanctuaryState: SanctuaryState? = nil,
-        sanctuaryShopInventory: SanctuaryShopInventory? = nil,
         wandEditMode: Bool = false,
         wandEditBuffer: [Spell?] = [],
         wandEditSourceSlot: Int? = nil,
@@ -307,6 +309,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.position = position
         self.tick = tick
         self.depth = depth
+        self.cellsToExit = cellsToExit
         self.level = level
         self.biomeName = biomeName
         self.outcome = outcome
@@ -348,7 +351,6 @@ public struct DisplayListState: Equatable, Sendable {
         self.touchControls = touchControls
         self.minimumTouchTarget = minimumTouchTarget
         self.sanctuaryState = sanctuaryState
-        self.sanctuaryShopInventory = sanctuaryShopInventory
         self.wandEditMode = wandEditMode
         self.wandEditBuffer = wandEditBuffer
         self.wandEditSourceSlot = wandEditSourceSlot

@@ -62,7 +62,6 @@ final class PauseSaveSlotsLayoutTests: XCTestCase {
             worldWidth: 1024, worldHeight: 512, tick: 0, outcome: .playing,
             selectedMaterial: .sand, statusError: statusError, minimumTouchTarget: minimumTouchTarget,
             sanctuaryState: inSanctuary ? .inSanctuary(level: 1, shopInventory: inventory, enteredAtTick: 0) : nil,
-            sanctuaryShopInventory: inSanctuary ? inventory : nil,
             pauseOpen: pauseOpen, titleScreen: titleScreen, versionString: "v0",
             saveSlotStatuses: statuses ?? [.occupied(occupied), .corrupted, .empty],
             slotPicker: picker, slotConfirmation: confirmation,

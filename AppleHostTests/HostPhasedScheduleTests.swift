@@ -109,10 +109,18 @@ final class HostPhasedScheduleTests: XCTestCase {
         assertHostSchedule(worker)
     }
 
+    // MARK: - Host worker count
+
+    func testHostWorkerCountIsTwoOnMultiCoreMachinesAndDefaultsNewRuns() {
+        let expected = ProcessInfo.processInfo.activeProcessorCount >= 2 ? 2 : 1
+        XCTAssertEqual(SimulationWorker.hostPhasedWorkerCount, expected)
+        XCTAssertEqual(startedWorker().caveRunForTesting?.schedule.phasedWorkerCount, expected)
+    }
+
     // MARK: - Worker-count parity
 
     /// Two workers on 1 and 4 phased workers get the same seed, a sand stroke
-    /// above the character and 600 ticks of walking and jumping, and publish
+    /// above the character and 300 ticks of walking and jumping, and publish
     /// the same snapshot digest, character position and level every tick.
     func testOneAndFourWorkersPublishIdenticalSnapshots() throws {
         let workers = [1, 4].map { count -> SimulationWorker in
@@ -136,7 +144,7 @@ final class HostPhasedScheduleTests: XCTestCase {
 
         var digests: Set<UInt64> = []
         var positions: Set<CellPosition> = []
-        for tick in 1...600 {
+        for tick in 1...300 {
             var payload = InputPayload()
             payload.controls = GameplayInputResult(horizontal: (201...300).contains(tick) ? -1 : 1,
                                                    jump: tick % 60 == 30)

@@ -396,7 +396,7 @@ Phased digests of both runs (same at 1, 2 and 4 workers): `sand_avalanche` 59669
 
 ### Local Release results (Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2, measured 2026-12-11)
 
-Release `SimBenchmark --phased` on macOS; these are local Mac numbers, not device evidence. Fifteen whole invocations ran back to back at normal priority (31, nice 0) while other worktrees' builds and tests loaded the machine (load average between 25 and 5.5 on 8 cores); the first five were warm-ups and are discarded. Each value is the median over the ten measured invocations of that invocation's 600-tick P50, P95 or maximum tick time in µs; P95 spread is (largest − smallest) / median of those ten P95 values. Every invocation ended each phased scene on one digest at 1, 2 and 4 workers. The host world is 1024×512; `idle_cave` is 256×128 and `cave_run_512x256` 512×256.
+Release `SimBenchmark --phased` on macOS; these are local Mac numbers, not device evidence. Fifteen whole invocations ran back to back at normal priority (31, nice 0) while other worktrees' builds and tests loaded the machine; the first five were warm-ups and are discarded. Each value is the median over the ten measured invocations of that invocation's 600-tick P50, P95 or maximum tick time in µs; P95 spread is (largest − smallest) / median of those ten P95 values. Every invocation ended each phased scene on one digest at 1, 2 and 4 workers. The host world is 1024×512; `idle_cave` is 256×128 and `cave_run_512x256` 512×256.
 
 | Scene | Schedule | Workers | P50_TICK_US | P95_TICK_US | MAX_TICK_US | P95 spread |
 | --- | --- | --- | --- | --- | --- | --- |

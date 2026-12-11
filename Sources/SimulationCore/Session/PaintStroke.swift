@@ -21,6 +21,40 @@ public struct PaintStroke: Equatable, Sendable {
     }
 }
 
+extension PaintStroke {
+    /// Whether `other` writes a covered cell as this stroke does: same
+    /// material, radius, clip and character body. Consecutive strokes of a
+    /// tick that write alike are filled as one union of their rows.
+    func writesAlike(_ other: PaintStroke) -> Bool {
+        material == other.material && radius == other.radius
+            && clip == other.clip && characterBody == other.characterBody
+    }
+
+    /// The union of the strokes' `BrushShape.strokeRows`, in ascending y then
+    /// x; the ranges of one row are disjoint and not adjacent.
+    static func unionRows(of strokes: ArraySlice<PaintStroke>) -> [BrushRow] {
+        var rows: [BrushRow] = []
+        for stroke in strokes {
+            rows.append(contentsOf: BrushShape.strokeRows(from: stroke.from, to: stroke.to, radius: stroke.radius))
+        }
+        rows.sort { ($0.y, $0.x.lowerBound) < ($1.y, $1.x.lowerBound) }
+        // Compact in place: the write index never passes the read index.
+        var count = 0
+        for index in rows.indices {
+            let row = rows[index]
+            if count > 0, rows[count - 1].y == row.y, row.x.lowerBound <= rows[count - 1].x.upperBound + 1 {
+                let last = rows[count - 1]
+                rows[count - 1] = BrushRow(y: last.y, x: last.x.lowerBound...max(last.x.upperBound, row.x.upperBound))
+            } else {
+                rows[count] = row
+                count += 1
+            }
+        }
+        rows.removeLast(rows.count - count)
+        return rows
+    }
+}
+
 /// Brush work queued by tick. Transient like `entityCommands`: not saved,
 /// digested or replayed, and not counted toward `maxSpellCommandsPerTick`.
 extension Simulation {

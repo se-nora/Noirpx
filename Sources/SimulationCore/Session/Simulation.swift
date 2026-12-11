@@ -746,9 +746,7 @@ public struct Simulation {
         dirtyGeneration &+= 1
         removedChunksThisTick.removeAll()
         // Brush strokes first, so a spell cast on the same tick wins its cells.
-        for stroke in paintStrokes.removeValue(forKey: nextTick) ?? [] {
-            applyPaintStroke(stroke)
-        }
+        applyPaintStrokes(paintStrokes.removeValue(forKey: nextTick) ?? [])
         for command in tickCommands {
             writeBrushCell(command.material, at: command.position)
         }
@@ -1297,14 +1295,42 @@ public struct Simulation {
         }
     }
 
+    /// Applies a tick's strokes in queue order. A maximal run of consecutive
+    /// strokes that write alike is filled once as the union of its rows: a
+    /// brush write is idempotent per cell and reads no other cell, so each
+    /// cell ends as if the run's strokes applied one by one.
+    private mutating func applyPaintStrokes(_ strokes: [PaintStroke]) {
+        var start = strokes.startIndex
+        while start < strokes.endIndex {
+            var end = start + 1
+            while end < strokes.endIndex, strokes[end].writesAlike(strokes[start]) {
+                end += 1
+            }
+            if end - start == 1 {
+                applyPaintStroke(strokes[start])
+            } else {
+                let first = strokes[start]
+                fillBrushRows(PaintStroke.unionRows(of: strokes[start..<end]), material: first.material,
+                              clip: first.clip, characterBody: first.characterBody)
+            }
+            start = end
+        }
+    }
+
     private mutating func applyPaintStroke(_ stroke: PaintStroke) {
-        let blockedBody = stroke.material.blocksCharacter ? stroke.characterBody : nil
-        for row in BrushShape.strokeRows(from: stroke.from, to: stroke.to, radius: stroke.radius) {
+        fillBrushRows(BrushShape.strokeRows(from: stroke.from, to: stroke.to, radius: stroke.radius),
+                      material: stroke.material, clip: stroke.clip, characterBody: stroke.characterBody)
+    }
+
+    private mutating func fillBrushRows(_ rows: [BrushRow], material: Material, clip: ChunkRegion?,
+                                        characterBody: CellRect?) {
+        let blockedBody = material.blocksCharacter ? characterBody : nil
+        for row in rows {
             for x in row.x {
                 let cell = CellPosition(x: x, y: row.y)
-                if let clip = stroke.clip, !clip.contains(ChunkPosition(cell: cell)) { continue }
+                if let clip, !clip.contains(ChunkPosition(cell: cell)) { continue }
                 if let blockedBody, blockedBody.contains(cell) { continue }
-                writeBrushCell(stroke.material, at: cell)
+                writeBrushCell(material, at: cell)
             }
         }
     }

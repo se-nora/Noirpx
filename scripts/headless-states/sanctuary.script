@@ -1,5 +1,5 @@
 # screen: playing
-# shows: the sanctuary overlay with its Continue button, reached by falling to the cave's exit band
+# shows: the sanctuary panel, reached by falling to the cave's exit band
 click-tag titleNewRun
 click-tag titleSeedDigit:4
 click-tag titleSeedDigit:2

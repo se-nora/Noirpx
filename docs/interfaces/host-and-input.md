@@ -559,7 +559,12 @@ a listed element. `state` reports the screen, loading stage, error, seed, tick,
 seed-entry text, frame, pointer, size, held input and recording. `dig-to-exit`
 paints a shaft of empty cells under a Cave Run's character down past the exit
 band, over the next ticks, and fails outside a played Cave Run; it exists to
-reach the sanctuary without aiming drags.
+reach the sanctuary without aiming drags. `grant-gold N` (1...1000000, headless
+only) adds gold to the run in the sanctuary and fails anywhere else.
+
+`key`, `keydown` and `keyup` take these names: `a d w r n c v b t f q m`,
+`e g h j k l u`, `0`-`9`, `[ ] - = ^`, `escape`, `tab`, `space`, `return`,
+`left`, `right` and `up`.
 
 ### Replies and exit status
 

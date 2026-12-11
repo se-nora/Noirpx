@@ -612,26 +612,47 @@ final class SaveResumeTests: XCTestCase {
         var restored = try roundTrip(control)
         XCTAssertEqual(restored.creatures.map(\.bitePauseRemaining), control.creatures.map(\.bitePauseRemaining))
 
+        // The first bite landed above; the next is due 20 ticks later. Only the
+        // added crawler is held on the player, so it alone bites.
+        let biter = control.creatures.count - 1
         for tick in 1...25 {
-            for index in control.creatures.indices {
-                let anchor = control.character.position
-                control.testMutateCreature(at: index) { $0.position = anchor }
-                restored.testMutateCreature(at: index) { $0.position = anchor }
-            }
+            let anchor = control.character.position
+            control.testMutateCreature(at: biter) { $0.position = anchor }
+            restored.testMutateCreature(at: biter) { $0.position = anchor }
+            let controlBefore = control.healthThousandths
+            let restoredBefore = restored.healthThousandths
             try control.advance(horizontal: 0, jump: false)
             try restored.advance(horizontal: 0, jump: false)
-            XCTAssertEqual(restored.healthThousandths, control.healthThousandths, "tick \(tick)")
+            let expectedDrop = tick == 20 ? 6_000 : 0
+            XCTAssertEqual(controlBefore - control.healthThousandths, expectedDrop, "control tick \(tick)")
+            XCTAssertEqual(restoredBefore - restored.healthThousandths, expectedDrop, "restored tick \(tick)")
         }
     }
 
     func testHazardHealthSurvivesRestore() throws {
         var control = try CaveRun(seed: 42)
-        control.damagePlayer(thousandths: 33, cause: .fire)
+        let origin = control.character.position
+        for offset in 0..<FixtureCharacter.width {
+            try control.paint(.lava, at: CellPosition(x: origin.x + offset, y: origin.y + 1))
+            try control.paint(.fire, at: CellPosition(x: origin.x + offset, y: origin.y + 3))
+        }
+        for _ in 0..<5 {
+            try control.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertLessThan(control.healthThousandths, 100_000)
+        XCTAssertEqual(control.outcome, .playing)
 
-        let restored = try roundTrip(control)
+        var restored = try roundTrip(control)
+        let healthAtRestore = control.healthThousandths
+        XCTAssertEqual(restored.healthThousandths, healthAtRestore)
 
-        XCTAssertEqual(restored.healthThousandths, 99_967)
-        XCTAssertEqual(restored.health, 100)
+        for tick in 1...20 {
+            try control.advance(horizontal: 0, jump: false)
+            try restored.advance(horizontal: 0, jump: false)
+            XCTAssertEqual(restored.healthThousandths, control.healthThousandths, "tick \(tick)")
+        }
+        XCTAssertLessThan(restored.healthThousandths, healthAtRestore)
+        XCTAssertEqual(restored.outcome, .playing)
     }
 
     // MARK: - Terminal outcome resume

@@ -124,6 +124,18 @@ final class PlayerDamageModelTests: XCTestCase {
         XCTAssertEqual(pair.healthThousandths, 100_000 - 378)
     }
 
+    func testFireCellCountsTowardMaterialMinimum() throws {
+        var run = try makeRun([CellPosition(x: spawn.x + 2, y: spawn.y): .lava])
+        try run.paint(.fire, at: CellPosition(x: spawn.x + 2, y: spawn.y + 5))
+
+        try advance(&run, ticks: 1)
+
+        let cells = hazardCells(of: run)
+        XCTAssertEqual([cells.lava, cells.acid], [1, 0])
+        XCTAssertGreaterThanOrEqual(cells.fire, 1)
+        XCTAssertEqual(run.healthThousandths, 100_000 - 142 - 33)
+    }
+
     func testFireFlatRate() throws {
         for count in [1, 8] {
             var run = try makeRun()
@@ -183,6 +195,30 @@ final class PlayerDamageModelTests: XCTestCase {
 
         XCTAssertEqual(health, [Int](repeating: 100, count: 5))
         XCTAssertTrue(run.creatures[0].alive)
+    }
+
+    func testBitePauseRunsDownWhileFrozen() throws {
+        var run = try makeBiteRun([.crawler])
+        try stepInContact(&run)
+        XCTAssertEqual(run.health, 94)
+        XCTAssertEqual(run.creatures[0].bitePauseRemaining, 20)
+        run.testApplyStatusToCreature(at: 0, StatusEffect(status: .frozen, remainingTicks: 120,
+                                                          source: .materialWater, potency: 0))
+
+        let paused = try healthInContact(&run, ticks: 5)
+        XCTAssertEqual(run.creatures[0].bitePauseRemaining, 15)
+        let expired = try healthInContact(&run, ticks: 20)
+
+        // The pause is over, but a frozen creature neither bites nor restarts it.
+        XCTAssertEqual(paused + expired, [Int](repeating: 94, count: 25))
+        XCTAssertEqual(run.creatures[0].bitePauseRemaining, 0)
+        XCTAssertNotNil(run.creatures[0].statuses[.frozen])
+
+        run.testMutateCreature(at: 0) { $0.statuses.remove(.frozen) }
+        try stepInContact(&run)
+
+        XCTAssertEqual(run.health, 88)
+        XCTAssertEqual(run.creatures[0].bitePauseRemaining, 20)
     }
 
     func testWormBitesOncePerPause() throws {

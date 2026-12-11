@@ -54,3 +54,13 @@ Noita wands are assembled from parts (core, grip, emitter) where each part contr
 - Part drop logic (belongs to wand-part-loot-drops)
 - Sanctuary UI for assembly (belongs to wand-sanctuary-assemble-ui)
 - Save codec integration (belongs to wand-part-save-codec)
+
+## Result
+
+Delivered in `Sources/SimulationCore/Spells/`: `WandPartType` (core/grip/emitter), `WandPartFlags`, `WandStatDeltas`, `WandPart` with nested `WandPart.SaveState` (Equatable, Sendable), the `WandPartStats` type x tier table, and `WandComposer.composeWand`, a deterministic composition with seeded +-10% variance (FNV-1a64 of the partId feeding SplitMix64, never the simulation RNG). The wand-part section of `docs/interfaces/spells-crafting.md` documents the contracts. `composeWand` is the static `WandComposer.composeWand` because `scripts/simcore-layout.sh` forbids column-0 free functions.
+
+Evidence: code review APPROVE (opus). Tester PASS: WandPartTests 14 passed, WandTests 20 passed, WandFactoryTests 5 passed; `NOIRPX_WARNING_GATE=1 scripts/checks.sh --quick` exit 0 (xctest 2592 passed 40 skipped, swift-testing 31 passed, simcore-layout PASS, warning gates PASS).
+
+Showcase scenario exempt: the new types are not wired into gameplay yet. No UI catalog entry (no screens). `QA skipped: no visual areas or paths touched (area spell-system; diff touches no AppleHost/, Noirpx.xcodeproj/, Sources/GamePresentation/ or .metal), reviewer APPROVE and tester PASS give per-criterion evidence`.
+
+Not verified: app launch and Debug launch (not applicable, no host change); the full suite (`merge-goal.sh` runs it).

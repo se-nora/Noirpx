@@ -437,3 +437,21 @@ Excluded from starting pool: explosive (`bomb`, `gunpowder_blast`), digging (`di
 ### Save/Restore Compatibility
 
 `CaveRun.restore(from:)` rebuilds wands from `RunSaveState.wands` — the factory is **only** used at `init`. Pre-change saves keep their original fixed wands. No `rulesVersion` bump.
+
+## Wand Parts
+
+`WandPart` (`partType` core/grip/emitter, `tier` 0...2, `statDeltas: WandStatDeltas`, inert `flags: WandPartFlags`, `partId`) plus `WandPart.SaveState` (raw mirror; `WandPart(saveState:)` clamps tier, keeps deltas verbatim). `WandComposer.composeWand(parts:baseSeed:) -> Wand` is a pure function in an enum (the one-type-per-file gate forbids a free function). Parts are not yet wired into `CaveRun`, saved, or digested; flags change nothing.
+
+Tier-0 deltas (negative castDelay, recharge, spread are improvements; unlisted deltas are 0):
+
+| Part | Deltas |
+|------|--------|
+| core | capacity +2, manaMax +30 |
+| grip | castDelay -3, recharge -10 |
+| emitter | spread -2, manaRegen +1 |
+
+Tier 1 scales each delta by 3/2, tier 2 by 2, rounded half away from zero (integer math only): core (capacity, manaMax) 2,30 / 3,45 / 4,60; grip (castDelay, recharge) -3,-10 / -5,-15 / -6,-20; emitter (spread, manaRegen) -2,1 / -3,2 / -4,2.
+
+Variance: per part, `SplitMix64(seed: baseSeed ^ fnv1a64(partId))`, never the simulation RNG. Six draws in the order capacity, castDelay, recharge, manaMax, manaRegen, spread (drawn even for a zero delta), each `Int(next() % 201) - 100` permille, delta scaled by `1000 + permille` over 1000, rounded half away from zero. Identical `partId`s produce identical variance; parts with different ids are seeded independently (their rolls may still coincide).
+
+Compose: start from `WandPartStats.baseStats` (capacity 1, castDelay 20, recharge 60, manaMax 30, manaRegen 1, spread 10), add each part's varied deltas (order independent), then clamp capacity 1...8, manaMax 1...255, manaRegen 0...255, spread 0...45, castDelay and recharge `>= 0` (no upper bound). Slots are `nil` x capacity, `activeSlotIndex` 0. Zero parts return `baseStats`.

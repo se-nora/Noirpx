@@ -2,7 +2,7 @@
 id: world-continuous-descent
 title: One continuous world per run
 status: todo
-priority: 42
+priority: 1
 complexity: 10
 runner: claude
 track: noita

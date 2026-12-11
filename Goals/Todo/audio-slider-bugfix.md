@@ -8,6 +8,7 @@ track: noita
 depends: []
 blocked-by: []
 areas: [app-host, ui, audio]
+runner: claude
 ---
 
 ## Why

@@ -9,6 +9,7 @@ depends: [spell-modifier-payloads, spell-modifier-divide-by]
 blocked-by: []
 areas: [spell-system]
 group: spell-modifier-chaining
+runner: claude
 ---
 
 ## Why

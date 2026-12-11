@@ -86,7 +86,7 @@ enum ScenarioRender {
         let readout = readoutUI(canvas: canvas)
         let captionBand = captionBandHeight(title: scenario.title, width: width, height: height)
         let topInset = (captionBand + canvas.pixelScale - 1) / canvas.pixelScale
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var frameCount = 0
         var framesWithUnloadedChunks = 0
         while !runner.isFinished {

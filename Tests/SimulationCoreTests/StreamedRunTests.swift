@@ -80,15 +80,15 @@ struct GalleryController {
 /// around the character every tick, and the writers' resident-only rule.
 final class StreamedRunTests: XCTestCase {
     /// Fixture seed for every run in this file (starts `.spawnPad`,
-    /// `.corridor(depth: 1_000)`, `.corridor(depth: 2_000)`,
-    /// `.corridor(depth: 4_000)` and `.gallery(band:)`). Chosen from the
-    /// 0x5717_EA3D_0000_00xx family because its spawn room has a pad (0x…26
-    /// and 0x…2f have none and spawn airborne) and `GalleryController` walks
-    /// its band-0 gallery 1,372 cells right from `galleryStartX` in 1,400
-    /// ticks without a back-off; 53 of the seeds 0x…00 to 0x…3f hold a breach
-    /// or drop that stops a walker without one within 600 cells. The store
-    /// round trip's walk back left, from about x 9,790 to chunk(P)'s reinstall
-    /// near x 9,660, needs no back-off either.
+    /// `.corridor(depth:)` 1,000, 2,000, 2,048, 4,000 and 32,000, and
+    /// `.gallery(band:)`). Chosen from the 0x5717_EA3D_0000_00xx family
+    /// because its spawn room has a pad (0x…26 and 0x…2f have none and spawn
+    /// airborne) and `GalleryController` walks its band-0 gallery 1,372 cells
+    /// right from `galleryStartX` in 1,400 ticks without a back-off; 53 of
+    /// the seeds 0x…00 to 0x…3f hold a breach or drop that stops a walker
+    /// without one within 600 cells. The store round trip's walk back left,
+    /// from about x 9,790 to chunk(P)'s reinstall near x 9,660, needs no
+    /// back-off either.
     static let seed: UInt64 = 0x5717_EA3D_0000_0011
 
     private func assertWindowResident(_ resident: Set<ChunkPosition>, around center: CellPosition, radius: Int,
@@ -97,6 +97,13 @@ final class StreamedRunTests: XCTestCase {
             .filter { !resident.contains($0) }
         XCTAssertTrue(missing.isEmpty, "\(message): \(missing.count) chunks not resident, e.g. \(missing.prefix(1))",
                       file: file, line: line)
+    }
+
+    /// The in-world chunks within `StreamedWorld.priorityLoadGap` of the view
+    /// centered on `focus`: what a recenter makes resident.
+    private func loadSet(focus: CellPosition) -> [ChunkPosition] {
+        PriorityTestSupport.inWorld(PriorityTestSupport.grown(StreamedRunCamera.visibleChunks(focus: focus),
+                                                              by: StreamedWorld.priorityLoadGap))
     }
 
     /// Full content of `chunk` as published, or all-empty when unallocated.
@@ -113,7 +120,8 @@ final class StreamedRunTests: XCTestCase {
     // MARK: - Start
 
     func testSpawnOnPadInsideSpawnRoomAndResident() throws {
-        var run = try StreamedRun(seed: Self.seed)
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         let generator = run.world.generator
         let centerX = generator.corridorCenterX(atY: -41)
         XCTAssertEqual(run.currentTick, 0)
@@ -130,21 +138,23 @@ final class StreamedRunTests: XCTestCase {
         let resident = run.residentChunks
         assertWindowResident(resident, around: run.character.cameraCenter, radius: StreamedWorld.visibleRadius,
                              "character window")
-        assertWindowResident(resident, around: run.focus, radius: StreamedWorld.wantedRadius, "focus wanted window")
-        XCTAssertNoThrow(try run.advance(horizontal: 0, jump: false))
+        XCTAssertEqual(resident, Set(loadSet(focus: run.focus)), "the visible chunks grown by the load gap")
+        XCTAssertNoThrow(try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) })
         XCTAssertEqual(run.currentTick, 1)
         XCTAssertTrue(run.character.grounded, "the character stands on the pad")
         XCTAssertEqual(run.character.position, run.spawn)
     }
 
     func testInvalidStartsThrow() throws {
+        var camera = StreamedRunCamera()
         for start: StreamedRun.Start in [.corridor(depth: 79), .corridor(depth: 32_001), .gallery(band: -1),
                                          .gallery(band: StreamedWorldGenerator.bandCount)] {
-            XCTAssertThrowsError(try StreamedRun(seed: Self.seed, start: start)) { error in
+            XCTAssertThrowsError(try StreamedRun(seed: Self.seed, start: start,
+                                                 residency: { camera.residency(focus: $0) })) { error in
                 XCTAssertEqual(error as? StreamedRunError, .invalidStart(start))
             }
         }
-        let corridor = try StreamedRun(seed: Self.seed, start: .corridor(depth: 80))
+        let corridor = try StreamedRun(seed: Self.seed, start: .corridor(depth: 80)) { camera.residency(focus: $0) }
         XCTAssertEqual(corridor.spawn.y, -81)
         XCTAssertEqual(corridor.spawn.x + 2, corridor.world.generator.corridorCenterX(atY: -81))
     }
@@ -153,7 +163,8 @@ final class StreamedRunTests: XCTestCase {
 
     func testGalleryStartNamesItsBand() throws {
         for band in 0..<StreamedWorldGenerator.bandCount {
-            let run = try StreamedRun(seed: Self.seed, start: .gallery(band: band))
+            var camera = StreamedRunCamera()
+            let run = try StreamedRun(seed: Self.seed, start: .gallery(band: band)) { camera.residency(focus: $0) }
             XCTAssertEqual(run.biomeName, StreamedWorldGenerator.bandNames[band], "band \(band)")
         }
     }
@@ -161,12 +172,13 @@ final class StreamedRunTests: XCTestCase {
     /// From a corridor start above boundary 1 the descent controller falls
     /// until the character's center leaves band 0; the name follows it.
     func testBiomeNameFollowsTheCharacterAcrossBoundaryOne() throws {
-        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000))
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000)) { camera.residency(focus: $0) }
         var controller = DescentController(generator: run.world.generator)
         XCTAssertEqual(run.biomeName, "Mossy Surface")
         while run.biomeName == "Mossy Surface", run.currentTick < 1_200 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump)
+            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
         }
         XCTAssertEqual(run.biomeName, "Collapsed Mine",
                        "tick \(run.currentTick), depth \(-1 - run.character.cameraCenter.y)")
@@ -180,13 +192,14 @@ final class StreamedRunTests: XCTestCase {
     /// character (visible radius, and radius 5 for the camera's lag) and the
     /// focus are resident.
     func testDescentCrossesThreeGenerationChunks() throws {
-        var run = try StreamedRun(seed: Self.seed)
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         var controller = DescentController(generator: run.world.generator)
         var generationRows: Set<Int> = [run.character.position.y >> 9]
         var reachedAt: Int?
         for tick in 1...2_400 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump)
+            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
             let resident = run.residentChunks
             let center = run.character.cameraCenter
             assertWindowResident(resident, around: center, radius: StreamedWorld.visibleRadius, "tick \(tick) character")
@@ -203,13 +216,16 @@ final class StreamedRunTests: XCTestCase {
     }
 
     func testGalleryWalk() throws {
-        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0))
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0)) { camera.residency(focus: $0) }
         var controller = GalleryController(direction: 1)
         let startX = run.character.position.x
         var reachedAt: Int?
         for tick in 1...1_400 {
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump)
+            try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
+                camera.residency(focus: $0)
+            }
             let resident = run.residentChunks
             let center = run.character.cameraCenter
             assertWindowResident(resident, around: center, radius: StreamedWorld.visibleRadius, "tick \(tick) character")
@@ -225,13 +241,16 @@ final class StreamedRunTests: XCTestCase {
     /// Smoke test: random walking, jumping and levitating never moves the
     /// camera center or the focus faster than declared.
     func testFocusStepNeverExceedsDeclaredSpeed() throws {
-        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 1_000))
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 1_000)) { camera.residency(focus: $0) }
         var random = DeterministicShuffler(seed: 0x00AD_0E25)
         var center = run.character.cameraCenter
         var focus = run.focus
         for tick in 1...600 {
             let bits = random.next()
-            try run.advance(horizontal: Int(bits % 3) - 1, jump: (bits >> 8) % 4 == 0, heldJump: (bits >> 16) % 3 == 0)
+            try run.advance(horizontal: Int(bits % 3) - 1, jump: (bits >> 8) % 4 == 0, heldJump: (bits >> 16) % 3 == 0) {
+                camera.residency(focus: $0)
+            }
             let nextCenter = run.character.cameraCenter
             let nextFocus = run.focus
             XCTAssertLessThanOrEqual(abs(nextCenter.x - center.x), 1, "tick \(tick)")
@@ -321,7 +340,8 @@ final class StreamedRunTests: XCTestCase {
         }
 
         // The spawn pad is within half a view of the top: the focus sits lower.
-        let run = try StreamedRun(seed: Self.seed)
+        var camera = StreamedRunCamera()
+        let run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         XCTAssertGreaterThan(run.character.cameraCenter.y, -254)
         XCTAssertEqual(run.focus, CellPosition(x: run.character.cameraCenter.x, y: -254))
     }
@@ -329,15 +349,20 @@ final class StreamedRunTests: XCTestCase {
     // MARK: - Writers
 
     func testPaintNonResidentDropsAndChangesNothing() throws {
-        var painted = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000))
-        var twin = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000))
+        var paintedCamera = StreamedRunCamera()
+        var twinCamera = StreamedRunCamera()
+        var painted = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000)) {
+            paintedCamera.residency(focus: $0)
+        }
+        var twin = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000)) { twinCamera.residency(focus: $0) }
         let focus = painted.focus
-        let far = CellPosition(x: focus.x + SimulationGrid.chunkSize * (StreamedWorld.keepRadius + 2), y: focus.y)
+        let beyondKeep = StreamedRunCamera.visibleChunks(focus: focus).x.upperBound + StreamedWorld.priorityKeepGap + 1
+        let far = CellPosition(x: SimulationGrid.chunkSize * beyondKeep, y: focus.y)
         XCTAssertFalse(painted.residentChunks.contains(ChunkPosition(cell: far)))
         XCTAssertFalse(try painted.paint(.sand, at: far))
         for _ in 0..<3 {
-            try painted.advance(horizontal: 0, jump: false)
-            try twin.advance(horizontal: 0, jump: false)
+            try painted.advance(horizontal: 0, jump: false) { paintedCamera.residency(focus: $0) }
+            try twin.advance(horizontal: 0, jump: false) { twinCamera.residency(focus: $0) }
         }
         XCTAssertEqual(painted.snapshot.digest, twin.snapshot.digest)
         XCTAssertEqual(painted.residentChunks, twin.residentChunks)
@@ -346,7 +371,8 @@ final class StreamedRunTests: XCTestCase {
     }
 
     func testPaintResidentAppearsNextSnapshot() throws {
-        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000))
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000)) { camera.residency(focus: $0) }
         let body = run.character.position
         XCTAssertFalse(try run.paint(.solid, at: body), "a blocking material in the body is refused")
         XCTAssertTrue(try run.paint(.water, at: body), "a non-blocking material in the body is painted")
@@ -355,16 +381,18 @@ final class StreamedRunTests: XCTestCase {
         XCTAssertEqual(try run.snapshot.material(at: target), .empty)
         XCTAssertTrue(try run.paint(.solid, at: target))
         XCTAssertEqual(try run.snapshot.material(at: target), .empty, "paints land on the next tick")
-        try run.advance(horizontal: 0, jump: false)
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertEqual(try run.snapshot.material(at: target), .solid)
         XCTAssertTrue(run.world.simulation.isExternallyModified(ChunkPosition(cell: target)))
     }
 
     func testCastChangesOnlyResidentChunks() throws {
-        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000))
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_000)) { camera.residency(focus: $0) }
         let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
-        let far = CellPosition(x: run.focus.x + SimulationGrid.chunkSize * (StreamedWorld.keepRadius + 2),
-                               y: run.focus.y)
+        let beyondKeep = StreamedRunCamera.visibleChunks(focus: run.focus).x.upperBound
+            + StreamedWorld.priorityKeepGap + 1
+        let far = CellPosition(x: SimulationGrid.chunkSize * beyondKeep, y: run.focus.y)
         XCTAssertFalse(run.residentChunks.contains(ChunkPosition(cell: far)))
         XCTAssertEqual(run.castSpell(blueprint: blueprint, origin: far, toward: run.focus), 0)
         XCTAssertTrue(run.world.snapshot.projectiles.isEmpty)
@@ -382,7 +410,7 @@ final class StreamedRunTests: XCTestCase {
                 }
             }
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump)
+            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
             let fullKeys = run.snapshot.chunks.fullKeys
             XCTAssertTrue(fullKeys.isSubset(of: run.residentChunks),
                           "tick \(run.currentTick): \(fullKeys.subtracting(run.residentChunks)) not resident")
@@ -396,11 +424,12 @@ final class StreamedRunTests: XCTestCase {
     /// and the published chunks on the same tick, and comes back from the
     /// store on the walk back; an unpainted chunk comes back regenerated.
     func testStoreRoundTripThroughSession() throws {
-        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0))
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0)) { camera.residency(focus: $0) }
         let generator = run.world.generator
         var settleTicks = 0
         while !run.character.grounded, settleTicks < 60 {
-            try run.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             settleTicks += 1
         }
         XCTAssertTrue(run.character.grounded, "the gallery start lands within 60 ticks")
@@ -426,14 +455,16 @@ final class StreamedRunTests: XCTestCase {
         XCTAssertTrue(try isEnclosedRock(p), "a rock ceiling within 200 rows above the gallery floor")
         let pChunk = ChunkPosition(cell: p)
         XCTAssertTrue(try run.paint(.sand, at: p))
-        try run.advance(horizontal: 0, jump: false)
+        try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         XCTAssertEqual(try run.snapshot.material(at: p), .sand)
 
         var right = GalleryController(direction: 1)
         var stored: ChunkSnapshot?
         for _ in 0..<2_000 {
             let input = right.input(for: run.character)
-            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump)
+            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
+                camera.residency(focus: $0)
+            }
             let resident = run.residentChunks.contains(pChunk)
             let isPublished = run.snapshot.chunks.fullKeys.contains(pChunk)
             XCTAssertEqual(resident, isPublished, "tick \(run.currentTick): residency and fullKeys agree on chunk(P)")
@@ -453,7 +484,9 @@ final class StreamedRunTests: XCTestCase {
         var back: StreamedWorld.StepReport?
         for _ in 0..<2_000 {
             let input = left.input(for: run.character)
-            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump)
+            let report = try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
+                camera.residency(focus: $0)
+            }
             if report.installedFromStore.contains(pChunk) {
                 back = report
                 break
@@ -479,12 +512,13 @@ final class StreamedRunTests: XCTestCase {
 
     /// A resident chunk emptied by paints leaves the published chunks but
     /// stays resident, and is reported removed that tick; a chunk beyond the
-    /// keep radius is in neither.
+    /// keep gap of the view is in neither.
     func testResidencyMaskSemantics() throws {
-        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0))
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0)) { camera.residency(focus: $0) }
         let generator = run.world.generator
         for _ in 0..<8 {
-            try run.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         }
         let focusChunk = ChunkPosition(cell: run.focus)
         func acts(_ position: ChunkPosition) -> Bool {
@@ -520,16 +554,273 @@ final class StreamedRunTests: XCTestCase {
                 XCTAssertTrue(try run.paint(.empty, at: cell))
             }
             occupied = occupied.dropFirst(Simulation.maxSpellCommandsPerTick)
-            try run.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         }
         XCTAssertTrue(run.residentChunks.contains(chunk), "an emptied chunk stays resident")
         XCTAssertFalse(run.snapshot.chunks.fullKeys.contains(chunk), "an emptied chunk is not published")
         XCTAssertTrue(run.incrementalSnapshot.removed.contains(chunk), "an emptied chunk is removed this tick")
 
-        let beyond = ChunkPosition(x: ChunkPosition(cell: run.focus).x + StreamedWorld.keepRadius + 1,
-                                   y: ChunkPosition(cell: run.focus).y)
+        let beyond = ChunkPosition(
+            x: StreamedRunCamera.visibleChunks(focus: run.focus).x.upperBound + StreamedWorld.priorityKeepGap + 1,
+            y: ChunkPosition(cell: run.focus).y)
         XCTAssertFalse(run.residentChunks.contains(beyond))
         XCTAssertFalse(run.snapshot.chunks.fullKeys.contains(beyond))
         XCTAssertFalse(run.incrementalSnapshot.removed.contains(beyond))
+    }
+
+    // MARK: - Priority residency
+
+    /// A guide-corridor descent from depth 2,048 and a band-0 gallery
+    /// traverse to the right.
+    private enum ResidencyScript: CaseIterable {
+        case descent
+        case traverse
+
+        var start: StreamedRun.Start {
+            switch self {
+            case .descent: return .corridor(depth: 2_048)
+            case .traverse: return .gallery(band: 0)
+            }
+        }
+
+        var ticks: Int {
+            switch self {
+            case .descent: return 300
+            case .traverse: return 400
+            }
+        }
+    }
+
+    /// The input of a `ResidencyScript`: `DescentController` or
+    /// `GalleryController(direction: 1)`.
+    private struct ScriptDriver {
+        private var descent: DescentController?
+        private var gallery: GalleryController?
+
+        init(_ script: ResidencyScript, generator: StreamedWorldGenerator) {
+            switch script {
+            case .descent: descent = DescentController(generator: generator)
+            case .traverse: gallery = GalleryController(direction: 1)
+            }
+        }
+
+        mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool, heldJump: Bool) {
+            if var controller = descent {
+                let input = controller.input(for: character)
+                descent = controller
+                return (input.horizontal, input.jump, false)
+            }
+            guard var controller = gallery else { preconditionFailure("a driver has one controller") }
+            let input = controller.input(for: character)
+            gallery = controller
+            return input
+        }
+    }
+
+    /// A streamed run on the focus-radius policy (`StreamedWorld.advance(focus:)`,
+    /// radii and install cap of `StreamedWorld`), built from public API only,
+    /// with `StreamedRun`'s focus clamp and step order.
+    private struct FocusPolicyRun {
+        private(set) var world: StreamedWorld
+        private(set) var character: FixtureCharacter
+        private(set) var focus: CellPosition
+        private var snapshot: SimulationSnapshot
+
+        init(seed: UInt64, start: StreamedRun.Start) throws {
+            var world = try StreamedWorld(seed: seed)
+            let spawn = try StreamedRun.startPosition(start, generator: world.generator)
+            let character = FixtureCharacter(position: spawn)
+            let focus = StreamedRun.focus(forCameraCenter: character.cameraCenter)
+            _ = try world.recenter(on: focus)
+            self.world = world
+            self.character = character
+            self.focus = focus
+            snapshot = world.snapshot
+        }
+
+        mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool) throws {
+            var next = character
+            try next.advance(snapshot: snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
+            let nextFocus = StreamedRun.focus(forCameraCenter: next.cameraCenter)
+            _ = try world.advance(focus: nextFocus)
+            character = next
+            focus = nextFocus
+            snapshot = world.snapshot
+        }
+    }
+
+    /// Cells the drawn camera may lag the focus by on each axis.
+    private static let cameraLagCells = 16
+
+    /// The in-world chunks of the 509-cell view centered on `focus` grown by
+    /// `cameraLagCells` on each side.
+    private func grownView(focus: CellPosition) -> [ChunkPosition] {
+        let view = StreamedRunCamera.viewport(focus: focus).visibleCellRange
+        let lag = Self.cameraLagCells
+        let low = ChunkPosition(cell: CellPosition(x: view.x.lowerBound - lag, y: view.y.lowerBound - lag))
+        let high = ChunkPosition(cell: CellPosition(x: view.x.upperBound + lag, y: view.y.upperBound + lag))
+        return PriorityTestSupport.inWorld(ChunkRegion(x: low.x...high.x, y: low.y...high.y))
+    }
+
+    private func chebyshevDistance(_ a: CellPosition, _ b: CellPosition) -> Int {
+        max(abs(a.x - b.x), abs(a.y - b.y))
+    }
+
+    /// Every tick of both scripts, every chunk of the grown view is resident,
+    /// and residency stays within the keep band of a 509-cell view (19 × 19
+    /// chunks at most).
+    func testPriorityRunKeepsGrownViewResident() throws {
+        for script in ResidencyScript.allCases {
+            var camera = StreamedRunCamera()
+            var run = try StreamedRun(seed: Self.seed, start: script.start) { camera.residency(focus: $0) }
+            var driver = ScriptDriver(script, generator: run.world.generator)
+            var peak = run.residentChunks.count
+            for tick in 1...script.ticks {
+                let input = driver.input(for: run.character)
+                try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
+                    camera.residency(focus: $0)
+                }
+                let resident = run.residentChunks
+                let missing = grownView(focus: run.focus).filter { !resident.contains($0) }
+                XCTAssertTrue(missing.isEmpty, "\(script) tick \(tick): \(missing.count) grown-view chunks not "
+                              + "resident, e.g. \(missing.prefix(1))")
+                peak = max(peak, resident.count)
+            }
+            XCTAssertLessThanOrEqual(peak, 361, "\(script)")
+            XCTAssertLessThanOrEqual(peak, StreamedWorld.maxResidentSimulationChunks, "\(script)")
+            let moved = chebyshevDistance(run.spawn, run.character.position)
+            XCTAssertGreaterThanOrEqual(moved, 128, "\(script) moved \(moved) cells")
+            print("priority \(script): peak resident \(peak), moved \(moved) cells")
+        }
+    }
+
+    /// The run streams by the priority rule: the start makes exactly the
+    /// load band resident; every tick keeps only the keep band and installs
+    /// at most the priority cap, all inside the load band.
+    func testRunFollowsPriorityPolicy() throws {
+        for script in ResidencyScript.allCases {
+            var camera = StreamedRunCamera()
+            var run = try StreamedRun(seed: Self.seed, start: script.start) { camera.residency(focus: $0) }
+            XCTAssertEqual(run.residentChunks, Set(loadSet(focus: run.focus)), "\(script) start")
+            var driver = ScriptDriver(script, generator: run.world.generator)
+            for tick in 1...script.ticks {
+                let input = driver.input(for: run.character)
+                try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump) {
+                    camera.residency(focus: $0)
+                }
+                let visible = StreamedRunCamera.visibleChunks(focus: run.focus)
+                let kept = run.residentChunks.filter {
+                    StreamedWorld.chunkGap($0, to: visible) > StreamedWorld.priorityKeepGap
+                }
+                XCTAssertTrue(kept.isEmpty, "\(script) tick \(tick): resident beyond the keep gap \(kept.prefix(1))")
+                let installed = run.lastReport.installed
+                XCTAssertLessThanOrEqual(installed.count, StreamedWorld.maxPriorityInstallsPerTick,
+                                         "\(script) tick \(tick)")
+                let far = installed.filter { StreamedWorld.chunkGap($0, to: visible) > StreamedWorld.priorityLoadGap }
+                XCTAssertTrue(far.isEmpty, "\(script) tick \(tick): installed beyond the load gap \(far)")
+            }
+        }
+    }
+
+    /// The same scripts on the focus-radius policy: ticks on which a chunk of
+    /// the grown view is not resident. Pinned, so a change in either policy
+    /// or script shows up here.
+    func testFocusPolicyGrownViewHoleCount() throws {
+        let expectedHoleTicks: [ResidencyScript: Int] = [.descent: 0, .traverse: 0]
+        for script in ResidencyScript.allCases {
+            var run = try FocusPolicyRun(seed: Self.seed, start: script.start)
+            var driver = ScriptDriver(script, generator: run.world.generator)
+            let spawn = run.character.position
+            var holeTicks = 0
+            var peak = run.world.residentChunks.count
+            for _ in 1...script.ticks {
+                let input = driver.input(for: run.character)
+                try run.advance(horizontal: input.horizontal, jump: input.jump, heldJump: input.heldJump)
+                let resident = run.world.residentChunks
+                if grownView(focus: run.focus).contains(where: { !resident.contains($0) }) {
+                    holeTicks += 1
+                }
+                peak = max(peak, resident.count)
+            }
+            let moved = chebyshevDistance(spawn, run.character.position)
+            XCTAssertGreaterThanOrEqual(moved, 128, "\(script) moved \(moved) cells")
+            print("focus policy \(script): \(holeTicks) ticks with a grown-view hole, peak resident \(peak), "
+                  + "moved \(moved) cells")
+            XCTAssertEqual(holeTicks, expectedHoleTicks[script], "\(script)")
+        }
+    }
+
+    /// Residency that does not match the focus is rejected before any change:
+    /// a visible region five chunks off, and a visible chunk not `.critical`.
+    func testAdvanceRejectsStaleResidencyAndKeepsRun() throws {
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 2_048)) { camera.residency(focus: $0) }
+        for _ in 0..<4 {
+            try run.advance(horizontal: 1, jump: false) { camera.residency(focus: $0) }
+        }
+        let tick = run.currentTick
+        let digest = run.snapshot.digest
+        let character = run.character
+        let resident = run.residentChunks
+        let report = run.lastReport
+        func assertUnchanged(_ message: String, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(run.currentTick, tick, message, file: file, line: line)
+            XCTAssertEqual(run.snapshot.digest, digest, message, file: file, line: line)
+            XCTAssertEqual(run.character, character, message, file: file, line: line)
+            XCTAssertEqual(run.residentChunks, resident, message, file: file, line: line)
+            XCTAssertEqual(run.lastReport, report, message, file: file, line: line)
+        }
+
+        var stale: ChunkRegion?
+        XCTAssertThrowsError(try run.advance(horizontal: 1, jump: false) { focus in
+            var probe = camera
+            let input = probe.residency(focus: focus)
+            let shifted = ChunkRegion(x: (input.visible.x.lowerBound + 5)...(input.visible.x.upperBound + 5),
+                                      y: input.visible.y)
+            stale = shifted
+            return (shifted, input.priorities)
+        }) { error in
+            XCTAssertEqual(error as? StreamedWorldError, stale.map(StreamedWorldError.invalidVisibleRegion))
+        }
+        XCTAssertNotNil(stale)
+        assertUnchanged("stale visible region")
+
+        var focusChunk: ChunkPosition?
+        XCTAssertThrowsError(try run.advance(horizontal: 1, jump: false) { focus in
+            var probe = camera
+            var input = probe.residency(focus: focus)
+            let chunk = ChunkPosition(cell: focus)
+            input.priorities[chunk] = .high
+            focusChunk = chunk
+            return input
+        }) { error in
+            XCTAssertEqual(error as? StreamedWorldError, focusChunk.map(StreamedWorldError.visibleChunkNotCritical))
+        }
+        XCTAssertNotNil(focusChunk)
+        assertUnchanged("focus chunk not critical")
+    }
+
+    /// A start near the bottom of the world: the camera's priority map runs
+    /// past the world's last chunk row, and only in-world chunks become
+    /// resident.
+    func testBottomEdgeStartKeepsOnlyInWorldChunks() throws {
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 32_000)) { camera.residency(focus: $0) }
+        XCTAssertEqual(run.residentChunks, Set(loadSet(focus: run.focus)), "start")
+        var controller = DescentController(generator: run.world.generator)
+        var reachedEdge = false
+        for tick in 1...300 {
+            let input = controller.input(for: run.character)
+            try run.advance(horizontal: input.horizontal, jump: input.jump) { camera.residency(focus: $0) }
+            let outside = run.residentChunks.filter { !StreamedWorld.worldChunks.contains($0) }
+            XCTAssertTrue(outside.isEmpty, "tick \(tick): resident outside the world \(outside.prefix(1))")
+            let resident = run.residentChunks
+            let missing = grownView(focus: run.focus).filter { !resident.contains($0) }
+            XCTAssertTrue(missing.isEmpty, "tick \(tick): \(missing.count) grown-view chunks not resident")
+            let keep = PriorityTestSupport.grown(StreamedRunCamera.visibleChunks(focus: run.focus),
+                                                 by: StreamedWorld.priorityKeepGap)
+            reachedEdge = reachedEdge || keep.y.lowerBound < StreamedWorld.worldChunks.y.lowerBound
+        }
+        XCTAssertTrue(reachedEdge, "the keep band reaches below the world; character at \(run.character.position)")
     }
 }

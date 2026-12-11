@@ -71,8 +71,10 @@ extension StreamedSandboxRunner {
 
 extension SandboxScenario {
     /// The fingerprint after the scenario has played its whole time box on
-    /// the runner of its run kind.
-    public func endStateFingerprint() throws -> String {
+    /// the runner of its run kind; a streamed run streams by
+    /// `streamedResidency` (pass a fresh `StreamedRunCamera`), which a Cave
+    /// Run scenario ignores.
+    public func endStateFingerprint(streamedResidency: some StreamedRunResidencySource) throws -> String {
         switch world {
         case .cave:
             var runner = try SandboxRunner(scenario: self)
@@ -81,7 +83,7 @@ extension SandboxScenario {
             }
             return runner.fingerprint
         case .streamed:
-            var runner = try StreamedSandboxRunner(scenario: self)
+            var runner = try StreamedSandboxRunner(scenario: self, residency: streamedResidency)
             while !runner.isFinished {
                 try runner.step()
             }

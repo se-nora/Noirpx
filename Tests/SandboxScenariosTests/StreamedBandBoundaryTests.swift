@@ -1,5 +1,6 @@
 @testable import CaptureComparison
 @testable import SandboxScenarios
+import GamePresentation
 import SimulationCore
 import XCTest
 
@@ -59,7 +60,7 @@ final class StreamedBandBoundaryTests: XCTestCase {
         XCTAssertTrue(scenario.durationRationale.contains(String(bothBiomesShownTick)))
         XCTAssertEqual(scenario.durationTicks, max(crossingTick, bothBiomesShownTick) + 30)
 
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         XCTAssertEqual(band(runner.run), 3)
         XCTAssertEqual(runner.run.biomeName, "Flooded Galleries")
         var crossed: Int?
@@ -85,7 +86,7 @@ final class StreamedBandBoundaryTests: XCTestCase {
     func testEveryCapturedFollowViewIsResident() throws {
         let streamed = try XCTUnwrap(scenario.streamed)
         let sizes = [(ScenarioCommand.defaultWidth, ScenarioCommand.defaultHeight), (160, 90), (320, 180)]
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var frames = 0
         while !runner.isFinished {
             try runner.step()
@@ -104,8 +105,8 @@ final class StreamedBandBoundaryTests: XCTestCase {
     }
 
     func testTwoFreshRunnersEndEqual() throws {
-        var first = try StreamedSandboxRunner(scenario: scenario)
-        var second = try StreamedSandboxRunner(scenario: scenario)
+        var first = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
+        var second = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         while !first.isFinished {
             try first.step()
             try second.step()

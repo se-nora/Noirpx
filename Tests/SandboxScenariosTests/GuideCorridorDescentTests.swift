@@ -10,7 +10,7 @@ final class GuideCorridorDescentTests: XCTestCase {
     /// character's bottom row is at least 600, as measured.
     private let depth600Tick = 186
     /// Chunk installs after the start, up to and including `depth600Tick`.
-    private let installsByDepth600 = 78
+    private let installsByDepth600 = 102
 
     private func depth(_ runner: StreamedSandboxRunner) -> Int {
         -1 - runner.run.character.position.y
@@ -22,7 +22,7 @@ final class GuideCorridorDescentTests: XCTestCase {
         XCTAssertTrue(scenario.durationRationale.contains(String(installsByDepth600)))
         XCTAssertTrue((0...120).contains(scenario.durationTicks - depth600Tick))
 
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var reached: Int?
         var previousDepth = depth(runner)
         while !runner.isFinished {
@@ -45,7 +45,7 @@ final class GuideCorridorDescentTests: XCTestCase {
     /// The start installs every chunk near the spawn pad; the fall must load
     /// more below it (the focus is clamped at y = -254 near the top).
     func testChunksInstallAfterTickZero() throws {
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         while !runner.isFinished && runner.installsAfterStart == 0 {
             try runner.step()
         }
@@ -58,7 +58,7 @@ final class GuideCorridorDescentTests: XCTestCase {
     func testEveryCapturedFollowViewIsResident() throws {
         let streamed = try XCTUnwrap(scenario.streamed)
         let sizes = [(800, 450), (160, 90), (320, 180)]
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var frames = 0
         while !runner.isFinished {
             try runner.step()
@@ -77,8 +77,8 @@ final class GuideCorridorDescentTests: XCTestCase {
     }
 
     func testTwoFreshRunnersEndEqual() throws {
-        var first = try StreamedSandboxRunner(scenario: scenario)
-        var second = try StreamedSandboxRunner(scenario: scenario)
+        var first = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
+        var second = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         while !first.isFinished {
             try first.step()
             try second.step()
@@ -112,7 +112,7 @@ final class GuideCorridorDescentTests: XCTestCase {
         let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: width, destinationHeight: height))
         let band = ScenarioRender.captionBandHeight(title: scenario.title, width: width, height: height)
         let topInset = (band + canvas.pixelScale - 1) / canvas.pixelScale
-        var mirror = try StreamedSandboxRunner(scenario: scenario)
+        var mirror = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var frames = 0
         var depths: [Int] = []
         var lastHUD: DisplayList?

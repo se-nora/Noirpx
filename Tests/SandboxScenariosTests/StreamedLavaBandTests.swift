@@ -1,5 +1,6 @@
 @testable import CaptureComparison
 @testable import SandboxScenarios
+import GamePresentation
 import SimulationCore
 import XCTest
 
@@ -38,7 +39,7 @@ final class StreamedLavaBandTests: XCTestCase {
         XCTAssertTrue(scenario.durationRationale.contains(String(firstLavaTick)))
         XCTAssertEqual(scenario.durationTicks, firstLavaTick + 30)
 
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         while !runner.isFinished {
             try runner.step()
             let visible = try lavaInView(runner.run, longEdge: streamed.cameraLongEdgeCells)
@@ -57,13 +58,13 @@ final class StreamedLavaBandTests: XCTestCase {
             id: "streamed-lava-band-seed-1", title: scenario.title, summary: scenario.summary,
             durationTicks: 600, durationRationale: scenario.durationRationale, seed: 1,
             start: streamed.start, cameraLongEdgeCells: widest, inputs: scenario.inputs)
-        var seedOneRunner = try StreamedSandboxRunner(scenario: seedOne)
+        var seedOneRunner = try StreamedSandboxRunner(scenario: seedOne, residency: StreamedRunCamera())
         while !seedOneRunner.isFinished {
             try seedOneRunner.step()
             XCTAssertFalse(try lavaInView(seedOneRunner.run, longEdge: widest), "seed 1, tick \(seedOneRunner.tick)")
         }
 
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         try runner.step()
         XCTAssertTrue(try lavaInView(runner.run, longEdge: widest))
         XCTAssertEqual(scenario.seed, 2)
@@ -75,7 +76,7 @@ final class StreamedLavaBandTests: XCTestCase {
     func testEveryCapturedFollowViewIsResident() throws {
         let streamed = try XCTUnwrap(scenario.streamed)
         let sizes = [(ScenarioCommand.defaultWidth, ScenarioCommand.defaultHeight), (160, 90), (320, 180)]
-        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var runner = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         var frames = 0
         while !runner.isFinished {
             try runner.step()
@@ -94,8 +95,8 @@ final class StreamedLavaBandTests: XCTestCase {
     }
 
     func testTwoFreshRunnersEndEqual() throws {
-        var first = try StreamedSandboxRunner(scenario: scenario)
-        var second = try StreamedSandboxRunner(scenario: scenario)
+        var first = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
+        var second = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         while !first.isFinished {
             try first.step()
             try second.step()

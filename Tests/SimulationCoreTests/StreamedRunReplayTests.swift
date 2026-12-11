@@ -1,10 +1,12 @@
 import XCTest
+import GamePresentation
 @testable import SimulationCore
 
 /// Deterministic replay of a streamed run: the same seed, start and inputs
 /// give the same final state, whatever the worker count.
 ///
-/// The replay key is (seed, start, input sequence, install budget, build).
+/// The replay key is (seed, start, input sequence, build); residency comes
+/// from a fresh `StreamedRunCamera` per run, so it follows from the inputs.
 /// The script starts on the spawn pad, follows `DescentController` for 400
 /// ticks, paints a 20-cell sand stroke in the spawn room on tick 10 and
 /// presses jump on fixed ticks. Two workers-1 runs and every count of
@@ -23,7 +25,8 @@ final class StreamedRunReplayTests: XCTestCase {
     static func scriptedRun(seed: UInt64 = seed, stroke: Bool = true, workers: Int = 1,
                             observe: (_ tick: Int, _ run: StreamedRun) -> Void = { _, _ in }) throws
         -> (run: StreamedRun, painted: Int, maxUnitsPerPhase: Int) {
-        var run = try StreamedRun(seed: seed, workers: workers)
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: seed, workers: workers) { camera.residency(focus: $0) }
         var controller = DescentController(generator: run.world.generator)
         var painted = 0
         var maxUnitsPerPhase = 0
@@ -36,7 +39,9 @@ final class StreamedRunReplayTests: XCTestCase {
                 }
             }
             let input = controller.input(for: run.character)
-            try run.advance(horizontal: input.horizontal, jump: input.jump || jumpTicks.contains(tick))
+            try run.advance(horizontal: input.horizontal, jump: input.jump || jumpTicks.contains(tick)) {
+                camera.residency(focus: $0)
+            }
             maxUnitsPerPhase = max(maxUnitsPerPhase, run.world.simulation.phasedDiagnostics.unitsPerPhase.max() ?? 0)
             XCTAssertTrue(run.snapshot.chunks.fullKeys.isSubset(of: run.residentChunks),
                           "workers \(workers), tick \(tick): a published chunk is not resident")
@@ -84,10 +89,11 @@ final class StreamedRunReplayTests: XCTestCase {
             XCTAssertEqual(other.run.focus, first.run.focus, "workers \(workers)")
         }
 
-        // Generator v2, wanted/keep/simulated radii 6/8/4, install cap 4,
-        // `.phased`, workers-independent, digest v20, focus clamped for a
-        // 509-cell view.
-        let expectedStreamedRunGolden: UInt64 = 0xa904b2ed878a363a
+        // Generator v2, load/keep gaps 4/5, priority cap 8, simulated radius
+        // 4, `.phased`, workers-independent, digest v20, focus clamped for a
+        // 509 × 509 view through `StreamedRunCamera` (FixtureViewport +
+        // ViewportTracker bands).
+        let expectedStreamedRunGolden: UInt64 = 0x78d06712ac2b54ac
         XCTAssertEqual(first.run.snapshot.digest, expectedStreamedRunGolden,
                        String(format: "digest 0x%016llx", first.run.snapshot.digest))
     }
@@ -95,7 +101,7 @@ final class StreamedRunReplayTests: XCTestCase {
     func testDifferentSeedOrInputDiffers() throws {
         // The stroke's sand falls from the chunk it is painted in into the
         // spawn pad's chunk below, which is still resident at tick 100.
-        let spawn = try StreamedRun(seed: Self.seed).spawn
+        let spawn = try StreamedRun.startPosition(.spawnPad, generator: StreamedWorldGenerator(seed: Self.seed))
         let padChunk = ChunkPosition(cell: CellPosition(x: spawn.x, y: spawn.y - 1))
         let reference = try Self.scriptedRun(stroke: true, countingSandIn: padChunk, atTick: 100)
         let unpainted = try Self.scriptedRun(stroke: false, countingSandIn: padChunk, atTick: 100)

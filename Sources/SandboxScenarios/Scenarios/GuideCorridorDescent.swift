@@ -13,7 +13,7 @@ extension SandboxScenario {
         title: "Guide corridor descent",
         summary: "The character walks off the spawn pad into the guide corridor and falls down the shaft past depth 600, the HUD's Depth readout rising with it, while the streamed world loads chunks below it.",
         durationTicks: 216,
-        durationRationale: "The character walks off the pad into the shaft by tick 11 and first reaches depth 600 at tick 186, after 78 chunk installs since the start; 30 more ticks show the fall continuing below that depth.",
+        durationRationale: "The character walks off the pad into the shaft by tick 11 and first reaches depth 600 at tick 186, after 102 chunk installs since the start; 30 more ticks show the fall continuing below that depth.",
         seed: 351,
         start: .spawnPad,
         cameraLongEdgeCells: 160,

@@ -1,6 +1,7 @@
 @testable import CaptureComparison
 @testable import SandboxScenarios
 import Foundation
+import GamePresentation
 import XCTest
 
 /// The committed fingerprints match the code, which lets the merge report find
@@ -16,7 +17,7 @@ final class ScenarioFingerprintTests: XCTestCase {
         for scenario in SandboxCatalog.all {
             let url = committed.appendingPathComponent("\(scenario.id).txt")
             let recorded = try? String(contentsOf: url, encoding: .utf8)
-            let actual = try scenario.endStateFingerprint()
+            let actual = try scenario.endStateFingerprint(streamedResidency: StreamedRunCamera())
             XCTAssertEqual(recorded, actual + "\n", "end state of \(scenario.id); \(howToRecord)")
         }
     }

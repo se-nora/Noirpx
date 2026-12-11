@@ -102,10 +102,13 @@ public struct SnapshotBundle: Sendable {
     /// exit to reach (sanctuary and streamed runs).
     public let cellsToExit: Int?
 
-    /// Worker telemetry: tick time in microseconds (advance only).
+    /// Worker telemetry: tick time in microseconds. The advance; for a streamed
+    /// run it includes the camera's viewport and tracker step.
     public let tickTimeUs: UInt64
 
-    /// Worker telemetry: publish time in microseconds (bundle construction + double-buffer write).
+    /// Worker telemetry: bundle construction + double-buffer write time of the
+    /// previous publish, in microseconds (a bundle cannot hold its own). Reset
+    /// at every run start; 0 is no sample.
     public let publishTimeUs: UInt64
 
     /// Total simulation steps executed since run start (for sim/wall ratio).

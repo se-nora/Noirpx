@@ -134,7 +134,7 @@ final class ScenarioCaptureTests: XCTestCase {
     /// sizes (rendering only reads state). Frames are not retained.
     func testRenderStreamsCeilHalfDurationFramesAndKeepsTheFingerprint() throws {
         for scenario in SandboxCatalog.all {
-            let endState = try scenario.endStateFingerprint()
+            let endState = try scenario.endStateFingerprint(streamedResidency: StreamedRunCamera())
 
             var frames = 0
             var captionHasWhite = false

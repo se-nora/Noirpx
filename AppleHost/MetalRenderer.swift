@@ -592,7 +592,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             }
             // Re-upload shimmer chunks (water, lava, fire, slime, blood, acid, burning pitch/oil)
             // from the snapshot to keep animation playing. Matches FixturePixels per-frame shimmer.
-            // A streamed run holds up to 289 chunks, so only visible ones are re-uploaded.
+            // A streamed run holds up to 361 chunks, so only visible ones are re-uploaded.
             let snapshot = bundle.snapshot
             for chunk in snapshot.fullChunks
             where incremental.allKeys.contains(chunk.position)

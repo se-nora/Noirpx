@@ -69,19 +69,20 @@ final class BrushActionRunTests: XCTestCase {
 
     func testALargeSolidFootprintIsWholeAfterOneTickInAStreamedRun() throws {
         for radius in [32, 128] {
-            var run = try StreamedRun(seed: 1)
+            var camera = StreamedRunCamera()
+            var run = try StreamedRun(seed: 1) { camera.residency(focus: $0) }
             // Low enough that the largest disk stays under the top of the world.
             let center = p(run.character.position.x, run.character.position.y - 88)
             let stroke = try solidStroke(at: center, radius: radius)
             try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
                                        material: .empty)
-            try run.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             let rock = disk(center: center, radius: radius)
                 .filter { run.world.simulation.material(at: $0) == .solid }
             XCTAssertEqual(rock.count, 0, "radius \(radius): not cleared")
             try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
                                        material: stroke.material)
-            try run.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             let body = run.character.bodyRect
             let missing = disk(center: center, radius: radius).filter {
                 !body.contains($0) && run.world.simulation.material(at: $0) != .solid

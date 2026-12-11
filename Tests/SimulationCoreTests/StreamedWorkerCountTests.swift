@@ -1,3 +1,4 @@
+import GamePresentation
 import XCTest
 @testable import SimulationCore
 
@@ -5,16 +6,23 @@ import XCTest
 /// range, the order of the init checks, and that material-pass writes stay
 /// outside the external-write flag on several workers.
 final class StreamedWorkerCountTests: XCTestCase {
+    /// A spawn-pad run on `workers` workers with a fresh camera's residency.
+    private func run(workers: Int) throws -> StreamedRun {
+        var camera = StreamedRunCamera()
+        return try StreamedRun(seed: 7, workers: workers) { camera.residency(focus: $0) }
+    }
+
     func testWorldAndRunReportTheirWorkerCount() throws {
         for workers in [1, 2, 4] {
             XCTAssertEqual(try StreamedWorld(seed: 7, workers: workers).workerCount, workers)
-            XCTAssertEqual(try StreamedRun(seed: 7, workers: workers).workerCount, workers)
+            XCTAssertEqual(try run(workers: workers).workerCount, workers)
         }
     }
 
     func testDefaultWorkerCountIsOne() throws {
+        var camera = StreamedRunCamera()
         XCTAssertEqual(try StreamedWorld(seed: 7).workerCount, 1)
-        XCTAssertEqual(try StreamedRun(seed: 7).workerCount, 1)
+        XCTAssertEqual(try StreamedRun(seed: 7) { camera.residency(focus: $0) }.workerCount, 1)
     }
 
     func testOutOfRangeWorkerCountThrowsInvalidWorkerCount() {
@@ -25,7 +33,7 @@ final class StreamedWorkerCountTests: XCTestCase {
                 }
                 XCTAssertEqual(count, workers)
             }
-            XCTAssertThrowsError(try StreamedRun(seed: 7, workers: workers)) { error in
+            XCTAssertThrowsError(try run(workers: workers)) { error in
                 guard case .invalidWorkerCount(let count)? = error as? SimulationError else {
                     return XCTFail("StreamedRun, workers \(workers): unexpected error \(error)")
                 }

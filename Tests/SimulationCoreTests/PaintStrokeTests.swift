@@ -1,4 +1,5 @@
 import XCTest
+import GamePresentation
 @testable import SimulationCore
 
 /// Brush strokes queued as rows: applied whole on one tick, outside the spell
@@ -36,11 +37,12 @@ final class PaintStrokeTests: XCTestCase {
 
     func testLargeDabsAreWholeAfterOneTickInAStreamedRun() throws {
         for radius in [32, 128] {
-            var run = try StreamedRun(seed: 1)
+            var camera = StreamedRunCamera()
+            var run = try StreamedRun(seed: 1) { camera.residency(focus: $0) }
             // Low enough that the largest disk stays under the top of the world.
             let center = p(run.character.position.x, run.character.position.y - 88)
             try run.enqueuePaintStroke(from: center, to: center, radius: radius, material: .solid)
-            try run.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
             let body = run.character.bodyRect
             let missing = disk(center: center, radius: radius).filter {
                 !body.contains($0) && run.world.simulation.material(at: $0) != .solid
@@ -82,7 +84,7 @@ final class PaintStrokeTests: XCTestCase {
     }
 
     func testOnlyBlockingMaterialSkipsTheCharacterBody() throws {
-        let body = CellRect(minX: -2, minY: -4, maxX: 2, maxY: 4)
+        let body = SimulationCore.CellRect(minX: -2, minY: -4, maxX: 2, maxY: 4)
         for material in [Material.solid, .water] {
             var sim = Simulation(seed: 1)
             try sim.enqueuePaintStroke(PaintStroke(from: p(0, 0), to: p(0, 0), radius: 8, material: material,
@@ -173,7 +175,8 @@ final class PaintStrokeTests: XCTestCase {
     }
 
     func testStreamedRunReportsABlastItCannotPlace() throws {
-        var run = try StreamedRun(seed: 1)
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: 1) { camera.residency(focus: $0) }
         let far = p(run.character.position.x + 8_000, run.character.position.y)
         XCTAssertFalse(try run.enqueuePaintedBlast(center: far, radius: 4))
         XCTAssertTrue(try run.enqueuePaintedBlast(center: run.character.position, radius: 4))

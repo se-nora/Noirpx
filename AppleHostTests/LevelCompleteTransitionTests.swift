@@ -480,8 +480,9 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertNil(latched.incremental, "no exit row once completion latched")
         XCTAssertNil(latched.full, "no exit row once completion latched")
 
+        var camera = StreamedRunCamera()
         let streamed = SnapshotBundle.from(
-            streamed: try StreamedRun(seed: Self.seed),
+            streamed: try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) },
             wandController: wandController,
             tickTimeUs: 0,
             publishTimeUs: 0,

@@ -1,4 +1,5 @@
 @testable import SandboxScenarios
+import GamePresentation
 import SimulationCore
 import XCTest
 
@@ -20,15 +21,16 @@ final class StreamedSandboxRunnerTests: XCTestCase {
         XCTAssertThrowsError(try scenario.validate(), file: file, line: line) { error in
             XCTAssertEqual(error as? SandboxError, expected, file: file, line: line)
         }
-        XCTAssertThrowsError(try StreamedSandboxRunner(scenario: scenario), file: file, line: line) { error in
+        XCTAssertThrowsError(try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera()),
+                             file: file, line: line) { error in
             XCTAssertEqual(error as? SandboxError, expected, file: file, line: line)
         }
     }
 
     func testTwoFreshRunnersMatchFingerprintAndDigest() throws {
         let scenario = StreamedSandboxFixture.scenario()
-        var first = try StreamedSandboxRunner(scenario: scenario)
-        var second = try StreamedSandboxRunner(scenario: scenario)
+        var first = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
+        var second = try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())
         let spawn = first.run.character.position
         while !first.isFinished {
             try first.step()
@@ -41,7 +43,7 @@ final class StreamedSandboxRunnerTests: XCTestCase {
         XCTAssertEqual(first.run.character, second.run.character)
         XCTAssertEqual(first.installsAfterStart, second.installsAfterStart)
         XCTAssertEqual(first.fingerprint, second.fingerprint)
-        XCTAssertEqual(try scenario.endStateFingerprint(), first.fingerprint)
+        XCTAssertEqual(try scenario.endStateFingerprint(streamedResidency: StreamedRunCamera()), first.fingerprint)
         XCTAssertNotEqual(first.run.character.position, spawn, "the held move walks the character")
     }
 
@@ -107,14 +109,14 @@ final class StreamedSandboxRunnerTests: XCTestCase {
 
     func testStreamedRunnerRejectsCaveScenario() {
         for scenario in [SandboxFixture.scenario(), SandboxFixture.scenario(durationTicks: 0)] {
-            XCTAssertThrowsError(try StreamedSandboxRunner(scenario: scenario)) { error in
+            XCTAssertThrowsError(try StreamedSandboxRunner(scenario: scenario, residency: StreamedRunCamera())) { error in
                 XCTAssertEqual(error as? SandboxError, .wrongRunKind(id: "fixture", actual: .cave))
             }
         }
     }
 
     func testStepPastTimeBoxThrowsAlreadyFinished() throws {
-        var runner = try StreamedSandboxRunner(scenario: StreamedSandboxFixture.scenario(durationTicks: 2))
+        var runner = try StreamedSandboxRunner(scenario: StreamedSandboxFixture.scenario(durationTicks: 2), residency: StreamedRunCamera())
         XCTAssertEqual(runner.tick, 0)
         XCTAssertFalse(runner.isFinished)
         try runner.step()
@@ -146,6 +148,6 @@ final class StreamedSandboxRunnerTests: XCTestCase {
         XCTAssertNil(streamedScenario.cave)
         XCTAssertFalse(streamedScenario.showsPlayerHealth)
         XCTAssertEqual(streamedScenario.streamed, SandboxStreamedWorld(start: .spawnPad, cameraLongEdgeCells: 160))
-        XCTAssertEqual(try StreamedSandboxRunner(scenario: streamedScenario).streamed, streamedScenario.streamed)
+        XCTAssertEqual(try StreamedSandboxRunner(scenario: streamedScenario, residency: StreamedRunCamera()).streamed, streamedScenario.streamed)
     }
 }

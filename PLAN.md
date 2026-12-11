@@ -67,11 +67,12 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   does not promise determinism.
 - **Streamed world (`StreamedWorld`):** a finite 16,384 × 32,768-cell world
   from a stateless integer generator (eight depth bands, one per cave biome),
-  held in memory only inside a bounded
-  window around a focus cell: nearest chunks install first under a per-tick
-  cap, the 9 × 9 chunks around the focus are simulated on the deterministic
-  phased schedule (worker count chosen by the host; results independent of
-  it), and only externally written chunks persist (in memory) when
+  held in memory only inside a bounded window: chunks install under a
+  per-tick cap (nearest to a focus cell first, or by the camera's chunk
+  priorities in the app and the streamed sandbox scenarios), the 9 × 9 chunks
+  around the focus are simulated on the deterministic phased schedule (worker
+  count chosen by the host; results independent of it), and only externally
+  written chunks persist (in memory) when
   evicted. Unlike the resident world it is fixed-tick and reproducible for a
   seed, install budget and call sequence. It runs headless in
   `SimBenchmark --streaming` and `--streaming-priority`, and in the app
@@ -82,12 +83,15 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   behind that launch argument; core, planner and viewport behaviour is
   verified by tests. The headless Release app shows deep starts
   (`corridor:2048`, `gallery:0`) with the camera following a walk, and a
-  renderer-side count found no unloaded-fill frame during the gallery walks and the static `corridor:2048` view; the
-  fill itself was seen only by forcing a chunk unloaded in an uncommitted
-  build. The hosted `StreamedRunHostTests`, `ChunkAtlasTests` and
+  renderer-side count found no unloaded-fill frame during the gallery walks and
+  the static `corridor:2048` view; these observations were made under the
+  focus-radius policy. Two later headless Release frames under the camera
+  priority policy (`corridor:2048` moving to (7708, -2372), `gallery:0` moving
+  to (9408, -4266)) showed no unloaded fill, judged by eye (single frames, no
+  pixel sampling). The fill itself was seen only by forcing a chunk unloaded in
+  an uncommitted build. The hosted `StreamedRunHostTests`, `ChunkAtlasTests` and
   `SettingsStoreTests` pass. Not verified by execution: the isolated
-  `scanAndDiscover` cost, the transient distance-5 hole, a real window and
-  iPhone.
+  `scanAndDiscover` cost, a real window and iPhone.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world via an incremental chunk atlas updated from `IncrementalSnapshot.dirty`/`removed`/`allKeys` each frame, with the full `SimulationSnapshot` as the digest authority and fallback, and every screen and the in-game HUD from one display-list
   tree (`GameUI.standard`, shared with the headless capture tools); macOS
@@ -109,7 +113,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); generated sound effects, music, spatial mix, ambience beds and volume settings in place |
-| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout and an explored-world map | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), vitals and camera-priority residency for the streamed run (`world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout, an explored-world map and camera-priority residency | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), vitals for the streamed run (`world-streaming-run-vitals`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -131,27 +135,44 @@ about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
 (priority steps) simulation chunks (1,183,744 or 1,478,656 cells) in memory, so its size is bounded by the generator, not by
 memory or tick cost. The app starts it from the title screen's Streamed Run
 button (or the launch argument `-noirpx.settings.debug.streamedRun`) through
-the opt-in `StreamedRun`, with a depth readout and an explored map but no
-health or creatures. Closing the gap in play also requires a continuous run
+the opt-in `StreamedRun`, which uses priority steps and so holds at most
+19 × 19 chunks, with a depth readout and an explored map but no health or
+creatures. Closing the gap in play also requires a continuous run
 (`world-continuous-descent`), vitals (`world-streaming-run-vitals`), and
 content per biome (`biome-roster-expansion`, `cave-side-areas`,
 `biome-creature-rosters`, `world-streaming-creatures`).
 
-Decisions for the streamed run in the app (`world-streaming-host-integration`):
+Decisions for the streamed run in the app:
 
 - **Focus = the camera center clamped for a 509-cell view.** The focus is
   `FixtureViewport`'s clamp of the character's camera center for a 509 × 509
-  view inside the world (x 254...16,129, y -32,513...-254), not the raw center.
-  Every view the host draws then lies within `visibleRadius` of the focus; at
-  the top and sides of the world the camera clamp moves the view up to about
-  250 cells from the character, so the raw center would put the 509-row view
-  at spawn at chunk distance 7, outside `wantedRadius`. The clamp is
-  1-Lipschitz, so the focus keeps within `maxFocusStepPerTick`.
+  view inside the world (x 254...16,129, y -32,513...-254), not the raw center:
+  at the top and sides of the world the camera clamp moves the view up to about
+  250 cells from the character, so the raw center is not the center of the view
+  on screen. The clamp is 1-Lipschitz, so the focus keeps within
+  `maxFocusStepPerTick`.
+- **Residency follows the camera's chunk priorities.** The visible region is
+  the 509-cell square around the focus, not the drawable's size, so replay and
+  tick do not depend on the window size. `StreamedRunCamera` runs
+  `ViewportTracker` over that region grown by 5 chunks; `.critical`, then
+  `.high` chunks within gap 4 install at most 8 per tick (the whole set, up to
+  289, at the start) and chunks beyond gap 5 are evicted. The run takes this as
+  a closure of the focus, since only the run knows the clamped focus after the
+  character's move. The tradeoff, per the owner's direction of a big world with
+  close chunks first: up to 361 resident chunks (1,478,656 cells), including
+  chunks a window narrower or shorter than the square never shows, and no
+  `.low` prefetch, in exchange for a view with no unloaded fill, backed by the
+  priority steps' visibility proof. A hole under focus-radius residency could
+  not be reproduced on the scripted descent and gallery traverse (0 ticks with
+  a chunk of the view grown by 16 cells missing,
+  `testFocusPolicyGrownViewHoleCount`); the choice rests on residency following
+  the view.
 - **Character before tick.** `StreamedRun.advance` moves the character against
-  the previous snapshot, then advances the streamed world around the focus of
-  the new camera center. Cave Run ticks first and moves the character after;
-  the streamed world needs the post-move camera center to choose its focus, so
-  the order differs by design (a throw leaves the run unchanged).
+  the previous snapshot, asks for the residency of the new camera center's
+  focus, then advances the streamed world. Cave Run ticks first and moves the
+  character after; the streamed world needs the post-move camera center to
+  choose its focus, so the order differs by design (a throw leaves the run
+  unchanged).
 - **`ownerBodyCells` stays empty.** Cave Run sets it to the character's body so
   a shot with an owner (player or creature) passes through the player's body;
   the streamed run leaves it empty, so projectiles cross the character's body
@@ -168,11 +189,11 @@ Decisions for the streamed run in the app (`world-streaming-host-integration`):
   `gallery:<band>`) picks another start and makes New Run streamed, for
   `screenctl` and shell use.
   Streamed-mode Save & Quit reports a save error (`noActiveRun`) as expected.
-- **Replay claim is narrow.** Same seed, start, inputs and install budget (4);
-  `StreamedRunReplayTests/testTwoRunsMatchFinalState` pins one golden. Residency
-  from focus radii (not camera priorities) leaves a known transient hole at
-  chunk distance 5 while the install backlog drains
-  (`world-streaming-host-priority-residency`).
+- **Replay claim is narrow.** Same seed, start and inputs on the same build,
+  whatever the worker count. Residency is a function of the focus sequence:
+  the tracker's motion state only separates `.low` from `.frozen`, which the
+  world ignores. `StreamedRunReplayTests/testTwoRunsMatchFinalState` pins one
+  golden.
 - **Depth is measured from the world's top.** The HUD's `Depth <n>` is
   -1 - y, so the spawn pad reads about 71 and the number means the same at
   any start; depth below the spawn would differ per seed.
@@ -244,7 +265,7 @@ bounds; the ranking is the useful part.
 | `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche (seed 1001): spurious/comparable dirty 2475/16079 = 0.1539; dirty/active P50=0.0600 P95=0.1080, activeChunksMin=250, gateBinding=true; dirty/live P50=1.0000 P95=1.0000, liveChunksMax=27; publish proxy P50=44µs P95=70µs; draw proxy not recorded; digestMatch true for seeds 1001, 42, 123, 999 (1000/1000 each). cave_run (seed 42): spurious/comparable dirty 0/7148 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=17µs P95=19µs; draw proxy P50=391µs P95=448µs; digestMatch true for seeds 42, 123 (1000/1000 each) |
 | `SimBenchmark --streaming` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 5.69/10.28/12.80, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world, one run: tick P50=137µs P95=443µs P99=656µs MAX=1,108µs; descent first/last 10% P95=496µs/421µs; publish proxy P50=59µs P95=76µs; generation per 64 × 64 chunk P50=73µs P95=80µs MAX=138µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 7 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 92/256 acting cells (P95 43); reaction growth (live / generated acting-cell peak, bands 0 to 7) 92/92, 14/14, 52/52, 41/41, 37/37, 35/35, 6/6, 92/74 (ratios 1.000 for bands 0 to 6, 1.244 for band 7); RSS 16 MiB after the fill, 45 MiB at the end (+29 MiB) |
 | `SimBenchmark --streaming-priority` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.46/10.66/12.98, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8, one run: tick P50=94µs P95=749µs P99=793µs MAX=1,391µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=28µs; initial fill 119 chunks in 8 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 92/256 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 19 MiB after the fill, 42 MiB at the end (+23 MiB) |
-| Headless app, Streamed Run and Cave Run (Release with temporary stderr timing lines; local Mac, headless, not device, background priority; 1343 × 767 points at scale 2; each walking right for 13 s) | Streamed Run figures measured on the scan schedule (`gallery:0`, seed 2234898074736690163, start (9214, −4073), ticks 332–1319, load average 11.81/29.30/31.05): worker tick P50=259µs P95=300µs; worker publish (bundle build + buffer write) P50=467µs P95=494µs (600 ticks); `GameModel.update` frame work P50=4,890µs P95=5,260µs (600 frames); app publish telemetry 1µs (168 of 600 frames had a sample). Cave Run (seed 42, start (−495, 234), ticks 221–1174, load average 10.46/27.59/30.39): worker tick P50=6,920µs P95=7,966µs; worker publish P50=364µs P95=548µs (600 ticks); frame work P50=4,105µs P95=5,019µs (600 frames); app publish telemetry 1–2µs. Frames come from a 60 Hz offscreen timer; presentation, vsync and GPU compositing are not measured |
+| Headless app, Streamed Run and Cave Run (Release with temporary stderr timing lines; local Mac, headless, not device, background priority; 1343 × 767 points at scale 2; each walking right for 13 s) | Streamed Run figures measured on the scan schedule (`gallery:0`, seed 2234898074736690163, start (9214, −4073), ticks 332–1319, load average 11.81/29.30/31.05): worker tick P50=259µs P95=300µs; worker publish (bundle build + buffer write) P50=467µs P95=494µs (600 ticks); `GameModel.update` frame work P50=4,890µs P95=5,260µs (600 frames); app publish telemetry 1µs (168 of 600 frames had a sample; measured when publishTimeUs was taken before the bundle was built; it is now the previous tick's bundle build-and-write time). Cave Run (seed 42, start (−495, 234), ticks 221–1174, load average 10.46/27.59/30.39): worker tick P50=6,920µs P95=7,966µs; worker publish P50=364µs P95=548µs (600 ticks); frame work P50=4,105µs P95=5,019µs (600 frames); app publish telemetry 1–2µs (measured the same way as the streamed figure). Frames come from a 60 Hz offscreen timer; presentation, vsync and GPU compositing are not measured |
 
 `SimBenchmark` numbers are Release; idle_cave and cave_run include character
 physics in the measured tick (Scene 4 keeps a stationary character per PO
@@ -1049,7 +1070,8 @@ scenarios instead.
   `StreamedSandboxRunner` is the streamed counterpart with the same
   `step()`/`isFinished` shape, used by the headless render only. Tradeoff: two
   runners to keep in the same stepping order; the shared surface
-  (`SandboxScenario.endStateFingerprint()` and the render entry) is the one
+  (`SandboxScenario.endStateFingerprint(streamedResidency:)` and the render
+  entry) is the one
   place that picks the runner by run kind.
 - **Validation is fail-closed.** `validate()` reports the first violation in
   field order as a `SandboxError` (bad or duplicate id, empty or multi-line
@@ -1071,8 +1093,13 @@ scenarios instead.
   from the scenario's seed and start, and per tick applies the tick's `move`,
   `jump` and `levitate` actions in declaration order (any other action is
   `SandboxError.actionNotSupportedInStreamedRun`), then advances the streamed
-  run once, which moves the character, ticks the world and streams chunks
-  around the new focus. Its only randomness is the world generator's seed, so
+  run once, which moves the character, ticks the world and streams the chunks
+  its residency source ranks for the new focus. The source is a
+  `SimulationCore` `StreamedRunResidencySource` the caller passes in (the
+  render, the fingerprint and the tests pass a fresh `StreamedRunCamera`, the
+  app's residency), so the library streams by the camera's chunk priorities
+  without importing `GamePresentation`.
+  Its only randomness is the world generator's seed, so
   it too replays to the same state on the same build.
 - **Headless render.** `CaptureComparison --scenario <id> --out <path.mp4>`
   renders the current build only (no `--ref`, no checkout): one frame per two
@@ -1090,7 +1117,8 @@ scenarios instead.
   over `CaveRun.sessionDigest` plus the player, run counters, and projectiles;
   `StreamedSandboxRunner.fingerprint` is 16 hex digits over the last step's
   snapshot digest, the character position, and the world tick.
-  `SandboxScenario.endStateFingerprint()` plays the scenario to the end of its
+  `SandboxScenario.endStateFingerprint(streamedResidency:)` plays the scenario
+  to the end of its
   time box on the runner of its run kind and returns that runner's value.
   `Tests/ScenarioFingerprints/<id>.txt` commits each scenario's value after its
   last tick, and a test fails when one is stale, so a diff of those files names
@@ -1276,12 +1304,14 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   M4 MacBook Air and iPhone 16 Pro remain to be confirmed.
 - Chunk size, cell layout and snapshot buffering still need measurement in
   the app; full snapshots and per-frame texture rebuilds will not scale to a
-  Noita-sized world. The streaming policy is measured by `SimBenchmark
-  --streaming` and in the headless app (local Mac, not device). The app's
-  publish telemetry reads about 1 to 2 µs: `SnapshotBundle.publishTimeUs` is taken
-  before the bundle is built (`AppleHost/SimulationWorker.swift`, the
-  `SnapshotBundle.from` calls in `advanceRun` and `advanceStreamedRun`), and
-  `GameModel` samples tick and publish time once per frame, dropping zeros.
+  Noita-sized world. Streaming is measured by `SimBenchmark --streaming` and
+  `--streaming-priority` and in the headless app (local Mac, not device). A
+  bundle cannot hold its own publish time, so `SnapshotBundle.publishTimeUs` is
+  the previous tick's bundle build-and-write time
+  (`AppleHost/SimulationWorker.swift`): one tick of lag, and 0 in a Cave Run's
+  or streamed run's start and first-tick bundles. `GameModel` samples tick and
+  publish time once per frame into its telemetry summary, dropping zeros;
+  neither the debug panel nor any other screen shows them.
   The streamed world's tick cost
   is held only by its acting-cell budget: content that adds acting cells
   (biome materials, creatures) must stay within it, and generation runs on

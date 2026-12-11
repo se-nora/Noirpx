@@ -314,18 +314,19 @@ final class MetalRendererTests: XCTestCase {
 
     /// Matches the viewport `ScenarioRender.render` frames the showcase with
     /// (CaptureComparison is an executable target, so it is rebuilt here).
-    func testWorldViewportMatchesScenarioRender() {
-        XCTAssertFalse(SandboxCatalog.all.isEmpty)
-        for scenario in SandboxCatalog.all {
-            let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1,
-                                                        y: 0...scenario.worldHeight - 1)
-            let sandbox = SandboxPlaybackState(scenarioId: scenario.id, cameraCenter: scenario.camera.center,
-                                               cameraLongEdgeCells: scenario.camera.longEdgeCells,
+    func testWorldViewportMatchesScenarioRender() throws {
+        XCTAssertFalse(SandboxCatalog.appPlayable.isEmpty)
+        for scenario in SandboxCatalog.appPlayable {
+            let cave = try XCTUnwrap(scenario.cave, scenario.id)
+            let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1,
+                                                        y: 0...cave.worldHeight - 1)
+            let sandbox = SandboxPlaybackState(scenarioId: scenario.id, cameraCenter: cave.camera.center,
+                                               cameraLongEdgeCells: cave.camera.longEdgeCells,
                                                completedTicks: 0, durationTicks: scenario.durationTicks)
             for size in Self.drawableSizes {
                 let expected = FixtureViewport(drawableWidth: Double(size.width), drawableHeight: Double(size.height),
-                                               center: scenario.camera.center,
-                                               longEdgeCells: scenario.camera.longEdgeCells,
+                                               center: cave.camera.center,
+                                               longEdgeCells: cave.camera.longEdgeCells,
                                                worldBounds: worldBounds)
                 let actual = MetalRenderer.worldViewport(drawableSize: size, followCenter: CellPosition(x: 3, y: 4),
                                                          sandbox: sandbox, worldBounds: worldBounds)

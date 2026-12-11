@@ -127,14 +127,14 @@ final class ScenarioCaptureTests: XCTestCase {
 
     // MARK: - Render
 
-    /// Renders every catalog scenario into a counting sink: exactly
-    /// ceil(durationTicks / 2) frames of the requested size, a caption band
-    /// with white text, and a final digest equal to a plain runner's at two
-    /// output sizes (rendering only reads state). Frames are not retained.
-    func testRenderStreamsCeilHalfDurationFramesAndKeepsTheDigest() throws {
+    /// Renders every catalog scenario, Cave Run and streamed, into a counting
+    /// sink: exactly ceil(durationTicks / 2) frames of the requested size, a
+    /// caption band with white text, no frame with an unloaded visible chunk,
+    /// and a final fingerprint equal to the scenario's end state at two output
+    /// sizes (rendering only reads state). Frames are not retained.
+    func testRenderStreamsCeilHalfDurationFramesAndKeepsTheFingerprint() throws {
         for scenario in SandboxCatalog.all {
-            var plain = try SandboxRunner(scenario: scenario)
-            while !plain.isFinished { try plain.step() }
+            let endState = try scenario.endStateFingerprint()
 
             var frames = 0
             var captionHasWhite = false
@@ -153,10 +153,12 @@ final class ScenarioCaptureTests: XCTestCase {
             XCTAssertEqual(frames, (scenario.durationTicks + 1) / 2, scenario.id)
             XCTAssertEqual(small.frameCount, frames, scenario.id)
             XCTAssertTrue(captionHasWhite, "\(scenario.id): caption text is drawn")
-            XCTAssertEqual(small.finalSessionDigest, plain.run.sessionDigest, scenario.id)
+            XCTAssertEqual(small.finalFingerprint, endState, scenario.id)
+            XCTAssertEqual(small.framesWithUnloadedChunks, 0, scenario.id)
 
             let large = try ScenarioRender.render(scenario, width: 320, height: 180) { _ in }
-            XCTAssertEqual(large.finalSessionDigest, plain.run.sessionDigest, scenario.id)
+            XCTAssertEqual(large.finalFingerprint, endState, scenario.id)
+            XCTAssertEqual(large.framesWithUnloadedChunks, 0, scenario.id)
         }
     }
 
@@ -179,10 +181,11 @@ final class ScenarioCaptureTests: XCTestCase {
 
         let width = 128
         let height = 64
-        let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)
+        let cave = try XCTUnwrap(scenario.cave)
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
-                                                     center: scenario.camera.center,
-                                                     longEdgeCells: scenario.camera.longEdgeCells,
+                                                     center: cave.camera.center,
+                                                     longEdgeCells: cave.camera.longEdgeCells,
                                                      worldBounds: worldBounds))
         let visibleX = viewport.visibleCellRange.x.clamped(to: worldBounds.x)
         let visibleY = viewport.visibleCellRange.y.clamped(to: worldBounds.y)
@@ -206,7 +209,7 @@ final class ScenarioCaptureTests: XCTestCase {
         XCTAssertEqual(result.frameCount, (scenario.durationTicks + 1) / 2)
         XCTAssertEqual(frames, result.frameCount)
         XCTAssertTrue(mirror.isFinished)
-        XCTAssertEqual(result.finalSessionDigest, mirror.run.sessionDigest)
+        XCTAssertEqual(result.finalFingerprint, mirror.fingerprint)
     }
 
     /// Every scenario frame is lit: the cells pass through the game's light
@@ -218,10 +221,11 @@ final class ScenarioCaptureTests: XCTestCase {
         let scenario = SandboxFixture.scenario(durationTicks: 2)
         let width = 128
         let height = 128
-        let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)
+        let cave = try XCTUnwrap(scenario.cave)
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
-                                                     center: scenario.camera.center,
-                                                     longEdgeCells: scenario.camera.longEdgeCells,
+                                                     center: cave.camera.center,
+                                                     longEdgeCells: cave.camera.longEdgeCells,
                                                      worldBounds: worldBounds))
         var mirror = try SandboxRunner(scenario: scenario)
         try mirror.step()
@@ -267,10 +271,11 @@ final class ScenarioCaptureTests: XCTestCase {
 
         let width = 640
         let height = 360
-        let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)
+        let cave = try XCTUnwrap(scenario.cave)
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
-                                                     center: scenario.camera.center,
-                                                     longEdgeCells: scenario.camera.longEdgeCells,
+                                                     center: cave.camera.center,
+                                                     longEdgeCells: cave.camera.longEdgeCells,
                                                      worldBounds: worldBounds))
         var mirror = try SandboxRunner(scenario: scenario)
         var frames = 0
@@ -310,6 +315,63 @@ final class ScenarioCaptureTests: XCTestCase {
         }
         XCTAssertEqual(scale(narrow), 1)
         XCTAssertEqual(scale(wide), 2)
+    }
+
+    /// The unloaded fill paints exactly the pixels whose world cell lies in a
+    /// visible chunk outside the resident set (column 0 = center.x - columns/2,
+    /// row 0 = center.y + rows/2 - 1), on a follow view clamped to the
+    /// streamed world's top row.
+    func testFillUnloadedChunksPaintsOnlyNonResidentChunks() throws {
+        let viewport = try XCTUnwrap(ScenarioRender.streamedViewport(center: CellPosition(x: 8192, y: -10),
+                                                                     longEdgeCells: 160, width: 160, height: 90))
+        let columns = viewport.columns
+        let rows = viewport.rows
+        XCTAssertEqual(columns, 160)
+        XCTAssertEqual(rows, 90)
+        XCTAssertEqual(viewport.center.y + rows / 2 - 1, -1, "the view is clamped to the world's top row")
+
+        let sentinel: [UInt8] = [0x11, 0x22, 0x33, 0xff]
+        let fill: [UInt8] = [UnloadedChunkFill.rgba.0, UnloadedChunkFill.rgba.1,
+                             UnloadedChunkFill.rgba.2, UnloadedChunkFill.rgba.3]
+        let prefilled = Array(repeating: sentinel, count: columns * rows).flatMap { $0 }
+        func chunkCoordinate(_ cell: Int) -> Int {
+            let size = Simulation.chunkWidth
+            return cell >= 0 ? cell / size : -((-cell + size - 1) / size)
+        }
+        func chunk(column: Int, row: Int) -> ChunkPosition {
+            ChunkPosition(x: chunkCoordinate(viewport.center.x - columns / 2 + column),
+                          y: chunkCoordinate(viewport.center.y + rows / 2 - 1 - row))
+        }
+        func pixel(_ pixels: [UInt8], column: Int, row: Int) -> [UInt8] {
+            let offset = (row * columns + column) * 4
+            return Array(pixels[offset..<offset + 4])
+        }
+        let visible = Set(viewport.visibleChunks.positions)
+        let missing = chunk(column: 0, row: 0)
+        XCTAssertTrue(visible.contains(missing))
+
+        var pixels = prefilled
+        XCTAssertEqual(ScenarioRender.fillUnloadedChunks(&pixels, viewport: viewport,
+                                                         residentChunks: visible.subtracting([missing])), [missing])
+        var filled = 0
+        for row in 0..<rows {
+            for column in 0..<columns {
+                let isMissing = chunk(column: column, row: row) == missing
+                XCTAssertEqual(pixel(pixels, column: column, row: row), isMissing ? fill : sentinel,
+                               "column \(column), row \(row)")
+                if isMissing { filled += 1 }
+            }
+        }
+        XCTAssertGreaterThan(filled, 0)
+        XCTAssertLessThan(filled, columns * rows)
+
+        pixels = prefilled
+        XCTAssertEqual(ScenarioRender.fillUnloadedChunks(&pixels, viewport: viewport, residentChunks: []), visible)
+        XCTAssertEqual(pixels, Array(repeating: fill, count: columns * rows).flatMap { $0 })
+
+        pixels = prefilled
+        XCTAssertEqual(ScenarioRender.fillUnloadedChunks(&pixels, viewport: viewport, residentChunks: visible), [])
+        XCTAssertEqual(pixels, prefilled)
     }
 
     // MARK: - ffmpeg failure paths

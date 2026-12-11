@@ -20,7 +20,12 @@ public enum SandboxCatalog {
         .hazardDamageTicks,
         .paintedBlastCreatureReach,
         .playerHazardStatuses,
+        .guideCorridorDescent,
     ]
+
+    /// The scenarios the app's sandbox screen plays, in catalog order: its
+    /// worker plays only Cave Runs.
+    public static let appPlayable: [SandboxScenario] = all.filter { $0.runKind == .cave }
 
     /// The catalog scenario with `id`, or nil.
     public static func scenario(id: String) -> SandboxScenario? {

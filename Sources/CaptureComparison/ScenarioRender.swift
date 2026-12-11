@@ -20,23 +20,39 @@ enum ScenarioRender {
 
     struct Result: Equatable {
         let frameCount: Int
-        /// `CaveRun.sessionDigest` after the last tick; rendering only reads state.
-        let finalSessionDigest: UInt64
+        /// The runner's `fingerprint` after the last tick (the scenario's
+        /// end-state fingerprint); rendering only reads state.
+        let finalFingerprint: String
+        /// Frames in which a visible chunk was not resident and was painted
+        /// with `UnloadedChunkFill`; always 0 for a Cave Run.
+        let framesWithUnloadedChunks: Int
     }
 
     /// Plays `scenario` for its whole time box. A frame is captured after every
     /// second tick and after the last tick, so the count is
     /// ceil(durationTicks / 2) and the last frame shows the final state.
+    /// A Cave Run is framed by its fixed camera, a streamed run by a camera
+    /// following the character.
     static func render(_ scenario: SandboxScenario, width: Int, height: Int,
                        sink: ([UInt8]) throws -> Void) throws -> Result {
+        switch scenario.world {
+        case .cave:
+            return try renderCave(scenario, width: width, height: height, sink: sink)
+        case .streamed(let streamed):
+            return try renderStreamed(scenario, streamed: streamed, width: width, height: height, sink: sink)
+        }
+    }
+
+    private static func renderCave(_ scenario: SandboxScenario, width: Int, height: Int,
+                                   sink: ([UInt8]) throws -> Void) throws -> Result {
         var runner = try SandboxRunner(scenario: scenario)
-        let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)
+        let cave = runner.cave
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
         guard let viewport = FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
-                                             center: scenario.camera.center,
-                                             longEdgeCells: scenario.camera.longEdgeCells,
+                                             center: cave.camera.center,
+                                             longEdgeCells: cave.camera.longEdgeCells,
                                              worldBounds: worldBounds) else {
-            throw NSError(domain: "capture", code: 1,
-                          userInfo: [NSLocalizedDescriptionKey: "Failed to create viewport for \(scenario.id)"])
+            throw viewportFailure(scenario)
         }
         var frameCount = 0
         while !runner.isFinished {
@@ -51,17 +67,86 @@ enum ScenarioRender {
             try sink(pixels)
             frameCount += 1
         }
-        return Result(frameCount: frameCount, finalSessionDigest: runner.run.sessionDigest)
+        return Result(frameCount: frameCount, finalFingerprint: runner.fingerprint, framesWithUnloadedChunks: 0)
+    }
+
+    /// Each frame follows the character: the viewport is centered on its
+    /// camera center, clamped to the streamed world, and visible chunks the
+    /// world does not hold as resident are painted as the game paints them.
+    private static func renderStreamed(_ scenario: SandboxScenario, streamed: SandboxStreamedWorld,
+                                       width: Int, height: Int,
+                                       sink: ([UInt8]) throws -> Void) throws -> Result {
+        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var frameCount = 0
+        var framesWithUnloadedChunks = 0
+        while !runner.isFinished {
+            try runner.step()
+            guard runner.tick % ticksPerFrame == 0 || runner.isFinished else { continue }
+            let run = runner.run
+            guard let viewport = streamedViewport(center: run.character.cameraCenter,
+                                                  longEdgeCells: streamed.cameraLongEdgeCells,
+                                                  width: width, height: height) else {
+                throw viewportFailure(scenario)
+            }
+            var cells = lit(snapshot: run.snapshot, viewport: viewport, character: run.character,
+                            creatures: [], pickups: [], frame: UInt64(frameCount))
+            if !fillUnloadedChunks(&cells, viewport: viewport, residentChunks: run.residentChunks).isEmpty {
+                framesWithUnloadedChunks += 1
+            }
+            var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
+                                        toWidth: width, toHeight: height)
+            DisplayListRaster.composite(onto: &pixels, captionList(title: scenario.title, width: width, height: height))
+            try sink(pixels)
+            frameCount += 1
+        }
+        return Result(frameCount: frameCount, finalFingerprint: runner.fingerprint,
+                      framesWithUnloadedChunks: framesWithUnloadedChunks)
+    }
+
+    private static func viewportFailure(_ scenario: SandboxScenario) -> NSError {
+        NSError(domain: "capture", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to create viewport for \(scenario.id)"])
+    }
+
+    /// The follow camera of a streamed run: `longEdgeCells` cells on the long
+    /// edge of a `width` x `height` frame, centered on `center` and clamped so
+    /// the view stays inside `StreamedWorld.worldCells`.
+    static func streamedViewport(center: CellPosition, longEdgeCells: Int,
+                                 width: Int, height: Int) -> FixtureViewport? {
+        let cells = StreamedWorld.worldCells
+        let worldBounds = FixtureViewport.CellRange(x: cells.minX...cells.maxX, y: cells.minY...cells.maxY)
+        return FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height), center: center,
+                               longEdgeCells: longEdgeCells, worldBounds: worldBounds)
+    }
+
+    /// Paints the visible chunks outside `residentChunks` in the viewport's
+    /// cells (`columns` x `rows` RGBA, row 0 = top) with `UnloadedChunkFill`,
+    /// the plan and projection `MetalRenderer` uses for a streamed world, and
+    /// returns them. Column 0 is world x `center.x - columns / 2`, row 0 is
+    /// world y `center.y + rows / 2 - 1`.
+    static func fillUnloadedChunks(_ pixels: inout [UInt8], viewport: FixtureViewport,
+                                   residentChunks: Set<ChunkPosition>) -> Set<ChunkPosition> {
+        let unloaded = ChunkAtlasPlanner.plan(removed: [], dirty: [], allKeys: [], currentKeys: [],
+                                              visibleRegion: viewport.visibleChunks,
+                                              residentChunks: residentChunks).unloaded
+        UnloadedChunkFill.apply(to: &pixels, columns: viewport.columns, rows: viewport.rows,
+                                cameraX: viewport.center.x, cameraY: viewport.center.y, chunks: unloaded)
+        return unloaded
     }
 
     /// The camera's cells as the game lights them (emissive and player light
     /// over `ambientLevel`), one RGBA pixel per cell, before upscale and caption.
     static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
-        let snapshot = run.simulation.snapshot
+        lit(snapshot: run.simulation.snapshot, viewport: viewport, character: run.character,
+            creatures: run.creatures, pickups: run.pickups, frame: frame)
+    }
+
+    private static func lit(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
+                            creatures: [Creature], pickups: [PickupEntity], frame: UInt64) -> [UInt8] {
         var (cells, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
-                                                 character: run.character, creatures: run.creatures,
-                                                 pickups: run.pickups, frame: frame)
-        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
+                                                 character: character, creatures: creatures,
+                                                 pickups: pickups, frame: frame)
+        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character)
         FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,
                                     ambient: ambientLevel)
         return cells

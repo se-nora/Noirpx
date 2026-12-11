@@ -1,9 +1,40 @@
 import SimulationCore
 
-/// A time-boxed, deterministic showcase: an authored world, a scripted player,
-/// and a camera framing, run for exactly `durationTicks` fixed ticks.
+/// The kind of run a scenario plays: an authored Cave Run or the streamed world.
+public enum SandboxRunKind: String, CaseIterable, Equatable, Sendable {
+    case cave, streamed
+}
+
+/// A Cave Run scenario's world: an authored layout inside a fixed-size world,
+/// framed by a fixed camera.
+public struct SandboxCaveWorld: Equatable, Sendable {
+    /// World size in cells; the world spans x 0..<worldWidth, y 0..<worldHeight.
+    public let worldWidth: Int
+    public let worldHeight: Int
+    public let layout: SandboxLayout
+    public let camera: SandboxCamera
+}
+
+/// A streamed-run scenario's world: the generated streamed world from `start`,
+/// framed by a camera that follows the character.
+public struct SandboxStreamedWorld: Equatable, Sendable {
+    public let start: StreamedRun.Start
+    /// Cells on the long edge of the follow camera's frame
+    /// (`SandboxValidation.longEdgeRange`).
+    public let cameraLongEdgeCells: Int
+}
+
+/// What a scenario runs in.
+public enum SandboxWorld: Equatable, Sendable {
+    case cave(SandboxCaveWorld)
+    case streamed(SandboxStreamedWorld)
+}
+
+/// A time-boxed, deterministic showcase: a world, a scripted player, and a
+/// camera framing, run for exactly `durationTicks` fixed ticks.
 ///
-/// Scenarios are data. `SandboxRunner` plays one tick at a time; the headless
+/// Scenarios are data. `SandboxRunner` plays a Cave Run scenario and
+/// `StreamedSandboxRunner` a streamed one, one tick at a time; the headless
 /// renderer and tests consume the runner's state. Validation is fail-closed
 /// (`validate()`), and every field is checked before a run starts.
 public struct SandboxScenario: Equatable, Sendable {
@@ -18,22 +49,20 @@ public struct SandboxScenario: Equatable, Sendable {
     public let durationTicks: Int
     /// One line naming the measured events that justify `durationTicks`.
     public let durationRationale: String
-    /// World size in cells; the world spans x 0..<worldWidth, y 0..<worldHeight.
-    public let worldWidth: Int
-    public let worldHeight: Int
-    /// Seed of the simulation RNG (the only randomness in a run).
+    /// Seed of the run (the simulation RNG of a Cave Run, the world generator
+    /// of a streamed run): the only randomness in a run.
     public let seed: UInt64
-    public let layout: SandboxLayout
+    public let world: SandboxWorld
     /// Scripted inputs; ticks are 0-based and must lie inside the time box.
     public let inputs: [SandboxInput]
-    public let camera: SandboxCamera
     /// Whether rendered videos add the player's current whole-number health to
-    /// the caption.
+    /// the caption. Always false for a streamed run, which has no health.
     public let showsPlayerHealth: Bool
     /// `#fileID` of the declaring file (`SandboxScenarios/<Name>.swift`), used
     /// to find the scenarios a change added or modified.
     public let sourceFile: String
 
+    /// A Cave Run scenario in an authored `worldWidth` x `worldHeight` world.
     public init(id: String, title: String, summary: String,
                 durationTicks: Int, durationRationale: String,
                 worldWidth: Int, worldHeight: Int, seed: UInt64,
@@ -44,14 +73,60 @@ public struct SandboxScenario: Equatable, Sendable {
         self.summary = summary
         self.durationTicks = durationTicks
         self.durationRationale = durationRationale
-        self.worldWidth = worldWidth
-        self.worldHeight = worldHeight
         self.seed = seed
-        self.layout = layout
+        world = .cave(SandboxCaveWorld(worldWidth: worldWidth, worldHeight: worldHeight,
+                                       layout: layout, camera: camera))
         self.inputs = inputs
-        self.camera = camera
         self.showsPlayerHealth = showsPlayerHealth
         self.sourceFile = sourceFile
+    }
+
+    /// A streamed-run scenario: the streamed world of `seed` with the
+    /// character at `start`, framed by a camera following the character with
+    /// `cameraLongEdgeCells` cells on the long edge. Inputs are limited to
+    /// `move`, `jump` and `levitate`.
+    public init(id: String, title: String, summary: String,
+                durationTicks: Int, durationRationale: String,
+                seed: UInt64, start: StreamedRun.Start, cameraLongEdgeCells: Int,
+                inputs: [SandboxInput], sourceFile: String = #fileID) {
+        self.id = id
+        self.title = title
+        self.summary = summary
+        self.durationTicks = durationTicks
+        self.durationRationale = durationRationale
+        self.seed = seed
+        world = .streamed(SandboxStreamedWorld(start: start, cameraLongEdgeCells: cameraLongEdgeCells))
+        self.inputs = inputs
+        showsPlayerHealth = false
+        self.sourceFile = sourceFile
+    }
+
+    public var runKind: SandboxRunKind {
+        switch world {
+        case .cave: return .cave
+        case .streamed: return .streamed
+        }
+    }
+
+    /// The Cave Run world, or nil for a streamed scenario.
+    public var cave: SandboxCaveWorld? {
+        guard case .cave(let cave) = world else { return nil }
+        return cave
+    }
+
+    /// The streamed world, or nil for a Cave Run scenario.
+    public var streamed: SandboxStreamedWorld? {
+        guard case .streamed(let streamed) = world else { return nil }
+        return streamed
+    }
+
+    /// The scripted actions grouped by tick, each tick's in declaration order.
+    var actionsByTick: [Int: [SandboxAction]] {
+        var actionsByTick: [Int: [SandboxAction]] = [:]
+        for input in inputs {
+            actionsByTick[input.tick, default: []].append(input.action)
+        }
+        return actionsByTick
     }
 }
 

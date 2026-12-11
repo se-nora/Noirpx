@@ -942,6 +942,7 @@ final class SimulationWorker {
     private func publishSandbox(tickTimeUs: UInt64) {
         guard let runner = sandboxRunner else { return }
         let scenario = runner.scenario
+        let cave = runner.cave
         let publishStartUs = nowUs()
         var run = runner.run
         let bundle = SnapshotBundle.from(
@@ -951,14 +952,14 @@ final class SimulationWorker {
             publishTimeUs: nowUs() - publishStartUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
-            worldBounds: FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1,
-                                                   y: 0...scenario.worldHeight - 1),
+            worldBounds: FixtureViewport.CellRange(x: 0...cave.worldWidth - 1,
+                                                   y: 0...cave.worldHeight - 1),
             previousSnapshot: nil,
             runGeneration: runGeneration,
             sandbox: SandboxPlaybackState(
                 scenarioId: scenario.id,
-                cameraCenter: scenario.camera.center,
-                cameraLongEdgeCells: scenario.camera.longEdgeCells,
+                cameraCenter: cave.camera.center,
+                cameraLongEdgeCells: cave.camera.longEdgeCells,
                 completedTicks: runner.tick,
                 durationTicks: scenario.durationTicks
             )

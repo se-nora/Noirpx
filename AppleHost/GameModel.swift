@@ -154,7 +154,7 @@ final class GameModel: ObservableObject {
     /// Session best depth (in-memory only, reset on app launch).
     @Published private(set) var sessionBestDepth: Int = 0
 
-    /// Showcase scenarios listed on the sandbox screen (`SandboxCatalog.all` by default).
+    /// Showcase scenarios listed on the sandbox screen (`SandboxCatalog.appPlayable` by default).
     let sandboxCatalog: [SandboxScenario]
     /// Page of the sandbox list; the layout clamps it to the page count.
     @Published private(set) var sandboxListPage = 0
@@ -743,7 +743,7 @@ final class GameModel: ObservableObject {
     ///     is for the next launch.
     init(settingsStorage: SettingsStorage = UserDefaultsSettingsStorage(),
          audioEngine: AudioEngine = AudioEngine(),
-         sandboxCatalog: [SandboxScenario] = SandboxCatalog.all,
+         sandboxCatalog: [SandboxScenario] = SandboxCatalog.appPlayable,
          startsSimulationThread: Bool = true,
          craftAnywhere: Bool = false,
          advancesTitleTrack: Bool = true) {

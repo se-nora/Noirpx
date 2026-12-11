@@ -65,7 +65,9 @@ rules and ordering. Many of the newer materials do not yet react with each
 other; see the [goal queue](Goals/).
 
 **Sandbox.** The title screen's Sandbox button opens a list of showcase
-scenarios (paged when the screen is small). Choosing one plays it from tick 0
+scenarios (paged when the screen is small); the list holds the Cave Run
+scenarios only, not the streamed ones that exist only as showcase videos.
+Choosing one plays it from tick 0
 with its own fixed camera; your input does not affect it. When its time box
 runs out the scene holds on the last frame and the control panel in the
 top-left corner shows "Finished" instead of looping. On macOS press R to
@@ -406,6 +408,14 @@ box and encodes an MP4 through `ffmpeg` (on `PATH`, with libx264): one frame
 per two ticks at 30 fps, the title burned in as a caption, 800×450 unless
 `--width`/`--height` (positive, even) say otherwise. An unknown id, a missing
 id, or `--scenario` with `--ref` exits non-zero without writing a file.
+
+A scenario has one of two run kinds. A Cave Run plays on an authored cave
+with a fixed camera. A streamed run plays on the generated streamed world, one
+tick at a time with the chunks around the character loaded as it moves, and its
+video renders with the camera following the character; the camera size comes
+from the scenario. For example `--scenario guide-corridor-descent` follows the
+character down a guide corridor to depth 600. The app's sandbox list plays Cave
+Runs only.
 
 `NOIRPX_FFMPEG=<path>` picks the ffmpeg executable for `--scenario` (only;
 the legacy `--ref` MP4 output still searches `PATH`) and wins over `PATH`; an

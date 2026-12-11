@@ -48,3 +48,31 @@ keeps one scenario type with a run-kind case, not a second parallel catalog.
   .goal/showcase/<id>.mp4` produces a playable MP4 that shows the descent with
   no unloaded fill; its absolute path is in the QA evidence.
 - An unknown scenario id still fails with the existing explicit error.
+
+## Result
+A scenario now declares its run as `SandboxWorld` (`.cave` or `.streamed`), in
+one catalog. `StreamedSandboxRunner` drives a `StreamedRun`; `SandboxRunner`
+stays Cave-Run-only (about 94 call sites read `runner.run` as a `CaveRun`) and
+rejects a streamed scenario with `wrongRunKind`. A streamed scenario with a
+cast/paint/wand action or an invalid start is rejected explicitly (a painted
+blast is rejected too). `CaptureComparison --scenario <id>` renders a streamed
+scenario with a follow camera, lighting, and the unloaded-chunk fill; the frame
+count is ceil(durationTicks/2) and a test pins zero frames with unloaded chunks.
+`SandboxCatalog.appPlayable` (cave scenarios only) is the app's default list;
+README and PLAN describe the two run kinds.
+
+First scenario `guide-corridor-descent`: seed 351 picked from a 1000-seed scan,
+`move(1)` at tick 0 and `move(0)` at tick 11, steering reached depth 600 at tick
+186 with 78 chunk installs (no fallback to `.corridor(depth: 80)`), `durationTicks`
+216. Fingerprint file added; the existing fingerprint files are unchanged.
+The app's sandbox list holds 17 Cave Run scenarios (11 + 6 pages), not the 11
+the brief said; a host test pins the 17 ids in order.
+Showcase: `.goal/showcase/guide-corridor-descent.mp4` (108 frames at 30 fps).
+Follow-up goal `streamed-sandbox-playback` plays streamed scenarios in the app.
+
+Unverified: MP4 frame count by ffprobe (108 comes from CaptureComparison output
+and three decoded frames); downward motion is judged from terrain change across
+three frames; the full AppleHostTests suite ran only at delivery
+(`merge-goal.sh --checks full`); iOS and device performance; in-app playback of a
+streamed scenario (out of scope); the pinned depth tick and install count hold
+only for this seed and generator.

@@ -66,6 +66,18 @@ public struct CaveRun {
     static let acidThousandthsPerCell = 236
     /// Per tick, however many fire cells touch.
     static let fireThousandthsPerTick = 33
+    /// Ticks a body touching fire or lava burns the player for.
+    static let materialBurningTicks = 180
+    /// Burning potency (HP per second) from fire or lava contact.
+    static let materialBurningPotency = 5
+    /// Ticks a body touching damaging acid poisons the player for.
+    static let acidPoisonTicks = 240
+    /// Poison potency (HP per second) from acid contact.
+    static let acidPoisonPotency = 3
+    /// Ticks a wet player standing on ice stays frozen for.
+    static let iceFrozenTicks = 120
+    /// Ticks a blast reaching the body stuns the player for.
+    static let blastStunTicks = 60
     /// Fewest ticks between two player hurt sounds.
     static let hurtAudioSpacingTicks: UInt64 = 20
     /// Material ticks in a second of play; a player status potency is HP per second.
@@ -752,6 +764,7 @@ public struct CaveRun {
         damagePlayer(thousandths: biteThousandths, cause: .contact)
 
         // Every blast of this tick that reaches the body, sized by its radius.
+        var blastReached = false
         if !character.perkExplosionImmunity {
             var blastThousandths = 0
             for event in simulation.explosionDamageEvents
@@ -759,11 +772,18 @@ public struct CaveRun {
                 let hitPoints = min(CaveRun.maxExplosionHitPoints,
                                     CaveRun.explosionHitPointsPerRadiusCell * event.radius)
                 blastThousandths += hitPoints * 1000
+                blastReached = true
             }
             damagePlayer(thousandths: blastThousandths, cause: .explosion)
         }
 
         damagePlayer(thousandths: shotThousandths, cause: .creatureProjectile)
+
+        // A blast that reached the body stuns it, unless the tick's damage ended the run.
+        if blastReached {
+            applyPlayerStatus(StatusEffect(status: .stunned, remainingTicks: CaveRun.blastStunTicks,
+                                           source: .explosion, potency: 0))
+        }
 
         // Consume the blasts and projectile paths so they are not reprocessed on
         // subsequent ticks or by standalone calls to advanceCreatures().
@@ -1077,13 +1097,15 @@ public struct CaveRun {
         // 4b. Pickups: fall, collection by the character, expiry.
         advancePickups()
 
-        // 5. Material damage: lava, acid and fire cells in the body. The fire
-        //    immunity perk blocks all three.
+        // 5. Material contact: lava, acid and fire cells in the body hurt, and a
+        //    run that survives them is burning or poisoned. The fire immunity
+        //    perk blocks all of it. A wet player on ice is frozen whatever the perk.
         if !character.perkFireImmunity {
             let cells = CaveRun.hazardCellCounts(origin: character.position) {
                 simulation.materialForGameplay(at: $0)
             }
-            if cells.lava + cells.acid + cells.fire >= CaveRun.minDamagingCells {
+            let damaging = cells.lava + cells.acid + cells.fire >= CaveRun.minDamagingCells
+            if damaging {
                 damagePlayer(thousandths: cells.lava * CaveRun.lavaThousandthsPerCell, cause: .lava)
                 damagePlayer(thousandths: cells.acid * CaveRun.acidThousandthsPerCell, cause: .acid)
             }
@@ -1091,6 +1113,23 @@ public struct CaveRun {
                 damagePlayer(thousandths: CaveRun.fireThousandthsPerTick, cause: .fire)
             }
             if outcome != .playing { return }
+            if cells.fire > 0 {
+                applyPlayerStatus(StatusEffect(status: .burning, remainingTicks: CaveRun.materialBurningTicks,
+                                               source: .materialFire, potency: CaveRun.materialBurningPotency))
+            }
+            if damaging && cells.lava > 0 {
+                applyPlayerStatus(StatusEffect(status: .burning, remainingTicks: CaveRun.materialBurningTicks,
+                                               source: .materialLava, potency: CaveRun.materialBurningPotency))
+            }
+            if damaging && cells.acid > 0 {
+                applyPlayerStatus(StatusEffect(status: .poisoned, remainingTicks: CaveRun.acidPoisonTicks,
+                                               source: .materialAcid, potency: CaveRun.acidPoisonPotency))
+            }
+        }
+        if playerStatuses[.wet] != nil,
+           CaveRun.supportRowHasIce(origin: character.position, materialAt: { simulation.materialForGameplay(at: $0) }) {
+            applyPlayerStatus(StatusEffect(status: .frozen, remainingTicks: CaveRun.iceFrozenTicks,
+                                           source: .materialIce, potency: 0))
         }
 
         // 5b. Player statuses: tick durations, then burning/poisoned damage.
@@ -1543,6 +1582,17 @@ public struct CaveRun {
             }
         }
         return counts
+    }
+
+    /// Whether any cell of the row just under the body at `origin` is ice.
+    static func supportRowHasIce(origin: CellPosition, materialAt: (CellPosition) -> Material) -> Bool {
+        let y = origin.y - 1
+        guard Simulation.coordinateBounds.contains(y) else { return false }
+        for x in origin.x..<(origin.x + FixtureCharacter.width) {
+            guard Simulation.coordinateBounds.contains(x) else { continue }
+            if materialAt(CellPosition(x: x, y: y)) == .ice { return true }
+        }
+        return false
     }
 
     /// Paints a material for the next tick. Disabled after terminal outcome.

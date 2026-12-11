@@ -724,4 +724,59 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertLessThanOrEqual(death, scenario.durationTicks - 15, "time box shows the aftermath of the death")
         XCTAssertLessThanOrEqual(scenario.durationTicks - death, 30, "no idle tail")
     }
+
+    // MARK: - player-hazard-statuses
+
+    func testPlayerHazardStatusesOutlastContact() throws {
+        let scenario = SandboxScenario.playerHazardStatuses
+        var runner = try SandboxRunner(scenario: scenario)
+        var healthThousandths = runner.run.healthThousandths
+        var contactTicks = 0
+        var firstPoisonedTick: Int?
+        var firstFreeTick: Int?
+        var lastDropTick = 0
+        var drops: [Int: Int] = [:]
+        var poisonedAtFreeTick = false
+        var slotClearedTick: Int?
+
+        while !runner.isFinished {
+            try runner.step()
+            let run = runner.run
+            let acid = CaveRun.hazardCellCounts(origin: run.character.position) {
+                run.simulation.materialForGameplay(at: $0)
+            }.acid
+            let poison = run.playerStatuses[.poisoned]
+            if acid > 0 { contactTicks += 1 }
+            if poison != nil, firstPoisonedTick == nil {
+                firstPoisonedTick = runner.tick
+                XCTAssertEqual(poison?.source, .materialAcid)
+            }
+            if acid == 0, firstFreeTick == nil {
+                firstFreeTick = runner.tick
+                poisonedAtFreeTick = poison != nil
+            }
+            if poison == nil, firstPoisonedTick != nil, slotClearedTick == nil { slotClearedTick = runner.tick }
+            if run.healthThousandths < healthThousandths { lastDropTick = runner.tick }
+            drops[runner.tick] = healthThousandths - run.healthThousandths
+            healthThousandths = run.healthThousandths
+        }
+
+        let poisonedTick = try XCTUnwrap(firstPoisonedTick)
+        let freeTick = try XCTUnwrap(firstFreeTick)
+        XCTAssertEqual(contactTicks, 12, "the player walks 12 ticks through the acid")
+        XCTAssertEqual(poisonedTick, 1, "acid poisons the player on the first contact tick")
+        XCTAssertEqual(freeTick, 13, "the step-up leaves the acid on tick 13")
+        XCTAssertTrue(poisonedAtFreeTick, "poison outlasts the contact")
+        for tick in poisonedTick...lastDropTick {
+            XCTAssertGreaterThan(drops[tick] ?? 0, 0,"health falls on tick \(tick)")
+        }
+        XCTAssertEqual(lastDropTick, 251, "poison drains health until tick 251")
+        XCTAssertEqual(slotClearedTick, lastDropTick, "the slot empties on the last drop tick")
+        for tick in (lastDropTick + 1)...scenario.durationTicks {
+            XCTAssertEqual(drops[tick], 0, "health is constant after the poison ends, tick \(tick)")
+        }
+        XCTAssertNil(runner.run.playerStatuses[.poisoned])
+        XCTAssertEqual(runner.run.outcome, .playing)
+        XCTAssertLessThanOrEqual(scenario.durationTicks - lastDropTick, 30, "no idle tail")
+    }
 }

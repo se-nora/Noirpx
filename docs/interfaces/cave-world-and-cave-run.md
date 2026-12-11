@@ -508,11 +508,16 @@ tick ends after step 7):
    leave their remains and loot after the projectile and explosion spawns (see
    [Creature death outputs](#creature-death-outputs)). The player's damage
    follows: bites, then explosions, then creature shots (see
-   [Health and damage](#health-and-damage)). Death returns here.
+   [Health and damage](#health-and-damage)); a blast that reached the body
+   then also stuns it, if the run survived the tick's damage. Death returns
+   here.
 9. **Pickups** (`advancePickups()`): pickups fall, are collected, and age.
-10. **Material damage**: lava, acid and fire cells in the body damage the
+10. **Material contact**: lava, acid and fire cells in the body damage the
     player, in that order; the fire-immunity perk blocks all three. Death
-    returns here.
+    returns here. A player who survives the damage is then burning (fire or
+    lava) or poisoned (acid) when the same cells touch the body, and a wet
+    player with ice in the row under the body is frozen, whatever the
+    fire-immunity perk (see [Health and damage](#health-and-damage)).
 
     10b. **Player statuses** (`advancePlayerStatuses()`): every status duration
     counts down by one tick, then burning and poisoned damage the player (see
@@ -636,7 +641,10 @@ Tests spawn a pickup through the same path with the internal
 - **Explosions.** Every event in `Simulation.explosionDamageEvents` reaches the
   player when some body cell is within the disk `dx*dx + dy*dy <= radius*radius`
   around the event center; all events of a tick add up, and the explosion
-  immunity perk blocks them. The amount is flat inside the disk. A creature
+  immunity perk blocks them. The amount is flat inside the disk. A reaching
+  blast also applies stunned for 60 ticks (potency 0, source `.explosion`),
+  including a radius-0 blast that removes nothing, unless the tick's damage
+  ended the run. A creature
   takes the `power` of `Simulation.lastExplosionDamage` when its center is
   within Chebyshev 4 of the event center, or inside the blast disk of the
   event's radius; along an axis the reach is
@@ -651,8 +659,9 @@ Tests spawn a pickup through the same path with the internal
 - **Materials.** `hazardCellCounts` counts the lava, acid and fire cells in the
   5 x 9 body rectangle. Lava and acid hurt when lava, acid and fire cells
   together number at least `minDamagingCells` = 2; fire hurts from one cell.
-  Lava, acid and fire are applied in that order, so the cause of death is the
-  one that crosses 0.
+  Lava, acid and fire are applied in that order, so the cause of death of the
+  raw step is the one that crosses 0; a player who survives the raw hit and
+  dies of the burning or poison it started is attributed `.fire` or `.poison`.
 - **Falls.** The distance is the landing event's apex-to-landing distance.
 - **Statuses.** `playerStatuses` is a `StatusSlots`, empty at the start of a
   run. `applyPlayerStatus(_:)` stores a `StatusEffect` and returns `true`; a
@@ -663,8 +672,24 @@ Tests spawn a pickup through the same path with the internal
   ticks is gone after exactly N advances. The player's potency is in HP per
   second: burning and poisoned cost `potency * 1000 / 60` thousandths per tick,
   truncated (`statusDamageThousandths(potency:)` over
-  `statusTicksPerSecond = 60`). The other statuses only count down. A tick never
-  applies or refreshes a status.
+  `statusTicksPerSecond = 60`). The other statuses only count down. Ticks
+  apply statuses, each through `applyPlayerStatus(_:)`, so none is applied once
+  the run has ended, including in the tick whose damage ends it:
+
+  | Contact | Status | Ticks | Potency | Source |
+  |---|---|---|---|---|
+  | fire cell in the body | burning | 180 | 5 | `.materialFire` |
+  | lava cell, damaging (see Materials) | burning | 180 | 5 | `.materialLava` |
+  | acid cell, damaging | poisoned | 240 | 3 | `.materialAcid` |
+  | wet, and ice in the row under the body | frozen | 120 | 0 | `.materialIce` |
+  | blast reaching the body | stunned | 60 | 0 | `.explosion` |
+
+  The material statuses are applied in step 10 in the order fire, lava, acid,
+  then ice, and the fire-immunity perk blocks the first three but not frozen
+  or stunned. The row under the body is `y = position.y - 1` over the body's
+  five columns. Frozen needs wet, which nothing applies to the player yet, so
+  it does not occur in play; stunned and frozen only count down and have no
+  effect on movement yet.
 - **Sound.** A hurt sound plays when the shown health dropped in the tick, at
   most once per 20 ticks ([host and input](host-and-input.md)).
 

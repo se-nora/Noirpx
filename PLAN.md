@@ -750,6 +750,10 @@ same base, and rejected:
   creature takes its power within max(radius, 4) cells along an axis (the
   creature rule above). Contract:
   [brush work](docs/interfaces/core-grid-commands.md#brush-work).
+- Hazard statuses accompany raw damage under the same gating (burning from
+  fire and lava, poisoned from acid; fire immunity blocks all three); frozen
+  needs wet plus ice in the support row (the row under the feet); a blast that
+  reaches the body stuns.
 
 ### Rendering and scheduling
 

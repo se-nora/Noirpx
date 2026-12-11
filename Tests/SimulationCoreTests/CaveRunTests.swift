@@ -792,7 +792,8 @@ final class CaveRunTests: XCTestCase {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
         try paintBody(.fire, of: &run)
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.healthThousandths, 100_000 - 33)
+        // Fire's flat 33 plus burning's 83 of the same tick.
+        XCTAssertEqual(run.healthThousandths, 100_000 - 33 - 83)
         XCTAssertEqual(run.lastDamageCause, .fire)
     }
 
@@ -803,8 +804,9 @@ final class CaveRunTests: XCTestCase {
         let cells = hazardCells(of: run)
         XCTAssertGreaterThanOrEqual(cells.lava, 2)
         // Lava throws fire into empty neighbors, so the body may hold both.
-        XCTAssertEqual(run.healthThousandths, 100_000 - cells.lava * 142 - (cells.fire > 0 ? 33 : 0))
-        XCTAssertEqual(run.lastDamageCause, cells.fire > 0 ? .fire : .lava)
+        // Burning's 83 follows the raw damage in the same tick, so the last cause is fire.
+        XCTAssertEqual(run.healthThousandths, 100_000 - cells.lava * 142 - (cells.fire > 0 ? 33 : 0) - 83)
+        XCTAssertEqual(run.lastDamageCause, .fire)
     }
 
     func testAcidDamageReducesHealthPerCell() throws {
@@ -813,8 +815,9 @@ final class CaveRunTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false)
         let cells = hazardCells(of: run)
         XCTAssertGreaterThanOrEqual(cells.acid, 2)
-        XCTAssertEqual(run.healthThousandths, 100_000 - cells.acid * 236)
-        XCTAssertEqual(run.lastDamageCause, .acid)
+        // Poison's 50 follows the raw damage in the same tick, so the last cause is poison.
+        XCTAssertEqual(run.healthThousandths, 100_000 - cells.acid * 236 - 50)
+        XCTAssertEqual(run.lastDamageCause, .poison)
     }
 
     func testHealthZeroDies() throws {
@@ -941,7 +944,8 @@ final class CaveRunTests: XCTestCase {
         try run.paint(.fire, at: hazardCell)
         try run.advance(horizontal: 0, jump: false)
 
-        XCTAssertEqual(run.healthThousandths, 100_000 - 33, "Fire at one body cell should damage")
+        // Fire's flat 33 plus burning's 83 of the same tick.
+        XCTAssertEqual(run.healthThousandths, 100_000 - 33 - 83, "Fire at one body cell should damage")
     }
 
     // MARK: - Determinism with health path

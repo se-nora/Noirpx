@@ -32,4 +32,15 @@ The input-controls-core slice needs a dedicated `InputAdapters` module to house 
 
 ## Result
 
-Pending verification.
+Added the `InputAdapters` library target (depends on `SimulationCore` only) with a
+placeholder source file, and linked its product into the `Noirpx` app target for
+macOS and iOS. No public types yet.
+
+- `GamePresentation` is not a dependency yet; `input-snapshot-contract` adds it
+  if its types need it.
+- No showcase scenario: the change has no visible or behavioral effect.
+
+Unverified: no source writes `import InputAdapters` yet (resolution is inferred
+from the product link and both app builds); iOS was built for the generic
+Simulator only, not a device; no debug-configuration `swift build`; no device
+performance measurement.

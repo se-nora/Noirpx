@@ -326,7 +326,12 @@ public struct CaveRun {
     public private(set) var damageProtectionTimer: Int
     public private(set) var runGold: Int = 0
     public internal(set) var runKills: Int = 0
+    // Play-time origin in the current level's tick frame. Every new level and the
+    // sanctuary restart the tick, so it is rebased and may lie "before" tick 0:
+    // compare with wrapping arithmetic only.
     public private(set) var runStartTick: UInt64 = 0
+    public static func playTimeTicks(tick: UInt64, runStartTick: UInt64) -> UInt64  // tick &- runStartTick
+    public var playTimeTicks: UInt64 { get }             // at the current tick, across all levels
     public private(set) var causeOfDeath: DamageCause? = nil
     public private(set) var lastDamageCause: DamageCause? = nil
     public var flask: Flask = Flask()
@@ -379,6 +384,10 @@ public struct CaveRun {
 
     /// Core-owned shop purchase while in sanctuary.
     public mutating func purchaseSanctuaryOffer(_ id: String) -> SanctuaryPurchaseResult
+
+    /// Adds gold, saturating at `Int.max`; `amount` must be positive. Headless
+    /// tooling only: no player path grants gold.
+    public mutating func grantGold(_ amount: Int)
 
     // Gameplay advance
     /// Advances one tick. See "Tick order and outcome checks" for step-by-step order.
@@ -682,7 +691,9 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `simulation` and `character`, sets `biomeName = "sanctuary"` and
   `sanctuaryState = .inSanctuary(...)`. It does not capture carried state: the
   run is the same value, so its run-scoped fields (gold, kills, wands, flask,
-  material palette, perks, causes, `runStartTick`) stay as they are.
+  material palette, perks, causes) stay as they are. The new simulation restarts
+  the tick, so after stamping the world it rebases `runStartTick` to
+  `currentTick &- elapsed` (the `playTimeTicks` read on entry).
 
 - **`exitSanctuary()`** — takes no purchase; shop purchases happen before it
   through `purchaseSanctuaryOffer(_:)`. Builds a new `CaveRun` for the
@@ -704,8 +715,9 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `captureCarriedState()` / `applyCarriedState(_:)` copies the run-scoped
   state into the new level's run: `wands`, `runGold`, `flask`,
   `materialPalette`, `runKills`, `activePerks`, `perkMaxHealthBonus`, `perkFasterManaRegenMultiplier`,
-  `baseWandManaRegen`, `health`, `runStartTick`, `causeOfDeath`,
-  `lastDamageCause` and `damageProtectionTimer`, then reapplies the perks
+  `baseWandManaRegen`, `health`, `playTimeTicks` (applied as
+  `runStartTick = currentTick &- playTimeTicks` in the new run's tick frame),
+  `causeOfDeath`, `lastDamageCause` and `damageProtectionTimer`, then reapplies the perks
   (which caps `health` at the new maximum). Per-level state (creatures,
   biome hazards, excavation totals, id counters) is not carried: a new run
   starts it fresh. Used by `exitSanctuary()` and by the `.noSanctuary` branch

@@ -22,7 +22,7 @@ without a window and identical on macOS and iOS.
 - **Tree**: `GameUI.standard` lays out its children at scale 1 on the canvas,
   in draw order: `HudBar`, `WandSlotStrip`, `HoverLabel`, `InventoryPanel`,
   `MaterialPicker`, `DebugPanel`, `WandEditPanel`, `WorldMap`, `TouchControls`,
-  `SandboxPlayback`, then the screens `TitleScreen`, `SeedEntry`,
+  `SanctuaryPanel`, `SandboxPlayback`, then the screens `TitleScreen`, `SeedEntry`,
   `SandboxList`, `DeathSummary`, `CraftingPanel`, `PauseOverlay`,
   `SlotPicker`, `SlotConfirmDialog`, `SettingsScreen`. Later children draw over
   earlier ones, so a screen covers the in-game HUD. The crafting panel opens
@@ -75,8 +75,11 @@ catch clicks through it.
   (levitation energy) and FL (flask fill) rows with a label left of each
   bar, and flask material swatches under them. Current mana lives here
   because it changes with every cast; the wand's mana cap is wand
-  information and lives in the inventory. Display-only: no hit regions, so clicks over it reach
-  the world.
+  information and lives in the inventory. Under the swatches a right-aligned
+  `Exit <n>` line shows the cells left down to the cave's exit
+  (`cellsToExit`), since the cave has no exit marker to walk to; it is absent
+  where there is no exit (sanctuary, streamed and sandbox runs).
+  Display-only: no hit regions, so clicks over it reach the world.
 - **`WandSlotStrip`**: a horizontal strip anchored at the safe-area
   left edge (`safeLeft`), 8 pt below the `HudBar` bottom, showing the active
   wand's spell slots. Each slot is a square cell: spell color (mapped by name
@@ -230,7 +233,7 @@ consumes the key down, so no `^` is left pending to compose with the next key.
   sanctuary wall (yellow, in the sanctuary band), biome band boundaries
   (horizontal gray lines), spawn pad (orange), player position (green).
 - **Legend**: top-left inside the map border: Gold, Magic Liquid, Sanctuary,
-  Biome, Spawn, Goal.
+  Biome, Spawn.
 - **Reset**: cleared on Restart, New Run, and level advance. Not persisted
   across app sessions.
 
@@ -396,14 +399,38 @@ worker side.
   `GameModel.handleActionTag` acts only on the last five (the title button is
   reached from the title screen); every other tag is ignored there.
 
-## Sanctuary tags
+## Sanctuary panel
 
-`DisplayActionTag.buySanctuarySpell(index)` (`"buySanctuarySpell:0"`),
-`.buySanctuaryWand` and `.exitSanctuary` are handled by `GameModel`: they buy
-the indexed spell offer or the wand offer (`purchaseSanctuaryOffer`) or leave
-the sanctuary. The standard tree has no sanctuary shop component, because the
-app has no path into the sanctuary; a shop component joins `GameUI.standard`
-together with that path.
+`SanctuaryPanelComponent` is the sanctuary's shop and way out. It shows only
+while the player is playing in a sanctuary (`inSanctuary`, run not ended, no
+sandbox playback) with no title, pause, settings, slot or crafting screen, no
+inventory, material picker, debug panel or world map, and no wand edit open
+over the game. Wand edit therefore replaces it, and it comes back when wand
+edit closes.
+
+- **Layout**: centred at the bottom of the safe area, above the touch button
+  row and the hover-label pill. Top to bottom: `Gold <runGold>`, one row per
+  offer (the spells in shop order, then `Wand (N slots)`), then `Edit Wand` and
+  `Continue` buttons. An empty shop shows `Sold out`. Rows and buttons are as
+  tall as a touch button; a title too wide for its column is cut and ended with
+  `..`. Offers take one column, or two when one would reach above the safe
+  area (a phone in landscape): the left column holds the first half of the rows,
+  rounded up, top to bottom, and the right column the rest. Row order, and so
+  each row's key and tag, is the same in both.
+- **Affordability**: an affordable row is a hit region. A row the run's gold
+  does not cover is dim and has none.
+- **Clicks**: the panel backing is a `.hudPanel` hit region, so a click on the
+  panel never reaches the world. Rows send
+  `DisplayActionTag.buySanctuarySpell(index)` (`"buySanctuarySpell:0"`) or
+  `.buySanctuaryWand`, the buttons `.enterWandEdit` and `.exitSanctuary`;
+  `GameModel` buys the offer (`purchaseSanctuaryOffer`), opens wand edit, or
+  leaves the sanctuary.
+- **Keys** (`SanctuaryPanelKey`): `Return` Continue, `E` Edit Wand, and `G`,
+  `H`, `J`, `K`, `L`, `U` buy the first six rows from the top; a row past those
+  has no key and is click-only. The panel prints each key beside its row or
+  button, except with touch controls. `actionTag(for:state:)` gives the tag a
+  key stands for, nil when the panel is hidden or the row is missing or
+  unaffordable.
 
 ## Headless renderers
 

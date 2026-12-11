@@ -27,15 +27,14 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: xRange, y: yRange)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: -100)
-        let goal = CellPosition(x: 0, y: 100)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
         let firstRevealed = map.revealedCount
         #expect(firstRevealed > 0)
 
         // Second tick with overlapping viewport — revealed count should not decrease
         let snapshot2 = makeSnapshot(tick: 2, materialAt: { _ in .empty })
-        map.update(snapshot: snapshot2, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot2, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
         let secondRevealed = map.revealedCount
         #expect(secondRevealed >= firstRevealed, "Revealed cells should not decrease")
 
@@ -44,7 +43,7 @@ struct WorldMapTests {
         let expandedY = -20...20
         let expandedRange = FixtureViewport.CellRange(x: expandedX, y: expandedY)
         let snapshot3 = makeSnapshot(tick: 3, materialAt: { _ in .empty })
-        map.update(snapshot: snapshot3, visibleCells: expandedRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot3, visibleCells: expandedRange, biomeConfig: biomeConfig, spawn: spawn)
         #expect(map.revealedCount > secondRevealed, "Expanded viewport should reveal more cells")
     }
 
@@ -54,19 +53,18 @@ struct WorldMapTests {
         var map = WorldMap(extents: extents, blockSize: 4)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: -100)
-        let goal = CellPosition(x: 0, y: 100)
 
         // Tick 1: camera at x=0
         let vp1 = FixtureViewport.CellRange(x: (-50)...50, y: (-150)...(-50)) // around spawn
         let snap1 = makeSnapshot(tick: 1, materialAt: { _ in .empty })
-        map.update(snapshot: snap1, visibleCells: vp1, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snap1, visibleCells: vp1, biomeConfig: biomeConfig, spawn: spawn)
         let revealed1 = map.revealedCount
         #expect(revealed1 > 0)
 
         // Tick 2: camera moves right by >viewport width (no overlap)
         let vp2 = FixtureViewport.CellRange(x: 60...160, y: (-150)...(-50))
         let snap2 = makeSnapshot(tick: 2, materialAt: { _ in .empty })
-        map.update(snapshot: snap2, visibleCells: vp2, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snap2, visibleCells: vp2, biomeConfig: biomeConfig, spawn: spawn)
         let revealed2 = map.revealedCount
         #expect(revealed2 > revealed1, "Moving camera should reveal new blocks")
     }
@@ -84,9 +82,8 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: 0...10, y: 0...10)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         // Gold at world (5,5) -> map cell ((5 - (-512))/4, (5 - (-256))/4)
         let mx = (5 - extents.minX) / 4
@@ -114,9 +111,8 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: xRange, y: yRange)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         let mx = (10 - extents.minX) / 4
         let my = (20 - extents.minY) / 4
@@ -136,9 +132,8 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: 0...20, y: 0...20)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         let mx = (10 - extents.minX) / 4
         let my = (10 - extents.minY) / 4
@@ -157,9 +152,8 @@ struct WorldMapTests {
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         #expect(biomeConfig.bands.count >= 2, "Biome config should have at least 2 bands for boundaries")
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         // Biome boundaries are computed from biomeConfig bands (independent of viewport)
         #expect(map.biomeBoundaryRows.count >= 1, "Should have biome boundaries at band transitions within map bounds")
@@ -186,9 +180,8 @@ struct WorldMapTests {
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let viewportRange = FixtureViewport.CellRange(x: 0...1023, y: 0...511)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         // Deep/mid boundary (deep upperBound + 1 = deepTop) should map to lower map rows
         // Surface boundary (surface upperBound + 1 = midTop) should map to upper map rows
@@ -209,40 +202,51 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: xRange, y: yRange)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: -100)
-        let goal = CellPosition(x: 0, y: 100)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         let spawnMx = (0 - extents.minX) / 4
         let spawnMy = (-100 - extents.minY) / 4
         #expect(map.has(.spawnPad, mx: spawnMx, my: spawnMy), "Spawn pad should be marked")
 
-        // Goal not in viewport yet — should not be marked as spawn pad cell
-        let goalMx = (0 - extents.minX) / 4
-        let goalMy = (100 - extents.minY) / 4
-        #expect(!map.has(.spawnPad, mx: goalMx, my: goalMy), "Goal cell should not be marked as spawn")
+        // A block away from the spawn is not marked as the spawn pad.
+        let farMx = (0 - extents.minX) / 4
+        let farMy = (100 - extents.minY) / 4
+        #expect(!map.has(.spawnPad, mx: farMx, my: farMy), "Only the spawn cell should be marked as spawn")
     }
 
-    @Test("Goal POI marked when goal block is explored")
-    func goalPoiMarked() {
+    @Test("The map draws no goal marker or legend entry")
+    func testMapDrawsNoGoalMarkerOrLegendEntry() {
         let extents = CaveWorldExtents(minX: -512, maxX: 511, minY: -256, maxY: 255)
         var map = WorldMap(extents: extents, blockSize: 4)
 
         let snapshot = makeSnapshot(tick: 1, materialAt: { _ in .empty })
-        // Goal at (0, 100) -> viewport covering that area
+        // The cave's goal block, around (0, 100), is explored.
         let xRange = (-10)...10
         let yRange = 90...110
         let viewportRange = FixtureViewport.CellRange(x: xRange, y: yRange)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: -100)
-        let goal = CellPosition(x: 0, y: 100)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
+        #expect(map.isRevealed(mx: (0 - extents.minX) / 4, my: (100 - extents.minY) / 4))
 
-        let goalMx = (0 - extents.minX) / 4
-        let goalMy = (100 - extents.minY) / 4
-        #expect(map.has(.goal, mx: goalMx, my: goalMy), "Goal POI should be marked when goal block is explored")
-        #expect(!map.has(.spawnPad, mx: goalMx, my: goalMy), "Goal cell should not be marked as spawn")
+        let state = DisplayListState(
+            version: "0.0.0", worldKind: .cave, seed: 42, worldWidth: 1024, worldHeight: 512,
+            tick: 1, selectedMaterial: .sand, worldMap: map, worldMapOpen: true,
+            viewportWidth: 480, viewportHeight: 270)
+        let list = standardHUDList(width: 480, height: 270, state: state)
+        let labels = list.items.flatMap { item -> [String] in
+            if case .text(_, let runs, _) = item { return runs.map(\.text) }
+            return []
+        }
+        #expect(labels.contains("Spawn"), "the legend is drawn")
+        #expect(!labels.contains("Goal"))
+        let pixels = DisplayListRaster.rasterize(list)
+        let magenta = stride(from: 0, to: pixels.count, by: 4).contains {
+            pixels[$0] == 255 && pixels[$0 + 1] == 0 && pixels[$0 + 2] == 255
+        }
+        #expect(!magenta, "no magenta goal marker or swatch")
     }
 
     @Test("POI not marked on unexplored cells")
@@ -259,9 +263,8 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: 0...10, y: 0...10)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         let goldMx = (100 - extents.minX) / 4
         let goldMy = (100 - extents.minY) / 4
@@ -279,9 +282,8 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: 0...10, y: 0...10)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         // Viewport covers map cells mx: 128..130, my: 64..66
         // Check cells well outside that range
@@ -300,24 +302,23 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: 0...10, y: 0...10)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
         let countAfterTick5 = map.revealedCount
 
         // Re-process tick 5 — should be ignored
         let snapshot5Again = makeSnapshot(tick: 5, materialAt: { _ in .empty })
-        map.update(snapshot: snapshot5Again, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot5Again, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
         #expect(map.revealedCount == countAfterTick5, "Equal tick should be skipped")
 
         // Tick 4 — stale, should be ignored
         let snapshot4 = makeSnapshot(tick: 4, materialAt: { _ in .empty })
-        map.update(snapshot: snapshot4, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot4, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
         #expect(map.revealedCount == countAfterTick5, "Stale tick should be skipped")
 
         // Tick 6 — should process
         let snapshot6 = makeSnapshot(tick: 6, materialAt: { _ in .empty })
-        map.update(snapshot: snapshot6, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot6, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
         #expect(map.revealedCount >= countAfterTick5, "Newer tick should process")
     }
 
@@ -367,7 +368,7 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: 0...255, y: 0...127)
 
         map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig,
-                   spawn: run.world.spawn, goal: run.world.goal)
+                   spawn: run.world.spawn)
 
         // Digest unchanged after map processing (WorldMap never mutates snapshot)
         #expect(snapshot.digest == digestBefore, "Snapshot digest must not change after WorldMap.update")
@@ -385,9 +386,8 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: (-10)...10, y: (-10)...10)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: -100)
-        let goal = CellPosition(x: 0, y: 100)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
         #expect(map.revealedCount > 0)
         #expect(map.biomeBoundaryRows.count >= 1)
         #expect(map.lastUpdatedTick != nil)
@@ -424,9 +424,8 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: 0...10, y: 0...10)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         let screenRect = DisplayRect(x: 0, y: 0, width: 480, height: 270)
         let items = WorldMapOverlay.makeItems(map: map, screenRect: screenRect, playerWorldPos: spawn)
@@ -460,7 +459,7 @@ struct WorldMapTests {
         let legendTexts = items.compactMap { item -> DisplayRect? in
             if case .text(let rect, _, _) = item { return rect } else { return nil }
         }
-        #expect(legendTexts.count == 6)
+        #expect(legendTexts.count == 5)
         for rect in legendTexts {
             #expect(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height,
                     "legend label \(rect) outside \(width)x\(height)")
@@ -482,9 +481,8 @@ struct WorldMapTests {
         let viewportRange = FixtureViewport.CellRange(x: 0...10, y: 0...10)
         let biomeConfig = CaveBiomeRoster.config(forLevel: 1, height: 512)
         let spawn = CellPosition(x: 0, y: 0)
-        let goal = CellPosition(x: 100, y: 0)
 
-        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: viewportRange, biomeConfig: biomeConfig, spawn: spawn)
 
         let state = DisplayListState(
             version: "0.44.0",
@@ -580,7 +578,6 @@ struct WorldMapTests {
     func incrementalUpdateMatchesBaseline() {
         let extents = CaveWorldExtents(minX: 0, maxX: 127, minY: 0, maxY: 63)
         let spawn = CellPosition(x: -1, y: -1)
-        let goal = CellPosition(x: -2, y: -2)
 
         var cells00a = [Material](repeating: .empty, count: 64 * 64)
         cells00a[0] = .gold
@@ -633,12 +630,12 @@ struct WorldMapTests {
         let vp1 = FixtureViewport.CellRange(x: 0...7, y: 0...7)
         let vp2 = FixtureViewport.CellRange(x: 64...71, y: 0...7)
 
-        incrementalMap.update(snapshot: tick1Incremental, visibleCells: vp1, biomeConfig: nil, spawn: spawn, goal: goal)
-        rebuildMap.update(snapshot: tick1Rebuild, visibleCells: vp1, biomeConfig: nil, spawn: spawn, goal: goal)
+        incrementalMap.update(snapshot: tick1Incremental, visibleCells: vp1, biomeConfig: nil, spawn: spawn)
+        rebuildMap.update(snapshot: tick1Rebuild, visibleCells: vp1, biomeConfig: nil, spawn: spawn)
         #expect(incrementalMap == rebuildMap, "Tick 1: incremental must match full rebuild")
 
-        incrementalMap.update(snapshot: tick2Incremental, visibleCells: vp2, biomeConfig: nil, spawn: spawn, goal: goal)
-        rebuildMap.update(snapshot: tick2Rebuild, visibleCells: vp2, biomeConfig: nil, spawn: spawn, goal: goal)
+        incrementalMap.update(snapshot: tick2Incremental, visibleCells: vp2, biomeConfig: nil, spawn: spawn)
+        rebuildMap.update(snapshot: tick2Rebuild, visibleCells: vp2, biomeConfig: nil, spawn: spawn)
         #expect(incrementalMap == rebuildMap, "Tick 2: incremental must match full rebuild")
     }
 
@@ -646,7 +643,6 @@ struct WorldMapTests {
     func staleChunkPruning() {
         let extents = CaveWorldExtents(minX: 0, maxX: 63, minY: 0, maxY: 63)
         let spawn = CellPosition(x: -1, y: -1)
-        let goal = CellPosition(x: -2, y: -2)
 
         // Whole chunk (0,0) filled with gold.
         let cells = [Material](repeating: .gold, count: 64 * 64)
@@ -660,7 +656,7 @@ struct WorldMapTests {
             blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
         var map = WorldMap(extents: extents, blockSize: 4)
         let vp1 = FixtureViewport.CellRange(x: 0...3, y: 0...3)
-        map.update(snapshot: tick1, visibleCells: vp1, biomeConfig: nil, spawn: spawn, goal: goal)
+        map.update(snapshot: tick1, visibleCells: vp1, biomeConfig: nil, spawn: spawn)
         #expect(map.has(.gold, mx: 0, my: 0), "Tick 1: gold POI marked for revealed block")
 
         // Tick 2: chunk removed (fullKeys empty). Reveal new block (4..7, 4..7)
@@ -670,7 +666,7 @@ struct WorldMapTests {
             chunks: SimulationSnapshot.IncrementalChunks(dirty: [], fullKeys: [], allCount: 0, all: [:]),
             blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
         let vp2 = FixtureViewport.CellRange(x: 4...7, y: 4...7)
-        map.update(snapshot: tick2, visibleCells: vp2, biomeConfig: nil, spawn: spawn, goal: goal)
+        map.update(snapshot: tick2, visibleCells: vp2, biomeConfig: nil, spawn: spawn)
         #expect(!map.has(.gold, mx: 1, my: 1), "Tick 2: pruned chunk must not contribute gold")
         #expect(map.isRevealed(mx: 1, my: 1), "Tick 2: new block should be revealed")
     }
@@ -679,7 +675,6 @@ struct WorldMapTests {
     func resetClearsChunkCache() {
         let extents = CaveWorldExtents(minX: 0, maxX: 63, minY: 0, maxY: 63)
         let spawn = CellPosition(x: -1, y: -1)
-        let goal = CellPosition(x: -2, y: -2)
 
         var cells = [Material](repeating: .empty, count: 64 * 64)
         cells[0] = .gold
@@ -692,7 +687,7 @@ struct WorldMapTests {
 
         var map = WorldMap(extents: extents, blockSize: 4)
         let vp = FixtureViewport.CellRange(x: 0...3, y: 0...3)
-        map.update(snapshot: snapshot, visibleCells: vp, biomeConfig: nil, spawn: spawn, goal: goal)
+        map.update(snapshot: snapshot, visibleCells: vp, biomeConfig: nil, spawn: spawn)
         #expect(map.has(.gold, mx: 0, my: 0), "Gold marked before reset")
 
         map.reset()
@@ -708,7 +703,7 @@ struct WorldMapTests {
             chunks: SimulationSnapshot.IncrementalChunks(dirty: [], fullKeys: allKeys, allCount: 1, all: [emptyChunk.position: emptyChunk]),
             blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
         let vp2 = FixtureViewport.CellRange(x: 4...7, y: 4...7)
-        map.update(snapshot: tick2, visibleCells: vp2, biomeConfig: nil, spawn: spawn, goal: goal)
+        map.update(snapshot: tick2, visibleCells: vp2, biomeConfig: nil, spawn: spawn)
         #expect(!map.has(.gold, mx: 1, my: 1), "After reset, stale gold must not reappear on new block")
         #expect(map.isRevealed(mx: 1, my: 1), "New block should be revealed")
     }
@@ -717,7 +712,6 @@ struct WorldMapTests {
     func tickGapTriggersFullRebuild() {
         let extents = CaveWorldExtents(minX: 0, maxX: 127, minY: 0, maxY: 63)
         let spawn = CellPosition(x: -1, y: -1)
-        let goal = CellPosition(x: -2, y: -2)
 
         // Tick 1: chunk (0,0) all gold.
         let goldCells = [Material](repeating: .gold, count: 64 * 64)
@@ -733,7 +727,7 @@ struct WorldMapTests {
             blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
         var map = WorldMap(extents: extents, blockSize: 4)
         map.update(snapshot: tick1, visibleCells: FixtureViewport.CellRange(x: 0...3, y: 0...3),
-                   biomeConfig: nil, spawn: spawn, goal: goal)
+                   biomeConfig: nil, spawn: spawn)
         #expect(map.has(.gold, mx: 0, my: 0), "Tick 1: gold POI marked")
 
         // Tick 3 (gap of 2): chunk (0,0) was emptied in tick 2, but tick 3's
@@ -752,7 +746,7 @@ struct WorldMapTests {
         // Reveal a new block (1,1) inside chunk (0,0). If stale gold survived,
         // this block would be marked gold.
         map.update(snapshot: tick3, visibleCells: FixtureViewport.CellRange(x: 4...7, y: 4...7),
-                   biomeConfig: nil, spawn: spawn, goal: goal)
+                   biomeConfig: nil, spawn: spawn)
         #expect(map.isRevealed(mx: 1, my: 1), "New block revealed")
         #expect(!map.has(.gold, mx: 1, my: 1), "Tick gap: stale gold must not survive full rebuild")
     }
@@ -761,7 +755,6 @@ struct WorldMapTests {
     func offMapViewportMergesDirty() {
         let extents = CaveWorldExtents(minX: 0, maxX: 63, minY: 0, maxY: 63)
         let spawn = CellPosition(x: -1, y: -1)
-        let goal = CellPosition(x: -2, y: -2)
 
         var goldCellsA = [Material](repeating: .empty, count: 64 * 64)
         goldCellsA[0] = .gold
@@ -773,7 +766,7 @@ struct WorldMapTests {
             blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
         var map = WorldMap(extents: extents, blockSize: 4)
         map.update(snapshot: tick1, visibleCells: FixtureViewport.CellRange(x: 0...3, y: 0...3),
-                   biomeConfig: nil, spawn: spawn, goal: goal)
+                   biomeConfig: nil, spawn: spawn)
         #expect(map.has(.gold, mx: 0, my: 0), "Tick 1: gold POI marked")
 
         // Tick 2: chunk changes (gold moves from local (0,0) to (4,4)), but the
@@ -786,7 +779,7 @@ struct WorldMapTests {
             chunks: SimulationSnapshot.IncrementalChunks(dirty: [goldChunkB], fullKeys: allKeys, allCount: 1, all: [goldChunkB.position: goldChunkB]),
             blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
         map.update(snapshot: tick2, visibleCells: FixtureViewport.CellRange(x: 0...3, y: 1000...1007),
-                   biomeConfig: nil, spawn: spawn, goal: goal)
+                   biomeConfig: nil, spawn: spawn)
 
         // Tick 3: clean tick (dirty empty), contiguous with tick 2. Reveal block
         // (1,1) = world cells (4..7, 4..7), where gold now lives. If tick 2's
@@ -796,7 +789,7 @@ struct WorldMapTests {
             chunks: SimulationSnapshot.IncrementalChunks(dirty: [], fullKeys: allKeys, allCount: 1, all: [goldChunkB.position: goldChunkB]),
             blastFlash: BlastFlash(cells: [], tick: 0), projectiles: [], debris: [], rigidBodies: [])
         map.update(snapshot: tick3, visibleCells: FixtureViewport.CellRange(x: 4...7, y: 4...7),
-                   biomeConfig: nil, spawn: spawn, goal: goal)
+                   biomeConfig: nil, spawn: spawn)
         #expect(map.isRevealed(mx: 1, my: 1), "New block revealed")
         #expect(map.has(.gold, mx: 1, my: 1), "Off-map tick must have merged dirty chunk into cache")
     }

@@ -1,5 +1,6 @@
 #if os(macOS)
 import GamePersistence
+import GamePresentation
 import XCTest
 @testable import Noirpx
 
@@ -79,8 +80,44 @@ final class HeadlessStateRouteTests: XCTestCase {
             if route.name == "sanctuary" {
                 // Its screen is `playing`, as for a run that never got there.
                 XCTAssertTrue(session.clickableElements().map(\.tag).contains(.exitSanctuary))
+                try await buyWithPanelKey(session, host)
             }
         }
+    }
+
+    /// A panel key typed through the app's event dispatch buys once: neither
+    /// its release nor a repeat buys the next offer.
+    private func buyWithPanelKey(_ session: HeadlessSession, _ host: HeadlessHost) async throws {
+        func run(_ line: String) async {
+            let reply = await session.execute(line)
+            XCTAssertTrue(reply.ok, "sanctuary: \(line): \(reply.json)")
+        }
+        func shop() throws -> (gold: Int, rows: [SanctuaryPanelRow]) {
+            let bundle = try XCTUnwrap(host.model.currentBundle)
+            guard case .inSanctuary(_, let inventory, _) = bundle.sanctuaryState else {
+                return try XCTUnwrap(nil as (Int, [SanctuaryPanelRow])?, "not in the sanctuary")
+            }
+            return (bundle.runGold, SanctuaryPanelComponent.rows(inventory: inventory, gold: bundle.runGold))
+        }
+
+        await run("grant-gold 1000")
+        await run("frames 30")
+        let before = try shop()
+        let price = try XCTUnwrap(before.rows.first).price
+        await run("key g")
+        await run("frames 30")
+        let bought = try shop()
+        XCTAssertEqual(bought.rows.count, before.rows.count - 1)
+        XCTAssertEqual(bought.gold, before.gold - price)
+
+        // A repeat that did buy would have an affordable offer to take.
+        XCTAssertEqual(bought.rows.first?.affordable, true)
+        host.keyDown(keyCode: 5, characters: "g", isARepeat: true)
+        await run("frames 30")
+        let repeated = try shop()
+        XCTAssertEqual(repeated.rows.count, bought.rows.count)
+        XCTAssertEqual(repeated.gold, bought.gold)
+        host.keyUp(keyCode: 5, characters: "g")
     }
 }
 #endif

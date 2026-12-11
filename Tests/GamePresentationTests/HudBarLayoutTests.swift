@@ -212,12 +212,75 @@ final class HudBarLayoutTests: XCTestCase {
         XCTAssertEqual(lv?.0.width, bars[2].width / 2, "LV fill is 5/10 of the bar")
     }
 
+    // MARK: - Exit readout
+
+    func testExitReadoutDrawsUnderTheClusterInsideTheSafeArea() throws {
+        let insets = HUDInsets(top: 30, right: 24)
+        let (list, frame) = render(insets: insets, cellsToExit: 12)
+        let isExit: (DisplayItem) -> Bool = {
+            if case .text(_, let runs, _) = $0 { return runs.map(\.text) == ["Exit 12"] }
+            return false
+        }
+        let exit = try XCTUnwrap(list.items.first(where: isExit)?.frame)
+        XCTAssertGreaterThanOrEqual(exit.x, 0)
+        XCTAssertGreaterThanOrEqual(exit.y, insets.top)
+        XCTAssertLessThanOrEqual(exit.x + exit.width, canvasWidth - insets.right)
+        for rect in list.items.filter({ !isExit($0) }).compactMap(\.frame) {
+            XCTAssertLessThanOrEqual(rect.y + rect.height, exit.y, "\(rect) reaches the exit line")
+        }
+        XCTAssertEqual(exit.y + exit.height, frame.rect.y + frame.rect.height, "the frame covers the line")
+    }
+
+    func testNoExitReadoutWithoutAnExit() {
+        let (list, frame) = render(insets: .zero)
+        XCTAssertFalse(texts(list).contains { $0.hasPrefix("Exit") })
+        let (_, withExit) = render(insets: .zero, cellsToExit: 0)
+        XCTAssertGreaterThan(withExit.rect.height, frame.rect.height)
+    }
+
+    func testNoExitReadoutDuringSandboxPlayback() {
+        let (list, _) = render(insets: .zero, cellsToExit: 12,
+                               sandboxPlayback: SandboxPlaybackDisplay(title: "Scenario"))
+        XCTAssertEqual(list.items, [])
+    }
+
+    func testWandSlotStripMakesRoomForTheExitReadout() {
+        let provider = ScaledFrameProvider(scale: 1, outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
+        func frames(cellsToExit: Int?) -> (bar: DisplayRect, strip: DisplayRect) {
+            let state = DisplayListState(
+                version: "test", worldKind: .cave, seed: 42, worldWidth: 800, worldHeight: 450, tick: 100,
+                cellsToExit: cellsToExit, outcome: .playing, selectedMaterial: .sand,
+                wand: Wand(), viewportWidth: canvasWidth, viewportHeight: canvasHeight)
+            var list = DisplayList(width: canvasWidth, height: canvasHeight)
+            var bar = HudBar()
+            bar.renderScaled(into: &list, state: state, provider: provider)
+            var strip = WandSlotStrip()
+            strip.renderScaled(into: &list, state: state, provider: provider)
+            return (bar.frame.rect, strip.frame.rect)
+        }
+        let without = frames(cellsToExit: nil)
+        let with = frames(cellsToExit: 12)
+        XCTAssertGreaterThan(with.strip.height, 0)
+        XCTAssertGreaterThanOrEqual(with.strip.y, with.bar.y + with.bar.height, "strip covers the exit line")
+        XCTAssertEqual(with.strip.y - without.strip.y, with.bar.height - without.bar.height)
+        XCTAssertGreaterThan(with.strip.y, without.strip.y)
+    }
+
+    private func texts(_ list: DisplayList) -> [String] {
+        list.items.flatMap { item -> [String] in
+            if case .text(_, let runs, _) = item { return runs.map(\.text) }
+            return []
+        }
+    }
+
     // MARK: - Helpers
 
     private func render(insets: HUDInsets,
                         flaskContents: [Material: Int] = [.water: 20],
                         manaPool: ManaPool = ManaPool(),
-                        width: Int? = nil) -> (DisplayList, ComponentFrame) {
+                        width: Int? = nil,
+                        cellsToExit: Int? = nil,
+                        sandboxPlayback: SandboxPlaybackDisplay? = nil) -> (DisplayList, ComponentFrame) {
         var ui = GameUI(outputHeight: canvasHeight, designHeight: canvasHeight,
                         outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
         ui.addChild(HudBar())
@@ -228,6 +291,7 @@ final class HudBarLayoutTests: XCTestCase {
             worldWidth: 800,
             worldHeight: 450,
             tick: 100,
+            cellsToExit: cellsToExit,
             outcome: .playing,
             health: 3,
             maxHealth: 3,
@@ -239,7 +303,8 @@ final class HudBarLayoutTests: XCTestCase {
             manaPool: manaPool,
             viewportWidth: width ?? canvasWidth,
             viewportHeight: canvasHeight,
-            safeAreaInsets: insets
+            safeAreaInsets: insets,
+            sandboxPlayback: sandboxPlayback
         )
         let list = ui.displayList(state: state)
         let frame = ui.children.first?.frame ?? ComponentFrame(origin: .zero, size: .zero)

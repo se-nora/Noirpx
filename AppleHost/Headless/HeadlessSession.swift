@@ -210,6 +210,11 @@ final class HeadlessSession {
                 throw CommandFailure(message: "dig-to-exit needs a cave run being played")
             }
             await settle()
+        case .grantGold(let amount):
+            guard host.model.grantHeadlessGold(amount) else {
+                throw CommandFailure(message: "grant-gold needs a Cave Run in the sanctuary")
+            }
+            await settle()
         case .capture(let name):
             return try await capture(name)
         case .recordStart(let name):

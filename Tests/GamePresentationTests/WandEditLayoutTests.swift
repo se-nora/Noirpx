@@ -54,7 +54,6 @@ struct WandEditLayoutTests {
             craftingGrid: CraftingGrid(),
             worldMap: nil,
             sanctuaryState: .inSanctuary(level: 1, shopInventory: inventory, enteredAtTick: 0),
-            sanctuaryShopInventory: inventory,
             wandEditMode: wandEditMode,
             wandEditBuffer: buffer
         )

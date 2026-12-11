@@ -13,6 +13,7 @@ struct HeadlessKey: Equatable {
         let printable: [(String, UInt16)] = [
             ("a", 0), ("d", 2), ("w", 13), ("r", 15), ("n", 45), ("c", 8), ("v", 9), ("b", 11),
             ("t", 17), ("f", 3), ("q", 12), ("m", 46),
+            ("e", 14), ("g", 5), ("h", 4), ("j", 38), ("k", 40), ("l", 37), ("u", 32),
             ("1", 18), ("2", 19), ("3", 20), ("4", 21), ("5", 23), ("6", 22), ("7", 26), ("8", 28),
             ("9", 25), ("0", 29),
             ("[", 33), ("]", 30), ("-", 27), ("=", 24), ("^", 50),
@@ -21,6 +22,7 @@ struct HeadlessKey: Equatable {
             HeadlessKey(name: "escape", keyCode: 53, characters: "\u{1B}"),
             HeadlessKey(name: "tab", keyCode: 48, characters: "\t"),
             HeadlessKey(name: "space", keyCode: 49, characters: " "),
+            HeadlessKey(name: "return", keyCode: 36, characters: "\r"),
             HeadlessKey(name: "left", keyCode: 123, characters: "\u{F702}"),
             HeadlessKey(name: "right", keyCode: 124, characters: "\u{F703}"),
             HeadlessKey(name: "up", keyCode: 126, characters: "\u{F700}"),
@@ -65,6 +67,8 @@ enum HeadlessCommand: Equatable {
     case state
     /// Clears a shaft under the character down past the cave's exit band.
     case digToExit
+    /// Adds gold to the run in the sanctuary.
+    case grantGold(Int)
     case capture(name: String)
     case recordStart(name: String)
     case recordStop
@@ -73,6 +77,7 @@ enum HeadlessCommand: Equatable {
     static let defaultUntilTimeoutMilliseconds = 60_000
     static let millisecondsRange = 0...3_600_000
     static let framesRange = 1...216_000
+    static let grantGoldRange = 1...1_000_000
 
     struct ParseError: Error, Equatable, CustomStringConvertible {
         let description: String
@@ -227,6 +232,9 @@ enum HeadlessCommand: Equatable {
         case "dig-to-exit":
             try expect(0, "dig-to-exit")
             return .digToExit
+        case "grant-gold":
+            try expect(1, "grant-gold N")
+            return .grantGold(try integer(words[0], grantGoldRange, "N"))
         case "capture":
             try expect(1, "capture NAME")
             return .capture(name: try stem(words[0]))

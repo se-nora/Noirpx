@@ -22,6 +22,9 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     var onCycleMaterial: ((Bool) -> Void)?
     /// Material shortcut keys `1`–`9`, `0`: called with the character pressed.
     var onSelectMaterialShortcut: ((Character) -> Void)?
+    /// Sanctuary panel keys (Return, E, G H J K L U): called with the key and
+    /// whether this is its first key-down. Returns whether the panel claimed it.
+    var onPanelKey: ((SanctuaryPanelKey, Bool) -> Bool)?
     var onToggleInventory: (() -> Void)?
     var onToggleMaterialPicker: (() -> Void)?
     var onToggleDebugPanel: (() -> Void)?
@@ -62,6 +65,8 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     /// elsewhere on the layout toggles the panel too, but only when no other
     /// binding claims its key code (checked last).
     private static let debugPanelKeyCodes: Set<UInt16> = [10, 50]
+    /// A, D, W, Space and the left, right and up arrows.
+    private static let movementKeyCodes: Set<UInt16> = [0, 2, 13, 49, 123, 124, 126]
     private var keyMonitor: ScopedRegistration?
     private var resignObserver: ScopedRegistration?
     private var hoverTrackingArea: NSTrackingArea?
@@ -224,7 +229,15 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
                 }
                 return nil
             }
-            guard [UInt16(0), 2, 13, 49, 123, 124, 126].contains(event.keyCode) else { return event }
+            // Sanctuary panel keys, claimed only while the panel shows.
+            if !Self.movementKeyCodes.contains(event.keyCode),
+               event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+               let character = event.charactersIgnoringModifiers?.lowercased().first,
+               let key = SanctuaryPanelKey(character: character),
+               self.onPanelKey?(key, event.type == .keyDown && !event.isARepeat) == true {
+                return nil
+            }
+            guard Self.movementKeyCodes.contains(event.keyCode) else { return event }
             if event.type == .keyDown && !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
                 return event
             }
@@ -383,6 +396,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
         view.onSelectMaterialShortcut = onSelectMaterialShortcut
+        view.onPanelKey = onPanelKey
         view.onToggleInventory = onToggleInventory
         view.onToggleMaterialPicker = onToggleMaterialPicker
         view.onToggleDebugPanel = onToggleDebugPanel
@@ -422,6 +436,7 @@ extension MetalSurface: NSViewRepresentable {
         view.onNewRun = onNewRun
         view.onCycleMaterial = onCycleMaterial
         view.onSelectMaterialShortcut = onSelectMaterialShortcut
+        view.onPanelKey = onPanelKey
         view.onToggleInventory = onToggleInventory
         view.onToggleMaterialPicker = onToggleMaterialPicker
         view.onToggleDebugPanel = onToggleDebugPanel

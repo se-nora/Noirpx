@@ -46,7 +46,6 @@ public struct WorldMap: Equatable, Sendable {
         case magicLiquid = 2
         case sanctuaryWall = 4
         case spawnPad = 8
-        case goal = 16
         // biomeBoundary is encoded in biomeBoundaryRows, not poiFlags
     }
 
@@ -143,13 +142,11 @@ public struct WorldMap: Equatable, Sendable {
     ///   - visibleCells: World cell range the camera currently shows.
     ///   - biomeConfig: Biome bands for boundary marking (optional).
     ///   - spawn: Spawn pad world cell.
-    ///   - goal: Goal shaft world cell.
     public mutating func update(
         snapshot: SimulationSnapshot,
         visibleCells: FixtureViewport.CellRange,
         biomeConfig: CaveBiomeConfig?,
-        spawn: CellPosition,
-        goal: CellPosition
+        spawn: CellPosition
     ) {
         // Tick guard: process strictly newer ticks only. nil means first tick (0) is processed.
         if let last = lastUpdatedTick, snapshot.tick <= last { return }
@@ -227,9 +224,6 @@ public struct WorldMap: Equatable, Sendable {
                 }
                 if contains(worldX: spawn.x, worldY: spawn.y, bx0: bx0, by0: by0) {
                     flags |= POI.spawnPad.rawValue
-                }
-                if contains(worldX: goal.x, worldY: goal.y, bx0: bx0, by0: by0) {
-                    flags |= POI.goal.rawValue
                 }
                 poiFlags[idx] |= flags
             }

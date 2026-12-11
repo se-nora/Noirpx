@@ -1,4 +1,5 @@
 import GamePersistence
+import GamePresentation
 import SimulationCore
 import XCTest
 @testable import Noirpx
@@ -120,6 +121,33 @@ final class LevelCompleteTransitionTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .playing, file: file, line: line)
     }
 
+    /// Starts a run and clears its first level, so the sanctuary frame is published.
+    private func enterFirstSanctuary(_ model: GameModel,
+                                     file: StaticString = #filePath, line: UInt = #line) throws {
+        startRun(model)
+        try reachLatch(model, file: file, line: line)
+        finishLevel(model, file: file, line: line)
+        assertInSanctuary(model, level: 2, file: file, line: line)
+    }
+
+    private func shopInventory(_ model: GameModel,
+                               file: StaticString = #filePath,
+                               line: UInt = #line) throws -> SanctuaryShopInventory {
+        guard case .inSanctuary(_, let inventory, _) = model.sanctuaryState else {
+            return try XCTUnwrap(nil as SanctuaryShopInventory?, "not in the sanctuary", file: file, line: line)
+        }
+        return inventory
+    }
+
+    private func panelShown(_ model: GameModel) throws -> Bool {
+        SanctuaryPanelComponent.isShown(for: try XCTUnwrap(model.displayState))
+    }
+
+    /// Takes every queued command, whatever tick it targets.
+    private func takeCommands(_ model: GameModel) -> [Noirpx.SimulationCommand] {
+        model.simulationWorker.drainTestCommands(upToTick: .max)
+    }
+
     // MARK: - Tests
 
     func testCompletionSendsOneNextLevelThenSanctuaryThenLevelTwo() throws {
@@ -137,12 +165,21 @@ final class LevelCompleteTransitionTests: XCTestCase {
         requeue(model, drained.commands)
         step(model, 0)
         assertInSanctuary(model, level: 2)
+        let sanctuary = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(sanctuary.health, sanctuary.maxHealth, "the sanctuary heals in full")
 
         model.handleActionTag(.exitSanctuary)
         step(model, 0)
         let levelTwo = try XCTUnwrap(model.currentBundle)
         XCTAssertEqual(levelTwo.level, 2)
         XCTAssertEqual(levelTwo.sanctuaryState, .notInSanctuary)
+        XCTAssertEqual(levelTwo.runGold, latched.runGold)
+        XCTAssertEqual(levelTwo.runKills, latched.runKills)
+        XCTAssertEqual(levelTwo.activePerks, latched.activePerks)
+        XCTAssertEqual(levelTwo.flask, latched.flask)
+        XCTAssertEqual(levelTwo.activeWand, latched.activeWand)
+        XCTAssertEqual(levelTwo.secondaryWand, latched.secondaryWand)
+        XCTAssertEqual(levelTwo.health, sanctuary.health)
         step(model, 5)
         XCTAssertGreaterThan(try XCTUnwrap(model.currentBundle).tick, levelTwo.tick)
     }
@@ -152,12 +189,225 @@ final class LevelCompleteTransitionTests: XCTestCase {
         model.newRun(seed: Self.seed, modifiers: .noSanctuary)
         step(model, 0)
         try reachLatch(model)
+        XCTAssertFalse(try panelShown(model))
+        let latchedPlayTime = model.playTimeTicks
+        XCTAssertGreaterThan(latchedPlayTime, 0)
         finishLevel(model)
         let levelTwo = try XCTUnwrap(model.currentBundle)
         XCTAssertEqual(levelTwo.level, 2)
         XCTAssertEqual(levelTwo.sanctuaryState, .notInSanctuary)
+        XCTAssertFalse(try panelShown(model))
+        let levelTwoPlayTime = model.playTimeTicks
+        XCTAssertGreaterThanOrEqual(levelTwoPlayTime, latchedPlayTime)
         step(model, 5)
         XCTAssertGreaterThan(try XCTUnwrap(model.currentBundle).tick, levelTwo.tick)
+        XCTAssertFalse(try panelShown(model))
+        XCTAssertGreaterThan(model.playTimeTicks, levelTwoPlayTime)
+    }
+
+    func testPlayTimeNeverDropsThroughSanctuaryAndLevelTwo() throws {
+        let model = makeModel()
+        var last: UInt64 = 0
+        func sample(file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertGreaterThanOrEqual(model.playTimeTicks, last, file: file, line: line)
+            last = model.playTimeTicks
+        }
+        func stepAndSample(_ count: Int) {
+            for _ in 0..<count {
+                step(model, 1)
+                sample()
+            }
+        }
+        startRun(model)
+        sample()
+        stepAndSample(5)
+        try reachLatch(model)
+        sample()
+        finishLevel(model)
+        assertInSanctuary(model, level: 2)
+        sample()
+        XCTAssertGreaterThan(last, 0)
+        stepAndSample(5)
+        model.handleActionTag(.exitSanctuary)
+        step(model, 0)
+        XCTAssertEqual(model.currentBundle?.level, 2)
+        sample()
+        for _ in 0..<5 {
+            let before = last
+            stepAndSample(1)
+            XCTAssertGreaterThan(last, before)
+        }
+    }
+
+    #if os(macOS)
+    func testBuySpellAndWandShowInEditAndCarryToLevelTwo() throws {
+        let model = makeModel()
+        try enterFirstSanctuary(model)
+        let stocked = try shopInventory(model)
+        let wandOffer = try XCTUnwrap(stocked.wandOffer)
+        let wand = try XCTUnwrap(wandOffer.wand)
+
+        // Too little gold buys nothing.
+        var offers: [(price: Int, tag: DisplayActionTag)] = stocked.spellOffers.enumerated().map {
+            (price: $0.element.price, tag: DisplayActionTag.buySanctuarySpell($0.offset))
+        }
+        offers.append((price: wandOffer.price, tag: .buySanctuaryWand))
+        let dearest = try XCTUnwrap(offers.max { $0.price < $1.price })
+        let gold = try XCTUnwrap(model.currentBundle).runGold
+        XCTAssertLessThan(gold, dearest.price)
+        model.handleActionTag(dearest.tag)
+        step(model, 1)
+        XCTAssertEqual(model.currentBundle?.runGold, gold)
+        XCTAssertEqual(try shopInventory(model), stocked)
+
+        XCTAssertTrue(model.grantHeadlessGold(1000))
+        step(model, 0)
+        var funds = gold + 1000
+        XCTAssertEqual(model.currentBundle?.runGold, funds)
+
+        // The wand first, so the spells bought next go into it.
+        model.handleActionTag(.buySanctuaryWand)
+        step(model, 0)
+        funds -= wandOffer.price
+        XCTAssertEqual(model.currentBundle?.runGold, funds)
+        XCTAssertEqual(model.currentBundle?.activeWand.slots, wand.slots)
+        XCTAssertNil(try shopInventory(model).wandOffer)
+
+        for commit in [false, true] {
+            let offer = try XCTUnwrap(shopInventory(model).spellOffers.first)
+            let spell = try XCTUnwrap(offer.spell)
+            model.handleActionTag(.buySanctuarySpell(0))
+            step(model, 0)
+            funds -= offer.price
+            XCTAssertEqual(model.currentBundle?.runGold, funds)
+            XCTAssertFalse(try shopInventory(model).spellOffers.contains { $0.id == offer.id })
+            XCTAssertTrue(try XCTUnwrap(model.currentBundle).activeWand.slots.contains(spell),
+                          "the frame a purchase publishes already holds the new wand")
+
+            step(model, 1)
+            model.enterWandEdit()
+            XCTAssertTrue(model.wandEditBuffer.contains(spell))
+            XCTAssertFalse(try panelShown(model))
+            if commit {
+                model.commitWandEdit()
+            } else {
+                model.discardWandEdit()
+            }
+            step(model, 1)
+            XCTAssertTrue(try panelShown(model))
+            XCTAssertTrue(try XCTUnwrap(model.currentBundle).activeWand.slots.contains(spell))
+        }
+
+        let carried = try XCTUnwrap(model.currentBundle).activeWand.slots
+        model.handleActionTag(.exitSanctuary)
+        step(model, 0)
+        XCTAssertEqual(model.currentBundle?.level, 2)
+        XCTAssertEqual(model.currentBundle?.activeWand.slots, carried)
+        XCTAssertEqual(model.currentBundle?.activeWand.capacity, wand.capacity)
+        XCTAssertEqual(model.currentBundle?.runGold, funds)
+    }
+
+    func testPanelKeysActOnlyWhilePanelShown() throws {
+        let model = makeModel()
+        startRun(model)
+        func assertUnclaimed(_ place: String, file: StaticString = #filePath, line: UInt = #line) {
+            for key in [SanctuaryPanelKey.continueRun, .editWand, .buy(row: 0)] {
+                XCTAssertFalse(model.handleSanctuaryPanelKey(key, fire: true), place, file: file, line: line)
+            }
+            XCTAssertEqual(takeCommands(model), [], place, file: file, line: line)
+        }
+        _ = takeCommands(model)
+        assertUnclaimed("level 1")
+        XCTAssertFalse(model.wandEditMode)
+
+        try reachLatch(model)
+        finishLevel(model)
+        assertInSanctuary(model, level: 2)
+        XCTAssertTrue(model.grantHeadlessGold(1000))
+        step(model, 0)
+        _ = takeCommands(model)
+
+        model.pause()
+        assertUnclaimed("paused")
+        XCTAssertFalse(model.wandEditMode)
+        model.resume()
+        _ = takeCommands(model)
+
+        XCTAssertTrue(model.handleSanctuaryPanelKey(.buy(row: 0), fire: false))
+        XCTAssertEqual(takeCommands(model), [])
+
+        XCTAssertTrue(model.handleSanctuaryPanelKey(.editWand, fire: true))
+        XCTAssertTrue(model.wandEditMode)
+        assertUnclaimed("wand edit")
+        model.discardWandEdit()
+        _ = takeCommands(model)
+
+        model.selectedMaterial = .empty
+        model.selectMaterialShortcut("1")
+        XCTAssertEqual(model.selectedMaterial, MaterialBrush.material(forShortcut: "1"))
+
+        let offer = try XCTUnwrap(shopInventory(model).spellOffers.first)
+        XCTAssertTrue(model.handleSanctuaryPanelKey(.buy(row: 0), fire: true))
+        XCTAssertEqual(takeCommands(model), [.purchaseSanctuaryOffer(offerId: offer.id)])
+
+        XCTAssertTrue(model.handleSanctuaryPanelKey(.continueRun, fire: true))
+        XCTAssertEqual(takeCommands(model).filter { $0 == .exitSanctuary }.count, 1)
+    }
+
+    func testGoldGrantHasNoPlayerPath() throws {
+        let model = makeModel()
+        XCTAssertFalse(model.grantHeadlessGold(100), "title")
+        startRun(model)
+        XCTAssertFalse(model.grantHeadlessGold(100), "level 1")
+        try reachLatch(model)
+        finishLevel(model)
+        assertInSanctuary(model, level: 2)
+        model.pause()
+        XCTAssertFalse(model.grantHeadlessGold(100), "paused")
+        model.resume()
+        _ = takeCommands(model)
+
+        let keys: [SanctuaryPanelKey] = [.continueRun, .editWand] + (0..<6).map { .buy(row: $0) }
+        for key in keys {
+            _ = model.handleSanctuaryPanelKey(key, fire: true)
+            model.discardWandEdit()
+        }
+        let spellCount = try shopInventory(model).spellOffers.count
+        var tags: [DisplayActionTag] = (0..<spellCount).map { .buySanctuarySpell($0) }
+        tags += [.buySanctuaryWand, .enterWandEdit, .discardWandEdit, .exitSanctuary]
+        for tag in tags {
+            model.handleActionTag(tag)
+        }
+        let commands = takeCommands(model)
+        XCTAssertTrue(commands.contains(.exitSanctuary))
+        XCTAssertFalse(commands.contains {
+            if case .grantGold = $0 { return true }
+            return false
+        })
+    }
+    #endif
+
+    func testExitReadoutFallsAndHidesInSanctuary() throws {
+        let model = makeModel()
+        XCTAssertNil(try XCTUnwrap(model.displayState).cellsToExit)
+        startRun(model)
+        let start = try XCTUnwrap(model.currentBundle?.cellsToExit)
+        XCTAssertEqual(model.displayState?.cellsToExit, start)
+
+        try digShaft(model)
+        step(model, 5)
+        XCTAssertLessThan(try XCTUnwrap(model.currentBundle?.cellsToExit), start)
+
+        try reachLatch(model)
+        XCTAssertEqual(model.currentBundle?.cellsToExit, 0)
+        finishLevel(model)
+        assertInSanctuary(model, level: 2)
+        XCTAssertNil(model.currentBundle?.cellsToExit)
+        XCTAssertNil(try XCTUnwrap(model.displayState).cellsToExit)
+
+        model.handleActionTag(.exitSanctuary)
+        step(model, 0)
+        XCTAssertNotNil(model.currentBundle?.cellsToExit)
     }
 
     func testPausedLatchSendsNothingUntilResume() throws {

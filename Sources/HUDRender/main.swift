@@ -41,6 +41,12 @@ struct HUDRender {
         var slotPicker: SlotPickerMode?
         var slotConfirmation: SlotConfirmation?
         var statusError: String?
+        /// The sanctuary's offers; an empty shop when nil.
+        var shop: SanctuaryShopInventory?
+        /// Gold carried; the run's own when nil.
+        var gold: Int?
+        /// The Exit line under the HUD bar.
+        var showExitReadout = false
     }
 
     static let version = "0.44.0"
@@ -270,8 +276,7 @@ struct HUDRender {
             map.update(snapshot: run.simulation.snapshot,
                        visibleCells: viewportRange,
                        biomeConfig: biomeConfig,
-                       spawn: run.world.spawn,
-                       goal: run.world.goal)
+                       spawn: run.world.spawn)
             worldMap = map
         }
 
@@ -287,8 +292,8 @@ struct HUDRender {
 
         let sanctuary: SanctuaryState? = scene.wandEdit || scene.inSanctuary
             ? .inSanctuary(level: run.level,
-                           shopInventory: SanctuaryShopInventory(spellOffers: [], wandOffer: nil,
-                                                                 generationSeed: scene.seed),
+                           shopInventory: scene.shop ?? SanctuaryShopInventory(
+                               spellOffers: [], wandOffer: nil, generationSeed: scene.seed),
                            enteredAtTick: scene.tick)
             : nil
         let died = scene.died
@@ -303,6 +308,7 @@ struct HUDRender {
             position: position,
             tick: scene.tick,
             depth: run.world.spawn.y - position.y,
+            cellsToExit: scene.showExitReadout ? max(0, run.cellsToExitBand) : nil,
             level: scene.showRunDetails ? run.level : nil,
             biomeName: scene.showRunDetails ? run.biomeName : nil,
             outcome: died ? .died : displayOutcome,
@@ -310,11 +316,11 @@ struct HUDRender {
             maxHealth: run.maxHealth,
             energy: scene.showRunDetails ? run.character.levitationEnergy : nil,
             maxEnergy: scene.showRunDetails ? FixtureCharacter.maxLevitationEnergy : nil,
-            runGold: died ? 137 : run.runGold,
+            runGold: died ? 137 : scene.gold ?? run.runGold,
             flaskContents: run.flask.contents,
             flaskCapacity: run.flask.capacity,
             kills: died ? 9 : run.runKills,
-            playTimeTicks: died ? 7_500 : run.simulation.snapshot.tick - run.runStartTick,
+            playTimeTicks: died ? 7_500 : run.playTimeTicks,
             causeOfDeath: died ? "fire" : run.causeOfDeath?.displayName,
             sessionBestLevel: died ? 3 : 1,
             sessionBestDepth: died ? 212 : 0,

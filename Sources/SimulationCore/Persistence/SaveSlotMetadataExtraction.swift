@@ -21,8 +21,6 @@ public struct SaveSlotMetadataExtraction {
         fileSize: Int
     ) -> SaveSlotMetadata {
         let depthY = run.character.position.y - run.world.spawn.y
-        let playTimeTicks = run.currentTick - run.runStartTick
-
         return SaveSlotMetadata(
             slotIndex: slot,
             seed: run.seed,
@@ -30,7 +28,7 @@ public struct SaveSlotMetadataExtraction {
             biomeName: run.biomeName,
             depthY: depthY,
             runGold: run.runGold,
-            playTimeTicks: playTimeTicks,
+            playTimeTicks: run.playTimeTicks,
             saveDate: date,
             formatVersion: SaveCodec.v5FormatVersion,
             fileSize: fileSize,

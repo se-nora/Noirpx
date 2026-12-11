@@ -120,7 +120,16 @@ enum UICatalog {
             try run("debug-panel") { $0.openDebug = true; $0.framesPerSecond = 60; $0.renderedChunks = 12 },
             try run("world-map") { $0.includeMap = true },
             try run("wand-edit") { $0.wandEdit = true },
-            try run("sanctuary-continue") { $0.inSanctuary = true },
+            try run("sanctuary-panel") {
+                let shop = SanctuaryShopGenerator.generate(
+                    seed: 42, level: 1,
+                    unlockedSpellIds: RecipeRegistry.standard.recipes.map { $0.id })
+                $0.inSanctuary = true
+                $0.shop = shop
+                // The second-lowest price, so affordable and dimmed rows both show.
+                $0.gold = shop.allOffers.map(\.price).sorted().dropFirst().first
+            },
+            try run("exit-readout") { $0.showExitReadout = true },
             // During play: in a sanctuary, or anywhere with the craftAnywhere perk.
             try run("crafting") { $0.craftingGrid = craftingGrid() },
             try run("touch-controls") { $0.touchControls = true },

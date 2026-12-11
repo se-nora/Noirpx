@@ -156,6 +156,9 @@ enum SimulationCommand: Sendable, Equatable {
     case exitSanctuary
     /// Purchase a sanctuary shop offer.
     case purchaseSanctuaryOffer(offerId: String)
+    /// Add gold to a run in the sanctuary. Headless tooling only
+    /// (`GameModel.grantHeadlessGold`): no key, tag or UI path sends it.
+    case grantGold(Int)
     /// Reset the simulation clock / telemetry baseline.
     case resetClock
     /// Put a crafted spell in the wand. `request` is echoed to the worker's

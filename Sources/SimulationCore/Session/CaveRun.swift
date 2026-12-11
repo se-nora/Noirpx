@@ -59,7 +59,9 @@ public struct CaveRun {
     public private(set) var runGold: Int = 0
     /// Creatures killed this run (alive → dead transitions).
     public private(set) var runKills: Int = 0
-    /// Simulation tick at which this run started (snapshot.tick after init).
+    /// Play-time origin in the current level's tick frame (snapshot.tick after init at level 1).
+    /// Every new level and the sanctuary restart the tick, so it is rebased to keep elapsed play
+    /// time and may then lie "before" tick 0: compare only with wrapping arithmetic (`playTimeTicks`).
     public private(set) var runStartTick: UInt64 = 0
     /// Cause of death, set when outcome transitions to .died.
     public private(set) var causeOfDeath: DamageCause? = nil
@@ -120,6 +122,16 @@ public struct CaveRun {
     /// Current simulation tick (completed tick count).
     public var currentTick: UInt64 {
         simulation.snapshot.tick
+    }
+
+    /// Ticks played since `runStartTick`, wrapping so a rebased origin counts forward.
+    public static func playTimeTicks(tick: UInt64, runStartTick: UInt64) -> UInt64 {
+        tick &- runStartTick
+    }
+
+    /// Ticks played this run, across every level and sanctuary.
+    public var playTimeTicks: UInt64 {
+        CaveRun.playTimeTicks(tick: currentTick, runStartTick: runStartTick)
     }
 
     /// How this run's simulation runs its material pass. Carried into the next
@@ -1083,6 +1095,8 @@ public struct CaveRun {
     /// Internal: creates the sanctuary CaveWorld, applies full heal, builds shop inventory.
     /// Clears all per-level state (creatures, biome hazards, excavation tracking) from the previous level.
     mutating func enterSanctuary(unlockedSpellIds: [String]) {
+        let elapsed = playTimeTicks
+
         // Stop the current biome ambient bed before swapping the simulation.
         simulation.emitAmbientStopAudio()
 
@@ -1126,6 +1140,7 @@ public struct CaveRun {
             try? simulation.enqueue(SimulationCommand(tick: 1, position: pos, material: sanctuaryWorld.cells[pos]!))
         }
         _ = try? simulation.advance()
+        runStartTick = currentTick &- elapsed
 
         // Reapply active perks to the new character.
         reapplyActivePerks()
@@ -1175,7 +1190,7 @@ public struct CaveRun {
         var perkFasterManaRegenMultiplier: Double
         var baseWandManaRegen: [UInt8]
         var health: Int
-        var runStartTick: UInt64
+        var playTimeTicks: UInt64
         var causeOfDeath: DamageCause?
         var lastDamageCause: DamageCause?
         var damageProtectionTimer: Int
@@ -1193,7 +1208,7 @@ public struct CaveRun {
             perkFasterManaRegenMultiplier: perkFasterManaRegenMultiplier,
             baseWandManaRegen: baseWandManaRegen,
             health: health,
-            runStartTick: runStartTick,
+            playTimeTicks: playTimeTicks,
             causeOfDeath: causeOfDeath,
             lastDamageCause: lastDamageCause,
             damageProtectionTimer: damageProtectionTimer
@@ -1211,7 +1226,7 @@ public struct CaveRun {
         perkFasterManaRegenMultiplier = state.perkFasterManaRegenMultiplier
         baseWandManaRegen = state.baseWandManaRegen
         health = state.health
-        runStartTick = state.runStartTick
+        runStartTick = currentTick &- state.playTimeTicks
         causeOfDeath = state.causeOfDeath
         lastDamageCause = state.lastDamageCause
         damageProtectionTimer = state.damageProtectionTimer
@@ -1349,6 +1364,13 @@ public struct CaveRun {
     mutating func testSetPaletteCount(_ count: Int, for material: Material) {
         precondition((0...Self.paletteMaxCellsPerMaterial).contains(count))
         materialPalette[material] = count == 0 ? nil : count
+    }
+
+    /// Adds gold, saturating at `Int.max`. Headless tooling only: no player path grants gold.
+    public mutating func grantGold(_ amount: Int) {
+        precondition(amount > 0)
+        let (total, overflowed) = runGold.addingReportingOverflow(amount)
+        runGold = overflowed ? Int.max : total
     }
 
     /// Core-owned purchase API for sanctuary shop offers.

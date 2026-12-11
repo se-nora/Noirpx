@@ -500,8 +500,8 @@ tick ends after step 7):
    land, and braking to that speed (for example by levitating) resets it.
    It is also set at takeoff for walking off a ledge.
 7. **Sanctuary early return**: in the sanctuary the tick ends; the creature
-   pass, pickups, material and fall damage, fall limit and completion steps
-   below do not run.
+   pass, pickups, material damage, player statuses, fall damage, fall limit and
+   completion steps below do not run.
 8. **Creature pass** (`advanceCreatures()`): spawns, AI, movement, hazards,
    and projectile, explosion and bite damage. It runs with no creatures too,
    because a blast or a shot can outlive every creature. Deaths of this tick
@@ -513,6 +513,12 @@ tick ends after step 7):
 10. **Material damage**: lava, acid and fire cells in the body damage the
     player, in that order; the fire-immunity perk blocks all three. Death
     returns here.
+
+    10b. **Player statuses** (`advancePlayerStatuses()`): every status duration
+    counts down by one tick, then burning and poisoned damage the player (see
+    [Health and damage](#health-and-damage)); the fire-immunity perk blocks the
+    burning loss, not its countdown. Death returns here.
+
 11. **Fall damage**: if `character.landedThisTick`, apply
     `CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)`
     hit points:
@@ -530,7 +536,7 @@ tick ends after step 7):
     sanctuaryState == .notInSanctuary`, then `character.position.y <= exitBandY`
     → `levelComplete = true`. The exit band is at `exitBandY = extents.minY +
     size.height / completionBandFraction` (default fraction = 16). Death on the
-    same tick takes precedence: death from damage in steps 5, 8, 10 and 11
+    same tick takes precedence: death from damage in steps 5, 8, 10, 10b and 11
     returns early, and the fall-limit step (12) sets `.died` and returns before
     this step.
 
@@ -615,6 +621,8 @@ Tests spawn a pickup through the same path with the internal
 | Lava | 0.142 HP per lava cell per tick | `.lava` |
 | Acid | 0.236 HP per acid cell per tick | `.acid` |
 | Fire | 0.033 HP per tick, however many cells | `.fire` |
+| Burning status | potency HP per second | `.fire` |
+| Poisoned status | potency HP per second | `.poison` |
 | Fall | `fallDamage` hit points (tick step 11) | `.fallDamage` |
 
 - **Bites.** `biteHitPoints`, `bitePauseTicks` and `shotHitPoints` are per
@@ -646,6 +654,17 @@ Tests spawn a pickup through the same path with the internal
   Lava, acid and fire are applied in that order, so the cause of death is the
   one that crosses 0.
 - **Falls.** The distance is the landing event's apex-to-landing distance.
+- **Statuses.** `playerStatuses` is a `StatusSlots`, empty at the start of a
+  run. `applyPlayerStatus(_:)` stores a `StatusEffect` and returns `true`; a
+  second application keeps the longer duration, the higher potency and the
+  first source. It returns `false` and changes nothing when the run has ended,
+  the level is complete, the run is in the sanctuary, `remainingTicks` is
+  outside `1...Int32.max` or `potency` is outside `0...Int32.max`. A status of N
+  ticks is gone after exactly N advances. The player's potency is in HP per
+  second: burning and poisoned cost `potency * 1000 / 60` thousandths per tick,
+  truncated (`statusDamageThousandths(potency:)` over
+  `statusTicksPerSecond = 60`). The other statuses only count down. A tick never
+  applies or refreshes a status.
 - **Sound.** A hurt sound plays when the shown health dropped in the tick, at
   most once per 20 ticks ([host and input](host-and-input.md)).
 
@@ -660,18 +679,21 @@ Tests spawn a pickup through the same path with the internal
   creature in ascending id: id, kind index, state index, position x and y,
   direction, health, armor, `damageCooldown`, `stateTicks`, `phase`,
   `movementPhase`, `bitePauseRemaining`, status count, and per active status
-  (raw value order) raw value, remaining ticks, source and potency.
+  (raw value order) raw value, remaining ticks, source and potency. While the
+  player has a status, the player's status count and the same four values per
+  active status follow the creatures.
 - Character state (`healthThousandths`, `lastLandingImpactVelocity`) is outside
   the simulation snapshot and its digest; health is part of `sessionDigest`.
 - No wall-clock or platform input is read; the host supplies ticks.
 
 ### Save/Resume
 
-`CaveRun` is persisted through `RunSaveState` in the v6 save format
-([save format](save-format.md#version-6-canonical-run-format)).
+`CaveRun` is persisted through `RunSaveState` in the v7 save format
+([save format](save-format.md#version-7-canonical-run-format)).
 `makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
 commands, random state), character, health, gold, kills, level, perks, flask,
-wands and their runtimes, creatures, biome hazards and modifiers;
+wands and their runtimes, creatures, biome hazards, modifiers and player
+statuses;
 `SaveCodec.encodeRun`/`decodeRun` write and read it, and
 `CaveRun.restore(from:schedule:)` rebuilds the run, regenerating the world from
 the seed and size and rejecting a metadata mismatch. Hardcore runs return
@@ -735,7 +757,8 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `globalExcavatedCells`, `nextCreatureId`, `nextHazardId`), recomputes
   `maxGlobalExcavations` for the sanctuary world, builds the shop inventory via
   `SanctuaryShopGenerator.generate(seed:level:unlockedSpellIds:)`, applies full
-  heal (`healthThousandths = (maxHealth + perkMaxHealthBonus) * 1000`), replaces `world`,
+  heal (`healthThousandths = (maxHealth + perkMaxHealthBonus) * 1000`), clears
+  `playerStatuses`, replaces `world`,
   `simulation` and `character`, sets `biomeName = "sanctuary"` and
   `sanctuaryState = .inSanctuary(...)`. It does not capture carried state: the
   run is the same value, so its run-scoped fields (gold, kills, wands, flask,

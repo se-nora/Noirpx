@@ -11,8 +11,8 @@ public struct SaveCodec: Sendable {
     /// Cave Run v4 format version (v2 with full run-state block).
     /// Distinct from v3 so old and new saves are never misread as one another.
     public static let v4FormatVersion: UInt16 = 4
-    /// Canonical run format; v6 stores player health in thousandths of a hit point.
-    public static let v6FormatVersion: UInt16 = 6
+    /// Canonical run format; v7 ends with the player's status slots.
+    public static let v7FormatVersion: UInt16 = 7
     /// Rules version for the canonical save format.
     public static let rulesVersion: UInt16 = 22
     /// Rules version used by v3 format saves.
@@ -1233,7 +1233,7 @@ public struct SaveCodec: Sendable {
         return hash
     }
 
-    // MARK: - v6: encodeRun / decodeRun
+    // MARK: - v7: encodeRun / decodeRun
 
     /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
     /// Internal helper for `CaveRun.makeSaveState(wandRuntime:)`.
@@ -1375,6 +1375,7 @@ public struct SaveCodec: Sendable {
             outcome: run.outcome,
             causeOfDeath: run.causeOfDeath,
             lastDamageCause: run.lastDamageCause,
+            playerStatuses: run.playerStatuses,
             runStartTick: run.runStartTick,
             fallLimit: run.fallLimit,
             nextCreatureId: run.nextCreatureId,
@@ -1400,7 +1401,7 @@ public struct SaveCodec: Sendable {
         )
     }
 
-    /// Encodes a full Cave Run state into v6 format payload (simulation header +
+    /// Encodes a full Cave Run state into v7 format payload (simulation header +
     /// character + chunks + commands + run-state block).
     /// Builds a `RunSaveState` with empty wand runtimes (since CaveRun has no controllers)
     /// and delegates to `encodeRun(_ state: RunSaveState)`.
@@ -1429,7 +1430,7 @@ public struct SaveCodec: Sendable {
         return try encodeRun(state)
     }
 
-    /// Encodes a fully-populated `RunSaveState` into the v6 wire format.
+    /// Encodes a fully-populated `RunSaveState` into the v7 wire format.
     /// This is the canonical encoder for pause/resume; `encodeRun(_: CaveRun)` builds a partial state
     /// (with empty wand runtime) and delegates here.
     public func encodeRun(_ state: RunSaveState) throws -> [UInt8] {
@@ -1535,7 +1536,7 @@ public struct SaveCodec: Sendable {
         var header = [UInt8](repeating: 0, count: 24)
         let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
-        writeU16(SaveCodec.v6FormatVersion, into: &header, at: 4)
+        writeU16(SaveCodec.v7FormatVersion, into: &header, at: 4)
         writeU16(0, into: &header, at: 6) // flags
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
         writeU16(SaveCodec.digestVersion, into: &header, at: 10)
@@ -1734,9 +1735,29 @@ public struct SaveCodec: Sendable {
 
         // ---- Run Modifiers ----
         encoder.writeU16(state.modifiers.rawValue)
+
+        // ---- Player Statuses ----
+        // Same records as a creature's statuses.
+        var playerStatuses: [CreatureStatusEffect?] = []
+        for slot in CreatureStatus.allCases {
+            guard let effect = state.playerStatuses[slot] else {
+                playerStatuses.append(nil)
+                continue
+            }
+            guard CaveRun.isValidPlayerStatus(effect, slot: slot) else {
+                throw SaveError.invalidGameplayField(.playerStatus)
+            }
+            playerStatuses.append(CreatureStatusEffect(
+                status: effect.status,
+                remainingTicks: effect.remainingTicks,
+                source: effect.source,
+                potency: effect.potency
+            ))
+        }
+        encoder.writeStatusArray(playerStatuses)
     }
 
-    /// Decodes a v6 Cave Run save blob into a full `RunSaveState`.
+    /// Decodes a v7 Cave Run save blob into a full `RunSaveState`.
     /// - Throws: `SaveError` for any format, version, size, or content violation.
     public func decodeRun(_ bytes: [UInt8]) throws -> RunSaveState {
         guard bytes.count >= SaveCodec.headerByteCount else {
@@ -1748,7 +1769,7 @@ public struct SaveCodec: Sendable {
             throw SaveError.badMagic
         }
         let formatVersion = readU16(bytes, at: 4)
-        guard formatVersion == SaveCodec.v6FormatVersion else {
+        guard formatVersion == SaveCodec.v7FormatVersion else {
             throw SaveError.unknownFormatVersion(formatVersion)
         }
         let flags = readU16(bytes, at: 6)
@@ -2434,6 +2455,28 @@ public struct SaveCodec: Sendable {
         let modifiersRaw = try payloadU16()
         let modifiers = RunModifiers(rawValue: modifiersRaw)
 
+        // ---- Player Statuses ----
+        var playerStatuses = StatusSlots()
+        for slot in CreatureStatus.allCases {
+            let presence = try payloadU8()
+            if presence == 0 { continue }
+            guard presence == 1 else {
+                throw SaveError.invalidGameplayField(.playerStatus)
+            }
+            let statusRaw = try payloadU8()
+            let remainingTicks = Int(try payloadI32())
+            let sourceRaw = try payloadU8()
+            let potency = Int(try payloadI32())
+            guard let source = StatusSource(rawValue: sourceRaw) else {
+                throw SaveError.invalidGameplayField(.playerStatusSource)
+            }
+            let effect = StatusEffect(status: slot, remainingTicks: remainingTicks, source: source, potency: potency)
+            guard statusRaw == slot.rawValue, CaveRun.isValidPlayerStatus(effect, slot: slot) else {
+                throw SaveError.invalidGameplayField(.playerStatus)
+            }
+            playerStatuses[slot] = effect
+        }
+
         // Build chunks array in canonical (y, x) order for deterministic round-trips.
         let sortedChunkKeys = chunks.keys.sorted { posA, posB in
             if posA.y != posB.y { return posA.y < posB.y }
@@ -2467,6 +2510,7 @@ public struct SaveCodec: Sendable {
             outcome: outcome,
             causeOfDeath: causeOfDeath,
             lastDamageCause: lastDamageCause,
+            playerStatuses: playerStatuses,
             runStartTick: runStartTick,
             fallLimit: fallLimit,
             nextCreatureId: nextCreatureId,
@@ -2509,21 +2553,6 @@ public struct SaveCodec: Sendable {
         }
     }
 
-    private func damageCauseCodeCaveRun(_ cause: CaveRun.DamageCause?) -> UInt8 {
-        switch cause {
-        case nil: return 0
-        case .contact: return 1
-        case .explosion: return 2
-        case .fire: return 3
-        case .lava: return 4
-        case .acid: return 5
-        case .fallDamage: return 6
-        case .fellBelowLimit: return 7
-        case .fallingIce: return 8
-        case .creatureProjectile: return 9
-        }
-    }
-
     private func damageCauseFromCodeCaveRun(_ code: UInt8) throws -> CaveRun.DamageCause? {
         switch code {
         case 0: return nil
@@ -2536,6 +2565,7 @@ public struct SaveCodec: Sendable {
         case 7: return .fellBelowLimit
         case 8: return .fallingIce
         case 9: return .creatureProjectile
+        case 10: return .poison
         default: throw SaveError.invalidGameplayField(.damageSource)
         }
     }
@@ -2661,6 +2691,7 @@ public struct SaveCodec: Sendable {
                 case .fellBelowLimit: code = 7
                 case .fallingIce: code = 8
                 case .creatureProjectile: code = 9
+                case .poison: code = 10
                 }
                 writeU8(code)
             } else {

@@ -301,9 +301,9 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
     func testDamageCauseCodesAreStableAndRoundTrip() throws {
         let table: [(cause: CaveRun.DamageCause?, code: UInt8)] = [
             (nil, 0), (.contact, 1), (.explosion, 2), (.fire, 3), (.lava, 4), (.acid, 5),
-            (.fallDamage, 6), (.fellBelowLimit, 7), (.fallingIce, 8), (.creatureProjectile, 9)
+            (.fallDamage, 6), (.fellBelowLimit, 7), (.fallingIce, 8), (.creatureProjectile, 9), (.poison, 10)
         ]
-        XCTAssertEqual(CaveRun.DamageCause.allCases.count, 9)
+        XCTAssertEqual(CaveRun.DamageCause.allCases.count, 10)
         XCTAssertEqual(table.compactMap(\.cause), CaveRun.DamageCause.allCases)
         for entry in table {
             let encoder = SaveCodec.Encoder()

@@ -1,6 +1,6 @@
 /// Fixed-capacity inline storage for up to 7 status effects — one slot per
 /// `CreatureStatus.rawValue`. No heap allocation; indexed access is O(1).
-public struct StatusSlots: Sendable {
+public struct StatusSlots: Equatable, Sendable {
     private var storage: (StatusEffect?, StatusEffect?, StatusEffect?, StatusEffect?,
                           StatusEffect?, StatusEffect?, StatusEffect?)
 
@@ -65,6 +65,22 @@ public struct StatusSlots: Sendable {
     /// Removes the status at `status.rawValue`, if present.
     public mutating func remove(_ status: CreatureStatus) {
         self[status] = nil
+    }
+
+    /// Reads the burning and poisoned potencies, then counts every duration down
+    /// by one tick and removes the statuses that reach 0. A status with
+    /// `remainingTicks <= 0` never expires. Does not allocate.
+    mutating func tickDurations() -> StatusPeriodicDamage {
+        // Read BEFORE decrementing, so the final tick (remainingTicks 1→0) still
+        // deals its damage before the status expires.
+        let periodic = StatusPeriodicDamage(fire: self[.burning]?.potency, poison: self[.poisoned]?.potency)
+        for status in CreatureStatus.allCases {
+            if var effect = self[status], effect.remainingTicks > 0 {
+                effect.remainingTicks -= 1
+                self[status] = effect.remainingTicks == 0 ? nil : effect
+            }
+        }
+        return periodic
     }
 
     /// Iterates active statuses in rawValue order.

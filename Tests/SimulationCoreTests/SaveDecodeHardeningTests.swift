@@ -68,6 +68,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
             outcome: state.outcome,
             causeOfDeath: state.causeOfDeath,
             lastDamageCause: state.lastDamageCause,
+            playerStatuses: state.playerStatuses,
             runStartTick: state.runStartTick,
             fallLimit: state.fallLimit,
             nextCreatureId: state.nextCreatureId,
@@ -228,11 +229,11 @@ final class SaveDecodeHardeningTests: XCTestCase {
 
     func testSaveWithPreviousFormatVersionIsRejected() throws {
         var bytes = try encodeState(try makeValidRunSaveState())
-        bytes[4] = 5
+        bytes[4] = 6
         bytes[5] = 0
         XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
-            guard case SaveError.unknownFormatVersion(5) = error else {
-                XCTFail("Expected unknownFormatVersion(5), got \(error)")
+            guard case SaveError.unknownFormatVersion(6) = error else {
+                XCTFail("Expected unknownFormatVersion(6), got \(error)")
                 return
             }
         }
@@ -659,7 +660,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
 
         // Magic "NRSV" = 0x4E, 0x52, 0x53, 0x56 (little-endian UInt32 = 0x5653524E)
         encoder.writeU32(0x5653524E)
-        encoder.writeU16(SaveCodec.v6FormatVersion)
+        encoder.writeU16(SaveCodec.v7FormatVersion)
         encoder.writeU16(0) // flags
         encoder.writeU16(SaveCodec.rulesVersion)
         encoder.writeU16(SaveCodec.digestVersion)

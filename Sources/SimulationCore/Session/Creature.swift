@@ -799,28 +799,14 @@ extension Creature {
     mutating func tickStatuses(materialScan: MaterialScan) -> StatusTickResult {
         var result = StatusTickResult()
 
-        // Collect periodic damage from currently-active statuses BEFORE
-        // decrementing, so the final tick (remainingTicks 1→0) still deals
-        // its damage before the status expires.
-        if let burning = statuses[.burning] {
-            result.periodicDamageByType[.fire, default: 0] += burning.potency
+        // Decrement durations and expire; burning and poisoned report their
+        // damage for this tick, the final one included.
+        let periodic = statuses.tickDurations()
+        if let fire = periodic.fire {
+            result.periodicDamageByType[.fire, default: 0] += fire
         }
-        if let poisoned = statuses[.poisoned] {
-            result.periodicDamageByType[.poison, default: 0] += poisoned.potency
-        }
-
-        // Decrement durations and expire
-        for status in CreatureStatus.allCases {
-            if var effect = statuses[status] {
-                if effect.remainingTicks > 0 {
-                    effect.remainingTicks -= 1
-                    if effect.remainingTicks == 0 {
-                        statuses.remove(status)
-                    } else {
-                        statuses[status] = effect
-                    }
-                }
-            }
+        if let poison = periodic.poison {
+            result.periodicDamageByType[.poison, default: 0] += poison
         }
 
         // Material-derived status changes (from body scan)

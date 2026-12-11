@@ -1,6 +1,6 @@
-/// Complete serialized state for a Cave Run (v6 format).
+/// Complete serialized state for a Cave Run (v7 format).
 ///
-/// Mirrors the v6 wire format field-by-field. All types are `Equatable` + `Sendable`.
+/// Mirrors the v7 wire format field-by-field. All types are `Equatable` + `Sendable`.
 /// Canonical traversal orders are enforced by `SaveCodec.encodeRun`/`decodeRun`.
 public struct RunSaveState: Equatable, Sendable {
     /// Validation bounds used by `SaveCodec.decodeRun` and `CaveRun.restore`.
@@ -68,6 +68,8 @@ public struct RunSaveState: Equatable, Sendable {
     public let outcome: CaveRun.Outcome
     public let causeOfDeath: CaveRun.DamageCause?
     public let lastDamageCause: CaveRun.DamageCause?
+    /// Statuses on the player, one slot per kind.
+    public let playerStatuses: StatusSlots
     public let runStartTick: UInt64
     public let fallLimit: Int
     public let nextCreatureId: UInt64
@@ -130,6 +132,7 @@ public struct RunSaveState: Equatable, Sendable {
         outcome: CaveRun.Outcome,
         causeOfDeath: CaveRun.DamageCause?,
         lastDamageCause: CaveRun.DamageCause?,
+        playerStatuses: StatusSlots = StatusSlots(),
         runStartTick: UInt64,
         fallLimit: Int,
         nextCreatureId: UInt64,
@@ -173,6 +176,7 @@ public struct RunSaveState: Equatable, Sendable {
         self.outcome = outcome
         self.causeOfDeath = causeOfDeath
         self.lastDamageCause = lastDamageCause
+        self.playerStatuses = playerStatuses
         self.runStartTick = runStartTick
         self.fallLimit = fallLimit
         self.nextCreatureId = nextCreatureId

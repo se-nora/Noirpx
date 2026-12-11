@@ -1,7 +1,7 @@
 ---
 id: audio-material-contact-phased
 title: Emit material contact events from the phased schedule
-status: todo
+status: inprogress
 priority: 12
 complexity: 6
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: brush-stroke-coalescing
 title: Merge queued brush segments into one fill per tick, and explain the drag FPS drop
-status: todo
+status: inprogress
 priority: 12
 complexity: 5
 track: perf

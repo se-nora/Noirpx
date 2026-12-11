@@ -1,316 +1,267 @@
-# Fire-over-oil watchdog baseline
+# Watchdog CPU time: fire over oil and idle cave
 
-Local measurement report (dated log, not a blueprint). Measured
-2026-12-05T10:53:37Z to 2026-12-05T11:48:51Z.
+## Summary
 
-## Verdict
+**Cause of the spread between conditions: core placement and the clock rate of
+the core the timed thread runs on.** In every condition each scene does the same
+work (equal digests and work counters, instruction counts within 0.24 %). Thread
+CPU time rises as the share of CPU time on performance cores falls, because an
+efficiency core needs more cycles for the same instructions and, under the
+background class, runs at a much lower clock.
 
-**NOT FOUND** under the noise rule, with a HIGH SPREAD note. The runs were
-interleaved on a shared machine with uncontrolled ambient load. The ratio of
-isolated medians (MAIN / BASE) is 0.7013, the ranges overlap, and the spreads
-are BASE 31.07 % and MAIN 23.10 %.
+| scene | default priority | default, full suite in parallel | background priority |
+|---|---|---|---|
+| fire over oil, CPU ms (P-core share) | 20 392 (99 %) | 26 093 (60 %) | **52 954** (0 %) |
+| idle cave, CPU ms (P-core share) | 3 417 (99.7 %) | 4 993 (52 %) | 10 113 (0 %) |
 
-- Culprit or bracket: n/a (the bisect only runs on a REAL verdict).
-- Follow-up: `watchdog-load-robust-guard` (`Goals/Planning/`).
-- Runs used: 16/40.
+The 45 000 ms bound fails for fire over oil at background priority and holds in
+the other five measurements. Each cell is one run (n = 1), and every run has
+`alone=no` (see Limits).
 
-Every one of the 16 runs printed more than the 45 000 ms budget, at both
-commits and in every arm (unloaded, loaded, parallel): BASE's unloaded median
-is 208.0 % of the budget and MAIN's is 145.9 %. The loaded arm moved the
-printed CPU time by -2 % to +8 % against the unloaded medians.
+## Definitions
 
-Cause not determined. Unmeasured hypotheses: toolchain/OS change since the
-~24 s record, core placement (efficiency cores) or clock frequency under the
-ambient load of other agents, other work on the machine, or absolute cost of
-the scenario.
+- **CPU ms**: thread CPU time (`CLOCK_THREAD_CPUTIME_ID`) of the timed ticks,
+  record field `thread_cpu_ms`.
+- **P-core share** (`p_share`): CPU time on performance cores divided by process
+  CPU time, from `proc_pid_rusage`. `p_ghz` and `e_ghz` are cycles divided by
+  CPU time per core type.
+- **Active chunk**: an allocated or overflow chunk in the scene's region that has
+  an acting cell or a dirty rect, which is the source rule of the material pass.
+- **Acting cell**: a cell whose material `acts` (`MaterialBehavior.acts(for:)`):
+  it draws on the random stream every tick and keeps its chunk awake.
+- **Acting oil cell**: an oil cell, given that oil acts (`oil_acts=true`).
+- **Priority label** (`priority_label`): `background` if the process or thread
+  carries `darwinbg` or the base priority (`pth_priority`) is 4 or less,
+  otherwise `default`. The scheduled priority (`pth_curpri`) decays under load
+  and does not decide the label.
+- **alone**: `yes` only if no test or build process outside the run's own runner
+  is seen at the start, at the checkpoints and at the end.
 
-## Setup
+## Setup and probe copy
 
-- **BASE_SHA** `f70c3a9999409ecf89e530ec158dc5af31dd6bf4`, "headless-watchdog-perf:
-  mark goal done in Goals/Merged/0.75.1.headless-watchdog-perf.md". Both
-  `MARKETING_VERSION` lines in `Noirpx.xcodeproj/project.pbxproj` at BASE are
-  `0.75.1` (lines 186 and 210). The script checks this in `init`.
-- **MAIN_SHA** `7315cbea4889ed275032a14fbd48662200cb9e8d`. `main` resolved to it
-  at 2026-12-05T10:36:34Z. The second session (below) carried it over with
-  `MAIN_SHA_FIXED`, and it was recorded at 2026-12-05T10:40:57Z. `main` later
-  moved to `41f90033`, which does not matter because the session pins
-  MAIN_SHA.
-- **HEAD** at init: `7315cbea4889ed275032a14fbd48662200cb9e8d`. At end: the same.
-- **Test identity**: `git diff BASE MAIN -- Tests/SimulationCoreTests/HeadlessWatchdogTests.swift`
-  is empty, and the blob is `0e35f8f0263724ebf34f59a5a746791329019a6d` at both.
-- **Toolchain**: Apple Swift 6.4.2 (swiftlang-6.4.2.1.9, swift-driver 1.168.6),
-  Xcode 27.2 (27B52), `/Applications/Xcode.app/Contents/Developer`. This
-  toolchain built both BASE and MAIN.
-- **Hardware**: Apple M3, arm64, `hw.ncpu` 8 (4 P-cores `hw.perflevel0`, 4
-  E-cores `hw.perflevel1`), 16 GiB, macOS 27.2.1 (26B131). Power on every phase
-  (init, probe, unloaded, loaded, parallel): AC power, battery 100 % charged,
-  `lowpowermode 0`, no thermal, performance or CPU-power warning recorded.
-- **Scratch dir**: `.build/measure-run2` (git-ignored). `NOIRPX_SLOW_TESTS`
-  was unset at start, and the script unsets it.
-- **Candidates**: N = 1097 first-parent commits after BASE (C[0] = BASE …
-  C[1097] = MAIN). They form K + 1 = 112 segments S[0]..S[111] by
-  (`Sources`, `Tests`, `Package.swift`) tree key.
+The measured source is the tree of `main` commit `6fdbe3c2`; the commits on top
+of it in the measuring checkout change no file under `Sources/` or `Tests/`
+(`env.txt` records `src_sha=8ff794186c19596f8a1dce21b39f01b30eccf29b`). The
+probe is `scripts/measure-fire-oil-watchdog.sh` with
+`probe_sha=8d22c9cce61bfe108fffeda7fc36452a197a047441c10fdddf9ff420a3006c86`.
 
-Builds (release, tests included):
+Machine and toolchain, as recorded per run: Apple silicon with 4 performance and
+4 efficiency CPUs, Apple Swift 6.4.2 (swiftlang-6.4.2.1.9), macOS target 27.2,
+AC power, no thermal, performance or CPU power warning. Release configuration.
 
-| commit | role | status | elapsed s | log |
-|---|---|---|---|---|
-| f70c3a99 | BASE | built | 222 | `logs/build-f70c3a99.log` |
-| 7315cbea | MAIN | built | 345 | `logs/build-7315cbea.log` |
+The probe runs in a `git archive` copy under `.goal/watchdog/src`. The copy
+differs from the tree in these ways (`.goal/watchdog/copy-diff.patch`):
 
-The first session (`.build/measure`) attempted the BASE build with
-`swift build --build-tests -c release`. That build failed after 126 s on every
-`@testable import` in the release test targets ("unable to resolve Swift module
-dependency to a compatible module: 'GamePresentation'"). The failure comes from
-the command, not from BASE: `swift build --build-tests -c release` does not
-enable testability by default, so `@testable import` failed (log:
-`.build/fire-oil-pass/build-f70c3a99-swiftbuild-fail.log`), while
-`swift test -c release` (used by `checks.sh` and by the timed runs) built the
-same BASE tree. The script now builds through `swift test` (see
-Method), and the measurements ran in a fresh session dir with the same
-MAIN_SHA. That first session ran no slow runs.
+- `Tests/SimulationCoreTests/WatchdogProbeTests.swift` is added, with
+  `testFireOverOilProbe` and `testIdleCaveProbe`. They build the scenes of the
+  two 10 000-tick watchdog tests (fire: seed 1003 and the same commands and
+  active region; idle: `CaveRun(seed: 1, width: 256, height: 128)` with no
+  input). They assert no time bound.
+- `Sources/SimulationCore/Session/Simulation.swift` gets an appended extension,
+  `watchdogProbeActiveChunkCount(in:)`, which counts active chunks. It is called
+  only outside the timed region.
+- In `Tests/SimulationCoreTests/HeadlessWatchdogTests.swift` the two
+  `testTenThousandTicks...` methods are renamed `disabledTenThousandTicks...`,
+  so that the parallel run does not run each scene twice.
+- The copy has no `.git` directory.
 
-## Method
+Probe reads are outside the timed region. The fire probe sums thread CPU time
+per tick around `advance` alone, and pauses its process counters at ticks 50,
+100 and every 1000. The idle probe's thread CPU time covers its loop around
+`advance`, paused every 1000 iterations. While paused, a probe lists other
+processes and, at checkpoints, reads the snapshot, digest and counts. The
+snapshot reads fill the simulation's snapshot cache; the idle scene gets one
+such read at tick 1000 that the original test does not make. The cost of that
+cache difference is not measured. The process counters (CPU time, instructions,
+cycles) of the fire probe also cover its loop around `advance`;
+`proc_over_thread` is 1.0000 to 1.0001 in all runs, so the timed thread is the
+only busy one and the counters describe it.
 
-- **Metric**: the test's own `FireOverOil: <ms> ms` line, which is thread CPU
-  time (`CLOCK_THREAD_CPUTIME_ID`) over ticks 2..10000 and is asserted below
-  45 000 ms. Only this value enters medians, ratios, spreads, the line L and
-  the verdict. XCTest seconds, wall seconds and load averages are context
-  only.
-- **Script**: `scripts/measure-fire-oil-watchdog.sh` (POSIX sh, BSD awk).
-  Source trees come from `git archive` into `<dir>/src-<sha8>`, with scratch
-  builds in `<dir>/build-<sha8>`. HEAD never moved.
-- **Build** (`prepare`): `swift test -c release --package-path S --scratch-path B --filter 'MeasurePreflightNoSuchTest'`
-  (log `build-<sha8>.log`), then the same command again as the preflight
-  (log `preflight-<sha8>.log`). The preflight printed a single progress line and
-  `Build complete!` in about 1-2 s at both commits (BASE `[1 / 4]`, 1,40 sec;
-  MAIN `[1 / 3] GamePresentation`, 1,31 sec), so the timed runs start from a
-  finished build.
-- **Isolated run**: `swift test -c release --package-path S --scratch-path B --filter 'HeadlessWatchdogTests/testTenThousandTicksFireOverOilCompletes'`.
-- **Probe** (MAIN, not a slow run):
-  `swift test --parallel -c release --package-path S --scratch-path B --filter 'SaveCodecTests/testTickZeroRoundTripKeepsCommandsAndAdvancesIdentically'`,
-  then the same command with `--verbose`. The probe looks for the test's
-  unconditional `Control snapshot chunks:` print. Plain: absent. `--verbose`:
-  present. So `PARALLEL_EXTRA=--verbose`.
-- **Parallel run**: `swift test --parallel -c release --package-path S --scratch-path B --xunit-output <dir>/logs/<seq>-parallel-<role>-<sha8>.xml --verbose`.
-- **Busy loops** (loaded arm): `yes > /dev/null &` × `hw.ncpu` (8), then a
-  10 s settle. The loops are held across all four loaded runs, killed by
-  recorded PID, and verified exited.
-- **Interleave**: unloaded runs B M B M B M, then extension pairs (B, M).
-  Loaded runs B M B M. Parallel runs B, then M.
-- **Noise rule** (unloaded runs with status ok or assert-fail only):
-  - median: sort ascending; odd n → middle value; even n → mean of the middle
-    two.
-  - spread = (max − min) / median; ratio = median_MAIN / median_BASE;
-    disjoint = min_MAIN > max_BASE; high_spread = spread_BASE > 0.15 or
-    spread_MAIN > 0.15.
-  - Class, checked in this order (the first match wins): REAL iff ratio ≥ 1.20
-    and disjoint; NOT_FOUND iff ratio < 1.10 or (not disjoint and ratio < 1.20);
-    otherwise UNRESOLVED.
-  - Extension pairs: up to 2 (B, M) pairs while the class is UNRESOLVED or the
-    spread is high, re-evaluated after each pair.
-  - Final verdict: fewer than 3 valid runs for either commit → INCONCLUSIVE;
-    UNRESOLVED after extension → INCONCLUSIVE; otherwise the class. A high
-    spread at decision time adds a "HIGH SPREAD" note and the verdict stands.
-  - Comparisons are unrounded; values are printed to 4 decimals. Line
-    L = sqrt(median_BASE × median_MAIN).
-- **Segment reduction** (bisect domain): adjacent first-parent commits with the
-  same `git rev-parse <sha>:Sources <sha>:Tests <sha>:Package.swift` key form a
-  segment. Only each segment's first commit would be measured.
-- **Status values**: ok; assert-fail (rc ≠ 0 with a printed value ≥ 45 000,
-  valid); error (rc ≠ 0 with a printed value < 45 000, excluded); suite-fail
-  (parallel, rc ≠ 0, value parsed, valid); parse-error; interrupted. A
-  `rebuilt` flag records whether any object file in the scratch build dir was
-  written during the run. It was `no` in all 16 runs.
-- **Fixture verification before any real run** (no swift). The script's
-  `verdict` was run on hand-written `results.tsv` fixtures, and each result
-  matched the rule:
+## Runs
 
-  | fixture | result |
-  |---|---|
-  | ratio 1.2000, disjoint | REAL |
-  | ratio 1.1900, disjoint | UNRESOLVED → INCONCLUSIVE |
-  | ratio 1.0900 | NOT_FOUND |
-  | ratio 1.2000, overlapping ranges | UNRESOLVED → INCONCLUSIVE |
-  | ratio 1.1500, overlapping ranges | NOT_FOUND |
-  | error, parse-error and interrupted rows present | rows ignored; REAL from the 3 + 3 valid rows |
-  | BASE spread 0.40 | REAL with HIGH SPREAD |
-  | MAIN with 2 valid runs | INCONCLUSIVE (insufficient valid runs) |
-  | n = 4 | median is the mean of the middle two |
+Records are in `.goal/watchdog/runs/<condition>/` of the measuring checkout.
+Every run exits 0. Single-scene conditions run one probe test; `parallel` runs
+the whole suite with `NOIRPX_SLOW_TESTS=1` and `NOIRPX_BENCHMARK=1` (2401 XCTest
+tests pass, 1 is skipped, 31 Swift Testing tests pass), with both probes started
+first.
 
-  The printed-value parser:
-  - It returned `24012.345` for `FireOverOil: 24012.345 ms (avg 2.4012345 ms/tick)`
-    and for two identical copies of that line.
-  - It returned NA for two differing values and for no line.
-  - It returned `4.5e+04` for the exponent form.
+| condition | scene | label | darwinbg (process) | base / scheduled priority, start to end | load average start | load average end |
+|---|---|---|---|---|---|---|
+| fire-default | fire | default | 0 | 31/31 to 31/31 | 3.84 4.90 6.38 | 3.92 4.85 6.33 |
+| idle-default | idle | default | 0 | 31/31 to 31/31 | 4.96 6.52 7.19 | 4.81 6.47 7.16 |
+| parallel | fire | default | 0 | 31/31 to 31/27 | 5.01 6.33 7.08 | 15.75 9.28 8.14 |
+| parallel | idle | default | 0 | 31/31 to 31/31 | 5.01 6.33 7.08 | 8.40 7.01 7.32 |
+| fire-background | fire | background | 1 | 4/4 to 4/4 | 13.46 10.91 9.21 | 8.37 10.04 9.02 |
+| idle-background | idle | background | 1 | 4/4 to 4/4 | 3.81 8.84 9.43 | 4.56 8.77 9.40 |
 
-  The XCTest-seconds regex returned `24.137` from a real-format line. `plan`
-  reported 112 segments (K = 111). An independent read-only check agrees:
-  `git rev-list --first-parent --count f70c3a99..7315cbea -- Sources Tests Package.swift`
-  (full SHAs) prints 111, so K + 1 = 112 segments (N = 1097 from the same
-  command without the path limit). Git lists a commit under a path limit
-  exactly when its `Sources`, `Tests` or `Package.swift` tree differs from its
-  first parent's, which is the adjacent key change the script counts. The
-  per-commit `git rev-parse <sha>:Sources <sha>:Tests <sha>:Package.swift` loop
-  could not be run in the implementer's shell, so this check uses the
-  equivalent path-limited count (raw output in
-  `.build/fire-oil-pass/segment-check.txt`, git-ignored). Two commits in
-  segment 1 (`714855f4`, `e756b522`) share `Sources` tree `9ba1fc28…`.
-- **Deviation**: the brief made the script optional, and the approved spec
-  required it, so it exists as a reusable, resumable procedure.
+| condition | scene | thread CPU ms | process CPU ms | P share | P GHz | E GHz | instructions | cycles | wall ms |
+|---|---|---|---|---|---|---|---|---|---|
+| fire-default | fire | 20391.9 | 20393.7 | 0.9900 | 3.10 | 2.74 | 321270966883 | 63075119411 | 20458.9 |
+| idle-default | idle | 3416.7 | 3416.8 | 0.9968 | 3.61 | 2.74 | 56541232539 | 12318199984 | 3419.8 |
+| parallel | fire | 26092.6 | 26095.7 | 0.6008 | 2.68 | 2.73 | 321539867085 | 70461234142 | 59516.0 |
+| parallel | idle | 4992.7 | 4992.8 | 0.5217 | 2.95 | 2.75 | 56617166467 | 14235778403 | 11400.9 |
+| fire-background | fire | 52953.8 | 52960.8 | 0.0000 | NA | 1.65 | 321897308999 | 87128013441 | 66994.7 |
+| idle-background | idle | 10113.4 | 10113.5 | 0.0000 | (1) | 1.66 | 56676407157 | 16836286875 | 12168.4 |
 
-## Per-run table
+(1) The record holds 3.47, computed from 46 158 cycles in 0.013 ms of
+performance-core time, which is too little to be a clock reading.
 
-| seq | phase | role | commit | idx | UTC start | load before | load after | printed ms | XCTest s | wall s | rc | status | rebuilt | tests total/failed |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | unloaded | BASE | f70c3a99 | 0 | 2026-12-05T10:53:37Z | 2.80 4.56 4.61 | 3.19 4.13 4.43 | 95784.912375 | 99.046 | 107 | 1 | assert-fail | no | - |
-| 2 | unloaded | MAIN | 7315cbea | 1097 | 2026-12-05T10:55:24Z | 3.18 4.11 4.42 | 3.71 4.05 4.37 | 71987.737208 | 73.641 | 81 | 1 | assert-fail | no | - |
-| 3 | unloaded | BASE | f70c3a99 | 0 | 2026-12-05T10:56:45Z | 3.71 4.05 4.37 | 2.92 3.65 4.17 | 99949.234292 | 102.430 | 108 | 1 | assert-fail | no | - |
-| 4 | unloaded | MAIN | 7315cbea | 1097 | 2026-12-05T10:58:33Z | 2.92 3.65 4.17 | 7.38 5.00 4.64 | 60317.089875 | 73.861 | 82 | 1 | assert-fail | no | - |
-| 5 | unloaded | BASE | f70c3a99 | 0 | 2026-12-05T10:59:55Z | 7.38 5.00 4.64 | 4.00 4.50 4.48 | 91425.285583 | 96.798 | 103 | 1 | assert-fail | no | - |
-| 6 | unloaded | MAIN | 7315cbea | 1097 | 2026-12-05T11:01:38Z | 4.00 4.50 4.48 | 3.58 4.23 4.38 | 65652.160792 | 71.955 | 80 | 1 | assert-fail | no | - |
-| 7 | unloaded | BASE | f70c3a99 | 0 | 2026-12-05T11:02:58Z | 3.58 4.23 4.38 | 4.91 4.59 4.50 | 93620.675542 | 99.187 | 105 | 1 | assert-fail | no | - |
-| 8 | unloaded | MAIN | 7315cbea | 1097 | 2026-12-05T11:04:44Z | 4.91 4.59 4.50 | 4.16 4.40 4.43 | 56824.884666 | 61.975 | 67 | 1 | assert-fail | no | - |
-| 9 | unloaded | BASE | f70c3a99 | 0 | 2026-12-05T11:05:51Z | 4.16 4.40 4.43 | 4.70 4.55 4.49 | 70858.947167 | 78.249 | 82 | 1 | assert-fail | no | - |
-| 10 | unloaded | MAIN | 7315cbea | 1097 | 2026-12-05T11:07:13Z | 4.70 4.55 4.49 | 4.55 4.57 4.51 | 67633.430959 | 72.696 | 80 | 1 | assert-fail | no | - |
-| 11 | loaded | BASE | f70c3a99 | 0 | 2026-12-05T11:09:03Z | 5.24 4.70 4.55 | 11.77 10.38 7.49 | 101619.814875 | 324.042 | 340 | 1 | assert-fail | no | - |
-| 12 | loaded | MAIN | 7315cbea | 1097 | 2026-12-05T11:14:43Z | 11.77 10.38 7.49 | 13.20 11.46 8.58 | 60575.565625 | 200.449 | 221 | 1 | assert-fail | no | - |
-| 13 | loaded | BASE | f70c3a99 | 0 | 2026-12-05T11:18:24Z | 13.20 11.46 8.58 | 11.61 12.24 10.13 | 100463.752875 | 397.878 | 416 | 1 | assert-fail | no | - |
-| 14 | loaded | MAIN | 7315cbea | 1097 | 2026-12-05T11:25:20Z | 11.61 12.24 10.13 | 12.02 12.12 10.56 | 67721.814708 | 209.935 | 230 | 1 | assert-fail | no | - |
-| 15 | parallel | BASE | f70c3a99 | 0 | 2026-12-05T11:29:22Z | 10.84 11.87 10.49 | 7.21 10.54 10.37 | 97171.591917 | 156.130076583 | 282 | 1 | suite-fail | no | 871/3 |
-| 16 | parallel | MAIN | 7315cbea | 1097 | 2026-12-05T11:34:04Z | 7.21 10.54 10.37 | 15.27 25.72 23.30 | 53632.472792 | 625.292029583 | 887 | 1 | suite-fail | no | 1434/1 |
+## Equal work
 
-Load columns are `vm.loadavg` (1, 5, 15 min). For the parallel rows, XCTest s
-is the xUnit `time=` of the fire-over-oil test case.
+The checkpoints are after 1000 and 10 000 ticks of each scene. The idle run
+starts at simulation tick 1, so its records read ticks 1001 and 10001.
 
-## Isolated arm (ambient load)
-
-Ambient load during the unloaded runs was about 3-7 (1-minute average). Other
-work was running on this shared Mac, and the script did not control it.
-
-| evaluation | BASE median | MAIN median | BASE spread | MAIN spread | ratio | ranges | class | high spread |
+| condition | scene | ticks completed | digest at 1000 | active chunks | acting oil cells | digest at 10 000 | active chunks | acting oil cells |
 |---|---|---|---|---|---|---|---|---|
-| after 3 pairs | 95784.9124 | 65652.1608 | 0.0890 | 0.1778 | 0.6854 | overlap | NOT_FOUND | yes |
-| after 4 pairs (extension 1) | 94702.7940 | 62984.6253 | 0.0900 | 0.2407 | 0.6651 | overlap | NOT_FOUND | yes |
-| after 5 pairs (extension 2, final) | 93620.6755 | 65652.1608 | 0.3107 | 0.2310 | 0.7013 | overlap | NOT_FOUND | yes |
+| fire-default | fire | 10000 | 72795a5a3036e369 | 8 | 1600 | 5e08663308a76699 | 8 | 1600 |
+| parallel | fire | 10000 | 72795a5a3036e369 | 8 | 1600 | 5e08663308a76699 | 8 | 1600 |
+| fire-background | fire | 10000 | 72795a5a3036e369 | 8 | 1600 | 5e08663308a76699 | 8 | 1600 |
+| idle-default | idle | 10000 | abc7a7abc8df2175 | 8 | 9 | 92899644f9b33224 | 8 | 9 |
+| parallel | idle | 10000 | abc7a7abc8df2175 | 8 | 9 | 92899644f9b33224 | 8 | 9 |
+| idle-background | idle | 10000 | abc7a7abc8df2175 | 8 | 9 | 92899644f9b33224 | 8 | 9 |
 
-- Final values (`verdict.txt`):
-  - BASE: n = 5, median 93620.6755, min 70858.9472, max 99949.2343.
-  - MAIN: n = 5, median 65652.1608, min 56824.8847, max 71987.7372.
-  - Ranges overlap (MAIN's min 56824.8847 < BASE's max 99949.2343).
-  - Line L = 78398.9773. Extension pairs used: 2 (both were triggered by high
-    spread).
-- Unloaded median as a share of the 45 000 ms budget: BASE 208.0 %, MAIN
-  145.9 %. For context, 2026-12-04 recorded 41.6 s isolated (at load about 10)
-  and 51.3 s in the parallel suite, and the 0.75.1 delivery notes record about
-  24 s. Today's MAIN median (65.7 s, at load about 4) and BASE median (93.6 s)
-  are well above both. This report does not explain the gap to those earlier
-  numbers (see the last section).
+The fire scene holds 1600 oil cells, all acting, and its acting-cell count is
+1600 at both checkpoints. Its own count checks pass in all three runs
+(`check_failed=none`). The idle scene has 305 acting cells at both checkpoints,
+9 of them oil. The idle run does all 10 000 ticks (`outcome=playing`,
+`level_complete=false`), so its per-10 000 average is over real ticks.
 
-## Controlled-load arm
+## Cause
 
-- NCPU: 8 busy loops (`yes`), PIDs 39595-39602. They started at
-  2026-12-05T11:08:53Z, and the script verified them exited at
-  2026-12-05T11:29:11Z (`loaded.history`). An external
-  `ps -p 39595,…,39602 -o pid=,comm=` after the phase listed no processes
-  (rc 1).
-- Load (1-minute average) was 5.24 when the first loaded run started, 10 s
-  after the loops started. It was 11.6-13.2 at every later run boundary.
+The work is equal, so a CPU time difference is not a simulation difference. CPU
+time is cycles divided by clock rate, and both factors move with placement.
+Relative to the default-priority run of the same scene:
 
-| commit | loaded runs (ms) | loaded median | unloaded median | loaded / unloaded |
+| condition | scene | CPU time | cycles | clock (cycles / process CPU time) |
 |---|---|---|---|---|
-| BASE f70c3a99 | 101619.8149, 100463.7529 | 101041.7839 | 93620.6755 | 1.0793 |
-| MAIN 7315cbea | 60575.5656, 67721.8147 | 64148.6902 | 65652.1608 | 0.9771 |
+| parallel | fire | 1.28 x | 1.12 x more | 1.15 x slower (2.70 GHz against 3.09) |
+| fire-background | fire | 2.60 x | 1.38 x more | 1.88 x slower (1.65 GHz against 3.09) |
+| parallel | idle | 1.46 x | 1.16 x more | 1.26 x slower (2.85 GHz against 3.61) |
+| idle-background | idle | 2.96 x | 1.37 x more | 2.17 x slower (1.66 GHz against 3.61) |
 
-Saturating all 8 cores raised XCTest/wall time by about 3.2-4.0× at BASE
-(324-398 s against the unloaded medians 99.0 s XCTest and 105 s wall) and by
-about 2.8-2.9× at MAIN (200-210 s against 72.7 s XCTest and 80 s wall). The
-printed thread CPU time moved by only -2 % to +8 %, which is inside the
-unloaded spread.
+The extra cycles follow the core type. Instructions per cycle, from the
+per-core-type counters:
 
-Hypotheses, not measured: the thread-CPU-time metric shields the assertion
-from CPU contention, and the budget failure is the absolute cost of the
-scenario. This arm cannot exclude core-type or frequency inflation: if the
-test thread was already running off the P-cores during the ambient-load
-"unloaded" arm, the loaded arm would show little further change, and it does
-not record core placement or frequency.
+| scene | performance cores | efficiency cores |
+|---|---|---|
+| fire | 5.11 (default), 5.10 (parallel) | 3.77 (parallel), 3.69 (background) |
+| idle | 4.59 (default, whole process), 4.52 (parallel) | 3.34 (parallel), 3.37 (background) |
 
-## Parallel-suite arm
+The clock of one core type also varies: efficiency cores run at 2.73 to 2.75 GHz
+in the default and parallel runs and at 1.65 to 1.66 GHz in the background runs,
+and performance cores range from 2.68 to 3.61 GHz. Thread CPU time therefore
+depends on scheduling class and on what else the machine does. Instructions
+retired do not: they agree within 0.2 % across conditions for fire over oil and
+within 0.24 % for the idle cave.
 
-- **Probe**: passing-test prints are hidden under plain `--parallel` and
-  visible with `--verbose`. Both parallel runs therefore used `--verbose`.
+This statement covers the spread between the conditions measured here. It does
+not explain figures recorded without placement data (see Earlier figures).
 
-  | commit | printed ms | parallel / unloaded median | tests total / failed | failing tests | load before → after | wall s |
-  |---|---|---|---|---|---|---|
-  | BASE f70c3a99 | 97171.5919 | 1.0379 | 871 / 3 | fire-over-oil, idle-cave watchdog, `IdleCaveBenchTests.testIdleCavePerformance` | 10.84 → 7.21 | 282 |
-  | MAIN 7315cbea | 53632.4728 | 0.8169 | 1434 / 1 | fire-over-oil | 7.21 → 15.27 | 887 |
+## Fire-over-oil steady-state cost
 
-- The two suites differ in size (871 vs 1434 test cases), so the arm compares
-  different amounts of concurrent work. It is one run per commit and decides
-  nothing.
-- Under `--parallel`, output visibility can depend on pass or fail. A failing
-  test's output may show where a passing one's would not. Here `--verbose` made
-  the print visible regardless, and visible-versus-hidden is not a finding.
+From `sh scripts/measure-fire-oil-watchdog.sh profile`
+(`.goal/watchdog/profile/sample.txt`): `sample` at 1 ms for 5 s on a separate
+5000-tick run of the fire scene, started about 1 s after the timed region
+begins. It is a profile, not a timing measurement.
 
-## Bisect
+The dominant cost is the material pass of `Simulation.advance` (scan schedule)
+evaluating the oil cells. Of 3361 main-thread samples under the probe:
 
-Not run: the verdict is NOT FOUND, and the script's `bisect` exits 6 ("bisect
-runs only when the verdict is REAL").
+| called from `advance` | samples | share |
+|---|---|---|
+| `MaterialBehavior.secondaryDestinations` | 1193 | 35 % |
+| `MaterialBehavior.resolve` | 793 | 24 % |
+| `MaterialBehavior.destinations` | 766 | 23 % |
+| the three together | 2752 | 82 % |
 
-## Culprit confirmation
+By top frame, 3275 samples are listed outside the idle worker threads: 1314 are
+in `libswiftCore` and 649 in `libsystem_malloc` (together 60 %: reference
+counting, access checks, heap allocation) and 1145 in the engine's own code.
 
-Not applicable (no bisect).
+The work is 1600 acting oil cells in 8 active chunks (of the 40 chunks in the
+active region) at ticks 1000 and 10 000.
 
-## Run budget
+## Bound verdict
 
-16/40 slow runs: 10 unloaded (6 + 2 extension pairs), 4 loaded, 2 parallel,
-0 bisect, 0 confirm. No run was interrupted or excluded. The probe and the
-build/preflight invocations are not slow runs.
+The bound is 45 000 ms of thread CPU time over 10 000 ticks (for fire over oil,
+9 999 timed advances after the first tick). n = 1 for every row; the value is
+the only and therefore highest observed one.
 
-## What this does and does not prove
+| condition | fire over oil | idle cave |
+|---|---|---|
+| default priority | holds, 20 392 ms (2.2 x headroom) | holds, 3 417 ms |
+| default priority, full suite in parallel | holds, 26 093 ms (1.7 x headroom) | holds, 4 993 ms |
+| background priority | **fails**, 52 954 ms (1.18 x the bound) | holds, 10 113 ms |
 
-- It shows that on one shared local Apple-silicon Mac (M3, 4P + 4E) with this
-  toolchain, no slowdown of MAIN against 0.75.1 was found under the noise rule
-  (interleaved runs, uncontrolled ambient load, ratio 0.70, ranges overlap,
-  HIGH SPREAD). MAIN's printed CPU time is lower in every arm, but the load
-  was not equal or controlled, so this is not a speed-up claim.
-- Ambient load was not controlled. Other work was running, and the 1-minute
-  load average was about 3-7 during the isolated arm. BASE's 31 % spread comes
-  from one run (seq 9, 70.9 s) against four runs at 91-100 s. That variation
-  is consistent with the thread running on different core types or at
-  different frequencies, which this test does not record.
-- BASE was built with today's toolchain (Swift 6.4.2, Xcode 27.2), not the
-  toolchain that produced the 0.75.1 numbers. The about 24 s recorded at 0.75.1
-  and the 41.6 s / 51.3 s from 2026-12-04 cannot be reproduced or explained
-  from these runs. Possible causes include toolchain, OS, hardware class, or
-  core placement, and none of them were measured.
-- This is not iPhone or CI evidence.
-- Thread CPU time grows when the thread runs on an E-core or at a lower
-  frequency. The loaded arm sizes that effect only for this Mac. `yes` ×
-  `hw.ncpu` loads the E-cores too.
-- The parallel arm compares suites of different sizes (871 vs 1434 tests).
-- Swift writes its usual user-level caches outside the scratch dir. The script
-  itself writes only under its MEASURE_DIR.
+A fixed 45 000 ms thread-CPU bound does not hold for fire over oil when the
+process runs at background priority, with the thread entirely on efficiency
+cores at 1.65 GHz. Whether it holds with the thread entirely on efficiency cores
+at 2.7 GHz is not measured. The change of bound is the goal
+[watchdog-cpu-bound-change](../Goals/Planning/watchdog-cpu-bound-change.md).
+
+## Earlier figures
+
+These come from other runs, commits and machine states. They carry no core
+placement or cycle data, so the cause above is not shown for them.
+
+| source | figure |
+|---|---|
+| goal `fire-oil-watchdog-cost-cause`, Why | fire: about 16 s alone, about 45 s in a parallel slow-tier run, 67 to 69 s at background priority, 54 to 102 s in the 2026-12-05 report. Idle: about 8 s alone, over 60 s under load |
+| `Goals/Merged/0.206.1.watchdog-load-robust-guard.md`, Result | fire: 16 063 ms |
+| `Goals/Merged/0.249.0.slow-tier-failures.md`, Result | fire at background priority: 67 to 69 s and 68 to 69 s on two engines |
+| this file at commit `6fdbe3c2` (runs of 2026-12-05, commits `f70c3a99` and `7315cbea`) | fire: 53.6 to 101.6 s over 16 runs; it cites about 24 s at 0.75.1, and 41.6 s alone and 51.3 s parallel on 2026-12-04 |
+
+Several of these exceed the highest value measured here (52 954 ms). The idle
+figure under load (over 60 s) is larger than any idle run here, and the idle
+figure alone (about 8 s) is larger than the default-priority idle run here
+(3 417 ms). The measurement that would explain them, P-core share and cycles for
+those runs, does not exist.
 
 ## Reproduce
 
 ```sh
 sh scripts/measure-fire-oil-watchdog.sh help
-sh scripts/measure-fire-oil-watchdog.sh plan
-sh scripts/measure-fire-oil-watchdog.sh init
-sh scripts/measure-fire-oil-watchdog.sh prepare base
-sh scripts/measure-fire-oil-watchdog.sh prepare main
-sh scripts/measure-fire-oil-watchdog.sh probe
-sh scripts/measure-fire-oil-watchdog.sh unloaded
-sh scripts/measure-fire-oil-watchdog.sh loaded
-sh scripts/measure-fire-oil-watchdog.sh parallel
-sh scripts/measure-fire-oil-watchdog.sh verdict
+# from a normal terminal (scheduling priority 31 or higher):
+sh scripts/measure-fire-oil-watchdog.sh default      # fire-default, idle-default, parallel
+sh scripts/measure-fire-oil-watchdog.sh background   # fire-background, idle-background
+sh scripts/measure-fire-oil-watchdog.sh profile
 sh scripts/measure-fire-oil-watchdog.sh table
-# only when the verdict is REAL:
-sh scripts/measure-fire-oil-watchdog.sh bisect
-sh scripts/measure-fire-oil-watchdog.sh confirm
 ```
 
-This session used `MEASURE_DIR=$PWD/.build/measure-run2` with
-`MAIN_SHA_FIXED=7315cbea4889ed275032a14fbd48662200cb9e8d`. Set
-`MAIN_SHA_FIXED` to reproduce against the same MAIN.
+Each condition is also a command of its own: `fire-default`, `idle-default`,
+`parallel`, `fire-background`, `idle-background`. `prepare` builds the probe copy
+without running a condition. A shell below priority 31 gets the default
+conditions refused (exit 3).
+
+A real run of a condition happens once: the ledger `.goal/watchdog/runs/ledger.tsv`
+and the prepared copy are keyed to `HEAD` and to the script, and the script
+refuses a second run (exit 4). To run again, use a fresh checkout or remove
+`.goal/watchdog`. Run nothing else in that checkout while a run is in flight.
+`MEASURE_TICKS` from 20 to 5000 gives a validation run, which is not a
+measurement.
+
+## Limits
+
+- One run per condition and scene. Run-to-run spread inside a condition is not
+  measured.
+- No run is `alone`: every one saw another test or build process (a
+  `swift-frontend` in both default runs, `xcodebuild` and compilers in both
+  background runs). `alone` is a sample at start, checkpoints and end, not a
+  continuous watch. The single-scene runs start with one heavy slot, which does
+  not stop other heavy jobs from starting alongside. The `others_*` record
+  fields list what was seen; for the parallel run they can include processes
+  that the suite itself starts, which the records do not tell apart.
+- The parallel figures describe contention with the opening part of the suite
+  run, not with the whole run. The probes start with the test phase, which lasts
+  222 s with 8 jobs (`runner.log`). The idle probe's timed loop spans about the
+  first 11 s of it and the fire probe's about the first 60 s (`wall_ms` 11 401
+  and 59 516).
+- The figures are for the tree of `main` commit `6fdbe3c2` and are not measured
+  on a later one. Later commits on `main` change files under `Sources/`,
+  `Sources/SimulationCore/Session/Simulation.swift` (which holds `advance`)
+  among them.
+- Core placement is chosen by the scheduler and is not pinned. A different mix
+  gives a different CPU time for the same condition.
+- Evidence is from one local Mac. Other Macs, iPhone and CI are not verified.
+- The records and the profile are in the git-ignored `.goal/watchdog` of the
+  measuring checkout; the tables here are the committed copy.

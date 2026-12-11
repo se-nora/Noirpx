@@ -110,10 +110,12 @@ captures taken right after a drag (rock at radius 24, explosion at radius 12)
 read about 31 FPS against 58 to 60 before; the cause was not investigated. No
 windowed `--muted` launch: the Release app was launched headless
 (`scripts/noirpx-headless`) and the runner denied a windowed one. The visual
-check is recorded UNVERIFIED for the Rock drag footprint only: the tooling agent
-could not read it from the capture, because rock painted over rock looks like
-its surroundings; QA measured the part that fills open space as the expected
-radius-24 capsule.
+check, repeated after the rebase onto newer `main`, is recorded UNVERIFIED: the
+radius-1 click crater is too small to see in a capture, the Rock drag footprint
+could not be measured against the brush width, and the radius of the Explosion
+drag (the channel itself shows) was not read back. QA, on the captures from
+before the rebase, measured the part of the Rock drag that fills open space as
+the expected radius-24 capsule.
 
 Follow-ups added: `explosion-damage-reach`, `brush-stroke-coalescing`,
 `brush-radius-preview`. `replay-recorder`'s input snapshot has no

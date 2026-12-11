@@ -2,7 +2,7 @@
 id: world-streaming-host-priority-residency
 title: Drive streamed-run residency from the camera's chunk priorities
 status: todo
-priority: 44
+priority: 5
 complexity: 7
 track: perf
 depends: [world-streaming-host-integration, on-demand-chunk-loading, chunk-priority-tracker, world-streaming-host-verification]

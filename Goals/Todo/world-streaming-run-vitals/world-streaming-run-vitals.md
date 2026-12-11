@@ -9,6 +9,7 @@ depends: [streamed-showcase-capture, streamed-run-vitals-core, streamed-run-vita
 blocked-by: []
 areas: [player, sim-rules, host, streaming]
 group: world-streaming-run-vitals
+runner: claude
 ---
 
 ## Why

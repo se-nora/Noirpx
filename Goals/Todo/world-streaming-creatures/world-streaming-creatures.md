@@ -2,13 +2,14 @@
 id: world-streaming-creatures
 title: Creatures in the streamed world
 status: todo
-priority: 19
+priority: 5
 complexity: 2
 track: noita
 depends: [streamed-creature-spawn-plan, streamed-creature-simulation]
 blocked-by: []
 areas: [creature-ai, entities, streaming]
 group: world-streaming-creatures
+runner: claude
 ---
 
 ## Why

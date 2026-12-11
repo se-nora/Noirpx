@@ -2,13 +2,14 @@
 id: world-streaming-modified-chunk-persistence
 title: Save and resume a streamed run
 status: todo
-priority: 20
+priority: 5
 complexity: 2
 track: noita
 depends: [streamed-world-save-codec, streamed-run-save-slots]
 blocked-by: []
 areas: [persistence-core, persistence-io, streaming]
 group: world-streaming-modified-chunk-persistence
+runner: claude
 ---
 
 ## Why

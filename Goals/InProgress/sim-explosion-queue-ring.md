@@ -30,3 +30,14 @@ Non-goals: a per-cell explosion limit (no such constant exists in Sources), any 
 - [ ] No showcase scenario: pure performance change with identical output.
 
 ## Result
+All acceptance criteria verified:
+- `grep -n "removeFirst" Sources/SimulationCore/Session/Simulation.swift` → only the capacity compaction at line 1785; no drain use on `pendingExplosions`.
+- Single `drainPendingExplosions` helper at line 2550, called from `advanceProjectiles` (line 1775) and `processPendingExplosions` (line 2532).
+- `removeAll(keepingCapacity: true)` used in helper (line 2541) and in material-phase cleanup (line 2541).
+- New unit tests `testExplosionChainDepthCapAndFIFOOrder` and `testPendingExplosionsCapacityReuse` pass.
+- `scripts/replay-gate.sh` passes (8 tests, identical digests).
+- `scripts/phased-replay-gate.sh` passes (8 tests).
+- `SimBenchmark --digest` prints identical digests to `main` across all 8 scenes.
+- No showcase scenario: pure performance change with identical output.
+
+No unverified dimensions.

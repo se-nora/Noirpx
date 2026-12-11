@@ -182,7 +182,7 @@ final class ExplosionPrimitiveTests: XCTestCase {
 
     /// Chained explosions beyond maxChainDepth (8) are processed FIFO up to the cap;
     /// excess entries are discarded, not carried to the next tick.
-    /// Tests via processPendingExplosions (public API) to verify FIFO order and depth cap.
+    /// Tests via test-only drainPendingExplosionsForTest to verify FIFO order and depth cap.
     func testExplosionChainDepthCapAndFIFOOrder() throws {
         var sim = Simulation(seed: 1)
 
@@ -195,8 +195,8 @@ final class ExplosionPrimitiveTests: XCTestCase {
         var explodedCells: Set<CellPosition> = []
         var blastCellCount = 0
 
-        // Use processPendingExplosions (public) which calls the private drain helper
-        let flashCells = sim.processPendingExplosions(
+        // Use test-only drain that returns processing order
+        let (_, processedCount, processedCenters) = sim.drainPendingExplosionsForTest(
             tick: 1,
             explodedCells: &explodedCells,
             blastCellCount: &blastCellCount,
@@ -204,15 +204,11 @@ final class ExplosionPrimitiveTests: XCTestCase {
         )
 
         // Verify depth cap: only 8 explosions processed
-        // Each explosion at power 100 radius 3 destroys ~24 cells (varies by material)
-        // But we can verify by checking that only 8 explosion centers were processed.
-        // Since flashCells is sorted, we check the unique centers that were processed.
-        // The first 8 centers are at x = 0, 3, 6, 9, 12, 15, 18, 21
-        let expectedProcessedCenters = Set((0..<8).map { p($0 * 3, 0) })
-        let processedCenters = Set(flashCells) // flashCells has one entry per processed explosion (sorted)
+        XCTAssertEqual(processedCount, 8, "Exactly 8 explosions should be processed (maxChainDepth)")
 
-        XCTAssertEqual(processedCenters.count, 8, "Exactly 8 explosions should be processed (maxChainDepth)")
-        XCTAssertEqual(processedCenters, expectedProcessedCenters, "First 8 explosions processed in FIFO order")
+        // Verify FIFO order: centers processed in exact queue order (0, 3, 6, 9, 12, 15, 18, 21)
+        let expectedCenters = (0..<8).map { p($0 * 3, 0) }
+        XCTAssertEqual(processedCenters, expectedCenters, "Explosions must be processed in FIFO order")
 
         // The remaining 2 explosions (indices 8, 9) must NOT have been processed.
         let unexpectedCenters = (8..<10).map { p($0 * 3, 0) }
@@ -220,8 +216,8 @@ final class ExplosionPrimitiveTests: XCTestCase {
             XCTAssertFalse(processedCenters.contains(center), "Explosion at \(center) must NOT be processed (exceeds maxChainDepth)")
         }
 
-        // Queue must be empty after processPendingExplosions (material phase clears all)
-        XCTAssertTrue(sim.pendingExplosions.isEmpty, "Queue must be empty after processPendingExplosions")
+        // Queue must be empty after drain (material phase clears all)
+        XCTAssertTrue(sim.pendingExplosions.isEmpty, "Queue must be empty after drain")
     }
 
     /// Queue capacity is retained across multiple ticks with real explosions.

@@ -1778,11 +1778,13 @@ public struct Simulation {
         // Process projectile-triggered explosions from pendingExplosions (same tick, chained).
         var localExplodedCells: Set<CellPosition> = []
         var localBlastCellCount = 0
+        var processedCenters: [CellPosition]? = nil
         let (flashCells, _) = drainPendingExplosions(
             tick: tick,
             explodedCells: &localExplodedCells,
             blastCellCount: &localBlastCellCount,
-            activeChunks: activeChunks
+            activeChunks: activeChunks,
+            processedCenters: &processedCenters
         )
         let localFlash = flashCells  // Array preserves per-explosion order and duplicates
         moved.formUnion(Array(localExplodedCells))
@@ -2529,11 +2531,13 @@ extension Simulation {
     /// Returns the combined blast flash cells from all explosions in this pass.
     mutating func processPendingExplosions(tick: UInt64, explodedCells: inout Set<CellPosition>, blastCellCount: inout Int, activeChunks: ChunkRegion? = nil) -> [CellPosition] {
         var flash: Set<CellPosition> = []
+        var processedCenters: [CellPosition]? = nil
         let (flashCells, _) = drainPendingExplosions(
             tick: tick,
             explodedCells: &explodedCells,
             blastCellCount: &blastCellCount,
-            activeChunks: activeChunks
+            activeChunks: activeChunks,
+            processedCenters: &processedCenters
         )
         flash.formUnion(flashCells)
         return Array(flash).sorted { ($0.y, $0.x) < ($1.y, $1.x) }
@@ -2542,19 +2546,24 @@ extension Simulation {
     /// Drains up to `maxDepth` explosions from `pendingExplosions` using a persistent head cursor (O(1) per pop).
     /// Advances `explosionQueueHead` by the number of processed explosions. Chained explosions appended
     /// during the drain are seen by subsequent iterations (FIFO with chained entries).
-    /// Returns (flashCells: [CellPosition], processedCount: Int).
+    /// Returns (flashCells: [CellPosition], processedCount: Int, processedCenters: [CellPosition]?).
     /// Flash cells are returned as a flat array in processing order (preserves per-explosion order and duplicates within an explosion).
+    /// `processedCenters` is non-nil only when the caller requests it (test-only); production call sites pass nil to avoid allocation.
     private mutating func drainPendingExplosions(
         tick: UInt64,
         explodedCells: inout Set<CellPosition>,
         blastCellCount: inout Int,
         activeChunks: ChunkRegion? = nil,
-        maxDepth: Int = maxChainDepth
+        maxDepth: Int = maxChainDepth,
+        processedCenters: inout [CellPosition]?
     ) -> (flashCells: [CellPosition], processedCount: Int) {
         var depth = 0
         var flashCells: [CellPosition] = []
         while explosionQueueHead < pendingExplosions.count && depth < maxDepth {
             let input = pendingExplosions[explosionQueueHead]
+            if processedCenters != nil {
+                processedCenters!.append(input.center)
+            }
             explosionQueueHead += 1
             let result = applyExplosion(
                 input: input, tick: tick,
@@ -2569,6 +2578,27 @@ extension Simulation {
         pendingExplosions.removeAll(keepingCapacity: true)
         explosionQueueHead = 0
         return (flashCells, depth)
+    }
+
+    /// Test-only: drains the explosion queue and returns per-explosion centers in processing order (unsorted).
+    /// Used by unit tests to verify FIFO order and depth cap. Delegates to the production drain helper.
+    mutating func drainPendingExplosionsForTest(
+        tick: UInt64,
+        explodedCells: inout Set<CellPosition>,
+        blastCellCount: inout Int,
+        activeChunks: ChunkRegion? = nil,
+        maxDepth: Int = maxChainDepth
+    ) -> (flashCells: [CellPosition], processedCount: Int, processedCenters: [CellPosition]) {
+        var centers: [CellPosition]? = []
+        let (flashCells, processedCount) = drainPendingExplosions(
+            tick: tick,
+            explodedCells: &explodedCells,
+            blastCellCount: &blastCellCount,
+            activeChunks: activeChunks,
+            maxDepth: maxDepth,
+            processedCenters: &centers
+        )
+        return (flashCells, processedCount, centers ?? [])
     }
 
 

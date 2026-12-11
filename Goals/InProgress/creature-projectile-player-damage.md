@@ -75,12 +75,12 @@ its own shot).
   the `friendlyFire` behavior.
 - `SaveCodec.rulesVersion` is 21: saves from rules 20 are rejected.
 - Showcase: `turretmoth-bolt-hits-player`, 73 ticks. MP4:
-  `.goal/showcase/turretmoth-bolt-hits-player.mp4`.
+  `/Users/nora/Noirpx-worktrees/creature-projectile-player-damage/.goal/showcase/turretmoth-bolt-hits-player.mp4`.
 
 Deferred: the showcase player stands at the edge of the turret's detection range
-(x=90; x=91 does not fire), guarded by the showcase test and fingerprint.
-`docs/interfaces/materials-reactions.md` lines 56 and 104 still say those rules
-belong to rules version 18, the version that introduced them.
+(x=90; x=91 does not fire), guarded by the showcase test and fingerprint. The
+specs `creature-wand-casting-core` and `creature-wand-casting-integration` still
+name the removed `ownerId`; their pass has to use `owner: .creature(id:kind:)`.
 
 Unverified: MP4 frames not viewed; no play-test, device or performance evidence;
 one turretmoth hit takes 60 of 100 health and shots pass through the player

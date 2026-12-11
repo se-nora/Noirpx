@@ -9,7 +9,7 @@ public struct CaveRun {
     }
 
     /// Cause of the player's death, set at the tick the outcome transitions to .died.
-    public enum DamageCause: String, CaseIterable, Equatable, Sendable {
+    public enum DamageCause: String, Equatable, Sendable, CaseIterable {
         case contact        // creature contact damage
         case explosion      // explosion damage
         case fire           // standing in fire

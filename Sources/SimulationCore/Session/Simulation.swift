@@ -246,6 +246,7 @@ public struct Simulation {
     var contactCandidates: [ContactCandidate] = []
     /// Tick of the last played burning event per bucket. Not saved, digested or published.
     var fireCadence: [ContactBucket: UInt64] = [:]
+
     /// Tick of the last played flask collect / pour sound. Not saved, digested or published.
     var lastFlaskCollectAudioTick: UInt64? = nil
     var lastFlaskPourAudioTick: UInt64? = nil

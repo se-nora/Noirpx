@@ -20,7 +20,7 @@ import XCTest
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.
-    static let recordedRulesVersion: UInt16 = 20
+    static let recordedRulesVersion: UInt16 = 21
 
     struct PersistedTable {
         let name: String
@@ -172,6 +172,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                 pinned: [
                     "nil=0", "contact=1", "explosion=2", "fire=3", "lava=4",
                     "acid=5", "fallDamage=6", "fellBelowLimit=7", "fallingIce=8",
+                    "creatureProjectile=9",
                 ],
                 live: ["nil=\(code { $0.writeDamageCauseCode(nil) })"]
                     + CaveRun.DamageCause.allCases.map { cause in

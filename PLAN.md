@@ -150,8 +150,8 @@ Decisions for the streamed run in the app (`world-streaming-host-integration`):
   the streamed world needs the post-move camera center to choose its focus, so
   the order differs by design (a throw leaves the run unchanged).
 - **`ownerBodyCells` stays empty.** Cave Run sets it to the character's body so
-  a projectile's friendly-fire gating passes through its owner; the streamed
-  run leaves it empty, so projectiles cross the character's own body
+  a shot with an owner (player or creature) passes through the player's body;
+  the streamed run leaves it empty, so projectiles cross the character's body
   differently. Accepted until the streamed run has health and damage
   (`world-streaming-run-vitals`).
 - **Residency mask is nil for Cave Run.** `SnapshotBundle.residentChunks` is

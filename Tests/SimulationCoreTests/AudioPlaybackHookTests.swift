@@ -484,7 +484,7 @@ final class AudioPlaybackHookTests: XCTestCase {
 
             sim.lastProjectilePaths = [
                 (projectileId: 42, cells: [CellPosition(x: pos.x - 10, y: pos.y), CellPosition(x: pos.x, y: pos.y), CellPosition(x: pos.x + 10, y: pos.y)],
-                 damageType: .fire, damageBonus: 0)
+                 damageType: .fire, damageBonus: 0, owner: .player)
             ]
         }
         run.advanceCreatures()

@@ -28,7 +28,7 @@ final class PickupCollectionTests: XCTestCase {
             let cell = run.creatures[index].position
             run.testInjectDamage(projectilePaths: [(projectileId: 1,
                                                     cells: [cell, CellPosition(x: cell.x + 1, y: cell.y)],
-                                                    damageType: .physical, damageBonus: 5)],
+                                                    damageType: .physical, damageBonus: 5, owner: .player)],
                                  explosion: nil)
             run.advanceCreatures()
         }
@@ -114,7 +114,7 @@ final class PickupCollectionTests: XCTestCase {
         for _ in 0..<5 {
             run.testInjectDamage(projectilePaths: [(projectileId: 1,
                                                     cells: [position, CellPosition(x: position.x + 1, y: position.y)],
-                                                    damageType: .physical, damageBonus: 5)],
+                                                    damageType: .physical, damageBonus: 5, owner: .player)],
                                  explosion: nil)
             run.advanceCreatures()
         }

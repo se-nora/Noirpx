@@ -414,9 +414,9 @@ character's body) and painted blasts (`false` for a non-resident centre or a
 tick that already has one). The
 run never drains the dirty or removed sets: the next tick clears them, and the
 host reads `incrementalSnapshot` from the run after each step. `ownerBodyCells`
-stays empty: Cave Run sets it to the character's body each tick so a
-projectile's friendly-fire gating passes through its owner, and a streamed
-run's does not, so a projectile crossing the character's own body is gated
+stays empty: Cave Run sets it to the character's body each tick so a shot with
+an owner (player or creature) passes through the player's body, and a streamed
+run does not, so a projectile crossing the character's body is gated
 differently from Cave Run.
 
 **Residency mask.** The host's `SnapshotBundle.residentChunks` is

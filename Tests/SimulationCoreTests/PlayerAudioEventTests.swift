@@ -294,8 +294,8 @@ final class PlayerAudioEventTests: XCTestCase {
     }
 
     private func hit(_ cells: [CellPosition], type: DamageType = .fire, bonus: Int = 0, in run: inout CaveRun) {
-        let paths = cells.enumerated().map {
-            (projectileId: UInt64($0.offset + 1), cells: [$0.element], damageType: type, damageBonus: bonus)
+        let paths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)] = cells.enumerated().map {
+            (projectileId: UInt64($0.offset + 1), cells: [$0.element], damageType: type, damageBonus: bonus, owner: ProjectileOwner.player)
         }
         run.testInjectDamage(projectilePaths: paths, explosion: nil)
         run.advanceCreatures()

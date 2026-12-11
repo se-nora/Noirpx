@@ -672,4 +672,30 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(playerReceiver.x / Double(receiver.count), 10, "player light reaches the receiver")
         XCTAssertLessThanOrEqual(factorReceiver.z, factorReceiver.x, "receiver composite is not bluer than red")
     }
+
+    // MARK: - turretmoth-bolt-hits-player
+
+    func testTurretmothBoltLowersPlayerHealthOnce() throws {
+        let scenario = SandboxScenario.turretmothBoltHitsPlayer
+        var runner = try SandboxRunner(scenario: scenario)
+        var health = runner.run.health
+        var drops: [(tick: Int, amount: Int, cause: CaveRun.DamageCause?)] = []
+
+        while !runner.isFinished {
+            try runner.step()
+            if runner.run.health < health {
+                drops.append((runner.tick, health - runner.run.health, runner.run.lastDamageCause))
+            }
+            health = runner.run.health
+        }
+
+        XCTAssertEqual(drops.map(\.amount), [60], "exactly one hit")
+        let hit = try XCTUnwrap(drops.first)
+        XCTAssertEqual(hit.cause, .creatureProjectile)
+        XCTAssertLessThanOrEqual(hit.tick, scenario.durationTicks - 15, "time box shows the aftermath of the hit")
+        XCTAssertLessThanOrEqual(scenario.durationTicks - hit.tick, 30, "no idle tail")
+        XCTAssertEqual(runner.run.outcome, .playing)
+        let turret = try XCTUnwrap(runner.run.creatures.first { $0.kind == .turretmoth })
+        XCTAssertEqual(turret.health, turret.maxHealth)
+    }
 }

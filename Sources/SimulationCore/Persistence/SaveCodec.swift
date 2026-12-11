@@ -14,7 +14,7 @@ public struct SaveCodec: Sendable {
     /// Canonical run format; v5 adds deterministic material motion state.
     public static let v5FormatVersion: UInt16 = 5
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 20
+    public static let rulesVersion: UInt16 = 21
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -2528,6 +2528,7 @@ public struct SaveCodec: Sendable {
         case .fallDamage: return 6
         case .fellBelowLimit: return 7
         case .fallingIce: return 8
+        case .creatureProjectile: return 9
         }
     }
 
@@ -2542,6 +2543,7 @@ public struct SaveCodec: Sendable {
         case 6: return .fallDamage
         case 7: return .fellBelowLimit
         case 8: return .fallingIce
+        case 9: return .creatureProjectile
         default: throw SaveError.invalidGameplayField(.damageSource)
         }
     }
@@ -2670,6 +2672,7 @@ public struct SaveCodec: Sendable {
                 case .fallDamage: code = 6
                 case .fellBelowLimit: code = 7
                 case .fallingIce: code = 8
+                case .creatureProjectile: code = 9
                 }
                 writeU8(code)
             } else {

@@ -371,10 +371,12 @@ command-enqueueing API other than validated restoration.
 
 ## Version 5: deterministic material motion
 
-The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 20`
+The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 21`
 and `digestVersion = 20`. Material identifiers run 0-20; the remains materials
 `corpse`, `bone` and `ash` (18-20) are ordinary cells and round-trip with the
-chunks. Player `health` is a hit-point pool (u8): decode and
+chunks. The damage-cause codes (u8) are 0 none, 1 contact,
+2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the limit,
+8 falling ice, 9 creature projectile. Player `health` is a hit-point pool (u8): decode and
 `CaveRun.restore` reject values above `CaveRun.maxHealthCeiling` (the
 `baseMaxHealth` pool plus the max-health perk bonus) with
 `SaveError.invalidGameplayField(.health)`. The character block ends with the
@@ -388,8 +390,9 @@ are omitted and therefore have zero motion on restore. The arrays are part of
 the chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two fields after `fireElapsed`
-(20 bytes per nonempty cell). `rulesVersion = 20` (shared with the canonical
-run format) rejects earlier v1 files. The
+(20 bytes per nonempty cell). `rulesVersion = 21` (shared with the canonical
+run format) rejects earlier v1 files: saves written under rules 20 and earlier are rejected
+with `SaveError.unsupportedRulesVersion`. The
 legacy Cave Run v3 encoder does not carry motion.
 
 `RunSaveState` holds no loot pickups and no creature carried flask. Pickups
@@ -400,7 +403,7 @@ so a restored death cannot drop a flask twice. It holds no
 `CaveRun.materialPalette` either: a restored run starts with an empty palette.
 
 Decode rejects prior canonical run formats and rules rather than migrating
-them: saves at `rulesVersion` 19 and earlier fail with
+them: saves at `rulesVersion` 20 and earlier fail with
 `SaveError.unsupportedRulesVersion`. Motion is validated, never clamped: empty/non-profile cells require
 zeroes; sand velocity is [-512, 0], water [-768, 0], Steam [0, 1024], and
 remainders [-255, 255]. Invalid entries throw

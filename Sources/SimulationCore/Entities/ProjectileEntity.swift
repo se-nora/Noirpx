@@ -11,9 +11,8 @@ public struct ProjectileEntity: Sendable {
     public var lifetimeTicks: UInt16
     /// Flat damage bonus added to creature hits on impact.
     public let damageBonus: Int
-    /// Owner entity id (spawning character), used for friendlyFire hit gating.
-    /// 0 = no owner / world-spawned; friendly fire checks are skipped.
-    public let ownerId: UInt64
+    /// Who fired the projectile; decides body pass-through and player damage.
+    public let owner: ProjectileOwner
     /// Projectile flags (bounce, friendlyFire, piercing, etc.) captured at spawn.
     /// Stored on the entity so modified blueprint flags persist through advance().
     public let flags: ProjectileBlueprint.Flags
@@ -47,7 +46,7 @@ public struct ProjectileEntity: Sendable {
                 maxSpeed: ProjectileSpeed,
                 lifetimeTicks: UInt16,
                 damageBonus: Int = 0,
-                ownerId: UInt64 = 0,
+                owner: ProjectileOwner = .world,
                 flags: ProjectileBlueprint.Flags = [],
                 maxRange: Int? = nil,
                 payloadTrigger: PayloadTrigger? = nil,
@@ -60,7 +59,7 @@ public struct ProjectileEntity: Sendable {
         self.maxSpeed = maxSpeed
         self.lifetimeTicks = lifetimeTicks
         self.damageBonus = damageBonus
-        self.ownerId = ownerId
+        self.owner = owner
         self.flags = flags
         self.maxRange = maxRange
         self.payloadTrigger = payloadTrigger

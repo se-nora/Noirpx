@@ -33,7 +33,7 @@ final class ProjectileRangeTests: XCTestCase {
             var sim = Simulation(seed: 7)
             let origin = CellPosition(x: -300, y: 0)
             XCTAssertNotEqual(sim.spawnProjectile(blueprint: blueprint, origin: origin,
-                                                  target: CellPosition(x: 300, y: 0), ownerId: 1), 0)
+                                                  target: CellPosition(x: 300, y: 0), owner: .player), 0)
             let ticksFor200Cells = (200 * 256 + Int(blueprint.speed) - 1) / Int(blueprint.speed)
             for _ in 0..<ticksFor200Cells { try sim.advance() }
             let projectile = try XCTUnwrap(sim.snapshot.projectiles.first, "\(blueprint.id) expired in open air")

@@ -18,6 +18,7 @@ public struct CaveRun {
         case fallDamage     // fall damage on landing
         case fellBelowLimit // fell below the fall limit
         case fallingIce     // biome hazard: falling ice
+        case creatureProjectile // creature-fired projectile
 
         public var displayName: String {
             switch self {
@@ -29,6 +30,7 @@ public struct CaveRun {
             case .fallDamage: return "fall"
             case .fellBelowLimit: return "fell too far"
             case .fallingIce: return "falling ice"
+            case .creatureProjectile: return "creature shot"
             }
         }
     }
@@ -474,8 +476,18 @@ public struct CaveRun {
         // volley in one tick cannot make an earlier hit inherit a later hit's type.
         var projectileHitsByType: [UInt64: [DamageType: Int]] = [:]
         var projectileDamageBonusByType: [UInt64: [DamageType: Int]] = [:]
+        // The strongest creature shot crossing the character body this tick.
+        let playerBody = simulation.ownerBodyCells
+        var creatureShotUnits = 0
         for path in simulation.lastProjectilePaths {
-            for creature in creatures where creature.alive {
+            var shooterId: UInt64? = nil
+            if case .creature(let id, let kind) = path.owner {
+                shooterId = id
+                if path.cells.contains(where: playerBody.contains) {
+                    creatureShotUnits = max(creatureShotUnits, species(for: kind).projectileDamage + path.damageBonus)
+                }
+            }
+            for creature in creatures where creature.alive && creature.id != shooterId {
                 if creature.bodyCells.contains(where: path.cells.contains) {
                     projectileHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
                     projectileDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
@@ -671,7 +683,7 @@ public struct CaveRun {
         for spawn in pendingProjectiles {
             if let blueprint = RecipeRegistry.blueprintById[spawn.blueprintId] {
                 _ = simulation.spawnProjectile(blueprint: blueprint, origin: spawn.origin,
-                                               target: spawn.target, ownerId: spawn.ownerId)
+                                               target: spawn.target, owner: spawn.owner)
             }
         }
 
@@ -708,6 +720,11 @@ public struct CaveRun {
             }
             // Consume the event so it is applied at most once per tick.
             simulation.lastExplosionDamage = nil
+        }
+
+        // Creature shots come after the blast so a shot can never cancel one.
+        if creatureShotUnits > 0, damageProtectionTimer == 0 {
+            damagePlayer(units: creatureShotUnits, cause: .creatureProjectile)
         }
 
         // Consume processed projectile paths so they are not reprocessed on
@@ -1757,7 +1774,7 @@ public struct CaveRun {
     ///   - toward: The target cell position (aim point).
     @discardableResult
     public mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64 {
-        simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: toward, ownerId: character.id)
+        simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: toward, owner: .player)
     }
 
     /// Casts a spell projectile from the character position toward the target cell.
@@ -1766,7 +1783,7 @@ public struct CaveRun {
         guard outcome == .playing else { return }
         let origin = CellPosition(x: character.position.x + FixtureCharacter.width / 2,
                                   y: character.position.y + FixtureCharacter.height / 2)
-        _ = simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target, ownerId: character.id)
+        _ = simulation.spawnProjectile(blueprint: blueprint, origin: origin, target: target, owner: .player)
     }
 
     /// Returns the simulation's current `IncrementalSnapshot` without draining dirty/removed sets.
@@ -1789,7 +1806,7 @@ public struct CaveRun {
     }
 
     /// Test-only: injects projectile paths and explosion damage for creature damage tests.
-    mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)],
+    mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)],
                                    explosion: ExplosionDamageEvent?) {
         simulation.lastProjectilePaths = projectilePaths
         simulation.lastExplosionDamage = explosion

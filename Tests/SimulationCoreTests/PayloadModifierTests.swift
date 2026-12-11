@@ -305,7 +305,7 @@ final class PayloadModifierTests: XCTestCase {
         var sim = Simulation(seed: 1)
         sim.set(.solid, at: CellPosition(x: 10, y: 0))
         _ = sim.spawnProjectile(blueprint: carrier(trigger: .onImpact), origin: CellPosition(x: 0, y: 0),
-                                target: CellPosition(x: 20, y: 0), ownerId: 7)
+                                target: CellPosition(x: 20, y: 0), owner: .creature(id: 7, kind: .turretmoth))
         var impactTick: Int?
         for tick in 1...20 {
             try sim.advance()
@@ -536,24 +536,24 @@ final class PayloadModifierTests: XCTestCase {
 
     func testPayloadInheritsOwner() throws {
         // The payload starts at the wall at x=10 and crosses the owner's body cell at x=14.
-        func payloadSurvivesOwnerCell(ownerId: UInt64) throws -> Bool {
+        func payloadSurvivesOwnerCell(owner: ProjectileOwner) throws -> Bool {
             var sim = Simulation(seed: 1)
             sim.set(.solid, at: CellPosition(x: 10, y: 0))
             sim.set(.solid, at: CellPosition(x: 14, y: 0))
             sim.ownerBodyCells = [CellPosition(x: 14, y: 0)]
             _ = sim.spawnProjectile(blueprint: carrier(trigger: .onImpact), origin: CellPosition(x: 0, y: 0),
-                                    target: CellPosition(x: 20, y: 0), ownerId: ownerId)
+                                    target: CellPosition(x: 20, y: 0), owner: owner)
             for _ in 1...10 {
                 try sim.advance()
             }
-            XCTAssertEqual(sim.projectiles.map(\.ownerId), [ownerId], "payload owner")
+            XCTAssertEqual(sim.projectiles.map { $0.owner }, [owner], "payload owner")
             for _ in 1...2 {
                 try sim.advance()
             }
             return !projectiles(sim, "ice_shard").isEmpty
         }
-        XCTAssertTrue(try payloadSurvivesOwnerCell(ownerId: 7), "owner 7's payload passes its body")
-        XCTAssertFalse(try payloadSurvivesOwnerCell(ownerId: 0), "an unowned payload impacts there")
+        XCTAssertTrue(try payloadSurvivesOwnerCell(owner: .creature(id: 7, kind: .turretmoth)), "owner 7's payload passes its body")
+        XCTAssertFalse(try payloadSurvivesOwnerCell(owner: .world), "an unowned payload impacts there")
     }
 
     // MARK: - Determinism
@@ -574,7 +574,7 @@ final class PayloadModifierTests: XCTestCase {
                 for cast in controller.tick() {
                     _ = sim.spawnProjectile(blueprint: cast.blueprint, origin: CellPosition(x: 0, y: 10),
                                             target: CellPosition(x: 100 + cast.aimOffset.x, y: 10 + cast.aimOffset.y),
-                                            ownerId: 1)
+                                            owner: .player)
                 }
                 try sim.advance()
                 snapshots.append(sim.snapshot)

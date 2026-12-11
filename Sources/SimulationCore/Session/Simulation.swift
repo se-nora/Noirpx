@@ -235,12 +235,11 @@ public struct Simulation {
     /// Presentation-only blast flash cells from the completed tick; excluded from digest.
     var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
     /// Head cursor for O(1) FIFO drain of pendingExplosions. Advanced by drainPendingExplosions;
-    /// reset to 0 in material phase; compacted in projectile phase when leftovers exist.
+    /// reset to 0 in material phase; cleared in projectile phase after drain.
     private var explosionQueueHead: Int = 0
-    /// Projectile paths recorded during the projectile pass; (projectileId, cells).
-    /// Reset each tick; session-only data for creature hit detection.
-    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)] = []
->>>>>>> 8b8ecbe3 (sim-explosion-queue-ring: fix all reviewer findings - queue emptiness, FIFO order, capacity reuse, private/internal, debug test removal)
+    /// Projectile paths recorded during the projectile pass.
+    /// Reset each tick; session-only data for creature and player hit detection.
+    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)] = []
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     public var audioPlayback: AudioPlayback? = nil

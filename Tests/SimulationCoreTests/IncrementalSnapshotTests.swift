@@ -343,6 +343,20 @@ final class IncrementalSnapshotTests: XCTestCase {
         }
     }
 
+    /// Every supported seed keeps its character alive for the whole incremental
+    /// measurement; `runIncrementalScene` throws on the tick a run stops playing.
+    func testCaveRunSupportedSeedsSurviveIncrementalMeasurement() throws {
+        XCTAssertGreaterThanOrEqual(CaveRunScene.supportedIncrementalSeeds.count, 3)
+        for seed in CaveRunScene.supportedIncrementalSeeds {
+            do {
+                _ = try runIncrementalScene(try CaveRunScene(seed: seed), ticks: incrementalMeasuredTicks,
+                                            verifiesDigests: false, measuresDrawProxy: false)
+            } catch {
+                XCTFail("cave_run seed \(seed): \(error)")
+            }
+        }
+    }
+
     func testDirtyChunkPrecisionClassifierNegativeControl() throws {
         let cellCount = Simulation.chunkWidth * Simulation.chunkWidth
         var cells = [Material](repeating: .empty, count: cellCount)
@@ -482,14 +496,15 @@ final class IncrementalSnapshotTests: XCTestCase {
 
     // MARK: - Slow tier
 
-    /// cave_run drops seed 999: its scripted 600-tick input kills the character at
-    /// tick 152, unrelated to incremental snapshots. A seed that leaves `.playing`
-    /// still fails here as a FINDING; seeds are never swapped to pass.
+    /// Digest, dirty-precision and dirty/active-ratio gates for sand_avalanche
+    /// and for cave_run on `CaveRunScene.supportedIncrementalSeeds`. A run that
+    /// throws, a character death included, fails as a FINDING; seeds are never
+    /// swapped to pass.
     func testDirtyChunkPrecisionSlowTier() throws {
         try skipUnlessSlowTier()
         let scenes: [(name: String, seeds: [UInt64], limitPercent: Int, activeRatioLimit: Double,
                       make: (UInt64) throws -> any IncrementalPublishingScene)] = [
-            ("cave_run", [42, 123], caveRunSpuriousLimitPercent, activeRatioTripwire,
+            ("cave_run", CaveRunScene.supportedIncrementalSeeds, caveRunSpuriousLimitPercent, activeRatioTripwire,
              { try CaveRunScene(seed: $0) }),
             ("sand_avalanche", [1001, 42, 123, 999], sandAvalancheSpuriousLimitPercent,
              sandAvalancheActiveRatioBaselineRatchet, { try SandAvalancheScene(seed: $0) }),

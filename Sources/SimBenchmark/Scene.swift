@@ -320,6 +320,12 @@ final class CaveRunScene: BenchmarkScene {
     let measuredCount = 600
     let recreatesViewportEachTick = true
 
+    /// Seeds whose character stays alive under the script for the whole
+    /// incremental measurement: `runIncrementalScene` for
+    /// `incrementalMeasuredTicks` ticks at 256x128 under the scan schedule,
+    /// with `outcome == .playing` after every tick.
+    static let supportedIncrementalSeeds: [UInt64] = [42, 123, 999, 7]
+
     private var run: CaveRun
     private let inputs: [BenchmarkInput]
 

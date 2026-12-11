@@ -70,4 +70,40 @@ Showcase: exempt (tests and benchmark tooling only).
 
 ## Result
 
-Written at delivery.
+`CaveRunScene.supportedIncrementalSeeds` is `[42, 123, 999, 7]`. A default-tier
+test fails with the seed number when a listed seed dies, and the slow-tier
+precision gate runs `cave_run` on all four. No input-script, SimulationCore or
+threshold change; no scenario (tests and benchmark tooling only).
+
+Candidates, 1000 ticks at 256x128, scan schedule, unchanged script:
+
+| Seed | Outcome | Tick, cause |
+|------|---------|-------------|
+| 999  | survived | |
+| 42   | survived | |
+| 123  | survived | |
+| 7    | survived | |
+| 2026 | died | tick 981 at (-47, -45), crawler contact |
+
+Seed 2026 is not a generator contract breach (creature contact long after spawn,
+away from the spawn area), so no follow-up goal was added for it.
+
+Evidence: focused tests and `scripts/checks.sh --quick` passed (2412 passed, 38
+skipped; slow gate passed over the four seeds); the default-seed `cave_run`
+digest is `4be463a89c14f640` before and after. QA skipped: tests-infra only, no
+app or rendering paths; code review APPROVE and tester PASS cover the criteria.
+
+Follow-up: the acceptance text of `snapshot-dirty-precision` still names
+`cave_run` seeds 42 and 123; the gate now runs the whole list.
+
+Unverified:
+
+- Seed 2026's death position and damage source rest on one temporary trace by
+  the implementer, which was removed afterwards.
+- Why seed 999, which used to die at tick 152, now survives was not established.
+- Survival under the phased schedule was not measured.
+- The survival test took 1.3 s alone and 2.4 s with 8 parallel jobs, against
+  the 3 s default-tier limit.
+- No app build or launch (no app sources changed).
+- `SimBenchmark --digest` exits 1 at `cave_run_1024x512` tick 261 with and
+  without this change (`bench-cave-run-1024-outcome`).

@@ -87,6 +87,13 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         XCTAssertEqual(run.damageProtectionTimer, 0)
     }
 
+    func testDisplayHealthRoundsUp() {
+        let table = [0: 0, 1: 1, 1000: 1, 1001: 2]
+        for (thousandths, shown) in table {
+            XCTAssertEqual(CaveRun.displayHealth(thousandths: thousandths), shown, "\(thousandths) thousandths")
+        }
+    }
+
     // MARK: - Max-health perk
 
     func testMaxHealthPerkAddsOneDamageUnitAndHealsItOnce() throws {

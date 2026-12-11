@@ -11,10 +11,10 @@ public struct SaveCodec: Sendable {
     /// Cave Run v4 format version (v2 with full run-state block).
     /// Distinct from v3 so old and new saves are never misread as one another.
     public static let v4FormatVersion: UInt16 = 4
-    /// Canonical run format; v5 adds deterministic material motion state.
-    public static let v5FormatVersion: UInt16 = 5
+    /// Canonical run format; v6 stores player health in thousandths of a hit point.
+    public static let v6FormatVersion: UInt16 = 6
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 21
+    public static let rulesVersion: UInt16 = 22
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
@@ -1233,7 +1233,7 @@ public struct SaveCodec: Sendable {
         return hash
     }
 
-    // MARK: - v5: encodeRun / decodeRun
+    // MARK: - v6: encodeRun / decodeRun
 
     /// Builds a `RunSaveState` from a `CaveRun` with the given wand runtime states.
     /// Internal helper for `CaveRun.makeSaveState(wandRuntime:)`.
@@ -1298,8 +1298,8 @@ public struct SaveCodec: Sendable {
             // SegmentedBody -> SegmentedBodySaveState
             let segmentedBody: SegmentedBodySaveState?
             if let body = creature.segmentedBody {
-                let segments = body.segments.map { WormSegmentSaveState(position: $0.position, contactDamage: $0.contactDamage) }
-                segmentedBody = SegmentedBodySaveState(segments: segments, segmentContactDamage: body.segmentContactDamage)
+                let segments = body.segments.map { WormSegmentSaveState(position: $0.position) }
+                segmentedBody = SegmentedBodySaveState(segments: segments)
             } else {
                 segmentedBody = nil
             }
@@ -1366,7 +1366,7 @@ public struct SaveCodec: Sendable {
             characterVerticalRemainder: characterVerticalRemainder,
             characterLastLandingImpactVelocity: characterLastLandingImpactVelocity,
             characterFallStartY: characterFallStartY,
-            health: UInt8(run.health),
+            healthThousandths: UInt32(run.healthThousandths),
             runGold: UInt32(run.runGold),
             runKills: UInt32(run.runKills),
             level: run.level,
@@ -1400,7 +1400,7 @@ public struct SaveCodec: Sendable {
         )
     }
 
-    /// Encodes a full Cave Run state into v5 format payload (simulation header +
+    /// Encodes a full Cave Run state into v6 format payload (simulation header +
     /// character + chunks + commands + run-state block).
     /// Builds a `RunSaveState` with empty wand runtimes (since CaveRun has no controllers)
     /// and delegates to `encodeRun(_ state: RunSaveState)`.
@@ -1429,7 +1429,7 @@ public struct SaveCodec: Sendable {
         return try encodeRun(state)
     }
 
-    /// Encodes a fully-populated `RunSaveState` into the v5 wire format.
+    /// Encodes a fully-populated `RunSaveState` into the v6 wire format.
     /// This is the canonical encoder for pause/resume; `encodeRun(_: CaveRun)` builds a partial state
     /// (with empty wand runtime) and delegates here.
     public func encodeRun(_ state: RunSaveState) throws -> [UInt8] {
@@ -1535,7 +1535,7 @@ public struct SaveCodec: Sendable {
         var header = [UInt8](repeating: 0, count: 24)
         let magic: [UInt8] = [0x4E, 0x52, 0x53, 0x56] // NRSV
         header[0] = magic[0]; header[1] = magic[1]; header[2] = magic[2]; header[3] = magic[3]
-        writeU16(SaveCodec.v5FormatVersion, into: &header, at: 4)
+        writeU16(SaveCodec.v6FormatVersion, into: &header, at: 4)
         writeU16(0, into: &header, at: 6) // flags
         writeU16(SaveCodec.rulesVersion, into: &header, at: 8)
         writeU16(SaveCodec.digestVersion, into: &header, at: 10)
@@ -1551,7 +1551,7 @@ public struct SaveCodec: Sendable {
         encoder.writeU64(digest)
 
         // ---- Progression ----
-        encoder.writeU8(state.health)
+        encoder.writeU32(state.healthThousandths)
         encoder.writeU32(state.runGold)
         encoder.writeU32(state.runKills)
         encoder.writeI32(Int32(state.level))
@@ -1736,7 +1736,7 @@ public struct SaveCodec: Sendable {
         encoder.writeU16(state.modifiers.rawValue)
     }
 
-    /// Decodes a v5 Cave Run save blob into a full `RunSaveState`.
+    /// Decodes a v6 Cave Run save blob into a full `RunSaveState`.
     /// - Throws: `SaveError` for any format, version, size, or content violation.
     public func decodeRun(_ bytes: [UInt8]) throws -> RunSaveState {
         guard bytes.count >= SaveCodec.headerByteCount else {
@@ -1748,7 +1748,7 @@ public struct SaveCodec: Sendable {
             throw SaveError.badMagic
         }
         let formatVersion = readU16(bytes, at: 4)
-        guard formatVersion == SaveCodec.v5FormatVersion else {
+        guard formatVersion == SaveCodec.v6FormatVersion else {
             throw SaveError.unknownFormatVersion(formatVersion)
         }
         let flags = readU16(bytes, at: 6)
@@ -2072,9 +2072,9 @@ public struct SaveCodec: Sendable {
         }
 
         // ---- Progression ----
-        let health = try payloadU8()
+        let healthThousandths = try payloadU32()
         // Player health is a hit-point pool; above the max-perk ceiling it is corrupt.
-        guard Int(health) <= CaveRun.maxHealthCeiling else {
+        guard Int(healthThousandths) <= CaveRun.maxHealthCeiling * 1000 else {
             throw SaveError.invalidGameplayField(.health)
         }
         let runGold = Int(try payloadU32())
@@ -2355,17 +2355,9 @@ public struct SaveCodec: Sendable {
                 for _ in 0..<segCount {
                     let segX = Int(try payloadI32())
                     let segY = Int(try payloadI32())
-                    let segContactDamage = Int(try payloadI32())
-                    segments.append(WormSegmentSaveState(
-                        position: CellPosition(x: segX, y: segY),
-                        contactDamage: segContactDamage
-                    ))
+                    segments.append(WormSegmentSaveState(position: CellPosition(x: segX, y: segY)))
                 }
-                let segmentContactDamage = Int(try payloadI32())
-                segmentedBody = SegmentedBodySaveState(
-                    segments: segments,
-                    segmentContactDamage: segmentContactDamage
-                )
+                segmentedBody = SegmentedBodySaveState(segments: segments)
             } else {
                 segmentedBody = nil
             }
@@ -2466,7 +2458,7 @@ public struct SaveCodec: Sendable {
             characterVerticalRemainder: verticalRemainder,
             characterLastLandingImpactVelocity: lastLandingImpactVelocity,
             characterFallStartY: fallStartY,
-            health: health,
+            healthThousandths: healthThousandths,
             runGold: UInt32(runGold),
             runKills: UInt32(runKills),
             level: level,
@@ -2628,9 +2620,7 @@ public struct SaveCodec: Sendable {
             for segment in body.segments {
                 writeI32(Int32(segment.position.x))
                 writeI32(Int32(segment.position.y))
-                writeI32(Int32(segment.contactDamage))
             }
-            writeI32(Int32(body.segmentContactDamage))
         }
 
         func writeStatusArray(_ slots: [CreatureStatusEffect?]) {
@@ -2653,9 +2643,7 @@ public struct SaveCodec: Sendable {
             for segment in body.segments {
                 writeI32(Int32(segment.position.x))
                 writeI32(Int32(segment.position.y))
-                writeI32(Int32(segment.contactDamage))
             }
-            writeI32(Int32(body.segmentContactDamage))
         }
 
         // MARK: - v4 enum writers

@@ -11,16 +11,12 @@ public struct MaxHealthEffect: PerkEffect {
         // Do NOT heal here - heal is done in selectPerk on first selection.
         caveRun.perkMaxHealthBonus = CaveRun.playerHitPointsPerDamageUnit
         let newMax = caveRun.maxHealth + caveRun.perkMaxHealthBonus
-        if caveRun.health > newMax {
-            caveRun.health = newMax
-        }
+        caveRun.healthThousandths = min(caveRun.healthThousandths, newMax * 1000)
     }
 
     public func revert(from caveRun: inout CaveRun) {
         caveRun.perkMaxHealthBonus = 0
         let newMax = caveRun.maxHealth + caveRun.perkMaxHealthBonus
-        if caveRun.health > newMax {
-            caveRun.health = newMax
-        }
+        caveRun.healthThousandths = min(caveRun.healthThousandths, newMax * 1000)
     }
 }

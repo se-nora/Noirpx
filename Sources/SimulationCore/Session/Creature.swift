@@ -14,11 +14,9 @@ public struct Creature: Sendable {
     /// A single segment of a segmented worm body.
     public struct WormSegment: Equatable, Sendable {
         public let position: CellPosition
-        public let contactDamage: Int
 
-        public init(position: CellPosition, contactDamage: Int) {
+        public init(position: CellPosition) {
             self.position = position
-            self.contactDamage = contactDamage
         }
     }
 
@@ -26,12 +24,10 @@ public struct Creature: Sendable {
     /// Invariant: no two segments occupy the same CellPosition.
     public struct SegmentedBody: Equatable, Sendable {
         public private(set) var segments: [WormSegment]
-        public let segmentContactDamage: Int
 
         /// Builds the initial body with `segmentCount` segments trailing behind the head
         /// in the negative `direction` (right → left for direction=1).
-        public init(headPosition: CellPosition, segmentCount: Int, contactDamage: Int, direction: Int) {
-            self.segmentContactDamage = contactDamage
+        public init(headPosition: CellPosition, segmentCount: Int, direction: Int) {
             let dir = direction == 0 ? 1 : (direction > 0 ? 1 : -1)
             var segs: [WormSegment] = []
             segs.reserveCapacity(segmentCount)
@@ -48,16 +44,15 @@ public struct Creature: Sendable {
                 guard Simulation.coordinateBounds.contains(pos.x),
                       Simulation.coordinateBounds.contains(pos.y) else { break }
                 if seen.insert(pos).inserted {
-                    segs.append(WormSegment(position: pos, contactDamage: contactDamage))
+                    segs.append(WormSegment(position: pos))
                 }
             }
             self.segments = segs
         }
 
         /// Internal initializer used to restore a saved segmented body.
-        internal init(segments: [WormSegment], segmentContactDamage: Int) {
+        internal init(segments: [WormSegment]) {
             self.segments = segments
-            self.segmentContactDamage = segmentContactDamage
         }
 
         public var allCells: [CellPosition] { segments.map(\.position) }
@@ -76,14 +71,14 @@ public struct Creature: Sendable {
             let oldPositions = segments.map(\.position)
             var newSegments = [WormSegment]()
             newSegments.reserveCapacity(segments.count)
-            newSegments.append(WormSegment(position: newHeadPosition, contactDamage: segmentContactDamage))
+            newSegments.append(WormSegment(position: newHeadPosition))
             for i in 1..<segments.count {
                 let target = oldPositions[i - 1]
                 // Uniqueness: if target already taken by a prior segment this update, stay.
                 if newSegments.contains(where: { $0.position == target }) {
                     newSegments.append(segments[i]) // stays put
                 } else {
-                    newSegments.append(WormSegment(position: target, contactDamage: segmentContactDamage))
+                    newSegments.append(WormSegment(position: target))
                 }
             }
             // Final uniqueness check (defensive): if any duplicate, keep first, drop later (truncates tail if needed).
@@ -168,7 +163,6 @@ public struct Creature: Sendable {
         if sp.movementMode == .burrower {
             self.segmentedBody = SegmentedBody(headPosition: position,
                                                 segmentCount: sp.segmentCount,
-                                                contactDamage: sp.segmentContactDamage,
                                                 direction: direction)
         }
     }

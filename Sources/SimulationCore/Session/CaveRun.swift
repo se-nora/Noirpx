@@ -55,7 +55,13 @@ public struct CaveRun {
     public static let maxHealthCeiling = baseMaxHealth + playerHitPointsPerDamageUnit
 
     public let maxHealth: Int = CaveRun.baseMaxHealth
-    public internal(set) var health: Int = CaveRun.baseMaxHealth
+    /// Player health in thousandths of a hit point, so damage below 1 HP
+    /// accumulates exactly. The run ends exactly when it reaches 0.
+    public internal(set) var healthThousandths: Int = CaveRun.baseMaxHealth * 1000
+    /// Whole hit points shown to the player.
+    public var health: Int { CaveRun.displayHealth(thousandths: healthThousandths) }
+    /// Rounds up, so a living player never shows 0.
+    static func displayHealth(thousandths: Int) -> Int { (thousandths + 999) / 1000 }
     public private(set) var damageProtectionTimer: Int = 0
     /// Gold collected this run (picked up from gold cells and creature drops).
     public private(set) var runGold: Int = 0
@@ -225,7 +231,7 @@ public struct CaveRun {
         self.level = level
         self.modifiers = modifiers
         if modifiers.contains(.hardcore) {
-            self.health = 1
+            self.healthThousandths = 1000
         }
 
         // Mix seed by level for deterministic per-level generation.
@@ -1139,7 +1145,7 @@ public struct CaveRun {
         let shopInventory = SanctuaryShopGenerator.generate(seed: seed, level: level, unlockedSpellIds: unlockedSpellIds)
 
         // Apply full heal.
-        health = maxHealth + perkMaxHealthBonus
+        healthThousandths = (maxHealth + perkMaxHealthBonus) * 1000
 
         // Loot left in the cave does not follow the player.
         pickups = []
@@ -1206,7 +1212,7 @@ public struct CaveRun {
         var perkMaxHealthBonus: Int
         var perkFasterManaRegenMultiplier: Double
         var baseWandManaRegen: [UInt8]
-        var health: Int
+        var healthThousandths: Int
         var playTimeTicks: UInt64
         var causeOfDeath: DamageCause?
         var lastDamageCause: DamageCause?
@@ -1224,7 +1230,7 @@ public struct CaveRun {
             perkMaxHealthBonus: perkMaxHealthBonus,
             perkFasterManaRegenMultiplier: perkFasterManaRegenMultiplier,
             baseWandManaRegen: baseWandManaRegen,
-            health: health,
+            healthThousandths: healthThousandths,
             playTimeTicks: playTimeTicks,
             causeOfDeath: causeOfDeath,
             lastDamageCause: lastDamageCause,
@@ -1242,7 +1248,7 @@ public struct CaveRun {
         perkMaxHealthBonus = state.perkMaxHealthBonus
         perkFasterManaRegenMultiplier = state.perkFasterManaRegenMultiplier
         baseWandManaRegen = state.baseWandManaRegen
-        health = state.health
+        healthThousandths = state.healthThousandths
         runStartTick = currentTick &- state.playTimeTicks
         causeOfDeath = state.causeOfDeath
         lastDamageCause = state.lastDamageCause
@@ -1278,7 +1284,7 @@ public struct CaveRun {
         // One-time heal on maxHealth selection.
         if type == .maxHealth {
             let bonus = CaveRun.playerHitPointsPerDamageUnit // perkMaxHealthBonus after apply
-            health = min(health + bonus, maxHealth + bonus)
+            healthThousandths = min(healthThousandths + bonus * 1000, (maxHealth + bonus) * 1000)
         }
 
         let effect = PerkEffectFactory.make(for: type)
@@ -1316,9 +1322,7 @@ public struct CaveRun {
 
         // Cap health at new max after reapply.
         let newMax = maxHealth + perkMaxHealthBonus
-        if health > newMax {
-            health = newMax
-        }
+        healthThousandths = min(healthThousandths, newMax * 1000)
     }
 
     /// Applies player damage expressed in world damage units (creature contact,
@@ -1333,10 +1337,10 @@ public struct CaveRun {
     /// Callers keep their own gating (protection timer, immunity perks).
     mutating func damagePlayer(hitPoints: Int, cause: DamageCause) {
         guard hitPoints > 0 else { return }
-        health = max(health - hitPoints, 0)
+        healthThousandths = max(healthThousandths - hitPoints * 1000, 0)
         lastDamageCause = cause
         damageProtectionTimer = 30
-        if health == 0 {
+        if healthThousandths == 0 {
             killPlayer(cause: cause)
         } else {
             pendingPlayerAudio.hurtHitPoints += hitPoints
@@ -1367,9 +1371,9 @@ public struct CaveRun {
         }
     }
 
-    /// Test helper: sets character health directly.
-    mutating func testSetHealth(_ health: Int) {
-        self.health = health
+    /// Test helper: sets character health directly, in whole hit points.
+    mutating func testSetHealth(_ hitPoints: Int) {
+        healthThousandths = hitPoints * 1000
     }
 
     /// Test helper: sets run gold directly.
@@ -1934,9 +1938,9 @@ public struct CaveRun {
 
     // MARK: - Save / load
 
-    /// Encodes this cave run using the canonical v5 save format, including
+    /// Encodes this cave run using the canonical v6 save format, including
     /// per-cell material motion state.
-    /// - Returns: Full file bytes (24-byte NRSV header + v5 payload).
+    /// - Returns: Full file bytes (24-byte NRSV header + v6 payload).
     /// - Throws: `SaveError` for invalid state, size-limit violations, or if
     ///   sanctuary state is active (sanctuary is not persisted).
     @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
@@ -1958,9 +1962,9 @@ public struct CaveRun {
         return try encodedCaveRun()
     }
 
-    /// Replaces this cave run's simulation and character state from a v5 save
+    /// Replaces this cave run's simulation and character state from a v6 save
     /// blob. Other session fields remain at their current values.
-    /// - Parameter bytes: A v5 save blob from `encodedCaveRun()`.
+    /// - Parameter bytes: A v6 save blob from `encodedCaveRun()`.
     /// - Throws: `SaveError` for any format, version, size, or content
     ///   violation.
     /// - Returns: A new `FixtureCharacter` reconstructed from the save
@@ -2033,7 +2037,7 @@ public struct CaveRun {
             throw SaveError.worldDimensionProductOutOfRange(product: state.worldWidth * state.worldHeight, max: maxCells)
         }
         // Health must fit the hit-point pool (base + max-health perk bonus).
-        guard Int(state.health) <= CaveRun.maxHealthCeiling else {
+        guard Int(state.healthThousandths) <= CaveRun.maxHealthCeiling * 1000 else {
             throw SaveError.invalidGameplayField(.health)
         }
         // Wand count must be >= 1 (worker indexes wands[0])
@@ -2211,7 +2215,7 @@ public struct CaveRun {
         }
 
         // Reconstruct health, gold, kills, runStartTick, damage cause, etc.
-        result.health = Int(state.health)
+        result.healthThousandths = Int(state.healthThousandths)
         result.runGold = Int(state.runGold)
         result.runKills = Int(state.runKills)
         result.runStartTick = state.runStartTick
@@ -2279,8 +2283,8 @@ public struct CaveRun {
             creature.windUpTarget = creatureState.windUpTarget
             creature.chargeDirection = creatureState.chargeDirection
             if let segmentedBodyState = creatureState.segmentedBody {
-                let segments = segmentedBodyState.segments.map { Creature.WormSegment(position: $0.position, contactDamage: $0.contactDamage) }
-                creature.segmentedBody = Creature.SegmentedBody(segments: segments, segmentContactDamage: segmentedBodyState.segmentContactDamage)
+                let segments = segmentedBodyState.segments.map { Creature.WormSegment(position: $0.position) }
+                creature.segmentedBody = Creature.SegmentedBody(segments: segments)
             }
             creature.velocity = SIMD2<Int32>(Int32(creatureState.velocityX), Int32(creatureState.velocityY))
             // Not saved: a living creature carries its species flask again; a dead one already dropped it.

@@ -564,6 +564,13 @@ set equals `allKeys`; a mismatch exits 1 after printing both lines:
 .build/release/SimBenchmark --incremental
 ```
 
+`--incremental` runs `cave_run` on its default seed, 42. The input script is the
+same for every seed, so a seed is supported for this measurement only when its
+character stays alive for all 1000 ticks:
+`CaveRunScene.supportedIncrementalSeeds` (42, 123, 999, 7). The tests check that
+each listed seed survives, and the slow-tier precision gate runs `cave_run` on
+the list.
+
 `--phased` is also exclusive. It runs the three dense scenes (sand_avalanche,
 water_oil_pool, fire_oil_burn) with their usual seeds, geometry and 600
 measured ticks, once under the scan schedule and once under the phased

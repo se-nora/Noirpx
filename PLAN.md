@@ -1083,9 +1083,22 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
   against the 5% target. The slow tier holds baseline ratchets of 20% spurious
   and 15% dirty/active until dirty marking is tightened
   (snapshot-dirty-precision).
-- cave_run seed 999: the scripted 600-tick input kills the character at tick
-  152, unrelated to incremental snapshots, so the slow tier gates cave_run on
-  seeds 42 and 123.
+- cave_run is driven by one repeating 600-tick input script for every seed, so
+  only a seed whose character stays alive for the whole incremental measurement
+  (1000 ticks at 256x128, scan schedule) is supported: a run that ends early
+  measures a different workload. `CaveRunScene.supportedIncrementalSeeds` is
+  the list. The default tier fails with the seed number when a listed seed
+  dies, and the slow-tier precision gate runs cave_run on the list. A listed
+  seed that stops surviving is investigated, not swapped. Measured candidates:
+
+  | Seed | Result | Cause of death |
+  |------|--------|----------------|
+  | 999  | survives | |
+  | 42   | survives | |
+  | 123  | survives | |
+  | 7    | survives | |
+  | 2026 | dies at tick 981 at (-47, -45) | creature contact (crawler) |
+
 - Fixed-tick scheduling alone does not ensure determinism; rule ordering, RNG
   consumption, numeric behavior, and inputs all matter. The phased schedule
   keys its draws by cell and merges chunk metadata serially so thread timing

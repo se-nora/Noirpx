@@ -49,17 +49,22 @@ Test-only, in `Tests/SimulationCoreTests/HeadlessWatchdogTests.swift`.
   evidence: whether a test can raise its class from inside a background process
   is not measured.
 
-This goal bounds only the 10 000-tick fire-over-oil run (slow tier). The
-idle-cave 10 000-tick run belongs to `watchdog-idle-cave-default-tier`, which
-moves it into the slow tier with the 45 000 ms bound unchanged as written today;
-until then it runs in debug under `checks.sh --ios`. The measured runs stay
-within that bound (3 417, 4 993 and 10 113 ms), but an earlier figure of over
-60 s under load is neither reproduced nor explained
-(docs/fire-oil-watchdog-baseline.md, Earlier figures). Recommendation: that goal
-depends on this one and applies the same instruction bound, set from the idle
-run's own count as above, when it moves the run, so the file has one kind of
-bound. Its frontmatter does not record the dependency yet, so whoever refines it
-adds `watchdog-cpu-bound-change` to its `depends`.
+This goal as written bounds only the 10 000-tick fire-over-oil run (slow tier).
+The idle-cave 10 000-tick run belongs to `watchdog-idle-cave-default-tier`, which
+moves it into the slow tier with the 45 000 ms bound unchanged as written today.
+Until then it is a default-tier test that every `checks.sh` mode runs: in release
+under `--quick` and `--full`, in debug under `--ios`. The measured release runs
+stay within that bound (3 417, 4 993 and 10 113 ms), but an earlier figure of
+over 60 s under load is neither reproduced nor explained
+(docs/fire-oil-watchdog-baseline.md, Earlier figures).
+
+`watchdog-idle-cave-default-tier` is in Goals/Todo and does not depend on this
+goal. Refining this goal includes deciding whether to add that dependency or to
+cover the idle bound here. Recommendation: add the dependency, so that goal
+applies the same instruction bound, set from the idle run's own count as above,
+when it moves the run, and the file has one kind of bound. Refinement also
+settles how the instruction bound is re-calibrated after compiler or engine
+changes, and what happens on a host that reports no instruction counter.
 
 Non-goals: engine optimisation; changing a tier; the streamed-descent
 wall-clock budgets.

@@ -60,16 +60,18 @@ Showcase: exempt (tests only).
 
 ## Result
 
-Split the idle-cave watchdog into a fast default-tier test and a slow-tier test, sharing a scene helper (`runIdleCaveScene`), following the fire-over-oil pattern from `watchdog-load-robust-guard`:
+Split the idle-cave watchdog into a fast default-tier test (5,000 ticks, ~1.7 s) and a slow-tier test (10,000 ticks, gated behind `NOIRPX_SLOW_TESTS=1`), sharing a `runIdleCaveScene` helper following the fire-over-oil pattern from `watchdog-load-robust-guard`.
 
-- New default-tier test `testFiveThousandTicksIdleCaveCompletes`: 5,000 ticks of whole-world `CaveRun` advance, checkpoints at advances 1000/2000/3000/4000/5000. Asserts `.playing` outcome, `currentTick == advance + 1`, max per-tick CPU ≤ 2 ms, total CPU ≤ 3 s. Measured locally (Release, M1): ~1.7 s total, max per-tick ~0.6 ms. Timings table shows 1.703 s in Release default tier.
-- Original `testTenThousandTicksIdleCaveCompletes` moved behind `try skipUnlessSlowTier()` with assertions unchanged (playing, currentTick, 45 s total-CPU bound, checkpoints at 1000/5000/10000). Runs in ~3.3 s CPU time when enabled.
-- Both use the shared `runIdleCaveScene` helper which measures per-tick thread CPU via `clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)` and captures `IdleCaveCheckpoint` snapshots.
-- Goal-id comment in `HeadlessWatchdogTests.swift` replaced with tier-split description.
-- No PLAN.md or README.md edits needed: neither file listed this test's tier explicitly.
-- `grep -rn "watchdog-idle-cave-default-tier" Sources Tests scripts` returns nothing.
+- Default-tier test `testFiveThousandTicksIdleCaveCompletes`: 5,000 ticks of whole-world `CaveRun` advance with checkpoints at 1000/2000/3000/4000/5000. Asserts exactly 5 checkpoints, `.playing` at each, `currentTick == advance + 1`, final tick 5001, max per-tick ≤ 2 ms, total ≤ 4 s (internal guard with CI margin; PLAN.md cap is 3 s). Measured locally: 1.703 s total, max per-tick 0.6 ms.
+- Slow-tier test `testTenThousandTicksIdleCaveCompletes` moved behind `skipUnlessSlowTier()` with only the original 45 s total-CPU assertion unchanged.
+- Shared helper `runIdleCaveScene` measures per-tick thread CPU via `clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)` and records `IdleCaveCheckpoint` metadata.
+- Goal-id comment replaced with tier-split description. No goal-id references remain in Sources/Tests/scripts.
+- No PLAN.md or README.md edits needed.
 
 Verification:
-- Default tier (`python3 scripts/run-unit-tests.py`): 2 tests pass, 2 skipped (the slow-tier ones), both default-tier tests under 3 s (0.34 s fire-over-oil short, 1.70 s idle-cave short).
+- Default tier: 2 tests pass, 2 skipped, ~2 s total (both under 3 s PLAN.md cap).
 - Slow tier (`NOIRPX_SLOW_TESTS=1`): all 4 tests pass.
 - Full `checks.sh --quick` passes (warning gate, unit tests, showcase-videos self-test, replay gate, simcore-layout, edit-convention).
+
+Unverified dimensions:
+- Timing evidence is local (Mac M1 Release); CI variance on slower machines not measured. The 4 s internal guard provides margin over the 3 s PLAN.md cap.

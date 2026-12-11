@@ -11,17 +11,33 @@ final class BrushTimingProbe: XCTestCase {
     private static let width = 1024
     private static let height = 512
     private static let segmentLength = 32
+    /// A clip no stroke here reaches; its only effect is to make neighbouring
+    /// strokes differ in `clip`, so they are not `writesAlike`.
+    private static let everywhere = ChunkRegion(x: -20_000...20_000, y: -20_000...20_000)
 
     func testBrushTickTimes() throws {
         guard ProcessInfo.processInfo.environment["NOIRPX_BRUSH_TIMING"] == "1" else {
             throw XCTSkip("timing probe; run with NOIRPX_BRUSH_TIMING=1")
         }
+        printLoadAverage()
         print("brush-timing: milliseconds, median/max of \(Self.samples) samples")
         for radius in Self.radii {
             try measureBlast(radius: radius)
             try measureDab(radius: radius)
             try measureSegments(radius: radius)
         }
+        printLoadAverage()
+    }
+
+    /// The machine's 1, 5 and 15 minute load averages, to judge whether other
+    /// work disturbed a run.
+    private func printLoadAverage() {
+        var load = [Double](repeating: 0, count: 3)
+        guard getloadavg(&load, 3) == 3 else {
+            print("brush-timing: load average unavailable")
+            return
+        }
+        print(String(format: "brush-timing: load average %.2f %.2f %.2f", load[0], load[1], load[2]))
     }
 
     /// A cave run holding `rock` and a floor under a player far enough right
@@ -136,6 +152,27 @@ final class BrushTimingProbe: XCTestCase {
                 XCTAssertEqual(try run.simulation.snapshot.material(at: segment(count - 1).to), .solid)
             }
             report("tick with \(count) queued 32-cell segments", radius: radius, tick)
+
+            // The "one by one" rows alternate `clip` between nil and `everywhere`,
+            // so no two neighbours are `writesAlike` and every stroke is filled
+            // alone, as before strokes were coalesced. They add a `clip.contains`
+            // check to half the strokes, so they slightly overstate the old cost;
+            // the true "before" is the run of the unchanged probe on the
+            // `git archive 05e152af` baseline.
+            var oneByOne: [Double] = []
+            for _ in 0..<Self.samples {
+                var run = try makeRun(rock: nil)
+                oneByOne.append(try milliseconds {
+                    for index in 0..<count {
+                        let drag = segment(index)
+                        try run.enqueuePaintStroke(from: drag.from, to: drag.to, radius: radius, material: .solid,
+                                                   clip: index.isMultiple(of: 2) ? nil : Self.everywhere)
+                    }
+                    try run.advance(horizontal: 0, jump: false)
+                })
+                XCTAssertEqual(try run.simulation.snapshot.material(at: segment(count - 1).to), .solid)
+            }
+            report("tick with \(count) queued 32-cell segments, one by one", radius: radius, oneByOne)
         }
     }
 }

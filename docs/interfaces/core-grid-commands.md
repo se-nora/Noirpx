@@ -103,7 +103,10 @@ simulation.enqueuePaintedBlast(center: CellPosition, radius: Int, tick: UInt64) 
   a spell command wins on a shared cell. A stroke writes like a command (a
   cell repainted with its own material keeps its motion), skips cells outside
   `clip` when set, and skips `characterBody` when the material blocks the
-  character.
+  character. Consecutive strokes of a tick with the same material, radius,
+  clip and character body are filled as one union of their rows, each cell
+  written once; every cell ends with the material, thermal and motion state
+  it would have if the strokes applied one by one.
 - A tick holds at most one painted blast; a second `enqueuePaintedBlast` for it
   returns `false`. See [Explosions](materials-reactions.md#explosions).
 - Brush work is transient input. It is applied once, is not saved, digested or

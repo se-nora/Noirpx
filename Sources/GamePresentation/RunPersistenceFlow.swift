@@ -253,9 +253,9 @@ public struct RunRequestGate: Equatable, Sendable {
         statusError = nil
     }
 
-    /// Play time of a run: ticks since the run started, floored at 0.
+    /// Play time of a run (`CaveRun.playTimeTicks`, wrapping).
     public static func playTimeTicks(tick: UInt64, runStartTick: UInt64) -> UInt64 {
-        tick >= runStartTick ? tick - runStartTick : 0
+        CaveRun.playTimeTicks(tick: tick, runStartTick: runStartTick)
     }
 
     private mutating func nextId() -> UInt64 {

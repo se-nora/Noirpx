@@ -314,7 +314,7 @@ struct HUDRender {
             flaskContents: run.flask.contents,
             flaskCapacity: run.flask.capacity,
             kills: died ? 9 : run.runKills,
-            playTimeTicks: died ? 7_500 : run.simulation.snapshot.tick - run.runStartTick,
+            playTimeTicks: died ? 7_500 : run.playTimeTicks,
             causeOfDeath: died ? "fire" : run.causeOfDeath?.displayName,
             sessionBestLevel: died ? 3 : 1,
             sessionBestDepth: died ? 212 : 0,

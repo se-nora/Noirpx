@@ -85,12 +85,19 @@ final class RunPersistenceFlowTests: XCTestCase {
         XCTAssertFalse(gate.completeSave(quit), "a run start made the Save & Quit stale")
     }
 
-    func testPlayTimeTicksFloorsAtZero() {
+    func testPlayTimeTicksSubtractsTheOrigin() {
         XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 100, runStartTick: 40), 60)
         XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 40, runStartTick: 40), 0)
-        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 10, runStartTick: 40), 0)
-        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 0, runStartTick: UInt64.max), 0)
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 10, runStartTick: 40), 10 &- 40)
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 0, runStartTick: UInt64.max), 1)
         XCTAssertEqual(RunRequestGate.playTimeTicks(tick: UInt64.max, runStartTick: 0), UInt64.max)
+    }
+
+    func testPlayTimeWrapsSoARebasedOriginCountsForward() {
+        // 100 ticks already played when the tick frame restarted at 1.
+        let origin = UInt64(1) &- 100
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 1, runStartTick: origin), 100)
+        XCTAssertEqual(RunRequestGate.playTimeTicks(tick: 6, runStartTick: origin), 105)
     }
 
     // MARK: - Save & Quit

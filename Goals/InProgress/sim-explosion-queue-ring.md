@@ -31,13 +31,17 @@ Non-goals: a per-cell explosion limit (no such constant exists in Sources), any 
 
 ## Result
 All acceptance criteria verified:
-- `grep -n "removeFirst" Sources/SimulationCore/Session/Simulation.swift` → only the capacity compaction at line 1785; no drain use on `pendingExplosions`.
-- Single `drainPendingExplosions` helper at line 2550, called from `advanceProjectiles` (line 1775) and `processPendingExplosions` (line 2532).
-- `removeAll(keepingCapacity: true)` used in helper (line 2541) and in material-phase cleanup (line 2541).
-- New unit tests `testExplosionChainDepthCapAndFIFOOrder` and `testPendingExplosionsCapacityReuse` pass.
-- `scripts/replay-gate.sh` passes (8 tests, identical digests).
-- `scripts/phased-replay-gate.sh` passes (8 tests).
-- `SimBenchmark --digest` prints identical digests to `main` across all 8 scenes.
+- `grep -n "removeFirst" Sources/SimulationCore/Session/Simulation.swift` → zero drain uses on `pendingExplosions`; the single reference at line 1789 is a comment ("without removeFirst()").
+- Single `drainPendingExplosions` helper (line 2558), called from `advanceProjectiles` (line 1783) and `processPendingExplosions` (line 2540).
+- `removeAll(keepingCapacity: true)` used in `drainPendingExplosions` (line 2549) and in projectile-phase cleanup (line 1811); material-phase uses the shared helper.
+- New unit tests `testExplosionChainDepthCapAndFIFOOrder` and `testPendingExplosionsCapacityReuse` pass (7 ExplosionPrimitiveTests total).
+- `scripts/replay-gate.sh` passes (8 gated tests, identical digests).
+- `scripts/phased-replay-gate.sh` passes (8 replay tests).
+- `SimBenchmark --digest` prints identical digests to `main` across all 8 scenes:
+  - sand_avalanche=578a144553938018, water_oil_pool=4db48e55a32b8cf0
+  - fire_oil_burn=ca2fc127f8568075, idle_cave=dc238a7da6f73ea5
+  - cave_run=4be463a89c14f640, idle_cave_512x256=f4ed60f1df13e75c
+  - cave_run_512x256=694bc28894053ef2, idle_cave_1024x512=081a43685991b898
 - No showcase scenario: pure performance change with identical output.
 
 No unverified dimensions.

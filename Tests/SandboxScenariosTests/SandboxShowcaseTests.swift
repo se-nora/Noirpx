@@ -698,4 +698,30 @@ final class SandboxShowcaseTests: XCTestCase {
         let turret = try XCTUnwrap(runner.run.creatures.first { $0.kind == .turretmoth })
         XCTAssertEqual(turret.health, turret.maxHealth)
     }
+
+    // MARK: - hazard-damage-ticks
+
+    func testHazardDamageTicksLowersHealthEveryTick() throws {
+        let scenario = SandboxScenario.hazardDamageTicks
+        var runner = try SandboxRunner(scenario: scenario)
+        var health = runner.run.health
+        var dropTicks = 0
+        var deathTick: Int?
+
+        while !runner.isFinished {
+            try runner.step()
+            XCTAssertLessThanOrEqual(runner.run.health, health, "health never rises, tick \(runner.tick)")
+            if deathTick == nil {
+                if runner.run.health < health { dropTicks += 1 }
+                if runner.run.outcome != .playing { deathTick = runner.tick }
+            }
+            health = runner.run.health
+        }
+
+        let death = try XCTUnwrap(deathTick, "the player dies inside the time box")
+        XCTAssertGreaterThanOrEqual(dropTicks * 5, death * 4, "health drops on at least 80% of the ticks before death")
+        XCTAssertEqual(runner.run.lastDamageCause, .lava)
+        XCTAssertLessThanOrEqual(death, scenario.durationTicks - 15, "time box shows the aftermath of the death")
+        XCTAssertLessThanOrEqual(scenario.durationTicks - death, 30, "no idle tail")
+    }
 }

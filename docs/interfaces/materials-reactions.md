@@ -53,7 +53,7 @@ added.
 ## Explosions
 
 These rules are `Simulation.applyExplosion` and belong to
-`SaveCodec.rulesVersion` 21. `ResidentSimulation` has its own explosion code: a
+`SaveCodec.rulesVersion` 22. `ResidentSimulation` has its own explosion code: a
 square of Chebyshev radius around the center with destruction chance
 `max(0, min(100, power - hardness))`.
 
@@ -94,7 +94,14 @@ square of Chebyshev radius around the center with destruction chance
   in the material pass and shares that pass's claims, but has no cell cap: it
   covers its whole disk. The blasts it chains from gunpowder keep the 512 cap
   and the depth of 8, and when the tick has a painted blast its damage event is
-  the one published, not a chained one's.
+  the one published as `lastExplosionDamage`, not a chained one's.
+- **Damage events.** Every explosion of a tick, chained and painted ones
+  included, appends an `ExplosionDamageEvent` (center, power, radius, tick,
+  damage type) to `Simulation.explosionDamageEvents`. In a Cave Run the player
+  loses `min(45, 6 * radius)` HP for each event whose disk of that radius around
+  the center holds a body cell. Creatures take the power of the single
+  `Simulation.lastExplosionDamage` within Chebyshev distance 4 of its center
+  ([health and damage](cave-world-and-cave-run.md#health-and-damage)).
 - **Blocked impact.** An explosive projectile that hits an indestructible cell
   takes as `blastOrigin` the last free cell of its path (the impact cell if the
   path holds no other), so the blast craters the near side. The event stays at
@@ -109,7 +116,7 @@ square of Chebyshev radius around the center with destruction chance
 Creature deaths leave remains cells (see
 [Cave world and Cave Run](cave-world-and-cave-run.md#creature-death-outputs)).
 All three are powders that block the character and settle like sand. These
-rules belong to `SaveCodec.rulesVersion` 21.
+rules belong to `SaveCodec.rulesVersion` 22.
 
 - `corpse` (18): `CorpseBehavior` is a `FlammableBehavior` (hardness 20,
   ignition threshold 60, burnout age 40) that moves through a private

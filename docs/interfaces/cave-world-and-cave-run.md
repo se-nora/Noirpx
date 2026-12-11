@@ -321,9 +321,12 @@ public struct CaveRun {
     public var schedule: SimulationSchedule { simulation.schedule }
 
     // Run-scoped state (carried to the next level, see "CaveRun integration")
-    public internal(set) var health: Int
+    public static let baseMaxHealth = 100
+    public static let maxHealthPerkBonus = 30
+    public static let maxHealthCeiling = baseMaxHealth + maxHealthPerkBonus
+    public internal(set) var healthThousandths: Int       // thousandths of a hit point
+    public var health: Int { get }                        // whole hit points, rounded up
     public let maxHealth: Int
-    public private(set) var damageProtectionTimer: Int
     public private(set) var runGold: Int = 0
     public internal(set) var runKills: Int = 0
     // Play-time origin in the current level's tick frame. Every new level and the
@@ -391,9 +394,8 @@ public struct CaveRun {
 
     // Gameplay advance
     /// Advances one tick. See "Tick order and outcome checks" for step-by-step order.
-    /// The creature pass gives the player contact, then explosion, then
-    /// creature-shot damage, each gated on `damageProtectionTimer == 0` (see
-    /// "Health and damage").
+    /// The creature pass gives the player bite, then explosion, then
+    /// creature-shot damage (see "Health and damage").
     /// Latch guard: if levelComplete is true, returns immediately (no damage, no death).
     public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
                                  activeChunks: ChunkRegion? = nil) throws
@@ -483,9 +485,8 @@ tick ends after step 7):
    deterministic physics tick on the active region (default: all chunks).
 4. **Biome hazard advance**: biome hazards (e.g., falling ice) advance on the
    post-material snapshot; hazards that landed are removed.
-5. **Biome hazard damage**: if `damageProtectionTimer == 0` and a hazard hit
-   the body this tick, the heaviest hit applies as `.fallingIce` damage; death
-   returns here.
+5. **Biome hazard damage**: every hazard that hit the body this tick damages
+   the player, summed into one `.fallingIce` loss; death returns here.
 6. **Character advance**: `character.advance(snapshot: horizontal: jump: heldJump:)` on
    the completed snapshot, then the character contact impulse is enqueued for
    rigid bodies. `FixtureCharacter.advance` emits one landing event
@@ -498,43 +499,40 @@ tick ends after step 7):
    per tick), so the distance accumulates only while the fall is too fast to
    land, and braking to that speed (for example by levitating) resets it.
    It is also set at takeoff for walking off a ledge.
-7. **Sanctuary early return**: in the sanctuary the protection timer
-   decrements (step 8) and the tick ends; the creature pass, pickups, damage, fall
-   limit and completion steps below do not run.
-8. **Protection timer decrement**: `damageProtectionTimer = max(0, damageProtectionTimer - 1)`.
-9. **Creature pass** (`advanceCreatures()`): spawns, AI, movement, hazards,
-   projectile, explosion and contact damage to creatures and the player.
-   The player takes contact, then explosion, then creature-shot damage, each
-   gated on `damageProtectionTimer == 0` (see
-   [Health and damage](#health-and-damage)).
-   Deaths of this tick leave their remains and loot after the projectile and
-   explosion spawns and before the contact damage (see
-   [Creature death outputs](#creature-death-outputs)).
-10. **Pickups** (`advancePickups()`): pickups fall, are collected, and age.
-11. **Material damage**: If the body overlaps a hazard material (`.fire`,
-    `.lava`, `.acid`) and `damageProtectionTimer == 0`, apply one damage unit
-    (`playerHitPointsPerDamageUnit` = 30 HP); the fire-immunity perk blocks
-    it. Death returns here.
-12. **Fall damage**: If `damageProtectionTimer == 0` and `character.landedThisTick`,
-   apply `CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)`
-   hit points:
-   `max(0, distance - safeFallCells) / fallCellsPerHitPoint +
-   max(0, distance - veryHighFallCells) * veryHighFallHitPointsPerCell` with
-   `safeFallCells = 24` (a flat jump rises 19.5 cells),
-   `fallCellsPerHitPoint = 5`, `veryHighFallCells = 200` and
-   `veryHighFallHitPointsPerCell = 1`. Ordinary falls cost little; the steeper
-   part makes a very high fall lethal within a 512-cell level (254 cells of
-   accumulated distance kill from 100 HP).
-13. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
+7. **Sanctuary early return**: in the sanctuary the tick ends; the creature
+   pass, pickups, material and fall damage, fall limit and completion steps
+   below do not run.
+8. **Creature pass** (`advanceCreatures()`): spawns, AI, movement, hazards,
+   and projectile, explosion and bite damage. It runs with no creatures too,
+   because a blast or a shot can outlive every creature. Deaths of this tick
+   leave their remains and loot after the projectile and explosion spawns (see
+   [Creature death outputs](#creature-death-outputs)). The player's damage
+   follows: bites, then explosions, then creature shots (see
+   [Health and damage](#health-and-damage)). Death returns here.
+9. **Pickups** (`advancePickups()`): pickups fall, are collected, and age.
+10. **Material damage**: lava, acid and fire cells in the body damage the
+    player, in that order; the fire-immunity perk blocks all three. Death
+    returns here.
+11. **Fall damage**: if `character.landedThisTick`, apply
+    `CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)`
+    hit points:
+    `max(0, distance - safeFallCells) / fallCellsPerHitPoint +
+    max(0, distance - veryHighFallCells) * veryHighFallHitPointsPerCell` with
+    `safeFallCells = 24` (a flat jump rises 19.5 cells),
+    `fallCellsPerHitPoint = 5`, `veryHighFallCells = 200` and
+    `veryHighFallHitPointsPerCell = 1`. Ordinary falls cost little; the steeper
+    part makes a very high fall lethal within a 512-cell level (254 cells of
+    accumulated distance kill from 100 HP). Death returns here.
+12. **Fall-limit check**: `character.position.y <= fallLimit` → outcome = `.died`.
     `fallLimit = world.extents.minY - 4` (four-cell safety margin below the
     world's lowest non-empty cell).
-14. **Level completion (band rule)**: if `outcome == .playing &&
+13. **Level completion (band rule)**: if `outcome == .playing &&
     sanctuaryState == .notInSanctuary`, then `character.position.y <= exitBandY`
     → `levelComplete = true`. The exit band is at `exitBandY = extents.minY +
     size.height / completionBandFraction` (default fraction = 16). Death on the
-    same tick takes precedence: death from damage in steps 5, 11 and 12
-    returns early, death in step 9 fails the `outcome == .playing` condition,
-    and the fall-limit step (13) sets `.died` and returns before this step.
+    same tick takes precedence: death from damage in steps 5, 8, 10 and 11
+    returns early, and the fall-limit step (12) sets `.died` and returns before
+    this step.
 
 Once `outcome != .playing`, further `advance` calls are no-ops (input frozen,
 paint disabled by host); pickups stop moving and ageing. Insufficient descent (grounded mid-shaft) is detected
@@ -576,7 +574,7 @@ table drops an oil flask instead; worms and splitter species use
 **Pickups.** Drop `k` spawns a `PickupEntity` at
 `x = center.x + [0, 1, -1, 2][k]`, `y = position.y + height`, clamped to the
 world extents. At most `CaveRun.maxLivePickups` = 24 are alive; spawning past
-it evicts the oldest. `advancePickups()` (tick step 10) processes pickups in id
+it evicts the oldest. `advancePickups()` (tick step 9) processes pickups in id
 order: a pickup falls one cell when the cell below is inside the world and
 does not block the character; it is collected when within Chebyshev
 `goldCollectRadius` (1, widened by the gold magnet perk) of the character's
@@ -594,49 +592,81 @@ Tests spawn a pickup through the same path with the internal
 
 ### Health and damage
 
-- `health` is a hit-point pool: it starts at `maxHealth` (`CaveRun.baseMaxHealth`
-  = 100; 1 in hardcore). The max-health perk adds one damage unit (30 HP) to the
-  maximum and heals the same amount once on selection.
-- World damage (creature contact, creature shots, explosion power, falling ice,
-  material hazards) stays in damage units shared with creature-vs-creature damage and is
-  converted at the player boundary by `damagePlayer(units:cause:)`
-  (× `playerHitPointsPerDamageUnit` = 30). Fall damage is already in hit points
-  (`damagePlayer(hitPoints:cause:)`). Every player-damage site goes through
-  `damagePlayer`, which clamps at 0, records `lastDamageCause`, sets
-  `damageProtectionTimer = 30`, and on 0 sets `causeOfDeath` and `.died`.
-- A creature-owned projectile whose path crosses the character body deals the
-  shooter species' `projectileDamage` plus the shot's `damageBonus` in damage
-  units (`DamageCause.creatureProjectile`). The species is captured at spawn, so
-  a shot still counts after its shooter dies. Several shots in one tick are one
-  hit of the maximum. The creature pass applies contact, then explosion, then
-  creature-shot damage, each gated on `damageProtectionTimer == 0`, so a shot
-  landing in the same tick as a damaging blast is absorbed. A creature never
-  takes damage from its own shot. Generated Cave Run rosters contain no ranged
-  creatures, so these shots occur only where a ranged creature is placed
+- Health is stored as `healthThousandths`, in thousandths of a hit point, so
+  damage below 1 HP accumulates exactly. `health` is
+  `(healthThousandths + 999) / 1000`, so a living player never shows 0, and the
+  run ends exactly when `healthThousandths` reaches 0.
+- A run starts with `maxHealth` (`CaveRun.baseMaxHealth` = 100 HP; 1 HP in
+  hardcore). The max-health perk adds `maxHealthPerkBonus` = 30 HP to the
+  maximum and heals the same amount once on selection, keeping the fraction.
+  The sanctuary heals to the full maximum.
+- There is no protection window: every source applies on each tick it is
+  present, and the losses of one tick add up. Every loss goes through
+  `damagePlayer(thousandths:cause:)`, which does nothing for a zero amount or
+  after the run has ended, clamps at 0, records `lastDamageCause`, and on 0
+  sets `causeOfDeath` and `.died`. The first cause of death is final.
+
+| Source | Loss | Cause |
+|---|---|---|
+| Falling ice | 10 HP per damage unit of each hazard that hits | `.fallingIce` |
+| Creature bite | species `biteHitPoints`, doubled while berserk | `.contact` |
+| Explosion | `min(45, 6 * radius)` HP per blast that reaches the body | `.explosion` |
+| Creature shot | species `shotHitPoints`, once per projectile | `.creatureProjectile` |
+| Lava | 0.142 HP per lava cell per tick | `.lava` |
+| Acid | 0.236 HP per acid cell per tick | `.acid` |
+| Fire | 0.033 HP per tick, however many cells | `.fire` |
+| Fall | `fallDamage` hit points (tick step 11) | `.fallDamage` |
+
+- **Bites.** `biteHitPoints`, `bitePauseTicks` and `shotHitPoints` are per
+  species (`CreatureSpecies`; `CreatureSpeciesTests.testDamageTableMatchesGoal`
+  pins them). A living creature that touches the body (any segment counts), is
+  not blocked from attacking, and has `bitePauseRemaining == 0` bites once and
+  starts its pause. The pause runs down every tick, touching or not, so the
+  next bite of a creature with pause 20 is 20 ticks later. A species with
+  `biteHitPoints == 0` never bites, and a creature that dies in a tick does not
+  bite in it. Each creature has its own pause.
+- **Explosions.** Every event in `Simulation.explosionDamageEvents` reaches the
+  player when some body cell is within the disk `dx*dx + dy*dy <= radius*radius`
+  around the event center; all events of a tick add up, and the explosion
+  immunity perk blocks them. The amount is flat inside the disk. A creature
+  takes the `power` of `Simulation.lastExplosionDamage` within Chebyshev
+  distance 4 of its center.
+- **Creature shots.** A creature-owned projectile whose path crosses the body
+  cells of the tick's start hits once, however many ticks it spends passing
+  through. The species is captured at spawn, so a shot counts after its shooter
+  dies. The shot's `damageBonus` does not apply to the player, and a creature
+  never takes damage from its own shot. Generated Cave Run rosters contain no
+  ranged creatures, so these shots occur only where a ranged creature is placed
   explicitly.
-- Material damage deals one unit per hit when `damageProtectionTimer == 0`.
-- Fall damage is computed from the landing event's apex-to-landing distance and
-  is also gated on `damageProtectionTimer == 0`. This prevents stacking material
-  and fall damage in the same tick (e.g., landing in fire).
-- `damageProtectionTimer` decrements by 1 each tick (step 8) before the creature, material and fall damage checks.
-- When `health <= 0`, outcome becomes `.died`.
+- **Materials.** `hazardCellCounts` counts the lava, acid and fire cells in the
+  5 x 9 body rectangle. Lava and acid hurt when lava, acid and fire cells
+  together number at least `minDamagingCells` = 2; fire hurts from one cell.
+  Lava, acid and fire are applied in that order, so the cause of death is the
+  one that crosses 0.
+- **Falls.** The distance is the landing event's apex-to-landing distance.
+- **Sound.** A hurt sound plays when the shown health dropped in the tick, at
+  most once per 20 ticks ([host and input](host-and-input.md)).
 
 ### Determinism and replay
 
 - Same seed + same per-tick `horizontal`/`jump` inputs + same `activeChunks`
-  sequence → identical `outcome`, `character.position`, `health`,
-  `damageProtectionTimer`, `lastLandingImpactVelocity`, and simulation digest
-  at every tick.
+  sequence → identical `outcome`, `character.position`, `healthThousandths`,
+  `lastLandingImpactVelocity`, creatures, and simulation digest at every tick.
 - The `simulation` field exposes the full `Simulation` for snapshot and digest
-  access; `CaveRun` does not add its own digest.
-- Character state (`health`, `damageProtectionTimer`, `lastLandingImpactVelocity`)
-  is outside the simulation snapshot and digest (like BeaconRun).
+  access. `sessionDigest` is the replay digest of the session: FNV-1a 64 over
+  the snapshot digest, `healthThousandths` and the creature count, then per
+  creature in ascending id: id, kind index, state index, position x and y,
+  direction, health, armor, `damageCooldown`, `stateTicks`, `phase`,
+  `movementPhase`, `bitePauseRemaining`, status count, and per active status
+  (raw value order) raw value, remaining ticks, source and potency.
+- Character state (`healthThousandths`, `lastLandingImpactVelocity`) is outside
+  the simulation snapshot and its digest; health is part of `sessionDigest`.
 - No wall-clock or platform input is read; the host supplies ticks.
 
 ### Save/Resume
 
-`CaveRun` is persisted through `RunSaveState` in the v5 save format
-([save format](save-format.md#version-5-deterministic-material-motion)).
+`CaveRun` is persisted through `RunSaveState` in the v6 save format
+([save format](save-format.md#version-6-canonical-run-format)).
 `makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
 commands, random state), character, health, gold, kills, level, perks, flask,
 wands and their runtimes, creatures, biome hazards and modifiers;
@@ -703,7 +733,7 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `globalExcavatedCells`, `nextCreatureId`, `nextHazardId`), recomputes
   `maxGlobalExcavations` for the sanctuary world, builds the shop inventory via
   `SanctuaryShopGenerator.generate(seed:level:unlockedSpellIds:)`, applies full
-  heal (`health = maxHealth + perkMaxHealthBonus`), replaces `world`,
+  heal (`healthThousandths = (maxHealth + perkMaxHealthBonus) * 1000`), replaces `world`,
   `simulation` and `character`, sets `biomeName = "sanctuary"` and
   `sanctuaryState = .inSanctuary(...)`. It does not capture carried state: the
   run is the same value, so its run-scoped fields (gold, kills, wands, flask,
@@ -731,10 +761,10 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `captureCarriedState()` / `applyCarriedState(_:)` copies the run-scoped
   state into the new level's run: `wands`, `runGold`, `flask`,
   `materialPalette`, `runKills`, `activePerks`, `perkMaxHealthBonus`, `perkFasterManaRegenMultiplier`,
-  `baseWandManaRegen`, `health`, `playTimeTicks` (applied as
+  `baseWandManaRegen`, `healthThousandths`, `playTimeTicks` (applied as
   `runStartTick = currentTick &- playTimeTicks` in the new run's tick frame),
-  `causeOfDeath`, `lastDamageCause` and `damageProtectionTimer`, then reapplies the perks
-  (which caps `health` at the new maximum). Per-level state (creatures,
+  `causeOfDeath` and `lastDamageCause`, then reapplies the perks (which caps
+  health at the new maximum). Per-level state (creatures,
   biome hazards, excavation totals, id counters) is not carried: a new run
   starts it fresh. Used by `exitSanctuary()` and by the `.noSanctuary` branch
   of `nextLevel`.
@@ -809,11 +839,10 @@ spawn. (Attach: `spawn.png`, `shaft.png`, `exploration.png`.)
 [brush work](core-grid-commands.md#brush-work)): both do nothing after a
 terminal outcome or while the level is complete (the blast returns `false`),
 and a blocking stroke skips the character body as it stands when the stroke is
-queued. A painted blast hurts like any explosion: with
-power `280 + radius`, a body cell at Chebyshev distance `d` from the centre
-takes `max(0, 280 + radius - d)` damage units (30 HP each). A cave run applies
-explosion damage while it has creatures, so there any painted blast within
-about 280 cells of the character kills it.
+queued. A painted blast hurts like any explosion: a player with a body cell
+inside its radius `r` disk loses `min(45, 6 * r)` HP, so at most 45 HP (see
+[Health and damage](#health-and-damage)). Creatures take its power `280 + r`
+within 4 cells of its center.
 
 **Palette paint** (`paintFromPalette`):
 

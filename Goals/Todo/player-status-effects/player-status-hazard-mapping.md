@@ -14,7 +14,7 @@ group: player-status-effects
 
 ## Why
 
-Player material contact currently deals raw HP damage (1 per tick for fire/lava/acid) with no status effects. Fire should apply burning, acid should apply poisoned, ice should apply frozen, and explosion should apply stunned. This makes material interactions *feel* distinct and creates the "everything is dangerous" loop from PLAN.md pillar 5. Depends on `player-status-effect-slots` for the slot and tick infrastructure.
+Player material contact deals HP damage on every tick (per touching cell for lava and acid, a flat 0.033 HP for fire, held in thousandths) with no status effects. Fire should apply burning, acid should apply poisoned, ice should apply frozen, and explosion should apply stunned. This makes material interactions *feel* distinct and creates the "everything is dangerous" loop from PLAN.md pillar 5. Depends on `player-status-effect-slots` for the slot and tick infrastructure.
 
 ## Scope
 

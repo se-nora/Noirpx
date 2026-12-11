@@ -13,7 +13,7 @@ group: health-damage-system
 
 ## Why
 
-PLAN.md pillar 1 lists "health/damage (partial in CaveRun)" as incomplete. `CaveRun` defines `DamageCause` and tracks health/outcome but lacks a unified damage pipeline: damage numbers, invincibility frames, knockback, status effects (burning, poisoned, frozen), and healing. Creatures (already implemented) take damage through a full typed pipeline (`DamageType` → multiplier → armor → health → status side effect). A single damage system serves both player and creatures.
+PLAN.md pillar 1 lists "health/damage (partial in CaveRun)" as incomplete. `CaveRun` defines `DamageCause` and tracks health/outcome but lacks a unified damage pipeline: damage numbers, knockback, status effects (burning, poisoned, frozen), and healing. There are no invincibility frames, by design: every damage source applies on each tick it is present. Creatures (already implemented) take damage through a full typed pipeline (`DamageType` → multiplier → armor → health → status side effect). A single damage system serves both player and creatures.
 
 This parent goal tracks the full feature set. Sub-goals deliver the smallest coherent slices for M4 (Noita-like core loop) and beyond.
 

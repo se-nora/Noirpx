@@ -15,15 +15,15 @@ runner: claude
 ## Why
 `StreamedRun` moves a character through the streamed world but has no health:
 a fall of any height, fire, lava and acid do nothing, and the run cannot end.
-`CaveRun` has these rules (base health 100, fall damage above 24 cells at 2 HP
-per cell, hazard contact damage with a protection timer, death with a cause),
-but they live inside `CaveRun` and cannot be reused. Two copies of the rules
+`CaveRun` has these rules (base health 100 held in thousandths of an HP, fall
+damage above 24 cells at 1 HP per 5 cells, per-cell lava, acid and fire damage
+on every tick, death with a cause), but they live inside `CaveRun` and cannot be reused. Two copies of the rules
 would drift. Serves PLAN.md pillar 5 (Player survival kit).
 
 ## Scope
 - `Sources/SimulationCore/Session`: the player-vitals rules (`fallDamage`,
-  hazard lookup at the body cells, `hazardDamageCause`, the damage protection
-  timer, health, `Outcome` and `DamageCause`) move out of
+  `hazardCellCounts` and the material damage rates, `damagePlayer`, health in
+  thousandths, `Outcome` and `DamageCause`) move out of
   `Sources/SimulationCore/Session/CaveRun.swift` into one shared type that
   takes the character, a cell reader and the tick as inputs. `CaveRun` calls
   it; its behaviour and digests do not change.
@@ -31,8 +31,8 @@ would drift. Serves PLAN.md pillar 5 (Player survival kit).
   outcome, applies the shared rules each tick after the character step, reads
   hazards only from resident cells (a non-resident cell is no hazard and stays
   solid for collision as today), and stops advancing the character once the
-  outcome is not playing. The state digest includes health, the protection
-  timer and the outcome.
+  outcome is not playing. The state digest includes health in thousandths and
+  the outcome.
 - The streamed simulation's `ownerBodyCells` is set to the character's body
   cells each tick, as `CaveRun` does, so body-aware material rules see the
   player.
@@ -48,8 +48,9 @@ Assumption: the streamed run uses Cave Run's numbers unchanged; balance for a
 - All existing `CaveRun` golden digests and `scripts/replay-gate.sh` pass
   unchanged.
 - Tests on `StreamedRun`: a fall of 24 cells costs no health and a fall of 34
-  cells costs 20; standing in fire, in lava and in acid each lowers health and
-  sets that cause; the protection timer spaces repeated hits as in `CaveRun`;
+  cells costs 2; standing in fire, in lava and in acid each lowers health and
+  sets that cause; contact damage applies every tick at the `CaveRun` per-cell
+  rates;
   health 0 gives a died outcome with the last cause and later inputs no longer
   move the character.
 - A parity test feeds one fall and one hazard contact to both runs and gets

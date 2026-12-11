@@ -432,6 +432,9 @@ of unknown origin.
 | `flaskThrow` | `flaskThrow` | none |
 | `spellHit` | `spellHit` | none |
 
+`playerHurt` arrives at most once per 20 ticks, with the drop in shown health as
+its damage.
+
 `speciesId` is `species(for: kind).id` (e.g. `smallworm` for `.smallWorm`).
 
 A material contact takes the first of these the catalog holds
@@ -461,8 +464,10 @@ not play until `audio-contact-emitters` lands.
 `emitCreatureDeathAudio` emit them from `CaveRun.advanceCreatures` at 3 hurt
 sites (material hazard, projectile, explosion) and 1 death site. Parent death
 audio fires at `wasAlive && !creature.alive`, before split-on-death children
-spawn. `CaveRun` sums the player's hurt and gold over a tick and emits each once
-after the tick's last step, without the hurt on the death tick; death has one
+spawn. After the tick's last step `CaveRun` emits the player's summed gold once,
+and `.playerHurt` when the shown health (`CaveRun.health`) dropped during the
+tick: its `damage` is that drop, it comes at most once per 20 ticks
+(`CaveRun.hurtAudioSpacingTicks`), and the death tick has none. Death has one
 emission site, and `Simulation` allows one flask collect or pour sound per 6
 ticks while the action itself always runs.
 

@@ -5,7 +5,7 @@ status: todo
 priority: 14
 complexity: 6
 track: perf
-depends: [phased-replay-suite-verification]
+depends: [phased-replay-suite-verification, audio-material-contact-phased]
 blocked-by: []
 areas: [host, simulation-worker]
 runner: claude

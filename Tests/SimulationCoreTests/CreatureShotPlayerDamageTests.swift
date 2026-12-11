@@ -168,6 +168,52 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         }
     }
 
+    /// Two of a burst's three shots cross the player together; the shooter's own
+    /// paths start inside it. The flyer species walks, so it starts on the floor.
+    func testBurstbackVolleyIsOneHitPerProtectionWindowAndSparesItsShooter() throws {
+        var cells: [CellPosition: Material] = [:]
+        for x in 0...95 {
+            for y in 0...10 {
+                cells[CellPosition(x: x, y: y)] = .solid
+            }
+        }
+        var run = try CaveRun.authored(seed: 1, width: 96, height: 40, cells: cells,
+                                       playerPosition: CreatureShotScene.player)
+        XCTAssertEqual(run.addCreature(kind: .burstback, at: CellPosition(x: 20, y: 11), direction: 1), 1)
+        let bolt = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
+        let oneShot = (species(for: .burstback).projectileDamage + bolt.damageBonus)
+            * CaveRun.playerHitPointsPerDamageUnit
+
+        var changes: [HealthChange] = []
+        var shotsInBodyAtFirstHit = 0
+        var volleys = 0
+        var shotsBefore = 0
+        while run.currentTick < 100 {
+            let before = run.health
+            try run.advance(horizontal: 0, jump: false)
+            let shots = run.simulation.projectiles
+            if shots.count >= shotsBefore + 3 { volleys += 1 }
+            shotsBefore = shots.count
+            if run.health != before {
+                if changes.isEmpty {
+                    let body = Set(run.character.bodyCells)
+                    shotsInBodyAtFirstHit = shots.filter { $0.lastPath.contains(where: body.contains) }.count
+                }
+                changes.append(HealthChange(tick: run.currentTick, amount: run.health - before,
+                                            cause: run.lastDamageCause))
+            }
+            let shooter = try XCTUnwrap(run.creatures.first { $0.id == 1 })
+            XCTAssertTrue(shooter.alive, "tick \(run.currentTick)")
+            XCTAssertEqual(shooter.health, shooter.maxHealth, "tick \(run.currentTick)")
+        }
+
+        XCTAssertEqual(volleys, 2)
+        XCTAssertGreaterThanOrEqual(shotsInBodyAtFirstHit, 2)
+        XCTAssertEqual(changes.map(\.amount), [-oneShot, -oneShot])
+        XCTAssertEqual(changes.map(\.cause), [.creatureProjectile, .creatureProjectile])
+        XCTAssertGreaterThan(try XCTUnwrap(changes.last).tick - (try XCTUnwrap(changes.first)).tick, 30)
+    }
+
     func testSaveFromThePreviousRulesVersionIsRejected() throws {
         let codec = SaveCodec()
         var bytes = try codec.encodeRun(try CaveRun(seed: 1, width: 128, height: 64))

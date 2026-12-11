@@ -124,14 +124,23 @@ public struct SanctuaryPanelComponent: UIComponent {
         let offerWidth = offers.map {
             BitmapFont.textWidth($0.title) + columnGap + BitmapFont.textWidth($0.price)
         }.max() ?? BitmapFont.textWidth(soldOut)
-        let widest = max(BitmapFont.textWidth(header), offerWidth, buttonsWidth)
-        let width = min(widest + 2 * inner, safeWidth - 2 * padding)
-        let contentWidth = width - 2 * inner
-        let offersHeight = offers.isEmpty ? lineHeight : offers.count * rowHeight
-        let height = inner + lineHeight + offersHeight + inner + rowHeight + inner
         let bottom = list.height - provider.scaled(safe.bottom) - padding
             - TouchControlsComponent.bottomReserve(state: state, provider: provider)
             - HoverLabelComponent.pillHeight(provider: provider) - padding
+        func panelHeight(offerLines: Int) -> Int {
+            let offersHeight = offers.isEmpty ? lineHeight : offerLines * rowHeight
+            return inner + lineHeight + offersHeight + inner + rowHeight + inner
+        }
+        // Offers that would push one column past the top of the safe area (a
+        // phone in landscape) take two, read down the left one first.
+        let columns = bottom - panelHeight(offerLines: offers.count) < provider.scaled(safe.top) ? 2 : 1
+        let offerLines = (offers.count + columns - 1) / columns
+        let widest = max(BitmapFont.textWidth(header), columns * offerWidth + (columns - 1) * columnGap,
+                         buttonsWidth)
+        let width = min(widest + 2 * inner, safeWidth - 2 * padding)
+        let contentWidth = width - 2 * inner
+        let columnWidth = (contentWidth - (columns - 1) * columnGap) / columns
+        let height = panelHeight(offerLines: offerLines)
         let panel = DisplayRect(x: safeLeft + (safeWidth - width) / 2, y: bottom - height,
                                 width: width, height: height)
         let contentX = panel.x + inner
@@ -155,20 +164,21 @@ public struct SanctuaryPanelComponent: UIComponent {
             text(soldOut, x: contentX, y: y, height: lineHeight, color: HUDPanelStyle.dim)
             y += lineHeight
         }
-        for offer in offers {
+        for (index, offer) in offers.enumerated() {
             let color = offer.row.affordable ? HUDPanelStyle.text : HUDPanelStyle.dim
             let priceWidth = BitmapFont.textWidth(offer.price)
-            text(Self.truncated(offer.title, maxWidth: contentWidth - columnGap - priceWidth),
-                 x: contentX, y: y, height: rowHeight, color: color)
-            text(offer.price, x: contentX + contentWidth - priceWidth, y: y, height: rowHeight, color: color)
+            let rowX = contentX + index / offerLines * (columnWidth + columnGap)
+            let rowY = y + index % offerLines * rowHeight
+            text(Self.truncated(offer.title, maxWidth: columnWidth - columnGap - priceWidth),
+                 x: rowX, y: rowY, height: rowHeight, color: color)
+            text(offer.price, x: rowX + columnWidth - priceWidth, y: rowY, height: rowHeight, color: color)
             if offer.row.affordable {
-                items.append(.hitRegion(rect: DisplayRect(x: contentX, y: y, width: contentWidth, height: rowHeight),
+                items.append(.hitRegion(rect: DisplayRect(x: rowX, y: rowY, width: columnWidth, height: rowHeight),
                                         actionTag: offer.row.tag))
             }
-            y += rowHeight
         }
 
-        y += inner
+        y += offerLines * rowHeight + inner
         var x = contentX + (contentWidth - buttonsWidth) / 2
         for button in buttons {
             let rect = DisplayRect(x: x, y: y, width: button.width, height: rowHeight)

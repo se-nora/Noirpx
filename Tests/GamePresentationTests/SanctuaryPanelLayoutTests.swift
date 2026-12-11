@@ -335,49 +335,85 @@ final class SanctuaryPanelLayoutTests: XCTestCase {
     }
 
     func testPanelFitsTheCanvasClearOfTheRestOfTheHud() throws {
-        let insets = HUDInsets(top: 24, left: 10, bottom: 17, right: 6)
         for screen in try screens() {
-            var ui = GameUI.standard(canvas: screen.canvas)
-            let crowded = state(screen, touchControls: true, safeAreaInsets: insets, hoverLabel: longHoverLabel)
-            let list = ui.displayList(state: crowded)
-            let regions = actionRegions(list.items)
-            XCTAssertEqual(regions.map(\.tag), fullShopTags, screen.name)
+            assertPanelClearOfTheHud(screen, insets: HUDInsets(top: 24, left: 10, bottom: 17, right: 6))
+        }
+    }
 
-            let backing = panel(crowded).component.frame.rect
-            let side = TouchControlsComponent.buttonSide(state: crowded, provider: provider)
-            for rect in regions.map(\.rect) + [backing] {
-                XCTAssertGreaterThanOrEqual(rect.x, insets.left, "\(screen.name): \(rect)")
-                XCTAssertGreaterThanOrEqual(rect.y, insets.top, "\(screen.name): \(rect)")
-                XCTAssertLessThanOrEqual(rect.x + rect.width, screen.canvas.width - insets.right,
-                                         "\(screen.name): \(rect)")
-                XCTAssertLessThanOrEqual(rect.y + rect.height, screen.canvas.height - insets.bottom,
-                                         "\(screen.name): \(rect)")
-                XCTAssertGreaterThanOrEqual(rect.width, side, "\(screen.name): \(rect)")
-                XCTAssertGreaterThanOrEqual(rect.height, side, "\(screen.name): \(rect)")
-            }
-            for (index, region) in regions.enumerated() {
-                for other in regions.dropFirst(index + 1) {
-                    XCTAssertFalse(overlaps(region.rect, other.rect),
-                                   "\(screen.name): \(region.tag) overlaps \(other.tag)")
+    /// One canvas pixel per point, so the 44 point touch target is 44 pixels.
+    func testPanelFitsALandscapePhone() throws {
+        let phones: [(name: String, width: Int, height: Int, insets: HUDInsets)] = [
+            ("iPhone landscape", 852, 393, HUDInsets(top: 0, left: 59, bottom: 21, right: 59)),
+            ("iPhone SE landscape", 667, 375, .zero),
+        ]
+        for phone in phones {
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: phone.width, destinationHeight: phone.height))
+            let screen = Screen(name: phone.name, canvas: canvas, minimumTouchTarget: 44)
+            assertPanelClearOfTheHud(screen, insets: phone.insets)
+
+            // Two columns, read down the left one first.
+            let crowded = state(screen, touchControls: true, safeAreaInsets: phone.insets)
+            let offers = actionRegions(panel(crowded).items).prefix(6).map(\.rect)
+            XCTAssertEqual(offers.map(\.x), Array(repeating: offers[0].x, count: 3)
+                           + Array(repeating: offers[3].x, count: 3), phone.name)
+            XCTAssertLessThan(offers[0].x, offers[3].x, phone.name)
+            XCTAssertEqual(offers.prefix(3).map(\.y), offers.suffix(3).map(\.y), phone.name)
+        }
+    }
+
+    /// With touch controls and a long hover label: every panel rect is inside
+    /// the safe area, its texts and buttons keep apart, and it covers nothing
+    /// else on the HUD.
+    private func assertPanelClearOfTheHud(_ screen: Screen, insets: HUDInsets) {
+        var ui = GameUI.standard(canvas: screen.canvas)
+        let crowded = state(screen, touchControls: true, safeAreaInsets: insets, hoverLabel: longHoverLabel)
+        let list = ui.displayList(state: crowded)
+        let regions = actionRegions(list.items)
+        XCTAssertEqual(regions.map(\.tag), fullShopTags, screen.name)
+        for region in regions {
+            XCTAssertEqual(ui.hitTest(x: region.rect.x + region.rect.width / 2,
+                                      y: region.rect.y + region.rect.height / 2), region.tag, screen.name)
+        }
+
+        let drawn = panel(crowded)
+        let backing = drawn.component.frame.rect
+        let textRects = texts(drawn.items).map(\.rect)
+        for rect in regions.map(\.rect) + textRects + [backing] {
+            XCTAssertGreaterThanOrEqual(rect.x, insets.left, "\(screen.name): \(rect)")
+            XCTAssertGreaterThanOrEqual(rect.y, insets.top, "\(screen.name): \(rect)")
+            XCTAssertLessThanOrEqual(rect.x + rect.width, screen.canvas.width - insets.right,
+                                     "\(screen.name): \(rect)")
+            XCTAssertLessThanOrEqual(rect.y + rect.height, screen.canvas.height - insets.bottom,
+                                     "\(screen.name): \(rect)")
+        }
+        let side = TouchControlsComponent.buttonSide(state: crowded, provider: provider)
+        for rect in regions.map(\.rect) {
+            XCTAssertGreaterThanOrEqual(rect.width, side, "\(screen.name): \(rect)")
+            XCTAssertGreaterThanOrEqual(rect.height, side, "\(screen.name): \(rect)")
+        }
+        for rects in [regions.map(\.rect), textRects] {
+            for (index, rect) in rects.enumerated() {
+                for other in rects.dropFirst(index + 1) {
+                    XCTAssertFalse(overlaps(rect, other), "\(screen.name): \(rect) overlaps \(other)")
                 }
             }
+        }
 
-            var others: [(name: String, rect: DisplayRect)] = []
-            for var component in ui.children where component.id != "sanctuaryPanel" {
-                var alone = DisplayList(width: list.width, height: list.height)
-                component.renderScaled(into: &alone, state: crowded, provider: provider)
-                others += hitRegions(alone.items).map { ("\(component.id) \($0.tag)", $0.rect) }
-                if ["hudBar", "wandSlotStrip", "hoverLabel"].contains(component.id) {
-                    XCTAssertGreaterThan(component.frame.rect.width * component.frame.rect.height, 0,
-                                         "\(screen.name): \(component.id)")
-                    others.append((component.id, component.frame.rect))
-                }
+        var others: [(name: String, rect: DisplayRect)] = []
+        for var component in ui.children where component.id != "sanctuaryPanel" {
+            var alone = DisplayList(width: list.width, height: list.height)
+            component.renderScaled(into: &alone, state: crowded, provider: provider)
+            others += hitRegions(alone.items).map { ("\(component.id) \($0.tag)", $0.rect) }
+            if ["hudBar", "wandSlotStrip", "hoverLabel"].contains(component.id) {
+                XCTAssertGreaterThan(component.frame.rect.width * component.frame.rect.height, 0,
+                                     "\(screen.name): \(component.id)")
+                others.append((component.id, component.frame.rect))
             }
-            XCTAssertTrue(others.contains { $0.name.hasPrefix("touchControls") }, screen.name)
-            for other in others {
-                XCTAssertFalse(overlaps(backing, other.rect),
-                               "\(screen.name): panel \(backing) overlaps \(other.name) \(other.rect)")
-            }
+        }
+        XCTAssertTrue(others.contains { $0.name.hasPrefix("touchControls") }, screen.name)
+        for other in others {
+            XCTAssertFalse(overlaps(backing, other.rect),
+                           "\(screen.name): panel \(backing) overlaps \(other.name) \(other.rect)")
         }
     }
 

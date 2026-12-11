@@ -412,8 +412,11 @@ edit closes.
   row and the hover-label pill. Top to bottom: `Gold <runGold>`, one row per
   offer (the spells in shop order, then `Wand (N slots)`), then `Edit Wand` and
   `Continue` buttons. An empty shop shows `Sold out`. Rows and buttons are as
-  tall as a touch button; a title too wide for the panel is cut and ended with
-  `..`.
+  tall as a touch button; a title too wide for its column is cut and ended with
+  `..`. Offers take one column, or two when one would reach above the safe
+  area (a phone in landscape): the left column holds the first half of the rows,
+  rounded up, top to bottom, and the right column the rest. Row order, and so
+  each row's key and tag, is the same in both.
 - **Affordability**: an affordable row is a hit region. A row the run's gold
   does not cover is dim and has none.
 - **Clicks**: the panel backing is a `.hudPanel` hit region, so a click on the

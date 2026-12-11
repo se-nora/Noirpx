@@ -79,9 +79,11 @@ Unverified: iOS Simulator behavior, physical devices, and the frames of the
 showcase video (the scenario was checked in headless captures of the macOS app
 and by its box test).
 
-Delivery checks: the merge gate is `checks.sh --full`. Two failures on the way
-were not from this change. The hosted test build reads the non-testable modules
-that the headless smoke build leaves in `DerivedData/mac-release`
+Delivery checks: the merge gate is `checks.sh --full`. Failures on the way were
+not from this change. The hosted test build reads the non-testable modules that
+the headless smoke build leaves in `DerivedData/mac-release`
 (`checks-full-rerun-release-testability`; moving that folder aside clears it).
 `StreamedWorldPrioritySlowTests` once failed its P95 tick time at load average
-53 and passed on the next runs.
+53 and passed on the next runs. The run-unit-tests self-test once counted
+another worktree's `sleep 3217` as its own survivor
+(`checks-run-unit-tests-selftest-cross-session`).

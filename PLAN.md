@@ -396,32 +396,32 @@ Phased digests of both runs (same at 1, 2 and 4 workers): `sand_avalanche` 59669
 
 ### Local Release results (Apple M3, 8 cores, macOS 27.2.1, Xcode 27.2, measured 2026-12-11)
 
-Release `SimBenchmark --phased` on macOS; these are local Mac numbers, not device evidence. Fifteen whole invocations ran back to back at normal priority (31, nice 0) while other worktrees' builds and tests loaded the machine; the first five were warm-ups and are discarded. Each value is the median over the ten measured invocations of that invocation's 600-tick P50, P95 or maximum tick time in µs; P95 spread is (largest − smallest) / median of those ten P95 values. Every invocation ended each phased scene on one digest at 1, 2 and 4 workers. The host world is 1024×512; `idle_cave` is 256×128 and `cave_run_512x256` 512×256.
+Release `SimBenchmark --phased --audio-sink` on macOS, so both schedules collect material contacts as the app host does; these are local Mac numbers, not device evidence. Fifteen whole invocations ran back to back at normal priority (31, nice 0) while other worktrees' builds and tests loaded the machine (1-minute load average mostly 5 to 15 at invocation start and end, peaks 29 and 49); the first five were warm-ups and are discarded. Each value is the median over the ten measured invocations of that invocation's 600-tick P50, P95 or maximum tick time in µs; P95 spread is (largest − smallest) / median of those ten P95 values. Every invocation ended each phased scene on one digest at 1, 2 and 4 workers, and each configuration played the same number of audio events in every invocation (phased identical at 1, 2 and 4 workers: 3744 on `fire_oil_burn`, 57 on `idle_cave`, 332 on `cave_run_512x256`). The host world is 1024×512; `idle_cave` is 256×128 and `cave_run_512x256` 512×256.
 
 | Scene | Schedule | Workers | P50_TICK_US | P95_TICK_US | MAX_TICK_US | P95 spread |
 | --- | --- | --- | --- | --- | --- | --- |
-| sand_avalanche | scan | 0 | 27258 | 38807 | 86064 | 252.8% |
-| sand_avalanche | phased | 1 | 9245 | 15635 | 22080 | 200.0% |
-| sand_avalanche | phased | 2 | 6324 | 10386 | 43936 | 287.2% |
-| sand_avalanche | phased | 4 | 5922 | 7398 | 16572 | 233.4% |
-| water_oil_pool | scan | 0 | 298893 | 537805 | 933982 | 100.4% |
-| water_oil_pool | phased | 1 | 174138 | 263922 | 427569 | 186.5% |
-| water_oil_pool | phased | 2 | 97431 | 164437 | 262586 | 170.5% |
-| water_oil_pool | phased | 4 | 69893 | 87791 | 170498 | 116.4% |
-| fire_oil_burn | scan | 0 | 340871 | 726785 | 1341279 | 100.3% |
-| fire_oil_burn | phased | 1 | 183403 | 354930 | 531251 | 127.2% |
-| fire_oil_burn | phased | 2 | 106372 | 170566 | 301107 | 200.6% |
-| fire_oil_burn | phased | 4 | 71489 | 106402 | 178503 | 215.0% |
-| idle_cave | scan | 0 | 491 | 595 | 768 | 52.9% |
-| idle_cave | phased | 1 | 356 | 406 | 800 | 63.8% |
-| idle_cave | phased | 2 | 295 | 427 | 679 | 138.2% |
-| idle_cave | phased | 4 | 293 | 399 | 548 | 277.8% |
-| cave_run_512x256 | scan | 0 | 1919 | 2272 | 3632 | 1060.7% |
-| cave_run_512x256 | phased | 1 | 1229 | 1557 | 2246 | 1066.4% |
-| cave_run_512x256 | phased | 2 | 892 | 1420 | 2032 | 794.5% |
-| cave_run_512x256 | phased | 4 | 885 | 1217 | 2353 | 916.6% |
+| sand_avalanche | scan | 0 | 24185 | 34645 | 77926 | 405.2% |
+| sand_avalanche | phased | 1 | 8820 | 10334 | 45731 | 565.8% |
+| sand_avalanche | phased | 2 | 6443 | 10153 | 12971 | 460.3% |
+| sand_avalanche | phased | 4 | 5936 | 8933 | 41199 | 299.1% |
+| water_oil_pool | scan | 0 | 313870 | 536651 | 1142409 | 146.9% |
+| water_oil_pool | phased | 1 | 160756 | 228202 | 378421 | 82.5% |
+| water_oil_pool | phased | 2 | 86409 | 134762 | 242122 | 120.3% |
+| water_oil_pool | phased | 4 | 69276 | 109517 | 229509 | 133.5% |
+| fire_oil_burn | scan | 0 | 275723 | 729272 | 1549151 | 184.5% |
+| fire_oil_burn | phased | 1 | 175218 | 297695 | 897715 | 327.8% |
+| fire_oil_burn | phased | 2 | 102230 | 202442 | 325504 | 88.7% |
+| fire_oil_burn | phased | 4 | 71787 | 105706 | 210540 | 209.1% |
+| idle_cave | scan | 0 | 512 | 646 | 1014 | 1872.1% |
+| idle_cave | phased | 1 | 357 | 437 | 606 | 859.7% |
+| idle_cave | phased | 2 | 350 | 449 | 882 | 3606.5% |
+| idle_cave | phased | 4 | 327 | 449 | 783 | 587.8% |
+| cave_run_512x256 | scan | 0 | 1907 | 2340 | 3000 | 315.9% |
+| cave_run_512x256 | phased | 1 | 1047 | 1297 | 2238 | 522.9% |
+| cave_run_512x256 | phased | 2 | 700 | 1031 | 4030 | 2639.7% |
+| cave_run_512x256 | phased | 4 | 777 | 940 | 1618 | 3066.6% |
 
-**Sparse regression gate** (phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`): the medians give 427 / 595 = 0.72 and 1420 / 2272 = 0.63, and each half of the measured invocations alone also puts phased-2 below scan (0.90 and 0.66, then 0.59 and 0.45). Within single invocations, phased-2 P95 exceeded scan P95 × 1.05 once in ten on `idle_cave` (851 against 790, 1.08) and never on `cave_run_512x256`. The spread between invocations of the same configuration is 53% to 1067% (on `cave_run_512x256` one invocation measured scan P95 25714 and phased-2 P95 11937), far wider than the gate's 5% margin, so this measurement neither passes nor fails the gate; the host runs on 2 workers.
+**Sparse regression gate** (phased-2 P95 ≤ scan P95 × 1.05 on `idle_cave` and `cave_run_512x256`): the medians give 449 / 646 = 0.70 and 1031 / 2340 = 0.44, and each half of the measured invocations alone also puts phased-2 below scan (0.67 and 0.41, then 0.65 and 0.46). Within single invocations, phased-2 P95 exceeded scan P95 × 1.05 three times in ten on `idle_cave` (16434 against 12548, 1.31; 2993 against 1763, 1.70; 1176 against 909, 1.29) and once on `cave_run_512x256` (27851 against 4459, 6.25), always in invocations where scan P95 itself was 1.4 to 19 times its median, so load hit both schedules; in the other invocations phased-2 P95 was 0.54 to 0.81 of scan on `idle_cave` and 0.34 to 0.79 on `cave_run_512x256`. The spread between invocations of the same configuration is 82% to 3607%, far wider than the gate's 5% margin, so this measurement neither passes nor fails the gate; the host runs on 2 workers.
 
 ### Test tiers baseline (after `test-suite-speed`, measured 2026-11-18 on agent/test-suite-speed)
 

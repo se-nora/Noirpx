@@ -164,4 +164,56 @@ final class HostPhasedScheduleTests: XCTestCase {
         XCTAssertGreaterThan(digests.count, 20, "the world changed over the ticks")
         XCTAssertGreaterThan(positions.count, 20, "the character moved over the ticks")
     }
+
+    // MARK: - Material-contact audio
+
+    /// Records every audio event the worker's run plays.
+    private final class AudioRecorder: AudioPlayback, @unchecked Sendable {
+        private var recorded: [AudioEvent] = []
+        private let lock = NSLock()
+        var events: [AudioEvent] {
+            lock.lock()
+            defer { lock.unlock() }
+            return recorded
+        }
+        func play(_ event: AudioEvent) {
+            lock.lock()
+            recorded.append(event)
+            lock.unlock()
+        }
+    }
+
+    /// A worker on the host worker count paints a solid cup holding lava beside
+    /// water above the character; the run's phased material pass plays the
+    /// lava-on-water contact at the water cell into the sink the worker injected.
+    func testPhasedCaveRunDeliversMaterialContactToAudioSink() {
+        let recorder = AudioRecorder()
+        let worker = SimulationWorker()
+        worker.setAudioPlayback(recorder)
+        worker.enqueueRunStart(.newRun(seed: Self.seed, modifiers: .none))
+        worker.pump(steps: 0)
+        assertHostSchedule(worker)
+        worker.writeViewport(FixtureViewport(drawableWidth: 1600, drawableHeight: 900,
+                                             center: worker.readFront().character.cameraCenter))
+
+        let spawn = worker.readFront().character.position
+        let lava = CellPosition(x: spawn.x + 10, y: spawn.y + FixtureCharacter.height + 8)
+        let water = CellPosition(x: lava.x + 1, y: lava.y)
+        var cup: [(CellPosition, Material)] = ((lava.x - 1)...(water.x + 1)).map {
+            (CellPosition(x: $0, y: lava.y - 1), .solid)
+        }
+        cup += [(CellPosition(x: lava.x - 1, y: lava.y), .solid), (CellPosition(x: water.x + 1, y: lava.y), .solid),
+                (lava, .lava), (water, .water)]
+        for (cell, material) in cup {
+            worker.enqueueCommand(.paint(at: cell, material: material), targetTick: 1)
+        }
+        worker.pump(steps: 5)
+
+        let contacts = recorder.events.compactMap { event -> (Material, Material?, CellPosition)? in
+            guard case .materialContact(let material, let secondary, let position, _, _) = event else { return nil }
+            return (material, secondary, position)
+        }
+        XCTAssertTrue(contacts.contains { $0.0 == .lava && $0.1 == .water && $0.2 == water },
+                      "no lava-on-water contact at \(water) in \(contacts)")
+    }
 }

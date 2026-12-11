@@ -70,6 +70,10 @@ the brief said; a host test pins the 17 ids in order.
 Showcase: `.goal/showcase/guide-corridor-descent.mp4` (108 frames at 30 fps).
 Follow-up goal `streamed-sandbox-playback` plays streamed scenarios in the app.
 
+The video uses the CPU scenario renderer, as cave scenarios do, not the Metal
+renderer; Metal parity for streamed frames is not shown. Streamed scenarios
+accept only move, jump and levitate inputs.
+
 Unverified: MP4 frame count by ffprobe (108 comes from CaptureComparison output
 and three decoded frames); downward motion is judged from terrain change across
 three frames; the full AppleHostTests suite ran only at delivery

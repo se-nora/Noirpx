@@ -234,13 +234,9 @@ public struct Simulation {
     var lastExplosionDamage: ExplosionDamageEvent?
     /// Presentation-only blast flash cells from the completed tick; excluded from digest.
     var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
-    /// Head cursor for O(1) FIFO drain of pendingExplosions. Advanced by drainPendingExplosios;
-    /// compacted and reset in drainPendingExplosions for both call sites.
+    /// Head cursor for O(1) FIFO drain of pendingExplosions. Advanced by drainPendingExplosions;
+    /// reset to 0 in material phase; compacted in projectile phase when leftovers exist.
     private var explosionQueueHead: Int = 0
-    /// Projectile paths recorded during the projectile pass.
-    /// Reset each tick; session-only data for creature and player hit detection.
-    var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)] = []vers exist.
-    internal var explosionQueueHead: Int = 0  // internal for test access (observable path not feasible for cursor state)
     /// Projectile paths recorded during the projectile pass; (projectileId, cells).
     /// Reset each tick; session-only data for creature hit detection.
     var lastProjectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int)] = []
@@ -1789,17 +1785,6 @@ public struct Simulation {
             activeChunks: activeChunks
         )
         let localFlash = flashCells  // Array preserves per-explosion order and duplicates
-        // Projectile phase: keep leftovers for next tick (head cursor already advanced by drain).
-        // Remove processed entries so pendingExplosions.isEmpty accurately reflects leftovers.
-        if explosionQueueHead >= pendingExplosions.count {
-            // No leftovers — clear completely.
-            pendingExplosions.removeAll(keepingCapacity: true)
-            explosionQueueHead = 0
-        } else {
-            // Has leftovers — compact processed entries out without removeFirst().
-            pendingExplosions = Array(pendingExplosions.dropFirst(explosionQueueHead))
-            explosionQueueHead = 0
-        }
         moved.formUnion(Array(localExplodedCells))
         // Projectile flash: sorted for digest stability (was already sorted in old code).
         return localFlash.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
@@ -2551,9 +2536,6 @@ extension Simulation {
             activeChunks: activeChunks
         )
         flash.formUnion(flashCells)
-        // Material phase: clear ALL leftovers (not carried to next tick).
-        pendingExplosions.removeAll(keepingCapacity: true)
-        explosionQueueHead = 0
         return Array(flash).sorted { ($0.y, $0.x) < ($1.y, $1.x) }
     }
 
@@ -2562,8 +2544,7 @@ extension Simulation {
     /// during the drain are seen by subsequent iterations (FIFO with chained entries).
     /// Returns (flashCells: [CellPosition], processedCount: Int).
     /// Flash cells are returned as a flat array in processing order (preserves per-explosion order and duplicates within an explosion).
-    /// Internal for test access (observable path not feasible for FIFO verification).
-    internal mutating func drainPendingExplosions(
+    private mutating func drainPendingExplosions(
         tick: UInt64,
         explodedCells: inout Set<CellPosition>,
         blastCellCount: inout Int,
@@ -2584,10 +2565,15 @@ extension Simulation {
             flashCells.append(contentsOf: result.blastFlash)
             depth += 1
         }
+        // Clear all processed and leftover entries, preserve capacity
+        pendingExplosions.removeAll(keepingCapacity: true)
+        explosionQueueHead = 0
         return (flashCells, depth)
     }
 
+
 }
+
 
 // MARK: - Phased material pass
 

@@ -23,7 +23,7 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
     }
 
     func testAudioSinkOutsideSceneModesIsRejected() {
-        for other in ["--phased", "--incremental", "--streaming", "--streaming-priority"] {
+        for other in ["--incremental", "--streaming", "--streaming-priority"] {
             for arguments in [["--audio-sink", other], [other, "--audio-sink"]] {
                 XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.audioSinkRequiresSceneMode),
                                "arguments \(arguments)")
@@ -44,11 +44,26 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
     }
 
     func testPhasedAloneSelectsPhasedMode() {
-        XCTAssertEqual(CommandLineMode.parse(arguments: ["--phased"]), .success(.phased))
-        XCTAssertEqual(CommandLineMode.parse(arguments: ["--phased", "--phased"]), .success(.phased))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--phased"]), .success(.phased(audioSink: false)))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--phased", "--phased"]),
+                       .success(.phased(audioSink: false)))
     }
 
-    func testPhasedCombinedWithAnyOtherFlagIsRejected() {
+    func testPhasedAcceptsAudioSinkInEitherOrder() {
+        for arguments in [["--phased", "--audio-sink"], ["--audio-sink", "--phased"]] {
+            XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .success(.phased(audioSink: true)),
+                           "arguments \(arguments)")
+        }
+    }
+
+    func testPhasedWithAudioSinkStillRejectsDigest() {
+        for arguments in [["--phased", "--audio-sink", "--digest"], ["--digest", "--audio-sink", "--phased"]] {
+            XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.phasedNotExclusive),
+                           "arguments \(arguments)")
+        }
+    }
+
+    func testPhasedCombinedWithSceneOrIncrementalFlagIsRejected() {
         for other in ["--digest", "--motion-10k", "--incremental"] {
             for arguments in [["--phased", other], [other, "--phased"]] {
                 XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.phasedNotExclusive),

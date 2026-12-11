@@ -522,10 +522,10 @@ swift build -c release --product SimBenchmark
 `--audio-sink` attaches a counting audio sink to each scene before it is
 prepared and appends `AUDIO_EVENTS=<count>` (the events the scene played over
 warm-up and measured ticks) to its `SCENE` line, so the cost of material
-contact detection shows in the tick percentiles. It combines with `--digest`
-and `--motion-10k`, and only the scan scenes emit contact events; with
-`--phased`, `--incremental`, `--streaming` or `--streaming-priority` it prints
-a message and the usage and exits 1.
+contact detection shows in the tick percentiles. It combines with `--digest` and
+`--motion-10k` in scene mode, or with `--phased` alone; with `--incremental`,
+`--streaming` or `--streaming-priority` it prints a message and the usage and
+exits 1.
 
 `--incremental` is an exclusive mode: combined with another flag it prints
 usage and exits 1. It runs `sand_avalanche` and `cave_run` for 1000 measured
@@ -571,11 +571,11 @@ character stays alive for all 1000 ticks:
 each listed seed survives, and the slow-tier precision gate runs `cave_run` on
 the list.
 
-`--phased` is also exclusive. It runs the three dense scenes (sand_avalanche,
-water_oil_pool, fire_oil_burn) with their usual seeds, geometry and 600
-measured ticks, once under the scan schedule and once under the phased
-schedule on one, two and four workers, and prints one line per run and one per
-scene:
+`--phased` combines only with `--audio-sink`. It runs the three dense scenes
+(sand_avalanche, water_oil_pool, fire_oil_burn) with their usual seeds,
+geometry and 600 measured ticks, once under the scan schedule and once under
+the phased schedule on one, two and four workers, and prints one line per run
+and one per scene:
 
 ```text
 SCENE=<name> MODE=scan|phased WORKERS=0|1|2|4 TICKS=<n> P50_TICK_US=<us> P95_TICK_US=<us> MAX_TICK_US=<us> DIGEST=<16 hex> COUNTS=<material:count,...>
@@ -585,11 +585,15 @@ SCENE=<name> SPEEDUP_P1_OVER_P2=<ratio> SPEEDUP_P1_OVER_P4=<ratio> SCAN_OVER_P1=
 `WORKERS=0` marks the scan run. The ratios divide P50 tick times with two
 decimals. Scan and phased are different rule sets, so their digests are
 reported and not compared; all phased runs must end on the same digest as phased-1.
-A `no` exits 1 after every line has printed. The speedup is a local
-measurement, not an iPhone result:
+A `no` exits 1 after every line has printed. With `--audio-sink` every run line,
+the `WORKERS=0` one included, ends with `AUDIO_EVENTS=<n>`, counted over
+warm-up and measured ticks; the phased count is the same on one, two and four
+workers, and the digests are the same as without the sink. The speedup is a
+local measurement, not an iPhone result:
 
 ```sh
 .build/release/SimBenchmark --phased
+.build/release/SimBenchmark --phased --audio-sink
 ```
 
 Every regular scene line ends with `ACTING_CELLS=<n>`: the cells in the

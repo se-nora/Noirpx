@@ -68,4 +68,48 @@ phased merge must be correct and cheap, not byte-identical to scan.
 
 ## Result
 
-(not started)
+The phased schedule now emits material-contact events. Each worker keeps its own
+best 16 candidates; after every phase `MaterialContact.fold` merges them into the
+tick buffer, where a held group is replaced only by a smaller `ContactKey`
+(phase, unit ordinal, per-unit index). The tick buffer drains once after the
+material pass and `fireCadence` is written only at drain. Scan output is
+unchanged. `SimBenchmark` accepts `--phased --audio-sink`, and sink runs append
+`AUDIO_EVENTS=<n>` to every SCENE line. `docs/interfaces/materials-reactions.md`
+and README describe this.
+
+Verified before delivery, on the branch before updating from main:
+`scripts/checks.sh <wt> --quick` exit 0 (2480 XCTest passed, 38 skipped, 31
+swift-testing, no new warnings); `scripts/replay-gate.sh <wt> --cross-check-only`
+exit 0; golden digests and scenario fingerprints unchanged; identical event
+sequences at 1, 2 and 4 workers; phased digests identical with and without a
+sink; Release macOS app built, launched to cave-run, closed.
+
+Benchmark: `swift build -c release --product SimBenchmark`, then interleaved
+`swift run --skip-build -c release SimBenchmark --phased` and the same with
+`--audio-sink`. `fire_oil_burn` gives `AUDIO_EVENTS=3744` at 1, 2 and 4 workers;
+all scenes print `PHASED_DIGEST_MATCH=yes` and sink digests equal plain. (Scan
+emits 256 on that scene; the two schedules apply different rules there, so the
+counts are not comparable.) Stopped after 3 pairs because every dense scene's
+plain p95 spread already exceeded 0.2 ms; load average 7 to 13, peak 33.
+p95 at 4 workers in microseconds, per pair:
+
+| Scene | plain | sink | median diff | plain spread |
+|---|---|---|---|---|
+| sand_avalanche | 17327, 7230, 4260 | 13364, 4391, 7348 | -2839 | 13067 |
+| water_oil_pool | 110252, 115839, 73949 | 117631, 122094, 107476 | +7379 | 41890 |
+| fire_oil_burn | 138699, 139945, 85503 | 167947, 88420, 103691 | +18188 | 54442 |
+
+Unverified:
+- Sink overhead (all three scenes). `water_oil_pool` is higher with the sink in
+  all 3 pairs although it emits no events, so overhead is neither shown nor ruled
+  out. Follow-up: `audio-contact-phased-overhead`.
+- Allocation counts on the final tree: the after-change run predates the last
+  `Simulation.swift` edit. In that run, 1-worker rows were identical to the
+  baselines and some 4-worker rows fell outside the two baselines by a few
+  allocations per tick at most. The buffer-capacity tests prove that nothing is
+  reserved without a sink.
+- Phased audio in the running app (the host still runs scan), audible sound
+  (visual check recorded UNVERIFIED), and iPhone performance.
+
+No showcase scenario: audio only, the app host stays on scan, and captures have
+no sound.

@@ -5,11 +5,12 @@
 /// publish time, and FixturePixels rasterization time. Pass --digest to also
 /// print each scene's final snapshot digest as 16 hex characters. Pass
 /// --audio-sink to count each scene's audio events and append AUDIO_EVENTS=<n>
-/// to its SCENE line (scene modes only).
+/// to its SCENE line.
 /// Pass --incremental alone to run sand_avalanche and cave_run for 1000 ticks
 /// each and print one JSON line per scene with incremental-snapshot metrics.
-/// Pass --phased alone to run the three dense scenes under the scan schedule
-/// and the phased schedule on one, two and four workers (PhasedBenchmark.swift).
+/// Pass --phased, optionally with --audio-sink, to run the three dense scenes
+/// under the scan schedule and the phased schedule on one, two and four workers
+/// (PhasedBenchmark.swift).
 /// Pass --streaming alone, optionally with --screenshots <dir>, to drive the
 /// streamed world's descent and traverse (StreamingBenchmark.swift).
 /// Pass --streaming-priority alone to drive the streamed world's descent with
@@ -17,7 +18,7 @@
 /// Pass --allocations alone to count heap allocations per tick for the regular
 /// scenes under scan and phased on one and four workers (AllocationBenchmark.swift).
 ///
-/// Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased
+/// Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
 ///        | --streaming [--screenshots <dir>] | --streaming-priority | --allocations
 //
 // The simulation core stays independent of clocks; this harness owns the
@@ -139,13 +140,13 @@ func runIncrementalMode() throws {
 func printUsage() {
     let stderr = FileHandle.standardError
     let msg = """
-Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased
+Usage: SimBenchmark [--digest] [--motion-10k] [--audio-sink] | --incremental | --phased [--audio-sink]
                     | --streaming [--screenshots <dir>] | --streaming-priority | --allocations
   --digest   Also print each scene's final snapshot digest (16 hex chars)
   --motion-10k   Run only the warmed 10,000-cell material-motion workload
-  --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene modes only)
+  --audio-sink   Count each scene's audio events and append AUDIO_EVENTS=<n> to its SCENE line (scene and --phased modes)
   --incremental   Print incremental-snapshot JSON lines for sand_avalanche and cave_run (exclusive)
-  --phased   Time the dense scenes under scan, phased on 1, 2 and 4 workers (exclusive)
+  --phased   Time the dense scenes under scan, phased on 1, 2 and 4 workers (combines only with --audio-sink)
   --streaming   Drive the streamed world's descent and traverse against its budget (exclusive)
   --screenshots <dir>   With --streaming, also write PNG views of the live snapshot into <dir>
   --streaming-priority   Drive the streamed world's descent with priority-driven residency (exclusive)
@@ -178,8 +179,8 @@ func main() throws {
     let audioSink: Bool
     switch CommandLineMode.parse(arguments: Array(CommandLine.arguments.dropFirst())) {
     case .failure(.audioSinkRequiresSceneMode):
-        FileHandle.standardError.write(Data(("SimBenchmark: --audio-sink measures the scan scenes only; "
-            + "the phased schedule emits no contact events until audio-material-contact-phased\n").utf8))
+        FileHandle.standardError.write(Data(("SimBenchmark: --audio-sink counts audio events of timed scenes; "
+            + "it does not combine with --incremental, --streaming or --streaming-priority\n").utf8))
         printUsage()
         exit(1)
     case .failure:
@@ -188,8 +189,8 @@ func main() throws {
     case .success(.incremental):
         try runIncrementalMode()
         return
-    case .success(.phased):
-        try runPhasedMode()
+    case .success(.phased(let audioSink)):
+        try runPhasedMode(audioSink: audioSink)
         return
     case .success(.streaming(let screenshotsDirectory)):
         try runStreamingMode(screenshotsDirectory: screenshotsDirectory)

@@ -8,7 +8,8 @@ import Synchronization
 /// material resolution as the scan pass, reading and writing cells only through
 /// the table's base addresses. It never touches `Simulation`; everything the
 /// owner must apply to shared chunk metadata (occupancy, acting rows, dirty
-/// rects, explosions) is accumulated here and merged serially after the phase.
+/// rects, explosions) or to the tick's contact buffer is accumulated here and
+/// merged serially after the phase.
 ///
 /// Same-colour tiles are at least `PhasedChunkTable.tileSize` cells apart and a
 /// cell reaches at most `PhasedChunkTable.maximumReach` cells, so the cells,
@@ -34,6 +35,11 @@ final class PhasedWorker {
         let randomState: UInt64
         let activeChunks: ChunkRegion?
         let auditsReach: Bool
+        let phase: Int
+        let collectsContacts: Bool
+        let characterBucket: ContactBucket?
+        /// The cadence as of tick start; workers only read it.
+        let fireCadence: [ContactBucket: UInt64]
     }
 
     /// The workers and cursor of one concurrent phase, handed to
@@ -76,6 +82,9 @@ final class PhasedWorker {
     /// Entries with a touched accumulator this phase, in first-touch order.
     private(set) var touchedEntries: [Int] = []
     private(set) var explosions: [PendingExplosion] = []
+    /// This phase's best `MaterialContact.eventCap` contact candidates in rank
+    /// order; reserved on the first phase with a sink, never filled without one.
+    private(set) var contacts: [ContactCandidate] = []
     /// Units this worker processed in the current phase.
     private(set) var processedUnitCount = 0
     /// The thread that ran this worker's last phase.
@@ -90,6 +99,11 @@ final class PhasedWorker {
     private var randomState: UInt64 = 0
     private var activeChunks: ChunkRegion?
     private var auditsReach = false
+    private var phase = 0
+    private var collectsContacts = false
+    private var characterBucket: ContactBucket?
+    /// The tick-start cadence, read only during a phase and dropped after it.
+    private var fireCadence: [ContactBucket: UInt64] = [:]
 
     /// Entry indices of the 3 x 3 chunks around the current unit's chunk.
     private let neighbourhood = UnsafeMutablePointer<Int32>.allocate(capacity: 9)
@@ -97,6 +111,8 @@ final class PhasedWorker {
     private var unitChunkY = 0
     private var unitOrdinal = 0
     private var explosionSequence = 0
+    private var contactIndex = 0
+    private var lastBurningBucket: ContactBucket?
     private var sourceX = 0
     private var sourceY = 0
     private var drawIndex: UInt64 = 0
@@ -160,13 +176,14 @@ final class PhasedWorker {
         accumulatorCapacity = capacity
     }
 
-    /// Clears this phase's accumulators, explosions and counters. Serial, after the merge.
+    /// Clears this phase's accumulators, explosions, contacts and counters. Serial, after the merge.
     func reset() {
         for entry in touchedEntries {
             accumulators[entry] = Accumulator()
         }
         touchedEntries.removeAll(keepingCapacity: true)
         explosions.removeAll(keepingCapacity: true)
+        contacts.removeAll(keepingCapacity: true)
         processedUnitCount = 0
     }
 
@@ -184,6 +201,13 @@ final class PhasedWorker {
         randomState = context.randomState
         activeChunks = context.activeChunks
         auditsReach = context.auditsReach
+        phase = context.phase
+        collectsContacts = context.collectsContacts
+        characterBucket = context.characterBucket
+        fireCadence = context.fireCadence
+        if collectsContacts && contacts.capacity < MaterialContact.eventCap {
+            contacts.reserveCapacity(MaterialContact.eventCap)
+        }
         var thread: UInt64 = 0
         pthread_threadid_np(nil, &thread)
         threadID = thread
@@ -196,6 +220,8 @@ final class PhasedWorker {
         entries = nil
         actingRows = nil
         initialThermalStates = nil
+        // Drops this worker's reference so the drain's cadence write does not copy.
+        fireCadence = [:]
     }
 
     // MARK: - Unit and cell processing
@@ -206,6 +232,8 @@ final class PhasedWorker {
         unitChunkY = unit.chunk.y
         unitOrdinal = unit.ordinal
         explosionSequence = 0
+        contactIndex = 0
+        lastBurningBucket = nil
         let entry = entries.unsafelyUnwrapped[unit.sourceEntry]
         if unit.isActing {
             let width = unit.maxX - unit.minX + 1
@@ -337,7 +365,47 @@ final class PhasedWorker {
             && action.motionWrites.isEmpty && action.explosions.isEmpty {
             return
         }
+
+        // Classify before any write applies, so `materialAt` reads pre-write materials.
+        if collectsContacts, MaterialContact.isActor(cellMaterial) {
+            offerContact(of: cellMaterial, at: position, writes: action.writes,
+                         sourceThermal: entry.thermalStates[index])
+        }
         apply(action)
+    }
+
+    /// The scan pass's contact detection for one acting cell, offering into this
+    /// worker's buffer with the key (phase, unit ordinal, index within the unit).
+    private func offerContact(of cellMaterial: Material, at position: CellPosition,
+                              writes: [(CellPosition, Material)], sourceThermal: ThermalCellState) {
+        let sourceIsBurning = MaterialContact.canBurn(cellMaterial) && sourceThermal.isBurning
+        switch MaterialContact.classify(actor: cellMaterial, source: position,
+                                        sourceIsBurning: sourceIsBurning,
+                                        writes: writes, materialAt: materialAt) {
+        case .none:
+            break
+        case .reaction(let other, let at, let intensity):
+            MaterialContact.offer(ContactCandidate(reaction: cellMaterial, other: other, position: at,
+                                                   intensity: intensity, characterBucket: characterBucket,
+                                                   key: nextContactKey()),
+                                  into: &contacts)
+        case .burning:
+            let bucket = ContactBucket(containing: position)
+            if bucket != lastBurningBucket {
+                lastBurningBucket = bucket
+                if MaterialContact.isFireDue(lastPlayed: fireCadence[bucket], nextTick: tick) {
+                    MaterialContact.offer(ContactCandidate(burning: cellMaterial, position: position,
+                                                           characterBucket: characterBucket,
+                                                           key: nextContactKey()),
+                                          into: &contacts)
+                }
+            }
+        }
+    }
+
+    private func nextContactKey() -> ContactKey {
+        defer { contactIndex += 1 }
+        return ContactKey(phase: phase, unitOrdinal: unitOrdinal, index: contactIndex)
     }
 
     /// Applies a resolved action in the scan pass's order.

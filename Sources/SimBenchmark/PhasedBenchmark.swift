@@ -6,7 +6,8 @@
 /// counts; each scene then prints the P50 ratios (phased-1 over phased-2,
 /// phased-1 over phased-4, scan over phased-1/2/4) and whether all phased runs
 /// ended on the same digest as phased-1. The two schedules are different rule
-/// sets, so scan digests are reported, not compared.
+/// sets, so scan digests are reported, not compared. With `--audio-sink` every
+/// run line, the scan one included, ends with the run's audio event count.
 
 import Foundation
 import SimulationCore
@@ -22,13 +23,16 @@ struct PhasedBenchmarkRun {
     let tick: (p50: UInt64, p95: UInt64, max: UInt64)
     let digest: UInt64
     let materialCounts: [(material: Material, count: Int)]
+    /// Audio events the run played, warm-up included; nil without `--audio-sink`.
+    var audioEvents: UInt64? = nil
 
     var line: String {
         let mode = schedule.phasedWorkerCount == nil ? "scan" : "phased"
         let counts = materialCounts.map { "\($0.material):\($0.count)" }.joined(separator: ",")
         return "SCENE=\(sceneName) MODE=\(mode) WORKERS=\(schedule.phasedWorkerCount ?? 0) " +
             "TICKS=\(tickCount) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) MAX_TICK_US=\(tick.max) " +
-            "DIGEST=\(String(format: "%016llx", digest)) COUNTS=\(counts)"
+            "DIGEST=\(String(format: "%016llx", digest)) COUNTS=\(counts)" +
+            (audioEvents.map { " AUDIO_EVENTS=\($0)" } ?? "")
     }
 }
 
@@ -65,7 +69,7 @@ func summaryLine(sceneName: String, scanP50: UInt64, oneWorkerP50: UInt64, twoWo
 /// Runs every dense scene under scan, phased-1, phased-2 and phased-4 and
 /// prints the run and scene lines. Exits 1 after printing every line when a
 /// scene's phased runs end on different digests from phased-1.
-func runPhasedMode() throws {
+func runPhasedMode(audioSink: Bool) throws {
     let scenes: [(SimulationSchedule) throws -> any BenchmarkScene] = [
         { try SandAvalancheScene(schedule: $0) },
         { try WaterOilPoolScene(schedule: $0) },
@@ -80,14 +84,17 @@ func runPhasedMode() throws {
         var runs: [PhasedBenchmarkRun] = []
         for schedule in schedules {
             let scene = try makeScene(schedule)
-            let samples = try runScene(scene, measuredTicks: scene.measuredCount).tickSamples
+            let audioPlayback = audioSink ? CountingAudioPlayback() : nil
+            let samples = try runScene(scene, measuredTicks: scene.measuredCount,
+                                       audioPlayback: audioPlayback).tickSamples
             let run = PhasedBenchmarkRun(
                 sceneName: scene.name,
                 schedule: schedule,
                 tickCount: samples.count,
                 tick: Metrics.percentiles(samples),
                 digest: scene.finalDigest,
-                materialCounts: materialCounts(scene.snapshot)
+                materialCounts: materialCounts(scene.snapshot),
+                audioEvents: audioPlayback?.eventCount
             )
             print(run.line)
             runs.append(run)

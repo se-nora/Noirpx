@@ -585,17 +585,6 @@ final class AudioContactDetectionTests: XCTestCase {
 
     // MARK: - C8: the phased schedule
 
-    func testPhasedScheduleEmitsNoContactEventsUntilAudioMaterialContactPhased() throws {
-        var sim = Simulation(seed: 1, schedule: try .phased(workers: 2))
-        burst(&sim)
-        burningPitch(&sim, at: p(8, 40))
-        let playback = sink(&sim)
-        try advance(&sim, ticks: 20)
-
-        XCTAssertEqual(contacts(playback), [])
-        XCTAssertTrue(sim.fireCadence.isEmpty)
-    }
-
     func testPhasedDigestsIdenticalWithAndWithoutSink() throws {
         for workers in [1, 2, 4] {
             let schedule = try SimulationSchedule.phased(workers: workers)

@@ -1,7 +1,7 @@
 ---
 id: explosion-damage-reach
 title: Explosions hurt only within their blast radius
-status: inprogress
+status: todo
 priority: 5
 complexity: 5
 track: noita

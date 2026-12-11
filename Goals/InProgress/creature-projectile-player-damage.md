@@ -92,3 +92,10 @@ player.
 QA skipped: no visual area or app-host path changes, and the code review
 (APPROVE) plus the test run (PASS, with command results) cover every acceptance
 criterion.
+
+Delivery checks, two intermittent failures not caused by this branch:
+`StreamedWorldSlowTests` tick P95 at load average 65 (passed in the next two
+runs), and the `sanctuary` headless route ending on `died` (passed on rerun).
+The route death is `fallDamage` with no projectile in the run; it reproduced
+when `dig-to-exit` started 31 to 40 ticks behind the worker, which supports the
+lead in `sanctuary-route-load-flake`.

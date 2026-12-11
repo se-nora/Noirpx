@@ -77,4 +77,23 @@ Showcase: exempt (measurement and docs only).
 
 ## Result
 
-Written at delivery.
+**Merge summary**: Measurement and documentation only; no file under `Sources/`
+or `Tests/` changes. `scripts/measure-fire-oil-watchdog.sh` runs a probe in a
+copy of the tree and records thread CPU time, core placement, priority, load and
+work counters per condition; `docs/fire-oil-watchdog-baseline.md` reports the
+result. The spread between conditions comes from core placement and clock rate:
+the work is equal (same digests and counters, instructions within 0.24 %).
+Fire over oil: 20 392 ms at default priority, 26 093 ms with the full suite in
+parallel, 52 954 ms at background priority, where the 45 000 ms bound fails.
+Idle cave: 3 417, 4 993 and 10 113 ms, all within the bound. The bound change is
+`watchdog-cpu-bound-change` (`Goals/Planning/`).
+
+No showcase scenario: measurement and docs only.
+
+**Unverified dimensions**:
+- One run per condition and scene; spread inside a condition is not measured.
+- No run was `alone`: each saw another test or build process on the machine.
+- One local Mac only; other Macs, iPhone and CI are not verified.
+- The earlier higher figures (up to 101.6 s for fire over oil, over 60 s for the
+  idle cave) are not reproduced or explained.
+- The profile is a separate 5000-tick run, not one of the timed runs.

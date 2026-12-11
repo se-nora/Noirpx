@@ -1,7 +1,7 @@
 ---
 id: sim-streamed-phased-schedule
 title: The streamed world runs on the phased schedule
-status: todo
+status: inprogress
 priority: 13
 complexity: 6
 track: perf

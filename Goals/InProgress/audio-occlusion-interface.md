@@ -104,3 +104,27 @@ terrain.
   `scripts/checks.sh <worktree> --full` passes.
 - No showcase scenario: no provider is installed in the app, so nothing
   visible or audible changes. Say so in `## Result`.
+
+## Result
+
+`SpatialAudio.occludesAudio` and `SpatialAudio.occlusionGain` (integer cell
+walk, 0.5 per occluding cell, 0 below 1/1024) are in place, and
+`AudioEngine.worldProvider` (`WorldProvider`, `nil` by default) multiplies the
+gain into positional sounds when set. `play(_:)` reads the listener under its
+lock. 15 new tests in `AudioEngineOcclusionTests`.
+
+No showcase scenario: the app installs no provider, so nothing visible or
+audible changes.
+
+Unverified: nothing was heard on a Mac or a device. The visual check is
+UNVERIFIED: the Debug app rendered the title screen and a cave run headless,
+while the Release build and the muted `open-app.sh` launch were denied by the
+harness permission mode in this pass. `scripts/checks.sh --full` runs at
+delivery in `merge-goal.sh`.
+
+Follow-ups: `.deterministic` engines share `play(_:)`, so a provider installed
+on one occludes there too (`audio-deterministic-occlusion`).
+`audio-occlusion-live-wiring` should be rechecked before it starts: the seam is
+`WorldProvider.material(at:)` under `AppleHost/`, and
+`Simulation.material(at:)` returns a non-optional `Material`, so it may need an
+adapter.

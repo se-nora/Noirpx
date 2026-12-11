@@ -42,6 +42,56 @@ public enum SpatialAudio {
 
         return Mix(pan: pan, gain: gain)
     }
+
+    /// Gain multiplier applied for each occluding cell between event and listener.
+    public static let occlusionFactorPerCell: Float = 0.5
+    /// An occluded gain below this is treated as silent.
+    public static let occlusionSilenceFloor: Float = 1.0 / 1024.0
+
+    /// Whether a material muffles sound. This is a separate rule from
+    /// collision and hardness.
+    public static func occludesAudio(_ material: Material) -> Bool {
+        switch material {
+        case .solid, .sanctuaryWall, .crystal, .gold:
+            return true
+        case .empty, .sand, .water, .fire, .pitch, .oil, .steam, .lava, .acid, .blood,
+             .slime, .ice, .gunpowder, .magicLiquid, .corpse, .bone, .ash:
+            return false
+        }
+    }
+
+    /// Gain multiplier for the occluding cells that the centre-to-centre
+    /// segment from event to listener crosses, both end cells excluded.
+    ///
+    /// At an exact corner crossing the walk steps diagonally and counts neither
+    /// side cell. The result is the same with the two positions swapped. Cost
+    /// grows with |dx| + |dy| (at most one `materialAt` call per crossed cell);
+    /// meant for audible-range rays, which `AudioEngine` bounds to `maxDistance`.
+    /// - Parameters:
+    ///   - eventPos: Event position in cell coordinates.
+    ///   - listenerPos: Listener center position in cell coordinates.
+    ///   - materialAt: Material in a cell, or nil when unknown (open).
+    /// - Returns: Gain in [0, 1]; 0 once it drops below `occlusionSilenceFloor`.
+    public static func occlusionGain(eventPos: CellPosition, listenerPos: CellPosition,
+                                     materialAt: (CellPosition) -> Material?) -> Float {
+        let dx = listenerPos.x - eventPos.x, dy = listenerPos.y - eventPos.y
+        let nx = abs(dx), ny = abs(dy)
+        let sx = dx < 0 ? -1 : 1, sy = dy < 0 ? -1 : 1
+        var x = eventPos.x, y = eventPos.y, ix = 0, iy = 0
+        var gain: Float = 1
+        while ix < nx || iy < ny {
+            let decision = (1 + 2 * ix) * ny - (1 + 2 * iy) * nx  // (ix+.5)/nx vs (iy+.5)/ny
+            if decision == 0 { x += sx; y += sy; ix += 1; iy += 1 } // exact corner: diagonal
+            else if decision < 0 { x += sx; ix += 1 }              // x-boundary first
+            else { y += sy; iy += 1 }                              // y-boundary first
+            if ix == nx && iy == ny { break }                      // far end cell: excluded
+            if let material = materialAt(CellPosition(x: x, y: y)), occludesAudio(material) {
+                gain *= occlusionFactorPerCell
+                if gain < occlusionSilenceFloor { return 0 }
+            }
+        }
+        return gain
+    }
 }
 
 /// Clamping helper for Float ranges.

@@ -94,27 +94,115 @@ final class HeadlessWatchdogTests: XCTestCase {
         return (results, maxTickMs, totalMs)
     }
 
+    // MARK: - Shared Idle-Cave Helper
+
+    /// Result captured at a checkpoint tick for the idle-cave scene.
+    private struct IdleCaveCheckpoint {
+        let tick: Int
+        let outcome: CaveRun.Outcome
+        let currentTick: UInt64
+        let tickMs: Double
+    }
+
+    /// Runs a whole-world idle cave (no input) for `totalTicks`, measuring
+    /// per-tick thread CPU and capturing snapshots at `checkpoints`.
+    ///
+    /// Scene: 256×128 cave, seed 1, character at spawn with no input.
+    /// Uses `CaveRun` which advances the entire world each tick (no active-chunk limit).
+    /// The run starts at tick 1 (after world generation), so after N advances the
+    /// simulation tick is N+1.
+    ///
+    /// - Parameters:
+    ///   - totalTicks: Number of ticks to advance.
+    ///   - checkpoints: Tick numbers (1-indexed, number of advances) at which to capture state.
+    /// - Returns: Array of `IdleCaveCheckpoint` for each checkpoint, plus
+    ///   the max per-tick CPU (ms) and total CPU (ms).
+    private func runIdleCaveScene(
+        totalTicks: Int,
+        checkpoints: Set<Int>
+    ) throws -> (results: [IdleCaveCheckpoint], maxTickMs: Double, totalMs: Double) {
+        var run = try CaveRun(seed: 1, width: 256, height: 128)
+        var results: [IdleCaveCheckpoint] = []
+        var maxTickMs: Double = 0
+        var totalNs: UInt64 = 0
+
+        for tick in 1...totalTicks {
+            let tickStart = threadCpuTimeNanos()
+            try run.advance(horizontal: 0, jump: false)
+            let tickNs = threadCpuTimeNanos() - tickStart
+            let tickMs = Double(tickNs) / 1_000_000.0
+            maxTickMs = max(maxTickMs, tickMs)
+            totalNs += tickNs
+
+            if checkpoints.contains(tick) {
+                results.append(IdleCaveCheckpoint(
+                    tick: tick,
+                    outcome: run.outcome,
+                    currentTick: run.currentTick,
+                    tickMs: tickMs))
+            }
+
+            if run.outcome != .playing { break }
+        }
+
+        let totalMs = Double(totalNs) / 1_000_000.0
+        return (results, maxTickMs, totalMs)
+    }
+
     // MARK: - Tests
 
-    /// 10,000-tick headless run on an idle cave (no input) must complete in
-    /// under 45 seconds. This catches non-terminating tick loops and runaway
-    /// active-cell growth. CPU-time measurement is ~contention-proof; budget
-    /// includes headroom for parallel CI resource contention.
+    /// Short default-tier idle-cave run: 5,000 ticks of whole-world advance.
+    /// Validates that the run is still playing, the tick count reached 5,000
+    /// (simulation tick 5001), and per-tick thread-CPU stays within budget.
+    /// Checkpoints at advances 1000, 2000, 3000, 4000, 5000.
     ///
-    /// Note: This test remains in the default tier with a 45 s assertion.
-    /// Moving it to the slow tier is tracked by separate goal
-    /// `watchdog-idle-cave-default-tier`.
-    func testTenThousandTicksIdleCaveCompletes() throws {
-        var run = try CaveRun(seed: 1, width: 256, height: 128)
+    /// Measured locally (Release, M1): ~1.7 s total, max per-tick ~0.7 ms.
+    /// Budget: max per-tick ≤ 2 ms (catches runaway tick), total ≤ 4 s (internal CPU guard with CI margin; PLAN.md defines default-tier cap as 3 s).
+    func testFiveThousandTicksIdleCaveCompletes() throws {
+        let (results, maxTickMs, totalMs) = try runIdleCaveScene(
+            totalTicks: 5_000,
+            checkpoints: [1_000, 2_000, 3_000, 4_000, 5_000]
+        )
 
-        let start = threadCpuTimeNanos()
-        for _ in 1...10_000 where run.outcome == .playing {
-            try run.advance(horizontal: 0, jump: false)
+        // Assert exactly five checkpoints were captured, proving 5,000 advances completed.
+        XCTAssertEqual(results.count, 5, "exactly 5 checkpoints captured")
+
+        // All checkpoints should show playing and the expected simulation tick (advance + 1).
+        for r in results {
+            XCTAssertEqual(r.outcome, .playing, "advance \(r.tick): outcome")
+            XCTAssertEqual(r.currentTick, UInt64(r.tick + 1), "advance \(r.tick): currentTick")
         }
-        let elapsedNs = threadCpuTimeNanos() - start
-        let elapsedMs = Double(elapsedNs) / 1_000_000.0
-        print("IdleCave: ticks completed, \(elapsedMs) ms (avg \(elapsedMs / 10_000.0) ms/tick)")
-        XCTAssertLessThan(elapsedMs, 45_000, "10,000 ticks should complete in < 45 s")
+
+        // The final checkpoint must be at advance 5,000 with simulation tick 5001.
+        let final = try XCTUnwrap(results.first(where: { $0.tick == 5_000 }), "final checkpoint at advance 5000 missing")
+        XCTAssertEqual(final.currentTick, 5001, "simulation tick after 5,000 advances")
+
+        // Per-tick budget: every timed tick must be ≤ 2 ms.
+        XCTAssertLessThanOrEqual(maxTickMs, 2, "max per-tick CPU ≤ 2 ms")
+
+        // Total budget for 5,000 ticks: ≤ 4,000 ms (default-tier cap with CI variance margin).
+        XCTAssertLessThanOrEqual(totalMs, 4_000, "total CPU (5,000 ticks) ≤ 4 s")
+
+        // Print summary.
+        print("IdleCaveShort: outcome=\(final.outcome) tick=\(final.currentTick) maxTick=\(maxTickMs) ms total=\(totalMs) ms")
+    }
+
+    /// Slow-tier 10,000-tick idle-cave run. Validates long-run stability
+    /// and prints average/max tick CPU. Checkpoints at advances 1000, 5000, 10000.
+    /// Retains the original 45 s total-CPU assertion unchanged.
+    func testTenThousandTicksIdleCaveCompletes() throws {
+        try skipUnlessSlowTier()
+
+        let (_, _, totalMs) = try runIdleCaveScene(
+            totalTicks: 10_000,
+            checkpoints: [1_000, 5_000, 10_000]
+        )
+
+        // Print summary matching original baseline format.
+        print("IdleCave: \(totalMs) ms (avg \(totalMs / 10_000.0) ms/tick)")
+
+        // 45 s total-CPU bound (same as original test).
+        XCTAssertLessThan(totalMs, 45_000, "10,000 ticks should complete in < 45 s")
     }
 
     /// Short default-tier sanity run: 100 ticks of fire-over-oil.

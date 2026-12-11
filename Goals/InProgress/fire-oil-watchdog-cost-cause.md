@@ -97,3 +97,12 @@ No showcase scenario: measurement and docs only.
 - The earlier higher figures (up to 101.6 s for fire over oil, over 60 s for the
   idle cave) are not reproduced or explained.
 - The profile is a separate 5000-tick run, not one of the timed runs.
+- The parallel figures cover only the opening part of the suite run (about the
+  first 11 s for the idle cave and 60 s for fire over oil, of 222 s).
+- Nothing is measured on `main` after `6fdbe3c2`, where later commits change
+  `Sources/`, `Simulation.swift` included.
+
+**Process note**: the delivery pass's `checks.sh --quick` ran the default-tier
+idle watchdog test (`testTenThousandTicksIdleCaveCompletes`) once more in full
+(10.2 s wall). That run is outside the measurement budget and no reported figure
+comes from it.

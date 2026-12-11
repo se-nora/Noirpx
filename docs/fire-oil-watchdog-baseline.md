@@ -251,6 +251,15 @@ measurement.
   not stop other heavy jobs from starting alongside. The `others_*` record
   fields list what was seen; for the parallel run they can include processes
   that the suite itself starts, which the records do not tell apart.
+- The parallel figures describe contention with the opening part of the suite
+  run, not with the whole run. The probes start with the test phase, which lasts
+  222 s with 8 jobs (`runner.log`). The idle probe's timed loop spans about the
+  first 11 s of it and the fire probe's about the first 60 s (`wall_ms` 11 401
+  and 59 516).
+- The figures are for the tree of `main` commit `6fdbe3c2` and are not measured
+  on a later one. Later commits on `main` change files under `Sources/`,
+  `Sources/SimulationCore/Session/Simulation.swift` (which holds `advance`)
+  among them.
 - Core placement is chosen by the scheduler and is not pinned. A different mix
   gives a different CPU time for the same condition.
 - Evidence is from one local Mac. Other Macs, iPhone and CI are not verified.

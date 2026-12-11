@@ -26,7 +26,7 @@ final class SaveCodecTests: XCTestCase {
         )
     }
 
-    private func roundTripV5(_ original: CaveRun) throws -> CaveRun {
+    private func roundTripV6(_ original: CaveRun) throws -> CaveRun {
         try CaveRun.restore(from: codec.decodeRun(codec.encodeRun(original)))
     }
 
@@ -135,7 +135,7 @@ final class SaveCodecTests: XCTestCase {
         try run.paint(.fire, at: .init(x: 41, y: 40))
         try run.advance(horizontal: 0, jump: false)
 
-        let decoded = try roundTripV5(run)
+        let decoded = try roundTripV6(run)
         XCTAssertEqual(persistedState(decoded.simulation.snapshot), persistedState(run.simulation.snapshot))
         XCTAssertEqual(decoded.simulation.snapshot.digest, run.simulation.snapshot.digest)
         XCTAssertEqual(decoded.character, run.character)
@@ -171,7 +171,7 @@ final class SaveCodecTests: XCTestCase {
         }
         try run.advance(horizontal: 0, jump: false, activeChunks: ChunkRegion(x: -2...1, y: -2...1))
         
-        let decoded = try roundTripV5(run)
+        let decoded = try roundTripV6(run)
         let snapshot = decoded.simulation.snapshot
         XCTAssertEqual(persistedState(snapshot), persistedState(run.simulation.snapshot))
         XCTAssertEqual(snapshot.digest, run.simulation.snapshot.digest)
@@ -190,7 +190,7 @@ final class SaveCodecTests: XCTestCase {
         try run.advance(horizontal: 0, jump: false)
         try run.paint(.solid, at: .init(x: limit, y: 0))
         try run.advance(horizontal: 0, jump: false)
-        let decoded = try roundTripV5(run)
+        let decoded = try roundTripV6(run)
         XCTAssertEqual(persistedState(decoded.simulation.snapshot),
                        persistedState(run.simulation.snapshot))
         let decodedChunks = Set(decoded.simulation.snapshot.fullChunks.map { $0.position })
@@ -216,7 +216,7 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(run.simulation.pendingCommands.count, 3)
         XCTAssertEqual(run.simulation.pendingCommands.map { $0.tick }, [5, 5, 5])
         
-        var decoded = try roundTripV5(run)
+        var decoded = try roundTripV6(run)
         
         XCTAssertEqual(decoded.simulation.pendingCommands.map { $0.tick }, [5, 5, 5])
         let chunk = SimulationGrid.locate(.init(x: 5000, y: 5000)).0
@@ -543,7 +543,7 @@ final class SaveCodecTests: XCTestCase {
 
     // MARK: - End-to-end resume equivalence (advance live → save → load → advance)
 
-    func testCaveRunV5EndToEndResumeEquivalence() throws {
+    func testCaveRunV6EndToEndResumeEquivalence() throws {
         let seed: UInt64 = 12345
         let tickM: UInt64 = 10
         let extraTicks: UInt64 = 8
@@ -555,7 +555,7 @@ final class SaveCodecTests: XCTestCase {
             try control.advance(horizontal: 0, jump: false)
         }
 
-        var restored = try roundTripV5(control)
+        var restored = try roundTripV6(control)
         XCTAssertEqual(restored.simulation.snapshot, control.simulation.snapshot)
 
         for _ in 0..<extraTicks {
@@ -915,8 +915,8 @@ final class SaveCodecTests: XCTestCase {
 
     // MARK: - Oversized payload decode
 
-    func testCaveRunV5DecodeOversizedPayloadThrows() throws {
-        // Create a valid v5 save, then corrupt the header payloadByteCount
+    func testCaveRunV6DecodeOversizedPayloadThrows() throws {
+        // Create a valid v6 save, then corrupt the header payloadByteCount
         // to exceed 16 MiB AND pad the byte array so declaredBytes == actualBytes.
         // decodeRun must throw SaveError.oversizedPayload (not payloadSizeMismatch).
         var original = try CaveRun(seed: 777, width: 128, height: 64)
@@ -944,10 +944,10 @@ final class SaveCodecTests: XCTestCase {
         }
     }
 
-    // MARK: - v5 Tests
+    // MARK: - v6 Tests
 
     /// Verify v4 header versions are correct.
-    func testV5EncodeVersion() throws {
+    func testV6EncodeVersion() throws {
         let run = try CaveRun(seed: 123)
         let bytes = try codec.encodeRun(run)
 
@@ -957,22 +957,22 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(bytes[1], 0x52)
         XCTAssertEqual(bytes[2], 0x53)
         XCTAssertEqual(bytes[3], 0x56)
-        // formatVersion = 5
+        // formatVersion = 6
         let formatVersion = UInt16(bytes[4]) | (UInt16(bytes[5]) << 8)
-        XCTAssertEqual(formatVersion, 5)
+        XCTAssertEqual(formatVersion, 6)
         // flags = 0
         let flags = UInt16(bytes[6]) | (UInt16(bytes[7]) << 8)
         XCTAssertEqual(flags, 0)
-        // rulesVersion = 21 (creature projectile damage cause)
+        // rulesVersion = 22 (player health in thousandths of a hit point)
         let rulesVersion = UInt16(bytes[8]) | (UInt16(bytes[9]) << 8)
-        XCTAssertEqual(rulesVersion, 21)
+        XCTAssertEqual(rulesVersion, 22)
         // digestVersion = 20
         let digestVersion = UInt16(bytes[10]) | (UInt16(bytes[11]) << 8)
         XCTAssertEqual(digestVersion, 20)
     }
 
     /// Round-trip simulation-only fields (seed, tick, randomState, chunks, commands, character).
-    func testV5RoundTripSimulationOnly() throws {
+    func testV6RoundTripSimulationOnly() throws {
         var run = try CaveRun(seed: 42)
         try run.paint(.water, at: CellPosition(x: 10, y: 5))
         try run.paint(.fire, at: CellPosition(x: 11, y: 5))
@@ -1035,7 +1035,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     /// Round-trip full run state (creatures, wands, perks, flask, hazards, progression, worldMeta).
-    func testV5RoundTripFullRunState() throws {
+    func testV6RoundTripFullRunState() throws {
         var run = try CaveRun(seed: 12345)
         // Add some perks
         run.activePerks.insert(.fireImmunity)
@@ -1050,7 +1050,7 @@ final class SaveCodecTests: XCTestCase {
         let decoded = try codec.decodeRun(bytes)
 
         // Progression
-        XCTAssertEqual(decoded.health, UInt8(run.health))
+        XCTAssertEqual(decoded.healthThousandths, UInt32(run.healthThousandths))
         XCTAssertEqual(decoded.runGold, UInt32(run.runGold))
         XCTAssertEqual(decoded.runKills, UInt32(run.runKills))
         XCTAssertEqual(decoded.level, run.level)
@@ -1059,7 +1059,6 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(decoded.causeOfDeath, run.causeOfDeath)
         XCTAssertEqual(decoded.lastDamageCause, run.lastDamageCause)
         XCTAssertEqual(decoded.runStartTick, run.runStartTick)
-        XCTAssertEqual(decoded.damageProtectionTimer, run.damageProtectionTimer)
         XCTAssertEqual(decoded.fallLimit, run.fallLimit)
         XCTAssertEqual(decoded.nextCreatureId, run.nextCreatureId)
         XCTAssertEqual(decoded.maxGlobalExcavations, run.maxGlobalExcavations)
@@ -1145,10 +1144,8 @@ final class SaveCodecTests: XCTestCase {
             XCTAssertEqual(decodedCreature.chargeDirection, originalCreature.chargeDirection)
             XCTAssertEqual(decodedCreature.segmentedBody?.segments.count, originalCreature.segmentedBody?.segments.count)
             if let origBody = originalCreature.segmentedBody, let decodedBody = decodedCreature.segmentedBody {
-                XCTAssertEqual(decodedBody.segmentContactDamage, origBody.segmentContactDamage)
                 for (j, origSeg) in origBody.segments.enumerated() {
                     XCTAssertEqual(decodedBody.segments[j].position, origSeg.position)
-                    XCTAssertEqual(decodedBody.segments[j].contactDamage, origSeg.contactDamage)
                 }
             }
             XCTAssertEqual(decodedCreature.velocityX, Int(originalCreature.velocity.x))
@@ -1210,7 +1207,7 @@ final class SaveCodecTests: XCTestCase {
             characterVerticalVelocity: run.character.verticalVelocity,
             characterVerticalRemainder: run.character.verticalRemainder,
             characterLastLandingImpactVelocity: run.character.lastLandingImpactVelocity,
-            health: UInt8(run.health),
+            healthThousandths: UInt32(run.healthThousandths),
             runGold: UInt32(run.runGold),
             runKills: UInt32(run.runKills),
             level: run.level,
@@ -1219,7 +1216,6 @@ final class SaveCodecTests: XCTestCase {
             causeOfDeath: run.causeOfDeath,
             lastDamageCause: run.lastDamageCause,
             runStartTick: run.runStartTick,
-            damageProtectionTimer: run.damageProtectionTimer,
             fallLimit: run.fallLimit,
             nextCreatureId: run.nextCreatureId,
             maxGlobalExcavations: run.maxGlobalExcavations,
@@ -1254,8 +1250,7 @@ final class SaveCodecTests: XCTestCase {
                 let segmentedBody: SegmentedBodySaveState?
                 if let body = creature.segmentedBody {
                     segmentedBody = SegmentedBodySaveState(
-                        segments: body.segments.map { WormSegmentSaveState(position: $0.position, contactDamage: $0.contactDamage) },
-                        segmentContactDamage: body.segmentContactDamage
+                        segments: body.segments.map { WormSegmentSaveState(position: $0.position) }
                     )
                 } else { segmentedBody = nil }
                 return CreatureSaveState(
@@ -1265,6 +1260,7 @@ final class SaveCodecTests: XCTestCase {
                     statuses: statuses, lastDamageSource: creature.lastDamageSource,
                     hitFlashTicksRemaining: creature.hitFlashTicksRemaining, diedThisTick: creature.diedThisTick,
                     movementPhase: creature.movementPhase, attackCooldownRemaining: creature.attackCooldownRemaining,
+                    bitePauseRemaining: creature.bitePauseRemaining,
                     windUpRemaining: creature.windUpRemaining, windUpTarget: creature.windUpTarget,
                     chargeDirection: creature.chargeDirection, segmentedBody: segmentedBody,
                     velocityX: Int(creature.velocity.x), velocityY: Int(creature.velocity.y)
@@ -1301,7 +1297,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     /// Two encodes of the same RunSaveState produce identical byte arrays.
-    func testV5EncodeDeterministic() throws {
+    func testV6EncodeDeterministic() throws {
         var run = try CaveRun(seed: 999)
         try run.paint(.water, at: CellPosition(x: 5, y: 5))
         for _ in 0..<5 { try run.advance(horizontal: 1, jump: false) }
@@ -1359,7 +1355,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     /// Oversized creatures/wands/hazards throw before allocation.
-    func testV5SizeCaps() throws {
+    func testV6SizeCaps() throws {
         XCTAssertEqual(SaveCodec.maximumCreatureCount, 2048)
         XCTAssertEqual(SaveCodec.maximumWandCount, 8)
         XCTAssertEqual(SaveCodec.maximumSpellSlots, 8)
@@ -1388,7 +1384,7 @@ final class SaveCodecTests: XCTestCase {
                 characterVerticalVelocity: 0,
                 characterVerticalRemainder: 0,
                 characterLastLandingImpactVelocity: 0,
-                health: 3,
+                healthThousandths: 3000,
                 runGold: 0,
                 runKills: 0,
                 level: 1,
@@ -1397,7 +1393,6 @@ final class SaveCodecTests: XCTestCase {
                 causeOfDeath: nil,
                 lastDamageCause: nil,
                 runStartTick: 0,
-                damageProtectionTimer: 0,
                 fallLimit: 100,
                 nextCreatureId: 1,
                 maxGlobalExcavations: 0,
@@ -1428,7 +1423,7 @@ final class SaveCodecTests: XCTestCase {
                 id: id, kind: .crawler, position: CellPosition(x: 0, y: 0), state: .idle,
                 direction: 1, health: 10, phase: 0, stateTicks: 0, damageCooldown: 0, armor: 0,
                 statuses: emptyStatuses, lastDamageSource: nil, hitFlashTicksRemaining: 0, diedThisTick: false,
-                movementPhase: 0, attackCooldownRemaining: 0, windUpRemaining: 0,
+                movementPhase: 0, attackCooldownRemaining: 0, bitePauseRemaining: 0, windUpRemaining: 0,
                 windUpTarget: nil, chargeDirection: nil, segmentedBody: nil,
                 velocityX: 0, velocityY: 0
             )
@@ -1501,7 +1496,7 @@ final class SaveCodecTests: XCTestCase {
     }
 
     /// WandController save/restore runtime state round-trips.
-    func testV5WandRuntimeRoundTrip() throws {
+    func testV6WandRuntimeRoundTrip() throws {
         // Create a wand with a spell in slot 1 for testing cooldown restoration
         let fireboltBp = RecipeRegistry.blueprintById["firebolt"]!
         let spell = Spell(blueprint: fireboltBp)
@@ -1572,7 +1567,7 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(state.characterVerticalVelocity, run.character.verticalVelocity)
         XCTAssertEqual(state.characterVerticalRemainder, run.character.verticalRemainder)
         XCTAssertEqual(state.characterLastLandingImpactVelocity, run.character.lastLandingImpactVelocity)
-        XCTAssertEqual(state.health, UInt8(run.health))
+        XCTAssertEqual(state.healthThousandths, UInt32(run.healthThousandths))
         XCTAssertEqual(state.runGold, UInt32(run.runGold))
         XCTAssertEqual(state.runKills, UInt32(run.runKills))
         XCTAssertEqual(state.level, run.level)
@@ -1581,7 +1576,6 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(state.causeOfDeath, run.causeOfDeath)
         XCTAssertEqual(state.lastDamageCause, run.lastDamageCause)
         XCTAssertEqual(state.runStartTick, run.runStartTick)
-        XCTAssertEqual(state.damageProtectionTimer, run.damageProtectionTimer)
         XCTAssertEqual(state.fallLimit, run.fallLimit)
         XCTAssertEqual(state.nextCreatureId, run.nextCreatureId)
         XCTAssertEqual(state.maxGlobalExcavations, run.maxGlobalExcavations)
@@ -1671,7 +1665,6 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(restored.causeOfDeath, run.causeOfDeath)
         XCTAssertEqual(restored.lastDamageCause, run.lastDamageCause)
         XCTAssertEqual(restored.runStartTick, run.runStartTick)
-        XCTAssertEqual(restored.damageProtectionTimer, run.damageProtectionTimer)
         XCTAssertEqual(restored.fallLimit, run.fallLimit)
         XCTAssertEqual(restored.nextCreatureId, run.nextCreatureId)
         XCTAssertEqual(restored.maxGlobalExcavations, run.maxGlobalExcavations)
@@ -1723,10 +1716,8 @@ final class SaveCodecTests: XCTestCase {
             XCTAssertEqual(rest.chargeDirection, orig.chargeDirection)
             XCTAssertEqual(rest.segmentedBody?.segments.count, orig.segmentedBody?.segments.count)
             if let origBody = orig.segmentedBody, let restBody = rest.segmentedBody {
-                XCTAssertEqual(restBody.segmentContactDamage, origBody.segmentContactDamage)
                 for (origSeg, restSeg) in zip(origBody.segments, restBody.segments) {
                     XCTAssertEqual(restSeg.position, origSeg.position)
-                    XCTAssertEqual(restSeg.contactDamage, origSeg.contactDamage)
                 }
             }
             XCTAssertEqual(rest.velocity, orig.velocity)
@@ -1797,10 +1788,10 @@ final class SaveCodecTests: XCTestCase {
             characterVerticalVelocity: state.characterVerticalVelocity,
             characterVerticalRemainder: state.characterVerticalRemainder,
             characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
-            health: state.health, runGold: state.runGold, runKills: state.runKills,
+            healthThousandths: state.healthThousandths, runGold: state.runGold, runKills: state.runKills,
             level: state.level, biomeName: state.biomeName, outcome: state.outcome,
             causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
-            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            runStartTick: state.runStartTick,
             fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
             maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
             wormExcavations: state.wormExcavations, activePerks: state.activePerks,
@@ -1829,10 +1820,10 @@ final class SaveCodecTests: XCTestCase {
             characterVerticalVelocity: state.characterVerticalVelocity,
             characterVerticalRemainder: state.characterVerticalRemainder,
             characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
-            health: state.health, runGold: state.runGold, runKills: state.runKills,
+            healthThousandths: state.healthThousandths, runGold: state.runGold, runKills: state.runKills,
             level: state.level, biomeName: state.biomeName, outcome: state.outcome,
             causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
-            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            runStartTick: state.runStartTick,
             fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
             maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
             wormExcavations: state.wormExcavations, activePerks: state.activePerks,
@@ -1896,10 +1887,10 @@ final class SaveCodecTests: XCTestCase {
             characterVerticalVelocity: state.characterVerticalVelocity,
             characterVerticalRemainder: state.characterVerticalRemainder,
             characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
-            health: state.health, runGold: state.runGold, runKills: state.runKills,
+            healthThousandths: state.healthThousandths, runGold: state.runGold, runKills: state.runKills,
             level: state.level, biomeName: state.biomeName, outcome: state.outcome,
             causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
-            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            runStartTick: state.runStartTick,
             fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
             maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
             wormExcavations: state.wormExcavations, activePerks: state.activePerks,

@@ -187,7 +187,7 @@ final class MaterialPaletteTests: XCTestCase {
     func testPaintRejectsDeadOrLatchedRun() throws {
         var dead = try makeRun()
         dead.testSetPaletteCount(3, for: .water)
-        dead.damagePlayer(hitPoints: dead.health, cause: .fire)
+        dead.damagePlayer(thousandths: dead.healthThousandths, cause: .fire)
         XCTAssertEqual(dead.outcome, .died)
         try assertPaintRejected(&dead, .water, at: cupRight)
 

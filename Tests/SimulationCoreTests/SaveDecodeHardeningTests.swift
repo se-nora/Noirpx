@@ -46,7 +46,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
         flaskContents: [FlaskContentEntry]? = nil,
         biomeHazards: [BiomeHazardSaveState]? = nil,
         flaskCapacity: Int? = nil,
-        health: UInt8? = nil
+        healthThousandths: UInt32? = nil
     ) -> RunSaveState {
         return RunSaveState(
             seed: state.seed,
@@ -60,7 +60,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
             characterVerticalVelocity: state.characterVerticalVelocity,
             characterVerticalRemainder: state.characterVerticalRemainder,
             characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
-            health: health ?? state.health,
+            healthThousandths: healthThousandths ?? state.healthThousandths,
             runGold: state.runGold,
             runKills: state.runKills,
             level: level ?? state.level,
@@ -69,7 +69,6 @@ final class SaveDecodeHardeningTests: XCTestCase {
             causeOfDeath: state.causeOfDeath,
             lastDamageCause: state.lastDamageCause,
             runStartTick: state.runStartTick,
-            damageProtectionTimer: state.damageProtectionTimer,
             fallLimit: state.fallLimit,
             nextCreatureId: state.nextCreatureId,
             maxGlobalExcavations: state.maxGlobalExcavations,
@@ -179,16 +178,26 @@ final class SaveDecodeHardeningTests: XCTestCase {
 
     func testHealthAtMaxPerkCeilingRoundTrips() throws {
         let state = try makeValidRunSaveState()
-        XCTAssertEqual(state.health, UInt8(CaveRun.baseMaxHealth))
-        let modifiedState = withModifiedState(state, health: UInt8(CaveRun.maxHealthCeiling))
+        XCTAssertEqual(state.healthThousandths, UInt32(CaveRun.baseMaxHealth * 1000))
+        let modifiedState = withModifiedState(state, healthThousandths: UInt32(CaveRun.maxHealthCeiling * 1000))
         let decoded = try codec.decodeRun(try encodeState(modifiedState))
-        XCTAssertEqual(decoded.health, 130)
+        XCTAssertEqual(decoded.healthThousandths, 130_000)
         XCTAssertEqual(try CaveRun.restore(from: decoded).health, 130)
+    }
+
+    func testFractionalHealthRoundTrips() throws {
+        let state = try makeValidRunSaveState()
+        let modifiedState = withModifiedState(state, healthThousandths: 57_321)
+        let decoded = try codec.decodeRun(try encodeState(modifiedState))
+        XCTAssertEqual(decoded.healthThousandths, 57_321)
+        let restored = try CaveRun.restore(from: decoded)
+        XCTAssertEqual(restored.healthThousandths, 57_321)
+        XCTAssertEqual(restored.health, 58)
     }
 
     func testHealthAboveMaxPerkCeilingThrows() throws {
         let state = try makeValidRunSaveState()
-        let modifiedState = withModifiedState(state, health: UInt8(CaveRun.maxHealthCeiling + 1))
+        let modifiedState = withModifiedState(state, healthThousandths: UInt32(CaveRun.maxHealthCeiling * 1000 + 1))
         let mutatedBytes = try encodeState(modifiedState)
         XCTAssertThrowsError(try codec.decodeRun(mutatedBytes)) { error in
             guard case SaveError.invalidGameplayField(.health) = error else {
@@ -205,13 +214,25 @@ final class SaveDecodeHardeningTests: XCTestCase {
     }
 
     func testSaveWithPreviousRulesVersionIsRejected() throws {
-        // Rules 14 stored health in 3-point units; such saves must not be misread.
+        // Rules 21 stored health as one byte of whole hit points; such saves must not be misread.
         var bytes = try encodeState(try makeValidRunSaveState())
-        bytes[8] = 14
+        bytes[8] = 21
         bytes[9] = 0
         XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
-            guard case SaveError.unsupportedRulesVersion(14) = error else {
-                XCTFail("Expected unsupportedRulesVersion(14), got \(error)")
+            guard case SaveError.unsupportedRulesVersion(21) = error else {
+                XCTFail("Expected unsupportedRulesVersion(21), got \(error)")
+                return
+            }
+        }
+    }
+
+    func testSaveWithPreviousFormatVersionIsRejected() throws {
+        var bytes = try encodeState(try makeValidRunSaveState())
+        bytes[4] = 5
+        bytes[5] = 0
+        XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
+            guard case SaveError.unknownFormatVersion(5) = error else {
+                XCTFail("Expected unknownFormatVersion(5), got \(error)")
                 return
             }
         }
@@ -638,7 +659,7 @@ final class SaveDecodeHardeningTests: XCTestCase {
 
         // Magic "NRSV" = 0x4E, 0x52, 0x53, 0x56 (little-endian UInt32 = 0x5653524E)
         encoder.writeU32(0x5653524E)
-        encoder.writeU16(SaveCodec.v5FormatVersion)
+        encoder.writeU16(SaveCodec.v6FormatVersion)
         encoder.writeU16(0) // flags
         encoder.writeU16(SaveCodec.rulesVersion)
         encoder.writeU16(SaveCodec.digestVersion)

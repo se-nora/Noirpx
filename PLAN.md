@@ -742,9 +742,8 @@ same base, and rejected:
   queues are not saved, digested or replayed, so a replay of a painted session
   does not reproduce it. The painted blast has the brush radius, power 280 +
   radius so rock gives way across most of it, and no 512-cell cap; chains keep
-  the cap. It hurts under the unchanged damage rule, (280 + radius - d) × 30 HP
-  at Chebyshev distance d, so in a cave run with creatures any painted blast
-  within about 280 cells kills the player. Contract:
+  the cap. It hurts like any explosion: a player body inside the disk loses
+  min(45, 6 × radius) HP, so a painted blast takes at most 45 HP. Contract:
   [brush work](docs/interfaces/core-grid-commands.md#brush-work).
 
 ### Rendering and scheduling

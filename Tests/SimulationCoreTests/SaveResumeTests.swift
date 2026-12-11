@@ -253,7 +253,9 @@ final class SaveResumeTests: XCTestCase {
         XCTAssertEqual(decoded.runKills, control.runKills, file: file, line: line)
         XCTAssertEqual(decoded.runStartTick, control.runStartTick, file: file, line: line)
         XCTAssertEqual(decoded.causeOfDeath, control.causeOfDeath, file: file, line: line)
-        XCTAssertEqual(decoded.damageProtectionTimer, control.damageProtectionTimer, file: file, line: line)
+        XCTAssertEqual(decoded.healthThousandths, control.healthThousandths, file: file, line: line)
+        XCTAssertEqual(decoded.creatures.map(\.bitePauseRemaining), control.creatures.map(\.bitePauseRemaining),
+                       file: file, line: line)
         XCTAssertEqual(decoded.fallLimit, control.fallLimit, file: file, line: line)
         XCTAssertEqual(decoded.nextCreatureId, control.nextCreatureId, file: file, line: line)
         XCTAssertEqual(decoded.activePerks, control.activePerks, file: file, line: line)
@@ -590,6 +592,70 @@ final class SaveResumeTests: XCTestCase {
                                 controllers.map { $0.saveRuntimeState() })
     }
 
+    // MARK: - Damage state resume
+
+    /// Save and restore through the canonical codec.
+    private func roundTrip(_ run: CaveRun) throws -> CaveRun {
+        let controllers = run.wands.indices.map { makeWandController(for: run, wandIndex: $0) }
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
+        let codec = SaveCodec()
+        return try CaveRun.restore(from: try codec.decodeRun(try codec.encodeRun(state)))
+    }
+
+    func testBitePauseSurvivesRestore() throws {
+        var control = try CaveRun(seed: 42)
+        _ = control.addCreature(kind: .crawler, at: control.character.position)
+        try control.advance(horizontal: 0, jump: false)
+        XCTAssertEqual(control.creatures.last?.bitePauseRemaining, 20)
+
+        var restored = try roundTrip(control)
+        XCTAssertEqual(restored.creatures.map(\.bitePauseRemaining), control.creatures.map(\.bitePauseRemaining))
+
+        // The first bite landed above; the next is due 20 ticks later. Only the
+        // added crawler is held on the player, so it alone bites.
+        let biter = control.creatures.count - 1
+        for tick in 1...25 {
+            let anchor = control.character.position
+            control.testMutateCreature(at: biter) { $0.position = anchor }
+            restored.testMutateCreature(at: biter) { $0.position = anchor }
+            let controlBefore = control.healthThousandths
+            let restoredBefore = restored.healthThousandths
+            try control.advance(horizontal: 0, jump: false)
+            try restored.advance(horizontal: 0, jump: false)
+            let expectedDrop = tick == 20 ? 6_000 : 0
+            XCTAssertEqual(controlBefore - control.healthThousandths, expectedDrop, "control tick \(tick)")
+            XCTAssertEqual(restoredBefore - restored.healthThousandths, expectedDrop, "restored tick \(tick)")
+        }
+    }
+
+    func testHazardHealthSurvivesRestore() throws {
+        var control = try CaveRun(seed: 42)
+        let origin = control.character.position
+        for offset in 0..<FixtureCharacter.width {
+            try control.paint(.lava, at: CellPosition(x: origin.x + offset, y: origin.y + 1))
+            try control.paint(.fire, at: CellPosition(x: origin.x + offset, y: origin.y + 3))
+        }
+        for _ in 0..<5 {
+            try control.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertLessThan(control.healthThousandths, 100_000)
+        XCTAssertEqual(control.outcome, .playing)
+
+        var restored = try roundTrip(control)
+        let healthAtRestore = control.healthThousandths
+        XCTAssertEqual(restored.healthThousandths, healthAtRestore)
+
+        for tick in 1...20 {
+            try control.advance(horizontal: 0, jump: false)
+            try restored.advance(horizontal: 0, jump: false)
+            XCTAssertEqual(restored.healthThousandths, control.healthThousandths, "tick \(tick)")
+            XCTAssertEqual(restored.sessionDigest, control.sessionDigest, "tick \(tick)")
+        }
+        XCTAssertLessThan(restored.healthThousandths, healthAtRestore)
+        XCTAssertEqual(restored.outcome, .playing)
+    }
+
     // MARK: - Terminal outcome resume
 
     /// Save a .died run, load, verify outcome stays .died, advance() early-returns, no mutation.
@@ -646,14 +712,14 @@ final class SaveResumeTests: XCTestCase {
         assertRunMatches(decoded, control, tick: control.simulation.snapshot.tick)
     }
 
-    // MARK: - V5 save, restore and replay
+    // MARK: - V6 save, restore and replay
 
-    /// Encodes a run as v5 (`makeSaveState(wandRuntime:)` + `encodeRun`), checks the v5 header bytes,
+    /// Encodes a run as v6 (`makeSaveState(wandRuntime:)` + `encodeRun`), checks the v6 header bytes,
     /// decodes and restores it with `decodeRun` + `CaveRun.restore(from:)`, then advances: the digest
     /// changes after one advance, and two independent restores of the same save stay identical. Older
     /// format versions are rejected by `decodeRun` (see `SaveCodecTests.testV3RejectedByCanonicalRunDecoder`).
-    func testV5SaveRestoreReplayIsDeterministic() throws {
-        // Create a save blob using the v5 encoder path (non-deprecated API)
+    func testV6SaveRestoreReplayIsDeterministic() throws {
+        // Create a save blob using the v6 encoder path (non-deprecated API)
         let codec = SaveCodec()
         var run = try CaveRun(seed: 123)
         var controllers = run.wands.indices.map { makeWandController(for: run, wandIndex: $0) }
@@ -662,16 +728,16 @@ final class SaveResumeTests: XCTestCase {
             for i in controllers.indices { _ = controllers[i].tick() }
         }
 
-        // Encode as v5 via makeSaveState + encodeRun (non-deprecated)
+        // Encode as v6 via makeSaveState + encodeRun (non-deprecated)
         let wandRuntime = captureWandRuntime(controllers: controllers)
         let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
-        let v5Bytes = try codec.encodeRun(state)
-        // Verify it's v5 format (format version 5 in header, little-endian u16: bytes[4]=5, bytes[5]=0)
-        XCTAssertEqual(v5Bytes[4], 5, "v5 format major version byte")
-        XCTAssertEqual(v5Bytes[5], 0, "v5 format minor version byte")
+        let v6Bytes = try codec.encodeRun(state)
+        // Verify it's v6 format (format version 6 in header, little-endian u16: bytes[4]=6, bytes[5]=0)
+        XCTAssertEqual(v6Bytes[4], 6, "v6 format major version byte")
+        XCTAssertEqual(v6Bytes[5], 0, "v6 format minor version byte")
 
-        // Decode v5 blob into RunSaveState
-        let decodedState = try codec.decodeRun(v5Bytes)
+        // Decode v6 blob into RunSaveState
+        let decodedState = try codec.decodeRun(v6Bytes)
 
         // Restore into a CaveRun
         var restored = try CaveRun.restore(from: decodedState)

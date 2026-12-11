@@ -233,7 +233,7 @@ final class RunPersistenceFlowTests: XCTestCase {
         }
         var run = try CaveRun(seed: 42, width: 256, height: 128, level: 1)
         XCTAssertTrue(run.selectPerk(.maxHealth))
-        run.health = 73
+        run.testSetHealth(73)
         run.wands[0] = Wand(slots: [nil, try spell("firebolt"), try spell("waterjet"), try spell("ice_shard")])
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("noirpx-preview-\(UUID().uuidString)")
@@ -252,7 +252,7 @@ final class RunPersistenceFlowTests: XCTestCase {
         }
         for sidecar in [listed, loaded] {
             XCTAssertEqual(sidecar.health, 73)
-            XCTAssertEqual(sidecar.maxHealth, CaveRun.baseMaxHealth + CaveRun.playerHitPointsPerDamageUnit)
+            XCTAssertEqual(sidecar.maxHealth, CaveRun.baseMaxHealth + CaveRun.maxHealthPerkBonus)
             XCTAssertEqual(sidecar.wandSummary, "Firebolt +2")
         }
     }

@@ -169,17 +169,15 @@ final class PaintedBlastTests: XCTestCase {
         var run: CaveRun
         let center: CellPosition
         let creatureId: UInt64
-        /// Chebyshev distance from the blast center to the character body.
-        let distance: Int
     }
 
     /// A cave run with a broodmite three cells from a blast center that lies
-    /// `power - 2` cells to one side of the character. Its floor survives the
+    /// `radius - 2` cells to one side of the character. Its floor survives the
     /// blast: a ground walker that loses support dies before it takes damage.
     private func blastSite(radius: Int) throws -> BlastSite {
         var run = try CaveRun(seed: 1)
         let body = run.character.bodyRect
-        let distance = paintedBlastPower(radius: radius) - 2
+        let distance = radius - 2
         let side = body.maxX + distance + 16 <= run.world.extents.maxX ? 1 : -1
         let center = p(side > 0 ? body.maxX + distance : body.minX - distance, body.minY + 1)
         let offset = Creature(id: 0, kind: .broodmite, position: p(0, 0), direction: 1).center
@@ -189,7 +187,7 @@ final class PaintedBlastTests: XCTestCase {
             fill(&sim, .sanctuaryWall, x: (center.x - 14)...(center.x + 14), y: (position.y - 2)...(position.y - 1))
         }
         let creatureId = try XCTUnwrap(run.requestCreatureSpawn(kind: .broodmite, at: position))
-        return BlastSite(run: run, center: center, creatureId: creatureId, distance: distance)
+        return BlastSite(run: run, center: center, creatureId: creatureId)
     }
 
     func testCaveRunBlastDamagesCreatureAndPlayerAndSparesSanctuaryWall() throws {
@@ -206,8 +204,7 @@ final class PaintedBlastTests: XCTestCase {
 
         let creature = try XCTUnwrap(site.run.creature(id: site.creatureId))
         XCTAssertLessThan(creature.health, creatureHealth)
-        let units = paintedBlastPower(radius: radius) - site.distance
-        XCTAssertEqual(site.run.health, playerHealth - units * CaveRun.playerHitPointsPerDamageUnit)
+        XCTAssertEqual(site.run.health, playerHealth - 45)
         XCTAssertEqual(site.run.lastDamageCause, .explosion)
         var wallMaterial = Material.empty
         site.run.mutateSimulation { wallMaterial = $0.material(at: wall) }
@@ -239,7 +236,6 @@ final class PaintedBlastTests: XCTestCase {
             return false
         }
         XCTAssertGreaterThan(explosions.count, 1, "the gunpowder must chain")
-        let units = paintedBlastPower(radius: radius) - site.distance
-        XCTAssertEqual(site.run.health, playerHealth - units * CaveRun.playerHitPointsPerDamageUnit)
+        XCTAssertEqual(site.run.health, playerHealth - 45)
     }
 }

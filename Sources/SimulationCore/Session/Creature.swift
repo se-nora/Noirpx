@@ -14,11 +14,9 @@ public struct Creature: Sendable {
     /// A single segment of a segmented worm body.
     public struct WormSegment: Equatable, Sendable {
         public let position: CellPosition
-        public let contactDamage: Int
 
-        public init(position: CellPosition, contactDamage: Int) {
+        public init(position: CellPosition) {
             self.position = position
-            self.contactDamage = contactDamage
         }
     }
 
@@ -26,12 +24,10 @@ public struct Creature: Sendable {
     /// Invariant: no two segments occupy the same CellPosition.
     public struct SegmentedBody: Equatable, Sendable {
         public private(set) var segments: [WormSegment]
-        public let segmentContactDamage: Int
 
         /// Builds the initial body with `segmentCount` segments trailing behind the head
         /// in the negative `direction` (right → left for direction=1).
-        public init(headPosition: CellPosition, segmentCount: Int, contactDamage: Int, direction: Int) {
-            self.segmentContactDamage = contactDamage
+        public init(headPosition: CellPosition, segmentCount: Int, direction: Int) {
             let dir = direction == 0 ? 1 : (direction > 0 ? 1 : -1)
             var segs: [WormSegment] = []
             segs.reserveCapacity(segmentCount)
@@ -48,16 +44,15 @@ public struct Creature: Sendable {
                 guard Simulation.coordinateBounds.contains(pos.x),
                       Simulation.coordinateBounds.contains(pos.y) else { break }
                 if seen.insert(pos).inserted {
-                    segs.append(WormSegment(position: pos, contactDamage: contactDamage))
+                    segs.append(WormSegment(position: pos))
                 }
             }
             self.segments = segs
         }
 
         /// Internal initializer used to restore a saved segmented body.
-        internal init(segments: [WormSegment], segmentContactDamage: Int) {
+        internal init(segments: [WormSegment]) {
             self.segments = segments
-            self.segmentContactDamage = segmentContactDamage
         }
 
         public var allCells: [CellPosition] { segments.map(\.position) }
@@ -76,14 +71,14 @@ public struct Creature: Sendable {
             let oldPositions = segments.map(\.position)
             var newSegments = [WormSegment]()
             newSegments.reserveCapacity(segments.count)
-            newSegments.append(WormSegment(position: newHeadPosition, contactDamage: segmentContactDamage))
+            newSegments.append(WormSegment(position: newHeadPosition))
             for i in 1..<segments.count {
                 let target = oldPositions[i - 1]
                 // Uniqueness: if target already taken by a prior segment this update, stay.
                 if newSegments.contains(where: { $0.position == target }) {
                     newSegments.append(segments[i]) // stays put
                 } else {
-                    newSegments.append(WormSegment(position: target, contactDamage: segmentContactDamage))
+                    newSegments.append(WormSegment(position: target))
                 }
             }
             // Final uniqueness check (defensive): if any duplicate, keep first, drop later (truncates tail if needed).
@@ -133,6 +128,8 @@ public struct Creature: Sendable {
     public var movementPhase: Int = 0
     // Attack state (session-only, not in snapshot)
     public var attackCooldownRemaining: Int = 0
+    /// Ticks until this creature can bite the player again (0 = ready).
+    public var bitePauseRemaining: Int = 0
     public var windUpRemaining: Int = 0
     public var windUpTarget: CellPosition? = nil
     public var chargeDirection: Int? = nil
@@ -168,7 +165,6 @@ public struct Creature: Sendable {
         if sp.movementMode == .burrower {
             self.segmentedBody = SegmentedBody(headPosition: position,
                                                 segmentCount: sp.segmentCount,
-                                                contactDamage: sp.segmentContactDamage,
                                                 direction: direction)
         }
     }
@@ -193,8 +189,6 @@ public struct Creature: Sendable {
     public var detectionRadius: Int { species(for: kind).detectionRadius }
     /// Chebyshev radius at which the creature loses interest.
     public var loseInterestRadius: Int { species(for: kind).loseInterestRadius }
-    /// Contact damage per tick when attacking.
-    public var contactDamage: Int { species(for: kind).contactDamage }
     /// Ticks between material damage hits.
     public var materialDamageCooldown: Int { species(for: kind).materialDamageCooldown }
     /// Damage from explosion (radius ≤ 4 from center).
@@ -290,8 +284,6 @@ extension Creature {
         public var healRequested: Bool = false
         /// Cells the worm head excavated this tick (only for burrowers). Nil for non-burrowers.
         public var excavations: [CellPosition]? = nil
-        /// Segment cells overlapping the character body this tick (only for burrowers). Nil for non-burrowers.
-        public var contactCells: [CellPosition]? = nil
     }
 
     /// Description of a projectile to spawn this tick.
@@ -431,26 +423,10 @@ extension Creature {
                 _ = newBody.followTrail(newHeadPosition: position)
                 segmentedBody = newBody
             }
-
-            // Contact evaluation uses the updated body (segments included).
-            let contact = bodyCells.contains { characterBody.contains($0) }
-            result.contact = contact
-            if let body = segmentedBody {
-                result.contactCells = body.allCells.filter { characterBody.contains($0) }
-            } else if contact {
-                result.contactCells = [position]
-            }
-        } else {
-            // Non-movement tick: still evaluate contact against current body.
-            let contact = bodyCells.contains { characterBody.contains($0) }
-            result.contact = contact
-            if let body = segmentedBody {
-                result.contactCells = body.allCells.filter { characterBody.contains($0) }
-            } else if contact {
-                result.contactCells = [position]
-            }
         }
 
+        // Contact evaluation uses the current body (segments included).
+        result.contact = bodyCells.contains { characterBody.contains($0) }
         result.attackBlocked = statusResult.attackBlocked
         if result.contact, state == .chase, !statusResult.attackBlocked {
             state = .attack
@@ -871,7 +847,7 @@ extension Creature {
             result.movementBlocked = true
         }
 
-        // Berserk doubles outgoing contact damage (handled in CaveRun)
+        // Berserk doubles the bite (handled in CaveRun)
 
         return result
     }
@@ -901,10 +877,9 @@ extension Creature {
             return next.amount > current.amount ? next : current
         }
 
-        /// Creature material damage table. Acid is 1 here deliberately: player
-        /// hazard damage is uniformly 1 (`CaveRun.hazardMaterialAt`), while
-        /// `ChimeWarden.Hazard` uses 2 for acid/lava. Creature acid stays at 1
-        /// so contact hazard damage matches the player-facing material rules.
+        /// Creature material damage table, in creature health. The player's
+        /// material damage is a separate rule, counted per touching cell
+        /// (`CaveRun.hazardCellCounts`).
         private static func damage(for kind: DamageKind) -> MaterialDamage {
             switch kind {
             case .fire: return MaterialDamage(kind: .fire, amount: 1, type: .fire, statusSource: .materialFire)

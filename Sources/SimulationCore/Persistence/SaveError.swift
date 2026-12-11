@@ -21,6 +21,7 @@ public enum SaveField: Equatable, Sendable {
     case perkType
     // Creature status validation fields
     case creatureStatus, creatureStatusSource
+    case creatureBitePause
 }
 
 /// Save decode and encode failures. Payloads are values, not localized strings;

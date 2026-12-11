@@ -101,17 +101,18 @@ final class LootTableTests: XCTestCase {
             id: "loot_test",
             width: base.width, height: base.height, maxHealth: base.maxHealth, moveInterval: base.moveInterval,
             detectionRadius: base.detectionRadius, loseInterestRadius: base.loseInterestRadius,
-            contactDamage: base.contactDamage, materialDamageCooldown: base.materialDamageCooldown,
+            biteHitPoints: base.biteHitPoints, bitePauseTicks: base.bitePauseTicks,
+            materialDamageCooldown: base.materialDamageCooldown,
             explosionDamage: base.explosionDamage, explosionRadius: base.explosionRadius,
             explosionPower: base.explosionPower,
-            projectileDamage: base.projectileDamage,
+            projectileDamage: base.projectileDamage, shotHitPoints: base.shotHitPoints,
             bloodCellCount: base.bloodCellCount, goldDropCount: goldDropCount,
             movementMode: base.movementMode, attackMode: base.attackMode,
             attackCooldown: base.attackCooldown, windUpTicks: base.windUpTicks, dashDistance: base.dashDistance,
             projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
             defenseProfile: base.defenseProfile, lootTable: lootTable, spawnTags: base.spawnTags,
             paletteKey: base.paletteKey,
-            digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+            digPower: 0, segmentCount: 0,
             splitProfile: nil
         )
     }

@@ -1,6 +1,6 @@
-/// Complete serialized state for a Cave Run (v5 format).
+/// Complete serialized state for a Cave Run (v6 format).
 ///
-/// Mirrors the v5 wire format field-by-field. All types are `Equatable` + `Sendable`.
+/// Mirrors the v6 wire format field-by-field. All types are `Equatable` + `Sendable`.
 /// Canonical traversal orders are enforced by `SaveCodec.encodeRun`/`decodeRun`.
 public struct RunSaveState: Equatable, Sendable {
     /// Validation bounds used by `SaveCodec.decodeRun` and `CaveRun.restore`.
@@ -59,7 +59,8 @@ public struct RunSaveState: Equatable, Sendable {
     public let characterFallStartY: Int?
 
     // MARK: - Run Progression
-    public let health: UInt8
+    /// Player health in thousandths of a hit point.
+    public let healthThousandths: UInt32
     public let runGold: UInt32
     public let runKills: UInt32
     public let level: Int
@@ -68,7 +69,6 @@ public struct RunSaveState: Equatable, Sendable {
     public let causeOfDeath: CaveRun.DamageCause?
     public let lastDamageCause: CaveRun.DamageCause?
     public let runStartTick: UInt64
-    public let damageProtectionTimer: Int
     public let fallLimit: Int
     public let nextCreatureId: UInt64
     public let maxGlobalExcavations: Int
@@ -122,7 +122,7 @@ public struct RunSaveState: Equatable, Sendable {
         characterVerticalRemainder: Int,
         characterLastLandingImpactVelocity: Int,
         characterFallStartY: Int? = nil,
-        health: UInt8,
+        healthThousandths: UInt32,
         runGold: UInt32,
         runKills: UInt32,
         level: Int,
@@ -131,7 +131,6 @@ public struct RunSaveState: Equatable, Sendable {
         causeOfDeath: CaveRun.DamageCause?,
         lastDamageCause: CaveRun.DamageCause?,
         runStartTick: UInt64,
-        damageProtectionTimer: Int,
         fallLimit: Int,
         nextCreatureId: UInt64,
         maxGlobalExcavations: Int,
@@ -166,7 +165,7 @@ public struct RunSaveState: Equatable, Sendable {
         self.characterVerticalRemainder = characterVerticalRemainder
         self.characterLastLandingImpactVelocity = characterLastLandingImpactVelocity
         self.characterFallStartY = characterFallStartY
-        self.health = health
+        self.healthThousandths = healthThousandths
         self.runGold = runGold
         self.runKills = runKills
         self.level = level
@@ -175,7 +174,6 @@ public struct RunSaveState: Equatable, Sendable {
         self.causeOfDeath = causeOfDeath
         self.lastDamageCause = lastDamageCause
         self.runStartTick = runStartTick
-        self.damageProtectionTimer = damageProtectionTimer
         self.fallLimit = fallLimit
         self.nextCreatureId = nextCreatureId
         self.maxGlobalExcavations = maxGlobalExcavations

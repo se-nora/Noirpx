@@ -15,7 +15,7 @@ import Foundation
 
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
-        "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0x0701b53c10ec0728,
+        "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0xcc3b522d23dbfc2e,
         // Streamed run: generator v1, wanted/keep/simulated radii 6/8/4,
         // install cap 4, scan schedule, digest v20, focus clamped for a
         // 509-cell view.
@@ -35,13 +35,13 @@ internal struct GoldenDigests {
     /// change, re-pin each value from the observed digest the failing test
     /// prints. scripts/regenerate-golden-digests.sh carries these lines through.
     static let phasedTable: [String: UInt64] = [
-        "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0x409b882647b75211,
+        "CaveRunTests/testPhasedReplayCrossSeed_256x128": 0x393e5acf60ddcaa1,
         "CaveRunTests/testPhasedReplayQuick_128x64": 0x641c054cac3e05fc,
         "CaveRunTests/testPhasedReplayWithHealth": 0x667f078f3c3e4466,
         "CaveSpawnReplayTests/testPhasedReplayRep_1_128x64": 0x6a8fa83062d9899f,
         "CaveSpawnReplayTests/testPhasedReplayRep_42_128x64": 0xa3e554436830cbcb,
         "CaveSpawnReplayTests/testPhasedReplayRep_64_128x64": 0x75c48d9f8c1bef94,
-        "CreatureDefensesTests/testPhasedReplayGoldenDigest": 0x888f9ca7988b81a4,
+        "CreatureDefensesTests/testPhasedReplayGoldenDigest": 0x200a946b1a24cdba,
         "WorldTests/testPhasedReplayFixture": 0x106ffaa41eeb0b09,
     ]
 }

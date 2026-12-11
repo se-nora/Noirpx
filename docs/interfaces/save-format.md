@@ -369,31 +369,40 @@ command-enqueueing API other than validated restoration.
 - No migration provided; rigid bodies are not persisted
 - On load, in-flight rigid bodies vanish; world geometry already reflects any carved terrain
 
-## Version 5: deterministic material motion
+## Version 6: canonical run format
 
-The canonical `encodeRun`/`decodeRun` format is v5 with `rulesVersion = 21`
-and `digestVersion = 20`. Material identifiers run 0-20; the remains materials
-`corpse`, `bone` and `ash` (18-20) are ordinary cells and round-trip with the
-chunks. The damage-cause codes (u8) are 0 none, 1 contact,
-2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the limit,
-8 falling ice, 9 creature projectile. Player `health` is a hit-point pool (u8): decode and
-`CaveRun.restore` reject values above `CaveRun.maxHealthCeiling` (the
-`baseMaxHealth` pool plus the max-health perk bonus) with
-`SaveError.invalidGameplayField(.health)`. The character block ends with the
-fall origin: a u8 presence flag and an i32 cell Y (`fallStartY`; 0 when
-absent). It is present only while airborne, so a run restored mid-fall charges
-the whole fall; anything else is rejected with
-`SaveError.invalidGameplayField(.characterPosition)`. Each occupied-cell entry keeps its existing material
-and thermal fields (including `steamDragPhase`) unchanged, then appends signed
-Int32 `velocityYQ8` and `travelRemainderQ8`, each little-endian. Empty cells
-are omitted and therefore have zero motion on restore. The arrays are part of
-the chunk snapshot and the saved-world digest.
+The canonical `encodeRun`/`decodeRun` format is v6 (`SaveCodec.v6FormatVersion`)
+with `rulesVersion = 22` and `digestVersion = 20`. Material identifiers run
+0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
+cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
+1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
+limit, 8 falling ice, 9 creature projectile.
 
-The Beacon Run v1 layout appends the same two fields after `fireElapsed`
-(20 bytes per nonempty cell). `rulesVersion = 21` (shared with the canonical
-run format) rejects earlier v1 files: saves written under rules 20 and earlier are rejected
-with `SaveError.unsupportedRulesVersion`. The
-legacy Cave Run v3 encoder does not carry motion.
+Player health is `healthThousandths`, a u32 in thousandths of a hit point, the
+first field of the progression block: decode and `CaveRun.restore` reject values
+above `CaveRun.maxHealthCeiling * 1000` (the `baseMaxHealth` pool plus the
+max-health perk bonus) with `SaveError.invalidGameplayField(.health)`. Each
+creature record holds an i32 `bitePauseRemaining` after
+`attackCooldownRemaining`; `CaveRun.restore` rejects values outside
+`0...bitePauseTicks` of the species with
+`SaveError.invalidGameplayField(.creatureBitePause)`. Worm segments and
+segmented bodies hold no damage value: bite and shot damage come from the
+species catalog. The creature shots that have already hit the player and the
+hurt-sound spacing are not saved (projectiles are not saved either), so both
+start clean after a restore.
+
+The character block ends with the fall origin: a u8 presence flag and an i32
+cell Y (`fallStartY`; 0 when absent). It is present only while airborne, so a
+run restored mid-fall charges the whole fall; anything else is rejected with
+`SaveError.invalidGameplayField(.characterPosition)`. Each occupied-cell entry
+holds its material and thermal fields (including `steamDragPhase`), then signed
+Int32 `velocityYQ8` and `travelRemainderQ8`, each little-endian. Empty cells are
+omitted and therefore have zero motion on restore. The arrays are part of the
+chunk snapshot and the saved-world digest.
+
+The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
+(20 bytes per nonempty cell) and shares `rulesVersion = 22` with the canonical
+run format. The legacy Cave Run v3 encoder does not carry motion.
 
 `RunSaveState` holds no loot pickups and no creature carried flask. Pickups
 (`CaveRun.pickups`) are session-only and are lost on save and load.
@@ -402,10 +411,11 @@ it from the species for living creatures and sets it to `nil` for dead ones,
 so a restored death cannot drop a flask twice. It holds no
 `CaveRun.materialPalette` either: a restored run starts with an empty palette.
 
-Decode rejects prior canonical run formats and rules rather than migrating
-them: saves at `rulesVersion` 20 and earlier fail with
-`SaveError.unsupportedRulesVersion`. Motion is validated, never clamped: empty/non-profile cells require
-zeroes; sand velocity is [-512, 0], water [-768, 0], Steam [0, 1024], and
-remainders [-255, 255]. Invalid entries throw
-`SaveError.invalidMotionState`. `steamDragPhase` remains thermal save state and
-is preserved verbatim; deterministic Steam movement no longer consumes it.
+Decode rejects other canonical run formats and rules rather than migrating
+them: a format 5 save fails with `SaveError.unknownFormatVersion(5)`, and a save
+at `rulesVersion` 21 or earlier (Beacon Run v1 included) fails with
+`SaveError.unsupportedRulesVersion`. Motion is validated, never clamped:
+empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
+[-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw
+`SaveError.invalidMotionState`. `steamDragPhase` is thermal save state and is
+preserved verbatim; deterministic Steam movement does not consume it.

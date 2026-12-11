@@ -255,6 +255,42 @@ final class ScenarioCaptureTests: XCTestCase {
         XCTAssertEqual(frames.first, expectedFrame, "the rendered frame is the lit frame")
     }
 
+    /// An opted-in scenario's frames carry that tick's health in the caption;
+    /// every other caption is the title alone.
+    func testCaptionShowsEachFramesHealthOnlyWhenOptedIn() throws {
+        let plain = SandboxFixture.scenario()
+        XCTAssertFalse(plain.showsPlayerHealth)
+        XCTAssertEqual(ScenarioRender.captionTitle(plain, health: 57), plain.title)
+
+        let scenario = try XCTUnwrap(SandboxCatalog.scenario(id: "hazard-damage-ticks"))
+        XCTAssertEqual(ScenarioRender.captionTitle(scenario, health: 57), "\(scenario.title)  HP 57")
+
+        let width = 640
+        let height = 360
+        let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: Double(width), drawableHeight: Double(height),
+                                                     center: scenario.camera.center,
+                                                     longEdgeCells: scenario.camera.longEdgeCells,
+                                                     worldBounds: worldBounds))
+        var mirror = try SandboxRunner(scenario: scenario)
+        var frames = 0
+        var shownHealth: Set<Int> = []
+        _ = try ScenarioRender.render(scenario, width: width, height: height) { frame in
+            let target = min((frames + 1) * ScenarioRender.ticksPerFrame, scenario.durationTicks)
+            while mirror.tick < target { try mirror.step() }
+            let run = mirror.run
+            let cells = ScenarioRender.litCells(run, viewport: viewport, frame: UInt64(frames))
+            var expected = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
+                                          toWidth: width, toHeight: height)
+            let title = ScenarioRender.captionTitle(scenario, health: run.health)
+            DisplayListRaster.composite(onto: &expected, ScenarioRender.captionList(title: title, width: width, height: height))
+            XCTAssertEqual(frame, expected, "frame \(frames), health \(run.health)")
+            shownHealth.insert(run.health)
+            frames += 1
+        }
+        XCTAssertGreaterThan(shownHealth.count, 10, "the caption value changes as health falls")
+    }
+
     func testOddAndSingleTickDurationsEndOnTheFinalFrame() throws {
         for (ticks, expected) in [(1, 1), (2, 1), (5, 3)] {
             let result = try ScenarioRender.render(SandboxFixture.scenario(durationTicks: ticks), width: 64, height: 64) { _ in }

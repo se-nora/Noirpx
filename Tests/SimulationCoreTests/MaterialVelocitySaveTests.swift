@@ -25,9 +25,9 @@ final class MaterialVelocitySaveTests: XCTestCase {
             characterPosition: .init(x: 0, y: 0), characterGrounded: true,
             characterVerticalVelocity: 0, characterVerticalRemainder: 0,
             characterLastLandingImpactVelocity: 0,
-            health: 3, runGold: 0, runKills: 0, level: 1, biomeName: "test",
+            healthThousandths: 3000, runGold: 0, runKills: 0, level: 1, biomeName: "test",
             outcome: .playing, causeOfDeath: nil, lastDamageCause: nil,
-            runStartTick: 0, damageProtectionTimer: 0, fallLimit: 100,
+            runStartTick: 0, fallLimit: 100,
             nextCreatureId: 1, maxGlobalExcavations: 0, globalExcavatedCells: 0,
             wormExcavations: [], activePerks: [], flaskCapacity: 10, flaskContents: [],
             wands: [], wandRuntimes: [],
@@ -63,14 +63,14 @@ final class MaterialVelocitySaveTests: XCTestCase {
         throw NSError(domain: "MaterialVelocitySaveTests", code: 1)
     }
 
-    func testV5RoundTripPreservesMidFallMotionAndCanonicalBytes() throws {
+    func testV6RoundTripPreservesMidFallMotionAndCanonicalBytes() throws {
         var run = try CaveRun(seed: 124, width: 128, height: 64)
         let position = CellPosition(x: 0, y: 0)
         try run.paint(.sand, at: position)
         try run.advance(horizontal: 0, jump: false)
 
         let bytes = try codec.encodeRun(run)
-        XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, 5)
+        XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, 6)
         XCTAssertEqual(UInt16(bytes[8]) | UInt16(bytes[9]) << 8, SaveCodec.rulesVersion)
         let motionOffset = try targetMotionOffset(in: bytes, position: position)
         XCTAssertEqual(Array(bytes[motionOffset..<(motionOffset + 8)]),
@@ -97,7 +97,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
         )
 
         let bytes = try XCTUnwrap(control.makeSaveState())
-        XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, 5)
+        XCTAssertEqual(UInt16(bytes[4]) | UInt16(bytes[5]) << 8, 6)
 
         var restored = try CaveRun(seed: 126, width: 128, height: 64)
         let restoredCharacter = try restored.loadCaveRun(from: bytes)
@@ -133,7 +133,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
         XCTAssertEqual(restored.simulation.snapshot.digest, control.simulation.snapshot.digest)
     }
 
-    func testV5RejectsOlderFormatRulesAndOutOfRangeMotion() throws {
+    func testV6RejectsOlderFormatRulesAndOutOfRangeMotion() throws {
         var run = try CaveRun(seed: 125, width: 128, height: 64)
         let position = CellPosition(x: 0, y: 0)
         try run.paint(.sand, at: position)

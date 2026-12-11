@@ -14,7 +14,7 @@ group: player-status-effects
 
 ## Why
 
-`FixtureCharacter` carries only raw HP and a damage-protection timer; it has no `StatusSlots`. The creature status system (`StatusSlots`, `StatusEffect`, `StatusTickResult`) already exists and is reusable. Player status effects cannot be implemented until the player has a parallel slot structure and a per-tick tickdown/expiry pipeline in `CaveRun.advance`. This is the smallest coherent first slice — everything else (hazard mapping, visual flags, replay) builds on it.
+The player has health in thousandths of a hit point (`CaveRun.healthThousandths`) and no `StatusSlots`. The creature status system (`StatusSlots`, `StatusEffect`, `StatusTickResult`) already exists and is reusable. Player status effects cannot be implemented until the player has a parallel slot structure and a per-tick tickdown/expiry pipeline in `CaveRun.advance`. This is the smallest coherent first slice — everything else (hazard mapping, visual flags, replay) builds on it.
 
 ## Scope
 

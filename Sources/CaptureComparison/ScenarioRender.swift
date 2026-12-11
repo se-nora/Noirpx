@@ -38,7 +38,6 @@ enum ScenarioRender {
             throw NSError(domain: "capture", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: "Failed to create viewport for \(scenario.id)"])
         }
-        let caption = captionList(title: scenario.title, width: width, height: height)
         var frameCount = 0
         while !runner.isFinished {
             try runner.step()
@@ -47,6 +46,7 @@ enum ScenarioRender {
             let cells = litCells(run, viewport: viewport, frame: UInt64(frameCount))
             var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                         toWidth: width, toHeight: height)
+            let caption = captionList(title: captionTitle(scenario, health: run.health), width: width, height: height)
             DisplayListRaster.composite(onto: &pixels, caption)
             try sink(pixels)
             frameCount += 1
@@ -65,6 +65,12 @@ enum ScenarioRender {
         FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,
                                     ambient: ambientLevel)
         return cells
+    }
+
+    /// The caption text of one frame: the scenario title, followed by the
+    /// player's health when the scenario opts in with `showsPlayerHealth`.
+    static func captionTitle(_ scenario: SandboxScenario, health: Int) -> String {
+        scenario.showsPlayerHealth ? "\(scenario.title)  HP \(health)" : scenario.title
     }
 
     /// A translucent black band across the top with the title in white, at

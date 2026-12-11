@@ -1,7 +1,7 @@
 ---
 id: host-phased-schedule
 title: Run the host simulation on the phased schedule
-status: todo
+status: inprogress
 priority: 14
 complexity: 6
 track: perf

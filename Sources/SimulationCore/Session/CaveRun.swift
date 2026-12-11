@@ -587,9 +587,9 @@ public struct CaveRun {
                 }
 
                 if creature.alive, let explosion {
-                    let distance = max(abs(creature.center.x - explosion.center.x),
-                                       abs(creature.center.y - explosion.center.y))
-                    if distance <= 4 {
+                    if explosionReachesCreature(dx: creature.center.x - explosion.center.x,
+                                                dy: creature.center.y - explosion.center.y,
+                                                radius: explosion.radius) {
                         let result = creature.applyDamage(explosion.power, type: explosion.damageType,
                                                           source: .explosion, statusSource: .explosion)
                         if result.healthDamage > 0 {

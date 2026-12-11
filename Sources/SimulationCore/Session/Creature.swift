@@ -191,7 +191,8 @@ public struct Creature: Sendable {
     public var loseInterestRadius: Int { species(for: kind).loseInterestRadius }
     /// Ticks between material damage hits.
     public var materialDamageCooldown: Int { species(for: kind).materialDamageCooldown }
-    /// Damage from explosion (radius ≤ 4 from center).
+    /// Damage carried by the species' suicide-blast spawn. A blast damages a
+    /// creature by the blast power, within `explosionReachesCreature`.
     public var explosionDamage: Int { species(for: kind).explosionDamage }
     /// Damage from a projectile hit.
     public var projectileDamage: Int { species(for: kind).projectileDamage }

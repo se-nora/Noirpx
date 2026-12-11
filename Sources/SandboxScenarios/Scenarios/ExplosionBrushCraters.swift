@@ -3,8 +3,8 @@ import SimulationCore
 extension SandboxScenario {
     /// The paint tool's explosion brush at two sizes in one rock mass: a
     /// radius-6 blast leaves a small hole, a radius-40 blast a cavern. A
-    /// painted blast damages the player within about its power in cells (320 at
-    /// radius 40), so the world is wide and the player stands far out of view.
+    /// painted blast damages a player with a body cell inside its radius disk;
+    /// the player stands far out of view.
     static let explosionBrushCraters = SandboxScenario(
         id: "explosion-brush-craters",
         title: "Explosion brush, small and large",
@@ -22,7 +22,7 @@ extension SandboxScenario {
                 // The player's ledge, above the band that completes a level.
                 SandboxShape(.solid, SandboxRect(x: 464, y: 4, width: 12, height: 8)),
             ],
-            // 342 cells from the large blast: beyond its damage reach.
+            // 342 cells from the large blast: far beyond its damage reach.
             player: CellPosition(x: 470, y: 12)
         ),
         inputs: [

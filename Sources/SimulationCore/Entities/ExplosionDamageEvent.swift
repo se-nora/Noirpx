@@ -1,5 +1,6 @@
 /// Damage event produced by an explosion, listed on `Simulation` for the tick it
-/// happens in. `CaveRun` damages creatures by `power` and the player by `radius`.
+/// happens in. `CaveRun` damages creatures by `power`, out to the reach `radius`
+/// gives them (`explosionDamageReach`), and the player by `radius`.
 public struct ExplosionDamageEvent: Equatable, Sendable {
     public let center: CellPosition
     public let power: Int

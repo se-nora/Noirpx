@@ -105,7 +105,8 @@ public struct CreatureSpecies: Equatable, Sendable {
     public let bitePauseTicks: Int
     /// Ticks between material damage hits.
     public let materialDamageCooldown: Int
-    /// Damage from explosion (radius <= 4 from center).
+    /// Damage carried by the species' suicide-blast spawn. A blast damages a
+    /// creature by the blast power, within `explosionReachesCreature`.
     public let explosionDamage: Int
     /// Explosion radius in cells (suicideBlast only).
     public let explosionRadius: Int

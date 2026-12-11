@@ -99,6 +99,22 @@ final class PlayerAudioEventTests: XCTestCase {
                                                         damage: 25, tick: run.currentTick)])
     }
 
+    func testNoHurtWhileShownHealthIsUnchanged() throws {
+        var run = try makeRun()
+        let mock = attach(to: &run)
+        run.healthThousandths = 99_999
+
+        // 99.999 down to 99.001 still shows 100.
+        run.damagePlayer(thousandths: 998, cause: .contact)
+        run.flushPlayerAudio()
+        XCTAssertEqual(playerEvents(mock), [])
+
+        run.damagePlayer(thousandths: 1, cause: .contact)
+        run.flushPlayerAudio()
+        XCTAssertEqual(playerEvents(mock), [.playerHurt(position: run.character.cameraCenter,
+                                                        damage: 1, tick: run.currentTick)])
+    }
+
     func testHurtSpacing() throws {
         var run = try makeRun()
         let mock = attach(to: &run)

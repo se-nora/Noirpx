@@ -124,6 +124,18 @@ final class PlayerDamageModelTests: XCTestCase {
         XCTAssertEqual(pair.healthThousandths, 100_000 - 378)
     }
 
+    func testSameMaterialCellsAddPerCell() throws {
+        for (materials, loss) in [([Material.acid], 0), ([.lava, .lava], 284), ([.acid, .acid], 472)] {
+            var run = try makeSlot(materials)
+
+            try advance(&run, ticks: 1)
+
+            let cells = hazardCells(of: run)
+            XCTAssertEqual(cells.lava + cells.acid, materials.count, "\(materials)")
+            XCTAssertEqual(run.healthThousandths, 100_000 - loss, "\(materials)")
+        }
+    }
+
     func testFireCellCountsTowardMaterialMinimum() throws {
         var run = try makeRun([CellPosition(x: spawn.x + 2, y: spawn.y): .lava])
         try run.paint(.fire, at: CellPosition(x: spawn.x + 2, y: spawn.y + 5))
@@ -279,7 +291,160 @@ final class PlayerDamageModelTests: XCTestCase {
         XCTAssertEqual(run.lastDamageCause, .explosion)
     }
 
+    /// Gunpowder in a row on the floor. Its blasts have radius 3, so with the
+    /// cells 3 apart each one sets off the next, and all of them reach the body.
+    private func makeGunpowderRow(_ columns: [Int]) throws -> CaveRun {
+        var run = try makeRun(Dictionary(uniqueKeysWithValues: columns.map {
+            (CellPosition(x: $0, y: spawn.y), Material.gunpowder)
+        }))
+        // Keeps the fire the blasts leave out of the expected health.
+        run.character.perkFireImmunity = true
+        return run
+    }
+
+    // Copies of a run share chunk contents, so a probe that advances the
+    // simulation alone needs a world built on its own, not a copy.
+
+    func testEachExplosionOfAChainHurtsOnce() throws {
+        func makeChain() throws -> CaveRun {
+            var run = try makeGunpowderRow([20, 23])
+            XCTAssertTrue(try run.enqueuePaintedBlast(center: CellPosition(x: 17, y: spawn.y), radius: 3))
+            return run
+        }
+        var probe = try makeChain()
+        try probe.testAdvanceSimulation()
+        XCTAssertEqual(probe.simulation.explosionDamageEvents.map(\.center.x), [17, 20, 23])
+
+        var run = try makeChain()
+        try advance(&run, ticks: 1)
+        XCTAssertEqual(run.healthThousandths, 100_000 - 3 * 18_000)
+        XCTAssertEqual(run.lastDamageCause, .explosion)
+
+        try advance(&run, ticks: 10)
+        XCTAssertEqual(run.healthThousandths, 100_000 - 3 * 18_000, "no blast is applied twice")
+    }
+
+    /// The same for the chain a projectile's blast starts, drained after the
+    /// projectile pass rather than after the material pass.
+    func testEachExplosionOfAProjectileChainHurtsOnce() throws {
+        let bomb = try XCTUnwrap(RecipeRegistry.blueprintById["bomb"])
+        func makeChain() throws -> CaveRun {
+            var run = try makeGunpowderRow([22, 23, 24, 25])
+            // Straight down onto the gunpowder: a blast centered in the
+            // indestructible floor would reach nothing.
+            run.castSpell(blueprint: bomb, origin: CellPosition(x: 25, y: spawn.y + 6),
+                          toward: CellPosition(x: 25, y: spawn.y))
+            return run
+        }
+        var probe = try makeChain()
+        var run = try makeChain()
+        var blastTicks: [[Int]] = []
+        var health: [Int] = []
+
+        for _ in 0..<20 {
+            try probe.testAdvanceSimulation()
+            if !probe.simulation.explosionDamageEvents.isEmpty {
+                blastTicks.append(probe.simulation.explosionDamageEvents.map(\.center.x))
+            }
+            try advance(&run, ticks: 1)
+            health.append(run.healthThousandths)
+        }
+
+        XCTAssertEqual(blastTicks.count, 1, "one tick of blasts: \(blastTicks)")
+        // Every center is within one radius of the body, so each blast counts.
+        let blasts = blastTicks.first?.count ?? 0
+        XCTAssertGreaterThanOrEqual(blasts, 3, "bomb and at least two chained blasts: \(blastTicks)")
+        XCTAssertEqual(Set(health), [100_000, 100_000 - blasts * 18_000], "\(blastTicks)")
+    }
+
     // MARK: - Falling ice and falls
+
+    func testSingleFallingIcePieceHurtsOnce() throws {
+        var run = try makeRun()
+        run.biomeHazards = [BiomeHazard(id: 1, kind: .fallingIce,
+                                        position: CellPosition(x: spawn.x + 2, y: bodyRows.upperBound),
+                                        size: CellPosition(x: 1, y: 1), fallSpeed: 1, damage: 1)]
+
+        try advance(&run, ticks: 10)
+
+        XCTAssertEqual(run.healthThousandths, 90_000)
+    }
+
+    func testFallAndHazardOfOneTickBothApply() throws {
+        var probe = try makeRun(playerY: 60)
+        try advance(&probe, ticks: 120)
+        let fallThousandths = 100_000 - probe.healthThousandths
+        XCTAssertGreaterThan(fallThousandths, 0)
+
+        // A walled acid pool one cell deep, entered only by the landing.
+        var cells: [CellPosition: Material] = [
+            CellPosition(x: spawn.x - 1, y: spawn.y): .sanctuaryWall,
+            CellPosition(x: spawn.x + FixtureCharacter.width, y: spawn.y): .sanctuaryWall,
+        ]
+        for x in spawn.x..<(spawn.x + FixtureCharacter.width) {
+            cells[CellPosition(x: x, y: spawn.y)] = .acid
+        }
+        var run = try makeRun(cells, playerY: 60)
+        for _ in 0..<120 where run.healthThousandths == 100_000 {
+            try advance(&run, ticks: 1)
+        }
+
+        XCTAssertTrue(run.character.landedThisTick)
+        let acid = hazardCells(of: run).acid
+        XCTAssertGreaterThanOrEqual(acid, 2)
+        XCTAssertEqual(run.healthThousandths, 100_000 - fallThousandths - acid * 236)
+        XCTAssertEqual(run.lastDamageCause, .fallDamage)
+    }
+
+    // MARK: - Immunity and sanctuary
+
+    func testImmunityPerksBlockTheirDamage() throws {
+        var burning = try makeTank(.lava)
+        XCTAssertTrue(burning.selectPerk(.fireImmunity))
+        try advance(&burning, ticks: 20)
+        XCTAssertGreaterThanOrEqual(hazardCells(of: burning).lava, 2)
+        XCTAssertEqual(burning.healthThousandths, 100_000)
+
+        func makeBlasted() throws -> CaveRun {
+            var run = try makeRun()
+            XCTAssertTrue(run.selectPerk(.explosionImmunity))
+            XCTAssertTrue(try run.enqueuePaintedBlast(center: CellPosition(x: spawn.x + 2, y: spawn.y), radius: 3))
+            return run
+        }
+        var probe = try makeBlasted()
+        var blasted = try makeBlasted()
+        try probe.testAdvanceSimulation()
+        XCTAssertEqual(probe.simulation.explosionDamageEvents.count, 1)
+        try advance(&blasted, ticks: 1)
+        XCTAssertNotEqual(blasted.lastDamageCause, .explosion)
+        XCTAssertEqual(blasted.health, 100)
+    }
+
+    func testSanctuaryTakesNoDamage() throws {
+        func makeHazardousSanctuary() throws -> CaveRun {
+            var run = try makeRun()
+            run.levelComplete = true
+            var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: ["firebolt"]))
+            XCTAssertNotEqual(sanctuary.sanctuaryState, .notInSanctuary)
+            sanctuary.testSetHealth(50)
+            let origin = sanctuary.character.position
+            for offset in 0..<FixtureCharacter.width {
+                try sanctuary.paint(.lava, at: CellPosition(x: origin.x + offset, y: origin.y + 4))
+            }
+            XCTAssertTrue(try sanctuary.enqueuePaintedBlast(center: CellPosition(x: origin.x, y: origin.y + 8),
+                                                            radius: 1))
+            return sanctuary
+        }
+        var probe = try makeHazardousSanctuary()
+        var sanctuary = try makeHazardousSanctuary()
+        try probe.testAdvanceSimulation()
+        XCTAssertEqual(probe.simulation.explosionDamageEvents.count, 1)
+        XCTAssertGreaterThanOrEqual(hazardCells(of: probe).lava, 2)
+
+        try advance(&sanctuary, ticks: 1)
+
+        XCTAssertEqual(sanctuary.healthThousandths, 50_000)
+    }
 
     func testFallingIceTenPerPiece() throws {
         var run = try makeRun()
@@ -301,10 +466,20 @@ final class PlayerDamageModelTests: XCTestCase {
         let fallDamage = 100 - probe.health
         XCTAssertGreaterThan(fallDamage, 0)
 
+        var timing = try makeRun(playerY: 60)
+        var ticksToLand = 0
+        while !timing.character.landedThisTick, ticksToLand < 120 {
+            try advance(&timing, ticks: 1)
+            ticksToLand += 1
+        }
+        XCTAssertTrue(timing.character.landedThisTick)
+
+        // The hit lands on the tick before the landing tick.
         var run = try makeRun(playerY: 60)
+        try advance(&run, ticks: ticksToLand - 1)
         run.damagePlayer(thousandths: (100 - fallDamage) * 1000, cause: .contact)
         XCTAssertEqual(run.health, fallDamage)
-        try advance(&run, ticks: 120)
+        try advance(&run, ticks: 1)
 
         XCTAssertEqual(run.outcome, .died)
         XCTAssertEqual(run.lastDamageCause, .fallDamage)

@@ -650,6 +650,7 @@ final class SaveResumeTests: XCTestCase {
             try control.advance(horizontal: 0, jump: false)
             try restored.advance(horizontal: 0, jump: false)
             XCTAssertEqual(restored.healthThousandths, control.healthThousandths, "tick \(tick)")
+            XCTAssertEqual(restored.sessionDigest, control.sessionDigest, "tick \(tick)")
         }
         XCTAssertLessThan(restored.healthThousandths, healthAtRestore)
         XCTAssertEqual(restored.outcome, .playing)

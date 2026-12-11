@@ -51,3 +51,7 @@ Sanctuary is the safe zone between levels where wand editing is already gated. P
 - In-run wand editing outside sanctuary
 - Spell-slot editing UI (already exists via crafting grid in sanctuary)
 - Part acquisition UI (parts acquired via loot drops)
+
+## Note from wand-part-types-and-stats
+
+`WandComposer.composeWand` can shrink slot capacity. The assembly flow must decide how spells in the old wand move into the composed wand's empty slots when capacity shrinks (keep order, return overflow spells to the carried inventory, or refuse the assembly) and test that rule.

@@ -51,3 +51,7 @@ Saves must persist wand parts so that reloading a save produces the same wand (s
 
 - Runtime part state at cast time (wand stats already capture part effects)
 - Part inventory persistence outside wand save state (carriedParts covers it)
+
+## Note from wand-part-types-and-stats
+
+The codec must encode `WandPart.SaveState` in full, including `tier` and the `WandPartType` raw byte (the sketch above omits both).

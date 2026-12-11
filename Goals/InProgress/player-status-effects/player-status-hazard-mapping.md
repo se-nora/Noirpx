@@ -44,3 +44,15 @@ Out of scope:
 - [ ] Fire immunity perk blocks fire/lava/acid status application
 - [ ] Explosion immunity perk blocks explosion `stunned`
 - [ ] Raw HP damage from materials still applies alongside statuses
+
+## Result
+
+Player material contact now applies statuses next to the unchanged raw damage, through `CaveRun.applyPlayerStatus`:
+- fire cell (1 cell) -> burning 180/5 (`.materialFire`); lava or acid from the 2-cell damaging minimum -> burning 180/5 (`.materialLava`) / poisoned 240/3 (`.materialAcid`); fire immunity blocks all three.
+- wet plus any `.ice` cell in the support row (the row under the feet) -> frozen 120/0 (`.materialIce`), wet kept; fire immunity does not block it.
+- a blast that reaches the body (including radius 0) -> stunned 60/0 (`.explosion`), applied after the shot damage; explosion immunity blocks it.
+- no status is applied once the run is no longer playing; a lethal raw lava/acid tick keeps `.lava`/`.acid`, a death on the status step is attributed `.fire`/`.poison`.
+Existing tests whose numbers move were re-derived and edited with comments (fire is now 116/tick, lava +83, acid +50; `fireThroughPlayer` gets fire immunity). New `PlayerHazardStatusTests` (30 tests). Docs (`docs/interfaces/cave-world-and-cave-run.md`) and a PLAN.md bullet updated.
+Showcase: new scenario `player-hazard-statuses` (acid poison outlasts contact; contact ticks 1-12, out at 13, last drop 251, 266 ticks); `hazard-damage-ticks` re-timed (death tick 47 -> 45, 65 ticks, final blow still `.lava`). Only those two fingerprints moved; goldens did not move. MP4: `.goal/showcase/player-hazard-statuses.mp4` (shows the HP caption only).
+Checks: SimulationCoreTests+SandboxScenariosTests 1738 passed / 0 failed; `scripts/checks.sh --quick` with the warning gate PASS. Code review APPROVE; QA skipped: sim-only goal (areas sim-rules, character), no host/render/HUD paths touched, review and test give evidence for every criterion; visual check not required.
+Unverified / limits: frozen cannot occur in real play until water makes the player wet, and stunned/frozen have no movement or casting effect and no HUD indicator yet; all of that is the open parent goal `player-status-effects` (wet, blocking, HUD), so no new follow-up goals were created. Digest values move for runs where the player touches fire/lava/acid or a blast reaches the body; no golden covers such a run. The showcase MP4 content was not viewed by any stage. Four review nits left unfixed to keep the approval valid: stale comment at `PlayerDamageModelTests.swift:573`, a missing test for blast-survived-then-lethal-shot, a missing space at `SandboxShowcaseTests.swift:769`, and step-7 wording in the doc.

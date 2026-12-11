@@ -89,8 +89,10 @@ final class PlayerDamageModelTests: XCTestCase {
     func testSubmergedLavaKillsOnTick16() throws {
         var run = try makeTank(.lava)
 
+        // 15 ticks of 45 lava cells at 142 plus burning's 83 leave 2_905 thousandths,
+        // shown as 3; without the burning loss it would show 5.
         try advance(&run, ticks: 15)
-        XCTAssertEqual(run.health, 5)
+        XCTAssertEqual(run.health, 3)
         XCTAssertEqual(run.outcome, .playing)
         try advance(&run, ticks: 1)
 
@@ -101,8 +103,10 @@ final class PlayerDamageModelTests: XCTestCase {
     func testSubmergedAcidKillsOnTick10() throws {
         var run = try makeTank(.acid)
 
+        // 9 ticks of 45 acid cells at 236 plus poison's 50 leave 3_970 thousandths,
+        // shown as 4; without the poison loss it would show 5.
         try advance(&run, ticks: 9)
-        XCTAssertEqual(run.health, 5)
+        XCTAssertEqual(run.health, 4)
         XCTAssertEqual(run.outcome, .playing)
         try advance(&run, ticks: 1)
 
@@ -121,11 +125,13 @@ final class PlayerDamageModelTests: XCTestCase {
         try advance(&pair, ticks: 1)
         let two = hazardCells(of: pair)
         XCTAssertEqual([two.lava, two.acid, two.fire], [1, 1, 0])
-        XCTAssertEqual(pair.healthThousandths, 100_000 - 378)
+        // Lava 142 and acid 236, then burning's 83 (lava) and poison's 50 (acid).
+        XCTAssertEqual(pair.healthThousandths, 100_000 - 378 - 83 - 50)
     }
 
     func testSameMaterialCellsAddPerCell() throws {
-        for (materials, loss) in [([Material.acid], 0), ([.lava, .lava], 284), ([.acid, .acid], 472)] {
+        // Two lava cells: 284 raw plus burning's 83. Two acid cells: 472 raw plus poison's 50.
+        for (materials, loss) in [([Material.acid], 0), ([.lava, .lava], 284 + 83), ([.acid, .acid], 472 + 50)] {
             var run = try makeSlot(materials)
 
             try advance(&run, ticks: 1)
@@ -145,7 +151,8 @@ final class PlayerDamageModelTests: XCTestCase {
         let cells = hazardCells(of: run)
         XCTAssertEqual([cells.lava, cells.acid], [1, 0])
         XCTAssertGreaterThanOrEqual(cells.fire, 1)
-        XCTAssertEqual(run.healthThousandths, 100_000 - 142 - 33)
+        // Lava 142 and fire 33, then burning's 83 from the fire.
+        XCTAssertEqual(run.healthThousandths, 100_000 - 142 - 33 - 83)
     }
 
     func testFireFlatRate() throws {
@@ -162,10 +169,13 @@ final class PlayerDamageModelTests: XCTestCase {
                 health.append(run.health)
             }
 
-            XCTAssertEqual(health[29], 100, "\(count) cells")
-            XCTAssertEqual(health[30], 99, "\(count) cells")
-            XCTAssertEqual(health[60], 98, "\(count) cells")
-            XCTAssertEqual(run.healthThousandths, 100_000 - 61 * 33, "\(count) cells")
+            // Each tick costs the flat fire 33 plus burning's 83 (potency 5 at 60 ticks
+            // a second), 116 however many cells: 30 ticks 3_480, 31 ticks 3_596,
+            // 61 ticks 7_076.
+            XCTAssertEqual(health[29], 97, "\(count) cells")
+            XCTAssertEqual(health[30], 97, "\(count) cells")
+            XCTAssertEqual(health[60], 93, "\(count) cells")
+            XCTAssertEqual(run.healthThousandths, 100_000 - 61 * 116, "\(count) cells")
         }
     }
 
@@ -392,7 +402,8 @@ final class PlayerDamageModelTests: XCTestCase {
         XCTAssertTrue(run.character.landedThisTick)
         let acid = hazardCells(of: run).acid
         XCTAssertGreaterThanOrEqual(acid, 2)
-        XCTAssertEqual(run.healthThousandths, 100_000 - fallThousandths - acid * 236)
+        // Poison's 50 of that tick comes after the acid and before the fall.
+        XCTAssertEqual(run.healthThousandths, 100_000 - fallThousandths - acid * 236 - 50)
         XCTAssertEqual(run.lastDamageCause, .fallDamage)
     }
 
@@ -521,6 +532,9 @@ final class PlayerDamageModelTests: XCTestCase {
             cells[CellPosition(x: spawn.x + FixtureCharacter.width, y: y)] = .sanctuaryWall
         }
         var run = try makeRun(cells)
+        // Keeps the fire the firebolt leaves in the body out of the expected health:
+        // burning from it would cost about 1.4 HP over the 20 ticks.
+        run.character.perkFireImmunity = true
         let id = try XCTUnwrap(species(for: .turretmoth).projectileBlueprintId)
         let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById[id])
         let owner = turretShot

@@ -19,6 +19,7 @@ public enum SandboxCatalog {
         .turretmothBoltHitsPlayer,
         .hazardDamageTicks,
         .paintedBlastCreatureReach,
+        .playerHazardStatuses,
     ]
 
     /// The catalog scenario with `id`, or nil.

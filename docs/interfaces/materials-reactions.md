@@ -203,29 +203,31 @@ its cadence is unchanged.
 
 Reactions and burning material emit `AudioEvent.materialContact` through the
 simulation's `audioPlayback` sink. The events are derived from the actions the
-scan pass already computed. Detection draws no random numbers, writes no
-simulation state, and keeps no saved or digested state: grid, snapshot, digest,
-replay, save format, rules version and golden digests are unaffected by it.
+material pass already computes, on either schedule. Detection draws no random
+numbers, writes no simulation state, and keeps no saved or digested state: grid,
+snapshot, digest, replay, save format, rules version and golden digests are
+unaffected by it.
 
 ### Emitter
 
-Only the `.scan` schedule emits contact events. `.phased(workers:)` emits none
-until the follow-up goal `audio-material-contact-phased` implements the merge
-described under "Parallel-band merge contract (not implemented)".
-`Simulation.audioPlayback` is a public settable property; `CaveRun.setAudioPlayback`
-assigns it. With no sink attached the scan pass does no contact work (one Bool
-test per acting cell) and holds no candidate buffer.
+Both schedules emit contact events. `Simulation.audioPlayback` is a public
+settable property; `CaveRun.setAudioPlayback` assigns it. With no sink attached
+the material pass does no contact work (one Bool test per acting cell), holds no
+candidate buffer and reserves no worker buffer.
 
 ### Detection point
 
-Detection runs inside `Simulation.advance()` in the scan branch, for each acting
-cell after its empty-action check and before any of that action's writes apply,
-so `materialAt` returns pre-write materials. Only actor materials are examined
-(`MaterialContact.isActor`): lava, acid, blood, fire, pitch, oil,
-magicLiquid and corpse. The candidates are held in a buffer of at most 16 and played by
-`play()` once, after the material pass finishes and before explosions are
-processed. A tick's contact events therefore precede its explosion and creature
-events, and `play()` never runs inside the pass.
+Detection runs inside `Simulation.advance()`, in the scan branch and in each
+phased worker's `processCell`, for each acting cell after its empty-action check
+and before any of that action's writes apply, so `materialAt` returns pre-write
+materials. Only actor materials are examined (`MaterialContact.isActor`): lava,
+acid, blood, fire, pitch, oil, magicLiquid and corpse. The candidates are held in
+a buffer of at most 16 and played by `play()` once, after the material pass
+finishes and before explosions are processed. On the phased schedule each worker
+keeps its own best 16 and the tick buffer receives them after every phase (see
+"Phased merge"); `play()` still runs once, after the pass. A tick's contact
+events therefore precede its explosion and creature events, and `play()` never
+runs inside the pass.
 
 ### Events (exhaustive)
 
@@ -285,7 +287,9 @@ fire plays as burning fire until it expires.
 At most 16 contact events play per tick, one per group. A group is
 `(actor, other, bucket)` for a reaction and the bucket alone for burning, where
 a bucket is a 16 x 16 cell area (the shift floors negative coordinates). The
-first candidate of a group in scan order wins. The buffer holds the best 16 by
+candidate of a group with the smallest key wins: scan offers share one key, so
+the first in scan order wins; phased keys are (phase, `unit.ordinal`, per-unit
+index). The buffer holds the best 16 by
 `ContactCandidate.ranksBefore`, a strict total order over distinct groups, and
 plays in that order:
 
@@ -311,7 +315,8 @@ guarantee is at least once per 30 ticks for N <= 160 burning buckets when no
 reactions compete for slots. With
 more buckets the lowest-ranked can starve, and a flood of reactions defers
 burning events, since reactions rank first. Consecutive acting cells of one
-bucket are tested once per run. Every 10th tick the drain drops cadence entries
+bucket are tested once per run: a run within the pass on scan, a run within one
+unit on phased (the de-duplication resets per unit). Every 10th tick the drain drops cadence entries
 that are 10 or more ticks old (they act as absent), which allocates a new
 dictionary.
 
@@ -332,17 +337,16 @@ passes the character's position; every other caller passes nil.
 - Acid has no hiss of its own: only the cell it dissolves emits, so acid
   dissolving sand emits (acid, sand) like any other dissolved cell.
 - Ice is silent: freezing and melting have no event.
-- The phased schedule is silent.
 - Reactions have no cadence. Fire on a water shore writes steam over water
   every tick it has a cardinal water neighbour, so it emits one (fire, water)
   event per bucket per tick, capped at 16, which outranks sustained fire.
 - Heat spread counts: lava or fire heating a flammable next to water steams the
   water, and the event (lava or fire, water) is emitted at the water cell.
 
-### Parallel-band merge contract (not implemented)
+### Phased merge
 
-The phased schedule must merge per-worker contact candidates so that a band
-split changes only which cells a worker visits, not which events play:
+The phased schedule merges per-worker contact candidates so that the worker
+count changes only which cells a worker visits, not which events play:
 
 - The total order and the cap are the ones above: reactions first, then
   character distance, bucket `y`, bucket `x`, material raw values; at most 16
@@ -350,10 +354,17 @@ split changes only which cells a worker visits, not which events play:
 - The due test runs at insertion, against the cadence as it stood at the start
   of the tick; the cadence write happens once, at the drain.
 - A candidate carries the key (phase, `unit.ordinal`, per-unit index), which
-  decides which candidate of a group is first. The per-unit index resets in
+  decides which candidate of a group wins. The per-unit index resets in
   `PhasedWorker.process()`, as the explosion sequence does.
-- After each phase the sorted worker candidates fold into one tick-level
-  best-16 buffer. That buffer is drained once, after the phase loop, so `play()`
-  still runs after the material pass.
-- Workers receive `collectsContacts`, the character bucket and the cadence
-  source through `PhaseContext`.
+- Each worker keeps its own best 16 in rank order. After every phase
+  `MaterialContact.fold` offers each worker's buffer into the tick buffer, where
+  a held group is replaced only by a candidate with a smaller key. Rank depends
+  only on the group and an earlier phase has a smaller key, so the result is the
+  same for every worker count and fold order. The tick buffer drains once,
+  after the phase loop, so `play()` still runs after the material pass.
+- Workers receive the phase, `collectsContacts`, the character bucket and the
+  cadence through `PhaseContext`, and drop the cadence at the end of
+  `runPhase`, so the drain's cadence write does not copy the dictionary.
+- Phased and scan may pick different representatives for a group (a different
+  position within its bucket); each is deterministic, and phased picks the same
+  one at every worker count.

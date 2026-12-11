@@ -1,4 +1,4 @@
-/// A material-contact event offered during the scan pass and played after it.
+/// A material-contact event offered during the material pass and played after it.
 struct ContactCandidate: Equatable {
     let group: ContactGroup
     let material: Material
@@ -7,9 +7,11 @@ struct ContactCandidate: Equatable {
     let intensity: UInt8
     /// Chebyshev distance in buckets to the character's bucket; 0 without a character.
     let characterDistance: Int
+    /// Picks the kept candidate within its group; never affects the group's rank.
+    let key: ContactKey
 
     init(reaction actor: Material, other: Material, position: CellPosition,
-         intensity: UInt8, characterBucket: ContactBucket?) {
+         intensity: UInt8, characterBucket: ContactBucket?, key: ContactKey) {
         let bucket = ContactBucket(containing: position)
         group = .reaction(actor: actor, other: other, bucket: bucket)
         material = actor
@@ -17,11 +19,13 @@ struct ContactCandidate: Equatable {
         self.position = position
         self.intensity = intensity
         characterDistance = Self.distance(from: bucket, to: characterBucket)
+        self.key = key
     }
 
     /// A sustained burning event: `.fire` plays alone, a burning flammable plays
     /// with `.fire` so the host's fire-crackle fallback applies.
-    init(burning material: Material, position: CellPosition, characterBucket: ContactBucket?) {
+    init(burning material: Material, position: CellPosition, characterBucket: ContactBucket?,
+         key: ContactKey) {
         let bucket = ContactBucket(containing: position)
         group = .burning(bucket: bucket)
         self.material = material
@@ -29,6 +33,7 @@ struct ContactCandidate: Equatable {
         self.position = position
         intensity = MaterialContact.sustainedFireIntensity
         characterDistance = Self.distance(from: bucket, to: characterBucket)
+        self.key = key
     }
 
     /// Strict total order over distinct groups; true means `self` is kept and played first.

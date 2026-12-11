@@ -1,4 +1,4 @@
-/// Detection rules for material-contact audio on the scan schedule.
+/// Detection rules for material-contact audio on both schedules.
 enum MaterialContact {
     /// Maximum material-contact events played per tick.
     static let eventCap = 16
@@ -87,13 +87,46 @@ enum MaterialContact {
         }
         return .none
     }
+
+    /// Whether a burning event may play on `nextTick` when its bucket last played
+    /// on `lastPlayed`. An entry at or after `nextTick` (only after an older save is
+    /// loaded) counts as absent.
+    static func isFireDue(lastPlayed: UInt64?, nextTick: UInt64) -> Bool {
+        guard let last = lastPlayed, last < nextTick else { return true }
+        return nextTick - last >= fireMinimumInterval
+    }
+
+    /// Keeps the best `eventCap` candidates of `buffer` in rank order, one per
+    /// group. A held candidate of the same group is replaced in place only by a
+    /// smaller key, so equal keys keep the first offer.
+    static func offer(_ candidate: ContactCandidate, into buffer: inout [ContactCandidate]) {
+        if let heldIndex = buffer.firstIndex(where: { $0.group == candidate.group }) {
+            if candidate.key < buffer[heldIndex].key { buffer[heldIndex] = candidate }
+            return
+        }
+        if buffer.count == eventCap {
+            guard let last = buffer.last, candidate.ranksBefore(last) else { return }
+            buffer.removeLast()
+        }
+        let index = buffer.firstIndex { candidate.ranksBefore($0) } ?? buffer.count
+        buffer.insert(candidate, at: index)
+    }
+
+    /// Offers every candidate of `source` into `buffer`, in order. Used once per
+    /// worker after each phase; the result is the same for any split of
+    /// candidates into sources and any order of sources.
+    static func fold(_ source: [ContactCandidate], into buffer: inout [ContactCandidate]) {
+        for candidate in source {
+            offer(candidate, into: &buffer)
+        }
+    }
 }
 
 extension Simulation {
     /// Capacity of the candidate buffer; read back by tests.
     var contactCandidateCapacity: Int { contactCandidates.capacity }
 
-    /// Empties the candidate buffer at the start of a scan pass with a sink attached.
+    /// Empties the candidate buffer at the start of a material pass with a sink attached.
     mutating func resetContactCandidates() {
         contactCandidates.removeAll(keepingCapacity: true)
         if contactCandidates.capacity < MaterialContact.eventCap {
@@ -101,23 +134,14 @@ extension Simulation {
         }
     }
 
-    /// Whether a burning event of `bucket` may play on `nextTick`. An entry at or
-    /// after `nextTick` (only after an older save is loaded) counts as absent.
+    /// Whether a burning event of `bucket` may play on `nextTick`.
     func isFireDue(_ bucket: ContactBucket, nextTick: UInt64) -> Bool {
-        guard let last = fireCadence[bucket], last < nextTick else { return true }
-        return nextTick - last >= MaterialContact.fireMinimumInterval
+        MaterialContact.isFireDue(lastPlayed: fireCadence[bucket], nextTick: nextTick)
     }
 
-    /// Keeps the best `eventCap` candidates in rank order, one per group; the
-    /// first candidate of a group in scan order wins.
+    /// Offers a scan candidate into the tick's buffer (see `MaterialContact.offer`).
     mutating func offerContact(_ candidate: ContactCandidate) {
-        if contactCandidates.contains(where: { $0.group == candidate.group }) { return }
-        if contactCandidates.count == MaterialContact.eventCap {
-            guard let last = contactCandidates.last, candidate.ranksBefore(last) else { return }
-            contactCandidates.removeLast()
-        }
-        let index = contactCandidates.firstIndex { candidate.ranksBefore($0) } ?? contactCandidates.count
-        contactCandidates.insert(candidate, at: index)
+        MaterialContact.offer(candidate, into: &contactCandidates)
     }
 
     /// Plays the buffered candidates in rank order after the material pass and

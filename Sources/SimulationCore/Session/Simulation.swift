@@ -227,6 +227,11 @@ public struct Simulation {
     var phasedDiagnostics: PhasedChunkTable.Diagnostics {
         phasedScratch?.diagnostics ?? PhasedChunkTable.Diagnostics()
     }
+    /// Test hook: capacity of each phased worker's contact buffer; empty before
+    /// the first phased tick.
+    var phasedContactCapacities: [Int] {
+        phasedScratch?.workers.map(\.contacts.capacity) ?? []
+    }
 
     /// Pending explosions queued from material behaviors, processed FIFO after the material pass.
     var pendingExplosions: [ExplosionInput] = []
@@ -245,9 +250,10 @@ public struct Simulation {
     /// Optional audio playback delegate. Nil by default; set by the host to receive
     /// presentation-only audio events during the tick. Must be non-blocking.
     public var audioPlayback: AudioPlayback? = nil
-    /// Material-contact candidates of the running scan pass, in rank order; empty
-    /// between ticks. Reserved to `MaterialContact.eventCap` on the first reset.
-    /// Not saved, digested or published.
+    /// Material-contact candidates of the running material pass (scan offers, or
+    /// the phases folded so far), in rank order; empty between ticks. Reserved to
+    /// `MaterialContact.eventCap` on the first reset. Not saved, digested or
+    /// published.
     var contactCandidates: [ContactCandidate] = []
     /// Tick of the last played burning event per bucket. Not saved, digested or published.
     var fireCadence: [ContactBucket: UInt64] = [:]
@@ -838,14 +844,15 @@ public struct Simulation {
         // The material pass. The scan visits active cells in one global
         // y-then-x order on this thread; the phased schedule runs four
         // checkerboard phases of tiles on its workers.
-        // Material-contact audio is detected on the scan only, and only with a sink.
+        // Material-contact audio is detected on both schedules, only with a sink.
         let collectsContacts = audioPlayback != nil
         if collectsContacts { resetContactCandidates() }
         let characterBucket = characterPosition.map(ContactBucket.init(containing:))
         var lastBurningBucket: ContactBucket? = nil
         isRunningMaterialPass = true
         if let workerCount = schedule.phasedWorkerCount {
-            advancePhasedMaterialPass(workerCount: workerCount, activeChunks: activeChunks, nextTick: nextTick)
+            advancePhasedMaterialPass(workerCount: workerCount, activeChunks: activeChunks, nextTick: nextTick,
+                                      collectsContacts: collectsContacts, characterBucket: characterBucket)
         } else {
             // Build position stream in chunk-row-band-major order:
             // Collect active chunks, sort by (chunkY, chunkX), then iterate local y-then-x.
@@ -1111,14 +1118,15 @@ public struct Simulation {
                                     break
                                 case .reaction(let other, let at, let intensity):
                                     offerContact(ContactCandidate(reaction: cellMaterial, other: other, position: at,
-                                                                  intensity: intensity, characterBucket: characterBucket))
+                                                                  intensity: intensity, characterBucket: characterBucket,
+                                                                  key: .scan))
                                 case .burning:
                                     let bucket = ContactBucket(containing: position)
                                     if bucket != lastBurningBucket {
                                         lastBurningBucket = bucket
                                         if isFireDue(bucket, nextTick: nextTick) {
                                             offerContact(ContactCandidate(burning: cellMaterial, position: position,
-                                                                          characterBucket: characterBucket))
+                                                                          characterBucket: characterBucket, key: .scan))
                                         }
                                     }
                                 }
@@ -2629,7 +2637,8 @@ extension Simulation {
     /// advances the random state by one step and clears the table, so the
     /// explosion, projectile, debris and rigid-body passes run unchanged.
     private mutating func advancePhasedMaterialPass(workerCount: Int, activeChunks: ChunkRegion?,
-                                                    nextTick: UInt64) {
+                                                    nextTick: UInt64, collectsContacts: Bool,
+                                                    characterBucket: ContactBucket?) {
         let scratch = phasedScratchForAdvance(workerCount: workerCount)
         let table = scratch.table
         var diagnostics = PhasedChunkTable.Diagnostics()
@@ -2664,7 +2673,9 @@ extension Simulation {
             diagnostics.unitsPerPhase[phase] = table.units.count
             guard !table.units.isEmpty else { continue }
             table.resolveNeighbourhoods()
-            runPhasedWorkers(scratch, tick: nextTick, randomState: tickRandomState, activeChunks: activeChunks)
+            runPhasedWorkers(scratch, phase: phase, tick: nextTick, randomState: tickRandomState,
+                             activeChunks: activeChunks, collectsContacts: collectsContacts,
+                             characterBucket: characterBucket)
             for worker in scratch.workers where worker.processedUnitCount > 0 {
                 threads.insert(worker.threadID)
             }
@@ -2785,8 +2796,9 @@ extension Simulation {
     /// Runs the current units on the workers: inline for one worker, else one
     /// `concurrentPerform` iteration per worker claiming units from the cursor.
     /// The call returning orders every worker write before the merge.
-    private func runPhasedWorkers(_ scratch: PhasedScratch, tick: UInt64, randomState: UInt64,
-                                  activeChunks: ChunkRegion?) {
+    private func runPhasedWorkers(_ scratch: PhasedScratch, phase: Int, tick: UInt64, randomState: UInt64,
+                                  activeChunks: ChunkRegion?, collectsContacts: Bool,
+                                  characterBucket: ContactBucket?) {
         let table = scratch.table
         for worker in scratch.workers {
             worker.prepare(entryCount: table.entries.count)
@@ -2807,7 +2819,11 @@ extension Simulation {
                             tick: tick,
                             randomState: randomState,
                             activeChunks: activeChunks,
-                            auditsReach: auditsReach
+                            auditsReach: auditsReach,
+                            phase: phase,
+                            collectsContacts: collectsContacts,
+                            characterBucket: characterBucket,
+                            fireCadence: fireCadence
                         )
                         if scratch.workers.count == 1 {
                             scratch.workers[0].runPhase(context, cursor: scratch.cursor)
@@ -2827,7 +2843,8 @@ extension Simulation {
     /// Applies the workers' accumulators to chunk metadata in entry order:
     /// occupancy, acting rows rebuilt from the cells, touch stamps, dirty rects
     /// and edge wakes from each entry's merged delta rect, then the phase's
-    /// explosions in (unit, sequence) order. Provisional chunks join the dirty
+    /// explosions in (unit, sequence) order, then every worker's contact
+    /// candidates folded into the tick buffer. Provisional chunks join the dirty
     /// set only when they are committed.
     private mutating func mergePhasedWorkers(_ scratch: PhasedScratch, nextTick: UInt64) {
         let table = scratch.table
@@ -2883,6 +2900,9 @@ extension Simulation {
         }
         explosions.sort { ($0.unitOrdinal, $0.sequence) < ($1.unitOrdinal, $1.sequence) }
         pendingExplosions.append(contentsOf: explosions.map(\.input))
+        for worker in workers {
+            MaterialContact.fold(worker.contacts, into: &contactCandidates)
+        }
         for worker in workers {
             worker.reset()
         }

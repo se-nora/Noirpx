@@ -10,8 +10,9 @@ enum CommandLineMode: Equatable {
     /// `--incremental`: one incremental-snapshot JSON line per scene. Exclusive.
     case incremental
     /// `--phased`: the dense scenes under the scan schedule and the phased
-    /// schedule on one, two and four workers. Exclusive.
-    case phased
+    /// schedule on one, two and four workers. Combines only with
+    /// `--audio-sink`, which counts each run's audio events.
+    case phased(audioSink: Bool)
     /// `--streaming [--screenshots <dir>]`: the streamed-world descent and
     /// traverse, with PNG screenshots written into the directory when given.
     /// Exclusive of every other mode flag.
@@ -77,7 +78,7 @@ enum CommandLineMode: Equatable {
             }
             return .success(.allocations)
         }
-        if audioSink && (phased || incremental || streaming || streamingPriority) {
+        if audioSink && (incremental || streaming || streamingPriority) {
             return .failure(.audioSinkRequiresSceneMode)
         }
         if streamingPriority {
@@ -99,7 +100,7 @@ enum CommandLineMode: Equatable {
             guard !printsDigests, !motionOnly, !incremental else {
                 return .failure(.phasedNotExclusive)
             }
-            return .success(.phased)
+            return .success(.phased(audioSink: audioSink))
         }
         guard incremental else {
             return .success(.scenes(motionOnly: motionOnly, printsDigests: printsDigests, audioSink: audioSink))
@@ -116,7 +117,7 @@ enum CommandLineUsageError: Error, Equatable {
     case unknownArgument(String)
     /// `--incremental` combined with `--digest` or `--motion-10k`.
     case incrementalNotExclusive
-    /// `--phased` combined with any other flag.
+    /// `--phased` combined with `--digest`, `--motion-10k` or `--incremental`.
     case phasedNotExclusive
     /// `--streaming` combined with any other mode flag.
     case streamingNotExclusive
@@ -128,8 +129,8 @@ enum CommandLineUsageError: Error, Equatable {
     case missingScreenshotsDirectory
     /// `--screenshots` given more than once.
     case duplicateScreenshotsDirectory
-    /// `--audio-sink` combined with `--phased`, `--incremental`, `--streaming` or
-    /// `--streaming-priority`; only the scan scene modes emit contact events.
+    /// `--audio-sink` combined with a mode that times no scenes (`--incremental`,
+    /// `--streaming`, `--streaming-priority`).
     case audioSinkRequiresSceneMode
     /// `--allocations` combined with any other flag.
     case allocationsNotExclusive

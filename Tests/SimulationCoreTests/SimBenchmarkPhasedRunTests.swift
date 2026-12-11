@@ -47,6 +47,13 @@ final class SimBenchmarkPhasedRunTests: XCTestCase {
         XCTAssertTrue(line.hasSuffix("COUNTS="), line)
     }
 
+    func testRunLineAppendsAudioEventsOnlyWhenCounted() {
+        var counted = run(schedule: .scan)
+        XCTAssertFalse(counted.line.contains("AUDIO_EVENTS"), counted.line)
+        counted.audioEvents = 12
+        XCTAssertTrue(counted.line.hasSuffix("COUNTS=sand:42,water:7 AUDIO_EVENTS=12"), counted.line)
+    }
+
     func testFormattedRatioKeepsTwoDecimals() {
         XCTAssertEqual(formattedRatio(200, 100), "2.00")
         XCTAssertEqual(formattedRatio(100, 200), "0.50")

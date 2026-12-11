@@ -1,7 +1,7 @@
 ---
 id: audio-occlusion-interface
 title: Audio occlusion math and provider seam in the audio engine
-status: todo
+status: inprogress
 priority: 28
 complexity: 4
 track: noita

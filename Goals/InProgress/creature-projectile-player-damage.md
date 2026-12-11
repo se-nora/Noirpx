@@ -88,3 +88,7 @@ one turretmoth hit takes 60 of 100 health and shots pass through the player
 only creature shot, not for a slower shot that could stay in the body past the
 30-tick protection. In the streamed run creature shots still cannot hit the
 player.
+
+QA skipped: no visual area or app-host path changes, and the code review
+(APPROVE) plus the test run (PASS, with command results) cover every acceptance
+criterion.

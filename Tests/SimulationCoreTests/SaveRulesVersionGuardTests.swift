@@ -17,6 +17,10 @@ import XCTest
 /// `Creature.State` order also feeds the session digest (`CaveRun.swift`
 /// ~654-655). Persisted string IDs (spell `blueprintId`, modifier-queue ids,
 /// `biomeName`) are a known gap: they are not pinned here.
+///
+/// `CaveRun.DamageCause` is persisted only by the canonical run format, so a code
+/// appended there ships with a format version bump, which rejects older saves,
+/// instead of a rules bump.
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.
@@ -172,7 +176,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                 pinned: [
                     "nil=0", "contact=1", "explosion=2", "fire=3", "lava=4",
                     "acid=5", "fallDamage=6", "fellBelowLimit=7", "fallingIce=8",
-                    "creatureProjectile=9",
+                    "creatureProjectile=9", "poison=10",
                 ],
                 live: ["nil=\(code { $0.writeDamageCauseCode(nil) })"]
                     + CaveRun.DamageCause.allCases.map { cause in

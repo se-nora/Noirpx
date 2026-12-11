@@ -19,6 +19,7 @@ public struct CaveRun {
         case fellBelowLimit // fell below the fall limit
         case fallingIce     // biome hazard: falling ice
         case creatureProjectile // creature-fired projectile
+        case poison         // poisoned status damage
 
         public var displayName: String {
             switch self {
@@ -31,6 +32,7 @@ public struct CaveRun {
             case .fellBelowLimit: return "fell too far"
             case .fallingIce: return "falling ice"
             case .creatureProjectile: return "creature shot"
+            case .poison: return "poison"
             }
         }
     }
@@ -66,11 +68,26 @@ public struct CaveRun {
     static let fireThousandthsPerTick = 33
     /// Fewest ticks between two player hurt sounds.
     static let hurtAudioSpacingTicks: UInt64 = 20
+    /// Material ticks in a second of play; a player status potency is HP per second.
+    static let statusTicksPerSecond = 60
+    /// Loss per tick of a burning or poisoned status of `potency` HP per second.
+    static func statusDamageThousandths(potency: Int) -> Int {
+        potency * 1000 / statusTicksPerSecond
+    }
+    /// Whether `effect` may fill `slot` of `playerStatuses`; the ranges are what a save holds.
+    static func isValidPlayerStatus(_ effect: StatusEffect, slot: CreatureStatus) -> Bool {
+        effect.status == slot
+            && 1...Int(Int32.max) ~= effect.remainingTicks
+            && 0...Int(Int32.max) ~= effect.potency
+    }
 
     public let maxHealth: Int = CaveRun.baseMaxHealth
     /// Player health in thousandths of a hit point, so damage below 1 HP
     /// accumulates exactly. The run ends exactly when it reaches 0.
     public internal(set) var healthThousandths: Int = CaveRun.baseMaxHealth * 1000
+    /// Status effects on the player. They count down once per tick outside the
+    /// sanctuary and do not follow the player to another level.
+    public internal(set) var playerStatuses = StatusSlots()
     /// Whole hit points shown to the player.
     public var health: Int { CaveRun.displayHealth(thousandths: healthThousandths) }
     /// Rounds up, so a living player never shows 0.
@@ -785,6 +802,8 @@ public struct CaveRun {
     ///   - per active status, rawValue order:
     ///     status rawValue (word), remainingTicks (word, two's-complement),
     ///     source rawValue (word), potency (word, two's-complement)
+    ///   - only while the player has a status: player statuses count (word),
+    ///     then per active status the same four words
     public var sessionDigest: UInt64 {
         var digest: UInt64 = 0
         digest = fnv1aAppendWord(digest, simulation.snapshot.digest)
@@ -808,14 +827,23 @@ public struct CaveRun {
             digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.phase)))
             digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.movementPhase)))
             digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.bitePauseRemaining)))
-            digest = fnv1aAppendWord(digest, UInt64(creature.statuses.count))
-            for status in CreatureStatus.allCases {
-                if let effect = creature.statuses[status] {
-                    digest = fnv1aAppendWord(digest, UInt64(effect.status.rawValue))
-                    digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(effect.remainingTicks)))
-                    digest = fnv1aAppendWord(digest, UInt64(effect.source.rawValue))
-                    digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(effect.potency)))
-                }
+            digest = fnv1aAppendStatuses(digest, creature.statuses)
+        }
+        if playerStatuses.count > 0 {
+            digest = fnv1aAppendStatuses(digest, playerStatuses)
+        }
+        return digest
+    }
+
+    /// The status count, then four words per active status in rawValue order.
+    private func fnv1aAppendStatuses(_ hash: UInt64, _ statuses: StatusSlots) -> UInt64 {
+        var digest = fnv1aAppendWord(hash, UInt64(statuses.count))
+        for status in CreatureStatus.allCases {
+            if let effect = statuses[status] {
+                digest = fnv1aAppendWord(digest, UInt64(effect.status.rawValue))
+                digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(effect.remainingTicks)))
+                digest = fnv1aAppendWord(digest, UInt64(effect.source.rawValue))
+                digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(effect.potency)))
             }
         }
         return digest
@@ -982,8 +1010,8 @@ public struct CaveRun {
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
     /// falling-hazard damage → character advance (owns the landing event) →
     /// creature pass (death remains and loot, then bite, blast and shot damage) →
-    /// pickups → material damage → fall damage → fall-limit check → level
-    /// completion (band rule). Death ends the tick at once.
+    /// pickups → material damage → player statuses → fall damage → fall-limit
+    /// check → level completion (band rule). Death ends the tick at once.
     /// Terminal outcomes freeze further input and paint.
     /// When in sanctuary (sanctuaryState == .inSanctuary), biome hazards do not advance,
     /// the creature pass and pickups are skipped, and the exit-band completion check is not evaluated.
@@ -1064,6 +1092,10 @@ public struct CaveRun {
             }
             if outcome != .playing { return }
         }
+
+        // 5b. Player statuses: tick durations, then burning/poisoned damage.
+        advancePlayerStatuses()
+        if outcome != .playing { return }
 
         // 6. Fall damage on the character's landing event, for the distance
         //    accumulated above the safe landing speed.
@@ -1158,8 +1190,9 @@ public struct CaveRun {
         // Generate deterministic shop inventory from unlocked spells + seed + level.
         let shopInventory = SanctuaryShopGenerator.generate(seed: seed, level: level, unlockedSpellIds: unlockedSpellIds)
 
-        // Apply full heal.
+        // Apply full heal and clear the statuses.
         healthThousandths = (maxHealth + perkMaxHealthBonus) * 1000
+        playerStatuses = StatusSlots()
 
         // Loot left in the cave does not follow the player.
         pickups = []
@@ -1215,7 +1248,7 @@ public struct CaveRun {
     // MARK: - Cross-level state helper
 
     /// Run-scoped state that must be carried across level transitions (both sanctuary and .noSanctuary paths).
-    /// Per-level state (creatures, biomeHazards, excavation, IDs) is NOT included — it resets per level in both paths.
+    /// Per-level state (creatures, biomeHazards, excavation, IDs, player statuses) is NOT included; it resets per level in both paths.
     private struct CarriedRunState {
         var wands: [Wand]
         var runGold: Int
@@ -1360,13 +1393,39 @@ public struct CaveRun {
         simulation.emitPlayerDeathAudio(position: character.cameraCenter)
     }
 
+    /// Applies or refreshes a status on the player (`StatusSlots.apply`); the
+    /// potency of burning and poisoned is HP per second.
+    /// - Returns: `false`, changing nothing, once the run has ended, while level
+    ///   completion is latched, in the sanctuary, or for an effect with
+    ///   `remainingTicks` or `potency` outside the saveable range.
+    @discardableResult
+    public mutating func applyPlayerStatus(_ effect: StatusEffect) -> Bool {
+        guard outcome == .playing, !levelComplete, sanctuaryState == .notInSanctuary,
+              CaveRun.isValidPlayerStatus(effect, slot: effect.status) else { return false }
+        playerStatuses.apply(effect)
+        return true
+    }
+
+    /// Counts the player's statuses down one tick and applies burning and
+    /// poisoned damage. Never applies a status; the fire-immunity perk blocks
+    /// burning damage, not its countdown.
+    mutating func advancePlayerStatuses() {
+        let periodic = playerStatuses.tickDurations()
+        if let fire = periodic.fire, !character.perkFireImmunity {
+            damagePlayer(thousandths: CaveRun.statusDamageThousandths(potency: fire), cause: .fire)
+        }
+        if let poison = periodic.poison {
+            damagePlayer(thousandths: CaveRun.statusDamageThousandths(potency: poison), cause: .poison)
+        }
+    }
+
     /// Plays and clears the tick's accumulated player sounds. A hurt plays when the
     /// shown health dropped, at most once per `hurtAudioSpacingTicks`; a death drops it.
     mutating func flushPlayerAudio() {
         let pending = pendingPlayerAudio
         pendingPlayerAudio = PendingPlayerAudio()
         if let before = pending.shownHealthBeforeDamage, outcome == .playing, health < before {
-            let tick = simulation.snapshot.tick
+            let tick = simulation.currentTick
             // Wrapping: the sanctuary restarts the tick within the same run.
             if lastHurtAudioTick.map({ tick &- $0 >= CaveRun.hurtAudioSpacingTicks }) ?? true {
                 lastHurtAudioTick = tick
@@ -1934,9 +1993,9 @@ public struct CaveRun {
 
     // MARK: - Save / load
 
-    /// Encodes this cave run using the canonical v6 save format, including
+    /// Encodes this cave run using the canonical v7 save format, including
     /// per-cell material motion state.
-    /// - Returns: Full file bytes (24-byte NRSV header + v6 payload).
+    /// - Returns: Full file bytes (24-byte NRSV header + v7 payload).
     /// - Throws: `SaveError` for invalid state, size-limit violations, or if
     ///   sanctuary state is active (sanctuary is not persisted).
     @available(*, deprecated, message: "Use CaveRun.makeSaveState(wandRuntime:) for full run state")
@@ -1958,9 +2017,10 @@ public struct CaveRun {
         return try encodedCaveRun()
     }
 
-    /// Replaces this cave run's simulation and character state from a v6 save
-    /// blob. Other session fields remain at their current values.
-    /// - Parameter bytes: A v6 save blob from `encodedCaveRun()`.
+    /// Replaces this cave run's simulation and character state from a v7 save
+    /// blob. Other session fields remain at their current values: like health,
+    /// the player's statuses are the current ones and the saved ones are ignored.
+    /// - Parameter bytes: A v7 save blob from `encodedCaveRun()`.
     /// - Throws: `SaveError` for any format, version, size, or content
     ///   violation.
     /// - Returns: A new `FixtureCharacter` reconstructed from the save
@@ -2035,6 +2095,11 @@ public struct CaveRun {
         // Health must fit the hit-point pool (base + max-health perk bonus).
         guard Int(state.healthThousandths) <= CaveRun.maxHealthCeiling * 1000 else {
             throw SaveError.invalidGameplayField(.health)
+        }
+        guard CreatureStatus.allCases.allSatisfy({ slot in
+            state.playerStatuses[slot].map { CaveRun.isValidPlayerStatus($0, slot: slot) } ?? true
+        }) else {
+            throw SaveError.invalidGameplayField(.playerStatus)
         }
         // A bite pause never exceeds its species' pause.
         guard state.creatures.allSatisfy({
@@ -2218,6 +2283,7 @@ public struct CaveRun {
 
         // Reconstruct health, gold, kills, runStartTick, damage cause, etc.
         result.healthThousandths = Int(state.healthThousandths)
+        result.playerStatuses = state.playerStatuses
         result.runGold = Int(state.runGold)
         result.runKills = Int(state.runKills)
         result.runStartTick = state.runStartTick

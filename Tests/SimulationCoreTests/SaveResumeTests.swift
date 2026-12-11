@@ -712,14 +712,14 @@ final class SaveResumeTests: XCTestCase {
         assertRunMatches(decoded, control, tick: control.simulation.snapshot.tick)
     }
 
-    // MARK: - V6 save, restore and replay
+    // MARK: - V7 save, restore and replay
 
-    /// Encodes a run as v6 (`makeSaveState(wandRuntime:)` + `encodeRun`), checks the v6 header bytes,
+    /// Encodes a run as v7 (`makeSaveState(wandRuntime:)` + `encodeRun`), checks the v7 header bytes,
     /// decodes and restores it with `decodeRun` + `CaveRun.restore(from:)`, then advances: the digest
     /// changes after one advance, and two independent restores of the same save stay identical. Older
     /// format versions are rejected by `decodeRun` (see `SaveCodecTests.testV3RejectedByCanonicalRunDecoder`).
-    func testV6SaveRestoreReplayIsDeterministic() throws {
-        // Create a save blob using the v6 encoder path (non-deprecated API)
+    func testV7SaveRestoreReplayIsDeterministic() throws {
+        // Create a save blob using the v7 encoder path (non-deprecated API)
         let codec = SaveCodec()
         var run = try CaveRun(seed: 123)
         var controllers = run.wands.indices.map { makeWandController(for: run, wandIndex: $0) }
@@ -728,16 +728,16 @@ final class SaveResumeTests: XCTestCase {
             for i in controllers.indices { _ = controllers[i].tick() }
         }
 
-        // Encode as v6 via makeSaveState + encodeRun (non-deprecated)
+        // Encode as v7 via makeSaveState + encodeRun (non-deprecated)
         let wandRuntime = captureWandRuntime(controllers: controllers)
         let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
-        let v6Bytes = try codec.encodeRun(state)
-        // Verify it's v6 format (format version 6 in header, little-endian u16: bytes[4]=6, bytes[5]=0)
-        XCTAssertEqual(v6Bytes[4], 6, "v6 format major version byte")
-        XCTAssertEqual(v6Bytes[5], 0, "v6 format minor version byte")
+        let v7Bytes = try codec.encodeRun(state)
+        // Verify it's v7 format (format version 7 in header, little-endian u16: bytes[4]=7, bytes[5]=0)
+        XCTAssertEqual(v7Bytes[4], 7, "v7 format major version byte")
+        XCTAssertEqual(v7Bytes[5], 0, "v7 format minor version byte")
 
-        // Decode v6 blob into RunSaveState
-        let decodedState = try codec.decodeRun(v6Bytes)
+        // Decode v7 blob into RunSaveState
+        let decodedState = try codec.decodeRun(v7Bytes)
 
         // Restore into a CaveRun
         var restored = try CaveRun.restore(from: decodedState)

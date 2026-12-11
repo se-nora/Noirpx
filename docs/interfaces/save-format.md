@@ -80,8 +80,9 @@ a valid header and sidecar is still listed as occupied; the worker's decode
 rejects it on load. After such a failed content load the host lists that slot as
 corrupted while its content is unchanged ([hud.md](hud.md), "Failed content").
 Adding a raw code to any saved enum other than creature kind, biome hazard kind
-or material requires a `rulesVersion` bump, so the load-failure classification
-stays valid.
+or material requires a `rulesVersion` bump or, for an enum only the canonical run
+format persists (`CaveRun.DamageCause`), a format version bump, so the
+load-failure classification stays valid.
 A slot file of 4 GiB + 24 bytes or more used to trap in
 `load(slot:)` and now returns `.corrupted(.corruptedSave)`; `slotStatuses()`
 lists it as corrupted.
@@ -369,14 +370,14 @@ command-enqueueing API other than validated restoration.
 - No migration provided; rigid bodies are not persisted
 - On load, in-flight rigid bodies vanish; world geometry already reflects any carved terrain
 
-## Version 6: canonical run format
+## Version 7: canonical run format
 
-The canonical `encodeRun`/`decodeRun` format is v6 (`SaveCodec.v6FormatVersion`)
+The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
 with `rulesVersion = 22` and `digestVersion = 20`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
-limit, 8 falling ice, 9 creature projectile.
+limit, 8 falling ice, 9 creature projectile, 10 poison.
 
 Player health is `healthThousandths`, a u32 in thousandths of a hit point, the
 first field of the progression block: decode and `CaveRun.restore` reject values
@@ -404,6 +405,18 @@ The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
 (20 bytes per nonempty cell) and shares `rulesVersion = 22` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
+The payload ends with the player's status block, after the u16 modifiers: seven
+records in `CreatureStatus` raw-value order (0 burning to 6 berserk), 7 to 77
+bytes in all. A record is a u8 presence flag (0 or 1) and, when present, the u8
+status raw value (equal to the record's position), i32 `remainingTicks`
+(`1...Int32.max`), the u8 `StatusSource` raw value and i32 potency
+(`0...Int32.max`), little-endian. Decode rejects a bad flag, a mismatched or
+unknown status and out-of-range values with
+`SaveError.invalidGameplayField(.playerStatus)`, an unknown source with
+`.invalidGameplayField(.playerStatusSource)` and a short block with
+`SaveError.truncatedInput`. `encodeRun` and `CaveRun.restore` apply the same
+range rule (`CaveRun.isValidPlayerStatus`) and fail with `.playerStatus`.
+
 `RunSaveState` holds no loot pickups and no creature carried flask. Pickups
 (`CaveRun.pickups`) are session-only and are lost on save and load.
 `CreatureSaveState` has no `carriedFlask` field: `CaveRun.restore` re-derives
@@ -412,7 +425,7 @@ so a restored death cannot drop a flask twice. It holds no
 `CaveRun.materialPalette` either: a restored run starts with an empty palette.
 
 Decode rejects other canonical run formats and rules rather than migrating
-them: a format 5 save fails with `SaveError.unknownFormatVersion(5)`, and a save
+them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
 at `rulesVersion` 21 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water

@@ -22,6 +22,8 @@ public enum SaveField: Equatable, Sendable {
     // Creature status validation fields
     case creatureStatus, creatureStatusSource
     case creatureBitePause
+    // Player status validation fields
+    case playerStatus, playerStatusSource
 }
 
 /// Save decode and encode failures. Payloads are values, not localized strings;

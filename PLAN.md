@@ -734,7 +734,10 @@ same base, and rejected:
   rule until it is removed. An explosive projectile that hits an indestructible
   cell blasts from the last free cell of its path
   (`ExplosionInput.blastOrigin`); the event center (damage, audio, flash,
-  impulse) stays the impact cell. Contract:
+  impulse) stays the impact cell. A blast damages a creature whose center is
+  within Chebyshev 4 of the event center or inside the blast disk, so along an
+  axis the reach is `explosionDamageReach(radius:)` = `max(radius, 4)`.
+  Contract:
   [explosions](docs/interfaces/materials-reactions.md#explosions).
 - **Brush work is transient input.** The paint tool queues strokes and one
   blast per tick on the simulation outside the command list: large brushes
@@ -743,7 +746,9 @@ same base, and rejected:
   does not reproduce it. The painted blast has the brush radius, power 280 +
   radius so rock gives way across most of it, and no 512-cell cap; chains keep
   the cap. It hurts like any explosion: a player body inside the disk loses
-  min(45, 6 × radius) HP, so a painted blast takes at most 45 HP. Contract:
+  min(45, 6 × radius) HP, so a painted blast takes at most 45 HP, and a
+  creature takes its power within max(radius, 4) cells (the creature rule
+  above). Contract:
   [brush work](docs/interfaces/core-grid-commands.md#brush-work).
 
 ### Rendering and scheduling

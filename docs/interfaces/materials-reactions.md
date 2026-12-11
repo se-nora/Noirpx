@@ -100,7 +100,9 @@ square of Chebyshev radius around the center with destruction chance
   damage type) to `Simulation.explosionDamageEvents`. In a Cave Run the player
   loses `min(45, 6 * radius)` HP for each event whose disk of that radius around
   the center holds a body cell. Creatures take the power of the single
-  `Simulation.lastExplosionDamage` within Chebyshev distance 4 of its center
+  `Simulation.lastExplosionDamage` when their center is within Chebyshev 4 of
+  the event center, or inside the blast disk; along an axis the reach is
+  `explosionDamageReach(radius:)` = `max(radius, 4)`
   ([health and damage](cave-world-and-cave-run.md#health-and-damage)).
 - **Blocked impact.** An explosive projectile that hits an indestructible cell
   takes as `blastOrigin` the last free cell of its path (the impact cell if the

@@ -629,8 +629,10 @@ Tests spawn a pickup through the same path with the internal
   player when some body cell is within the disk `dx*dx + dy*dy <= radius*radius`
   around the event center; all events of a tick add up, and the explosion
   immunity perk blocks them. The amount is flat inside the disk. A creature
-  takes the `power` of `Simulation.lastExplosionDamage` within Chebyshev
-  distance 4 of its center.
+  takes the `power` of `Simulation.lastExplosionDamage` when its center is
+  within Chebyshev 4 of the event center, or inside the blast disk of the
+  event's radius; along an axis the reach is
+  `explosionDamageReach(radius:)` = `max(radius, 4)`.
 - **Creature shots.** A creature-owned projectile whose path crosses the body
   cells of the tick's start hits once, however many ticks it spends passing
   through. The species is captured at spawn, so a shot counts after its shooter
@@ -842,7 +844,8 @@ and a blocking stroke skips the character body as it stands when the stroke is
 queued. A painted blast hurts like any explosion: a player with a body cell
 inside its radius `r` disk loses `min(45, 6 * r)` HP, so at most 45 HP (see
 [Health and damage](#health-and-damage)). Creatures take its power `280 + r`
-within 4 cells of its center.
+when their center is within Chebyshev 4 of the blast center or inside the
+radius `r` disk (along an axis, `max(r, 4)` cells).
 
 **Palette paint** (`paintFromPalette`):
 

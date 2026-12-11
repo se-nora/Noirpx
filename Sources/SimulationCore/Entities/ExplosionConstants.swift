@@ -14,6 +14,33 @@ public func paintedBlastPower(radius: Int) -> Int {
     paintedBlastBasePower + radius
 }
 
+/// Chebyshev distance around a creature's center within which every blast hurts
+/// it, however small the blast.
+internal let explosionNearReach = 4
+
+/// Cells along an axis, from the blast center to a creature's center, out to
+/// which a blast of `radius` hurts the creature.
+public func explosionDamageReach(radius: Int) -> Int {
+    max(radius, explosionNearReach)
+}
+
+/// Largest disk radius `explosionReachesCreature` squares: exact for every
+/// in-world offset (`SimulationGrid.coordinateLimit` is 1,000,000, so `|dx|`
+/// and `|dy|` are at most 2,000,000), and its square fits `UInt`.
+private let explosionDiskRadiusCap = 4_000_000
+
+/// Whether a blast of `radius` hurts a creature whose center is `(dx, dy)` from
+/// the blast center: true when the offset is within Chebyshev
+/// `explosionNearReach`, or inside the disk of radius
+/// `explosionDamageReach(radius:)`. Along an axis the reach is exactly
+/// `explosionDamageReach(radius:)`.
+func explosionReachesCreature(dx: Int, dy: Int, radius: Int) -> Bool {
+    let a = dx.magnitude, b = dy.magnitude
+    if max(a, b) <= UInt(explosionNearReach) { return true }
+    let reach = UInt(min(explosionDamageReach(radius: radius), explosionDiskRadiusCap))
+    return max(a, b) <= reach && a * a + b * b <= reach * reach
+}
+
 /// Percent of the blast power that still reaches a cell on the rim
 /// (`dx*dx + dy*dy == radius*radius`); the power falls off linearly in the
 /// squared distance from full at the origin to this share at the rim.

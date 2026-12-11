@@ -78,3 +78,13 @@ tick 84 (free blood excluded, it keeps flowing), duration 90.
 Unverified: iOS Simulator behavior, physical devices, and the frames of the
 showcase video (the scenario was checked in headless captures of the macOS app
 and by its box test).
+
+Delivery checks: `checks.sh --full` passed once in full on the branch before
+`main` took `audio-material-contact-phased` (2572 unit tests, 464 hosted tests,
+both replay gates, headless smoke). The merge used `--checks quick`. After that
+`main` change, the default and slow unit tiers passed (2555 XCTest passed, 3
+skipped), but hosted tests, replay gates and headless smoke did not rerun: the
+hosted build fails on the smoke build's leftover cache
+(`checks-full-rerun-release-testability`). One run of
+`StreamedWorldPrioritySlowTests` failed its P95 tick time at load average 53 and
+passed on the next run.

@@ -507,16 +507,16 @@ final class MovementStepperTests: XCTestCase {
             id: "test_flyer",
             width: 4, height: 3, maxHealth: 3, moveInterval: 6,
             detectionRadius: 30, loseInterestRadius: 45,
-            contactDamage: 1, materialDamageCooldown: 30,
+            biteHitPoints: 6, bitePauseTicks: 20, materialDamageCooldown: 30,
             explosionDamage: 2, explosionRadius: 3, explosionPower: 20,
-            projectileDamage: 1,
+            projectileDamage: 1, shotHitPoints: 7,
             bloodCellCount: 3, goldDropCount: 5,
             movementMode: .flyer, attackMode: .melee,
             attackCooldown: 0, windUpTicks: 0, dashDistance: 0,
             projectileBlueprintId: nil, healAmount: 0, fleeHealthThreshold: 0.0,
             defenseProfile: "soft", lootTable: .none, spawnTags: ["air"],
             paletteKey: "creature.test_flyer",
-            digPower: 0, segmentCount: 0, segmentContactDamage: 0,
+            digPower: 0, segmentCount: 0,
             splitProfile: nil
         )
         let stepper = MovementStepperFactory.stepper(for: fallbackSpecies)

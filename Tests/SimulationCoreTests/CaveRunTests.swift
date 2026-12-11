@@ -773,144 +773,55 @@ final class CaveRunTests: XCTestCase {
         XCTAssertEqual(run.health, run.maxHealth)
         XCTAssertEqual(run.maxHealth, CaveRun.baseMaxHealth)
         XCTAssertEqual(run.maxHealth, 100)
-        XCTAssertEqual(run.damageProtectionTimer, 0)
     }
 
-    func testFireDamageReducesHealthAndSetsProtection() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
-        let p = run.character.position
-        // Paint fire under the character's body cells
-        for y in p.y..<(p.y + FixtureCharacter.height) {
-            for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.fire, at: CellPosition(x: x, y: y))
-            }
-        }
-        try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
-    }
-
-    func testLavaDamageReducesHealthAndSetsProtection() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
+    private func paintBody(_ material: Material, of run: inout CaveRun) throws {
         let p = run.character.position
         for y in p.y..<(p.y + FixtureCharacter.height) {
             for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.lava, at: CellPosition(x: x, y: y))
+                try run.paint(material, at: CellPosition(x: x, y: y))
             }
         }
-        try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
     }
 
-    func testAcidDamageReducesHealthAndSetsProtection() throws {
-        var run = try CaveRun(seed: 42, width: 128, height: 64)
-        let p = run.character.position
-        for y in p.y..<(p.y + FixtureCharacter.height) {
-            for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.acid, at: CellPosition(x: x, y: y))
-            }
-        }
-        try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, run.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
+    private func hazardCells(of run: CaveRun) -> (lava: Int, acid: Int, fire: Int) {
+        CaveRun.hazardCellCounts(origin: run.character.position) { run.simulation.materialForGameplay(at: $0) }
     }
 
-    func testProtectionTimerBlocksSubsequentDamage() throws {
+    func testFireDamageReducesHealth() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        let p = run.character.position
-        for y in p.y..<(p.y + FixtureCharacter.height) {
-            for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.fire, at: CellPosition(x: x, y: y))
-            }
-        }
-        // First tick: damage applied, timer = 30
+        try paintBody(.fire, of: &run)
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
-
-        // Repaint fire each tick (timer blocks damage while > 0)
-        for _ in 0..<15 {
-            for y in p.y..<(p.y + FixtureCharacter.height) {
-                for x in p.x..<(p.x + FixtureCharacter.width) {
-                    try run.paint(.fire, at: CellPosition(x: x, y: y))
-                }
-            }
-            try run.advance(horizontal: 0, jump: false)
-            // Timer decrements each tick; damage blocked while timer > 0
-        }
-        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertGreaterThanOrEqual(run.damageProtectionTimer, 0)
+        XCTAssertEqual(run.healthThousandths, 100_000 - 33)
+        XCTAssertEqual(run.lastDamageCause, .fire)
     }
 
-    func testProtectionTimerExpiresAllowsDamage() throws {
+    func testLavaDamageReducesHealthPerCell() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        let p = run.character.position
-        for y in p.y..<(p.y + FixtureCharacter.height) {
-            for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.fire, at: CellPosition(x: x, y: y))
-            }
-        }
+        try paintBody(.lava, of: &run)
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
-
-        // Advance 30 ticks until timer expires
-        for _ in 0..<30 {
-            try run.advance(horizontal: 0, jump: false)
-        }
-        // After timer expires, fire still under body → another damage tick
-        try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 100 - 2 * CaveRun.playerHitPointsPerDamageUnit)
+        let cells = hazardCells(of: run)
+        XCTAssertGreaterThanOrEqual(cells.lava, 2)
+        // Lava throws fire into empty neighbors, so the body may hold both.
+        XCTAssertEqual(run.healthThousandths, 100_000 - cells.lava * 142 - (cells.fire > 0 ? 33 : 0))
+        XCTAssertEqual(run.lastDamageCause, cells.fire > 0 ? .fire : .lava)
     }
 
-    func testProtectionTimerBoundaryExact() throws {
+    func testAcidDamageReducesHealthPerCell() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        let p = run.character.position
-        for y in p.y..<(p.y + FixtureCharacter.height) {
-            for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.fire, at: CellPosition(x: x, y: y))
-            }
-        }
-        // First tick: damage applied, timer = 30
+        try paintBody(.acid, of: &run)
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
-
-        // Advance 29 ticks → timer == 1, damage still blocked
-        for _ in 0..<29 {
-            for y in p.y..<(p.y + FixtureCharacter.height) {
-                for x in p.x..<(p.x + FixtureCharacter.width) {
-                    try run.paint(.fire, at: CellPosition(x: x, y: y))
-                }
-            }
-            try run.advance(horizontal: 0, jump: false)
-        }
-        XCTAssertEqual(run.damageProtectionTimer, 1)
-        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
-
-        // One more tick → timer reaches 0, damage applies
-        for y in p.y..<(p.y + FixtureCharacter.height) {
-            for x in p.x..<(p.x + FixtureCharacter.width) {
-                try run.paint(.fire, at: CellPosition(x: x, y: y))
-            }
-        }
-        try run.advance(horizontal: 0, jump: false)
-        // Timer hits 0 during this tick → damage applies → timer resets to 30
-        XCTAssertEqual(run.damageProtectionTimer, 30)
-        XCTAssertEqual(run.health, 100 - 2 * CaveRun.playerHitPointsPerDamageUnit)
+        let cells = hazardCells(of: run)
+        XCTAssertGreaterThanOrEqual(cells.acid, 2)
+        XCTAssertEqual(run.healthThousandths, 100_000 - cells.acid * 236)
+        XCTAssertEqual(run.lastDamageCause, .acid)
     }
 
     func testHealthZeroDies() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        // Paint fire under body each tick to sustain damage
+        // Paint lava under body each tick to sustain damage
         for _ in 0..<100 {
-            let p = run.character.position
-            for y in p.y..<(p.y + FixtureCharacter.height) {
-                for x in p.x..<(p.x + FixtureCharacter.width) {
-                    try run.paint(.fire, at: CellPosition(x: x, y: y))
-                }
-            }
+            try paintBody(.lava, of: &run)
             try run.advance(horizontal: 0, jump: false)
             if run.outcome == .died { break }
         }
@@ -919,14 +830,9 @@ final class CaveRunTests: XCTestCase {
 
     func testFrozenInputAfterDeath() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        // Paint fire under body each tick to sustain damage
+        // Paint lava under body each tick to sustain damage
         for _ in 0..<100 {
-            let p = run.character.position
-            for y in p.y..<(p.y + FixtureCharacter.height) {
-                for x in p.x..<(p.x + FixtureCharacter.width) {
-                    try run.paint(.fire, at: CellPosition(x: x, y: y))
-                }
-            }
+            try paintBody(.lava, of: &run)
             try run.advance(horizontal: 0, jump: false)
             if run.outcome == .died { break }
         }
@@ -939,14 +845,9 @@ final class CaveRunTests: XCTestCase {
 
     func testRestartRestoresHealth() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        // Paint fire under body each tick to sustain damage
+        // Paint lava under body each tick to sustain damage
         for _ in 0..<100 {
-            let p = run.character.position
-            for y in p.y..<(p.y + FixtureCharacter.height) {
-                for x in p.x..<(p.x + FixtureCharacter.width) {
-                    try run.paint(.fire, at: CellPosition(x: x, y: y))
-                }
-            }
+            try paintBody(.lava, of: &run)
             try run.advance(horizontal: 0, jump: false)
             if run.outcome == .died { break }
         }
@@ -954,7 +855,6 @@ final class CaveRunTests: XCTestCase {
         // New Run restores health
         run = try CaveRun(seed: run.seed, width: 128, height: 64)
         XCTAssertEqual(run.health, run.maxHealth)
-        XCTAssertEqual(run.damageProtectionTimer, 0)
         XCTAssertEqual(run.outcome, .playing)
     }
 
@@ -1041,7 +941,7 @@ final class CaveRunTests: XCTestCase {
         try run.paint(.fire, at: hazardCell)
         try run.advance(horizontal: 0, jump: false)
 
-        XCTAssertTrue(run.damageProtectionTimer > 0, "Fire at body cell should trigger damage + protection")
+        XCTAssertEqual(run.healthThousandths, 100_000 - 33, "Fire at one body cell should damage")
     }
 
     // MARK: - Determinism with health path
@@ -1127,8 +1027,7 @@ final class CaveRunTests: XCTestCase {
 
     // MARK: - Character explosion damage
 
-    /// Gunpowder explosion at character's position (distance 0) kills the character.
-    /// Gunpowder explosions have power 100. Character has 3 health. 100 > 3 → died.
+    /// A gunpowder blast (radius 3) next to the character takes 6 HP per radius cell.
     func testExplosionDamageAtCharacter() throws {
         var run = try CaveRun(seed: 1, width: 256, height: 128)
         let spawn = run.world.spawn
@@ -1142,55 +1041,46 @@ final class CaveRunTests: XCTestCase {
         try run.paint(.gunpowder, at: gunpowderPos)
         try run.paint(.fire, at: firePos)
 
-        // Advance once: gunpowder sees fire, explodes (power 100), damages character.
+        // Advance once: gunpowder sees fire, explodes, damages character.
         try run.advance(horizontal: 0, jump: false)
 
-        // Damage = max(0, 100 - 1) = 99 > 3 → died
-        XCTAssertEqual(run.health, 0)
-        XCTAssertEqual(run.outcome, .died)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
+        XCTAssertEqual(run.health, run.maxHealth - 18)
+        XCTAssertEqual(run.lastDamageCause, .explosion)
+        XCTAssertEqual(run.outcome, .playing)
     }
 
-    /// Gunpowder explosion at distance 10 from character (power 100) kills.
-    /// Damage = 100 - 10 = 90 units (× 30 HP) > 100 HP → died.
-    func testExplosionDamageDistanceScaled() throws {
+    /// Damage inside the radius does not fall off with distance: 3 cells away is still 18 HP.
+    func testExplosionDamageIsFlatInsideRadius() throws {
         var run = try CaveRun(seed: 1, width: 256, height: 128)
         let spawn = run.world.spawn
 
-        // Place gunpowder at distance 10 from spawn's right edge (spawn.x + 4 + 10 = spawn.x + 14).
-        // Character body right edge at spawn.x + 4. Gunpowder at spawn.x + 14 → distance 10.
-        let gunpowderPos = CellPosition(x: spawn.x + 14, y: spawn.y)
-        let firePos = CellPosition(x: spawn.x + 15, y: spawn.y)
+        // The body's right edge is spawn.x + 4, so spawn.x + 7 is 3 cells away.
+        let gunpowderPos = CellPosition(x: spawn.x + 7, y: spawn.y)
+        let firePos = CellPosition(x: spawn.x + 8, y: spawn.y)
 
         try run.paint(.gunpowder, at: gunpowderPos)
         try run.paint(.fire, at: firePos)
 
         try run.advance(horizontal: 0, jump: false)
 
-        // Damage = max(0, 100 - 10) = 90 units (× 30 HP) > 100 HP → died
-        XCTAssertEqual(run.health, 0)
-        XCTAssertEqual(run.outcome, .died)
+        XCTAssertEqual(run.health, run.maxHealth - 18)
     }
 
-    /// Gunpowder explosion beyond effective radius (distance >= 100) deals no damage.
-    /// At distance 110, damage = max(0, 100 - 110) = 0.
     func testExplosionDamageBeyondRadius() throws {
         var run = try CaveRun(seed: 1, width: 256, height: 128)
         let spawn = run.world.spawn
 
-        // Place gunpowder far from character: spawn.x + 4 + 110 = spawn.x + 114.
-        let gunpowderPos = CellPosition(x: spawn.x + 114, y: spawn.y)
-        let firePos = CellPosition(x: spawn.x + 115, y: spawn.y)
+        // 4 cells from the body's right edge, one past the blast radius.
+        let gunpowderPos = CellPosition(x: spawn.x + 8, y: spawn.y)
+        let firePos = CellPosition(x: spawn.x + 9, y: spawn.y)
 
         try run.paint(.gunpowder, at: gunpowderPos)
         try run.paint(.fire, at: firePos)
 
         try run.advance(horizontal: 0, jump: false)
 
-        // Distance 110 >= power 100 → damage = 0
         XCTAssertEqual(run.health, run.maxHealth)
         XCTAssertEqual(run.outcome, .playing)
-        XCTAssertEqual(run.damageProtectionTimer, 0)
     }
 
     /// Explosion event is consumed after being applied once (exactly-once semantics).
@@ -1207,14 +1097,12 @@ final class CaveRunTests: XCTestCase {
 
         try run.advance(horizontal: 0, jump: false)
 
-        // First explosion killed character, event consumed.
-        XCTAssertEqual(run.health, 0)
-        XCTAssertEqual(run.outcome, .died)
+        // The explosion hurt once, event consumed.
+        XCTAssertEqual(run.health, run.maxHealth - 18)
 
-        // Second advance with no new explosion → no further damage (already dead).
+        // Second advance with no new explosion applies no explosion damage.
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, 0)
-        XCTAssertEqual(run.outcome, .died)
+        XCTAssertEqual(run.health, run.maxHealth - 18)
     }
 
 /// Deep descent test: continuous descent in a large cave for 5000+ ticks

@@ -400,7 +400,8 @@ final class CreatureDefensesTests: XCTestCase {
         // Updated after the cavern-first layout, digest version 19 (was 0x631b925b47256d4b)
         // Updated after material motion state, digest version 20 (was 0xfcf2f310863b8723)
         // Updated after the spawn landing floor and lava wall fix (was 0x2e197167ec5bd37c)
-        let expectedGolden: UInt64 = 0x0701b53c10ec0728
+        // Updated after player health and creature bite pause joined the session digest (was 0x0701b53c10ec0728)
+        let expectedGolden: UInt64 = 0xcc3b522d23dbfc2e
         XCTAssertEqual(digests1.last, expectedGolden, "Golden digest changed")
     }
 
@@ -439,9 +440,10 @@ final class CreatureDefensesTests: XCTestCase {
             return h
         }
         expected = fnv1a(expected, run.simulation.snapshot.digest)
+        expected = fnv1a(expected, 100_000) // player health in thousandths
         expected = fnv1a(expected, 1) // creature count
         // creature: id=42, kind=crawler(0), state=idle(0), pos=(10,20), dir=right(1), health=3, armor=0,
-        // damageCooldown=0, stateTicks=0, phase=0, movementPhase=0, statuses=0
+        // damageCooldown=0, stateTicks=0, phase=0, movementPhase=0, bitePauseRemaining=0, statuses=0
         expected = fnv1a(expected, 42)
         expected = fnv1a(expected, 0) // kind index (crawler is first in allCases)
         expected = fnv1a(expected, 0) // state index (idle is first in allCases)
@@ -454,6 +456,7 @@ final class CreatureDefensesTests: XCTestCase {
         expected = fnv1a(expected, UInt64(bitPattern: Int64(0))) // stateTicks
         expected = fnv1a(expected, UInt64(bitPattern: Int64(0))) // phase
         expected = fnv1a(expected, UInt64(bitPattern: Int64(0))) // movementPhase
+        expected = fnv1a(expected, UInt64(bitPattern: Int64(0))) // bitePauseRemaining
         expected = fnv1a(expected, 0) // status count
 
         XCTAssertEqual(run.sessionDigest, expected, "Manual digest must match code")
@@ -599,7 +602,7 @@ final class CreatureDefensesTests: XCTestCase {
 
         // Advance again — thawed creature should deal contact damage
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, initialHealth - crawler.contactDamage * CaveRun.playerHitPointsPerDamageUnit, "Thawed creature should deal contact damage")
+        XCTAssertEqual(run.health, initialHealth - 6, "Thawed creature should deal contact damage")
     }
 
     // MARK: - Burning/Poison expiry without self-refresh (review: periodic damage must not re-apply status)

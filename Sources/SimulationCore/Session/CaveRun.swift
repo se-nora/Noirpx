@@ -44,15 +44,28 @@ public struct CaveRun {
 
     /// Base player hit-point pool for a new run, before perks.
     public static let baseMaxHealth = 100
-    /// Player hit points per world "damage unit". Creature contact damage,
-    /// explosion power, and hazard damage are expressed in damage units shared
-    /// with creature-vs-creature damage (creatures have a few HP each), so they
-    /// are converted to player hit points only at the player boundary
-    /// (`damagePlayer(units:cause:)`). One unit is also the max-health perk bonus.
-    public static let playerHitPointsPerDamageUnit = 30
+    /// Hit points the max-health perk adds.
+    public static let maxHealthPerkBonus = 30
     /// Highest health a run can legally hold: the base pool plus the max-health
     /// perk bonus. Save decoding rejects anything above it.
-    public static let maxHealthCeiling = baseMaxHealth + playerHitPointsPerDamageUnit
+    public static let maxHealthCeiling = baseMaxHealth + maxHealthPerkBonus
+
+    // Player damage rules. Bite and shot values are per species (`CreatureSpecies`).
+    /// Hit points per point of a falling hazard's damage.
+    static let iceHitPointsPerDamageUnit = 10
+    /// Hit points a blast reaching the body removes per cell of its radius.
+    static let explosionHitPointsPerRadiusCell = 6
+    /// Most hit points one blast removes.
+    static let maxExplosionHitPoints = 45
+    /// Lava, acid and fire cells in the body, together, before lava and acid hurt.
+    static let minDamagingCells = 2
+    /// Per touching body cell and tick.
+    static let lavaThousandthsPerCell = 142
+    static let acidThousandthsPerCell = 236
+    /// Per tick, however many fire cells touch.
+    static let fireThousandthsPerTick = 33
+    /// Fewest ticks between two player hurt sounds.
+    static let hurtAudioSpacingTicks: UInt64 = 20
 
     public let maxHealth: Int = CaveRun.baseMaxHealth
     /// Player health in thousandths of a hit point, so damage below 1 HP
@@ -62,7 +75,6 @@ public struct CaveRun {
     public var health: Int { CaveRun.displayHealth(thousandths: healthThousandths) }
     /// Rounds up, so a living player never shows 0.
     static func displayHealth(thousandths: Int) -> Int { (thousandths + 999) / 1000 }
-    public private(set) var damageProtectionTimer: Int = 0
     /// Gold collected this run (picked up from gold cells and creature drops).
     public private(set) var runGold: Int = 0
     /// Creatures killed this run (alive → dead transitions).
@@ -87,11 +99,17 @@ public struct CaveRun {
     public var paletteMaterials: [Material] { materialPalette.keys.sorted { $0.rawValue < $1.rawValue } }
     /// Player sounds accumulated during the current tick.
     struct PendingPlayerAudio {
-        var hurtHitPoints = 0
+        /// Shown health before this tick's first damage; nil when none landed.
+        var shownHealthBeforeDamage: Int? = nil
         var goldCells = 0
     }
     /// Presentation-only; not saved, digested or carried.
     var pendingPlayerAudio = PendingPlayerAudio()
+    /// Tick of the last hurt sound. Presentation-only, like `pendingPlayerAudio`.
+    private var lastHurtAudioTick: UInt64? = nil
+    /// Creature shots that have hit the player and are still in flight, so each
+    /// hurts once. Not saved or digested.
+    private var playerHitProjectileIds: [UInt64] = []
 
     /// Chebyshev reach, in cells from the character center, for fluid interaction.
     public static let flaskReach = 3
@@ -468,13 +486,13 @@ public struct CaveRun {
     }
 
     /// Advances all creatures one tick and applies creature↔player interactions.
-    /// Called after `character.advance` in `advance`.
+    /// Called after `character.advance` in `advance`. Bite, blast and creature
+    /// shot damage to the player follows the creature pass, which runs with no
+    /// creatures too: a blast or a shot can outlive every creature.
     mutating func advanceCreatures() {
-        guard !creatures.isEmpty else { return }
-
         let bounds = Simulation.coordinateBounds
                 func materialAt(_ pos: CellPosition) -> Material { simulation.materialForGameplay(at: pos) }
-        let characterBody = character.bodyCells
+        let characterBody = creatures.isEmpty ? [] : character.bodyCells
 
         // Projectiles that traversed a creature body this tick. Each projectile
         // contributes one hit; the path includes the origin and impact cells.
@@ -482,15 +500,17 @@ public struct CaveRun {
         // volley in one tick cannot make an earlier hit inherit a later hit's type.
         var projectileHitsByType: [UInt64: [DamageType: Int]] = [:]
         var projectileDamageBonusByType: [UInt64: [DamageType: Int]] = [:]
-        // The strongest creature shot crossing the character body this tick.
+        // Player damage from creature shots that newly crossed the character body.
         let playerBody = simulation.ownerBodyCells
-        var creatureShotUnits = 0
+        var shotThousandths = 0
         for path in simulation.lastProjectilePaths {
             var shooterId: UInt64? = nil
             if case .creature(let id, let kind) = path.owner {
                 shooterId = id
-                if path.cells.contains(where: playerBody.contains) {
-                    creatureShotUnits = max(creatureShotUnits, species(for: kind).projectileDamage + path.damageBonus)
+                if !playerHitProjectileIds.contains(path.projectileId),
+                   path.cells.contains(where: playerBody.contains) {
+                    shotThousandths += species(for: kind).shotHitPoints * 1000
+                    playerHitProjectileIds.append(path.projectileId)
                 }
             }
             for creature in creatures where creature.alive && creature.id != shooterId {
@@ -501,8 +521,12 @@ public struct CaveRun {
             }
         }
 
+        // A shot that is gone cannot cross the body again.
+        let liveProjectiles = simulation.projectiles
+        playerHitProjectileIds.removeAll { id in !liveProjectiles.contains { $0.id == id } }
+
         let explosion = simulation.lastExplosionDamage
-        var contactDamage = 0
+        var biteThousandths = 0
         var deathIndices: [Int] = []
         var pendingProjectiles: [Creature.ProjectileSpawn] = []
         var pendingExplosions: [Creature.ExplosionSpawn] = []
@@ -536,15 +560,9 @@ public struct CaveRun {
                 pendingProjectiles.append(contentsOf: result.projectileSpawns)
                 pendingExplosions.append(contentsOf: result.explosionSpawns)
 
-                // Collect burrower excavations and contact cells.
+                // Collect burrower excavations.
                 if let excavations = result.excavations, !excavations.isEmpty {
                     allExcavations.append((creature.id, excavations))
-                }
-                if let contactCells = result.contactCells, !contactCells.isEmpty,
-                   creature.segmentedBody != nil {
-                    let spec = species(for: creature.kind)
-                    let overlapping = contactCells.count
-                    contactDamage = max(contactDamage, spec.segmentContactDamage * overlapping)
                 }
 
                 if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
@@ -617,9 +635,18 @@ public struct CaveRun {
                     }
                 }
 
-                if creature.alive, result.contact, !result.attackBlocked {
-                    let effectiveDamage = creature.statuses[.berserk] != nil ? creature.contactDamage * 2 : creature.contactDamage
-                    contactDamage = max(contactDamage, effectiveDamage)
+                // One bite, then a pause that runs down whether or not the
+                // creature still touches or can attack.
+                if creature.bitePauseRemaining > 0 {
+                    creature.bitePauseRemaining -= 1
+                }
+                if creature.alive, result.contact, !result.attackBlocked, creature.bitePauseRemaining == 0 {
+                    let spec = species(for: creature.kind)
+                    if spec.biteHitPoints > 0 {
+                        let multiplier = creature.statuses[.berserk] != nil ? 2 : 1
+                        biteThousandths += multiplier * spec.biteHitPoints * 1000
+                        creature.bitePauseRemaining = spec.bitePauseTicks
+                    }
                 }
             }
 
@@ -703,39 +730,37 @@ public struct CaveRun {
         spawnDeathOutputs(deathIndices.sorted { creatures[$0].id < creatures[$1].id },
                           deathTick: simulation.snapshot.tick)
 
-        // Contact damage is applied once per tick regardless of how many creatures touch.
-        if contactDamage > 0, damageProtectionTimer == 0 {
-            damagePlayer(units: contactDamage, cause: .contact)
-        }
+        // Player damage, applied after the pass so a creature that died this
+        // tick has not bitten. Bites and shots of one tick add up.
+        damagePlayer(thousandths: biteThousandths, cause: .contact)
 
-        // Explosion damage to the character, applied exactly once per event and
-        // gated on the damage-protection timer (same gating as contact/material/fall
-        // damage so one blast cannot stack with other hits in one tick). Damage is
-        // distance-scaled from the blast center to the nearest character body cell.
-        if let explosion {
-            if damageProtectionTimer == 0 && !character.perkExplosionImmunity {
-                var damage = 0
-                for cell in characterBody {
-                    let distance = max(abs(cell.x - explosion.center.x),
-                                       abs(cell.y - explosion.center.y))
-                    damage = max(damage, max(0, explosion.power - distance))
-                }
-                if damage > 0 {
-                    damagePlayer(units: damage, cause: .explosion)
-                }
+        // Every blast of this tick that reaches the body, sized by its radius.
+        if !character.perkExplosionImmunity {
+            var blastThousandths = 0
+            for event in simulation.explosionDamageEvents
+            where blastReachesBody(center: event.center, radius: event.radius) {
+                let hitPoints = min(CaveRun.maxExplosionHitPoints,
+                                    CaveRun.explosionHitPointsPerRadiusCell * event.radius)
+                blastThousandths += hitPoints * 1000
             }
-            // Consume the event so it is applied at most once per tick.
-            simulation.lastExplosionDamage = nil
+            damagePlayer(thousandths: blastThousandths, cause: .explosion)
         }
 
-        // Creature shots come after the blast so a shot can never cancel one.
-        if creatureShotUnits > 0, damageProtectionTimer == 0 {
-            damagePlayer(units: creatureShotUnits, cause: .creatureProjectile)
-        }
+        damagePlayer(thousandths: shotThousandths, cause: .creatureProjectile)
 
-        // Consume processed projectile paths so they are not reprocessed on
+        // Consume the blasts and projectile paths so they are not reprocessed on
         // subsequent ticks or by standalone calls to advanceCreatures().
+        simulation.explosionDamageEvents.removeAll(keepingCapacity: true)
+        simulation.lastExplosionDamage = nil
         simulation.lastProjectilePaths.removeAll(keepingCapacity: true)
+    }
+
+    /// Whether a blast of `radius` cells around `center` reaches any body cell.
+    private func blastReachesBody(center: CellPosition, radius: Int) -> Bool {
+        let origin = character.position
+        let dx = center.x - min(max(center.x, origin.x), origin.x + FixtureCharacter.width - 1)
+        let dy = center.y - min(max(center.y, origin.y), origin.y + FixtureCharacter.height - 1)
+        return dx * dx + dy * dy <= radius * radius
     }
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
@@ -747,6 +772,7 @@ public struct CaveRun {
     /// hashes one word per call with a single xor/multiply per word, starting
     /// from offset 0):
     ///   - simulation.snapshot.digest (word)
+    ///   - healthThousandths (word)
     ///   - creature count (word)
     ///   - per creature, ascending id:
     ///     id (word), kind index (word), state index (word),
@@ -755,13 +781,14 @@ public struct CaveRun {
     ///     direction (word, two's-complement Int64 bit pattern),
     ///     health (word), armor (word),
     ///     damageCooldown (word), stateTicks (word), phase (word), movementPhase (word),
-    ///     statuses count (word)
+    ///     bitePauseRemaining (word), statuses count (word)
     ///   - per active status, rawValue order:
     ///     status rawValue (word), remainingTicks (word, two's-complement),
     ///     source rawValue (word), potency (word, two's-complement)
     public var sessionDigest: UInt64 {
         var digest: UInt64 = 0
         digest = fnv1aAppendWord(digest, simulation.snapshot.digest)
+        digest = fnv1aAppendWord(digest, UInt64(healthThousandths))
         digest = fnv1aAppendWord(digest, UInt64(creatures.count))
         for creature in creatures.sorted(by: { $0.id < $1.id }) {
             digest = fnv1aAppendWord(digest, creature.id)
@@ -780,6 +807,7 @@ public struct CaveRun {
             digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.stateTicks)))
             digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.phase)))
             digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.movementPhase)))
+            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.bitePauseRemaining)))
             digest = fnv1aAppendWord(digest, UInt64(creature.statuses.count))
             for status in CreatureStatus.allCases {
                 if let effect = creature.statuses[status] {
@@ -952,9 +980,10 @@ public struct CaveRun {
     }
 
     /// Advances one tick. Order: collect gold on current snapshot → material tick →
-    /// character advance (owns the landing event) → protection-timer decrement →
-    /// creature pass (death remains and loot) → pickups → material damage → fall damage →
-    /// fall-limit check → level completion (band rule).
+    /// falling-hazard damage → character advance (owns the landing event) →
+    /// creature pass (death remains and loot, then bite, blast and shot damage) →
+    /// pickups → material damage → fall damage → fall-limit check → level
+    /// completion (band rule). Death ends the tick at once.
     /// Terminal outcomes freeze further input and paint.
     /// When in sanctuary (sanctuaryState == .inSanctuary), biome hazards do not advance,
     /// the creature pass and pickups are skipped, and the exit-band completion check is not evaluated.
@@ -988,15 +1017,10 @@ public struct CaveRun {
             )
             biomeHazards.removeAll { hazardResult.landedRemovalIDs.contains($0.id) }
 
-            // 2c. Apply player damage from biome hazards (gated on protection timer) — only outside sanctuary.
-            if damageProtectionTimer == 0 && !hazardResult.playerDamage.isEmpty {
-                // Each hazard deals its damage once; use the heaviest hit this tick.
-                let totalDamage = hazardResult.playerDamage.map { $0.damage }.max() ?? 0
-                if totalDamage > 0 {
-                    damagePlayer(units: totalDamage, cause: .fallingIce)
-                    if outcome == .died { return }
-                }
-            }
+            // 2c. Apply player damage from every hazard that hit this tick.
+            let iceDamage = hazardResult.playerDamage.reduce(0) { $0 + $1.damage }
+            damagePlayer(thousandths: iceDamage * CaveRun.iceHitPointsPerDamageUnit * 1000, cause: .fallingIce)
+            if outcome != .playing { return }
         }
 
         // 3. Character physics on the completed snapshot. FixtureCharacter.advance
@@ -1014,60 +1038,50 @@ public struct CaveRun {
 
         // In sanctuary: skip damage, exit-band completion, fall-limit, and creatures.
         if case .inSanctuary = sanctuaryState {
-            // Still decrement protection timer (harmless).
-            if damageProtectionTimer > 0 {
-                damageProtectionTimer -= 1
-            }
             return
         }
 
-        // 4. Decrement damage protection timer on playing ticks
-        if damageProtectionTimer > 0 {
-            damageProtectionTimer -= 1
-        }
-
-        // 5. Creature pass: AI, hazards, projectile/explosion/contact damage,
-        //    death remains and loot.
+        // 4. Creature pass: AI, hazards, projectile hits, death remains and loot,
+        //    then bite, blast and shot damage to the player.
         advanceCreatures()
+        if outcome != .playing { return }
 
-        // 5b. Pickups: fall, collection by the character, expiry.
+        // 4b. Pickups: fall, collection by the character, expiry.
         advancePickups()
 
-        // 6. Material damage (fire, lava, acid overlap on body cells)
-        if damageProtectionTimer == 0 {
-                    func materialAt(_ pos: CellPosition) -> Material { simulation.materialForGameplay(at: pos) }
-            if let hazard = CaveRun.hazardMaterialAt(character.position, materialAt: materialAt) {
-                // Fire immunity perk blocks fire, lava, and acid damage
-                let isFireHazard = (hazard == .fire || hazard == .lava || hazard == .acid)
-                if isFireHazard && character.perkFireImmunity {
-                    // Immunity: no damage, no protection timer
-                } else {
-                    damagePlayer(units: 1, cause: CaveRun.hazardDamageCause(hazard))
-                    if outcome == .died { return }
-                }
+        // 5. Material damage: lava, acid and fire cells in the body. The fire
+        //    immunity perk blocks all three.
+        if !character.perkFireImmunity {
+            let cells = CaveRun.hazardCellCounts(origin: character.position) {
+                simulation.materialForGameplay(at: $0)
             }
+            if cells.lava + cells.acid + cells.fire >= CaveRun.minDamagingCells {
+                damagePlayer(thousandths: cells.lava * CaveRun.lavaThousandthsPerCell, cause: .lava)
+                damagePlayer(thousandths: cells.acid * CaveRun.acidThousandthsPerCell, cause: .acid)
+            }
+            if cells.fire > 0 {
+                damagePlayer(thousandths: CaveRun.fireThousandthsPerTick, cause: .fire)
+            }
+            if outcome != .playing { return }
         }
 
-        // 7. Fall damage on the character's landing event, for the distance
-        //    accumulated above the safe landing speed. Gated on the protection timer so one tick cannot stack
-        //    material and fall damage.
-        if damageProtectionTimer == 0 && character.landedThisTick {
+        // 6. Fall damage on the character's landing event, for the distance
+        //    accumulated above the safe landing speed.
+        if character.landedThisTick {
             let fallDamage = CaveRun.fallDamage(fallDistanceCells: character.lastLandingFallDistance)
-            if fallDamage > 0 {
-                damagePlayer(hitPoints: fallDamage, cause: .fallDamage)
-                if outcome == .died { return }
-            }
+            damagePlayer(thousandths: fallDamage * 1000, cause: .fallDamage)
+            if outcome != .playing { return }
         }
 
-        // 8. Fall-limit breach — instant death
+        // 7. Fall-limit breach — instant death
         if character.position.y <= fallLimit {
             killPlayer(cause: .fellBelowLimit)
             return
         }
 
-        // 9. Level completion (band rule) — body bottom row at or below extents.minY + height/16.
+        // 8. Level completion (band rule) — body bottom row at or below extents.minY + height/16.
         //    Only evaluated when playing and not in sanctuary. Death on same tick takes precedence
-        //    because damage steps (6, 7) and the fall limit (8) set outcome = .died and return early.
+        //    because the damage steps (4 to 6) and the fall limit (7) return early on death.
         if outcome == .playing && sanctuaryState == .notInSanctuary {
             if character.position.y <= exitBandY {
                 levelComplete = true
@@ -1216,7 +1230,6 @@ public struct CaveRun {
         var playTimeTicks: UInt64
         var causeOfDeath: DamageCause?
         var lastDamageCause: DamageCause?
-        var damageProtectionTimer: Int
     }
 
     private func captureCarriedState() -> CarriedRunState {
@@ -1233,8 +1246,7 @@ public struct CaveRun {
             healthThousandths: healthThousandths,
             playTimeTicks: playTimeTicks,
             causeOfDeath: causeOfDeath,
-            lastDamageCause: lastDamageCause,
-            damageProtectionTimer: damageProtectionTimer
+            lastDamageCause: lastDamageCause
         )
     }
 
@@ -1252,7 +1264,6 @@ public struct CaveRun {
         runStartTick = currentTick &- state.playTimeTicks
         causeOfDeath = state.causeOfDeath
         lastDamageCause = state.lastDamageCause
-        damageProtectionTimer = state.damageProtectionTimer
         reapplyActivePerks()  // caps health at new max, idempotent
     }
 
@@ -1283,7 +1294,7 @@ public struct CaveRun {
 
         // One-time heal on maxHealth selection.
         if type == .maxHealth {
-            let bonus = CaveRun.playerHitPointsPerDamageUnit // perkMaxHealthBonus after apply
+            let bonus = CaveRun.maxHealthPerkBonus // perkMaxHealthBonus after apply
             healthThousandths = min(healthThousandths + bonus * 1000, (maxHealth + bonus) * 1000)
         }
 
@@ -1325,46 +1336,42 @@ public struct CaveRun {
         healthThousandths = min(healthThousandths, newMax * 1000)
     }
 
-    /// Applies player damage expressed in world damage units (creature contact,
-    /// explosion power, hazard damage), converted at this boundary with
-    /// `playerHitPointsPerDamageUnit`.
-    mutating func damagePlayer(units: Int, cause: DamageCause) {
-        damagePlayer(hitPoints: units * CaveRun.playerHitPointsPerDamageUnit, cause: cause)
-    }
-
-    /// The single player-damage sink. Clamps health at 0, records the cause,
-    /// starts the 30-tick protection timer, and ends the run on 0 health.
-    /// Callers keep their own gating (protection timer, immunity perks).
-    mutating func damagePlayer(hitPoints: Int, cause: DamageCause) {
-        guard hitPoints > 0 else { return }
-        healthThousandths = max(healthThousandths - hitPoints * 1000, 0)
+    /// The only way player health goes down, in thousandths of a hit point.
+    /// Records the cause and ends the run at 0; does nothing for a zero amount or
+    /// once the run has ended. Callers keep their own immunity checks.
+    mutating func damagePlayer(thousandths: Int, cause: DamageCause) {
+        guard thousandths > 0, outcome == .playing else { return }
+        if pendingPlayerAudio.shownHealthBeforeDamage == nil {
+            pendingPlayerAudio.shownHealthBeforeDamage = health
+        }
+        healthThousandths = max(healthThousandths - thousandths, 0)
         lastDamageCause = cause
-        damageProtectionTimer = 30
         if healthThousandths == 0 {
             killPlayer(cause: cause)
-        } else {
-            pendingPlayerAudio.hurtHitPoints += hitPoints
         }
     }
 
-    /// Ends the run with `cause`. The death sound plays only on the transition
-    /// out of `.playing`.
+    /// Ends the run with `cause`; the first cause is final.
     mutating func killPlayer(cause: DamageCause) {
-        let wasPlaying = outcome == .playing
+        guard outcome == .playing else { return }
         lastDamageCause = cause
         causeOfDeath = cause
         outcome = .died
-        if wasPlaying {
-            simulation.emitPlayerDeathAudio(position: character.cameraCenter)
-        }
+        simulation.emitPlayerDeathAudio(position: character.cameraCenter)
     }
 
-    /// Plays and clears the tick's accumulated player sounds. A death drops the hurt.
+    /// Plays and clears the tick's accumulated player sounds. A hurt plays when the
+    /// shown health dropped, at most once per `hurtAudioSpacingTicks`; a death drops it.
     mutating func flushPlayerAudio() {
         let pending = pendingPlayerAudio
         pendingPlayerAudio = PendingPlayerAudio()
-        if pending.hurtHitPoints > 0 && outcome == .playing {
-            simulation.emitPlayerHurtAudio(position: character.cameraCenter, damage: pending.hurtHitPoints)
+        if let before = pending.shownHealthBeforeDamage, outcome == .playing, health < before {
+            let tick = simulation.snapshot.tick
+            // Wrapping: the sanctuary restarts the tick within the same run.
+            if lastHurtAudioTick.map({ tick &- $0 >= CaveRun.hurtAudioSpacingTicks }) ?? true {
+                lastHurtAudioTick = tick
+                simulation.emitPlayerHurtAudio(position: character.cameraCenter, damage: before - health)
+            }
         }
         if pending.goldCells > 0 {
             simulation.emitGoldPickupAudio(position: character.cameraCenter, cells: pending.goldCells)
@@ -1460,41 +1467,23 @@ public struct CaveRun {
             + max(0, fallDistanceCells - veryHighFallCells) * veryHighFallHitPointsPerCell
     }
 
-    /// Returns the hazardous material (fire, lava, acid) at the character body's cells, if any.
-    ///
-    /// Player damage is uniformly 1 for fire, lava, and acid. This deliberately differs
-    /// from `ChimeWarden.Hazard`, where lava/acid cost 2 shield and hazards can ignite;
-    /// the two models are not unified. Player damage is 1 per tick for fire/lava/acid.
-    static func hazardMaterialAt(_ position: CellPosition,
-                                 materialAt: (CellPosition) -> Material) -> Material? {
-        for y in position.y..<(position.y + FixtureCharacter.height) {
-            for x in position.x..<(position.x + FixtureCharacter.width) {
-                let cell = CellPosition(x: x, y: y)
-                guard Simulation.coordinateBounds.contains(cell.x), Simulation.coordinateBounds.contains(cell.y) else { continue }
-                let mat = materialAt(cell)
-                switch mat {
-                case .fire:
-                    return .fire
-                case .lava:
-                    return .lava
-                case .acid:
-                    return .acid
-                default:
-                    break
+    /// Counts the lava, acid and fire cells in the body rectangle at `origin`.
+    /// `ChimeWarden.Hazard` has its own shield rule; the two are not unified.
+    static func hazardCellCounts(origin: CellPosition,
+                                 materialAt: (CellPosition) -> Material) -> (lava: Int, acid: Int, fire: Int) {
+        var counts = (lava: 0, acid: 0, fire: 0)
+        for y in origin.y..<(origin.y + FixtureCharacter.height) {
+            for x in origin.x..<(origin.x + FixtureCharacter.width) {
+                guard Simulation.coordinateBounds.contains(x), Simulation.coordinateBounds.contains(y) else { continue }
+                switch materialAt(CellPosition(x: x, y: y)) {
+                case .lava: counts.lava += 1
+                case .acid: counts.acid += 1
+                case .fire: counts.fire += 1
+                default: break
                 }
             }
         }
-        return nil
-    }
-
-    /// Maps a hazardous material to the corresponding `DamageCause` for death reporting.
-    static func hazardDamageCause(_ material: Material) -> DamageCause {
-        switch material {
-        case .fire: return .fire
-        case .lava: return .lava
-        case .acid: return .acid
-        default: return .contact
-        }
+        return counts
     }
 
     /// Paints a material for the next tick. Disabled after terminal outcome.
@@ -1809,11 +1798,18 @@ public struct CaveRun {
         simulation.takeRemovedChunks()
     }
 
-    /// Test-only: injects projectile paths and explosion damage for creature damage tests.
+    /// Test-only: injects projectile paths and explosion damage for damage tests.
     mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)],
                                    explosion: ExplosionDamageEvent?) {
+        testInjectDamage(projectilePaths: projectilePaths, explosions: explosion.map { [$0] } ?? [])
+    }
+
+    /// Test-only: the same with several blasts in one tick, in order.
+    mutating func testInjectDamage(projectilePaths: [(projectileId: UInt64, cells: [CellPosition], damageType: DamageType, damageBonus: Int, owner: ProjectileOwner)],
+                                   explosions: [ExplosionDamageEvent]) {
         simulation.lastProjectilePaths = projectilePaths
-        simulation.lastExplosionDamage = explosion
+        simulation.explosionDamageEvents = explosions
+        simulation.lastExplosionDamage = explosions.last
     }
 
     /// Test-only: spawns a pickup through the same path death loot uses.
@@ -2040,6 +2036,12 @@ public struct CaveRun {
         guard Int(state.healthThousandths) <= CaveRun.maxHealthCeiling * 1000 else {
             throw SaveError.invalidGameplayField(.health)
         }
+        // A bite pause never exceeds its species' pause.
+        guard state.creatures.allSatisfy({
+            (0...species(for: $0.kind).bitePauseTicks).contains($0.bitePauseRemaining)
+        }) else {
+            throw SaveError.invalidGameplayField(.creatureBitePause)
+        }
         // Wand count must be >= 1 (worker indexes wands[0])
         guard state.wands.count >= bounds.minWandCount && state.wands.count <= bounds.maxWandCount else {
             throw SaveError.wandCountOutOfRange(count: state.wands.count, min: bounds.minWandCount, max: bounds.maxWandCount)
@@ -2221,7 +2223,6 @@ public struct CaveRun {
         result.runStartTick = state.runStartTick
         result.causeOfDeath = state.causeOfDeath
         result.lastDamageCause = state.lastDamageCause
-        result.damageProtectionTimer = state.damageProtectionTimer
 
         // Reconstruct wands (loadout).
         result.wands = state.wands.map { wandState in
@@ -2279,6 +2280,7 @@ public struct CaveRun {
             creature.diedThisTick = creatureState.diedThisTick
             creature.movementPhase = creatureState.movementPhase
             creature.attackCooldownRemaining = creatureState.attackCooldownRemaining
+            creature.bitePauseRemaining = creatureState.bitePauseRemaining
             creature.windUpRemaining = creatureState.windUpRemaining
             creature.windUpTarget = creatureState.windUpTarget
             creature.chargeDirection = creatureState.chargeDirection

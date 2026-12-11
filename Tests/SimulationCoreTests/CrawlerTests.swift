@@ -257,7 +257,7 @@ final class CrawlerTests: XCTestCase {
         var run = try makeRun(creatures: [crawler])
 
         run.testInjectDamage(projectilePaths: [],
-                             explosion: ExplosionDamageEvent(center: spawn, power: 10, tick: 1))
+                             explosion: ExplosionDamageEvent(center: spawn, power: 10, radius: 10, tick: 1))
         run.advanceCreatures()
 
         XCTAssertEqual(run.creatures[0].health, 0)
@@ -273,7 +273,8 @@ final class CrawlerTests: XCTestCase {
 
         run.testInjectDamage(projectilePaths: [],
                              explosion: ExplosionDamageEvent(
-                                center: CellPosition(x: spawn.x + 20, y: spawn.y), power: 10, tick: 1))
+                                center: CellPosition(x: spawn.x + 20, y: spawn.y), power: 10, radius: 10,
+                                tick: 1))
         run.advanceCreatures()
 
         XCTAssertEqual(run.creatures[0].health, crawler.maxHealth)
@@ -288,8 +289,8 @@ final class CrawlerTests: XCTestCase {
 
         try run.advance(horizontal: 0, jump: false)
 
-        XCTAssertEqual(run.health, base.maxHealth - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
+        XCTAssertEqual(run.health, base.maxHealth - 6)
+        XCTAssertEqual(run.creatures[0].bitePauseRemaining, 20)
         XCTAssertEqual(run.creatures[0].state, .attack)
     }
 

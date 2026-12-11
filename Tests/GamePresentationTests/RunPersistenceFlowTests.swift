@@ -252,7 +252,7 @@ final class RunPersistenceFlowTests: XCTestCase {
         }
         for sidecar in [listed, loaded] {
             XCTAssertEqual(sidecar.health, 73)
-            XCTAssertEqual(sidecar.maxHealth, CaveRun.baseMaxHealth + CaveRun.playerHitPointsPerDamageUnit)
+            XCTAssertEqual(sidecar.maxHealth, CaveRun.baseMaxHealth + CaveRun.maxHealthPerkBonus)
             XCTAssertEqual(sidecar.wandSummary, "Firebolt +2")
         }
     }

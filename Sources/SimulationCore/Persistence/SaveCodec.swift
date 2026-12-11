@@ -1321,6 +1321,7 @@ public struct SaveCodec: Sendable {
                 diedThisTick: creature.diedThisTick,
                 movementPhase: creature.movementPhase,
                 attackCooldownRemaining: creature.attackCooldownRemaining,
+                bitePauseRemaining: creature.bitePauseRemaining,
                 windUpRemaining: creature.windUpRemaining,
                 windUpTarget: creature.windUpTarget,
                 chargeDirection: creature.chargeDirection,
@@ -1375,7 +1376,6 @@ public struct SaveCodec: Sendable {
             causeOfDeath: run.causeOfDeath,
             lastDamageCause: run.lastDamageCause,
             runStartTick: run.runStartTick,
-            damageProtectionTimer: run.damageProtectionTimer,
             fallLimit: run.fallLimit,
             nextCreatureId: run.nextCreatureId,
             maxGlobalExcavations: run.maxGlobalExcavations,
@@ -1560,7 +1560,6 @@ public struct SaveCodec: Sendable {
         encoder.writeDamageCauseCode(state.causeOfDeath)
         encoder.writeDamageCauseCode(state.lastDamageCause)
         encoder.writeU64(state.runStartTick)
-        encoder.writeI32(Int32(state.damageProtectionTimer))
         encoder.writeI32(Int32(state.fallLimit))
         encoder.writeU64(state.nextCreatureId)
         encoder.writeI32(Int32(state.maxGlobalExcavations))
@@ -1687,6 +1686,7 @@ public struct SaveCodec: Sendable {
             encoder.writeU8(creature.diedThisTick ? 1 : 0)
             encoder.writeI32(Int32(creature.movementPhase))
             encoder.writeI32(Int32(creature.attackCooldownRemaining))
+            encoder.writeI32(Int32(creature.bitePauseRemaining))
             encoder.writeI32(Int32(creature.windUpRemaining))
             if let target = creature.windUpTarget {
                 encoder.writeU8(1)
@@ -2086,7 +2086,6 @@ public struct SaveCodec: Sendable {
         let causeOfDeath = try damageCauseFromCodeCaveRun(try payloadU8())
         let lastDamageCause = try damageCauseFromCodeCaveRun(try payloadU8())
         let runStartTick = try payloadU64()
-        let damageProtectionTimer = Int(try payloadI32())
         let fallLimit = Int(try payloadI32())
         let nextCreatureId = try payloadU64()
         let maxGlobalExcavations = Int(try payloadI32())
@@ -2332,6 +2331,7 @@ public struct SaveCodec: Sendable {
             let diedThisTick = try payloadU8() == 1
             let movementPhase = Int(try payloadI32())
             let attackCooldownRemaining = Int(try payloadI32())
+            let bitePauseRemaining = Int(try payloadI32())
             let windUpRemaining = Int(try payloadI32())
             let windUpTargetPresent = try payloadU8()
             let windUpTarget: CellPosition?
@@ -2381,6 +2381,7 @@ public struct SaveCodec: Sendable {
                 diedThisTick: diedThisTick,
                 movementPhase: movementPhase,
                 attackCooldownRemaining: attackCooldownRemaining,
+                bitePauseRemaining: bitePauseRemaining,
                 windUpRemaining: windUpRemaining,
                 windUpTarget: windUpTarget,
                 chargeDirection: chargeDirection,
@@ -2467,7 +2468,6 @@ public struct SaveCodec: Sendable {
             causeOfDeath: causeOfDeath,
             lastDamageCause: lastDamageCause,
             runStartTick: runStartTick,
-            damageProtectionTimer: damageProtectionTimer,
             fallLimit: fallLimit,
             nextCreatureId: nextCreatureId,
             maxGlobalExcavations: maxGlobalExcavations,

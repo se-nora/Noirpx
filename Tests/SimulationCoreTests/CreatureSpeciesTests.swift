@@ -20,7 +20,9 @@ final class CreatureSpeciesTests: XCTestCase {
             XCTAssertGreaterThan(species.moveInterval, 0, "\(species.id): moveInterval must be positive")
             XCTAssertGreaterThan(species.detectionRadius, 0, "\(species.id): detectionRadius must be positive")
             XCTAssertGreaterThan(species.loseInterestRadius, 0, "\(species.id): loseInterestRadius must be positive")
-            XCTAssertGreaterThanOrEqual(species.contactDamage, 0, "\(species.id): contactDamage must be non-negative")
+            XCTAssertGreaterThanOrEqual(species.biteHitPoints, 0, "\(species.id): biteHitPoints must be non-negative")
+            XCTAssertGreaterThanOrEqual(species.bitePauseTicks, 0, "\(species.id): bitePauseTicks must be non-negative")
+            XCTAssertGreaterThanOrEqual(species.shotHitPoints, 0, "\(species.id): shotHitPoints must be non-negative")
             XCTAssertGreaterThanOrEqual(species.materialDamageCooldown, 0, "\(species.id): materialDamageCooldown must be non-negative")
             XCTAssertGreaterThanOrEqual(species.explosionDamage, 0, "\(species.id): explosionDamage must be non-negative")
             XCTAssertGreaterThanOrEqual(species.projectileDamage, 0, "\(species.id): projectileDamage must be non-negative")
@@ -88,7 +90,9 @@ final class CreatureSpeciesTests: XCTestCase {
         XCTAssertEqual(crawler.moveInterval, 6)
         XCTAssertEqual(crawler.detectionRadius, 30)
         XCTAssertEqual(crawler.loseInterestRadius, 45)
-        XCTAssertEqual(crawler.contactDamage, 1)
+        XCTAssertEqual(crawler.biteHitPoints, 6)
+        XCTAssertEqual(crawler.bitePauseTicks, 20)
+        XCTAssertEqual(crawler.shotHitPoints, 7)
         XCTAssertEqual(crawler.materialDamageCooldown, 30)
         XCTAssertEqual(crawler.explosionDamage, 2)
         XCTAssertEqual(crawler.projectileDamage, 1)
@@ -96,6 +100,32 @@ final class CreatureSpeciesTests: XCTestCase {
         XCTAssertEqual(crawler.goldDropCount, 5)
         XCTAssertEqual(crawler.movementMode, .ground)
         XCTAssertEqual(crawler.attackMode, .melee)
+    }
+
+    /// Player damage per creature kind: bite HP, ticks between bites, shot HP.
+    func testDamageTableMatchesGoal() {
+        let table: [Creature.Kind: [Int]] = [
+            .crawler: [6, 20, 7], .basher: [14, 30, 14], .scuttler: [6, 20, 7], .bounder: [6, 20, 7],
+            .skitter: [6, 20, 7], .emberwing: [6, 20, 7], .slimeskimmer: [6, 20, 7],
+            .crystalstalker: [14, 30, 7], .spitling: [0, 0, 14], .chargeshade: [14, 30, 0],
+            .burstback: [0, 0, 7], .turretmoth: [0, 0, 14], .healmender: [0, 0, 0],
+            .cowardmite: [0, 0, 0], .suicidegrub: [0, 0, 0], .smallWorm: [6, 20, 0],
+            .largeWorm: [17, 30, 0], .broodmaw: [14, 30, 0], .broodmite: [6, 20, 0],
+            .splitwing: [6, 20, 0], .splitling: [0, 0, 0]
+        ]
+        for kind in Creature.Kind.allCases {
+            let entry = species(for: kind)
+            XCTAssertEqual([entry.biteHitPoints, entry.bitePauseTicks, entry.shotHitPoints], table[kind], kind.rawValue)
+        }
+    }
+
+    /// Player shot damage is `shotHitPoints` alone, so no creature blueprint may carry a bonus.
+    func testCreatureBlueprintsHaveNoDamageBonus() throws {
+        for kind in Creature.Kind.allCases {
+            guard let id = species(for: kind).projectileBlueprintId else { continue }
+            let blueprint = try XCTUnwrap(RecipeRegistry.blueprintById[id], kind.rawValue)
+            XCTAssertEqual(blueprint.damageBonus, 0, kind.rawValue)
+        }
     }
 
     func testLookupByKindAndId() {
@@ -117,7 +147,6 @@ final class CreatureSpeciesTests: XCTestCase {
         XCTAssertEqual(crawler.moveInterval, species.moveInterval)
         XCTAssertEqual(crawler.detectionRadius, species.detectionRadius)
         XCTAssertEqual(crawler.loseInterestRadius, species.loseInterestRadius)
-        XCTAssertEqual(crawler.contactDamage, species.contactDamage)
         XCTAssertEqual(crawler.materialDamageCooldown, species.materialDamageCooldown)
         XCTAssertEqual(crawler.explosionDamage, species.explosionDamage)
         XCTAssertEqual(crawler.projectileDamage, species.projectileDamage)

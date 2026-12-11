@@ -69,7 +69,6 @@ final class SaveDecodeHardeningTests: XCTestCase {
             causeOfDeath: state.causeOfDeath,
             lastDamageCause: state.lastDamageCause,
             runStartTick: state.runStartTick,
-            damageProtectionTimer: state.damageProtectionTimer,
             fallLimit: state.fallLimit,
             nextCreatureId: state.nextCreatureId,
             maxGlobalExcavations: state.maxGlobalExcavations,

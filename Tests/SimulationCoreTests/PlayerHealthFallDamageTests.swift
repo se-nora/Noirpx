@@ -59,19 +59,18 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         XCTAssertEqual(run.maxHealth, 100)
     }
 
-    func testDamageUnitsConvertAtPlayerBoundary() throws {
+    func testDamagePlayerSubtractsThousandths() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        run.damagePlayer(units: 1, cause: .fire)
-        XCTAssertEqual(run.health, 100 - CaveRun.playerHitPointsPerDamageUnit)
-        XCTAssertEqual(run.health, 70)
+        run.damagePlayer(thousandths: 33, cause: .fire)
+        XCTAssertEqual(run.healthThousandths, 99_967)
+        XCTAssertEqual(run.health, 100)
         XCTAssertEqual(run.lastDamageCause, .fire)
-        XCTAssertEqual(run.damageProtectionTimer, 30)
         XCTAssertEqual(run.outcome, .playing)
     }
 
     func testDamagePlayerClampsAtZeroAndRecordsDeath() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        run.damagePlayer(units: 6, cause: .explosion)
+        run.damagePlayer(thousandths: 180_000, cause: .explosion)
         XCTAssertEqual(run.health, 0)
         XCTAssertEqual(run.outcome, .died)
         XCTAssertEqual(run.causeOfDeath, .explosion)
@@ -80,11 +79,10 @@ final class PlayerHealthFallDamageTests: XCTestCase {
 
     func testDamagePlayerIgnoresNonPositiveDamage() throws {
         var run = try CaveRun(seed: 42, width: 128, height: 64)
-        run.damagePlayer(hitPoints: 0, cause: .fallDamage)
-        run.damagePlayer(hitPoints: -5, cause: .fallDamage)
+        run.damagePlayer(thousandths: 0, cause: .fallDamage)
+        run.damagePlayer(thousandths: -5, cause: .fallDamage)
         XCTAssertEqual(run.health, 100)
         XCTAssertNil(run.lastDamageCause)
-        XCTAssertEqual(run.damageProtectionTimer, 0)
     }
 
     func testDisplayHealthRoundsUp() {
@@ -334,16 +332,14 @@ final class PlayerHealthFallDamageTests: XCTestCase {
         XCTAssertFalse(run.character.landedThisTick)
     }
 
-    func testLandingDuringProtectionDoesNoFallDamage() throws {
+    func testRecentHitDoesNotReduceFallDamage() throws {
         var run = try run(solids: floor, character: FixtureCharacter(position: CellPosition(x: 0, y: 60)))
-        // Start a protection window that outlasts the fall's last tick.
         var probe = run
         try advanceUntilLanding(&probe)
-        let ticksToLand = Int(probe.currentTick - run.currentTick)
-        XCTAssertLessThan(ticksToLand, 30)
-        run.damagePlayer(units: 1, cause: .contact)
+        XCTAssertLessThan(probe.health, 100)
+        run.damagePlayer(thousandths: 6_000, cause: .contact)
         try advanceUntilLanding(&run)
-        XCTAssertEqual(run.health, 70, "only the contact hit; the landing was protected")
-        XCTAssertEqual(run.lastDamageCause, .contact)
+        XCTAssertEqual(run.health, probe.health - 6)
+        XCTAssertEqual(run.lastDamageCause, .fallDamage)
     }
 }

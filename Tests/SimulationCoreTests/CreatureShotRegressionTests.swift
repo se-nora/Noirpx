@@ -45,15 +45,12 @@ final class CreatureShotRegressionTests: XCTestCase {
         var run = try CreatureShotScene.make()
         XCTAssertEqual(run.creatures.map(\.id), [1])
         let startHealth = run.health
-        let bolt = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
-        let expectedDrop = (species(for: .turretmoth).projectileDamage + bolt.damageBonus)
-            * CaveRun.playerHitPointsPerDamageUnit
 
         let hitTick = try CreatureShotScene.advanceUntilHealthDrops(&run, limit: 200)
 
         XCTAssertNotNil(hitTick, "health never dropped within 200 ticks")
         guard hitTick != nil else { return }
-        XCTAssertEqual(startHealth - run.health, expectedDrop)
+        XCTAssertEqual(startHealth - run.health, species(for: .turretmoth).shotHitPoints)
     }
 
     func testTurretmothTakesNoDamageFromItsOwnShot() throws {

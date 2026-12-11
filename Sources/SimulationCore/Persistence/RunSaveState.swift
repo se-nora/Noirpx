@@ -69,7 +69,6 @@ public struct RunSaveState: Equatable, Sendable {
     public let causeOfDeath: CaveRun.DamageCause?
     public let lastDamageCause: CaveRun.DamageCause?
     public let runStartTick: UInt64
-    public let damageProtectionTimer: Int
     public let fallLimit: Int
     public let nextCreatureId: UInt64
     public let maxGlobalExcavations: Int
@@ -132,7 +131,6 @@ public struct RunSaveState: Equatable, Sendable {
         causeOfDeath: CaveRun.DamageCause?,
         lastDamageCause: CaveRun.DamageCause?,
         runStartTick: UInt64,
-        damageProtectionTimer: Int,
         fallLimit: Int,
         nextCreatureId: UInt64,
         maxGlobalExcavations: Int,
@@ -176,7 +174,6 @@ public struct RunSaveState: Equatable, Sendable {
         self.causeOfDeath = causeOfDeath
         self.lastDamageCause = lastDamageCause
         self.runStartTick = runStartTick
-        self.damageProtectionTimer = damageProtectionTimer
         self.fallLimit = fallLimit
         self.nextCreatureId = nextCreatureId
         self.maxGlobalExcavations = maxGlobalExcavations

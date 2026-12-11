@@ -1059,7 +1059,6 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(decoded.causeOfDeath, run.causeOfDeath)
         XCTAssertEqual(decoded.lastDamageCause, run.lastDamageCause)
         XCTAssertEqual(decoded.runStartTick, run.runStartTick)
-        XCTAssertEqual(decoded.damageProtectionTimer, run.damageProtectionTimer)
         XCTAssertEqual(decoded.fallLimit, run.fallLimit)
         XCTAssertEqual(decoded.nextCreatureId, run.nextCreatureId)
         XCTAssertEqual(decoded.maxGlobalExcavations, run.maxGlobalExcavations)
@@ -1217,7 +1216,6 @@ final class SaveCodecTests: XCTestCase {
             causeOfDeath: run.causeOfDeath,
             lastDamageCause: run.lastDamageCause,
             runStartTick: run.runStartTick,
-            damageProtectionTimer: run.damageProtectionTimer,
             fallLimit: run.fallLimit,
             nextCreatureId: run.nextCreatureId,
             maxGlobalExcavations: run.maxGlobalExcavations,
@@ -1262,6 +1260,7 @@ final class SaveCodecTests: XCTestCase {
                     statuses: statuses, lastDamageSource: creature.lastDamageSource,
                     hitFlashTicksRemaining: creature.hitFlashTicksRemaining, diedThisTick: creature.diedThisTick,
                     movementPhase: creature.movementPhase, attackCooldownRemaining: creature.attackCooldownRemaining,
+                    bitePauseRemaining: creature.bitePauseRemaining,
                     windUpRemaining: creature.windUpRemaining, windUpTarget: creature.windUpTarget,
                     chargeDirection: creature.chargeDirection, segmentedBody: segmentedBody,
                     velocityX: Int(creature.velocity.x), velocityY: Int(creature.velocity.y)
@@ -1394,7 +1393,6 @@ final class SaveCodecTests: XCTestCase {
                 causeOfDeath: nil,
                 lastDamageCause: nil,
                 runStartTick: 0,
-                damageProtectionTimer: 0,
                 fallLimit: 100,
                 nextCreatureId: 1,
                 maxGlobalExcavations: 0,
@@ -1425,7 +1423,7 @@ final class SaveCodecTests: XCTestCase {
                 id: id, kind: .crawler, position: CellPosition(x: 0, y: 0), state: .idle,
                 direction: 1, health: 10, phase: 0, stateTicks: 0, damageCooldown: 0, armor: 0,
                 statuses: emptyStatuses, lastDamageSource: nil, hitFlashTicksRemaining: 0, diedThisTick: false,
-                movementPhase: 0, attackCooldownRemaining: 0, windUpRemaining: 0,
+                movementPhase: 0, attackCooldownRemaining: 0, bitePauseRemaining: 0, windUpRemaining: 0,
                 windUpTarget: nil, chargeDirection: nil, segmentedBody: nil,
                 velocityX: 0, velocityY: 0
             )
@@ -1578,7 +1576,6 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(state.causeOfDeath, run.causeOfDeath)
         XCTAssertEqual(state.lastDamageCause, run.lastDamageCause)
         XCTAssertEqual(state.runStartTick, run.runStartTick)
-        XCTAssertEqual(state.damageProtectionTimer, run.damageProtectionTimer)
         XCTAssertEqual(state.fallLimit, run.fallLimit)
         XCTAssertEqual(state.nextCreatureId, run.nextCreatureId)
         XCTAssertEqual(state.maxGlobalExcavations, run.maxGlobalExcavations)
@@ -1668,7 +1665,6 @@ final class SaveCodecTests: XCTestCase {
         XCTAssertEqual(restored.causeOfDeath, run.causeOfDeath)
         XCTAssertEqual(restored.lastDamageCause, run.lastDamageCause)
         XCTAssertEqual(restored.runStartTick, run.runStartTick)
-        XCTAssertEqual(restored.damageProtectionTimer, run.damageProtectionTimer)
         XCTAssertEqual(restored.fallLimit, run.fallLimit)
         XCTAssertEqual(restored.nextCreatureId, run.nextCreatureId)
         XCTAssertEqual(restored.maxGlobalExcavations, run.maxGlobalExcavations)
@@ -1795,7 +1791,7 @@ final class SaveCodecTests: XCTestCase {
             healthThousandths: state.healthThousandths, runGold: state.runGold, runKills: state.runKills,
             level: state.level, biomeName: state.biomeName, outcome: state.outcome,
             causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
-            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            runStartTick: state.runStartTick,
             fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
             maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
             wormExcavations: state.wormExcavations, activePerks: state.activePerks,
@@ -1827,7 +1823,7 @@ final class SaveCodecTests: XCTestCase {
             healthThousandths: state.healthThousandths, runGold: state.runGold, runKills: state.runKills,
             level: state.level, biomeName: state.biomeName, outcome: state.outcome,
             causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
-            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            runStartTick: state.runStartTick,
             fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
             maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
             wormExcavations: state.wormExcavations, activePerks: state.activePerks,
@@ -1894,7 +1890,7 @@ final class SaveCodecTests: XCTestCase {
             healthThousandths: state.healthThousandths, runGold: state.runGold, runKills: state.runKills,
             level: state.level, biomeName: state.biomeName, outcome: state.outcome,
             causeOfDeath: state.causeOfDeath, lastDamageCause: state.lastDamageCause,
-            runStartTick: state.runStartTick, damageProtectionTimer: state.damageProtectionTimer,
+            runStartTick: state.runStartTick,
             fallLimit: state.fallLimit, nextCreatureId: state.nextCreatureId,
             maxGlobalExcavations: state.maxGlobalExcavations, globalExcavatedCells: state.globalExcavatedCells,
             wormExcavations: state.wormExcavations, activePerks: state.activePerks,

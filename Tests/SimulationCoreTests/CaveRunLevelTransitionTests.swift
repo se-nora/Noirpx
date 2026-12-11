@@ -307,16 +307,17 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         control.character = FixtureCharacter(position: CellPosition(x: control.world.spawn.x, y: bandY))
         try paintFireOverBody(&control)
         try control.advance(horizontal: 0, jump: false)
-        XCTAssertLessThan(control.health, control.maxHealth, "Control: the painted fire damages an unlatched run")
+        XCTAssertLessThan(control.healthThousandths, control.maxHealth * 1000,
+                          "Control: the painted fire damages an unlatched run")
         XCTAssertEqual(control.lastDamageCause, .fire)
 
         run.character = FixtureCharacter(position: CellPosition(x: run.world.spawn.x, y: bandY))
         try run.advance(horizontal: 0, jump: false)
         XCTAssertTrue(run.isLevelComplete)
-        let healthAfterLatch = run.health
+        let healthAfterLatch = run.healthThousandths
         try paintFireOverBody(&run)
         try run.advance(horizontal: 0, jump: false)
-        XCTAssertEqual(run.health, healthAfterLatch, "No damage after completion latch")
+        XCTAssertEqual(run.healthThousandths, healthAfterLatch, "No damage after completion latch")
         XCTAssertEqual(run.outcome, .playing)
     }
 
@@ -571,7 +572,7 @@ final class CaveRunLevelTransitionTests: XCTestCase {
     func testRequestLevelCompleteRefusedAfterDeath() throws {
         var run = try CaveRun(seed: 1, width: 128, height: 64)
         run.testSetHealth(1)
-        run.damagePlayer(units: 1, cause: .lava)
+        run.damagePlayer(thousandths: 30_000, cause: .lava)
         XCTAssertEqual(run.outcome, .died, "Precondition: the run died")
         XCTAssertFalse(run.requestLevelComplete(), "requestLevelComplete must fail after death")
         XCTAssertFalse(run.isLevelComplete)

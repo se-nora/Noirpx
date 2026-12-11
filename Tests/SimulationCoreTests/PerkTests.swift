@@ -241,7 +241,7 @@ final class PerkTests: XCTestCase {
         XCTAssertTrue(sanctuary.activePerks.contains(.maxHealth))
         XCTAssertTrue(sanctuary.activePerks.contains(.extraLevitation))
         XCTAssertTrue(sanctuary.character.perkFireImmunity)
-        XCTAssertEqual(sanctuary.perkMaxHealthBonus, CaveRun.playerHitPointsPerDamageUnit)
+        XCTAssertEqual(sanctuary.perkMaxHealthBonus, CaveRun.maxHealthPerkBonus)
         XCTAssertEqual(sanctuary.character.perkExtraLevitationMultiplier, 1.5)
         XCTAssertEqual(sanctuary.character.effectiveMaxLevitationEnergy, 270)
         // Health should be full healed including perk bonus
@@ -356,7 +356,7 @@ final class PerkTests: XCTestCase {
         
         // Test maxHealth
         PerkEffectFactory.make(for: .maxHealth).apply(to: &run)
-        XCTAssertEqual(run.perkMaxHealthBonus, CaveRun.playerHitPointsPerDamageUnit)
+        XCTAssertEqual(run.perkMaxHealthBonus, CaveRun.maxHealthPerkBonus)
         PerkEffectFactory.make(for: .maxHealth).revert(from: &run)
         XCTAssertEqual(run.perkMaxHealthBonus, 0)
         
@@ -436,7 +436,7 @@ final class PerkTests: XCTestCase {
         XCTAssertEqual(run.character.perkGoldMagnetMultiplier, goldMultAfter1, "Gold mult unchanged")
         XCTAssertEqual(run.wands[0].manaRegenPerTick, wand0RegenAfter1, "Wand 0 regen unchanged")
         XCTAssertEqual(run.wands[1].manaRegenPerTick, wand1RegenAfter1, "Wand 1 regen unchanged")
-        XCTAssertEqual(run.perkMaxHealthBonus, CaveRun.playerHitPointsPerDamageUnit)
+        XCTAssertEqual(run.perkMaxHealthBonus, CaveRun.maxHealthPerkBonus)
         XCTAssertEqual(run.perkFasterManaRegenMultiplier, 1.5)
     }
 
@@ -497,7 +497,7 @@ final class PerkTests: XCTestCase {
         // Trigger explosion near character (simulate via testInjectDamage)
         let charPos = run.character.position
         let tick = run.simulation.snapshot.tick + 1
-        run.testInjectDamage(projectilePaths: [], explosion: ExplosionDamageEvent(center: charPos, power: 10, tick: tick))
+        run.testInjectDamage(projectilePaths: [], explosion: ExplosionDamageEvent(center: charPos, power: 10, radius: 3, tick: tick))
 
         let initialHealth = run.health
         try run.advance(horizontal: 0, jump: false)

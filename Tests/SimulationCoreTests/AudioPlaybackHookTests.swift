@@ -520,6 +520,7 @@ final class AudioPlaybackHookTests: XCTestCase {
             sim.lastExplosionDamage = ExplosionDamageEvent(
                 center: pos,
                 power: 200,
+                radius: 10,
                 tick: injectionTick,
                 damageType: .explosive
             )
@@ -559,6 +560,7 @@ final class AudioPlaybackHookTests: XCTestCase {
             sim.lastExplosionDamage = ExplosionDamageEvent(
                 center: pos,
                 power: 999,
+                radius: 10,
                 tick: injectionTick,
                 damageType: .explosive
             )
@@ -596,6 +598,7 @@ final class AudioPlaybackHookTests: XCTestCase {
             sim.lastExplosionDamage = ExplosionDamageEvent(
                 center: pos,
                 power: 999,
+                radius: 10,
                 tick: injectionTick,
                 damageType: .explosive
             )
@@ -636,6 +639,7 @@ final class AudioPlaybackHookTests: XCTestCase {
             sim.lastExplosionDamage = ExplosionDamageEvent(
                 center: pos,
                 power: 200,
+                radius: 10,
                 tick: injectionTick,
                 damageType: .fire
             )
@@ -722,7 +726,7 @@ final class AudioPlaybackHookTests: XCTestCase {
         let tick = run.currentTick
         run.mutateSimulation { sim in
             sim.lastProjectilePaths.removeAll(keepingCapacity: true)
-            sim.lastExplosionDamage = ExplosionDamageEvent(center: center, power: 999, tick: tick, damageType: .explosive)
+            sim.lastExplosionDamage = ExplosionDamageEvent(center: center, power: 999, radius: 10, tick: tick, damageType: .explosive)
         }
         run.advanceCreatures()
     }

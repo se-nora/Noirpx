@@ -61,19 +61,19 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
 
         let changes = try advance(&run, to: shot.hit + 60)
 
-        XCTAssertEqual(changes, [HealthChange(tick: shot.hit, amount: -60, cause: .creatureProjectile)])
+        XCTAssertEqual(changes, [HealthChange(tick: shot.hit, amount: -14, cause: .creatureProjectile)])
     }
 
-    func testProtectionOutlastsTheWholeCrossing() throws {
+    func testARecentHitDoesNotShieldFromAShot() throws {
         let shot = try measureShot()
         var run = try singleShotScene(firedAt: shot.fired)
         try advance(&run, to: shot.hit - 2)
-        run.damagePlayer(units: 1, cause: .contact)
+        run.damagePlayer(thousandths: 6_000, cause: .contact)
 
         try advance(&run, to: shot.hit + 60)
 
-        XCTAssertEqual(run.health, 70)
-        XCTAssertEqual(run.lastDamageCause, .contact)
+        XCTAssertEqual(run.health, 80)
+        XCTAssertEqual(run.lastDamageCause, .creatureProjectile)
     }
 
     func testShotStillDamagesAfterItsShooterDies() throws {
@@ -85,7 +85,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
 
         let changes = try advance(&run, to: shot.hit + 60)
 
-        XCTAssertEqual(changes, [HealthChange(tick: shot.hit, amount: -60, cause: .creatureProjectile)])
+        XCTAssertEqual(changes, [HealthChange(tick: shot.hit, amount: -14, cause: .creatureProjectile)])
     }
 
     func testOwnedShotsPassThroughTheBodyUnlessFriendlyFire() throws {
@@ -147,7 +147,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         let scene = try CreatureShotScene.make()
         let cells = [scene.character.position]
         let control = resolve([path(cells, owner: turretShot)], in: scene)
-        XCTAssertEqual(control.health, scene.health - 60)
+        XCTAssertEqual(control.health, scene.health - 14)
         XCTAssertEqual(control.lastDamageCause, .creatureProjectile)
 
         for owner in [ProjectileOwner.player, .world] {
@@ -157,20 +157,20 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         }
     }
 
-    func testSeveralShotsInOneTickAreOneHitOfTheMaximum() throws {
+    func testSeveralShotsInOneTickEachHurt() throws {
         let scene = try CreatureShotScene.make()
         let cells = [scene.character.position]
         let strong = path(cells, owner: turretShot)
-        let weak = path(cells, owner: .creature(id: 10, kind: .burstback))
+        let weak = path(cells, owner: .creature(id: 10, kind: .burstback), projectileId: 2)
 
         for paths in [[strong, weak], [weak, strong]] {
-            XCTAssertEqual(resolve(paths, in: scene).health, scene.health - 60)
+            XCTAssertEqual(resolve(paths, in: scene).health, scene.health - 21)
         }
     }
 
     /// Two of a burst's three shots cross the player together; the shooter's own
     /// paths start inside it. The flyer species walks, so it starts on the floor.
-    func testBurstbackVolleyIsOneHitPerProtectionWindowAndSparesItsShooter() throws {
+    func testBurstbackVolleyHurtsOncePerShotAndSparesItsShooter() throws {
         var cells: [CellPosition: Material] = [:]
         for x in 0...95 {
             for y in 0...10 {
@@ -180,11 +180,9 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         var run = try CaveRun.authored(seed: 1, width: 96, height: 40, cells: cells,
                                        playerPosition: CreatureShotScene.player)
         XCTAssertEqual(run.addCreature(kind: .burstback, at: CellPosition(x: 20, y: 11), direction: 1), 1)
-        let bolt = try XCTUnwrap(RecipeRegistry.blueprintById["firebolt"])
-        let oneShot = (species(for: .burstback).projectileDamage + bolt.damageBonus)
-            * CaveRun.playerHitPointsPerDamageUnit
 
         var changes: [HealthChange] = []
+        var shotsThatCrossed: Set<UInt64> = []
         var shotsInBodyAtFirstHit = 0
         var volleys = 0
         var shotsBefore = 0
@@ -194,10 +192,12 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
             let shots = run.simulation.projectiles
             if shots.count >= shotsBefore + 3 { volleys += 1 }
             shotsBefore = shots.count
+            let body = Set(run.character.bodyCells)
+            let crossing = shots.filter { $0.lastPath.contains(where: body.contains) }
+            shotsThatCrossed.formUnion(crossing.map(\.id))
             if run.health != before {
                 if changes.isEmpty {
-                    let body = Set(run.character.bodyCells)
-                    shotsInBodyAtFirstHit = shots.filter { $0.lastPath.contains(where: body.contains) }.count
+                    shotsInBodyAtFirstHit = crossing.count
                 }
                 changes.append(HealthChange(tick: run.currentTick, amount: run.health - before,
                                             cause: run.lastDamageCause))
@@ -209,9 +209,9 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
 
         XCTAssertEqual(volleys, 2)
         XCTAssertGreaterThanOrEqual(shotsInBodyAtFirstHit, 2)
-        XCTAssertEqual(changes.map(\.amount), [-oneShot, -oneShot])
-        XCTAssertEqual(changes.map(\.cause), [.creatureProjectile, .creatureProjectile])
-        XCTAssertGreaterThan(try XCTUnwrap(changes.last).tick - (try XCTUnwrap(changes.first)).tick, 30)
+        XCTAssertEqual(changes.first?.amount, -7 * shotsInBodyAtFirstHit)
+        XCTAssertEqual(run.health, 100 - 7 * shotsThatCrossed.count)
+        XCTAssertTrue(changes.allSatisfy { $0.cause == .creatureProjectile })
     }
 
     func testSaveFromThePreviousRulesVersionIsRejected() throws {
@@ -237,21 +237,21 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(other.creatures.first { $0.id == 1 }).health, turret.maxHealth)
     }
 
-    func testShotNeverCancelsABlastInTheSameTick() throws {
+    func testShotAndBlastInTheSameTickBothHurt() throws {
         let scene = try CreatureShotScene.make()
         let cell = scene.character.position
-        let blast = ExplosionDamageEvent(center: cell, power: 2, tick: scene.currentTick)
+        let blast = ExplosionDamageEvent(center: cell, power: 2, radius: 3, tick: scene.currentTick)
         let shot = path([cell], owner: turretShot)
 
         let both = resolve([shot], explosion: blast, in: scene)
         let blastOnly = resolve([], explosion: blast, in: scene)
         let shotOnly = resolve([shot], in: scene)
 
-        XCTAssertEqual(blastOnly.health, scene.health - 60)
+        XCTAssertEqual(blastOnly.health, scene.health - 18)
         XCTAssertEqual(blastOnly.lastDamageCause, .explosion)
-        XCTAssertEqual(both.health, blastOnly.health)
-        XCTAssertEqual(both.lastDamageCause, .explosion)
-        XCTAssertEqual(shotOnly.health, scene.health - 60)
+        XCTAssertEqual(both.health, scene.health - 32)
+        XCTAssertEqual(both.lastDamageCause, .creatureProjectile)
+        XCTAssertEqual(shotOnly.health, scene.health - 14)
         XCTAssertEqual(shotOnly.lastDamageCause, .creatureProjectile)
     }
 
@@ -276,7 +276,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
 
     func testLethalShotRecordsItsCauseOfDeath() throws {
         var run = try CreatureShotScene.make()
-        run.testSetHealth(30)
+        run.testSetHealth(14)
 
         _ = try CreatureShotScene.advanceUntilHealthDrops(&run, limit: 200)
 
@@ -286,7 +286,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
 
     func testCreatureShotDeathSurvivesSaveAndRestore() throws {
         var run = try CaveRun(seed: 1, width: 128, height: 64)
-        run.damagePlayer(units: 4, cause: .creatureProjectile)
+        run.damagePlayer(thousandths: 120_000, cause: .creatureProjectile)
         let codec = SaveCodec()
 
         let decoded = try codec.decodeRun(try codec.encodeRun(run))
@@ -315,7 +315,7 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         let base = try CaveRun(seed: 1, width: 128, height: 64)
         for cause in CaveRun.DamageCause.allCases {
             var run = base
-            run.damagePlayer(units: 1, cause: cause)
+            run.damagePlayer(thousandths: 30_000, cause: cause)
             XCTAssertEqual(try codec.decodeRun(try codec.encodeRun(run)).lastDamageCause, cause)
         }
 
@@ -339,8 +339,9 @@ final class CreatureShotPlayerDamageTests: XCTestCase {
         XCTAssertEqual(first.lastDamageCause, .creatureProjectile)
     }
 
-    private func path(_ cells: [CellPosition], owner: ProjectileOwner, damageBonus: Int = 0) -> ShotPath {
-        (projectileId: 1, cells: cells, damageType: .physical, damageBonus: damageBonus, owner: owner)
+    private func path(_ cells: [CellPosition], owner: ProjectileOwner, damageBonus: Int = 0,
+                      projectileId: UInt64 = 1) -> ShotPath {
+        (projectileId: projectileId, cells: cells, damageType: .physical, damageBonus: damageBonus, owner: owner)
     }
 
     /// A copy of `scene` after one creature pass over the injected damage.

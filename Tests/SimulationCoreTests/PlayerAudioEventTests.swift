@@ -73,6 +73,7 @@ final class PlayerAudioEventTests: XCTestCase {
 
     func testNonLethalHitEmitsOneHurtWithTickDamage() throws {
         var run = try makeRun(extra: lavaFloor)
+        run.healthThousandths = 99_500
         let mock = attach(to: &run)
         let healthBefore = run.health
 
@@ -88,8 +89,8 @@ final class PlayerAudioEventTests: XCTestCase {
         var run = try makeRun()
         let mock = attach(to: &run)
 
-        run.damagePlayer(hitPoints: 10, cause: .contact)
-        run.damagePlayer(hitPoints: 15, cause: .explosion)
+        run.damagePlayer(thousandths: 10_000, cause: .contact)
+        run.damagePlayer(thousandths: 15_000, cause: .explosion)
         XCTAssertEqual(playerEvents(mock), [], "hurt waits for the end of the tick")
         run.flushPlayerAudio()
         run.flushPlayerAudio()
@@ -98,9 +99,26 @@ final class PlayerAudioEventTests: XCTestCase {
                                                         damage: 25, tick: run.currentTick)])
     }
 
+    func testHurtSpacing() throws {
+        var run = try makeRun()
+        let mock = attach(to: &run)
+        let start = run.currentTick
+
+        for _ in 0..<41 {
+            run.damagePlayer(thousandths: 1_000, cause: .contact)
+            try run.advance(horizontal: 0, jump: false)
+        }
+
+        let hurtTicks = playerEvents(mock).compactMap { event -> UInt64? in
+            guard case .playerHurt(_, _, let tick) = event else { return nil }
+            return tick
+        }
+        XCTAssertEqual(hurtTicks, [start + 1, start + 21, start + 41])
+    }
+
     func testLethalHitEmitsDeathAndNoHurt() throws {
         var run = try makeRun(extra: lavaFloor)
-        run.testSetHealth(CaveRun.playerHitPointsPerDamageUnit)
+        run.healthThousandths = 500
         let mock = attach(to: &run)
 
         try run.advance(horizontal: 0, jump: false)
@@ -114,7 +132,7 @@ final class PlayerAudioEventTests: XCTestCase {
         var run = try makeRun()
         let mock = attach(to: &run)
 
-        run.damagePlayer(hitPoints: 10, cause: .contact)
+        run.damagePlayer(thousandths: 10_000, cause: .contact)
         run.killPlayer(cause: .fellBelowLimit)
         run.flushPlayerAudio()
 
@@ -330,7 +348,7 @@ final class PlayerAudioEventTests: XCTestCase {
         let mock = attach(to: &run)
 
         run.testInjectDamage(projectilePaths: [],
-                             explosion: ExplosionDamageEvent(center: target, power: 5,
+                             explosion: ExplosionDamageEvent(center: target, power: 5, radius: 3,
                                                              tick: run.currentTick, damageType: .explosive))
         run.advanceCreatures()
 
@@ -365,7 +383,7 @@ final class PlayerAudioEventTests: XCTestCase {
             case 2: XCTAssertTrue(run.throwFlask(at: CellPosition(x: 40, y: 9)))
             case 3: try run.castSpell(blueprint: blueprint, target: CellPosition(x: 10, y: 9))
             case 4: run.testAppendPickup(.gold(amount: 4), at: CellPosition(x: 49, y: 5))
-            case 5: run.damagePlayer(hitPoints: 10, cause: .contact)
+            case 5: run.damagePlayer(thousandths: 10_000, cause: .contact)
             default: break
             }
         }

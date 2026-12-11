@@ -16,6 +16,7 @@ public struct CreatureSaveState: Equatable, Sendable {
     public let diedThisTick: Bool
     public let movementPhase: Int
     public let attackCooldownRemaining: Int
+    public let bitePauseRemaining: Int
     public let windUpRemaining: Int
     public let windUpTarget: CellPosition?
     public let chargeDirection: Int?
@@ -40,6 +41,7 @@ public struct CreatureSaveState: Equatable, Sendable {
         diedThisTick: Bool,
         movementPhase: Int,
         attackCooldownRemaining: Int,
+        bitePauseRemaining: Int,
         windUpRemaining: Int,
         windUpTarget: CellPosition?,
         chargeDirection: Int?,
@@ -63,6 +65,7 @@ public struct CreatureSaveState: Equatable, Sendable {
         self.diedThisTick = diedThisTick
         self.movementPhase = movementPhase
         self.attackCooldownRemaining = attackCooldownRemaining
+        self.bitePauseRemaining = bitePauseRemaining
         self.windUpRemaining = windUpRemaining
         self.windUpTarget = windUpTarget
         self.chargeDirection = chargeDirection

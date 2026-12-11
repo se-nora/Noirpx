@@ -253,7 +253,9 @@ final class SaveResumeTests: XCTestCase {
         XCTAssertEqual(decoded.runKills, control.runKills, file: file, line: line)
         XCTAssertEqual(decoded.runStartTick, control.runStartTick, file: file, line: line)
         XCTAssertEqual(decoded.causeOfDeath, control.causeOfDeath, file: file, line: line)
-        XCTAssertEqual(decoded.damageProtectionTimer, control.damageProtectionTimer, file: file, line: line)
+        XCTAssertEqual(decoded.healthThousandths, control.healthThousandths, file: file, line: line)
+        XCTAssertEqual(decoded.creatures.map(\.bitePauseRemaining), control.creatures.map(\.bitePauseRemaining),
+                       file: file, line: line)
         XCTAssertEqual(decoded.fallLimit, control.fallLimit, file: file, line: line)
         XCTAssertEqual(decoded.nextCreatureId, control.nextCreatureId, file: file, line: line)
         XCTAssertEqual(decoded.activePerks, control.activePerks, file: file, line: line)
@@ -588,6 +590,48 @@ final class SaveResumeTests: XCTestCase {
         }
         assertWandRuntimesMatch(decControllers.map { $0.saveRuntimeState() },
                                 controllers.map { $0.saveRuntimeState() })
+    }
+
+    // MARK: - Damage state resume
+
+    /// Save and restore through the canonical codec.
+    private func roundTrip(_ run: CaveRun) throws -> CaveRun {
+        let controllers = run.wands.indices.map { makeWandController(for: run, wandIndex: $0) }
+        let wandRuntime = captureWandRuntime(controllers: controllers)
+        let state = try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntime))
+        let codec = SaveCodec()
+        return try CaveRun.restore(from: try codec.decodeRun(try codec.encodeRun(state)))
+    }
+
+    func testBitePauseSurvivesRestore() throws {
+        var control = try CaveRun(seed: 42)
+        _ = control.addCreature(kind: .crawler, at: control.character.position)
+        try control.advance(horizontal: 0, jump: false)
+        XCTAssertEqual(control.creatures.last?.bitePauseRemaining, 20)
+
+        var restored = try roundTrip(control)
+        XCTAssertEqual(restored.creatures.map(\.bitePauseRemaining), control.creatures.map(\.bitePauseRemaining))
+
+        for tick in 1...25 {
+            for index in control.creatures.indices {
+                let anchor = control.character.position
+                control.testMutateCreature(at: index) { $0.position = anchor }
+                restored.testMutateCreature(at: index) { $0.position = anchor }
+            }
+            try control.advance(horizontal: 0, jump: false)
+            try restored.advance(horizontal: 0, jump: false)
+            XCTAssertEqual(restored.healthThousandths, control.healthThousandths, "tick \(tick)")
+        }
+    }
+
+    func testHazardHealthSurvivesRestore() throws {
+        var control = try CaveRun(seed: 42)
+        control.damagePlayer(thousandths: 33, cause: .fire)
+
+        let restored = try roundTrip(control)
+
+        XCTAssertEqual(restored.healthThousandths, 99_967)
+        XCTAssertEqual(restored.health, 100)
     }
 
     // MARK: - Terminal outcome resume

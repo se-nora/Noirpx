@@ -27,7 +27,7 @@ final class MaterialVelocitySaveTests: XCTestCase {
             characterLastLandingImpactVelocity: 0,
             healthThousandths: 3000, runGold: 0, runKills: 0, level: 1, biomeName: "test",
             outcome: .playing, causeOfDeath: nil, lastDamageCause: nil,
-            runStartTick: 0, damageProtectionTimer: 0, fallLimit: 100,
+            runStartTick: 0, fallLimit: 100,
             nextCreatureId: 1, maxGlobalExcavations: 0, globalExcavatedCells: 0,
             wormExcavations: [], activePerks: [], flaskCapacity: 10, flaskContents: [],
             wands: [], wandRuntimes: [],

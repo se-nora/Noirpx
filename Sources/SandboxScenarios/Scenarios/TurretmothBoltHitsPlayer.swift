@@ -8,7 +8,7 @@ extension SandboxScenario {
         title: "Turretmoth bolt hits the player",
         summary: "A turretmoth in a shallow pit fires one bolt that takes health from the idle player.",
         durationTicks: 73,
-        durationRationale: "The bolt is fired at tick 5 from near the edge of the turret's detection range and hits at tick 53; 20 ticks show the aftermath, ending before a second bolt (hit at tick 92) would kill the player.",
+        durationRationale: "The bolt is fired at tick 5 from near the edge of the turret's detection range and hits at tick 53; 20 ticks show the aftermath, ending before a second bolt hits at tick 92.",
         worldWidth: 128,
         worldHeight: 72,
         seed: 1,

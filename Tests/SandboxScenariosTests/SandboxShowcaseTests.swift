@@ -689,7 +689,7 @@ final class SandboxShowcaseTests: XCTestCase {
             health = runner.run.health
         }
 
-        XCTAssertEqual(drops.map(\.amount), [60], "exactly one hit")
+        XCTAssertEqual(drops.map(\.amount), [14], "exactly one hit")
         let hit = try XCTUnwrap(drops.first)
         XCTAssertEqual(hit.cause, .creatureProjectile)
         XCTAssertLessThanOrEqual(hit.tick, scenario.durationTicks - 15, "time box shows the aftermath of the hit")

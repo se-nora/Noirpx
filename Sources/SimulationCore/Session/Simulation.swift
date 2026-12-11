@@ -230,8 +230,10 @@ public struct Simulation {
 
     /// Pending explosions queued from material behaviors, processed FIFO after the material pass.
     var pendingExplosions: [ExplosionInput] = []
-    /// Explosion damage event from the completed tick; read by CaveRun for health application (deferred to player-health goal).
+    /// Explosion damage event from the completed tick; read by CaveRun for creature damage.
     var lastExplosionDamage: ExplosionDamageEvent?
+    /// Every explosion of the completed tick, in order; read by CaveRun for player damage.
+    var explosionDamageEvents: [ExplosionDamageEvent] = []
     /// Presentation-only blast flash cells from the completed tick; excluded from digest.
     var lastBlastFlash: BlastFlash = BlastFlash(cells: [], tick: 0)
     /// Head cursor for O(1) FIFO drain of pendingExplosions. Advanced by drainPendingExplosions;
@@ -829,6 +831,7 @@ public struct Simulation {
 
         // Reset explosion damage for this tick.
         lastExplosionDamage = nil
+        explosionDamageEvents.removeAll(keepingCapacity: true)
         // Reset projectile paths for this tick.
         lastProjectilePaths.removeAll(keepingCapacity: true)
 
@@ -2254,8 +2257,10 @@ extension Simulation {
         let power = input.power
 
         // Record damage event for this explosion regardless of destruction.
-        // Character-proximity health application is deferred to player-health goal.
-        lastExplosionDamage = ExplosionDamageEvent(center: input.center, power: input.power, tick: tick, damageType: .explosive)
+        let damageEvent = ExplosionDamageEvent(center: input.center, power: input.power, radius: input.radius,
+                                               tick: tick, damageType: .explosive)
+        lastExplosionDamage = damageEvent
+        explosionDamageEvents.append(damageEvent)
 
         // Emit audio event for explosion (non-blocking, host handles playback).
         audioPlayback?.play(.explosion(center: input.center, power: input.power, velocity: CellVelocity.zero, tick: tick))

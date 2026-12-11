@@ -55,3 +55,24 @@ Explosions that hurt what they visibly hit are part of `PLAN.md` pillar 1.
   painted blast destroys a creature inside a large crater while a player
   outside the reach keeps full health, with a box test for both. The
   fingerprint is re-recorded and the merge report shows the change.
+
+## Result
+
+A blast damages a creature whose centre is within Chebyshev distance 4 of the
+blast centre or inside the blast disk, so a large painted blast hurts what it
+craters. Along an axis the reach is `explosionDamageReach(radius:)` =
+`max(radius, 4)`. The player's damage rule is unchanged.
+
+| Blast | Reach before | Reach after |
+|---|---|---|
+| Standard bomb (radius 3) | 4 | 4 |
+| Explosive spell (`gunpowder_blast`, radius 3) | 4 | 4 |
+| Painted, radius 1 | 4 | 4 |
+| Painted, radius 32 | 4 | 32 |
+| Painted, radius 128 | 4 | 128 |
+
+No replay golden changed; `SaveCodec.rulesVersion` stays 22. Showcase scenario
+`painted-blast-creature-reach`: the crawler dies in tick 31, the view settles at
+tick 84 (free blood excluded, it keeps flowing), duration 90.
+
+Unverified: iOS Simulator behavior and physical devices.

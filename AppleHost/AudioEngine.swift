@@ -42,12 +42,12 @@ import AppKit
 ///
 /// While `worldProvider` is set, `play(_:)` also muffles a positioned sound by
 /// the occluding cells between it and the listener. In `.deterministic` mode
-/// occlusion is NOT applied at play time; it is computed in `drainPending()`
-/// using the provider and listener position captured at drain time, so that
-/// `renderDeterministicBuffer()` reflects occlusion identically across runs.
+/// occlusion is NOT applied at play time; `play()` stores the play-time
+/// spatial gain and the play-time listener position. `drainPending()` reads
+/// the provider once and applies occlusion using the stored listener position,
+/// so that batching on `audioQueue` cannot change the buffer.
 /// In `.deterministic` mode, `router.deterministicSink` receives the
 /// **occluded** effective volume; in other modes it receives the pre-occlusion volume.
-
 /// Extracts the spatial position from an `AudioEvent`, or `nil` for positionless events.
 extension AudioEvent {
     var position: CellPosition? {
@@ -136,6 +136,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let sound: LoadedSound?
         let soundKey: String?
         let position: CellPosition?
+        /// Listener position at play time. Used in .deterministic mode for
+        /// occlusion so that pan, spatial gain, and occlusion share the same
+        /// listener snapshot. Batching on audioQueue then cannot change the buffer.
+        let listenerPosition: CellPosition?
         let tick: UInt64
         /// Doppler pitch multiplier (1.0 = no shift). Computed at play time.
         let rate: Float

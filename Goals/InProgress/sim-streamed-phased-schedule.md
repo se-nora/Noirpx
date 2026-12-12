@@ -37,4 +37,43 @@ Non-goals: removing scan (`sim-retire-scan-schedule`), new streamed content.
 
 ## Result
 
-Written at delivery.
+The streamed world's material pass runs on the phased schedule. `StreamedWorld`
+and `StreamedRun` take `workers:` (default 1, outside 1...64 throws), the app
+host passes its phased worker count, and the streaming benchmarks run at that
+count. Results are equal for 1, 2 and 4 workers. Three streamed replay goldens
+are re-recorded; the phased table is unchanged.
+
+`SimBenchmark` on a loaded Mac, median tick p95 of 5 alternating pairs:
+`--streaming` 477 us before, 390 us after; `--streaming-priority` 693 us before,
+629 us after.
+
+Changed test expectations: `testDifferentSeedOrInputDiffers` compares the pad
+chunk's sand count mid-run and the store instead of the final digest (with keyed
+draws the stroke no longer reaches the chunks resident at the end), and the
+`PhasedScheduleTests` thread-ID upper bound is 16 instead of 4 (the count unions
+the threads of all four phases).
+
+No showcase scenario: the material rules are unchanged, only the streamed
+world's update order moves, sandbox scenarios run on non-streamed simulations,
+and capture does not support streamed runs.
+
+Unverified:
+- Slow tier: not run at the final commit before delivery. The merge gate
+  (`checks.sh --full`) runs it and refuses the merge on failure.
+- Visual check: the Release app showed sand falling down a shaft, a sand pile at
+  rest on a floor and walking changing `position.x`, but no single batch of sand
+  both in flight and then at rest.
+- One `--streaming-priority` run after the change had a single 31 ms tick; cause
+  unknown.
+- No physical-iPhone timing. The headless-app Streamed Run row in PLAN.md is
+  still the scan measurement.
+
+Left over:
+- The 256 acting-cell budget is derived on scan; the phased `--streaming` peak is
+  248 (225 before). Follow-up: `streamed-acting-budget-phased`.
+  `persistent-lava-budget-and-balance` still quotes the 225 peak.
+- Three doc comments in `Sources/AppleHost/SimulationWorker.swift`
+  (`hostPhasedWorkerCount`, `init(phasedWorkerCount:)`,
+  `CaveRunSession.phasedWorkerCount`) name only the Cave Run; they now apply to
+  streamed runs too. For `world-streaming-host-priority-residency`, which edits
+  that file.

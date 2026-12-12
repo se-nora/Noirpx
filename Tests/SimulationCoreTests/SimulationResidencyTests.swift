@@ -94,8 +94,8 @@ final class SimulationResidencyTests: XCTestCase {
 
     /// Pins the removed install edge-wake: resting sand at the bottom row of an
     /// acting chunk falls into a chunk installed below it as soon as that chunk
-    /// joins the active region, because every acting cell is a phased unit
-    /// whatever its dirty rect.
+    /// joins the active region, because every acting cell of an active chunk
+    /// lies inside a phased unit, whatever the chunk's dirty rect.
     func testRestingSandAboveNewlyActiveChunkFallsWithoutNeighbourWake() throws {
         var simulation = try gatedSimulation()
         let upper = ChunkPosition(x: 1, y: -1)

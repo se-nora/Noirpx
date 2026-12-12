@@ -18,8 +18,10 @@ final class StreamedRunReplayTests: XCTestCase {
 
     /// The scripted run on `workers` workers, the number of stroke cells
     /// painted, and the most units any phase of any tick ran. Checks after
-    /// every tick that the run published only resident chunks.
-    static func scriptedRun(seed: UInt64 = seed, stroke: Bool = true, workers: Int = 1) throws
+    /// every tick that the run published only resident chunks. `observe` sees
+    /// the run after each tick.
+    static func scriptedRun(seed: UInt64 = seed, stroke: Bool = true, workers: Int = 1,
+                            observe: (_ tick: Int, _ run: StreamedRun) -> Void = { _, _ in }) throws
         -> (run: StreamedRun, painted: Int, maxUnitsPerPhase: Int) {
         var run = try StreamedRun(seed: seed, workers: workers)
         var controller = DescentController(generator: run.world.generator)
@@ -38,8 +40,25 @@ final class StreamedRunReplayTests: XCTestCase {
             maxUnitsPerPhase = max(maxUnitsPerPhase, run.world.simulation.phasedDiagnostics.unitsPerPhase.max() ?? 0)
             XCTAssertTrue(run.snapshot.chunks.fullKeys.isSubset(of: run.residentChunks),
                           "workers \(workers), tick \(tick): a published chunk is not resident")
+            observe(tick, run)
         }
         return (run, painted, maxUnitsPerPhase)
+    }
+
+    /// The scripted run and the number of sand cells `chunk` holds after tick
+    /// `tick`. Throws when the chunk is not resident then.
+    private static func scriptedRun(stroke: Bool, countingSandIn chunk: ChunkPosition, atTick tick: Int) throws
+        -> (run: StreamedRun, sand: Int) {
+        let side = SimulationGrid.chunkSize
+        var sand: Int?
+        let run = try scriptedRun(stroke: stroke) { currentTick, run in
+            guard currentTick == tick, run.residentChunks.contains(chunk) else { return }
+            sand = (0..<side * side).count { index in
+                let cell = CellPosition(x: chunk.x * side + index % side, y: chunk.y * side + index / side)
+                return run.world.simulation.material(at: cell) == .sand
+            }
+        }.run
+        return (run, try XCTUnwrap(sand, "chunk \(chunk) is not resident at tick \(tick)"))
     }
 
     func testTwoRunsMatchFinalState() throws {
@@ -74,10 +93,19 @@ final class StreamedRunReplayTests: XCTestCase {
     }
 
     func testDifferentSeedOrInputDiffers() throws {
-        let reference = try Self.scriptedRun().run
-        XCTAssertNotEqual(try Self.scriptedRun(seed: Self.seed &+ 1).run.snapshot.digest, reference.snapshot.digest)
+        // The stroke's sand falls from the chunk it is painted in into the
+        // spawn pad's chunk below, which is still resident at tick 100.
+        let padChunk = ChunkPosition(x: 118, y: -2)
+        let reference = try Self.scriptedRun(stroke: true, countingSandIn: padChunk, atTick: 100)
+        let unpainted = try Self.scriptedRun(stroke: false, countingSandIn: padChunk, atTick: 100)
+        XCTAssertNotEqual(try Self.scriptedRun(seed: Self.seed &+ 1).run.snapshot.digest,
+                          reference.run.snapshot.digest)
+        XCTAssertGreaterThan(reference.sand, unpainted.sand)
         // Keyed draws keep the stroke from reaching the chunks resident at the
-        // end, so it shows in the store holding the evicted spawn room.
-        XCTAssertNotEqual(try Self.scriptedRun(stroke: false).run.world.store, reference.world.store)
+        // end. The store shows that the painted spawn room chunk was flagged
+        // and stored. The sand itself falls into an unflagged chunk and is
+        // dropped on eviction (docs/interfaces/world-streaming.md, "Modified
+        // chunks").
+        XCTAssertNotEqual(unpainted.run.world.store, reference.run.world.store)
     }
 }

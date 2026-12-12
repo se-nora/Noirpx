@@ -112,9 +112,9 @@ it through the removed-chunk path so it is published as removed, and returns
 its external-write flag. Neither draws random numbers.
 
 **No edge wake on install.** In the phased material pass every acting cell
-of an active chunk is a unit whatever the chunk's dirty rect, and a
-non-acting chunk holds only cells that never move. A unit's reach takes a
-writable entry for a resident neighbor inside the active region, or a
+of an active chunk lies inside a phased unit, whatever the chunk's dirty
+rect, and a non-acting chunk holds only cells that never move. A unit's reach
+takes a writable entry for a resident neighbor inside the active region, or a
 provisional one for an empty neighbor inside it, so a grain at a chunk edge
 moves into a chunk installed beside it as soon as that chunk is active. The
 end of every tick wakes sleeping acting chunks, and nothing targets chunks
@@ -183,7 +183,8 @@ proof must be redone when a constant changes: 4R + 3 < K (⌊63 / v⌋ + 1),
 ⌈65 / v⌉ greater than the longest backlog run, `visibleRadius` ≤ R - 2 and
 `keepRadius` ≥ R + 1. Installs land outside the region of the tick just run;
 an installed chunk can be at distance 4 from the new focus and simulated on
-the next tick, which is safe because every acting cell is a unit.
+the next tick, which is safe because every acting cell of an active chunk lies
+inside a phased unit, whatever the chunk's dirty rect.
 
 **Ceilings.** Resident chunks stay within distance 8: at most 17 × 17 = 289
 simulation chunks (1,183,744 cells), spanning at most 3 × 3 generation chunks.

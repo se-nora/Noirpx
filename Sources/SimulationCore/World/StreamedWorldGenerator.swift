@@ -43,9 +43,12 @@ public struct StreamedWorldGenerator: Sendable {
     /// Pocket threshold per band: a cell is a pocket when its pocket noise is
     /// above it. Sized so a simulated region stays within
     /// `StreamedWorld.maxActingCellsInSimulatedRegion` acting cells; band 3 is
-    /// sparser because lava sets fire to its empty neighbors, which roughly
-    /// doubles its acting cells while it cools.
-    static let pocketAbove = [62_000, 61_500, 62_500, 62_750]
+    /// sparser because lava sets fire to every empty neighbor each turn and
+    /// cools only over about 120,000 processed turns: on the `--streaming`
+    /// path (phased, WORKERS=2) its live acting-cell peak measured 9.000 times
+    /// its generated peak, so its generated count is charged a factor of 9
+    /// (`StreamedWorldContentBudgetTests`).
+    static let pocketAbove = [62_000, 61_500, 62_500, 64_000]
 
     /// One value-noise layer: lattice spacing `1 << shiftX` by `1 << shiftY`.
     struct Layer {
@@ -221,6 +224,24 @@ public struct StreamedWorldGenerator: Sendable {
         let centerDepth = Self.bandSpacing * band + 4_352
             + Self.meanderOffset(meander(x, Self.galleryMeanders[band]))
         return -1 - centerDepth
+    }
+
+    /// The cell depths (`-1 - y`) that lie in `band` at every column: clear of
+    /// the wobbling band boundaries and of the border. A boundary k lies at
+    /// depth `bandSpacing * k + 64 ... bandSpacing * k + 448` (256 - 192 plus a
+    /// wobble of 0...384), so band k starts below the deepest boundary k and
+    /// ends above the shallowest boundary k + 1.
+    public static func nominalDepths(band: Int) -> ClosedRange<Int> {
+        precondition((0..<bandCount).contains(band), "band \(band) outside 0..<\(bandCount)")
+        let shallowest = band == 0 ? borderWidth : bandSpacing * band + 448
+        let deepest = band == bandCount - 1 ? worldHeight - 1 - borderWidth : bandSpacing * (band + 1) + 63
+        return shallowest...deepest
+    }
+
+    /// Generated cells in `rect` whose material acts every tick (the pocket
+    /// cells): the acting-cell load the generator hands the simulation.
+    public func actingCellCount(in rect: CellRect) -> Int {
+        materials(in: rect).reduce(0) { $0 + (MaterialBehavior.acts(for: $1) ? 1 : 0) }
     }
 
     /// The 512 × 512 generation chunk (gx, gy), row-major from its lowest row,

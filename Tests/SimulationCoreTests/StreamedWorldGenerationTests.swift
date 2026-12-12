@@ -153,9 +153,11 @@ final class StreamedWorldGenerationTests: XCTestCase {
 
     private func firstChunkWithPocket(_ generator: StreamedWorldGenerator, band: Int) -> ChunkSnapshot? {
         let firstChunkRow = -1 - (8_192 * band + 1_024) / 64
-        for offset in 0..<64 {
-            let content = generator.simulationChunkContent(at: ChunkPosition(x: 40 + offset, y: firstChunkRow - offset))
-            if content.cells.contains(where: { $0 != .empty && $0 != .solid }) { return content }
+        for row in 0..<64 {
+            for column in 0..<64 {
+                let content = generator.simulationChunkContent(at: ChunkPosition(x: 40 + column, y: firstChunkRow - row))
+                if content.cells.contains(where: { $0 != .empty && $0 != .solid }) { return content }
+            }
         }
         return nil
     }
@@ -214,6 +216,22 @@ final class StreamedWorldGenerationTests: XCTestCase {
             XCTAssertEqual(steps, 2_046)
             let depth = -1 - generator.galleryCenterY(band: band, atX: 8_192)
             XCTAssertEqual(generator.band(atX: 8_192, depth: depth), band, "gallery \(band) lies in its band")
+        }
+    }
+
+    /// The nominal depths of each band lie clear of the wobbling boundaries:
+    /// both ends are in the band at every 64th column.
+    func testNominalDepthsMatchBandBoundaryRange() {
+        let expected = [8...8_255, 8_640...16_447, 16_832...24_639, 25_024...32_759]
+        XCTAssertEqual((0..<StreamedWorldGenerator.bandCount).map(StreamedWorldGenerator.nominalDepths(band:)),
+                       expected)
+        let generator = StreamedWorldGenerator(seed: seed)
+        for band in 0..<StreamedWorldGenerator.bandCount {
+            let depths = StreamedWorldGenerator.nominalDepths(band: band)
+            for x in stride(from: 0, to: 16_384, by: 64) {
+                XCTAssertEqual(generator.band(atX: x, depth: depths.lowerBound), band, "band \(band) top at x \(x)")
+                XCTAssertEqual(generator.band(atX: x, depth: depths.upperBound), band, "band \(band) bottom at x \(x)")
+            }
         }
     }
 

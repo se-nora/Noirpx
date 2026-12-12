@@ -57,6 +57,12 @@ final class StreamingBenchmarkTests: XCTestCase {
             StreamingBenchmark.Capture(label: $0, center: CellPosition(x: 8_192, y: -32_256), materials: 3,
                                        crosses512: "xy", path: "/tmp/\($0).png")
         }
+        result.growth = StreamingGrowth.Report(
+            bands: (0..<StreamedWorldGenerator.bandCount).map {
+                StreamingGrowth.Band(band: $0, sampleTicks: 100, generatedPeak: 60, livePeak: 60)
+            },
+            peak: StreamingGrowth.Peak(tick: 7, focus: CellPosition(x: 8_192, y: -100), band: 0,
+                                       depths: 0...575, live: 60, generated: 60))
         return result
     }
 
@@ -76,12 +82,28 @@ final class StreamingBenchmarkTests: XCTestCase {
             "STREAMING_MEMORY RSS_AFTER_FILL_MIB=50 RSS_END_MIB=70 GROWTH_MIB=20 LIMIT_MIB=128",
             "STREAMING_LOAD LOADAVG_1M=", "LOADAVG_5M=", "LOADAVG_15M=",
             "STREAMING_SCREENSHOT LABEL=a CENTER=8192,-32256 DEPTH=32255 MATERIALS=3 CROSSES_512=xy PATH=/tmp/a.png",
+            "STREAMING_GROWTH BAND=", "SAMPLE_TICKS=", "GENERATED_PEAK=", "LIVE_PEAK=", "RATIO=", "FACTOR=",
+            "STREAMING_GROWTH_PEAK TICK=", "FOCUS=", "BAND=", "DEPTHS=", "LIVE=", "GENERATED=",
             "STREAMING_RESULT PASS",
         ]
         for key in keys {
             XCTAssertTrue(text.contains(key), "missing \(key)")
         }
         XCTAssertEqual(text.components(separatedBy: "STREAMING_SCREENSHOT").count - 1, 6)
+        let lines = passingResult().lines
+        let growthLines = lines.filter { $0.hasPrefix("STREAMING_GROWTH") }
+        XCTAssertEqual(growthLines.count, StreamedWorldGenerator.bandCount + 1)
+        XCTAssertEqual(Array(lines.suffix(growthLines.count + 1).dropLast()), growthLines,
+                       "the growth lines come right before STREAMING_RESULT")
+    }
+
+    func testResultFailsWhenGrowthIsUnmeasured() {
+        var result = passingResult()
+        result.growth.bands[3] = StreamingGrowth.Band(band: 3)
+        XCTAssertEqual(result.failures, ["GROWTH_UNMEASURED"])
+        XCTAssertEqual(result.lines.last, "STREAMING_RESULT FAIL REASONS=GROWTH_UNMEASURED")
+        XCTAssertEqual(StreamingBenchmark.Result().growth, StreamingGrowth.Report(), "an unset report is incomplete")
+        XCTAssertFalse(StreamingBenchmark.Result().growth.isComplete)
     }
 
     func testResultFailsOnCeilingP95ActingOrMemory() {

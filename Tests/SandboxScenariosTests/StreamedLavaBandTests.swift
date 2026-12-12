@@ -1,0 +1,95 @@
+@testable import CaptureComparison
+@testable import SandboxScenarios
+import SimulationCore
+import XCTest
+
+final class StreamedLavaBandTests: XCTestCase {
+    private let scenario = SandboxScenario.streamedLavaBand
+    /// The first completed tick at which a lava cell lies in the follow
+    /// camera's view at the default video size, as measured.
+    private let firstLavaTick = 263
+
+    /// Whether a lava cell lies in the follow camera's view of `run` at
+    /// `longEdge` cells on the long edge of a `width` x `height` frame.
+    private func lavaInView(_ run: StreamedRun, longEdge: Int, width: Int = ScenarioCommand.defaultWidth,
+                            height: Int = ScenarioCommand.defaultHeight) throws -> Bool {
+        let viewport = try XCTUnwrap(ScenarioRender.streamedViewport(
+            center: run.character.cameraCenter, longEdgeCells: longEdge, width: width, height: height))
+        let range = viewport.visibleCellRange
+        for chunk in viewport.visibleChunks.positions {
+            guard let cells = run.snapshot.chunk(at: chunk)?.cells, cells.contains(.lava) else { continue }
+            let chunkX = chunk.x * Simulation.chunkWidth
+            let chunkY = chunk.y * Simulation.chunkWidth
+            for y in chunkY..<(chunkY + Simulation.chunkWidth) where range.y.contains(y) {
+                for x in chunkX..<(chunkX + Simulation.chunkWidth) where range.x.contains(x) {
+                    if try run.snapshot.material(at: CellPosition(x: x, y: y)) == .lava { return true }
+                }
+            }
+        }
+        return false
+    }
+
+    /// Lava enters the camera's view at the measured tick and stays in view
+    /// to the end of the time box.
+    func testLavaComesIntoViewAtTheMeasuredTickAndStays() throws {
+        let streamed = try XCTUnwrap(scenario.streamed)
+        XCTAssertEqual(scenario.runKind, .streamed)
+        XCTAssertEqual(streamed.start, .gallery(band: 3))
+        XCTAssertTrue(scenario.durationRationale.contains(String(firstLavaTick)))
+        XCTAssertEqual(scenario.durationTicks, firstLavaTick + 30)
+
+        var runner = try StreamedSandboxRunner(scenario: scenario)
+        while !runner.isFinished {
+            try runner.step()
+            let visible = try lavaInView(runner.run, longEdge: streamed.cameraLongEdgeCells)
+            XCTAssertEqual(visible, runner.tick >= firstLavaTick, "tick \(runner.tick)")
+        }
+    }
+
+    /// The scenario's long edge is the smallest from 160 that shows lava:
+    /// the widest camera, 509 cells, shows it from the first tick, so seed 1
+    /// is the first seed that shows lava at all.
+    func testWidestCameraShowsLavaFromTheFirstTick() throws {
+        var runner = try StreamedSandboxRunner(scenario: scenario)
+        try runner.step()
+        XCTAssertTrue(try lavaInView(runner.run, longEdge: SandboxValidation.longEdgeRange.upperBound))
+        XCTAssertEqual(scenario.seed, 1)
+        XCTAssertEqual(scenario.streamed?.cameraLongEdgeCells, 160)
+    }
+
+    /// At every captured frame each chunk the follow camera shows is resident,
+    /// at the default video size and two smaller ones.
+    func testEveryCapturedFollowViewIsResident() throws {
+        let streamed = try XCTUnwrap(scenario.streamed)
+        let sizes = [(ScenarioCommand.defaultWidth, ScenarioCommand.defaultHeight), (160, 90), (320, 180)]
+        var runner = try StreamedSandboxRunner(scenario: scenario)
+        var frames = 0
+        while !runner.isFinished {
+            try runner.step()
+            guard runner.tick % ScenarioRender.ticksPerFrame == 0 || runner.isFinished else { continue }
+            frames += 1
+            let resident = runner.run.residentChunks
+            for (width, height) in sizes {
+                let viewport = try XCTUnwrap(ScenarioRender.streamedViewport(
+                    center: runner.run.character.cameraCenter, longEdgeCells: streamed.cameraLongEdgeCells,
+                    width: width, height: height))
+                let missing = viewport.visibleChunks.positions.filter { !resident.contains($0) }
+                XCTAssertEqual(missing, [], "tick \(runner.tick), \(width)x\(height)")
+            }
+        }
+        XCTAssertEqual(frames, (scenario.durationTicks + 1) / 2)
+    }
+
+    func testTwoFreshRunnersEndEqual() throws {
+        var first = try StreamedSandboxRunner(scenario: scenario)
+        var second = try StreamedSandboxRunner(scenario: scenario)
+        while !first.isFinished {
+            try first.step()
+            try second.step()
+            XCTAssertEqual(first.run.snapshot.digest, second.run.snapshot.digest, "tick \(first.tick)")
+        }
+        XCTAssertTrue(second.isFinished)
+        XCTAssertEqual(first.run.character, second.run.character)
+        XCTAssertEqual(first.fingerprint, second.fingerprint)
+    }
+}

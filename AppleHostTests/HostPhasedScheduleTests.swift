@@ -109,6 +109,25 @@ final class HostPhasedScheduleTests: XCTestCase {
         assertHostSchedule(worker)
     }
 
+    func testNewStreamedRunUsesWorkerPhasedCount() throws {
+        for count in [4, 1] {
+            let worker = SimulationWorker(phasedWorkerCount: count)
+            XCTAssertNil(worker.streamedRunForTesting)
+            worker.enqueueRunStart(.newStreamedRun(seed: 7, start: .spawnPad))
+            worker.pump(steps: 0)
+            XCTAssertEqual(worker.streamedRunForTesting?.workerCount, count)
+
+            let freshTick = try XCTUnwrap(worker.streamedRunForTesting?.currentTick)
+            worker.pump(steps: 3)
+            XCTAssertEqual(worker.streamedRunForTesting?.currentTick, freshTick + 3)
+
+            worker.enqueueRunStart(.restart(newSeed: false))
+            worker.pump(steps: 0)
+            XCTAssertEqual(worker.streamedRunForTesting?.currentTick, freshTick, "the restart built a new run")
+            XCTAssertEqual(worker.streamedRunForTesting?.workerCount, count)
+        }
+    }
+
     // MARK: - Host worker count
 
     func testHostWorkerCountIsTwoOnMultiCoreMachinesAndDefaultsNewRuns() {

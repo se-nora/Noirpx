@@ -7,6 +7,8 @@ public enum SaveCountField: Equatable, Sendable {
     case wands
     /// Biome hazard count exceeds maximumHazardCount.
     case hazards
+    /// Pickup count exceeds `CaveRun.maxLivePickups`.
+    case pickups
 }
 
 /// Gameplay block fields whose decoded values can violate the run's invariants.
@@ -24,6 +26,17 @@ public enum SaveField: Equatable, Sendable {
     case creatureBitePause
     // Player status validation fields
     case playerStatus, playerStatusSource
+    // Pickup allocator validation field
+    case nextPickupId
+}
+
+/// Saved pickup fields whose decoded values can violate the run's invariants.
+public enum SavePickupField: Equatable, Sendable {
+    case dropKind, goldAmount, flaskMaterial, flaskCells, position, remainingTicks
+    /// Ids are not in ascending order.
+    case idOrder
+    /// The id is one the allocator has yet to hand out.
+    case idNotBelowNextPickupId
 }
 
 /// Save decode and encode failures. Payloads are values, not localized strings;
@@ -76,4 +89,8 @@ public enum SaveError: Error, Equatable, Sendable {
     case wandActiveSlotIndexOutOfRange(index: Int, capacity: Int)
     case biomeHazardSizeOutOfRange(size: Int, min: Int, max: Int)
     case excessiveEmptyChunks(declared: Int, payloadBytes: Int)
+
+    // Saved pickups
+    case invalidPickup(id: UInt64, field: SavePickupField)
+    case duplicatePickupIds(ids: [UInt64])
 }

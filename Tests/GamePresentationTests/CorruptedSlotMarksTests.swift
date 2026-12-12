@@ -37,6 +37,8 @@ final class CorruptedSlotMarksTests: XCTestCase {
             .malformedChunk,
             .invalidGameplayField(.health),
             .oversizedCount(field: .chunks, declared: 2, limit: 1),
+            .invalidPickup(id: 1, field: .position),
+            .duplicatePickupIds(ids: [1]),
         ]
         for error in errors {
             XCTAssertEqual(RunLoadFailureKind(error), .damagedContent, "\(error)")

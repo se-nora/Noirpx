@@ -218,14 +218,19 @@ currently flammable, because the simulation itself stores it.
 
 ```swift
 public enum SaveCountField: Equatable, Sendable {
-    case chunks, cellEntries, commands, pulseFlashCells
+    case chunks, cellEntries, commands, pulseFlashCells, pickups
 }
 
 public enum SaveField: Equatable, Sendable {
     case runSeed, courseRange, coursePosition, characterPosition, characterMotion
     case wardenPosition, wardenDirection, wardenPhase, outcome, collected
     case health, facing, pulseCooldown, damageCooldown, damageSource
-    case ventCooling, pulseFlash
+    case ventCooling, pulseFlash, nextPickupId
+}
+
+public enum SavePickupField: Equatable, Sendable {
+    case dropKind, goldAmount, flaskMaterial, flaskCells
+    case position, remainingTicks, idOrder, idNotBelowNextPickupId
 }
 
 public enum SaveError: Error, Equatable, Sendable {
@@ -249,6 +254,8 @@ public enum SaveError: Error, Equatable, Sendable {
     case commandTickNotInFuture(tick: UInt64, completedTick: UInt64)
     case invalidGameplayField(SaveField)
     case digestMismatch(stored: UInt64, recomputed: UInt64)
+    case invalidPickup(id: UInt64, field: SavePickupField)
+    case duplicatePickupIds(ids: [UInt64])
 }
 ```
 
@@ -256,7 +263,9 @@ public enum SaveError: Error, Equatable, Sendable {
 number of distinct chunks, for example a payload that ends inside the table or
 a declared count inconsistent with the remaining bytes; per-entry damage uses
 the more specific cases. Error payloads are values, not localized strings;
-hosts map them to their own user-facing text.
+hosts map them to their own user-facing text. The pickup errors
+(`invalidPickup`, `duplicatePickupIds`) are damaged content
+(`RunLoadFailureKind.damagedContent`).
 
 ### Determinism and compatibility policy
 
@@ -373,7 +382,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 22` and `digestVersion = 20`. Material identifiers run
+with `rulesVersion = 23` and `digestVersion = 20`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -402,10 +411,10 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 22` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 23` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
-The payload ends with the player's status block, after the u16 modifiers: seven
+The player's status block follows the u16 modifiers: seven
 records in `CreatureStatus` raw-value order (0 burning to 6 berserk), 7 to 77
 bytes in all. A record is a u8 presence flag (0 or 1) and, when present, the u8
 status raw value (equal to the record's position), i32 `remainingTicks`
@@ -417,8 +426,25 @@ unknown status and out-of-range values with
 `SaveError.truncatedInput`. `encodeRun` and `CaveRun.restore` apply the same
 range rule (`CaveRun.isValidPlayerStatus`) and fail with `.playerStatus`.
 
-`RunSaveState` holds no loot pickups and no creature carried flask. Pickups
-(`CaveRun.pickups`) are session-only and are lost on save and load.
+The payload ends with the pickup block, little-endian: a u32 `pickupCount`
+(at most `CaveRun.maxLivePickups` = 24), one entry per pickup in array order,
+then the u64 `nextPickupId`. An entry is the u64 id, a u8 drop kind (1 gold,
+2 flask), the drop (gold: i32 amount; flask: u8 material, i32 cells), then i32
+x, i32 y and i32 `remainingTicks`. Decode rejects a count above the limit with
+`SaveError.oversizedCount(field: .pickups, ...)` before reading any entry, an
+unknown material byte with `SaveError.unknownMaterial` and a short block with
+`SaveError.truncatedInput`. `decodeRun`, `encodeRun` and `CaveRun.restore`
+apply the same rules and report the first failure: `nextPickupId` is at least 1
+(`.invalidGameplayField(.nextPickupId)`); each pickup, in array order, has a
+known drop kind, a gold amount or flask cell count in `1...Int32.max`, a
+collectible flask liquid, a position inside the world extents (inclusive) and
+`remainingTicks` in `1...PickupEntity.lifetimeTicks`
+(`.invalidPickup(id:field:)`); ids are unique (`.duplicatePickupIds`),
+strictly ascending and below `nextPickupId` (`.invalidPickup` with `.idOrder`
+or `.idNotBelowNextPickupId`).
+
+`RunSaveState` holds the live pickups (`CaveRun.pickups`) and the next pickup
+id, but no creature carried flask.
 `CreatureSaveState` has no `carriedFlask` field: `CaveRun.restore` re-derives
 it from the species for living creatures and sets it to `nil` for dead ones,
 so a restored death cannot drop a flask twice. It holds no
@@ -426,7 +452,7 @@ so a restored death cannot drop a flask twice. It holds no
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
-at `rulesVersion` 21 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 22 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw

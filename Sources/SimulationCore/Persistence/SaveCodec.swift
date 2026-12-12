@@ -11,13 +11,16 @@ public struct SaveCodec: Sendable {
     /// Cave Run v4 format version (v2 with full run-state block).
     /// Distinct from v3 so old and new saves are never misread as one another.
     public static let v4FormatVersion: UInt16 = 4
-    /// Canonical run format; v7 ends with the player's status slots.
+    /// Canonical run format; v7 ends with the live pickups and the next pickup id.
     public static let v7FormatVersion: UInt16 = 7
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 22
+    public static let rulesVersion: UInt16 = 23
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
+    /// Drop kind bytes of a saved pickup.
+    private static let goldDropKindCode: UInt8 = 1
+    private static let flaskDropKindCode: UInt8 = 2
 
     /// Not saved (intentionally excluded from save payload):
     /// - In-flight spell projectiles (SpellProjectileState)
@@ -1397,7 +1400,9 @@ public struct SaveCodec: Sendable {
             creatures: creatures,
             biomeHazards: biomeHazards,
             nextHazardId: run.nextHazardId,
-            modifiers: run.modifiers
+            modifiers: run.modifiers,
+            pickups: run.pickups,
+            nextPickupId: run.nextPickupId
         )
     }
 
@@ -1755,6 +1760,30 @@ public struct SaveCodec: Sendable {
             ))
         }
         encoder.writeStatusArray(playerStatuses)
+
+        // ---- Pickups ----
+        try RunSaveState.validatePickups(state.pickups, nextPickupId: state.nextPickupId,
+                                         extents: CaveWorldExtents(minX: state.worldExtentsMinX,
+                                                                   maxX: state.worldExtentsMaxX,
+                                                                   minY: state.worldExtentsMinY,
+                                                                   maxY: state.worldExtentsMaxY))
+        encoder.writeU32(UInt32(state.pickups.count))
+        for pickup in state.pickups {
+            encoder.writeU64(pickup.id)
+            switch pickup.drop {
+            case .gold(let amount):
+                encoder.writeU8(SaveCodec.goldDropKindCode)
+                encoder.writeI32(Int32(amount))
+            case .flask(let fill):
+                encoder.writeU8(SaveCodec.flaskDropKindCode)
+                encoder.writeU8(fill.material.rawValue)
+                encoder.writeI32(Int32(fill.cells))
+            }
+            encoder.writeI32(Int32(pickup.position.x))
+            encoder.writeI32(Int32(pickup.position.y))
+            encoder.writeI32(Int32(pickup.remainingTicks))
+        }
+        encoder.writeU64(state.nextPickupId)
     }
 
     /// Decodes a v7 Cave Run save blob into a full `RunSaveState`.
@@ -2477,6 +2506,37 @@ public struct SaveCodec: Sendable {
             playerStatuses[slot] = effect
         }
 
+        // ---- Pickups ----
+        let pickupCount = Int(try payloadU32())
+        guard pickupCount <= CaveRun.maxLivePickups else {
+            throw SaveError.oversizedCount(field: .pickups, declared: pickupCount, limit: CaveRun.maxLivePickups)
+        }
+        var pickups: [PickupEntity] = []
+        for _ in 0..<pickupCount {
+            let id = try payloadU64()
+            let drop: LootDrop
+            switch try payloadU8() {
+            case SaveCodec.goldDropKindCode:
+                drop = .gold(amount: Int(try payloadI32()))
+            case SaveCodec.flaskDropKindCode:
+                let material = try payloadMaterial()
+                drop = .flask(FlaskFill(material: material, cells: Int(try payloadI32())))
+            default:
+                throw SaveError.invalidPickup(id: id, field: .dropKind)
+            }
+            let x = Int(try payloadI32())
+            let y = Int(try payloadI32())
+            let remainingTicks = Int(try payloadI32())
+            pickups.append(PickupEntity(id: id, drop: drop, position: CellPosition(x: x, y: y),
+                                        remainingTicks: remainingTicks))
+        }
+        let nextPickupId = try payloadU64()
+        try RunSaveState.validatePickups(pickups, nextPickupId: nextPickupId,
+                                         extents: CaveWorldExtents(minX: worldExtentsMinX,
+                                                                   maxX: worldExtentsMaxX,
+                                                                   minY: worldExtentsMinY,
+                                                                   maxY: worldExtentsMaxY))
+
         // Build chunks array in canonical (y, x) order for deterministic round-trips.
         let sortedChunkKeys = chunks.keys.sorted { posA, posB in
             if posA.y != posB.y { return posA.y < posB.y }
@@ -2532,7 +2592,9 @@ public struct SaveCodec: Sendable {
             creatures: creatures,
             biomeHazards: biomeHazards,
             nextHazardId: nextHazardId,
-            modifiers: modifiers
+            modifiers: modifiers,
+            pickups: pickups,
+            nextPickupId: nextPickupId
         )
     }
 

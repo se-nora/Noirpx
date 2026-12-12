@@ -1,7 +1,7 @@
 /// A loot drop lying in the world, owned by `CaveRun` as session state. It
 /// falls one cell per tick until terrain blocks it, is collected on contact,
-/// and expires after `lifetimeTicks`. Not part of the snapshot, its digest,
-/// the session digest, or saves.
+/// and expires after `lifetimeTicks`. Not part of the snapshot, its digest or
+/// the session digest. v7 run saves carry it; array order is id order.
 public struct PickupEntity: Equatable, Sendable {
     /// Run-unique id, assigned in spawn order.
     public let id: UInt64

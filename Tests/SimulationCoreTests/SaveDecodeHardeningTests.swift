@@ -34,66 +34,6 @@ final class SaveDecodeHardeningTests: XCTestCase {
         return try codec.encodeRun(state)
     }
 
-    /// Creates a modified state by copying all fields from the original and changing one.
-    private func withModifiedState(
-        _ state: RunSaveState,
-        wands: [WandSaveState]? = nil,
-        wandRuntimes: [WandController.WandRuntimeState]? = nil,
-        level: Int? = nil,
-        worldHeight: Int? = nil,
-        worldWidth: Int? = nil,
-        wormExcavations: [WormExcavationEntry]? = nil,
-        flaskContents: [FlaskContentEntry]? = nil,
-        biomeHazards: [BiomeHazardSaveState]? = nil,
-        flaskCapacity: Int? = nil,
-        healthThousandths: UInt32? = nil
-    ) -> RunSaveState {
-        return RunSaveState(
-            seed: state.seed,
-            tick: state.tick,
-            randomState: state.randomState,
-            storedDigest: state.storedDigest,
-            chunks: state.chunks,
-            commands: state.commands,
-            characterPosition: state.characterPosition,
-            characterGrounded: state.characterGrounded,
-            characterVerticalVelocity: state.characterVerticalVelocity,
-            characterVerticalRemainder: state.characterVerticalRemainder,
-            characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
-            healthThousandths: healthThousandths ?? state.healthThousandths,
-            runGold: state.runGold,
-            runKills: state.runKills,
-            level: level ?? state.level,
-            biomeName: state.biomeName,
-            outcome: state.outcome,
-            causeOfDeath: state.causeOfDeath,
-            lastDamageCause: state.lastDamageCause,
-            playerStatuses: state.playerStatuses,
-            runStartTick: state.runStartTick,
-            fallLimit: state.fallLimit,
-            nextCreatureId: state.nextCreatureId,
-            maxGlobalExcavations: state.maxGlobalExcavations,
-            globalExcavatedCells: state.globalExcavatedCells,
-            wormExcavations: wormExcavations ?? state.wormExcavations,
-            activePerks: state.activePerks,
-            flaskCapacity: flaskCapacity ?? state.flaskCapacity,
-            flaskContents: flaskContents ?? state.flaskContents,
-            wands: wands ?? state.wands,
-            wandRuntimes: wandRuntimes ?? state.wandRuntimes,
-            worldWidth: worldWidth ?? state.worldWidth,
-            worldHeight: worldHeight ?? state.worldHeight,
-            worldSpawn: state.worldSpawn,
-            worldExtentsMinX: state.worldExtentsMinX,
-            worldExtentsMinY: state.worldExtentsMinY,
-            worldExtentsMaxX: state.worldExtentsMaxX,
-            worldExtentsMaxY: state.worldExtentsMaxY,
-            creatures: state.creatures,
-            biomeHazards: biomeHazards ?? state.biomeHazards,
-            nextHazardId: state.nextHazardId,
-            modifiers: state.modifiers
-        )
-    }
-
     // MARK: - Byte reading helpers
 
     private func readU8(_ bytes: [UInt8], _ offset: inout Int) -> UInt8 {
@@ -1369,4 +1309,68 @@ extension SaveDecodeHardeningTests {
             }
         }
     }
+}
+
+/// Creates a modified state by copying all fields from the original and changing some.
+func withModifiedState(
+    _ state: RunSaveState,
+    wands: [WandSaveState]? = nil,
+    wandRuntimes: [WandController.WandRuntimeState]? = nil,
+    level: Int? = nil,
+    worldHeight: Int? = nil,
+    worldWidth: Int? = nil,
+    wormExcavations: [WormExcavationEntry]? = nil,
+    flaskContents: [FlaskContentEntry]? = nil,
+    biomeHazards: [BiomeHazardSaveState]? = nil,
+    flaskCapacity: Int? = nil,
+    healthThousandths: UInt32? = nil,
+    pickups: [PickupEntity]? = nil,
+    nextPickupId: UInt64? = nil
+) -> RunSaveState {
+    return RunSaveState(
+        seed: state.seed,
+        tick: state.tick,
+        randomState: state.randomState,
+        storedDigest: state.storedDigest,
+        chunks: state.chunks,
+        commands: state.commands,
+        characterPosition: state.characterPosition,
+        characterGrounded: state.characterGrounded,
+        characterVerticalVelocity: state.characterVerticalVelocity,
+        characterVerticalRemainder: state.characterVerticalRemainder,
+        characterLastLandingImpactVelocity: state.characterLastLandingImpactVelocity,
+        healthThousandths: healthThousandths ?? state.healthThousandths,
+        runGold: state.runGold,
+        runKills: state.runKills,
+        level: level ?? state.level,
+        biomeName: state.biomeName,
+        outcome: state.outcome,
+        causeOfDeath: state.causeOfDeath,
+        lastDamageCause: state.lastDamageCause,
+        playerStatuses: state.playerStatuses,
+        runStartTick: state.runStartTick,
+        fallLimit: state.fallLimit,
+        nextCreatureId: state.nextCreatureId,
+        maxGlobalExcavations: state.maxGlobalExcavations,
+        globalExcavatedCells: state.globalExcavatedCells,
+        wormExcavations: wormExcavations ?? state.wormExcavations,
+        activePerks: state.activePerks,
+        flaskCapacity: flaskCapacity ?? state.flaskCapacity,
+        flaskContents: flaskContents ?? state.flaskContents,
+        wands: wands ?? state.wands,
+        wandRuntimes: wandRuntimes ?? state.wandRuntimes,
+        worldWidth: worldWidth ?? state.worldWidth,
+        worldHeight: worldHeight ?? state.worldHeight,
+        worldSpawn: state.worldSpawn,
+        worldExtentsMinX: state.worldExtentsMinX,
+        worldExtentsMinY: state.worldExtentsMinY,
+        worldExtentsMaxX: state.worldExtentsMaxX,
+        worldExtentsMaxY: state.worldExtentsMaxY,
+        creatures: state.creatures,
+        biomeHazards: biomeHazards ?? state.biomeHazards,
+        nextHazardId: state.nextHazardId,
+        modifiers: state.modifiers,
+        pickups: pickups ?? state.pickups,
+        nextPickupId: nextPickupId ?? state.nextPickupId
+    )
 }

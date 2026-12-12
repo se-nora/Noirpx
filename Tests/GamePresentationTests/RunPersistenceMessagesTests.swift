@@ -36,6 +36,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
             .wandActiveSlotIndexOutOfRange(index: 9, capacity: 1),
             .biomeHazardSizeOutOfRange(size: 9, min: 1, max: 2),
             .excessiveEmptyChunks(declared: 9, payloadBytes: 1),
+            .invalidPickup(id: 1, field: .position), .duplicatePickupIds(ids: [1]),
         ]
     }
 
@@ -72,7 +73,7 @@ final class RunPersistenceMessagesTests: XCTestCase {
                  .worldWidthOutOfRange, .worldDimensionProductOutOfRange, .duplicateCreatureIds,
                  .flaskCountOutOfRange, .flaskEntryCountOutOfRange, .flaskTotalCountOutOfRange,
                  .wandNextSlotIndexOutOfRange, .wandActiveSlotIndexOutOfRange, .biomeHazardSizeOutOfRange,
-                 .excessiveEmptyChunks:
+                 .excessiveEmptyChunks, .invalidPickup, .duplicatePickupIds:
                 break
             }
         }

@@ -53,13 +53,14 @@ draws the stroke no longer reaches the chunks resident at the end), and the
 `PhasedScheduleTests` thread-ID upper bound is 16 instead of 4 (the count unions
 the threads of all four phases).
 
-No showcase scenario: the material rules are unchanged, only the streamed
-world's update order moves, sandbox scenarios run on non-streamed simulations,
-and capture does not support streamed runs.
+No new showcase scenario: the material rules are unchanged. The streamed
+scenario `guide-corridor-descent` covers the change; its fingerprint moves from
+`ca176fb5689eda06` to `c0c8a91f2fcfc7fb` with the update order, and its tests
+pass unchanged.
+
+The slow tier runs in the merge gate (`checks.sh --full`), not in the pass.
 
 Unverified:
-- Slow tier: not run at the final commit before delivery. The merge gate
-  (`checks.sh --full`) runs it and refuses the merge on failure.
 - Visual check: the Release app showed sand falling down a shaft, a sand pile at
   rest on a floor and walking changing `position.x`, but no single batch of sand
   both in flight and then at rest.

@@ -79,8 +79,9 @@ catch clicks through it.
   `Exit <n>` line shows the cells left down to the cave's exit
   (`cellsToExit`), the distance down to the exit boundary row, which the
   world shows as a dotted line (`ExitBandMarker`, under the HUD) once it is
-  in view; the readout is absent where there is no exit (sanctuary, streamed
-  and sandbox runs).
+  in view; the readout is absent where there is no exit (sanctuary and streamed
+  runs) and in sandbox playback, which draws no `HudBar` while its world still
+  shows the marker.
   Display-only: no hit regions, so clicks over it reach the world.
 - **`WandSlotStrip`**: a horizontal strip anchored at the safe-area
   left edge (`safeLeft`), 8 pt below the `HudBar` bottom, showing the active

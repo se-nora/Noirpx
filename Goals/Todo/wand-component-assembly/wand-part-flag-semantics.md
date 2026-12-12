@@ -33,3 +33,8 @@ group: wand-component-assembly
 - Same seed and same parts replay to identical casts (determinism test).
 - A visible-behavior showcase scenario or a stated reason none fits.
 - All tests pass: `swift test --parallel -c release`
+
+## Note from wand-part-loot-drops
+
+Dropped wand parts carry no flags, so in play no part has one yet. This goal or
+a follow-up must decide which drops get them.

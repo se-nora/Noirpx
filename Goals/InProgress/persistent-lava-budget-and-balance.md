@@ -98,5 +98,8 @@ not measured.
   so an end-of-run check passes even when fire blocks lava. It saw 96 lava cells
   in the fire rectangle and fails when fire is not passable.
 
-Unverified: app builds and the app itself; MP4 frames not inspected by eye;
-dwell growth; timings are single runs on a loaded Mac.
+The last showcase frame shows one small lava patch (a few cells); frame 100 shows
+none.
+
+Unverified: the running app; dwell growth; timings are single runs on a loaded
+Mac.

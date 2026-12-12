@@ -43,6 +43,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
     /// A result that passes every rule.
     private func passingResult() -> StreamingPriorityBenchmark.Result {
         var result = StreamingPriorityBenchmark.Result()
+        result.workers = 2
         result.viewColumns = 509
         result.viewRows = 286
         result.fillChunks = 238
@@ -67,7 +68,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         let lines = passingResult().lines
         let prefixes = [
             "STREAMING_PRIORITY_WORLD SEED=5717ea3d00000001 VIEW=509x286 CAMERA_SPEED=8 INSTALL_CAP=8 " +
-                "LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4",
+                "LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=2",
             "STREAMING_PRIORITY_FILL CHUNKS=238 MS=",
             "STREAMING_PRIORITY_TICKS TOTAL=4096 P50_TICK_US=",
             "STREAMING_PRIORITY_STEP P50_US=",
@@ -125,6 +126,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         XCTAssertEqual(result.failures.filter { !timingDependent.contains($0) }, [], result.lines.joined(separator: "\n"))
         XCTAssertTrue(result.lines.contains { $0.hasPrefix("STREAMING_PRIORITY_TICKS TOTAL=400 ") })
         XCTAssertEqual(result.totalTicks, 400)
+        XCTAssertEqual(result.workers, StreamingBenchmark.workerCount)
         XCTAssertGreaterThan(result.installs, 0)
         XCTAssertGreaterThan(result.evictions, 0)
         XCTAssertEqual(result.viewColumns, 509)

@@ -295,6 +295,9 @@ final class SimulationWorker {
         set { caveRun = newValue }
     }
 
+    /// The streamed run; nil outside streamed mode. Valid only while the thread is not running.
+    internal var streamedRunForTesting: StreamedRun? { streamedRun }
+
     // MARK: - Worker Thread Loop
 
     /// Runs the simulation at a fixed 60 Hz rate, mirroring the host's display-link
@@ -517,7 +520,7 @@ final class SimulationWorker {
     /// emits error progress and writes `.empty`.
     private func applyStreamedRunControl(seed: UInt64, start: StreamedRun.Start) {
         do {
-            let newRun = try StreamedRun(seed: seed, start: start)
+            let newRun = try StreamedRun(seed: seed, start: start, workers: caveRunSession.phasedWorkerCount)
             caveRun = nil
             streamedRun = newRun
             resetPaintedBlast()

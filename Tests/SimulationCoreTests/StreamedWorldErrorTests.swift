@@ -72,8 +72,8 @@ final class StreamedWorldErrorTests: XCTestCase {
         return world
     }
 
-    private func gatedSimulation() -> Simulation {
-        Simulation(seed: seed, streamingWorldRect: StreamedWorld.worldChunks)
+    private func gatedSimulation() throws -> Simulation {
+        try Simulation(seed: seed, streamingWorldRect: StreamedWorld.worldChunks, workers: 1)
     }
 
     private func emptyContent(_ position: ChunkPosition) -> ChunkSnapshot {
@@ -138,8 +138,8 @@ final class StreamedWorldErrorTests: XCTestCase {
         assertSimulationThrows(.unsupportedForStreamedWorld, &simulation) { try $0.loadRunSaveState(state) }
     }
 
-    func testInstallOutsideWorldThrowsChunkOutsideWorld() {
-        var simulation = gatedSimulation()
+    func testInstallOutsideWorldThrowsChunkOutsideWorld() throws {
+        var simulation = try gatedSimulation()
         for position in [ChunkPosition(x: 256, y: -1), ChunkPosition(x: 0, y: 0), ChunkPosition(x: -1, y: -513)] {
             assertSimulationThrows(.chunkOutsideWorld(position), &simulation) {
                 try $0.installResidentChunk(self.emptyContent(position), externallyModified: false)
@@ -147,8 +147,8 @@ final class StreamedWorldErrorTests: XCTestCase {
         }
     }
 
-    func testRemoveOutsideWorldThrowsChunkOutsideWorld() {
-        var simulation = gatedSimulation()
+    func testRemoveOutsideWorldThrowsChunkOutsideWorld() throws {
+        var simulation = try gatedSimulation()
         for position in [ChunkPosition(x: 256, y: -1), ChunkPosition(x: 0, y: 0), ChunkPosition(x: -1, y: -513)] {
             assertSimulationThrows(.chunkOutsideWorld(position), &simulation) {
                 _ = try $0.removeResidentChunk(at: position)
@@ -157,7 +157,7 @@ final class StreamedWorldErrorTests: XCTestCase {
     }
 
     func testSecondInstallThrowsChunkAlreadyResident() throws {
-        var simulation = gatedSimulation()
+        var simulation = try gatedSimulation()
         let position = ChunkPosition(x: 4, y: -4)
         let content = StreamedWorldGenerator(seed: seed).simulationChunkContent(at: position)
         try simulation.installResidentChunk(content, externallyModified: false)
@@ -167,15 +167,15 @@ final class StreamedWorldErrorTests: XCTestCase {
         XCTAssertFalse(simulation.isExternallyModified(position))
     }
 
-    func testRemoveNonResidentThrowsChunkNotResident() {
-        var simulation = gatedSimulation()
+    func testRemoveNonResidentThrowsChunkNotResident() throws {
+        var simulation = try gatedSimulation()
         assertSimulationThrows(.chunkNotResident(ChunkPosition(x: 4, y: -4)), &simulation) {
             _ = try $0.removeResidentChunk(at: ChunkPosition(x: 4, y: -4))
         }
     }
 
-    func testMalformedContent_WrongCellCount() {
-        var simulation = gatedSimulation()
+    func testMalformedContent_WrongCellCount() throws {
+        var simulation = try gatedSimulation()
         let content = ChunkSnapshot(position: ChunkPosition(x: 10, y: -10),
                                     cells: [Material](repeating: .solid, count: 4_095))
         assertSimulationThrows(.malformedChunkContent(content.position), &simulation) {
@@ -183,8 +183,8 @@ final class StreamedWorldErrorTests: XCTestCase {
         }
     }
 
-    func testMalformedContent_EmptyCellWithThermal() {
-        var simulation = gatedSimulation()
+    func testMalformedContent_EmptyCellWithThermal() throws {
+        var simulation = try gatedSimulation()
         let content = malformed(thermal: ThermalCellState(heat: 1))
         assertSimulationThrows(.malformedChunkContent(content.position), &simulation) {
             try $0.installResidentChunk(content, externallyModified: false)
@@ -192,16 +192,16 @@ final class StreamedWorldErrorTests: XCTestCase {
         XCTAssertFalse(simulation.isResident(content.position))
     }
 
-    func testMalformedContent_EmptyCellWithVelocity() {
-        var simulation = gatedSimulation()
+    func testMalformedContent_EmptyCellWithVelocity() throws {
+        var simulation = try gatedSimulation()
         let content = malformed(velocity: -256)
         assertSimulationThrows(.malformedChunkContent(content.position), &simulation) {
             try $0.installResidentChunk(content, externallyModified: false)
         }
     }
 
-    func testMalformedContent_EmptyCellWithTravelRemainder() {
-        var simulation = gatedSimulation()
+    func testMalformedContent_EmptyCellWithTravelRemainder() throws {
+        var simulation = try gatedSimulation()
         let content = malformed(remainder: 3)
         assertSimulationThrows(.malformedChunkContent(content.position), &simulation) {
             try $0.installResidentChunk(content, externallyModified: false)
@@ -314,7 +314,8 @@ final class StreamedWorldErrorTests: XCTestCase {
 
     func testCeilingExceededThrowsBeforeMutation() throws {
         var world = try StreamedWorld(seed: seed, installBudgetPerTick: 4,
-                                      ceilings: .init(generationChunks: 16, simulationChunks: 100, cells: 4_194_304))
+                                      ceilings: .init(generationChunks: 16, simulationChunks: 100, cells: 4_194_304),
+                                      workers: 1)
         let before = WorldFingerprint(world)
         XCTAssertThrowsError(try world.recenter(on: focus)) { error in
             guard case .ceilingExceeded(let planned)? = error as? StreamedWorldError else {

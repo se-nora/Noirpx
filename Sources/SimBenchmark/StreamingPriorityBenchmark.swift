@@ -66,6 +66,7 @@ enum StreamingPriorityBenchmark {
     }
 
     struct Result {
+        var workers = 0
         var viewColumns = 0
         var viewRows = 0
         var fillChunks = 0
@@ -120,7 +121,7 @@ enum StreamingPriorityBenchmark {
                     "VIEW=\(viewColumns)x\(viewRows) CAMERA_SPEED=\(StreamedWorld.maxFocusStepPerTick) " +
                     "INSTALL_CAP=\(StreamedWorld.maxPriorityInstallsPerTick) " +
                     "LOAD_GAP=\(StreamedWorld.priorityLoadGap) KEEP_GAP=\(StreamedWorld.priorityKeepGap) " +
-                    "SIMULATED_RADIUS=\(StreamedWorld.simulatedRadius)",
+                    "SIMULATED_RADIUS=\(StreamedWorld.simulatedRadius) WORKERS=\(workers)",
                 "STREAMING_PRIORITY_FILL CHUNKS=\(fillChunks) MS=\(fillMilliseconds)",
                 "STREAMING_PRIORITY_TICKS TOTAL=\(totalTicks) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) " +
                     "P99_TICK_US=\(tick.p99) MAX_TICK_US=\(tick.max)",
@@ -149,9 +150,10 @@ enum StreamingPriorityBenchmark {
 
     /// Runs the descent of `StreamingBenchmark.path(generator:)`, or its first
     /// `tickLimit` ticks, and returns the measurements.
-    static func run(tickLimit: Int? = nil) throws -> Result {
+    static func run(tickLimit: Int? = nil, workers: Int = StreamingBenchmark.workerCount) throws -> Result {
         var result = Result()
-        var world = try StreamedWorld(seed: seed)
+        var world = try StreamedWorld(seed: seed, workers: workers)
+        result.workers = world.workerCount
         let path = StreamingBenchmark.path(generator: world.generator)
         let steps = path.steps.prefix(min(tickLimit ?? path.descentTicks, path.descentTicks))
         result.totalTicks = steps.count

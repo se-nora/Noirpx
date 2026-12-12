@@ -31,6 +31,10 @@ enum StreamingBenchmark {
     /// upper bound.
     static let varietyMaterials = 3
     static let varietySearchDepths = 12_288...16_000
+    /// Worker count of the phased schedule the streamed benchmarks run on.
+    /// Mirrors `SimulationWorker.hostPhasedWorkerCount`, which `SimBenchmark`
+    /// cannot import from the app host.
+    static let workerCount = ProcessInfo.processInfo.activeProcessorCount >= 2 ? 2 : 1
 
     /// The scripted focus path: `start` (the initial recenter), then one
     /// focus per tick. Every step moves at most `maxFocusStepPerTick` cells
@@ -99,6 +103,7 @@ enum StreamingBenchmark {
     static let captureLabels = ["a", "b", "f", "c", "e", "d"]
 
     struct Result {
+        var workers = 0
         var fillChunks = 0
         var fillMilliseconds: UInt64 = 0
         var totalTicks = 0
@@ -157,7 +162,7 @@ enum StreamingBenchmark {
                     "SEED=\(String(format: "%016llx", StreamingBenchmark.seed)) " +
                     "CAMERA_SPEED=\(StreamedWorld.maxFocusStepPerTick) INSTALL_CAP=\(StreamedWorld.maxInstallsPerTick) " +
                     "WANTED_RADIUS=\(StreamedWorld.wantedRadius) KEEP_RADIUS=\(StreamedWorld.keepRadius) " +
-                    "SIMULATED_RADIUS=\(StreamedWorld.simulatedRadius)",
+                    "SIMULATED_RADIUS=\(StreamedWorld.simulatedRadius) WORKERS=\(workers)",
                 "STREAMING_FILL CHUNKS=\(fillChunks) MS=\(fillMilliseconds)",
                 "STREAMING_TICKS TOTAL=\(totalTicks) DESCENT=\(descentTicks) TRAVERSE=\(traverseTicks) " +
                     "P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) P99_TICK_US=\(tick.p99) MAX_TICK_US=\(tick.max)",
@@ -211,13 +216,14 @@ enum StreamingBenchmark {
 
     /// Runs the scripted path and returns the measurements. Writes PNGs into
     /// `screenshotsDirectory` when given.
-    static func run(screenshotsDirectory: String?) throws -> Result {
+    static func run(screenshotsDirectory: String?, workers: Int = workerCount) throws -> Result {
         var result = Result()
         result.screenshotsRequested = screenshotsDirectory != nil
         if let screenshotsDirectory {
             try FileManager.default.createDirectory(atPath: screenshotsDirectory, withIntermediateDirectories: true)
         }
-        var world = try StreamedWorld(seed: seed)
+        var world = try StreamedWorld(seed: seed, workers: workers)
+        result.workers = world.workerCount
         let path = path(generator: world.generator)
         result.descentTicks = path.descentTicks
         result.traverseTicks = path.traverseTicks

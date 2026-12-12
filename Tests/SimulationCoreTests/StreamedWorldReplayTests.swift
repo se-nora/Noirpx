@@ -2,14 +2,16 @@ import XCTest
 @testable import SimulationCore
 
 /// Deterministic replay of a streamed world: the same seed, install budget and
-/// call sequence give the same state every tick.
+/// call sequence give the same state every tick, whatever the worker count.
 ///
 /// The replay key is (seed, install budget, call sequence, build). Results are
 /// not invariant across install budgets or recenter timing: residency decides
-/// what is simulated. This default-tier test compares tick, random state, the
-/// dirty and removed sets and the step report every tick, and the full
-/// snapshot and digest every 16th tick and at the end; the slow tier
-/// (`StreamedWorldSlowTests`) compares the digest every tick.
+/// what is simulated, but they are invariant across worker counts. This
+/// default-tier test compares tick, random state, the dirty and removed sets
+/// and the step report every tick, and the full snapshot and digest every
+/// 16th tick and at the end, for two workers-1 runs and for every count of
+/// `phasedReplayWorkerCounts`; the slow tier (`StreamedWorldSlowTests`)
+/// compares the digest every tick.
 final class StreamedWorldReplayTests: XCTestCase {
     static let seed: UInt64 = 0x5717_EA3D_0000_0042
     static let start = CellPosition(x: 2_024, y: -4_072)
@@ -26,12 +28,13 @@ final class StreamedWorldReplayTests: XCTestCase {
         let digest: UInt64?
     }
 
-    /// Runs the script and calls `observe` after every tick (and after the
-    /// steps that do not tick, with the report of that step).
-    static func runScript(seed: UInt64 = seed,
+    /// Runs the script on `workers` workers and calls `observe` after every
+    /// tick (and after the steps that do not tick, with the report of that
+    /// step).
+    static func runScript(seed: UInt64 = seed, workers: Int = 1,
                           observe: (_ index: Int, _ world: StreamedWorld, _ report: StreamedWorld.StepReport) -> Void)
         throws -> StreamedWorld {
-        var world = try StreamedWorld(seed: seed)
+        var world = try StreamedWorld(seed: seed, workers: workers)
         var index = 0
         func step(_ report: StreamedWorld.StepReport, _ world: StreamedWorld) {
             observe(index, world, report)
@@ -60,27 +63,45 @@ final class StreamedWorldReplayTests: XCTestCase {
 
     static let lastIndex = 1 + 1 + 1 + 132 + 1 + 16 - 1
 
-    private func records(seed: UInt64 = seed) throws -> [TickRecord] {
+    /// The script's records on `workers` workers. Also checks that the run
+    /// published only resident chunks after every step, ran on `workers`
+    /// workers and had at least one phase with two or more units.
+    private func records(seed: UInt64 = seed, workers: Int) throws -> [TickRecord] {
         var records: [TickRecord] = []
-        _ = try Self.runScript(seed: seed) { index, world, report in
+        var maxUnitsPerPhase = 0
+        let world = try Self.runScript(seed: seed, workers: workers) { index, world, report in
             let full = index % 16 == 0 || index == Self.lastIndex
             let snapshot = full ? world.snapshot : nil
             records.append(TickRecord(tick: world.currentTick, randomState: world.simulation.currentRandomState,
                                       dirty: world.simulation.currentDirtyChunks,
                                       removed: world.simulation.currentRemovedChunks, report: report,
                                       snapshot: snapshot, digest: snapshot?.digest))
+            maxUnitsPerPhase = max(maxUnitsPerPhase, world.simulation.phasedDiagnostics.unitsPerPhase.max() ?? 0)
+            XCTAssertTrue(world.snapshot.chunks.fullKeys.isSubset(of: world.residentChunks),
+                          "workers \(workers), index \(index): a published chunk is not resident")
         }
+        XCTAssertEqual(world.workerCount, workers)
+        XCTAssertEqual(world.simulation.phasedContactCapacities.count, workers)
+        XCTAssertGreaterThanOrEqual(maxUnitsPerPhase, 2, "workers \(workers): no phase had two units")
         return records
     }
 
     func testTwoRunsMatchEveryTick() throws {
-        let first = try records()
-        let second = try records()
+        let first = try records(workers: 1)
+        let second = try records(workers: 1)
         XCTAssertEqual(first.count, Self.lastIndex + 1)
         XCTAssertEqual(first.count, second.count)
         for (a, b) in zip(first, second) where a != b {
             XCTFail("runs diverge at tick \(a.tick)")
             break
+        }
+        for workers in phasedReplayWorkerCounts where workers != 1 {
+            let other = try records(workers: workers)
+            XCTAssertEqual(other.count, first.count, "workers \(workers)")
+            for (a, b) in zip(first, other) where a != b {
+                XCTFail("workers \(workers) diverge from workers 1 at tick \(a.tick)")
+                break
+            }
         }
 
         // Script properties: boundary crossings, evictions and a store reload.
@@ -102,8 +123,8 @@ final class StreamedWorldReplayTests: XCTestCase {
                       "the stroke's chunks reload from the store")
 
         // Generator v1, wanted/keep/simulated radii 6/8/4, install cap 4,
-        // `.scan`, digest v20.
-        let expectedStreamedGolden: UInt64 = 0xe689b61f6acdc41e
+        // `.phased`, workers-independent, digest v20.
+        let expectedStreamedGolden: UInt64 = 0xf2e2db759e8d1de8
         XCTAssertEqual(first.last?.digest, expectedStreamedGolden)
     }
 

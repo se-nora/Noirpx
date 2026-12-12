@@ -13,9 +13,9 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
     /// Acting cells a band's pocket material reaches per generated acting
     /// cell once simulated. Sand, water and ice add none; lava sets fire to
     /// every empty neighbor and no longer cools on a realistic timescale
-    /// (rules 16), so it keeps that fire for the whole run. It reached at most
-    /// 2 times its generated count: the `--streaming` path peaks at 225 acting
-    /// cells against the 256 budget.
+    /// (rules 16), so it keeps that fire for the whole run. The factor of 2 is
+    /// the allowance for that fire. The `--streaming` path peaks at 248 acting
+    /// cells against the 256 budget on the phased schedule.
     private let reactionGrowth = [1, 1, 1, 2]
 
     private func assertBandWithinBudget(_ band: Int, file: StaticString = #filePath, line: UInt = #line) {

@@ -17,14 +17,14 @@ internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": 0xcc3b522d23dbfc2e,
         // Streamed run: generator v1, wanted/keep/simulated radii 6/8/4,
-        // install cap 4, scan schedule, digest v20, focus clamped for a
-        // 509-cell view.
-        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0x9cf2cc7aa49291f1,
-        // Priority-driven streamed world: generator v1, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), scan schedule, digest v20.
-        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0xc79720c253ae1a08,
+        // install cap 4, phased schedule, workers-independent, digest v20,
+        // focus clamped for a 509-cell view.
+        "StreamedRunReplayTests/testTwoRunsMatchFinalState": 0x94bafd378f76263e,
+        // Priority-driven streamed world: generator v1, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v20.
+        "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": 0x7f7eb5d6eb1e4649,
         // Streamed world: generator v1, wanted/keep/simulated radii 6/8/4,
-        // install cap 4, scan schedule, digest v20.
-        "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0xe689b61f6acdc41e,
+        // install cap 4, phased schedule, workers-independent, digest v20.
+        "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": 0xf2e2db759e8d1de8,
         "WorldTests/testFixtureReplayAndGoldenDigest": 5_410_155_877_379_333_926,
     ]
 

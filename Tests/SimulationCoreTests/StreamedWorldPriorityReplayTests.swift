@@ -10,9 +10,11 @@ import XCTest
 /// from `GamePresentation`'s `FixtureViewport` and `ViewportTracker` through
 /// `PriorityCameraFixture`, so tracker band drift changes the golden
 /// (`StreamedWorldPriorityTests.testTrackerBandsMatchPriorityGaps` pins the
-/// bands). This default-tier test compares tick, random state, the resident,
-/// dirty and removed sets and the step report every tick, and the full
-/// snapshot and digest every 16th tick and at the end; the slow tier
+/// bands). Results are invariant across worker counts. This default-tier test
+/// compares tick, random state, the resident, dirty and removed sets and the
+/// step report every tick, and the full snapshot and digest every 16th tick
+/// and at the end, for two workers-1 runs and for every count of
+/// `phasedReplayWorkerCounts`; the slow tier
 /// (`StreamedWorldPrioritySlowTests`) compares the digest every tick.
 final class StreamedWorldPriorityReplayTests: XCTestCase {
     static let seed: UInt64 = 0x5717_EA3D_0000_0052
@@ -42,14 +44,14 @@ final class StreamedWorldPriorityReplayTests: XCTestCase {
         CellPosition(x: world.generator.corridorCenterX(atY: startY), y: startY)
     }
 
-    /// Runs the script with a fresh camera fixture for `view` and calls
-    /// `observe` after every step (and after the recenter, which does not
-    /// tick, with its report).
-    static func runScript(seed: UInt64 = seed, view: PriorityView = .landscape,
+    /// Runs the script on `workers` workers with a fresh camera fixture for
+    /// `view` and calls `observe` after every step (and after the recenter,
+    /// which does not tick, with its report).
+    static func runScript(seed: UInt64 = seed, view: PriorityView = .landscape, workers: Int = 1,
                           observe: (_ index: Int, _ world: StreamedWorld, _ report: StreamedWorld.StepReport) -> Void)
         throws -> StreamedWorld {
         var camera = PriorityCameraFixture(view)
-        var world = try StreamedWorld(seed: seed)
+        var world = try StreamedWorld(seed: seed, workers: workers)
         let generator = world.generator
         let start = start(world)
         var index = 0
@@ -80,27 +82,45 @@ final class StreamedWorldPriorityReplayTests: XCTestCase {
 
     static let lastIndex = 1 + 1 + 1 + descentTicks + panTicks + panTicks - 1
 
-    static func records(seed: UInt64 = seed) throws -> [TickRecord] {
+    /// The script's records on `workers` workers. Also checks that the run
+    /// published only resident chunks after every step, ran on `workers`
+    /// workers and had at least one phase with two or more units.
+    static func records(seed: UInt64 = seed, workers: Int) throws -> [TickRecord] {
         var records: [TickRecord] = []
-        _ = try runScript(seed: seed) { index, world, report in
+        var maxUnitsPerPhase = 0
+        let world = try runScript(seed: seed, workers: workers) { index, world, report in
             let full = index % 16 == 0 || index == lastIndex
             let snapshot = full ? world.snapshot : nil
             records.append(TickRecord(tick: world.currentTick, randomState: world.simulation.currentRandomState,
                                       resident: world.residentChunks, dirty: world.simulation.currentDirtyChunks,
                                       removed: world.simulation.currentRemovedChunks, report: report,
                                       snapshot: snapshot, digest: snapshot?.digest))
+            maxUnitsPerPhase = max(maxUnitsPerPhase, world.simulation.phasedDiagnostics.unitsPerPhase.max() ?? 0)
+            XCTAssertTrue(world.snapshot.chunks.fullKeys.isSubset(of: world.residentChunks),
+                          "workers \(workers), index \(index): a published chunk is not resident")
         }
+        XCTAssertEqual(world.workerCount, workers)
+        XCTAssertEqual(world.simulation.phasedContactCapacities.count, workers)
+        XCTAssertGreaterThanOrEqual(maxUnitsPerPhase, 2, "workers \(workers): no phase had two units")
         return records
     }
 
     func testPriorityTwoRunsMatchEveryTick() throws {
-        let first = try Self.records()
-        let second = try Self.records()
+        let first = try Self.records(workers: 1)
+        let second = try Self.records(workers: 1)
         XCTAssertEqual(first.count, Self.lastIndex + 1)
         XCTAssertEqual(first.count, second.count)
         for (index, (a, b)) in zip(first, second).enumerated() where a != b {
             XCTFail("runs diverge at index \(index), tick \(a.tick)")
             break
+        }
+        for workers in phasedReplayWorkerCounts where workers != 1 {
+            let other = try Self.records(workers: workers)
+            XCTAssertEqual(other.count, first.count, "workers \(workers)")
+            for (index, (a, b)) in zip(first, other).enumerated() where a != b {
+                XCTFail("workers \(workers) diverge from workers 1 at index \(index), tick \(a.tick)")
+                break
+            }
         }
 
         // Script properties: evictions, the stroke's chunks stored, installs
@@ -114,8 +134,8 @@ final class StreamedWorldPriorityReplayTests: XCTestCase {
 
         // Generator v1, load/keep gaps 4/5, priority cap 8, simulated radius
         // 4, view 509 × 286 through FixtureViewport + ViewportTracker,
-        // `.scan`, digest v20.
-        let expectedPriorityGolden: UInt64 = 0xc79720c253ae1a08
+        // `.phased`, workers-independent, digest v20.
+        let expectedPriorityGolden: UInt64 = 0x7f7eb5d6eb1e4649
         XCTAssertEqual(first.last?.digest, expectedPriorityGolden)
     }
 

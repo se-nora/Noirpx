@@ -16,9 +16,13 @@
 /// `maxPriorityInstallsPerTick` per tick) and evict chunks farther than
 /// `priorityKeepGap` from it.
 ///
+/// The material pass always runs the phased schedule
+/// (`SimulationSchedule.phased(workers:)`) on `workerCount` workers, 1...64,
+/// default 1. Results do not depend on the worker count.
+///
 /// A run is reproducible for a given seed, install budget and sequence of
-/// calls. It is not invariant across install budgets or recenter timing:
-/// what is resident decides what is simulated.
+/// calls, whatever the worker count. It is not invariant across install
+/// budgets or recenter timing: what is resident decides what is simulated.
 public struct StreamedWorld {
     // MARK: Geometry and residency constants
 
@@ -43,8 +47,8 @@ public struct StreamedWorld {
     public static let maxResidentSimulationChunks = 1_024
     public static let maxResidentCells = 4_194_304
     /// Acting-cell budget of the simulated region: at the measured upper
-    /// bound of 14.1 µs per acting cell (Cave scenes, p95 tick over acting
-    /// cells), floor(5,000 / 14.1) = 355 acting cells fit the 5,000 µs
+    /// bound of 14.1 µs per acting cell (Cave scenes on the scan schedule,
+    /// p95 tick over acting cells), floor(5,000 / 14.1) = 355 acting cells fit the 5,000 µs
     /// material-pass share of the 8 ms tick budget, rounded down to a
     /// multiple of 256. The generator's pocket density keeps every sampled
     /// region under 3/4 of it.
@@ -115,19 +119,32 @@ public struct StreamedWorld {
     /// The focus cell of the last step; nil until the first `recenter` or `stream`.
     public private(set) var focus: CellPosition?
 
-    /// An empty world: nothing resident, nothing allocated.
-    public init(seed: UInt64, installBudgetPerTick: Int = maxInstallsPerTick) throws {
-        try self.init(seed: seed, installBudgetPerTick: installBudgetPerTick, ceilings: .shipped)
+    /// An empty world: nothing resident, nothing allocated. Its material pass
+    /// runs the phased schedule on `workers` workers.
+    /// - Throws: `StreamedWorldError.invalidInstallBudget` unless
+    ///   `1...maxInstallsPerTick` contains `installBudgetPerTick`, then
+    ///   `SimulationError.invalidWorkerCount` unless
+    ///   `1...SimulationSchedule.maximumWorkerCount` contains `workers`.
+    public init(seed: UInt64, installBudgetPerTick: Int = maxInstallsPerTick, workers: Int = 1) throws {
+        try self.init(seed: seed, installBudgetPerTick: installBudgetPerTick, ceilings: .shipped, workers: workers)
     }
 
-    init(seed: UInt64, installBudgetPerTick: Int, ceilings: Ceilings) throws {
+    init(seed: UInt64, installBudgetPerTick: Int, ceilings: Ceilings, workers: Int) throws {
         guard (1...Self.maxInstallsPerTick).contains(installBudgetPerTick) else {
             throw StreamedWorldError.invalidInstallBudget(installBudgetPerTick)
         }
+        simulation = try Simulation(seed: seed, streamingWorldRect: Self.worldChunks, workers: workers)
         generator = StreamedWorldGenerator(seed: seed)
         self.installBudgetPerTick = installBudgetPerTick
         self.ceilings = ceilings
-        simulation = Simulation(seed: seed, streamingWorldRect: Self.worldChunks)
+    }
+
+    /// Workers of the phased material pass; results do not depend on it.
+    public var workerCount: Int {
+        guard let count = simulation.schedule.phasedWorkerCount else {
+            preconditionFailure("streamed simulation is always phased")
+        }
+        return count
     }
 
     // MARK: Queries

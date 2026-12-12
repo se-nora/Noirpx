@@ -389,7 +389,8 @@ final class PhasedScheduleTests: XCTestCase {
             maxThreadCount = max(maxThreadCount, diagnostics.threadCount)
         }
         XCTAssertGreaterThan(maxThreadCount, 1)
-        XCTAssertLessThanOrEqual(maxThreadCount, 4)
+        // The count unions the threads of all 4 phases, each with up to 4.
+        XCTAssertLessThanOrEqual(maxThreadCount, 16)
 
         var oneWorker = Simulation(seed: 1005, schedule: try .phased(workers: 1))
         try place(fills, into: &oneWorker)

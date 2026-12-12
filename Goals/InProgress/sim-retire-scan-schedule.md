@@ -1,7 +1,7 @@
 ---
 id: sim-retire-scan-schedule
 title: Remove the scan schedule, leaving phased as the only material pass
-status: todo
+status: inprogress
 priority: 16
 complexity: 8
 track: perf

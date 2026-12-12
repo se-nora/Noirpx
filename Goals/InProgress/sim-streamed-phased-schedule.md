@@ -61,9 +61,11 @@ pass unchanged.
 The slow tier runs in the merge gate (`checks.sh --full`), not in the pass.
 
 Unverified:
-- Visual check: the Release app showed sand falling down a shaft, a sand pile at
-  rest on a floor and walking changing `position.x`, but no single batch of sand
-  both in flight and then at rest.
+- Visual check: on the delivered code the Release app showed painted sand lying
+  on a sloped chamber wall and walking changing `position.x` (8143 to 8156), but
+  no sand in flight. An earlier build of this branch, before its rebase onto
+  `main`, showed sand falling down a shaft and a pile at rest on a floor, not as
+  one batch.
 - One `--streaming-priority` run after the change had a single 31 ms tick; cause
   unknown.
 - No physical-iPhone timing. The headless-app Streamed Run row in PLAN.md is

@@ -9,6 +9,8 @@ public struct RenderPickup: Equatable, Sendable {
         case gold
         /// A flask, tinted by the liquid inside.
         case flask(Material)
+        /// A wand part; every part looks the same.
+        case wandPart
     }
 
     /// Stable ID (from PickupEntity.id).
@@ -21,6 +23,8 @@ public struct RenderPickup: Equatable, Sendable {
     public static let goldColor: UInt32 = 0xff3fe6ff
     /// Flask neck color (ABGR little-endian UInt32).
     public static let flaskGlassColor: UInt32 = 0xffeeeedd
+    /// Wand part glyph color, violet (ABGR little-endian UInt32).
+    public static let wandPartColor: UInt32 = 0xffe65aaa
 
     public init(_ pickup: PickupEntity) {
         self.id = pickup.id
@@ -30,6 +34,8 @@ public struct RenderPickup: Equatable, Sendable {
             self.kind = .gold
         case .flask(let fill):
             self.kind = .flask(fill.material)
+        case .wandPart:
+            self.kind = .wandPart
         }
     }
 
@@ -41,7 +47,7 @@ public struct RenderPickup: Equatable, Sendable {
 
     /// Glyph cells relative to `position` (dy grows upward), in draw order.
     /// Gold: a 2x2 block. Flask: a 2x2 body in the fill's material color with
-    /// a glass neck on top of the left column.
+    /// a glass neck on top of the left column. Wand part: a violet 2x2 block.
     public var glyph: [(dx: Int, dy: Int, color: UInt32)] {
         switch kind {
         case .gold:
@@ -49,6 +55,8 @@ public struct RenderPickup: Equatable, Sendable {
         case .flask(let fill):
             return Self.block(color: FixturePixels.materialColor(fill))
                 + [(dx: 0, dy: 2, color: Self.flaskGlassColor)]
+        case .wandPart:
+            return Self.block(color: Self.wandPartColor)
         }
     }
 

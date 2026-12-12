@@ -347,6 +347,8 @@ public struct CaveRun {
     public var paletteMaterials: [Material] { get }          // ascending rawValue
     public private(set) var pickups: [PickupEntity]      // loot in the world, id order
     public static let maxLivePickups = 24
+    public private(set) var carriedParts: [WandPart]     // collected wand parts, collection order
+    public static let maxCarriedParts = 24
 
     // Sanctuary state
     public var sanctuaryState: SanctuaryState = .notInSanctuary
@@ -584,6 +586,22 @@ table drops an oil flask instead; worms and splitter species use
 `LootTable.none`. The healmender carries an 8-cell water flask
 (`CreatureSpecies.carriedFlask`); the death clears `Creature.carriedFlask`.
 
+**Wand parts.** `LootTable.deathDrops(for:partLoot:carriedFlask:seed:level:creatureId:)`
+is what a death spawns: the `drops` list above, unchanged, followed by
+`.wandPart(WandPart)` entries up to `maxDropsPerDeath` = 4 in total, so gold and
+flask keep their positions and a full list leaves less room for parts.
+`WandPartDropTable.loot(for: Creature.Kind)` is an exhaustive switch over the
+kinds. Crawler and basher roll core, grip and emitter independently (10% and
+20% each; tiers 0, 1, 2 weighted 70, 25, 5). Spitling, burstback and turretmoth
+carry a loadout of one core, grip and emitter and drop one to three of those,
+none twice (spitling all tier 0, burstback a tier-1 grip, turretmoth a tier-1
+core and emitter). Every other kind drops no part. `WandPartLoot.parts` rolls at
+most `maxPartsPerDeath` = 3 from a `SplitMix64` seeded by the same loot seed
+xor `WandPartLoot.streamSalt`, so parts neither shift the `LootTable` picks nor
+draw from the simulation's random stream, and a smaller limit cuts the tail of
+the same roll. A dropped part's `partId` is `part-L<level>-C<creatureId>-<index>`,
+unique within a run.
+
 **Pickups.** Drop `k` spawns a `PickupEntity` at
 `x = center.x + [0, 1, -1, 2][k]`, `y = position.y + height`, clamped to the
 world extents. At most `CaveRun.maxLivePickups` = 24 are alive; spawning past
@@ -591,14 +609,18 @@ it evicts the oldest. `advancePickups()` (tick step 9) processes pickups in id
 order: a pickup falls one cell when the cell below is inside the world and
 does not block the character; it is collected when within Chebyshev
 `goldCollectRadius` (1, widened by the gold magnet perk) of the character's
-body rect, gold adding to `runGold` and a flask filling the player's flask
-through `Flask.collect` (overflow is lost); otherwise it ages and is removed
-after `PickupEntity.lifetimeTicks` = 1800 ticks. Pickups are not part of the
-simulation snapshot, its digest or `sessionDigest`; run saves carry them.
-`enterSanctuary` clears them. Presentation copies them into `RenderFrame.pickups`
-(`[RenderPickup]`, ascending id: `id`, `kind` gold or a flask tinted by its
-liquid, `position`, and a small opaque cell `glyph`); renderers draw them after
-the creatures and never write back.
+body rect, gold adding to `runGold`, a flask filling the player's flask
+through `Flask.collect` (overflow is lost) and a wand part appending to
+`carriedParts`; a part met while `carriedParts` holds `maxCarriedParts` = 24
+stays in the world. A pickup that is not collected ages and is removed after
+`PickupEntity.lifetimeTicks` = 1800 ticks. Pickups and `carriedParts` are not
+part of the simulation snapshot, its digest or `sessionDigest`; run saves carry
+the pickups but not `carriedParts`. `carriedParts` is carried across levels and
+starts empty in a new or restored run. `enterSanctuary` clears the pickups.
+Presentation copies them into `RenderFrame.pickups`
+(`[RenderPickup]`, ascending id: `id`, `kind` gold, a flask tinted by its
+liquid or a violet wand part, `position`, and a small opaque cell `glyph`);
+renderers draw them after the creatures and never write back.
 
 Tests spawn a pickup through the same path with the internal
 `testAppendPickup(_:at:remainingTicks:)` seam.
@@ -731,8 +753,8 @@ Pickups round-trip with their ids, drops, positions and `remainingTicks`, and
 `restore` keeps their id order. A creature's carried flask is not saved:
 `restore` re-derives `carriedFlask` from the species for living creatures and
 leaves it `nil` for dead ones, so a restored creature cannot drop a second
-flask. The material palette is not saved: a restored run starts with an empty
-one.
+flask. The material palette and `carriedParts` are not saved: a restored run
+starts with both empty.
 
 ### Sanctuary (Safe Zone Between Levels)
 

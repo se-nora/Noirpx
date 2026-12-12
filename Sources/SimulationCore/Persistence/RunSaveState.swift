@@ -29,6 +29,9 @@ public struct RunSaveState: Equatable, Sendable {
         public static let maxHazardSize = SimulationGrid.chunkSize
         
         public static let minChunkEncodingBytes = 8 // minimum bytes per chunk (header only)
+
+        /// Longest saved wand part id, in UTF-8 bytes.
+        public static let maxPartIdBytes = 64
     }
 
     /// Fails closed on a pickup list no live run can hold. Shared by
@@ -56,6 +59,13 @@ public struct RunSaveState: Equatable, Sendable {
                 }
                 guard amounts.contains(fill.cells) else {
                     throw SaveError.invalidPickup(id: pickup.id, field: .flaskCells)
+                }
+            case .wandPart(let part):
+                guard part.flags.rawValue & ~WandPartFlags.allKnown.rawValue == 0 else {
+                    throw SaveError.invalidPickup(id: pickup.id, field: .partFlags)
+                }
+                guard (1...ValidationBounds.maxPartIdBytes).contains(part.partId.utf8.count) else {
+                    throw SaveError.invalidPickup(id: pickup.id, field: .partId)
                 }
             }
             guard pickup.position.x >= extents.minX, pickup.position.x <= extents.maxX,

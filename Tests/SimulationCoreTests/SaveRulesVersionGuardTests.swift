@@ -24,7 +24,7 @@ import XCTest
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.
-    static let recordedRulesVersion: UInt16 = 23
+    static let recordedRulesVersion: UInt16 = 24
 
     struct PersistedTable {
         let name: String
@@ -80,6 +80,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
         switch drop {
         case .gold: return "gold=1"
         case .flask: return "flask=2"
+        case .wandPart: return "wandPart=3"
         }
     }
 
@@ -108,7 +109,21 @@ final class SaveRulesVersionGuardTests: XCTestCase {
         let lootDrops: [LootDrop] = [
             .gold(amount: 1),
             .flask(FlaskFill(material: .water, cells: 1)),
+            .wandPart(WandPart(partType: .core, tier: 0, partId: "p")),
         ]
+
+        // Option-set bits: every bit in `allKnown` is listed, so a new one shows
+        // up here even before it has a name.
+        let flagNames: [(String, WandPartFlags)] = [
+            ("alwaysCast", .alwaysCast), ("manaFree", .manaFree),
+            ("noSpread", .noSpread), ("chainCast", .chainCast),
+        ]
+        let partFlagBits: [String] = (0..<8).compactMap { bit in
+            let flags = WandPartFlags(rawValue: UInt8(1) << bit)
+            guard WandPartFlags.allKnown.contains(flags) else { return nil }
+            let name = flagNames.first { $0.1 == flags }?.0 ?? "unnamed"
+            return "\(name)=\(flags.rawValue)"
+        }
 
         return [
             PersistedTable(
@@ -236,8 +251,20 @@ final class SaveRulesVersionGuardTests: XCTestCase {
             PersistedTable(
                 name: "LootDrop",
                 persistedAs: "exhaustive switch, compile-time; drop kind bytes are private to SaveCodec",
-                pinned: ["gold=1", "flask=2"],
+                pinned: ["gold=1", "flask=2", "wandPart=3"],
                 live: lootDrops.map { lootDropEntry($0) }
+            ),
+            PersistedTable(
+                name: "WandPartType",
+                persistedAs: "u8 rawValue",
+                pinned: ["core=0", "grip=1", "emitter=2"],
+                live: WandPartType.allCases.map { "\($0)=\($0.rawValue)" }
+            ),
+            PersistedTable(
+                name: "WandPartFlags",
+                persistedAs: "u8 option-set bits, known bits only",
+                pinned: ["alwaysCast=1", "manaFree=2", "noSpread=4", "chainCast=8"],
+                live: partFlagBits
             ),
         ]
     }
@@ -246,7 +273,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
 
     func testPersistedEnumTablesMatchRecordedRulesVersion() {
         let tables = Self.persistedTables()
-        XCTAssertEqual(tables.count, 15)
+        XCTAssertEqual(tables.count, 17)
         XCTAssertEqual(Set(tables.map { $0.name }).count, tables.count, "table names must be unique")
         for table in tables {
             if let message = Self.violation(of: table) { XCTFail(message) }

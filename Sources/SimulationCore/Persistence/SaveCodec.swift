@@ -14,13 +14,14 @@ public struct SaveCodec: Sendable {
     /// Canonical run format; v7 ends with the live pickups and the next pickup id.
     public static let v7FormatVersion: UInt16 = 7
     /// Rules version for the canonical save format.
-    public static let rulesVersion: UInt16 = 23
+    public static let rulesVersion: UInt16 = 24
     /// Rules version used by v3 format saves.
     public static let v3RulesVersion: UInt16 = 11
     public static let digestVersion = UInt16(SimulationSnapshot.digestVersion)
     /// Drop kind bytes of a saved pickup.
     private static let goldDropKindCode: UInt8 = 1
     private static let flaskDropKindCode: UInt8 = 2
+    private static let wandPartDropKindCode: UInt8 = 3
 
     /// Not saved (intentionally excluded from save payload):
     /// - In-flight spell projectiles (SpellProjectileState)
@@ -1778,6 +1779,18 @@ public struct SaveCodec: Sendable {
                 encoder.writeU8(SaveCodec.flaskDropKindCode)
                 encoder.writeU8(fill.material.rawValue)
                 encoder.writeI32(Int32(fill.cells))
+            case .wandPart(let part):
+                encoder.writeU8(SaveCodec.wandPartDropKindCode)
+                encoder.writeU8(part.partType.rawValue)
+                encoder.writeU8(part.tier)
+                encoder.writeU8(UInt8(bitPattern: part.statDeltas.capacityDelta))
+                encoder.writeU16(UInt16(bitPattern: part.statDeltas.castDelayDelta))
+                encoder.writeU16(UInt16(bitPattern: part.statDeltas.rechargeDelta))
+                encoder.writeU8(UInt8(bitPattern: part.statDeltas.manaMaxDelta))
+                encoder.writeU8(UInt8(bitPattern: part.statDeltas.manaRegenDelta))
+                encoder.writeU8(UInt8(bitPattern: part.statDeltas.spreadDelta))
+                encoder.writeU8(part.flags.rawValue)
+                encoder.writeString(part.partId)
             }
             encoder.writeI32(Int32(pickup.position.x))
             encoder.writeI32(Int32(pickup.position.y))
@@ -2521,6 +2534,26 @@ public struct SaveCodec: Sendable {
             case SaveCodec.flaskDropKindCode:
                 let material = try payloadMaterial()
                 drop = .flask(FlaskFill(material: material, cells: Int(try payloadI32())))
+            case SaveCodec.wandPartDropKindCode:
+                // Type and tier are checked on the raw bytes, before `WandPart` clamps the tier.
+                guard let partType = WandPartType(rawValue: try payloadU8()) else {
+                    throw SaveError.invalidPickup(id: id, field: .partType)
+                }
+                let tier = try payloadU8()
+                guard tier <= WandPartStats.maximumTier else {
+                    throw SaveError.invalidPickup(id: id, field: .partTier)
+                }
+                let statDeltas = WandStatDeltas(
+                    capacityDelta: Int8(bitPattern: try payloadU8()),
+                    castDelayDelta: Int16(bitPattern: try payloadU16()),
+                    rechargeDelta: Int16(bitPattern: try payloadU16()),
+                    manaMaxDelta: Int8(bitPattern: try payloadU8()),
+                    manaRegenDelta: Int8(bitPattern: try payloadU8()),
+                    spreadDelta: Int8(bitPattern: try payloadU8()))
+                let flags = WandPartFlags(rawValue: try payloadU8())
+                drop = .wandPart(WandPart(saveState: WandPart.SaveState(
+                    partType: partType, tier: tier, statDeltas: statDeltas,
+                    flags: flags, partId: try payloadString())))
             default:
                 throw SaveError.invalidPickup(id: id, field: .dropKind)
             }

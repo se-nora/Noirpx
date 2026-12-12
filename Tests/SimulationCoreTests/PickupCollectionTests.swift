@@ -175,4 +175,197 @@ final class PickupCollectionTests: XCTestCase {
         run.enterSanctuary(unlockedSpellIds: [])
         XCTAssertTrue(run.pickups.isEmpty, "loot does not follow the player into the sanctuary")
     }
+
+    // MARK: - Wand parts
+
+    private let loadoutKinds: [Creature.Kind] = [.spitling, .burstback, .turretmoth]
+
+    private func isPart(_ drop: LootDrop) -> Bool {
+        if case .wandPart = drop { return true }
+        return false
+    }
+
+    private func droppedParts(_ run: CaveRun) -> [WandPart] {
+        run.pickups.compactMap { pickup in
+            if case .wandPart(let part) = pickup.drop { return part }
+            return nil
+        }
+    }
+
+    private func part(_ partId: String) -> WandPart {
+        WandPart(partType: .grip, tier: 1, partId: partId)
+    }
+
+    /// Adds `kind` at `position`, kills it, and advances one tick so the death is processed.
+    @discardableResult
+    private func addAndKill(_ kind: Creature.Kind, at position: CellPosition,
+                            in run: inout CaveRun) throws -> UInt64 {
+        let id = try XCTUnwrap(run.addCreature(kind: kind, at: position), "\(kind) is placed")
+        run.killCreature(id: id)
+        try run.advance(horizontal: 0, jump: false)
+        return id
+    }
+
+    func testDeathDropsKeepGoldAndFlaskIdenticalToLootTableDrops() {
+        let forced = FlaskFill(material: .water, cells: 3)
+        for kind in Creature.Kind.allCases {
+            let entry = species(for: kind)
+            for carried in [entry.carriedFlask, forced] {
+                for seed in UInt64(0)..<256 {
+                    let base = LootTable.drops(for: entry, carriedFlask: carried, seed: seed)
+                    let drops = LootTable.deathDrops(for: entry, partLoot: WandPartDropTable.loot(for: kind),
+                                                     carriedFlask: carried, seed: seed, level: 1, creatureId: 9)
+                    XCTAssertEqual(Array(drops.prefix(base.count)), base, "\(kind) seed \(seed)")
+                    XCTAssertTrue(drops.dropFirst(base.count).allSatisfy(isPart), "\(kind) seed \(seed)")
+                    XCTAssertLessThanOrEqual(drops.count, 4, "\(kind) seed \(seed)")
+                    XCTAssertLessThanOrEqual(drops.count - base.count, 3, "\(kind) seed \(seed)")
+                }
+            }
+        }
+    }
+
+    func testCrawlerKillKeepsGoldAndFlaskPickupPositions() throws {
+        let offsets = [0, 1, -1, 2]
+        var killsWithPart = 0
+        for seed in UInt64(1)...64 {
+            var run = try makeFloorRun(seed: seed)
+            let index = try spawnAndKill(.crawler, at: CellPosition(x: 20, y: 1), in: &run)
+            let dead = run.creatures[index]
+            let lootSeed = LootTable.seed(runSeed: run.seed, creatureId: dead.id,
+                                          deathTick: run.simulation.snapshot.tick)
+            let base = LootTable.drops(for: species(for: .crawler), carriedFlask: nil, seed: lootSeed)
+            XCTAssertEqual(Array(run.pickups.prefix(base.count).map(\.drop)), base, "seed \(seed)")
+            let expected = (0..<base.count).map {
+                CellPosition(x: dead.center.x + offsets[$0], y: dead.position.y + dead.height)
+            }
+            XCTAssertEqual(Array(run.pickups.prefix(base.count).map(\.position)), expected, "seed \(seed)")
+            if !droppedParts(run).isEmpty { killsWithPart += 1 }
+        }
+        XCTAssertGreaterThan(killsWithPart, 0, "the comparison covers deaths that also drop a part")
+    }
+
+    func testSpeciesWithoutPartLootNeverDropParts() throws {
+        let withPartLoot: Set<Creature.Kind> = [.crawler, .basher, .spitling, .burstback, .turretmoth]
+        var goldPickups = 0
+        for kind in Creature.Kind.allCases where !withPartLoot.contains(kind) {
+            for seed in UInt64(1)...8 {
+                var run = try makeFloorRun(seed: seed)
+                try addAndKill(kind, at: CellPosition(x: 20, y: 1), in: &run)
+                XCTAssertEqual(droppedParts(run), [], "\(kind) seed \(seed)")
+                goldPickups += run.pickups.filter { if case .gold = $0.drop { return true } else { return false } }.count
+            }
+        }
+        XCTAssertGreaterThan(goldPickups, 0, "the kills really drop loot")
+    }
+
+    func testLoadoutSpeciesDeathDropsCarryOneToThreeParts() {
+        for kind in loadoutKinds {
+            var counts: Set<Int> = []
+            for seed in UInt64(0)..<256 {
+                let drops = LootTable.deathDrops(for: species(for: kind), partLoot: WandPartDropTable.loot(for: kind),
+                                                 carriedFlask: nil, seed: seed, level: 1, creatureId: 1)
+                let parts = drops.filter(isPart).count
+                XCTAssertTrue((1...3).contains(parts), "\(kind) seed \(seed): \(parts) parts")
+                XCTAssertLessThanOrEqual(parts, 4 - (drops.count - parts), "\(kind) seed \(seed)")
+                counts.insert(parts)
+            }
+            XCTAssertEqual(counts, [1, 2, 3], "\(kind)")
+        }
+    }
+
+    func testLoadoutSpeciesKillsSpawnPartPickupsWithLevelAndCreatureIds() throws {
+        for kind in loadoutKinds {
+            var run = try makeFloorRun()
+            let id = try addAndKill(kind, at: CellPosition(x: 20, y: 1), in: &run)
+            let partIds = droppedParts(run).map(\.partId)
+            XCTAssertFalse(partIds.isEmpty, "\(kind)")
+            XCTAssertEqual(partIds, partIds.indices.map { "part-L\(run.level)-C\(id)-\($0)" }, "\(kind)")
+        }
+    }
+
+    func testWalkingOntoPartAppendsExactPart() throws {
+        var run = try makeFloorRun()
+        let dropped = WandPart(partType: .emitter, tier: 2,
+                               statDeltas: WandStatDeltas(capacityDelta: -1, rechargeDelta: 40),
+                               flags: [.chainCast], partId: "walk")
+        run.testAppendPickup(.wandPart(dropped), at: CellPosition(x: 55, y: 1))
+        XCTAssertEqual(run.carriedParts, [])
+
+        run.advancePickups()
+        XCTAssertEqual(run.carriedParts, [dropped])
+        XCTAssertTrue(run.pickups.isEmpty, "the part pickup is consumed")
+    }
+
+    func testPartPickupStaysWhenCarriedPartsFull() throws {
+        var run = try makeFloorRun()
+        let carried = (0..<24).map { part("held-\($0)") }
+        run.testSetCarriedParts(carried)
+        run.testAppendPickup(.wandPart(part("extra")), at: CellPosition(x: 55, y: 1))
+        let remaining = try XCTUnwrap(run.pickups.first).remainingTicks
+
+        run.advancePickups()
+        XCTAssertEqual(run.carriedParts, carried)
+        XCTAssertEqual(run.pickups.map(\.drop), [.wandPart(part("extra"))], "the part waits on the ground")
+        XCTAssertEqual(run.pickups.first?.remainingTicks, remaining - 1, "it still ages")
+    }
+
+    func testPartsAreCarriedInCollectionOrderAndTheLowerIdTakesTheLastSlot() throws {
+        var run = try makeFloorRun()
+        let carried = (0..<23).map { part("held-\($0)") }
+        run.testSetCarriedParts(carried)
+        run.testAppendPickup(.wandPart(part("lower-id")), at: CellPosition(x: 55, y: 1))
+        run.testAppendPickup(.wandPart(part("higher-id")), at: CellPosition(x: 49, y: 1))
+
+        run.advancePickups()
+        XCTAssertEqual(run.carriedParts, carried + [part("lower-id")], "the 24th slot fills, at the end")
+        XCTAssertEqual(run.pickups.map(\.drop), [.wandPart(part("higher-id"))])
+    }
+
+    func testTwoDeathsInOneTickHaveUniquePartIds() throws {
+        var run = try makeFloorRun()
+        let first = try XCTUnwrap(run.addCreature(kind: .spitling, at: CellPosition(x: 10, y: 1)))
+        let second = try XCTUnwrap(run.addCreature(kind: .spitling, at: CellPosition(x: 30, y: 1)))
+        run.killCreature(id: first)
+        run.killCreature(id: second)
+        try run.advance(horizontal: 0, jump: false)
+
+        let partIds = droppedParts(run).map(\.partId)
+        XCTAssertTrue(partIds.contains { $0.hasPrefix("part-L1-C\(first)-") })
+        XCTAssertTrue(partIds.contains { $0.hasPrefix("part-L1-C\(second)-") })
+        XCTAssertEqual(Set(partIds).count, partIds.count)
+    }
+
+    func testSameSeedSameInputsSamePartPickupsAndCarriedParts() throws {
+        func play() throws -> (dropped: [WandPart], pickups: [PickupEntity], carried: [WandPart]) {
+            // A raised floor: on the bottom floor the player stands in the exit band,
+            // and the completed level would ignore every later tick.
+            var cells: [CellPosition: Material] = [:]
+            for x in 0..<64 {
+                cells[CellPosition(x: x, y: 15)] = .solid
+            }
+            var run = try CaveRun.authored(seed: 7, width: 64, height: 32, cells: cells,
+                                           playerPosition: CellPosition(x: 50, y: 16))
+            try addAndKill(.spitling, at: CellPosition(x: 40, y: 16), in: &run)
+            let dropped = droppedParts(run)
+            for _ in 0..<30 {
+                try run.advance(horizontal: -1, jump: false)
+            }
+            XCTAssertFalse(run.levelComplete, "the world kept advancing")
+            return (dropped, run.pickups, run.carriedParts)
+        }
+        let first = try play()
+        let second = try play()
+        XCTAssertFalse(first.carried.isEmpty, "the walk collects a part")
+        XCTAssertEqual(first.dropped, second.dropped)
+        XCTAssertEqual(first.pickups, second.pickups)
+        XCTAssertEqual(first.carried, second.carried)
+    }
+
+    func testSanctuaryClearsPartPickups() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        run.testAppendPickup(.wandPart(part("left-behind")), at: run.world.spawn)
+        run.enterSanctuary(unlockedSpellIds: [])
+        XCTAssertTrue(run.pickups.isEmpty)
+        XCTAssertEqual(run.carriedParts, [], "an uncollected part is not carried")
+    }
 }

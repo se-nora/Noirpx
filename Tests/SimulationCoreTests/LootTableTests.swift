@@ -59,6 +59,31 @@ final class LootTableTests: XCTestCase {
                        "carried flask, then guaranteed gold, then rolls until the cap")
     }
 
+    /// Gold and flask drops must not move when other death loot is added. The
+    /// expected lists come from splitmix64 over the standard weights, not from
+    /// the function under test.
+    func testStandardTableAndCrawlerDropsArePinned() {
+        XCTAssertEqual(LootTable.standard, LootTable(rolls: 1, entries: [
+            LootEntry(drop: nil, weight: 6),
+            LootEntry(drop: .gold(amount: 3), weight: 3),
+            LootEntry(drop: .flask(FlaskFill(material: .water, cells: 6)), weight: 1),
+        ]))
+
+        let guaranteed = LootDrop.gold(amount: 5)
+        let flask = LootDrop.flask(FlaskFill(material: .water, cells: 6))
+        let expected: [UInt64: [LootDrop]] = [
+            0: [guaranteed],
+            2: [guaranteed],
+            4: [guaranteed, .gold(amount: 3)],
+            10: [guaranteed, .gold(amount: 3)],
+            17: [guaranteed, flask],
+        ]
+        for (seed, drops) in expected {
+            XCTAssertEqual(LootTable.drops(for: species(for: .crawler), carriedFlask: nil, seed: seed), drops,
+                           "seed \(seed)")
+        }
+    }
+
     func testCatalogInvariants() {
         struct RemainsTuple: Hashable {
             let fluid: Material

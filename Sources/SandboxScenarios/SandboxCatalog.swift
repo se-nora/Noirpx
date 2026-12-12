@@ -13,6 +13,7 @@ public enum SandboxCatalog {
         .creaturePaletteLineup,
         .levelTransitionShowcase,
         .corpseBurnLoot,
+        .wandPartSalvage,
         .timerPayloadBomb,
         .lightThroughLiquids,
         .explosionBrushCraters,

@@ -17,6 +17,10 @@ areas: [app-host]
 passed the route test run on its own minutes later. A delivery gate that fails
 with machine load costs a whole checks run each time.
 
+It failed the same way in the `renderer-frame-resource-ring` delivery
+(2026-12-12); the route alone then reached the sanctuary on that branch and on
+`main`, at load average 10 to 13.
+
 ## Scope
 
 Find why the character dies when the machine is busy, then make the route

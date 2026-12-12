@@ -42,3 +42,8 @@ Define the `SpawnerNest` entity as a first-class simulation entity alongside `Cr
 - [ ] Unit test: `SpawnerNestTests.testDamageAndDestruction` — create nest, apply sub-lethal damage (health reduced, not destroyed), apply lethal damage (destroyed=true, returns true)
 - [ ] Unit test: `SpawnerNestTests.testRngStateIsolated` — two nests with same initial rngState produce different spawn sequences after independent advances
 - [ ] `simcore-layout.sh` passes (one type per file)
+
+## Result
+Added `SpawnerNest` entity type with `NestKind` enum (organic, crystal, mechanical) in `Sources/SimulationCore/Entities/SpawnerNest.swift`. All acceptance criteria met: compiles, `Sendable`/`Equatable`, `applyDamage` with per-kind resistance, 7 unit tests pass (damage/destruction, RNG isolation, timer contract, reset, clamping, Sendable/Equatable). `simcore-layout.sh` and `checks.sh --quick` pass.
+
+Unverified dimensions (explicit non-goals): no visual/HUD/rendering; no snapshot/save integration; no world-gen placement; no spawn execution logic.

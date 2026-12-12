@@ -251,7 +251,8 @@ final class StreamedWorldPriorityTests: XCTestCase {
     func testPriorityStepCeilingExceededLeavesWorldUnchanged() throws {
         var camera = PriorityCameraFixture()
         var world = try StreamedWorld(seed: seed, installBudgetPerTick: 4,
-                                      ceilings: .init(generationChunks: 16, simulationChunks: 100, cells: 4_194_304))
+                                      ceilings: .init(generationChunks: 16, simulationChunks: 100, cells: 4_194_304),
+                                      workers: 1)
         let input = try camera.input(home)
         let planned = Support.inWorld(Support.grown(input.visible, by: StreamedWorld.priorityLoadGap)).count
         let before = Support.Fingerprint(world)

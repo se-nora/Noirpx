@@ -590,7 +590,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
         XCTAssertEqual(normalized.thermalStates[8], ThermalCellState(heat: 40), "occupied cells keep their state")
         XCTAssertEqual(normalized.cells, raw.cells)
 
-        var simulation = Simulation(seed: 1, streamingWorldRect: StreamedWorld.worldChunks)
+        var simulation = try Simulation(seed: 1, streamingWorldRect: StreamedWorld.worldChunks, workers: 1)
         XCTAssertThrowsError(try simulation.installResidentChunk(raw, externallyModified: true))
         try simulation.installResidentChunk(normalized, externallyModified: true)
         XCTAssertTrue(simulation.isExternallyModified(position))

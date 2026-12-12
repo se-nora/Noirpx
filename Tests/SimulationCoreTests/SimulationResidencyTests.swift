@@ -7,8 +7,8 @@ final class SimulationResidencyTests: XCTestCase {
     /// A 4 × 4-chunk gated world: chunks x 0...3, y -4...-1.
     private let worldRect = ChunkRegion(x: 0...3, y: -4 ... -1)
 
-    private func gatedSimulation(seed: UInt64 = 7) -> Simulation {
-        Simulation(seed: seed, streamingWorldRect: worldRect)
+    private func gatedSimulation(seed: UInt64 = 7) throws -> Simulation {
+        try Simulation(seed: seed, streamingWorldRect: worldRect, workers: 1)
     }
 
     /// Content of `position` with `material(localX, localY)` per cell and the
@@ -44,7 +44,7 @@ final class SimulationResidencyTests: XCTestCase {
     // MARK: - Allocation gate
 
     func testGatedSimulationDropsWritesOutsideResidentChunks() throws {
-        var simulation = gatedSimulation()
+        var simulation = try gatedSimulation()
         XCTAssertTrue(simulation.isResidencyGated)
         XCTAssertEqual(simulation.allocatedChunkCount, 0)
         let resident = ChunkPosition(x: 1, y: -2)
@@ -67,7 +67,7 @@ final class SimulationResidencyTests: XCTestCase {
     }
 
     func testProjectileIntoVoidAllocatesNothing() throws {
-        var simulation = gatedSimulation()
+        var simulation = try gatedSimulation()
         let resident = ChunkPosition(x: 1, y: -2)
         try simulation.installResidentChunk(content(resident), externallyModified: false)
         let blueprint = RecipeRegistry.blueprintById["firebolt"]!
@@ -94,9 +94,10 @@ final class SimulationResidencyTests: XCTestCase {
 
     /// Pins the removed install edge-wake: resting sand at the bottom row of an
     /// acting chunk falls into a chunk installed below it as soon as that chunk
-    /// joins the active region, because acting chunks scan every cell.
+    /// joins the active region, because every acting cell is a phased unit
+    /// whatever its dirty rect.
     func testRestingSandAboveNewlyActiveChunkFallsWithoutNeighbourWake() throws {
-        var simulation = gatedSimulation()
+        var simulation = try gatedSimulation()
         let upper = ChunkPosition(x: 1, y: -1)
         let lower = ChunkPosition(x: 1, y: -2)
         try simulation.installResidentChunk(content(upper) { x, y in x == 20 && y == 0 ? .sand : .empty },
@@ -139,7 +140,7 @@ final class SimulationResidencyTests: XCTestCase {
 
         // Paint command.
         do {
-            var simulation = gatedSimulation()
+            var simulation = try gatedSimulation()
             try installAll(&simulation)
             try simulation.enqueue(SimulationCommand(tick: 1, position: cell(target, 10, 10), material: .solid))
             try simulation.advance(activeChunks: everyChunk)
@@ -147,7 +148,7 @@ final class SimulationResidencyTests: XCTestCase {
         }
         // Spell command.
         do {
-            var simulation = gatedSimulation()
+            var simulation = try gatedSimulation()
             try installAll(&simulation)
             try simulation.enqueue(SimulationCommand(tick: 1, position: cell(target, 10, 10), material: .solid,
                                                      isSpellCommand: true))
@@ -156,7 +157,7 @@ final class SimulationResidencyTests: XCTestCase {
         }
         // Dig (excavateSand) between ticks.
         do {
-            var simulation = gatedSimulation()
+            var simulation = try gatedSimulation()
             try installAll(&simulation, [target: content(target, floor)])
             simulation.excavateSand(at: cell(target, 30, 8))
             XCTAssertEqual(simulation.material(at: cell(target, 30, 8)), .empty)
@@ -164,14 +165,14 @@ final class SimulationResidencyTests: XCTestCase {
         }
         // Thermal write.
         do {
-            var simulation = gatedSimulation()
+            var simulation = try gatedSimulation()
             try installAll(&simulation, [target: content(target, floor)])
             XCTAssertTrue(try simulation.setThermalState(ThermalCellState(heat: 50), at: cell(target, 30, 3)))
             XCTAssertEqual(flagged(simulation), [target], "thermal write")
         }
         // Explosion.
         do {
-            var simulation = gatedSimulation()
+            var simulation = try gatedSimulation()
             try installAll(&simulation, [target: content(target) { _, _ in .sand }])
             simulation.pendingExplosions.append(ExplosionInput(center: cell(target, 32, 32), radius: 4, power: 100))
             try simulation.advance(activeChunks: everyChunk)
@@ -179,7 +180,7 @@ final class SimulationResidencyTests: XCTestCase {
         }
         // Projectile footprint: fired from chunk (1, -3) into a wall deep in the target.
         do {
-            var simulation = gatedSimulation()
+            var simulation = try gatedSimulation()
             try installAll(&simulation, [target: content(target) { x, _ in x >= 20 ? .solid : .empty }])
             let origin = CellPosition(x: 64 + 40, y: target.y * 64 + 32)
             _ = simulation.spawnProjectile(blueprint: RecipeRegistry.blueprintById["firebolt"]!, origin: origin,
@@ -196,7 +197,7 @@ final class SimulationResidencyTests: XCTestCase {
         // Debris deposit: an explosion throws debris; every chunk is then
         // reinstalled unflagged, so only deposits flag chunks afterwards.
         do {
-            var simulation = gatedSimulation()
+            var simulation = try gatedSimulation()
             let source = ChunkPosition(x: 1, y: -2)
             try installAll(&simulation, [source: content(source) { _, y in y < 40 ? .sand : .empty }])
             simulation.pendingExplosions.append(ExplosionInput(center: cell(source, 32, 38), radius: 6, power: 200))
@@ -218,7 +219,7 @@ final class SimulationResidencyTests: XCTestCase {
         }
         // Rigid-body sand displacement: a body lands on spaced sand grains.
         do {
-            var simulation = gatedSimulation()
+            var simulation = try gatedSimulation()
             let grains: (Int, Int) -> Material = { x, y in y < 8 ? .solid : (y == 8 && x % 2 == 0 ? .sand : .empty) }
             try installAll(&simulation, [target: content(target, grains)])
             try simulation.enqueueEntityCommand(.spawn(id: 1, width: 6, height: 2,
@@ -234,7 +235,7 @@ final class SimulationResidencyTests: XCTestCase {
     }
 
     func testMaterialPassWritesDoNotFlag() throws {
-        var simulation = gatedSimulation()
+        var simulation = try gatedSimulation()
         let upper = ChunkPosition(x: 1, y: -2)
         let lower = ChunkPosition(x: 1, y: -3)
         try simulation.installResidentChunk(content(upper) { x, y in y > 50 ? (x < 32 ? .sand : .water) : .empty },

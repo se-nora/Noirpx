@@ -69,7 +69,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   from a stateless integer generator, held in memory only inside a bounded
   window around a focus cell: nearest chunks install first under a per-tick
   cap, the 9 × 9 chunks around the focus are simulated on the deterministic
-  scan schedule, and only externally written chunks persist (in memory) when
+  phased schedule (worker count chosen by the host; results independent of
+  it), and only externally written chunks persist (in memory) when
   evicted. Unlike the resident world it is fixed-tick and reproducible for a
   seed, install budget and call sequence. It runs headless in
   `SimBenchmark --streaming` and `--streaming-priority`, and in the app
@@ -226,8 +227,8 @@ bounds; the ranking is the useful part.
 | Other matrices and replays (8 tests) | 10–16 s each |
 | `SimBenchmark` five Release scenes (600 ticks each) | sand_avalanche: P50=26.8µs P95=28.2µs MAX=40.3µs PUBLISH=26.9µs RASTER=17µs; water_oil_pool: P50=9.8µs P95=10.2µs MAX=11.7µs PUBLISH=9.8µs RASTER=7µs; fire_oil_burn: P50=12.2µs P95=12.7µs MAX=15.0µs PUBLISH=12.2µs RASTER=7µs; idle_cave: P50=2.3µs P95=2.7µs MAX=3.1µs PUBLISH=2.3µs RASTER=47µs; cave_run: P50=2.0µs P95=2.7µs MAX=3.0µs PUBLISH=2.1µs RASTER=50µs |
 | `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche (seed 1001): spurious/comparable dirty 2475/16079 = 0.1539; dirty/active P50=0.0600 P95=0.1080, activeChunksMin=250, gateBinding=true; dirty/live P50=1.0000 P95=1.0000, liveChunksMax=27; publish proxy P50=44µs P95=70µs; draw proxy not recorded; digestMatch true for seeds 1001, 42, 123, 999 (1000/1000 each). cave_run (seed 42): spurious/comparable dirty 0/7148 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=17µs P95=19µs; draw proxy P50=391µs P95=448µs; digestMatch true for seeds 42, 123 (1000/1000 each) |
-| `SimBenchmark --streaming` (Release; local M3 proxy under other agents' load, load average 24/57/69, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world: tick P50=209µs P95=533µs P99=629µs MAX=3,283µs; descent first/last 10% P95=458µs/682µs; publish proxy P50=60µs P95=79µs; generation per 64 × 64 chunk P50=74µs P95=87µs MAX=209µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 9 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 180/256 acting cells (P95 98); RSS 16 MiB after the fill, 44 MiB at the end (+28 MiB) |
-| `SimBenchmark --streaming-priority` (Release; measured through `testFullPriorityDescentPasses`, the slow test that runs the same `StreamingPriorityBenchmark.run()`; the standalone binary run is pending; local Mac under heavy load, load average 7.25/15.66/22.80, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8: tick P50=174µs P95=782µs P99=863µs MAX=3,061µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=30µs; initial fill 119 chunks in 9 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 200/256 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 37 MiB after the fill, 60 MiB at the end (+23 MiB) |
+| `SimBenchmark --streaming` (Release; scan schedule; local M3 proxy under other agents' load, load average 24/57/69, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world: tick P50=209µs P95=533µs P99=629µs MAX=3,283µs; descent first/last 10% P95=458µs/682µs; publish proxy P50=60µs P95=79µs; generation per 64 × 64 chunk P50=74µs P95=87µs MAX=209µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 9 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 180/256 acting cells (P95 98); RSS 16 MiB after the fill, 44 MiB at the end (+28 MiB) |
+| `SimBenchmark --streaming-priority` (Release; scan schedule; measured through `testFullPriorityDescentPasses`, the slow test that runs the same `StreamingPriorityBenchmark.run()`; the standalone binary run is pending; local Mac under heavy load, load average 7.25/15.66/22.80, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8: tick P50=174µs P95=782µs P99=863µs MAX=3,061µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=30µs; initial fill 119 chunks in 9 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 200/256 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 37 MiB after the fill, 60 MiB at the end (+23 MiB) |
 | Headless app, Streamed Run and Cave Run (Release with temporary stderr timing lines; local Mac, headless, not device, background priority; 1343 × 767 points at scale 2; each walking right for 13 s) | Streamed Run (`gallery:0`, seed 2234898074736690163, start (9214, −4073), ticks 332–1319, load average 11.81/29.30/31.05): worker tick P50=259µs P95=300µs; worker publish (bundle build + buffer write) P50=467µs P95=494µs (600 ticks); `GameModel.update` frame work P50=4,890µs P95=5,260µs (600 frames); app publish telemetry 1µs (168 of 600 frames had a sample). Cave Run (seed 42, start (−495, 234), ticks 221–1174, load average 10.46/27.59/30.39): worker tick P50=6,920µs P95=7,966µs; worker publish P50=364µs P95=548µs (600 ticks); frame work P50=4,105µs P95=5,019µs (600 frames); app publish telemetry 1–2µs. Frames come from a 60 Hz offscreen timer; presentation, vsync and GPU compositing are not measured |
 
 `SimBenchmark` numbers are Release; idle_cave and cave_run include character
@@ -260,14 +261,16 @@ full 1000-tick sand_avalanche (seeds 1001, 42, 123, 999) and cave_run (seeds
 42, 123) run in the slow tier.
 
 The streamed-world row is a timed tick of streaming step plus
-`Simulation.advance` on the scan schedule; the run fails above an 8 ms p95, a
+`Simulation.advance` on the phased schedule at the host worker count (the
+row's figures were measured on the scan schedule); the run fails above an 8 ms p95, a
 residency ceiling, 128 MiB growth or the acting-cell budget. That budget,
 `StreamedWorld.maxActingCellsInSimulatedRegion` = 256, is the 5,000 µs
 material-pass share of the 8 ms tick divided by the largest p95 tick time per
-acting cell of the cave scenes (14.1 µs, `cave_run_512x256`), rounded down to
+acting cell of the cave scenes (14.1 µs, `cave_run_512x256`, measured on the
+scan schedule), rounded down to
 a multiple of 256; the generator's pocket thresholds keep each simulated
 region within 3/4 of it, with lava counted twice for the fire it sets. The
-measured p95 of 533 µs shows the budget is conservative on this Mac; it is
+p95 of 533 µs, measured on the scan schedule, shows the budget is conservative on this Mac; it is
 the bound content must respect until the streamed world runs on device.
 
 The priority-driven row is the same timed tick with the priority plan, plus the
@@ -708,9 +711,11 @@ same base, and rejected:
 - One simulation owner and a deterministic update order. Movement,
   collisions, and competing reactions are explicit, and a moved cell cannot
   advance twice in a tick.
-- **Material pass schedule.** `SimulationSchedule.scan`, the default, is the
-  serial reference: the golden digests and replays run on it; the app host runs
-  the phased schedule with the host worker count (2 on 2+ core, 1 otherwise).
+- **Material pass schedule.** `SimulationSchedule.scan`, the core default, is
+  the serial reference: the Cave Run golden digests, replays and saves run on
+  it. The streamed world always runs the phased schedule, and its goldens hold
+  for every worker count. The app host runs the phased schedule with the host
+  worker count (2 on 2+ core, 1 otherwise).
   `SimulationSchedule.phased(workers:)` (1...64 workers) runs the material
   pass in four checkerboard phases of 32 × 32 tiles; tiles of a phase are at
   least 32 cells apart and a cell reaches at most four cells, so the workers

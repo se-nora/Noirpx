@@ -111,13 +111,25 @@ tick. An eviction takes the chunk's content (sharing its buffers), deallocates
 it through the removed-chunk path so it is published as removed, and returns
 its external-write flag. Neither draws random numbers.
 
-**No edge wake on install.** Under the scan schedule an acting chunk scans
-every occupied cell whatever its dirty rect, a non-acting chunk holds only
-cells that never move, the end of every tick wakes sleeping acting chunks, and
-material cannot target chunks outside the active region. Waking an installed
-chunk's neighbors would change nothing, so installs do not do it;
+**No edge wake on install.** In the phased material pass every acting cell
+of an active chunk is a unit whatever the chunk's dirty rect, and a
+non-acting chunk holds only cells that never move. A unit's reach takes a
+writable entry for a resident neighbor inside the active region, or a
+provisional one for an empty neighbor inside it, so a grain at a chunk edge
+moves into a chunk installed beside it as soon as that chunk is active. The
+end of every tick wakes sleeping acting chunks, and nothing targets chunks
+outside the active region (resident ones there are read-only). Waking an
+installed chunk's neighbors would change nothing, so installs do not do it;
 `testRestingSandAboveNewlyActiveChunkFallsWithoutNeighbourWake` pins the
 behavior.
+
+**Schedule.** The material pass always runs the phased schedule
+(`SimulationSchedule.phased(workers:)`). `StreamedWorld` and `StreamedRun`
+take `workers:` (1...64, default 1; anything else throws
+`SimulationError.invalidWorkerCount`, after the install budget check) and
+report it as `workerCount`. Results do not depend on the count: random
+state, dirty and removed sets, step reports, snapshots and digests are equal
+for every count. The app host uses `SimulationWorker.hostPhasedWorkerCount`.
 
 ## Streaming steps
 
@@ -171,7 +183,7 @@ proof must be redone when a constant changes: 4R + 3 < K (⌊63 / v⌋ + 1),
 ⌈65 / v⌉ greater than the longest backlog run, `visibleRadius` ≤ R - 2 and
 `keepRadius` ≥ R + 1. Installs land outside the region of the tick just run;
 an installed chunk can be at distance 4 from the new focus and simulated on
-the next tick, which is safe because acting chunks are always fully scanned.
+the next tick, which is safe because every acting cell is a unit.
 
 **Ceilings.** Resident chunks stay within distance 8: at most 17 × 17 = 289
 simulation chunks (1,183,744 cells), spanning at most 3 × 3 generation chunks.
@@ -467,16 +479,18 @@ recenters.
   (`world-streaming-host-priority-residency`).
 
 **Determinism.** A streamed run is reproducible for a given seed, start, input
-sequence and install budget (4) and build: the spawn search, start positions
-and focus clamp are integer and fixed-order, and nothing draws a random
-number. It makes no claim across install budgets or recenter timing, like the
-streamed world itself. `StreamedRunReplayTests/testTwoRunsMatchFinalState`
-runs a 400-tick scripted descent (a 20-cell sand stroke at tick 10, jumps at
-ticks 30, 31, 90, 200 and 333) twice in one process, requires equal final
+sequence and install budget (4) and build, whatever the worker count: the
+spawn search, start positions and focus clamp are integer and fixed-order,
+and nothing draws a random number. It makes no claim across install budgets
+or recenter timing, like the streamed world itself.
+`StreamedRunReplayTests/testTwoRunsMatchFinalState` runs a 400-tick scripted
+descent (a 20-cell sand stroke at tick 10, jumps at ticks 30, 31, 90, 200 and
+333) twice on one worker and once on each other count of
+`phasedReplayWorkerCounts` (2 and 4) in one process, requires equal final
 digest, character, resident set and store, and pins the digest
 (`GoldenDigests`: `expectedStreamedRunGolden` =
-`0x9cf2cc7aa49291f1`; generator v1, radii 6/8/4, cap 4, scan schedule, digest
-v20, view 509 focus clamp); `scripts/replay-gate.sh` cross-checks it as a fifth
+`0x94bafd378f76263e`; generator v1, radii 6/8/4, cap 4, phased schedule,
+workers-independent, digest v20, view 509 focus clamp); `scripts/replay-gate.sh` cross-checks it as a fifth
 absolute entry.
 
 **Verification status.** Tests cover the core (`StreamedRun`, the replay
@@ -517,10 +531,12 @@ lost. Both are accepted inconsistencies of a big world.
 Streaming draws no random numbers, plans are sorted, and every unordered set
 feeds a sort or an order-independent loop. A streamed run is reproducible for
 a given seed, install budget, call sequence (focus, recenter, commands,
-projectiles, explosions) and build. It is not invariant across install budgets
-or recenter timing: residency decides what is simulated, so the digest depends
-on it. `StreamedWorldReplayTests` pins a final digest
-(`GoldenDigests`: generator v1, radii 6/8/4, cap 4, scan schedule, digest v20).
+projectiles, explosions) and build, and invariant across worker counts. It
+is not invariant across install budgets or recenter timing: residency decides
+what is simulated, so the digest depends on it. `StreamedWorldReplayTests`
+compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
+a final digest (`GoldenDigests`: generator v1, radii 6/8/4, cap 4, phased
+schedule, workers-independent, digest v20).
 
 A priority run is reproducible for a given seed, sequence of
 (call, focus, visible range, priority map), commands and build; its digest
@@ -529,7 +545,8 @@ no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
 (`GoldenDigests`: generator v1, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 509 × 286 through `GamePresentation`
-`FixtureViewport` and `ViewportTracker`, scan schedule, digest v20). That
+`FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
+digest v20), and compares worker counts like `StreamedWorldReplayTests`. That
 golden depends on the tracker's bands; `testTrackerBandsMatchPriorityGaps`
 pins them, so a band change fails that test first.
 
@@ -543,9 +560,11 @@ derived from the default SimBenchmark scenes as
 c_cell is the largest p95 tick time per acting cell over the cave scenes
 (an upper bound that charges all tick cost to acting cells) and 5,000 µs is
 the material-pass share of the 8 ms tick (2,000 µs for streaming steps and
-1,000 µs for bookkeeping and headroom). On the development Mac c_cell is
-14.1 µs (`cave_run_512x256`: p95 16,296 µs over 1,159 acting cells), so
-⌊5,000 / 14.1⌋ = 355 and the budget is **256** acting cells. The generator
+1,000 µs for bookkeeping and headroom). On the development Mac, on the scan
+schedule, c_cell is 14.1 µs (`cave_run_512x256`: p95 16,296 µs over 1,159
+acting cells), so ⌊5,000 / 14.1⌋ = 355 and the budget is **256** acting
+cells. The budget is not re-derived for the phased schedule the streamed
+world runs on; it stays the scan-measured figure. The generator
 keeps every sampled 9 × 9-chunk region within 3/4 of it, 192 cells, counting
 lava twice: lava sets fire to every empty neighbor and does not cool on a
 realistic timescale (it stays molten, rules 16), which at most doubles its

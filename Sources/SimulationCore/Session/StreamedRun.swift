@@ -13,7 +13,8 @@
 ///
 /// Writes go through the world's writers: a write to a non-resident cell is
 /// dropped, never allocated. A run is reproducible for a given seed, start
-/// and input sequence (install budget `StreamedWorld.maxInstallsPerTick`).
+/// and input sequence (install budget `StreamedWorld.maxInstallsPerTick`),
+/// whatever the worker count.
 public struct StreamedRun {
     /// Where the character starts.
     public enum Start: Equatable, Sendable {
@@ -60,15 +61,21 @@ public struct StreamedRun {
 
     public var residentChunks: Set<ChunkPosition> { world.residentChunks }
 
+    /// Workers of the world's phased material pass.
+    public var workerCount: Int { world.workerCount }
+
     /// The world's incremental snapshot of the last step, without draining it
     /// (the next tick clears the dirty and removed sets).
     public var incrementalSnapshot: IncrementalSnapshot { world.simulation.incrementalSnapshot }
 
     /// Builds the world, places the character at `start` and makes every
     /// chunk within `StreamedWorld.wantedRadius` of the focus resident. No
-    /// tick runs.
-    public init(seed: UInt64, start: Start = .spawnPad) throws {
-        var world = try StreamedWorld(seed: seed)
+    /// tick runs. The world's phased material pass runs on `workers` workers;
+    /// results do not depend on the count.
+    /// - Throws: `SimulationError.invalidWorkerCount` unless
+    ///   `1...SimulationSchedule.maximumWorkerCount` contains `workers`.
+    public init(seed: UInt64, start: Start = .spawnPad, workers: Int = 1) throws {
+        var world = try StreamedWorld(seed: seed, workers: workers)
         let spawn = try Self.startPosition(start, generator: world.generator)
         let character = FixtureCharacter(position: spawn)
         lastReport = try world.recenter(on: Self.focus(forCameraCenter: character.cameraCenter))

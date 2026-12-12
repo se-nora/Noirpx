@@ -3059,10 +3059,12 @@ extension Simulation {
 /// advance, and rejects saving and loading. An ungated simulation behaves
 /// exactly as without this extension.
 extension Simulation {
-    /// A residency-gated simulation over `worldRect` on the scan schedule,
-    /// with nothing resident.
-    init(seed: UInt64, streamingWorldRect worldRect: ChunkRegion) {
-        self.init(seed: seed, worldRect: worldRect, schedule: .scan)
+    /// A residency-gated simulation over `worldRect` on the phased schedule
+    /// with `workers` workers, with nothing resident.
+    /// - Throws: `SimulationError.invalidWorkerCount` unless
+    ///   `1...SimulationSchedule.maximumWorkerCount` contains `workers`.
+    init(seed: UInt64, streamingWorldRect worldRect: ChunkRegion, workers: Int) throws {
+        self.init(seed: seed, worldRect: worldRect, schedule: try .phased(workers: workers))
         streamedResidency = StreamedResidency(worldRect: worldRect)
     }
 

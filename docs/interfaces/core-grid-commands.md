@@ -122,8 +122,9 @@ run serially and identically under both schedules.
 
 - **`.scan`** visits the active cells in one global y-then-x order on the
   calling thread and draws from the sequential seeded stream. It is the
-  reference rule set: the `GoldenDigests.table` entries, the replay gate,
-  and saved replays run on it; the app host runs the phased schedule with the host worker count.
+  reference rule set: the `GoldenDigests.table` entries except the three
+  streamed ones, the replay gate's other entries, and saved replays run on it; the app host runs the phased schedule with the host worker count.
+  The streamed world always runs the phased schedule; `StreamedWorld`/`StreamedRun` take `workers:`.
 - **`.phased(workers:)`** accepts 1...64 workers
   (`SimulationSchedule.maximumWorkerCount`) and throws
   `SimulationError.invalidWorkerCount(n)` for any other count;
@@ -168,8 +169,9 @@ run serially and identically under both schedules.
   simulation they load into; `CaveRun.restore(from:schedule:)` takes one
   (default `.scan`).
 
-Why: the scan order is what every recorded digest and save depends on, so it
-stays the core default; the app host runs the phased schedule with the host worker count (2 workers on machines with 2+ active cores, otherwise 1). The phased schedule is
+Why: the scan order is what Cave Run digests and saves depend on, so it
+stays the core default; the app host runs the phased schedule with the host worker count (2 workers on machines with 2+ active cores, otherwise 1). The streamed world has no saves,
+so it is always phased and its goldens hold for every worker count. Elsewhere the phased schedule is
 opt-in, so a dense material pass can use several cores while staying
 reproducible for every worker count, measured by `SimBenchmark --phased`.
 

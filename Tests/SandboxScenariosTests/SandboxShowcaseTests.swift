@@ -1,3 +1,4 @@
+@testable import CaptureComparison
 import Foundation
 import GamePresentation
 @testable import SandboxScenarios
@@ -440,6 +441,100 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertTrue(waterMovedOnLatchTick, "the water is still moving when the world freezes")
         XCTAssertEqual(scenario.durationTicks, latch + 10,
                        "the time box shows 10 frozen ticks after the latch (erase \(erase), fall \(fall), latch \(latch))")
+    }
+
+    // MARK: - level-exit-band
+
+    /// The video frames carry the exit marker on world row 4 across rock, the
+    /// empty pocket, and rock: dashes in the marker colour though the row is
+    /// dark, gap cells exactly the lit scene, the pattern stepping with the
+    /// simulation tick and looping after 32 ticks. Ticks here are scenario
+    /// ticks; the authored run's snapshot tick is one ahead (it starts at 1),
+    /// which keeps both loop ends in the same pattern step.
+    func testLevelExitBandShowcaseDrawsMarkerThroughScenarioRender() throws {
+        let scenario = SandboxScenario.levelExitBand
+        let cave = try XCTUnwrap(scenario.cave)
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 640, drawableHeight: 360,
+                                                     center: cave.camera.center,
+                                                     longEdgeCells: cave.camera.longEdgeCells,
+                                                     worldBounds: worldBounds))
+        let boundaryRow = 4
+        let screenRow = try XCTUnwrap(ExitBandMarker.screenRow(boundaryRow: boundaryRow, cameraY: viewport.center.y,
+                                                               rows: viewport.rows), "the boundary row is in view")
+        let worldXAtColumnZero = viewport.center.x - viewport.columns / 2
+        let pocket = 44...83
+
+        var runner = try SandboxRunner(scenario: scenario)
+        var markerRows: [Int: [UInt8]] = [:]
+        func checkFrame() throws {
+            let run = runner.run
+            let snapshot = run.simulation.snapshot
+            let tick = runner.tick
+            XCTAssertEqual(snapshot.tick, UInt64(tick) + 1)
+            XCTAssertEqual(run.exitBoundaryRow, boundaryRow, "tick \(tick)")
+            let frame = ScenarioRender.frameCells(run, viewport: viewport, frame: 0)
+            let lit = ScenarioRender.litCells(run, viewport: viewport, frame: 0)
+            var dashes = 0
+            var pocketGaps = 0
+            var rockGaps = 0
+            for row in 0..<viewport.rows where row != screenRow {
+                let start = row * viewport.columns * 4
+                XCTAssertEqual(frame[start..<(start + viewport.columns * 4)], lit[start..<(start + viewport.columns * 4)],
+                               "tick \(tick): only the boundary row changes, row \(row)")
+            }
+            for column in 0..<viewport.columns {
+                let worldX = worldXAtColumnZero + column
+                let index = (screenRow * viewport.columns + column) * 4
+                let pixel = Array(frame[index..<(index + 4)])
+                if ExitBandMarker.isDash(worldX: worldX, tick: snapshot.tick) {
+                    let color = ExitBandMarker.color
+                    XCTAssertEqual(pixel, [color.r, color.g, color.b, 255], "tick \(tick), x \(worldX)")
+                    dashes += 1
+                } else {
+                    XCTAssertEqual(pixel, Array(lit[index..<(index + 4)]), "tick \(tick), gap x \(worldX)")
+                    let material = try snapshot.material(at: CellPosition(x: worldX, y: boundaryRow))
+                    if pocket.contains(worldX) {
+                        XCTAssertEqual(material, .empty, "x \(worldX)")
+                        pocketGaps += 1
+                    } else if material == .solid {
+                        rockGaps += 1
+                    }
+                }
+            }
+            XCTAssertEqual(dashes, viewport.columns / ExitBandMarker.period * ExitBandMarker.dashLength, "tick \(tick)")
+            XCTAssertGreaterThan(pocketGaps, 0, "tick \(tick): gap cells in the empty pocket")
+            XCTAssertGreaterThan(rockGaps, 0, "tick \(tick): gap cells in the rock")
+
+            let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: run.character)
+            for column in 0..<viewport.columns {
+                let index = (screenRow * viewport.columns + column) * 4
+                for channel in index..<(index + 3) {
+                    XCTAssertLessThanOrEqual(light[channel], 26, "tick \(tick): the boundary row is dark, column \(column)")
+                }
+            }
+            let body = run.character.position.y...(run.character.position.y + FixtureCharacter.height - 1)
+            for y in [body.lowerBound, body.upperBound] {
+                XCTAssertNotNil(ExitBandMarker.screenRow(boundaryRow: y, cameraY: viewport.center.y, rows: viewport.rows),
+                                "tick \(tick): the player is in view")
+            }
+            markerRows[tick] = Array(frame[(screenRow * viewport.columns * 4)..<((screenRow + 1) * viewport.columns * 4)])
+        }
+
+        try checkFrame()
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            try checkFrame()
+        }
+        XCTAssertEqual(runner.tick, 33)
+        XCTAssertEqual(runner.run.exitBoundaryRow, boundaryRow, "the row is still published at the last tick")
+        let start = try XCTUnwrap(markerRows[0])
+        XCTAssertNotEqual(markerRows[8], start, "the dashes step after 8 ticks")
+        XCTAssertEqual(markerRows[32], start, "the pattern loops after 32 ticks")
+        XCTAssertEqual(scenario.durationTicks,
+                       Int(ExitBandMarker.stepTicks) * ExitBandMarker.period + 1,
+                       "one full loop and its closing frame")
     }
 
     // MARK: - corpse-burn-loot

@@ -77,8 +77,10 @@ catch clicks through it.
   because it changes with every cast; the wand's mana cap is wand
   information and lives in the inventory. Under the swatches a right-aligned
   `Exit <n>` line shows the cells left down to the cave's exit
-  (`cellsToExit`), since the cave has no exit marker to walk to; it is absent
-  where there is no exit (sanctuary, streamed and sandbox runs).
+  (`cellsToExit`), the distance down to the exit boundary row, which the
+  world shows as a dotted line (`ExitBandMarker`, under the HUD) once it is
+  in view; the readout is absent where there is no exit (sanctuary, streamed
+  and sandbox runs).
   Display-only: no hit regions, so clicks over it reach the world.
 - **`WandSlotStrip`**: a horizontal strip anchored at the safe-area
   left edge (`safeLeft`), 8 pt below the `HudBar` bottom, showing the active

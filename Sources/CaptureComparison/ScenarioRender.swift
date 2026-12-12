@@ -5,7 +5,8 @@ import SimulationCore
 
 /// Headless render of one sandbox scenario: one frame every 2 ticks (30 fps
 /// at the fixed 60 Hz tick), lit like the game but over a brighter ambient
-/// (`ambientLevel`), the scenario title burned in as a caption.
+/// (`ambientLevel`), a Cave Run's exit boundary marker drawn after lighting,
+/// the scenario title burned in as a caption.
 /// Frames go to `sink` one at a time; none are kept.
 enum ScenarioRender {
     static let ticksPerFrame = 2
@@ -59,7 +60,7 @@ enum ScenarioRender {
             try runner.step()
             guard runner.tick % ticksPerFrame == 0 || runner.isFinished else { continue }
             let run = runner.run
-            let cells = litCells(run, viewport: viewport, frame: UInt64(frameCount))
+            let cells = frameCells(run, viewport: viewport, frame: UInt64(frameCount))
             var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                         toWidth: width, toHeight: height)
             let caption = captionList(title: captionTitle(scenario, health: run.health), width: width, height: height)
@@ -132,6 +133,18 @@ enum ScenarioRender {
         UnloadedChunkFill.apply(to: &pixels, columns: viewport.columns, rows: viewport.rows,
                                 cameraX: viewport.center.x, cameraY: viewport.center.y, chunks: unloaded)
         return unloaded
+    }
+
+    /// One Cave Run frame's cells: `litCells` with the exit boundary row's
+    /// `ExitBandMarker` drawn over them after lighting, projected through the
+    /// viewport's camera and stepped by the simulation tick (`frame` is only the
+    /// video frame index and never moves the pattern).
+    static func frameCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
+        var cells = litCells(run, viewport: viewport, frame: frame)
+        ExitBandMarker.draw(into: &cells, columns: viewport.columns, rows: viewport.rows,
+                            boundaryRow: run.exitBoundaryRow, tick: run.simulation.snapshot.tick,
+                            cameraX: viewport.center.x, cameraY: viewport.center.y)
+        return cells
     }
 
     /// The camera's cells as the game lights them (emissive and player light

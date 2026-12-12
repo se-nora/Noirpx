@@ -295,12 +295,15 @@ struct HUDRender {
         // publishes there: the band name, an empty flask and no Exit line.
         var streamedWorldMap: StreamedWorldMap?
         if scene.includeStreamedMap {
-            // A 64 x 36 camera every 8 rows of the descent from the spawn pad.
+            // The app's camera (the long edge by the 291 rows it has on the
+            // landscape catalog canvas) every 8 rows of the descent from the
+            // spawn pad.
             var map = StreamedWorldMap(spawn: streamedSpawn)
             let descent = streamedSpawn.y - streamedPosition.y
             for y in stride(from: streamedSpawn.y, through: streamedPosition.y, by: -8) {
                 let x = streamedSpawn.x + (streamedPosition.x - streamedSpawn.x) * (streamedSpawn.y - y) / descent
-                if let cells = StreamedWorldMap.visibleCells(center: CellPosition(x: x, y: y), columns: 64, rows: 36,
+                if let cells = StreamedWorldMap.visibleCells(center: CellPosition(x: x, y: y),
+                                                             columns: FixtureViewport.longEdgeCells, rows: 291,
                                                              worldBounds: StreamedWorldMap.worldCells) {
                     map.reveal(cells)
                 }

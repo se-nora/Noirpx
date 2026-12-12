@@ -3,7 +3,9 @@ import XCTest
 @testable import HUDRender
 
 /// Pins the display lists of the Cave run screens, set up as `UICatalog` sets
-/// up a run, so a HUD change that moves anything in a Cave run fails here.
+/// up a run except for the save slot statuses (slots only draw on the pause and
+/// slot picker screens, which these scenes do not open), so a HUD change that
+/// moves anything in a Cave run fails here.
 final class CaveRunDisplayListPinTests: XCTestCase {
     /// Keyed "scene@WxH": the item count, and FNV-1a 64 over the items'
     /// descriptions joined by newlines.

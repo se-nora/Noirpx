@@ -366,6 +366,146 @@ final class MetalRendererTests: XCTestCase {
         XCTAssertEqual(errors, [])
     }
 
+    /// A normal Cave Run with the follow camera near the world floor shows the
+    /// exit row: every dash pixel is the marker colour under the HUD, so where
+    /// the HUD covers it (the pause dim) the pixel is the HUD blended over it.
+    func testExitBandMarkerInFollowCameraRunLiesUnderTheHUD() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        var errors: [String] = []
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { errors.append($0) },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+        // InputMetalView records the viewport the frame was drawn with.
+        let view = InputMetalView(frame: CGRect(x: 0, y: 0, width: 640, height: 400))
+        view.device = device
+        view.isPaused = true
+        view.enableSetNeedsDisplay = false
+        view.autoResizeDrawable = false
+        view.drawableSize = CGSize(width: 640, height: 400)
+
+        model.startTitleRun(seed: 42)
+        model.simulationWorker.pump(steps: 0)
+        model.update(at: 0)
+        let start = try XCTUnwrap(model.currentBundle)
+        let bounds = try XCTUnwrap(start.worldBounds)
+        let bandY = bounds.y.lowerBound + start.worldSize.height / CaveRun.completionBandFraction
+
+        // Drop the character down a dug shaft and hold it above the band, unlatched.
+        let position = start.character.position
+        var cells: [CellPosition] = []
+        for y in stride(from: position.y - 1, through: bandY - 4, by: -1) {
+            for x in (position.x - 1)...(position.x + FixtureCharacter.width) {
+                cells.append(CellPosition(x: x, y: y))
+            }
+        }
+        let batch = Simulation.maxSpellCommandsPerTick
+        for first in stride(from: 0, to: cells.count, by: batch) {
+            for cell in cells[first..<min(first + batch, cells.count)] {
+                model.simulationWorker.enqueueCommand(.paint(at: cell, material: .empty), targetTick: 0)
+            }
+            model.simulationWorker.pump(steps: 1)
+        }
+        for _ in 0..<600 where (model.currentBundle?.character.position.y ?? 0) > bandY + 60 {
+            model.simulationWorker.pump(steps: 1)
+        }
+        model.update(at: 0)
+        let held = try XCTUnwrap(model.currentBundle)
+        XCTAssertFalse(held.isLevelComplete)
+        XCTAssertEqual(held.outcome, .playing)
+        XCTAssertLessThanOrEqual(held.character.position.y, bandY + 60)
+
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm, width: 640, height: 400, mipmapped: false
+        )
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = device.hasUnifiedMemory ? .shared : .managed
+        let target = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+        var drawn: MTLCommandBuffer?
+        renderer.frameTargetProvider = { _ in
+            FrameTarget(texture: target, finish: { commandBuffer in
+                if target.storageMode == .managed, let blit = commandBuffer.makeBlitCommandEncoder() {
+                    blit.synchronize(resource: target)
+                    blit.endEncoding()
+                }
+                drawn = commandBuffer
+            })
+        }
+
+        /// Draws the held frame until the follow camera settles, then returns, per
+        /// dash cell of the marker row, the HUD alpha over it. Every dash pixel
+        /// must be the marker colour with that frame's HUD blended over it.
+        func drawAndCheckDashes() async throws -> [Int] {
+            var viewport: FixtureViewport?
+            for _ in 0..<200 {
+                drawn = nil
+                renderer.draw(in: view)
+                try await Task.sleep(nanoseconds: 20_000_000)
+                if viewport?.center == view.renderViewport?.center { break }
+                viewport = view.renderViewport
+            }
+            let settled = try XCTUnwrap(view.renderViewport)
+            let commandBuffer = try XCTUnwrap(drawn, "the run frame was not drawn")
+            await commandBuffer.completed()
+            XCTAssertNil(commandBuffer.error)
+
+            let frame = try XCTUnwrap(model.currentBundle?.renderFrame)
+            XCTAssertEqual(frame.exitBoundaryRow, bandY)
+            let row = try XCTUnwrap(ExitBandMarker.screenRow(boundaryRow: bandY, cameraY: settled.center.y,
+                                                             rows: settled.rows), "the marker row is off-screen")
+            let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: Int(settled.width),
+                                                 destinationHeight: Int(settled.height)))
+            var gameUI = GameUI.standard(canvas: canvas)
+            let list = gameUI.displayList(state: try XCTUnwrap(model.displayState))
+            XCTAssertEqual([list.width, list.height], [canvas.width, canvas.height])
+            let hud = DisplayListRaster.overlay(list)
+
+            var screen = [UInt8](repeating: 0, count: target.width * target.height * 4)
+            screen.withUnsafeMutableBytes { buffer in
+                target.getBytes(buffer.baseAddress!, bytesPerRow: target.width * 4,
+                                from: MTLRegionMake2D(0, 0, target.width, target.height), mipmapLevel: 0)
+            }
+            let marker = [Int(ExitBandMarker.color.r), Int(ExitBandMarker.color.g), Int(ExitBandMarker.color.b)]
+            var alphas: [Int] = []
+            var mismatches: [String] = []
+            for column in 0..<settled.columns
+            where ExitBandMarker.isDash(worldX: settled.center.x - settled.columns / 2 + column, tick: frame.tick) {
+                let x = Int(settled.x + (Double(column) + 0.5) * settled.scale)
+                let y = Int(settled.y + (Double(row) + 0.5) * settled.scale)
+                let offset = (y * target.width + x) * 4
+                let pixel = [Int(screen[offset + 2]), Int(screen[offset + 1]), Int(screen[offset])]
+                let hudX = Int((Double(x) + 0.5 - settled.x) / settled.width * Double(canvas.width))
+                let hudY = Int((Double(y) + 0.5 - settled.y) / settled.height * Double(canvas.height))
+                let hudOffset = (hudY * canvas.width + hudX) * 4
+                let alpha = Int(hud[hudOffset + 3])
+                let expected = (0..<3).map { (marker[$0] * (255 - alpha) + Int(hud[hudOffset + $0]) * alpha) / 255 }
+                if zip(pixel, expected).contains(where: { abs($0 - $1) > 4 }) {
+                    mismatches.append("column \(column): \(pixel) != \(expected) at HUD alpha \(alpha)")
+                }
+                alphas.append(alpha)
+            }
+            XCTAssertEqual(mismatches.count, 0, mismatches.prefix(3).joined(separator: "; "))
+            return alphas
+        }
+
+        let playing = try await drawAndCheckDashes()
+        XCTAssertTrue(playing.contains(0), "no dash is visible outside the HUD")
+        model.pause()
+        XCTAssertEqual(model.appScreen, .paused)
+        let paused = try await drawAndCheckDashes()
+        XCTAssertTrue(paused.contains { $0 > 32 }, "the HUD covers no dash")
+
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(errors, [])
+    }
+
     /// A drawable-size change during scenario frames never reaches
     /// `onViewport`; the first normal run frame afterwards does.
     func testDrawableResizeDuringSandboxSkipsViewportCallbackUntilNormalFrame() async throws {

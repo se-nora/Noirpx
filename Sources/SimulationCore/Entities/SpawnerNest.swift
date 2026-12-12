@@ -129,7 +129,7 @@ public struct SpawnerNest: Equatable, Sendable {
         self.spawnIntervalTicks = spawnIntervalTicks
         self.maxAliveCreatures = maxAliveCreatures
 
-        let clampedTimer = max(0, min(initialSpawnTimer ?? spawnIntervalTicks, spawnIntervalTicks))
+        let clampedTimer = max(0, initialSpawnTimer ?? spawnIntervalTicks)
         self.spawnTimer = clampedTimer
 
         self.health = maxHealth
@@ -177,11 +177,12 @@ public struct SpawnerNest: Equatable, Sendable {
         guard !destroyed, amount > 0 else { return false }
         let resistance = nestKind.damageResistance[source] ?? 0
         let effective = max(0, amount - resistance)
-        health = max(0, health - effective)
-        if health == 0 {
+        if effective >= health {
+            health = 0
             destroyed = true
             return true
         }
+        health -= effective
         return false
     }
 

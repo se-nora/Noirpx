@@ -40,6 +40,69 @@ final class SpawnerNestTests: XCTestCase {
         XCTAssertFalse(killed3)
         XCTAssertEqual(nest.health, 0)
 
+        // applyDamage(Int.max) saturates to zero without trapping
+        nest = SpawnerNest(
+            id: 5,
+            position: .init(x: 10, y: 10),
+            nestKind: .organic,
+            roster: [],
+            spawnIntervalTicks: 60,
+            maxAliveCreatures: 3,
+            initialSpawnTimer: 30,
+            rngSeed: 42
+        )
+        let killedIntMax = nest.applyDamage(Int.max, source: .material)
+        XCTAssertTrue(killedIntMax)
+        XCTAssertEqual(nest.health, 0)
+        XCTAssertTrue(nest.destroyed)
+
+        // applyDamage(0) is a no-op returning false
+        nest = SpawnerNest(
+            id: 6,
+            position: .init(x: 10, y: 10),
+            nestKind: .organic,
+            roster: [],
+            spawnIntervalTicks: 60,
+            maxAliveCreatures: 3,
+            initialSpawnTimer: 30,
+            rngSeed: 42
+        )
+        let noopZero = nest.applyDamage(0, source: .material)
+        XCTAssertFalse(noopZero)
+        XCTAssertEqual(nest.health, 120)
+
+        // applyDamage(negative) is a no-op returning false
+        nest = SpawnerNest(
+            id: 7,
+            position: .init(x: 10, y: 10),
+            nestKind: .organic,
+            roster: [],
+            spawnIntervalTicks: 60,
+            maxAliveCreatures: 3,
+            initialSpawnTimer: 30,
+            rngSeed: 42
+        )
+        let noopNegative = nest.applyDamage(-50, source: .material)
+        XCTAssertFalse(noopNegative)
+        XCTAssertEqual(nest.health, 120)
+
+        // Damage fully absorbed by resistance leaves health unchanged
+        // Mechanical nest has explosion resistance = 25, so 20 explosion damage -> 0 effective
+        nest = SpawnerNest(
+            id: 8,
+            position: .init(x: 10, y: 10),
+            nestKind: .mechanical,
+            roster: [],
+            spawnIntervalTicks: 60,
+            maxAliveCreatures: 3,
+            initialSpawnTimer: 30,
+            rngSeed: 42
+        )
+        let initialHealth = nest.health
+        let absorbed = nest.applyDamage(20, source: .explosion)
+        XCTAssertFalse(absorbed)
+        XCTAssertEqual(nest.health, initialHealth, "Damage fully absorbed by resistance must leave health unchanged")
+
         // Test resistance reduces damage (projectile resistance = 0 for organic)
         nest = SpawnerNest(
             id: 2,
@@ -91,7 +154,7 @@ final class SpawnerNestTests: XCTestCase {
     // MARK: - RNG Reproducibility and Isolation
 
     func testRngReproducibilityAndIsolation() {
-        // Two nests with same seed produce same RNG sequence
+        // Equal seeds produce equal sequences
         var nest1 = SpawnerNest(
             id: 1,
             position: .init(x: 0, y: 0),
@@ -113,15 +176,15 @@ final class SpawnerNestTests: XCTestCase {
             rngSeed: 12345
         )
 
-        // Advance both 10 times
+        var seq1: [UInt64] = []
+        var seq2: [UInt64] = []
         for _ in 0..<10 {
-            _ = nest1.advanceRNG()
-            _ = nest2.advanceRNG()
+            seq1.append(nest1.advanceRNG())
+            seq2.append(nest2.advanceRNG())
         }
+        XCTAssertEqual(seq1, seq2, "Equal seeds must produce equal value sequences")
 
-        XCTAssertEqual(nest1.rngState, nest2.rngState)
-
-        // Different seeds produce different sequences
+        // Different seeds produce different sequences after equal advance counts
         var nest3 = SpawnerNest(
             id: 3,
             position: .init(x: 0, y: 0),
@@ -132,24 +195,71 @@ final class SpawnerNestTests: XCTestCase {
             initialSpawnTimer: 30,
             rngSeed: 54321
         )
-        _ = nest3.advanceRNG()
-        XCTAssertNotEqual(nest1.rngState, nest3.rngState)
+        var seq3: [UInt64] = []
+        for _ in 0..<10 {
+            seq3.append(nest3.advanceRNG())
+        }
+        XCTAssertNotEqual(seq1, seq3, "Different seeds must produce different value sequences after equal advances")
 
-        // Nest kind doesn't affect RNG (only seed does)
-        var nest4 = SpawnerNest(
-            id: 4,
+        // Advancing one nest does not change another nest's state or future sequence
+        var nestA = SpawnerNest(
+            id: 10,
             position: .init(x: 0, y: 0),
-            nestKind: .crystal,
+            nestKind: .organic,
             roster: [],
             spawnIntervalTicks: 60,
             maxAliveCreatures: 3,
             initialSpawnTimer: 30,
-            rngSeed: 12345
+            rngSeed: 999
         )
-        for _ in 0..<10 {
-            _ = nest4.advanceRNG()
+        var nestB = SpawnerNest(
+            id: 11,
+            position: .init(x: 100, y: 100),
+            nestKind: .organic,
+            roster: [],
+            spawnIntervalTicks: 60,
+            maxAliveCreatures: 3,
+            initialSpawnTimer: 30,
+            rngSeed: 999
+        )
+
+        // Capture nestB's initial sequence (5 values)
+        var seqBInitial: [UInt64] = []
+        for _ in 0..<5 {
+            seqBInitial.append(nestB.advanceRNG())
         }
-        XCTAssertEqual(nest1.rngState, nest4.rngState)
+
+        // Advance nestA many times
+        for _ in 0..<20 {
+            _ = nestA.advanceRNG()
+        }
+
+        // NestB's next 5 values must match what it would have produced without nestA being touched
+        var seqBAfter: [UInt64] = []
+        for _ in 0..<5 {
+            seqBAfter.append(nestB.advanceRNG())
+        }
+
+        // Create a fresh nestB to get the expected continuation
+        var nestBFresh = SpawnerNest(
+            id: 11,
+            position: .init(x: 100, y: 100),
+            nestKind: .organic,
+            roster: [],
+            spawnIntervalTicks: 60,
+            maxAliveCreatures: 3,
+            initialSpawnTimer: 30,
+            rngSeed: 999
+        )
+        for _ in 0..<5 {
+            _ = nestBFresh.advanceRNG() // skip first 5
+        }
+        var seqBExpected: [UInt64] = []
+        for _ in 0..<5 {
+            seqBExpected.append(nestBFresh.advanceRNG())
+        }
+
+        XCTAssertEqual(seqBAfter, seqBExpected, "Advancing nestA must not affect nestB's state or future sequence")
     }
 
     // MARK: - Tick Spawn Timer Contract
@@ -272,7 +382,7 @@ final class SpawnerNestTests: XCTestCase {
         )
         XCTAssertEqual(nest.spawnTimer, 30)
 
-        // Exceeds interval clamps to interval
+        // Values exceeding interval are NOT clamped (spec only clamps negative)
         nest = SpawnerNest(
             id: 3,
             position: .init(x: 10, y: 10),
@@ -283,7 +393,7 @@ final class SpawnerNestTests: XCTestCase {
             initialSpawnTimer: 100,
             rngSeed: 42
         )
-        XCTAssertEqual(nest.spawnTimer, 60)
+        XCTAssertEqual(nest.spawnTimer, 100)
 
         // Exactly at interval
         nest = SpawnerNest(

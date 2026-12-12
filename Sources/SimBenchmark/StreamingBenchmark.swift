@@ -218,12 +218,12 @@ enum StreamingBenchmark {
     /// `screenshotsDirectory` when given.
     static func run(screenshotsDirectory: String?, workers: Int = workerCount) throws -> Result {
         var result = Result()
-        result.workers = workers
         result.screenshotsRequested = screenshotsDirectory != nil
         if let screenshotsDirectory {
             try FileManager.default.createDirectory(atPath: screenshotsDirectory, withIntermediateDirectories: true)
         }
         var world = try StreamedWorld(seed: seed, workers: workers)
+        result.workers = world.workerCount
         let path = path(generator: world.generator)
         result.descentTicks = path.descentTicks
         result.traverseTicks = path.traverseTicks

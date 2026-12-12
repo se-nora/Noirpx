@@ -16,6 +16,7 @@ final class StreamedWorldSlowTests: XCTestCase {
         XCTAssertEqual(result.failures, [], result.lines.joined(separator: "\n"))
         XCTAssertEqual(result.descentTicks, 4_096)
         XCTAssertEqual(result.traverseTicks, 2_048)
+        XCTAssertEqual(result.workers, StreamingBenchmark.workerCount)
     }
 
     func testReplayDigestsEqualEveryTick() throws {

@@ -152,8 +152,8 @@ enum StreamingPriorityBenchmark {
     /// `tickLimit` ticks, and returns the measurements.
     static func run(tickLimit: Int? = nil, workers: Int = StreamingBenchmark.workerCount) throws -> Result {
         var result = Result()
-        result.workers = workers
         var world = try StreamedWorld(seed: seed, workers: workers)
+        result.workers = world.workerCount
         let path = StreamingBenchmark.path(generator: world.generator)
         let steps = path.steps.prefix(min(tickLimit ?? path.descentTicks, path.descentTicks))
         result.totalTicks = steps.count

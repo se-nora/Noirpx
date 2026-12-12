@@ -309,7 +309,7 @@ through lowered internal ceilings.
 
 **Cost.** The plan scans the map (about 300 entries) and the resident set and
 sorts the wanted chunks; nothing scans the 131,072 chunk slots. Generation of
-8 installs costs about 0.7 ms at the measured 87 µs p95 per chunk, within the
+8 installs costs about 0.5 ms at the measured 60 µs p95 per chunk, within the
 2,000 µs streaming share of the tick budget.
 
 ### SimBenchmark `--streaming-priority`
@@ -323,7 +323,9 @@ with a 509 × 286-cell camera (1,920 × 1,080 drawable) through
 The initial fill is a priority `recenter`; each timed tick is
 `advance(focus:visible:priorities:)` (plan, simulation and apply). The camera
 step, which covers the viewport, the keep rectangle and the tracker update, is
-timed separately. It prints:
+timed separately. Both streaming benchmarks run the phased
+schedule at the host worker count (2 with 2 or more active cores, else 1),
+printed as `WORKERS`. It prints:
 
 ```text
 STREAMING_PRIORITY_WORLD SEED=<hex16> VIEW=<w>x<h> CAMERA_SPEED=8 INSTALL_CAP=8 LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=<n>
@@ -568,10 +570,10 @@ cells. The budget is not re-derived for the phased schedule the streamed
 world runs on; it stays the scan-measured figure. The generator
 keeps every sampled 9 × 9-chunk region within 3/4 of it, 192 cells, counting
 lava twice: lava sets fire to every empty neighbor and does not cool on a
-realistic timescale (it stays molten, rules 16), which at most doubles its
-acting cells once simulated (`StreamedWorldContentBudgetTests`; the
-`--streaming` path peaks at 225 of the 256). Along the `--streaming` path the shipped
-thresholds give at most 138, 138, 38 and 75 generated acting cells per
+realistic timescale (it stays molten, rules 16), and the factor of two is the
+allowance for that fire (`StreamedWorldContentBudgetTests`). The `--streaming`
+path peaks at 248 of the 256 on the phased schedule. Along the `--streaming`
+path the shipped thresholds give at most 138, 138, 38 and 75 generated acting cells per
 simulated region in bands 0 to 3, and `SimBenchmark --streaming` fails a run
 whose acting-cell peak exceeds the budget.
 
@@ -589,7 +591,9 @@ snapshot is timed separately as the publish proxy; chunk generation is
 re-timed per generated chunk after the run, as the fastest of three
 generations, so the generation figures measure generation rather than the
 scheduling noise of a loaded machine (tick times include generation as it
-ran). It prints:
+ran). Both streaming benchmarks run the phased
+schedule at the host worker count (2 with 2 or more active cores, else 1),
+printed as `WORKERS`. It prints:
 
 ```text
 STREAMING_WORLD WIDTH=16384 HEIGHT=32768 SIM_CHUNK_SLOTS=131072 SEED=<hex> CAMERA_SPEED=8 INSTALL_CAP=4 WANTED_RADIUS=6 KEEP_RADIUS=8 SIMULATED_RADIUS=4 WORKERS=<n>

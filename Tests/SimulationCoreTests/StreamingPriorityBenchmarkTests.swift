@@ -126,6 +126,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         XCTAssertEqual(result.failures.filter { !timingDependent.contains($0) }, [], result.lines.joined(separator: "\n"))
         XCTAssertTrue(result.lines.contains { $0.hasPrefix("STREAMING_PRIORITY_TICKS TOTAL=400 ") })
         XCTAssertEqual(result.totalTicks, 400)
+        XCTAssertEqual(result.workers, StreamingBenchmark.workerCount)
         XCTAssertGreaterThan(result.installs, 0)
         XCTAssertGreaterThan(result.evictions, 0)
         XCTAssertEqual(result.viewColumns, 509)

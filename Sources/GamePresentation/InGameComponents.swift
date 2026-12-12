@@ -40,9 +40,12 @@ private func append(_ items: [DisplayItem], to list: inout DisplayList) -> Compo
 
 // MARK: - World map
 
-/// Full-canvas explored world map (`WorldMapOverlay`) while the map is open.
+/// Full-canvas explored world map while the map is open: the cave's
+/// `WorldMapOverlay`, or a streamed run's `StreamedWorldMapOverlay`.
 /// The backdrop registers a canvas-wide `.toggleWorldMap` region, so a click
-/// or tap anywhere on the map closes it instead of painting the world.
+/// or tap anywhere on the map closes it instead of painting the world. With
+/// touch controls, the streamed map fits between the top-left button rows and
+/// the bottom row, since those buttons (MAP among them) draw over it.
 public struct WorldMapComponent: UIComponent {
     public let id: String = "worldMap"
     public var frame: ComponentFrame = ComponentFrame()
@@ -51,9 +54,25 @@ public struct WorldMapComponent: UIComponent {
 
     public mutating func renderScaled(into list: inout DisplayList, state: DisplayListState, provider: ScaledFrameProvider) {
         frame = ComponentFrame()
-        guard !state.runEnded, state.worldMapOpen, let map = state.worldMap else { return }
+        guard !state.runEnded, state.worldMapOpen else { return }
         let screen = DisplayRect(x: 0, y: 0, width: list.width, height: list.height)
-        var items = WorldMapOverlay.makeItems(map: map, screenRect: screen, playerWorldPos: state.position)
+        var items: [DisplayItem]
+        if let map = state.worldMap {
+            items = WorldMapOverlay.makeItems(map: map, screenRect: screen, playerWorldPos: state.position)
+        } else if let map = state.streamedWorldMap {
+            var fit = screen
+            if state.touchControls {
+                let top = TouchControlsComponent.topLeftBottom(state: state, provider: provider)
+                    + provider.scaled(TouchControlsComponent.gap)
+                let bottom = list.height - provider.scaled(state.safeAreaInsets.bottom)
+                    - TouchControlsComponent.bottomReserve(state: state, provider: provider)
+                fit = DisplayRect(x: 0, y: top, width: list.width, height: bottom - top)
+            }
+            items = StreamedWorldMapOverlay.makeItems(map: map, screenRect: screen,
+                                                      character: state.position, fitRect: fit)
+        } else {
+            return
+        }
         items.insert(.hitRegion(rect: screen, actionTag: .toggleWorldMap), at: 1)
         frame = append(items, to: &list)
     }
@@ -203,7 +222,7 @@ public struct WandSlotStrip: UIComponent, Sendable {
         let swatchRowHeight = swatches.isEmpty ? 0 : scaledBarSpacing + scaledFlaskSize
 
         let hudBarHeight = barsHeight + swatchRowHeight
-            + HudBar.exitRowHeight(state: state, provider: provider)
+            + HudBar.readoutRowHeight(state: state, provider: provider)
         let hudBarOriginY = safeTop + outerPadding
         let hudBarBottom = hudBarOriginY + hudBarHeight
 

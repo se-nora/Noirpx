@@ -266,6 +266,75 @@ final class HudBarLayoutTests: XCTestCase {
         XCTAssertGreaterThan(with.strip.y, without.strip.y)
     }
 
+    // MARK: - Depth readout
+
+    /// Over a scripted descent the readout is `Depth <-1 - y>` on every tick
+    /// and rises with the descent.
+    func testStreamedStateShowsDepthReadout() {
+        var previous: Int?
+        for tick in 0..<120 {
+            let y = -72 - tick * 9
+            let depth = StreamedWorldMap.depth(forWorldY: y)
+            XCTAssertEqual(depth, -1 - y)
+            let list = renderStreamed(worldKind: .streamed, depth: depth, tick: UInt64(tick))
+            let readouts = texts(list).filter { $0.hasPrefix("Depth") }
+            XCTAssertEqual(readouts, ["Depth \(-1 - y)"], "tick \(tick)")
+            if let previous { XCTAssertGreaterThan(depth, previous) }
+            previous = depth
+        }
+        XCTAssertEqual(StreamedWorldMap.depth(forWorldY: -1), 0, "the world's top row reads 0")
+        XCTAssertEqual(HudBar.depthLabel(600), "Depth 600")
+    }
+
+    func testWandStripClearsDepthReadout() {
+        let provider = ScaledFrameProvider(scale: 1, outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
+        func frames(depth: Int?) -> (bar: DisplayRect, strip: DisplayRect) {
+            let state = streamedState(worldKind: .streamed, depth: depth, tick: 100)
+            var list = DisplayList(width: canvasWidth, height: canvasHeight)
+            var bar = HudBar()
+            bar.renderScaled(into: &list, state: state, provider: provider)
+            var strip = WandSlotStrip()
+            strip.renderScaled(into: &list, state: state, provider: provider)
+            return (bar.frame.rect, strip.frame.rect)
+        }
+        let without = frames(depth: nil)
+        let with = frames(depth: 32_767)
+        XCTAssertGreaterThan(with.strip.height, 0)
+        XCTAssertGreaterThanOrEqual(with.strip.y, with.bar.y + with.bar.height, "strip clears the depth line")
+        XCTAssertEqual(with.strip.y - without.strip.y, with.bar.height - without.bar.height)
+        XCTAssertGreaterThan(with.strip.y, without.strip.y)
+    }
+
+    func testCaveStateShowsNoDepthReadout() {
+        for worldKind in [DisplayWorldKind.cave, .beacon] {
+            let list = renderStreamed(worldKind: worldKind, depth: 120, tick: 1)
+            let withoutDepth = renderStreamed(worldKind: worldKind, depth: nil, tick: 1)
+            XCTAssertFalse(texts(list).contains { $0.hasPrefix("Depth") }, "\(worldKind)")
+            XCTAssertNil(HudBar.readoutLabel(state: streamedState(worldKind: worldKind, depth: 120, tick: 1)))
+            XCTAssertEqual(list.items, withoutDepth.items, "\(worldKind): same cluster as no readout")
+        }
+        let exitFirst = DisplayListState(
+            version: "test", worldKind: .streamed, seed: 42, worldWidth: 800, worldHeight: 450, tick: 1,
+            depth: 120, cellsToExit: 5, outcome: .playing, selectedMaterial: .sand)
+        XCTAssertEqual(HudBar.readoutLabel(state: exitFirst), "Exit 5", "an exit readout wins")
+    }
+
+    private func streamedState(worldKind: DisplayWorldKind, depth: Int?, tick: UInt64) -> DisplayListState {
+        DisplayListState(
+            version: "test", worldKind: worldKind, seed: 42, worldWidth: 16_384, worldHeight: 32_768,
+            position: depth.map { CellPosition(x: 8_192, y: -1 - $0) }, tick: tick, depth: depth,
+            outcome: .playing, health: 3, maxHealth: 3, energy: 5, maxEnergy: 10,
+            flaskContents: [.water: 20], flaskCapacity: 20, selectedMaterial: .sand,
+            wand: Wand(), viewportWidth: canvasWidth, viewportHeight: canvasHeight)
+    }
+
+    private func renderStreamed(worldKind: DisplayWorldKind, depth: Int?, tick: UInt64) -> DisplayList {
+        var ui = GameUI(outputHeight: canvasHeight, designHeight: canvasHeight,
+                        outerPadding: outerPadding, fontSize: 12, lineHeight: 14)
+        ui.addChild(HudBar())
+        return ui.displayList(state: streamedState(worldKind: worldKind, depth: depth, tick: tick))
+    }
+
     private func texts(_ list: DisplayList) -> [String] {
         list.items.flatMap { item -> [String] in
             if case .text(_, let runs, _) = item { return runs.map(\.text) }

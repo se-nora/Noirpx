@@ -2,13 +2,14 @@
 id: lighting-cave-gpu-timing-bimodality
 title: Explain the bimodal cave GPU lighting timings
 status: todo
-priority: 30
+priority: 1
 complexity: 3
 track: infra
 depends: [lighting-tile-light-culling]
 blocked-by: []
 areas: [rendering]
 group: ""
+runner: claude
 ---
 
 ## Why

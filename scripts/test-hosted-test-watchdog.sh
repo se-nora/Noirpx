@@ -5,8 +5,12 @@
 # but within the bound or after longer than it in a build slot queue, and stops a run whose test host never connects with
 # exit 124 and the named message, leaving no process behind (the fake's
 # child, grandchild and detached fake test host included); a SIGTERM of the
-# watchdog cleans up the same way. It also checks that every hosted
-# `xcodebuild test` in scripts/checks.sh runs under the watchdog.
+# watchdog cleans up the same way. A fake test host that dirties more memory
+# than --memory-limit-mb after its test started is stopped with exit 125, one
+# under the limit passes through with the command's own code, and a run whose
+# host cannot be measured gets one warning and is left alone. It also checks
+# that every hosted `xcodebuild test` in scripts/checks.sh runs under the
+# watchdog.
 #
 # usage: scripts/test-hosted-test-watchdog.sh
 set -eu
@@ -24,6 +28,27 @@ printf 'Command line invocation:\n    xcodebuild test-without-building\n\377 raw
 printf "Test Case '-[F.T testA]' started.\nwarning: on stderr\n" > "$work/err-expected"
 printf "Test Case '-[F.T testA]' passed (0.001 seconds).\n** TEST SUCCEEDED **" > "$work/out-b"
 cat "$work/out-a" "$work/out-b" > "$work/out-expected"
+
+# detach.py PID_FILE PROGRAM ARGV0 [ARGS...]: starts PROGRAM with that argv[0]
+# outside the command's process group and tree, as testmanagerd starts the
+# real test host, and writes its pid to PID_FILE.
+cat > "$work/detach.py" <<'EOF'
+import os, sys
+pid_file, program, argv = sys.argv[1], sys.argv[2], sys.argv[3:]
+first = os.fork()
+if first == 0:
+    os.setsid()
+    if os.fork() == 0:
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        with open(pid_file + ".tmp", "w") as out:
+            out.write(str(os.getpid()))
+        os.rename(pid_file + ".tmp", pid_file)
+        os.execv(program, argv)
+    os._exit(0)
+os.waitpid(first, 0)
+EOF
 
 # Every process the fake starts names the work directory in its command line.
 cat > "$work/bin/xcodebuild" <<'EOF'
@@ -65,24 +90,32 @@ case "$FAKE_MODE" in
     echo "fake: waiting for the test runner"
     "$work/bin/sleeper" 3600 &
     sh -c '"$0" 3600 & wait' "$work/bin/sleeper" &
-    python3 -c '
-import os, sys
-host, pid_file = sys.argv[1], sys.argv[2]
-first = os.fork()
-if first == 0:
-    os.setsid()
-    if os.fork() == 0:
-        null = os.open(os.devnull, os.O_RDWR)
-        for fd in (0, 1, 2):
-            os.dup2(null, fd)
-        with open(pid_file + ".tmp", "w") as out:
-            out.write(str(os.getpid()))
-        os.rename(pid_file + ".tmp", pid_file)
-        os.execv(host, [host, "3600"])
-    os._exit(0)
-os.waitpid(first, 0)
-' "$work/Fake.app/Contents/MacOS/Noirpx" "$work/host.pid"
+    host="$work/Fake.app/Contents/MacOS/Noirpx"
+    python3 "$work/detach.py" "$work/host.pid" "$host" "$host" 3600
     wait
+    ;;
+  memory-over|memory-under)
+    # The fake host is perl under the host's path as argv[0]; it writes one
+    # distinct megabyte at a time, so every page is dirty. It exits on its own
+    # after 60 s, so a failing case leaves nothing holding memory.
+    echo "Test Case '-[F.T testLeak]' started."
+    megabytes=100
+    [ "$FAKE_MODE" = memory-under ] || megabytes=300
+    python3 "$work/detach.py" "$work/host.pid" /usr/bin/perl "$work/Fake.app/Contents/MacOS/Noirpx" \
+        -e 'my @held; push @held, chr(65 + $_ % 26) x 1048576 for 1 .. $ARGV[0]; sleep 60' "$megabytes"
+    if [ "$FAKE_MODE" = memory-over ]; then
+        echo "fake: app log line"
+        "$work/bin/sleeper" 30
+        exit 0
+    fi
+    "$work/bin/sleeper" 7
+    kill "$(cat "$work/host.pid")"
+    exit 7
+    ;;
+  unwatched)
+    # A test runs, but no process matches the host path.
+    echo "Test Case '-[F.T testA]' started."
+    "$work/bin/sleeper" 12
     ;;
 esac
 EOF
@@ -149,6 +182,11 @@ rc=0
 python3 "$helper" -- xcodebuild > /dev/null 2> "$work/stderr-usage" || rc=$?
 [ "$rc" = 2 ] || fail usage "exit $rc, expected 2"
 grep -q "usage:" "$work/stderr-usage" || fail usage "no usage text"
+rc=0
+python3 "$helper" --host-executable "$host" --memory-limit-mb 0 -- xcodebuild > /dev/null \
+    2> "$work/stderr-usage" || rc=$?
+[ "$rc" = 2 ] || fail usage "--memory-limit-mb 0: exit $rc, expected 2"
+grep -q -- "--memory-limit-mb must be at least 1" "$work/stderr-usage" || fail usage "no limit message"
 echo "ok   usage"
 
 expect_rc pass 0 --first-test-bound 4
@@ -211,7 +249,8 @@ no_survivors never
 echo "ok   never"
 
 # A fake `ps` first on PATH: FAKE_PS=fail makes every call fail, FAKE_PS=hang-twice
-# makes the first two `ps -axww` calls hang; everything else is the real ps.
+# makes the first two host lookups with `stat=` hang; everything else is the
+# real ps.
 cat > "$work/bin/ps" <<'EOF'
 #!/bin/sh
 case "${FAKE_PS:-}" in
@@ -219,11 +258,15 @@ case "${FAKE_PS:-}" in
     echo "fake ps: failing" >&2; exit 1
     ;;
   hang-twice)
-    if [ "$1" = -axww ]; then
+    # Only the lookups asking for the process state: the evidence probe and
+    # the kill path, not the memory monitor's.
+    case "$*" in
+      *stat=*)
         n="$(cat "$FAKE_WORK/ps-count" 2>/dev/null || echo 0)"; n=$((n + 1))
         echo "$n" > "$FAKE_WORK/ps-count"
         [ "$n" -le 2 ] && exec sleep 30
-    fi
+        ;;
+    esac
     ;;
 esac
 exec /bin/ps "$@"
@@ -284,6 +327,37 @@ rc=0; wait "$pid" || rc=$?
 [ "$rc" = 143 ] || fail signal "exit $rc, expected 143"
 no_survivors signal
 echo "ok   signal"
+
+rm -f "$work/host.pid"
+expect_rc memory-over 125 --memory-limit-mb 100
+[ -f "$work/host.pid" ] || fail memory-over "the fake test host never started"
+host_pid="$(cat "$work/host.pid")"
+for pattern in \
+    "^error: test host memory limit exceeded: host pid $host_pid physical footprint [0-9]+ MB, limit 100 MB; " \
+    "^  last output: fake: app log line$" \
+    "^  last test started: Test Case '-\[F.T testLeak\]' started\.$"; do
+    grep -Eq "$pattern" "$work/stderr-memory-over" || fail memory-over "no match for '$pattern'"
+done
+grep -q '^outcome=memory-limit$' "$work/report-memory-over" || fail memory-over "report outcome"
+awk -F= '$1 == "peak_footprint_bytes" { found = 1; if (!($2 + 0 > 100 * 1048576)) exit 1 } END { exit !found }' \
+    "$work/report-memory-over" || fail memory-over "report peak is not above the limit"
+no_survivors memory-over
+echo "ok   memory-over"
+
+rm -f "$work/host.pid"
+expect_rc memory-under 7 --memory-limit-mb 500
+grep -q '^outcome=passed-through$' "$work/report-memory-under" || fail memory-under "report outcome"
+awk -F= '$1 == "peak_footprint_bytes" { found = 1; if (!($2 + 0 >= 100 * 1048576 && $2 + 0 < 500 * 1048576)) exit 1 }
+    END { exit !found }' "$work/report-memory-under" || fail memory-under "report peak is not the host's"
+[ ! -s "$work/stderr-memory-under" ] || fail memory-under "unexpected stderr"
+no_survivors memory-under
+echo "ok   memory-under"
+
+expect_rc unwatched 0
+[ "$(grep -c '^warning: hosted-test-watchdog: memory limit not enforced' "$work/stderr-unwatched")" = 1 ] \
+    || fail unwatched "expected one warning line"
+grep -q '^peak_footprint_bytes=none$' "$work/report-unwatched" || fail unwatched "report peak"
+echo "ok   unwatched"
 
 check_wiring "$here/checks.sh" || fail wiring "scripts/checks.sh runs a hosted test outside the watchdog"
 echo "ok   wiring"

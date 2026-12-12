@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Run a hosted `xcodebuild test-without-building` step and stop it when the
-test host never connects.
+test host never connects or its memory passes a ceiling.
 
 usage: python3 scripts/hosted-test-watchdog.py --host-executable PATH
-           [--first-test-bound SECONDS] [--grace SECONDS] [--report FILE]
-           -- COMMAND [ARGS...]
+           [--first-test-bound SECONDS] [--grace SECONDS]
+           [--memory-limit-mb N] [--report FILE] -- COMMAND [ARGS...]
 
 The command's stdout and stderr pass through byte for byte, each on its own
 stream. The first line on either stream that matches START_PATTERN (an XCTest
 "Test Suite ... started at" or "Test Case ... started." line) disarms the
-watchdog; from then on it only waits and returns the command's exit code.
+first-test bound; from then on only the memory ceiling can stop the run.
 The command gets NOIRPX_SLOT_WAIT_MARK, and the bound restarts whenever that
 file is touched: time queued for a loop build slot is not time without a test.
 When no test has started within the bound, it gathers evidence (the test host
@@ -20,23 +20,35 @@ user whose command line starts with the test host executable (the macOS test
 host is launched by testmanagerd, not as a child of xcodebuild), prints one
 `error: test host never connected` message and exits 124.
 
-Exit codes: the command's own code (signal N: 128+N); 124 when no test
-started within the bound; 128+N when the watchdog itself gets SIGINT,
-SIGTERM or SIGHUP (same cleanup, no grace); 2 on a usage error; 127 when the
-command cannot be started. A SIGKILL of the watchdog cannot be caught and
-leaves xcodebuild and the test host running.
+For the whole run it also reads, about every 2 s, the macOS physical footprint
+(memory including its compressed and swapped pages, as proc_pid_rusage reports
+it) of each test host process. When one passes the ceiling (6144 MB, where
+1 MB is 1024 x 1024 bytes), it SIGKILLs that process, stops the run with the
+cleanup above without a grace period, prints one
+`error: test host memory limit exceeded` message and exits 125. A probe that
+fails leaves the run alone; when no footprint can be read at all, one
+`warning:` line says so.
 
---first-test-bound and --grace exist for the self-test
-(scripts/test-hosted-test-watchdog.sh) and for measuring the bound;
-scripts/checks.sh never passes them. --report FILE writes key=value lines
-(start_wall, first_test_seconds, exit_seconds, exit_code, outcome, host,
-console_user, watchdog_user) at every exit after the arguments are parsed.
+Exit codes: the command's own code (signal N: 128+N); 124 when no test
+started within the bound; 125 when the test host passed the memory ceiling;
+128+N when the watchdog itself gets SIGINT, SIGTERM or SIGHUP (same cleanup,
+no grace); 2 on a usage error; 127 when the command cannot be started. A
+SIGKILL of the watchdog cannot be caught and leaves xcodebuild and the test
+host running.
+
+--first-test-bound, --grace and --memory-limit-mb exist for the self-test
+(scripts/test-hosted-test-watchdog.sh) and for measuring; scripts/checks.sh
+never passes them. --report FILE writes key=value lines (start_wall,
+first_test_seconds, exit_seconds, exit_code, outcome, host, console_user,
+watchdog_user, peak_footprint_bytes) at every exit after the arguments are
+parsed.
 
 process_tree and kill_trees are copied from scripts/run-unit-tests.py rather
 than imported, so neither script depends on the other's internals.
 """
 
 import argparse
+import ctypes
 import datetime
 import errno
 import glob
@@ -59,6 +71,14 @@ import time
 # Run 1 is the first launch after a cold build, not after a cold boot or a
 # Gatekeeper/XProtect first-launch scan; the 1200 s floor absorbs those.
 FIRST_TEST_BOUND_SECONDS = 1200
+# 6 GiB: the machine has 16 GB and a leaking test host once reached 64 GB, so
+# the run stops while the rest of the machine still has memory to work with.
+MEMORY_LIMIT_MB = 6 * 1024
+MEMORY_LIMIT_EXIT = 125
+MEMORY_CHECK_SECONDS = 2
+# Failed checks without any footprint ever read before the warning.
+MEMORY_BLIND_CHECKS = 3
+BYTES_PER_MB = 1024 * 1024
 STOP_GRACE_SECONDS = 15
 KILL_WAIT_SECONDS = 5
 PROBE_TIMEOUT_SECONDS = 2
@@ -79,27 +99,69 @@ KNOWN_CAUSES = (
     "unchanged.\n"
 )
 HANDLED_SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+RUSAGE_INFO_V2 = 2  # <sys/resource.h>
 
 received_signals = []
 
 
+class RUsageInfoV2(ctypes.Structure):
+    """struct rusage_info_v2 of <sys/resource.h>."""
+
+    _fields_ = [("ri_uuid", ctypes.c_uint8 * 16)] + [
+        (name, ctypes.c_uint64) for name in (
+            "ri_user_time", "ri_system_time", "ri_pkg_idle_wkups", "ri_interrupt_wkups",
+            "ri_pageins", "ri_wired_size", "ri_resident_size", "ri_phys_footprint",
+            "ri_proc_start_abstime", "ri_proc_exit_abstime", "ri_child_user_time",
+            "ri_child_system_time", "ri_child_pkg_idle_wkups", "ri_child_interrupt_wkups",
+            "ri_child_pageins", "ri_child_elapsed_abstime", "ri_diskio_bytesread",
+            "ri_diskio_byteswritten")]
+
+
+def load_proc_pid_rusage():
+    """libproc's proc_pid_rusage, or None where it cannot be loaded."""
+    try:
+        function = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage
+    except (OSError, AttributeError):
+        return None
+    function.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_void_p]
+    function.restype = ctypes.c_int
+    return function
+
+
+proc_pid_rusage = load_proc_pid_rusage()
+
+
+def read_footprint(pid):
+    """(physical footprint in bytes, process start time) of pid, or None when
+    it cannot be read."""
+    if proc_pid_rusage is None:
+        return None
+    info = RUsageInfoV2()
+    if proc_pid_rusage(pid, RUSAGE_INFO_V2, ctypes.byref(info)) != 0:
+        return None
+    return info.ri_phys_footprint, info.ri_proc_start_abstime
+
+
 class StreamState:
-    """What the pumps have seen: when the first test started, and the last
-    non-empty output line."""
+    """What the pumps have seen: when the first test started, the last
+    non-empty output line and the last test start line."""
 
     def __init__(self, start):
         self.lock = threading.Lock()
         self.start = start
         self.first_test_seconds = None
         self.last_line = b""
+        self.last_started_line = b""
 
     def scan(self, line):
         line = line.rstrip(b"\r")
         with self.lock:
             if line.strip():
                 self.last_line = line
-            if self.first_test_seconds is None and START_PATTERN.match(line):
-                self.first_test_seconds = time.monotonic() - self.start
+            if START_PATTERN.match(line):
+                self.last_started_line = line
+                if self.first_test_seconds is None:
+                    self.first_test_seconds = time.monotonic() - self.start
 
     def snapshot(self):
         with self.lock:
@@ -110,10 +172,11 @@ def parse_args(argv):
     parser = argparse.ArgumentParser(
         prog="python3 scripts/hosted-test-watchdog.py",
         usage="%(prog)s --host-executable PATH [--first-test-bound SECONDS] "
-              "[--grace SECONDS] [--report FILE] -- COMMAND [ARGS...]")
+              "[--grace SECONDS] [--memory-limit-mb N] [--report FILE] -- COMMAND [ARGS...]")
     parser.add_argument("--host-executable", required=True)
     parser.add_argument("--first-test-bound", type=int, default=FIRST_TEST_BOUND_SECONDS)
     parser.add_argument("--grace", type=int, default=STOP_GRACE_SECONDS)
+    parser.add_argument("--memory-limit-mb", type=int, default=MEMORY_LIMIT_MB)
     parser.add_argument("--report")
     if "--" not in argv:
         parser.error("missing -- before the command")
@@ -126,6 +189,8 @@ def parse_args(argv):
         parser.error("--first-test-bound must be at least 1")
     if args.grace < 1:
         parser.error("--grace must be at least 1")
+    if args.memory_limit_mb < 1:
+        parser.error("--memory-limit-mb must be at least 1")
     return args
 
 
@@ -216,24 +281,24 @@ def kill_trees(roots):
     return stopped
 
 
-def host_table(host_path, timeout=PROBE_TIMEOUT_SECONDS):
-    """{pid: (stat, etime)} of this user's processes whose command line starts
-    with the host executable (or its real path) followed by a space or its end.
-    One ps call, so the evidence probe stays within its timeout."""
+def host_table(host_path, timeout=PROBE_TIMEOUT_SECONDS, columns=("stat=", "etime=")):
+    """{pid: values of the ps `columns`} of this user's processes whose command
+    line starts with the host executable (or its real path) followed by a space
+    or its end. One ps call, so the evidence probe stays within its timeout."""
     paths = {host_path, os.path.realpath(host_path)}
-    table = subprocess.run(["ps", "-axww", "-o", "pid=,uid=,stat=,etime=,args="],
+    table = subprocess.run(["ps", "-axww", "-o", ",".join(("pid=", "uid=") + columns + ("args=",))],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                            errors="replace", check=True, timeout=timeout).stdout
     found = {}
     for line in table.splitlines():
-        fields = line.split(None, 4)
-        if len(fields) < 5:
+        fields = line.split(None, 2 + len(columns))
+        if len(fields) < 3 + len(columns):
             continue
-        pid, uid, stat, etime, command = int(fields[0]), int(fields[1]), fields[2], fields[3], fields[4]
+        pid, uid, command = int(fields[0]), int(fields[1]), fields[-1]
         if uid != os.getuid() or pid == os.getpid():
             continue
         if any(command == path or command.startswith(path + " ") for path in paths):
-            found[pid] = (stat, etime)
+            found[pid] = tuple(fields[2:-1])
     return found
 
 
@@ -332,6 +397,67 @@ def is_alive(pid):
     return True
 
 
+class MemoryMonitor:
+    """Watches the physical footprint of the test host processes."""
+
+    def __init__(self, host_path, limit_bytes, start):
+        self.host_path = host_path
+        self.limit_bytes = limit_bytes
+        self.next_check = start + MEMORY_CHECK_SECONDS
+        # pid -> start time; None until measured after the latest listing.
+        self.hosts = {}
+        self.peak_bytes = None
+        self.blind_checks = 0
+
+    def check(self, test_started):
+        """(pid, footprint) of a test host over the limit, else None. Does
+        nothing until the next check is due; a failing probe never raises.
+        While ps fails, the hosts it last listed are still measured."""
+        if time.monotonic() < self.next_check:
+            return None
+        self.next_check = time.monotonic() + MEMORY_CHECK_SECONDS
+        reason = None
+        try:
+            self.hosts = dict.fromkeys(host_table(self.host_path, columns=()))
+        except subprocess.TimeoutExpired:
+            reason = "ps timed out after %ds" % PROBE_TIMEOUT_SECONDS
+        except (OSError, subprocess.SubprocessError, ValueError) as error:
+            reason = "ps failed: %s" % error
+        for pid, started in list(self.hosts.items()):
+            usage = read_footprint(pid)
+            # Another start time: the pid now belongs to another process.
+            if usage is None or started not in (None, usage[1]):
+                reason = reason or "no footprint for pid %d" % pid
+                continue
+            footprint, self.hosts[pid] = usage
+            self.peak_bytes = max(self.peak_bytes or 0, footprint)
+            if footprint > self.limit_bytes:
+                return pid, footprint
+        if test_started and not self.hosts:
+            reason = reason or "a test started but no process runs %s" % self.host_path
+        if reason and self.peak_bytes is None:
+            self.blind_checks += 1
+            if self.blind_checks == MEMORY_BLIND_CHECKS:
+                emit(2, "warning: hosted-test-watchdog: memory limit not enforced, no test host "
+                        "footprint read so far (%s)\n" % reason)
+        return None
+
+
+def survivor_lines(survivors, unchecked):
+    """The message lines for what stop_run could not stop or check."""
+    lines = ""
+    if survivors:
+        lines += "  survivors: %s\n" % " ".join(map(str, survivors))
+    if unchecked:
+        lines += "  survivors: host not checked (%s)\n" % unchecked
+    return lines
+
+
+def shown(line):
+    """An output line as a message shows it."""
+    return line.decode(errors="replace")[:LAST_LINE_LIMIT] if line else "(none)"
+
+
 def derived_data_path(command):
     for index, argument in enumerate(command[:-1]):
         if argument == "-derivedDataPath":
@@ -370,7 +496,7 @@ def write_report(path, fields):
         return
     with open(path, "w") as report:
         for key in ("start_wall", "first_test_seconds", "exit_seconds", "exit_code", "outcome",
-                    "host", "console_user", "watchdog_user"):
+                    "host", "console_user", "watchdog_user", "peak_footprint_bytes"):
             report.write("%s=%s\n" % (key, fields.get(key, "none")))
 
 
@@ -385,8 +511,11 @@ def main():
     start = time.monotonic()
     start_epoch = time.time()
     report = {"start_wall": datetime.datetime.now().astimezone().isoformat(timespec="milliseconds")}
+    monitor = MemoryMonitor(args.host_executable, args.memory_limit_mb * BYTES_PER_MB, start)
 
     def finish(code, outcome, first_test_seconds):
+        if monitor.peak_bytes is not None:
+            report["peak_footprint_bytes"] = str(monitor.peak_bytes)
         report["first_test_seconds"] = "none" if first_test_seconds is None else "%.3f" % first_test_seconds
         report["exit_seconds"] = "%.3f" % (time.monotonic() - start)
         report["exit_code"] = str(code)
@@ -430,11 +559,7 @@ def main():
             survivors, unchecked = stop_run(child, args.host_executable, 0)
             join_pumps()
             message = "error: hosted-test-watchdog stopped by signal %d; stopped xcodebuild and its test host\n" % number
-            if survivors:
-                message += "  survivors: %s\n" % " ".join(map(str, survivors))
-            if unchecked:
-                message += "  survivors: host not checked (%s)\n" % unchecked
-            emit(2, message)
+            emit(2, message + survivor_lines(survivors, unchecked))
             first_test_seconds, _ = state.snapshot()
             return finish(128 + number, "signal", first_test_seconds)
         if armed:
@@ -446,6 +571,25 @@ def main():
                 armed = False
             elif time.monotonic() - bound_start >= args.first_test_bound:
                 break
+        over = monitor.check(not armed)
+        if over:
+            pid, footprint = over
+            last_line, last_started_line = state.last_line, state.last_started_line
+            # The host is not in the command's process group, so SIGINT and a
+            # grace period would leave it allocating: kill it first, then the
+            # rest with no grace. The result bundle is given up.
+            send(pid, signal.SIGKILL)
+            survivors, unchecked = stop_run(child, args.host_executable, 0)
+            join_pumps()
+            emit(2, "error: test host memory limit exceeded: host pid %d physical footprint %d MB, "
+                    "limit %d MB; stopped xcodebuild and its test host\n"
+                    "  last output: %s\n"
+                    "  last test started: %s\n"
+                 % (pid, footprint // BYTES_PER_MB, args.memory_limit_mb, shown(last_line),
+                    shown(last_started_line))
+                 + survivor_lines(survivors, unchecked))
+            first_test_seconds, _ = state.snapshot()
+            return finish(MEMORY_LIMIT_EXIT, "memory-limit", first_test_seconds)
         time.sleep(POLL_SECONDS)
 
     evidence = gather_evidence(args.host_executable)
@@ -453,23 +597,18 @@ def main():
     survivors, unchecked = stop_run(child, args.host_executable, args.grace)
     join_pumps()
     _, last_line = state.snapshot()
-    last_output = last_line.decode(errors="replace")[:LAST_LINE_LIMIT] if last_line else "(none)"
     message = (
         "error: test host never connected: no test started within %ds (elapsed %ds); "
         "stopped xcodebuild and its test host\n"
         "  last output: %s\n"
         "  host: %s\n"
         "  session: console user %s, watchdog user %s\n"
-        % (args.first_test_bound, round(time.monotonic() - start), last_output,
+        % (args.first_test_bound, round(time.monotonic() - start), shown(last_line),
            evidence["host"], evidence["console_user"], evidence["watchdog_user"]))
     bundle = result_bundle(args.command, start_epoch)
     if bundle:
         message += "  result bundle: %s\n" % bundle
-    if survivors:
-        message += "  survivors: %s\n" % " ".join(map(str, survivors))
-    if unchecked:
-        message += "  survivors: host not checked (%s)\n" % unchecked
-    emit(2, message + KNOWN_CAUSES)
+    emit(2, message + survivor_lines(survivors, unchecked) + KNOWN_CAUSES)
     return finish(124, "never-connected", None)
 
 

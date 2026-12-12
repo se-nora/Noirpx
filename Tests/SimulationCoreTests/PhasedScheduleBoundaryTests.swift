@@ -128,10 +128,23 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
     }
 
     func testLavaFlowingThroughFireStaysWithinTheReachAndWorkerCountsAgree() throws {
+        let fire = Fill(material: .fire, x: -16..<16, y: -48 ..< -37)
+        var lavaInFire = 0
+        var fireAlive = 0
         let reach = try runScene(seed: 3300, ticks: 40, fills: [
             Fill(material: .lava, x: -8..<8, y: -36 ..< -30),
-            Fill(material: .fire, x: -16..<16, y: -48 ..< -37),
-        ])
+            fire,
+        ], inspect: { tick, snapshot in
+            guard tick == 10 else { return }
+            let counts = try materialCounts(snapshot, x: fire.x, y: fire.y)
+            lavaInFire = counts[.lava, default: 0]
+            fireAlive = counts[.fire, default: 0]
+        })
+        // Checked at tick 10 because fire dies after 32 turns: by the end of the run the lava sits in the
+        // fire rectangle even when fire blocks it. Fire passable, all 96 lava cells (16 × 6) are inside the
+        // still-burning fire at tick 10 (observed 96); fire impassable, the lava rests on it and none are.
+        XCTAssertGreaterThan(lavaInFire, 0, "lava must enter fire while the fire is alive")
+        XCTAssertGreaterThan(fireAlive, 0, "fire still alive at the checkpoint")
         XCTAssertGreaterThan(reach, 0)
         XCTAssertLessThanOrEqual(reach, PhasedChunkTable.maximumReach)
     }
@@ -244,8 +257,10 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
 
     /// Runs the same scene on one and four workers inside `materialRegion`,
     /// requires equal digests after setup and every tick and the raw dirty set
-    /// invariant, and returns the largest observed reach.
+    /// invariant, hands `inspect` the one-worker snapshot after every tick, and
+    /// returns the largest observed reach.
     private func runScene(seed: UInt64, ticks: Int, fills: [Fill],
+                          inspect: (_ tick: Int, _ snapshot: SimulationSnapshot) throws -> Void = { _, _ in },
                           file: StaticString = #filePath, line: UInt = #line) throws -> Int {
         var simulations = try [1, 4].map { workers in
             var simulation = Simulation(seed: seed, schedule: try .phased(workers: workers))
@@ -271,6 +286,7 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
                 XCTFail("one and four workers differ at tick \(tick)", file: file, line: line)
                 return maxObservedReach
             }
+            try inspect(tick, simulations[0].snapshot)
         }
         XCTAssertNotEqual(simulations[0].snapshot.digest, initialDigest, "the scene must change while measured",
                           file: file, line: line)
@@ -295,6 +311,17 @@ final class PhasedScheduleBoundaryTests: XCTestCase {
         for chunk in snapshot.fullChunks {
             for material in chunk.cells where material != .empty {
                 counts[material, default: 0] += 1
+            }
+        }
+        return counts
+    }
+
+    /// Material counts of the cells of `snapshot` in one rectangle.
+    private func materialCounts(_ snapshot: SimulationSnapshot, x: Range<Int>, y: Range<Int>) throws -> [Material: Int] {
+        var counts: [Material: Int] = [:]
+        for cellY in y {
+            for cellX in x {
+                counts[try snapshot.material(at: CellPosition(x: cellX, y: cellY)), default: 0] += 1
             }
         }
         return counts

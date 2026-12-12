@@ -655,11 +655,12 @@ are a local measurement, not iPhone evidence:
 `--streaming` is exclusive too. It drives the 16,384 × 32,768-cell streamed
 world (`StreamedWorld`) along a full descent of the guide corridor and a
 full-width traverse at the declared camera speed, and prints its tick, publish
-proxy, generation, residency-peak, acting-cell, memory and load lines and a
-`STREAMING_RESULT PASS|FAIL` line; it exits 1 when the run misses its budget
-or a ceiling. `--screenshots <dir>` (only with `--streaming`) also writes six
-PNG views of the live resident snapshot into the directory. The line format
-and the failure reasons are in
+proxy, generation, residency-peak, acting-cell, memory, load and per-band
+reaction-growth lines and a `STREAMING_RESULT PASS|FAIL` line; it exits 1 when
+the run misses its budget or a ceiling, or leaves a band's growth unmeasured.
+`--screenshots <dir>` (only with `--streaming`) also writes six PNG views of
+the live resident snapshot into the directory. The line format and the failure
+reasons are in
 [docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md):
 
 ```sh

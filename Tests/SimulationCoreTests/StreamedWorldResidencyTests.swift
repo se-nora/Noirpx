@@ -352,14 +352,23 @@ final class StreamedWorldResidencyTests: XCTestCase {
 
     func testExplosionChunkSurvivesUnloadReload() throws {
         var world = try StreamedWorld(seed: seed)
+        let radius = 6
         let target = try XCTUnwrap(lavaChunk(world.generator), "the band-3 window must hold lava")
         let focus = CellPosition(x: target.x * 64 + 32, y: target.y * 64 + 32)
         _ = try world.recenter(on: focus)
-        // The blast sits on the chunk's first lava cell, so it hits material.
+        // The blast sits on rock out of reach of the chunk's lava, so it hits
+        // material and leaves the lava, and so its heat, behind.
         let cells = world.generator.simulationChunkContent(at: target).cells
-        let lavaIndex = try XCTUnwrap(cells.firstIndex(of: .lava))
-        let center = CellPosition(x: target.x * 64 + lavaIndex % 64, y: target.y * 64 + lavaIndex / 64)
-        try world.queueExplosion(ExplosionInput(center: center, radius: 6, power: 100))
+        let lava = cells.indices.filter { cells[$0] == .lava }
+        let rockIndex = try XCTUnwrap(cells.indices.first { index in
+            cells[index] == .solid && lava.allSatisfy { other in
+                let dx = index % 64 - other % 64
+                let dy = index / 64 - other / 64
+                return dx * dx + dy * dy > 4 * radius * radius
+            }
+        }, "the chunk must hold rock away from its lava")
+        let center = CellPosition(x: target.x * 64 + rockIndex % 64, y: target.y * 64 + rockIndex / 64)
+        try world.queueExplosion(ExplosionInput(center: center, radius: radius, power: 100))
         _ = try world.advance(focus: focus)
         XCTAssertTrue(world.simulation.isExternallyModified(target))
         let modified = Set(world.residentChunks.filter { world.simulation.isExternallyModified($0) })

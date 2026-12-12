@@ -8,12 +8,21 @@ final class LavaFlowTests: XCTestCase {
     /// The eight cells around the origin.
     private let ring = [(0, -1), (1, 0), (-1, 0), (0, 1), (-1, -1), (1, -1), (-1, 1), (1, 1)]
 
-    private func lavaCount(_ snapshot: SimulationSnapshot, x: ClosedRange<Int>, y: ClosedRange<Int>) throws -> Int {
+    private func lavaCount(x: ClosedRange<Int>, y: ClosedRange<Int>,
+                           material: (CellPosition) throws -> Material) throws -> Int {
         var count = 0
         for cy in y {
-            for cx in x where try snapshot.material(at: p(cx, cy)) == .lava { count += 1 }
+            for cx in x where try material(p(cx, cy)) == .lava { count += 1 }
         }
         return count
+    }
+
+    private func lavaCount(_ snapshot: SimulationSnapshot, x: ClosedRange<Int>, y: ClosedRange<Int>) throws -> Int {
+        try lavaCount(x: x, y: y, material: snapshot.material(at:))
+    }
+
+    private func lavaCount(_ snapshot: ResidentSnapshot, x: ClosedRange<Int>, y: ClosedRange<Int>) throws -> Int {
+        try lavaCount(x: x, y: y, material: snapshot.material(at:))
     }
 
     /// Lava at the origin enclosed by solid, enqueued for tick 1.
@@ -79,6 +88,23 @@ final class LavaFlowTests: XCTestCase {
         XCTAssertEqual(try snapshot.material(at: p(1, -1)), .lava)
         XCTAssertEqual(try snapshot.material(at: p(1, 0)), .fire)
         XCTAssertEqual(try snapshot.material(at: p(0, 0)), .empty)
+        XCTAssertEqual(try lavaCount(snapshot, x: -2...2, y: -2...2), 1)
+    }
+
+    /// ResidentSimulation rule coverage: lava falls into a live fire cell.
+    /// Commands apply before the tick's proposals, and fire younger than two
+    /// turns does not spread, so nothing else writes (0, 0).
+    func testLavaFallsIntoFireOnResidentSimulation() throws {
+        var resident = try ResidentSimulation(seed: 0, chunkWidth: 16)
+        try resident.enqueue(SimulationCommand(tick: 1, position: p(0, 0), material: .fire))
+        try resident.advance(focus: focus) { true }
+        XCTAssertEqual(try resident.snapshot.material(at: p(0, 0)), .fire)
+        XCTAssertEqual(try resident.snapshot.material(at: p(0, 1)), .empty)
+        try resident.enqueue(SimulationCommand(tick: 2, position: p(0, 1), material: .lava))
+        try resident.advance(focus: focus) { true }
+        let snapshot = resident.snapshot
+        XCTAssertEqual(try snapshot.material(at: p(0, 0)), .lava, "lava must fall into the fire cell")
+        XCTAssertNotEqual(try snapshot.material(at: p(0, 1)), .lava)
         XCTAssertEqual(try lavaCount(snapshot, x: -2...2, y: -2...2), 1)
     }
 

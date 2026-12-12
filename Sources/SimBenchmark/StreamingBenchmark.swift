@@ -4,7 +4,8 @@
 /// declared camera speed, and measures each tick (streaming step plus
 /// `Simulation.advance(activeChunks:)`), the snapshot publish proxy, chunk
 /// generation, residency peaks, acting-cell load and memory against the
-/// streamed-world budget. With a directory it writes PNG screenshots of the
+/// streamed-world budget, and each depth band's acting-cell growth
+/// (`StreamingGrowth`). With a directory it writes PNG screenshots of the
 /// live resident snapshot at fixed capture points.
 ///
 /// Wall-clock timing, RSS and load average are harness-only measurements of
@@ -127,6 +128,8 @@ enum StreamingBenchmark {
         var loadAverages: [Double] = [0, 0, 0]
         var screenshotsRequested = false
         var captures: [Capture] = []
+        /// Incomplete until the run measures every band, so an unset report fails.
+        var growth = StreamingGrowth.Report()
 
         var memoryGrowthMiB: Int { rssEndMiB - rssAfterFillMiB }
 
@@ -151,6 +154,7 @@ enum StreamingBenchmark {
             if !captures.contains(where: { $0.materials >= StreamingBenchmark.varietyMaterials }) {
                 reasons.append("MATERIAL_VARIETY")
             }
+            if !growth.isComplete { reasons.append("GROWTH_UNMEASURED") }
             return reasons
         }
 
@@ -182,6 +186,7 @@ enum StreamingBenchmark {
                     .map { "\($0)=\(String(format: "%.2f", $1))" }.joined(separator: " "),
             ]
             lines.append(contentsOf: captures.map(\.line))
+            lines.append(contentsOf: growth.lines)
             let failures = failures
             lines.append(failures.isEmpty ? "STREAMING_RESULT PASS"
                                           : "STREAMING_RESULT FAIL REASONS=\(failures.joined(separator: ","))")
@@ -244,6 +249,7 @@ enum StreamingBenchmark {
         publishSamples.reserveCapacity(path.steps.count)
         actingSamples.reserveCapacity(path.steps.count)
         var pending = captureLabels
+        var growth = StreamingGrowth(generator: world.generator)
 
         for (index, focus) in path.steps.enumerated() {
             let t0 = nowMicroseconds()
@@ -256,6 +262,8 @@ enum StreamingBenchmark {
             actingSamples.append(report.stats.actingCellsInSimulatedRegion)
             installed.append(contentsOf: report.installed.filter { !report.installedFromStore.contains($0) })
             record(report.stats, into: &result)
+            growth.sample(tick: index, focus: focus, region: world.simulatedRegion,
+                          live: report.stats.actingCellsInSimulatedRegion, isResident: { world.isResident($0) })
 
             // Every pending label is checked, so a capture that never fires
             // (b without variety) does not hold back the later ones.
@@ -266,6 +274,7 @@ enum StreamingBenchmark {
                 pending.removeAll { $0 == label }
             }
         }
+        result.growth = growth.report
 
         result.tick = Percentiles(tickSamples)
         let tenth = (path.descentTicks + 9) / 10

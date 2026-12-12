@@ -67,7 +67,7 @@ Layers, in priority order per cell:
 | 0 | 0 to 8,447 | 29,500 | 62,000 | sand |
 | 1 | to 16,639 | 30,500 | 61,500 | water or sand |
 | 2 | to 24,831 | 28,500 | 62,500 | ice or water |
-| 3 | to the bottom | 29,500 | 62,750 | lava |
+| 3 | to the bottom | 29,500 | 64,000 | lava |
 
 Pocket cells are the only cells the generator produces that act every tick
 (empty and rock never act), so `pocketAbove` sets the streamed world's tick
@@ -567,15 +567,24 @@ the material-pass share of the 8 ms tick (2,000 µs for streaming steps and
 schedule, c_cell is 14.1 µs (`cave_run_512x256`: p95 16,296 µs over 1,159
 acting cells), so ⌊5,000 / 14.1⌋ = 355 and the budget is **256** acting
 cells. The budget is not re-derived for the phased schedule the streamed
-world runs on; it stays the scan-measured figure. The generator
-keeps every sampled 9 × 9-chunk region within 3/4 of it, 192 cells, counting
-lava twice: lava sets fire to every empty neighbor and does not cool on a
-realistic timescale (it stays molten, rules 16), and the factor of two is the
-allowance for that fire (`StreamedWorldContentBudgetTests`). The `--streaming`
-path peaks at 248 of the 256 on the phased schedule. Along the `--streaming`
-path the shipped thresholds give at most 138, 138, 38 and 75 generated acting cells per
-simulated region in bands 0 to 3, and `SimBenchmark --streaming` fails a run
-whose acting-cell peak exceeds the budget.
+world runs on; it stays the scan-measured figure. The generator keeps every
+sampled 9 × 9-chunk region within 3/4 of it, 192 cells, after multiplying its
+generated acting cells by the band's reaction factor
+(`StreamedWorldContentBudgetTests`): 1 for bands 0 to 2 and 9 for band 3.
+Lava sets fire to every empty neighbor each turn and cools only over about
+120,000 processed turns, so its live acting cells outgrow the generated
+count. The factor is the band's `FACTOR` from `SimBenchmark --streaming`: on
+its moving camera path (phased, WORKERS=2), bands 0 to 3 reach generated
+peaks of 138, 138, 38 and 12 acting cells per simulated region and live peaks
+of 138, 138, 39 and 108 (ratios 1.000, 1.000, 1.027 and 9.000; factors 1, 1,
+2 and 9). Band 2 keeps factor 1 although it measured 2, because bands 0 to 2
+lie outside the lava sizing (follow-up `streamed-band2-reaction-factor`). The
+live count includes chunks the tick's streaming step has just installed, which
+have not been ticked yet. Dwell is not measured: a camera that stays on one
+lava region may grow it further (follow-up `streamed-lava-dwell-growth`). The
+path's acting-cell peak is 138 of the 256, in band 0, and
+`SimBenchmark --streaming` fails a run whose acting-cell peak exceeds the
+budget.
 
 **Measured.** See the streamed-world row of the PLAN.md baselines.
 
@@ -606,8 +615,25 @@ STREAMING_PEAKS GEN_CHUNKS=<n>/16 SIM_CHUNKS=<n>/1024 ALLOCATED_CHUNKS=<n>/1024 
 STREAMING_MEMORY RSS_AFTER_FILL_MIB=<n> RSS_END_MIB=<n> GROWTH_MIB=<n> LIMIT_MIB=128
 STREAMING_LOAD LOADAVG_1M=<x> LOADAVG_5M=<x> LOADAVG_15M=<x>
 STREAMING_SCREENSHOT LABEL=<a..f> CENTER=<x>,<y> DEPTH=<d> MATERIALS=<distinct incl. empty> CROSSES_512=<none|x|y|xy> PATH=<abs path|none>
+STREAMING_GROWTH BAND=<b> SAMPLE_TICKS=<n> GENERATED_PEAK=<n> LIVE_PEAK=<n> RATIO=<x.xxx|none> FACTOR=<n|none>
+STREAMING_GROWTH_PEAK TICK=<i> FOCUS=<x>,<y> BAND=<b|none> DEPTHS=<shallowest>...<deepest> LIVE=<n> GENERATED=<n>
 STREAMING_RESULT PASS|FAIL [REASONS=<comma list>]
 ```
+
+One `STREAMING_GROWTH` line per band 0 to 3 measures reaction growth. A tick
+is a band's sample tick when its simulated region lies wholly inside that
+band's nominal depth (`StreamedWorldGenerator.nominalDepths(band:)`).
+`LIVE_PEAK` is the greatest acting-cell count of the region after a sample
+tick's `advance`; `GENERATED_PEAK` is the greatest count the generator gives
+for the same region on the same ticks, over resident chunks only (chunks
+installed by that tick's streaming step are counted on both sides, though they
+have not been ticked yet). `RATIO` is `LIVE_PEAK / GENERATED_PEAK` rounded up
+to thousandths and `FACTOR` its ceiling; both print `none` when the band has
+no sample tick or a zero generated peak. The two peaks may come from
+different ticks. `STREAMING_GROWTH_PEAK` names the first tick of the run's
+greatest live count, the band its region lies in (`none` when it straddles a
+boundary), the region's depths, and the live and generated counts at that
+tick.
 
 `TOTAL` counts every tick, including the climb and the move to the left edge;
 `DESCENT` and `TRAVERSE` count the two sweeps. The `FIRST10PCT_` and
@@ -616,8 +642,9 @@ The run exits 1 with a reason on any of: p95 tick above 8,000 µs (`P95`),
 generation p95 above 500 µs (`GENERATION_P95`), a residency ceiling exceeded
 (`CEILING`), an acting-cell peak above the budget (`ACTING_CEILING`), RSS
 growth above 128 MiB after the fill (`MEMORY`), a capture point not reached or,
-with a directory, not written (`SCREENSHOT_MISSING`), or no capture with at
-least 3 materials (`MATERIAL_VARIETY`).
+with a directory, not written (`SCREENSHOT_MISSING`), no capture with at
+least 3 materials (`MATERIAL_VARIETY`), or a band without a sample tick or
+with a zero generated peak (`GROWTH_UNMEASURED`).
 
 Screenshots are 509 × 318-cell views (1018 × 636 pixels) of the live resident
 snapshot through `FixturePixels.rgba` and `PNGWriter`, written as

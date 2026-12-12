@@ -21,6 +21,7 @@ public enum SandboxCatalog {
         .paintedBlastCreatureReach,
         .playerHazardStatuses,
         .guideCorridorDescent,
+        .streamedLavaBand,
     ]
 
     /// The scenarios the app's sandbox screen plays, in catalog order: its

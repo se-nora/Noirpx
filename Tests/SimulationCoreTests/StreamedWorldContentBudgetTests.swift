@@ -11,18 +11,24 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
     private let seed: UInt64 = 0x5717_EA3D_0000_0001
     private let regionChunks = 2 * StreamedWorld.simulatedRadius + 1
     /// Acting cells a band's pocket material reaches per generated acting
-    /// cell once simulated. Sand, water and ice add none; lava sets fire to
-    /// every empty neighbor and no longer cools on a realistic timescale
-    /// (rules 16), so it keeps that fire for the whole run. The factor of 2 is
-    /// the allowance for that fire. The `--streaming` path peaks at 248 acting
-    /// cells against the 256 budget on the phased schedule.
-    private let reactionGrowth = [1, 1, 1, 2]
+    /// cell once simulated: the band's `FACTOR` from `SimBenchmark --streaming`
+    /// (`STREAMING_GROWTH`), measured on its moving camera path (phased,
+    /// WORKERS=2); dwell not measured (a camera that stays put may grow more,
+    /// follow-up `streamed-lava-dwell-growth`). Bands 0 and 1 measured ratio
+    /// 1.000, factor 1. Band 2 measured ratio 1.027, factor 2, and keeps 1
+    /// here because bands 0 to 2 are a non-goal of the lava sizing (follow-up
+    /// `streamed-band2-reaction-factor`). Lava sets fire to every empty
+    /// neighbor each turn and cools only over about 120,000 processed turns,
+    /// so band 3 measured ratio 9.000, factor 9; the path's overall
+    /// acting-cell peak is 138 of the 256 budget, in band 0.
+    private let reactionGrowth = [1, 1, 1, 9]
 
     private func assertBandWithinBudget(_ band: Int, file: StaticString = #filePath, line: UInt = #line) {
         let generator = StreamedWorldGenerator(seed: seed)
         // Nominal depth of the band, clear of the wobbling boundaries and the border.
-        let shallowest = band == 0 ? 8 : 8_192 * band + 448
-        let deepest = band == 3 ? 32_759 : 8_192 * (band + 1) + 63
+        let depths = StreamedWorldGenerator.nominalDepths(band: band)
+        let shallowest = depths.lowerBound
+        let deepest = depths.upperBound
         let regionCells = regionChunks * 64
         // Top chunk rows T whose region (rows T - 8...T, depths -64T - 64 ...
         // -64T + 64 * 9 - 65) lies wholly inside [shallowest, deepest].
@@ -38,12 +44,15 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
                                 maxX: leftColumn * 64 + regionCells - 1, maxY: topRow * 64 + 63)
             XCTAssertGreaterThanOrEqual(-1 - rect.maxY, shallowest, file: file, line: line)
             XCTAssertLessThanOrEqual(-1 - rect.minY, deepest, file: file, line: line)
-            let acting = generator.materials(in: rect).reduce(0) { $0 + (MaterialBehavior.acts(for: $1) ? 1 : 0) }
+            let acting = generator.actingCellCount(in: rect)
             maximum = max(maximum, acting)
             total += acting
         }
         XCTAssertLessThanOrEqual(maximum * reactionGrowth[band], 3 * StreamedWorld.maxActingCellsInSimulatedRegion / 4,
-                                 "band \(band) exceeds the acting-cell budget", file: file, line: line)
+                                 "band \(band) exceeds the acting-cell budget: maximum \(maximum)",
+                                 file: file, line: line)
+        // Band 3's pockets hold only lava, so there a total of at least one
+        // proves the band still holds lava.
         XCTAssertGreaterThanOrEqual(total, 1, "band \(band) has no acting cells", file: file, line: line)
     }
 

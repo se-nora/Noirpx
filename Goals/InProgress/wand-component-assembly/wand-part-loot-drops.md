@@ -51,3 +51,31 @@ Noita creatures drop wand parts that players collect and assemble. creature-corp
 - Player inventory UI (parts held on character for assembly)
 - Part visuals on corpse/ground
 - Assembly logic (belongs to wand-assembly-core — subsumed by wand-part-types-and-stats)
+
+## Result
+
+Creature deaths now drop wand parts as ground pickups with their own violet
+glyph, rolled from a separate salted stream so gold and flask drops are
+unchanged. Crawlers and bashers drop parts by chance with weighted tiers. No
+creature carries a wand yet, so "derived from their wand" is met by a fixed
+part loadout per species (spitling, burstback, turretmoth), 1-3 parts, used at
+death; `creature-carried-wand-drop` holds the remainder. Collected parts are
+carried across levels (cap 24); part pickups on the ground are saved.
+rulesVersion 24. Showcase: `wand-part-salvage`.
+
+Unverified or limited:
+
+- A creature kill, part drop and pickup in a real Cave Run was not observed;
+  only the sandbox scenario and tests show it.
+- Spitling, burstback and turretmoth do not appear in generated caves, so
+  normal play yields parts only from crawlers (10% per type) and bashers (20%
+  per type).
+- Visual check is UNVERIFIED: the glyph look and the Metal drawing path were
+  not judged beyond sandbox captures, and no MP4 frame was opened. Parts from
+  one body overlap into one blob that hides most of the gold.
+- No part-specific test of falling or pickup expiry. Parts share the live
+  pickup cap with gold and flasks and may push out older gold (not measured).
+- Collecting a part, or refusing one when full, has no sound or cue.
+- Carried parts are lost on reload until `wand-part-save-codec`. Older run
+  saves are rejected by rulesVersion 24.
+- iPhone and performance were not checked.

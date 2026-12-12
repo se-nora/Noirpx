@@ -2,7 +2,7 @@
 id: audio-doppler-mix3d
 title: Doppler shift math and per-event rate in the audio engine
 status: todo
-priority: 28
+priority: 1
 complexity: 3
 track: noita
 depends: [audio-spatial, audio-event-velocity]

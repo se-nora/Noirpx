@@ -8,6 +8,7 @@ depends: []
 blocked-by: []
 areas: [app-host, ui]
 complexity: 3
+runner: claude
 ---
 
 ## Why

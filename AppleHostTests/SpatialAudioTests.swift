@@ -157,10 +157,7 @@ final class SpatialAudioTests: XCTestCase {
 
         let mix3D = SpatialAudio.mix3D(eventPos: event, eventVel: eventVel, listenerPos: listener, listenerVel: listenerVel)
 
-        // vs = dot((-20, 0), (1, 0)) = -20 (negative = approaching)
-        // shift = (60 + 0) / (60 - (-20)) = 60/80 = 0.75... wait
         // Unit vector from source to listener is (-1, 0) because source is right of listener
-        // dx = 34-10 = 24, so u = (-1, 0)
         // vs = dot(eventVel, u) = dot((-20, 0), (-1, 0)) = 20 (approaching)
         // shift = (60 + 0) / (60 - 20) = 60/40 = 1.5
         XCTAssertEqual(mix3D.dopplerShift, 1.5, accuracy: 0.0001, "Approaching at 20 cells/tick should give 1.5x shift")

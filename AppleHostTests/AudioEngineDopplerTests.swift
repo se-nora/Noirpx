@@ -72,6 +72,30 @@ final class AudioEngineDopplerTests: XCTestCase {
         XCTAssertEqual(items[0].rate, 1.5, accuracy: 0.001, "Rate should match mix3D dopplerShift for approaching creature")
     }
 
+    /// Creature death with velocity and listener set → rate equals mix3D dopplerShift
+    func testCreatureDeathWithVelocityListenerSetRateMatchesMix3D() async throws {
+        let engine = makeEngine()
+        engine.setDrainEnabled(false)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setSfxVolume(1.0)
+
+        let listener = CellPosition(x: 10, y: 10)
+        let position = CellPosition(x: 34, y: 10)
+        let velocity = CellVelocity(dx: -20, dy: 0) // Approaching the listener
+        engine.listenerPosition = listener
+        engine.listenerVelocity = CellVelocity.zero
+
+        engine.play(.creatureDeath(creatureId: 1, position: position, velocity: velocity, kind: .crawler, tick: 1))
+
+        let expected = SpatialAudio.mix3D(eventPos: position, eventVel: velocity, listenerPos: listener, listenerVel: .zero).dopplerShift
+        XCTAssertNotEqual(expected, 1.0, accuracy: 0.001)
+
+        let items = engine.pendingItems
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].soundID, .creatureDeath)
+        XCTAssertEqual(items[0].rate, expected, accuracy: 0.001, "Rate should match mix3D dopplerShift for approaching creature death")
+    }
+
     /// MaterialContact with listener set → rate = 1.0 (no velocity in event)
     func testMaterialContactWithListenerSetRateIsOne() async throws {
         let engine = makeEngine()

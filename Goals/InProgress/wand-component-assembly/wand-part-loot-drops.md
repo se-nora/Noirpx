@@ -1,7 +1,7 @@
 ---
 id: wand-part-loot-drops
 title: Creature loot tables emit wand parts (core/grip/emitter)
-status: todo
+status: inprogress
 priority: 40
 complexity: 5
 track: noita

@@ -1,7 +1,7 @@
 ---
 id: player-status-replay-test
 title: Player status effects deterministic replay test
-status: inprogress
+status: todo
 priority: 26
 complexity: 3
 track: noita

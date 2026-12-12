@@ -62,6 +62,11 @@ content against the existing rule.
   the QA evidence.
 
 ## Result
+To keep the deepest band inside its simulation budget, its generated lava was
+cut by about 84% (75 to 12 cells per simulated region at peak), so lava pockets
+down there are now rare and small. It is one threshold to undo if a larger
+acting-cell budget later allows more lava.
+
 `SimBenchmark --streaming` now prints each band's reaction growth. Lava's
 measured growth was far above the assumed 2, so deep-band lava was thinned
 (`pocketAbove[3]` 62,750 -> 64,000) and band 3 is charged factor 9.

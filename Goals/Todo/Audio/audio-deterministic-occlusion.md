@@ -1,7 +1,7 @@
 ---
 id: audio-deterministic-occlusion
 title: Deterministic audio — occlusion gain during deterministic mixing
-status: inprogress
+status: todo
 priority: 31
 complexity: 3
 track: noita

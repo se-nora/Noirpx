@@ -1,7 +1,7 @@
 ---
 id: renderer-frame-resource-ring
 title: Reuse per-frame Metal lighting resources through an in-flight ring
-status: todo
+status: inprogress
 priority: 40
 complexity: 5
 track: perf

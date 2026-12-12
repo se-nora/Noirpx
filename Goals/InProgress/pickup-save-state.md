@@ -1,7 +1,7 @@
 ---
 id: pickup-save-state
 title: Persist live pickups across save and resume
-status: todo
+status: inprogress
 priority: 44
 complexity: 4
 track: noita

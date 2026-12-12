@@ -35,3 +35,11 @@ Out of scope:
 - [ ] Identical acid exposure sequence → identical `poisoned` remainingTicks across two runs
 - [ ] Identical explosion → identical `stunned` remainingTicks across two runs
 - [ ] `sessionDigest` includes player statuses; identical runs produce identical digests
+
+## Result
+
+**Merge summary:** Added `PlayerStatusReplayTests.swift` with 4 deterministic replay tests for player status effects (fire/burning, acid/poisoned, explosion/stunned, mixed exposure + sessionDigest). All tests pass; full suite and quick checks green.
+
+**Unverified dimensions:**
+- Cross-device determinism (explicitly out of scope per PLAN.md)
+- iOS Simulator build not run (explicitly not required per brief)

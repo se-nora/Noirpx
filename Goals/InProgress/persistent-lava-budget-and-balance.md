@@ -75,8 +75,9 @@ not measured.
   12 generated, 108 live. Path peak 138/256: TICK=135, FOCUS=8437,-1089, BAND=0,
   DEPTHS=832...1407 (54 cells under the 192 limit).
 - Cost of the change: band 3's generated peak per simulated region fell from 75
-  to 12 cells, so the deepest band is visibly sparse. The threshold had to move:
-  at 62,750 the measured factor is 4, and 75 x 4 fails the content test.
+  to 12 cells, so the deepest band holds far less lava. The threshold had to
+  move: at 62,750 the measured factor is 4, and 4 x the benchmark's 75 is 300,
+  over the 256 budget (arithmetic; the content test was not run at factor 4).
   63,000, 63,250 and 63,500 failed on live peaks above 192 (234, 237, 237);
   63,750 failed the content test (252 > 192).
 - Content factors are 1 / 1 / 1 / 9. Band 2 measured FACTOR=2 and keeps 1

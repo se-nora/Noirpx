@@ -119,6 +119,7 @@
 		A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000003e /* AudioEngineMixerTests.swift */; };
 		A100000000000000000000F7 /* AudioEngineRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F7 /* AudioEngineRegressionTests.swift */; };
 		A100000000000000000000F9 /* AudioEngineDeterministicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F9 /* AudioEngineDeterministicTests.swift */; };
+		A1000000000000000000FC01 /* AudioEngineDeterministicOcclusionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000FC01 /* AudioEngineDeterministicOcclusionTests.swift */; };
 		A100000000000000000000F8 /* WorkerWandOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */; };
 		A10000000000000000000064 /* AudioEngineMusicLayersTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */; };
 		A1000000000000000000F004 /* AudioEngineDopplerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000F004 /* AudioEngineDopplerTests.swift */; };
@@ -205,6 +206,7 @@
 		A2000000000000000000003e /* AudioEngineMixerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineMixerTests.swift; sourceTree = "<group>"; };
 		A200000000000000000000F7 /* AudioEngineRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineRegressionTests.swift; sourceTree = "<group>"; };
 		A200000000000000000000F9 /* AudioEngineDeterministicTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineDeterministicTests.swift; sourceTree = "<group>"; };
+		A2000000000000000000FC01 /* AudioEngineDeterministicOcclusionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineDeterministicOcclusionTests.swift; sourceTree = "<group>"; };
 		A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkerWandOwnershipTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioEngineMusicLayersTests.swift; sourceTree = "<group>"; };
 		A20000000000000000000D01 /* MusicStream.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicStream.swift; sourceTree = "<group>"; };
@@ -440,6 +442,7 @@
 				A2000000000000000000003e /* AudioEngineMixerTests.swift */,
 				A200000000000000000000F7 /* AudioEngineRegressionTests.swift */,
 				A200000000000000000000F9 /* AudioEngineDeterministicTests.swift */,
+				A2000000000000000000FC01 /* AudioEngineDeterministicOcclusionTests.swift */,
 				A200000000000000000000F8 /* WorkerWandOwnershipTests.swift */,
 				A20000000000000000000065 /* AudioEngineMusicLayersTests.swift */,
 				A20000000000000000000D02 /* MusicStreamTests.swift */,
@@ -750,6 +753,7 @@
 				A1000000000000000000003d /* AudioEngineMixerTests.swift in Sources */,
 				A100000000000000000000F7 /* AudioEngineRegressionTests.swift in Sources */,
 				A100000000000000000000F9 /* AudioEngineDeterministicTests.swift in Sources */,
+				A1000000000000000000FC01 /* AudioEngineDeterministicOcclusionTests.swift in Sources */,
 				A100000000000000000000F8 /* WorkerWandOwnershipTests.swift in Sources */,
 				A10000000000000000000064 /* AudioEngineMusicLayersTests.swift in Sources */,
 				A10000000000000000000D02 /* MusicStreamTests.swift in Sources */,

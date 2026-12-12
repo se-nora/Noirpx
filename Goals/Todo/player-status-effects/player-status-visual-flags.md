@@ -1,7 +1,7 @@
 ---
 id: player-status-visual-flags
 title: Player status visual state flags for renderer
-status: inprogress
+status: todo
 priority: 26
 complexity: 3
 track: noita

@@ -568,6 +568,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 let mix = SpatialAudio.mix(eventPos: eventPos, listenerPos: listenerPos)
                 pan = mix.pan
                 gain = mix.gain
+<<<<<<< HEAD
                 // rate stays 1.0 (no Doppler in deterministic mode)
                 // Occlusion is NOT applied here; deferred to drainPending().
             } else {
@@ -587,8 +588,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     }
                 }
                   }
+=======
+                if gain > 0, listener != nil, let provider = worldProvider {
+                    gain *= SpatialAudio.occlusionGain(eventPos: eventPos, listenerPos: listenerPos) {
+                        provider.material(at: $0)
+                    }
+>>>>>>> 132efb467 (audio-deterministic-occlusion: wire occlusion gain into deterministic mixer)
                 }
             }
+            // In .deterministic mode, gain stays 1.0; spatial gain + occlusion
+            // are applied in drainPending() using the drain-time listener.
         }
 
         let intensityScale: Float = {
@@ -930,17 +939,36 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     guard let buffer = pickTake(for: item) else {
                         preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) has no take")
                     }
+<<<<<<< HEAD
                     // Apply occlusion gain for non-ambient items with positive volume.
                     var effectiveVolume = item.volume
                     if effectiveVolume > 0, let listenerPos = listener, let prov = provider, let eventPos = item.position {
                         // Enforce maxDistance bound at drain time (listener may have moved since play()).
+=======
+                    // In deterministic mode, spatial gain is computed at drain time using the
+                    // drain-time listener. item.volume is the base volume (no spatial gain).
+                    var effectiveVolume = item.volume
+                    if effectiveVolume > 0, let listenerPos = listenerPosition, let eventPos = item.position {
+>>>>>>> 132efb467 (audio-deterministic-occlusion: wire occlusion gain into deterministic mixer)
                         let dx = Float(eventPos.x - listenerPos.x)
                         let dy = Float(eventPos.y - listenerPos.y)
                         let distance = hypotf(dx, dy)
                         if distance < SpatialAudio.maxDistance {
+<<<<<<< HEAD
                             effectiveVolume *= SpatialAudio.occlusionGain(eventPos: eventPos,
                                                                           listenerPos: listenerPos) {
                                 prov.material(at: $0)
+=======
+                            // Apply spatial gain at drain time
+                            let spatialGain = max(0, min(1, 1.0 - (distance / SpatialAudio.maxDistance)))
+                            effectiveVolume *= spatialGain
+                            // Apply occlusion if provider is available
+                            if let prov = provider {
+                                let occlusion = SpatialAudio.occlusionGain(eventPos: eventPos, listenerPos: listenerPos) {
+                                    prov.material(at: $0)
+                                }
+                                effectiveVolume *= occlusion
+>>>>>>> 132efb467 (audio-deterministic-occlusion: wire occlusion gain into deterministic mixer)
                             }
                         } else {
                             effectiveVolume = 0

@@ -122,9 +122,9 @@ final class StreamedWorldReplayTests: XCTestCase {
         XCTAssertTrue(stroke.isSubset(of: Set(first.flatMap(\.report.installedFromStore))),
                       "the stroke's chunks reload from the store")
 
-        // Generator v1, wanted/keep/simulated radii 6/8/4, install cap 4,
+        // Generator v2, wanted/keep/simulated radii 6/8/4, install cap 4,
         // `.phased`, workers-independent, digest v20.
-        let expectedStreamedGolden: UInt64 = 0xf2e2db759e8d1de8
+        let expectedStreamedGolden: UInt64 = 0xd8daadfde5e90e14
         XCTAssertEqual(first.last?.digest, expectedStreamedGolden)
     }
 

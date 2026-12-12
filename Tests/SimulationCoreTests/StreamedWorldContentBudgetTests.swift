@@ -14,14 +14,15 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
     /// cell once simulated: the band's `FACTOR` from `SimBenchmark --streaming`
     /// (`STREAMING_GROWTH`), measured on its moving camera path (phased,
     /// WORKERS=2); dwell not measured (a camera that stays put may grow more,
-    /// follow-up `streamed-lava-dwell-growth`). Bands 0 and 1 measured ratio
-    /// 1.000, factor 1. Band 2 measured ratio 1.027, factor 2, and keeps 1
-    /// here because bands 0 to 2 are a non-goal of the lava sizing (follow-up
-    /// `streamed-band2-reaction-factor`). Lava sets fire to every empty
-    /// neighbor each turn and cools only over about 120,000 processed turns,
-    /// so band 3 measured ratio 9.000, factor 9; the path's overall
-    /// acting-cell peak is 138 of the 256 budget, in band 0.
-    private let reactionGrowth = [1, 1, 1, 9]
+    /// follow-up `streamed-lava-dwell-growth`). Measured factors: 1 for bands
+    /// 0 and 2 to 5; 2 for band 7, whose magic liquid transmutes its rock
+    /// walls into acting products (live peak 92 over generated 74). Bands 1
+    /// and 6, whose primary is lava, measured 1 on the descent alone (generated
+    /// peaks 14 and 6) and keep an inherited floor of 9: the ratio the
+    /// lava-only band of the four-band generator measured on its full-width
+    /// traverse, since lava sets fire to every empty neighbor each turn and
+    /// cools only over about 120,000 processed turns.
+    private let reactionGrowth = [1, 9, 1, 1, 1, 1, 9, 2]
 
     private func assertBandWithinBudget(_ band: Int, file: StaticString = #filePath, line: UInt = #line) {
         let generator = StreamedWorldGenerator(seed: seed)
@@ -51,8 +52,6 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
         XCTAssertLessThanOrEqual(maximum * reactionGrowth[band], 3 * StreamedWorld.maxActingCellsInSimulatedRegion / 4,
                                  "band \(band) exceeds the acting-cell budget: maximum \(maximum)",
                                  file: file, line: line)
-        // Band 3's pockets hold only lava, so there a total of at least one
-        // proves the band still holds lava.
         XCTAssertGreaterThanOrEqual(total, 1, "band \(band) has no acting cells", file: file, line: line)
     }
 
@@ -70,5 +69,21 @@ final class StreamedWorldContentBudgetTests: XCTestCase {
 
     func testBand3ActingCellsWithinBudget() {
         assertBandWithinBudget(3)
+    }
+
+    func testBand4ActingCellsWithinBudget() {
+        assertBandWithinBudget(4)
+    }
+
+    func testBand5ActingCellsWithinBudget() {
+        assertBandWithinBudget(5)
+    }
+
+    func testBand6ActingCellsWithinBudget() {
+        assertBandWithinBudget(6)
+    }
+
+    func testBand7ActingCellsWithinBudget() {
+        assertBandWithinBudget(7)
     }
 }

@@ -84,10 +84,10 @@ final class StreamedRunReplayTests: XCTestCase {
             XCTAssertEqual(other.run.focus, first.run.focus, "workers \(workers)")
         }
 
-        // Generator v1, wanted/keep/simulated radii 6/8/4, install cap 4,
+        // Generator v2, wanted/keep/simulated radii 6/8/4, install cap 4,
         // `.phased`, workers-independent, digest v20, focus clamped for a
         // 509-cell view.
-        let expectedStreamedRunGolden: UInt64 = 0x94bafd378f76263e
+        let expectedStreamedRunGolden: UInt64 = 0xa904b2ed878a363a
         XCTAssertEqual(first.run.snapshot.digest, expectedStreamedRunGolden,
                        String(format: "digest 0x%016llx", first.run.snapshot.digest))
     }
@@ -95,7 +95,8 @@ final class StreamedRunReplayTests: XCTestCase {
     func testDifferentSeedOrInputDiffers() throws {
         // The stroke's sand falls from the chunk it is painted in into the
         // spawn pad's chunk below, which is still resident at tick 100.
-        let padChunk = ChunkPosition(x: 118, y: -2)
+        let spawn = try StreamedRun(seed: Self.seed).spawn
+        let padChunk = ChunkPosition(cell: CellPosition(x: spawn.x, y: spawn.y - 1))
         let reference = try Self.scriptedRun(stroke: true, countingSandIn: padChunk, atTick: 100)
         let unpainted = try Self.scriptedRun(stroke: false, countingSandIn: padChunk, atTick: 100)
         XCTAssertNotEqual(try Self.scriptedRun(seed: Self.seed &+ 1).run.snapshot.digest,

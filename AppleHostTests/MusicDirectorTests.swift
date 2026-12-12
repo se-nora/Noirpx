@@ -70,7 +70,9 @@ final class MusicDirectorTests: XCTestCase {
     func testStreamedRunAndUnknownBiomeAreSilent() {
         XCTAssertEqual(runCue(input(level: 1, isStreamed: true)), .silence)
         XCTAssertEqual(runCue(input(level: 1, inSanctuary: true, isStreamed: true)), .silence)
-        XCTAssertEqual(runCue(input(level: 1, biomeName: "Streamed world")), .silence)
+        // A streamed run publishes its band's roster name; the flag still wins.
+        XCTAssertEqual(runCue(input(level: 1, biomeName: "Ember Shafts", isStreamed: true)), .silence)
+        XCTAssertEqual(runCue(input(level: 1, biomeName: "No such biome")), .silence)
     }
 
     // MARK: - Run frames
@@ -197,7 +199,8 @@ final class MusicDirectorTests: XCTestCase {
             (.paused, true, run),
             (.playing, false, input(level: 1, inSanctuary: true)),
             (.playing, false, input(level: 1, isStreamed: true)),
-            (.playing, false, input(level: 1, biomeName: "Streamed world")),
+            (.playing, false, input(level: 1, biomeName: "Ember Shafts", isStreamed: true)),
+            (.playing, false, input(level: 1, biomeName: "No such biome")),
             (.died, false, run),
             (.sandboxList, false, run),
             (.sandbox, false, run),

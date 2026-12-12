@@ -11,44 +11,77 @@
 /// 1. A solid border of 8 cells on every side of the world.
 /// 2. Carved paths (empty): the spawn room at the top, the guide corridor from
 ///    top to bottom, and one full-width gallery per depth band.
-/// 3. The depth band, from wobbling boundaries near every 8,192 cells of depth.
+/// 3. The depth band, from wobbling boundaries near every 4,096 cells of depth.
+///    Band b is the biome of `CaveBiomeRoster` level b + 1.
 /// 4. Caverns: open where layered noise is below the band's threshold.
-/// 5. Pockets of the band's material in solid rock away from carved paths.
-///    Pocket cells are the only cells the generator produces that act every
-///    tick, so `pocketAbove` sets the world's tick cost.
+/// 5. Pockets of the band's two palette materials (`palettes`) in solid rock
+///    away from carved paths. Pocket cells are the only cells the generator
+///    produces that act every tick, so `pocketAbove` sets the world's tick
+///    cost. Two seams of rock keep pockets of different materials apart, so
+///    no two palette materials touch when the world generates.
 /// 6. Solid rock otherwise.
 public struct StreamedWorldGenerator: Sendable {
     public let seed: UInt64
 
-    public static let bandCount = 4
+    /// One depth band per roster biome.
+    public static let bandCount = CaveBiomeRoster.allSpecsCount
+
+    /// Display name of each band: its roster biome's name.
+    public static let bandNames = palettes.map(\.name)
 
     // World geometry in cells; depth = -1 - y.
     static let worldWidth = 16_384
     static let worldHeight = 32_768
     static let borderWidth = 8
-    static let bandSpacing = 8_192
+    static let bandSpacing = worldHeight / bandCount
     /// Simulation chunks per generation-chunk side (512 / 64).
     static let unitsPerGenerationChunk = 8
 
     // Carved paths.
     static let corridorHalfWidth = 12
     static let galleryHalfHeight = 12
+    /// Depth of a band's gallery center below the band's nominal top
+    /// (`bandSpacing * band`), before the meander of -640...640.
+    static let galleryCenterOffset = 2_304
     static let spawnRoomDepth = 8...71
     static let spawnRoomHalfWidth = 48
     /// Pockets keep this many cells of rock between them and any carved path.
     static let pocketClearance = 24
+    /// Band seam: pockets keep this many rows of their band clear at its top
+    /// and bottom boundary (none at the world's top and bottom). A boundary
+    /// moves at most one row per column, so pockets of adjacent bands are
+    /// never 8-adjacent.
+    static let bandSeamRows = 4
+    /// Material seam: pocket selectors within this distance of a band's
+    /// `primaryBelow` hold rock. The selector changes by at most about 2,304
+    /// between 8-adjacent cells, less than twice this, so a band's two
+    /// pocket materials are never 8-adjacent.
+    static let materialSeamWidth = 1_280
 
     /// Cavern threshold per band: a cell is open when its density is below it.
-    static let openBelow = [29_500, 30_500, 28_500, 29_500]
+    static let openBelow = [29_500, 29_500, 29_500, 29_500, 29_500, 29_500, 29_500, 29_500]
     /// Pocket threshold per band: a cell is a pocket when its pocket noise is
     /// above it. Sized so a simulated region stays within
-    /// `StreamedWorld.maxActingCellsInSimulatedRegion` acting cells; band 3 is
-    /// sparser because lava sets fire to every empty neighbor each turn and
-    /// cools only over about 120,000 processed turns: on the `--streaming`
-    /// path (phased, WORKERS=2) its live acting-cell peak measured 9.000 times
-    /// its generated peak, so its generated count is charged a factor of 9
-    /// (`StreamedWorldContentBudgetTests`).
-    static let pocketAbove = [62_000, 61_500, 62_500, 64_000]
+    /// `StreamedWorld.maxActingCellsInSimulatedRegion` acting cells once each
+    /// band's generated count is charged its reaction growth
+    /// (`StreamedWorldContentBudgetTests`). Bands 1 and 6 are sparser because
+    /// their primary is lava, which sets fire to every empty neighbor each
+    /// turn and cools only over about 120,000 processed turns.
+    static let pocketAbove = [62_500, 64_000, 62_500, 62_500, 62_500, 62_500, 64_000, 62_500]
+
+    /// The pocket materials of one band, derived from its roster biome.
+    struct BandPalette: Equatable, Sendable {
+        let name: String
+        let primary: Material
+        let secondary: Material
+        /// Pocket selectors (0...65,535) below this, less the material seam,
+        /// hold `primary`; selectors at or above it plus the seam hold
+        /// `secondary`. Splits the selector range by the two scores.
+        let primaryBelow: Int
+    }
+
+    /// One palette per band, built once from `CaveBiomeRoster`.
+    static let palettes = (0..<bandCount).map { band in palette(band: band) }
 
     /// One value-noise layer: lattice spacing `1 << shiftX` by `1 << shiftY`.
     struct Layer {
@@ -58,9 +91,16 @@ public struct StreamedWorldGenerator: Sendable {
     }
 
     static let corridorMeander = Layer(salt: 1, shiftX: 11, shiftY: 0)
-    static let galleryMeanders = (0..<4).map { Layer(salt: 2 + UInt64($0), shiftX: 11, shiftY: 0) }
-    /// Band boundary wobble for k = 1...3 (index 0 unused).
-    static let bandWobbles = (0..<4).map { Layer(salt: 6 + UInt64($0), shiftX: 10, shiftY: 0) }
+    /// Salts 2...5 for bands 0...3 and 16...19 for bands 4...7: 10...15
+    /// belong to the density, pocket and selector layers.
+    static let galleryMeanders = (0..<bandCount).map { band in
+        Layer(salt: UInt64(band < 4 ? 2 + band : 12 + band), shiftX: 11, shiftY: 0)
+    }
+    /// Band boundary wobble for k = 1..<bandCount (index 0 unused); salts
+    /// 6...9 for k < 4 and 20...23 above.
+    static let bandWobbles = (0..<bandCount).map { k in
+        Layer(salt: UInt64(k < 4 ? 6 + k : 16 + k), shiftX: 10, shiftY: 0)
+    }
     static let densityCoarse = Layer(salt: 10, shiftX: 8, shiftY: 7)
     static let densityMedium = Layer(salt: 11, shiftX: 6, shiftY: 5)
     static let densityFine = Layer(salt: 12, shiftX: 4, shiftY: 3)
@@ -94,7 +134,8 @@ public struct StreamedWorldGenerator: Sendable {
                                     spawnX: spawnCenterX, galleryYs: galleryYs) else { return .solid }
         let pocket = Self.pocket(coarse: noise(x, y, Self.pocketCoarse), fine: noise(x, y, Self.pocketFine))
         guard pocket > Self.pocketAbove[band] else { return .solid }
-        return Self.pocketMaterial(band: band, selector: noise(x, y, Self.pocketSelector))
+        return Self.pocketMaterial(Self.palettes[band], selector: noise(x, y, Self.pocketSelector), depth: depth,
+                                   top: bandBoundaryDepth(band, atX: x), bottom: bandBoundaryDepth(band + 1, atX: x))
     }
 
     /// Materials of every cell in `rect`, row-major with index
@@ -104,19 +145,30 @@ public struct StreamedWorldGenerator: Sendable {
         let height = rect.maxY - rect.minY + 1
         precondition(width > 0 && height > 0, "empty rect")
         let spawnX = spawnCenterX
-        let bandCount = Self.bandCount
         let openBelow = Self.openBelow
         let pocketAbove = Self.pocketAbove
-        let minimumPocketAbove = pocketAbove.min() ?? 0
+        let palettes = Self.palettes
+        // A cell at depth d lies in band d / bandSpacing - 1 or d / bandSpacing,
+        // and only the gallery of band d / bandSpacing comes within carving or
+        // clearance distance of it, so the rect needs only the bands from one
+        // above its shallowest row's to one below its deepest row's.
+        let firstBand = min(max(0, (-1 - rect.maxY) / Self.bandSpacing - 1), Self.bandCount - 1)
+        let lastBand = max(firstBand, min(Self.bandCount - 1, (-1 - rect.minY) / Self.bandSpacing + 1))
+        let candidateCount = lastBand - firstBand + 1
+        let minimumPocketAbove = pocketAbove[firstBand...lastBand].min() ?? 0
 
-        // Per-column inputs.
-        var galleryYs = [Int](repeating: 0, count: width * bandCount)
-        var bandBoundaries = [Int](repeating: 0, count: width * bandCount)
+        // Per-column inputs: the candidate bands' gallery rows, and their top
+        // boundaries followed by the last one's bottom boundary.
+        let boundaryCount = candidateCount + 1
+        var galleryYs = [Int](repeating: 0, count: width * candidateCount)
+        var bandBoundaries = [Int](repeating: 0, count: width * boundaryCount)
         for column in 0..<width {
             let x = rect.minX + column
-            for k in 0..<bandCount {
-                galleryYs[column * bandCount + k] = galleryCenterY(band: k, atX: x)
-                bandBoundaries[column * bandCount + k] = k == 0 ? Int.min : bandBoundaryDepth(k, atX: x)
+            for index in 0..<candidateCount {
+                galleryYs[column * candidateCount + index] = galleryCenterY(band: firstBand + index, atX: x)
+            }
+            for index in 0..<boundaryCount {
+                bandBoundaries[column * boundaryCount + index] = bandBoundaryDepth(firstBand + index, atX: x)
             }
         }
         var densityCoarse = RectLayer(Self.densityCoarse, seed: seed, rect: rect)
@@ -152,10 +204,10 @@ public struct StreamedWorldGenerator: Sendable {
                 if Self.isBorder(x: x, depth: depth) { continue }
                 // The same tests as `isCarved` and `isPocketEligible`, with the
                 // galleries reduced to the nearest one.
-                let galleryBase = column * bandCount
+                let galleryBase = column * candidateCount
                 var galleryDistance = Int.max
-                for k in 0..<bandCount {
-                    galleryDistance = min(galleryDistance, abs(y - galleryYs[galleryBase + k]))
+                for index in 0..<candidateCount {
+                    galleryDistance = min(galleryDistance, abs(y - galleryYs[galleryBase + index]))
                 }
                 let spawnDistance = abs(x - spawnX)
                 let corridorDistance = abs(x - corridorX)
@@ -165,8 +217,9 @@ public struct StreamedWorldGenerator: Sendable {
                     result[rowBase + column] = .empty
                     continue
                 }
-                var band = 0
-                for k in 1..<bandCount where depth >= bandBoundaries[galleryBase + k] {
+                let boundaryBase = column * boundaryCount
+                var band = firstBand
+                for index in 1..<candidateCount where depth >= bandBoundaries[boundaryBase + index] {
                     band += 1
                 }
                 let density = Self.density(coarse: densityCoarse.value(column), medium: densityMedium.value(column),
@@ -183,8 +236,10 @@ public struct StreamedWorldGenerator: Sendable {
                 }
                 let pocket = Self.pocket(coarse: pocketCoarse.value(column), fine: pocketFine.value(column))
                 guard pocket > pocketAbove[band] else { continue }
-                result[rowBase + column] = Self.pocketMaterial(band: band,
-                                                               selector: pocketSelector.value(column))
+                let topIndex = boundaryBase + band - firstBand
+                result[rowBase + column] = Self.pocketMaterial(palettes[band], selector: pocketSelector.value(column),
+                                                               depth: depth, top: bandBoundaries[topIndex],
+                                                               bottom: bandBoundaries[topIndex + 1])
             }
         }
         return result
@@ -221,7 +276,7 @@ public struct StreamedWorldGenerator: Sendable {
     /// The gallery center row of `band` at column `x`. Returns a cell y
     /// coordinate (`y = -1 - depth`), not a depth.
     public func galleryCenterY(band: Int, atX x: Int) -> Int {
-        let centerDepth = Self.bandSpacing * band + 4_352
+        let centerDepth = Self.bandSpacing * band + Self.galleryCenterOffset
             + Self.meanderOffset(meander(x, Self.galleryMeanders[band]))
         return -1 - centerDepth
     }
@@ -236,6 +291,22 @@ public struct StreamedWorldGenerator: Sendable {
         let shallowest = band == 0 ? borderWidth : bandSpacing * band + 448
         let deepest = band == bandCount - 1 ? worldHeight - 1 - borderWidth : bandSpacing * (band + 1) + 63
         return shallowest...deepest
+    }
+
+    /// The depth band of `cell`: 0 above the world, `bandCount - 1` below it.
+    public func band(at cell: CellPosition) -> Int {
+        band(atX: cell.x, depth: -1 - cell.y)
+    }
+
+    /// The roster biome name of the band `cell` lies in.
+    public func biomeName(at cell: CellPosition) -> String {
+        Self.bandNames[band(at: cell)]
+    }
+
+    /// The pocket materials of `band`: its palette's primary, then secondary.
+    public static func pocketMaterials(band: Int) -> [Material] {
+        precondition((0..<bandCount).contains(band), "band \(band) outside 0..<\(bandCount)")
+        return [palettes[band].primary, palettes[band].secondary]
     }
 
     /// Generated cells in `rect` whose material acts every tick (the pocket
@@ -267,8 +338,8 @@ public struct StreamedWorldGenerator: Sendable {
         return result
     }
 
-    /// The depth band (0...3) of a cell: the number of band boundaries at or
-    /// above `depth` at column `x`.
+    /// The depth band (0..<`bandCount`) of a cell: the number of band
+    /// boundaries at or above `depth` at column `x`.
     func band(atX x: Int, depth: Int) -> Int {
         var band = 0
         for k in 1..<Self.bandCount where depth >= bandBoundaryDepth(k, atX: x) {
@@ -282,9 +353,12 @@ public struct StreamedWorldGenerator: Sendable {
     private var spawnCenterX: Int { corridorCenterX(atY: -41) }
 
     /// Depth of the boundary between bands k - 1 and k at column `x`; inside
-    /// the generation-chunk row at depth [8,192k, 8,192k + 511].
+    /// the generation-chunk row at depth [4,096k, 4,096k + 511]. The world's
+    /// top (k = 0) is `Int.min` and its bottom (k = `bandCount`) `Int.max`.
     private func bandBoundaryDepth(_ k: Int, atX x: Int) -> Int {
-        Self.bandSpacing * k + 256 + ((meander(x, Self.bandWobbles[k]) * 385) >> 16) - 192
+        if k == 0 { return Int.min }
+        if k == Self.bandCount { return Int.max }
+        return Self.bandSpacing * k + 256 + ((meander(x, Self.bandWobbles[k]) * 385) >> 16) - 192
     }
 
     private static func isBorder(x: Int, depth: Int) -> Bool {
@@ -325,13 +399,45 @@ public struct StreamedWorldGenerator: Sendable {
         (3 * coarse + fine) >> 2
     }
 
-    private static func pocketMaterial(band: Int, selector: Int) -> Material {
-        switch band {
-        case 0: return .sand
-        case 1: return selector < 32_768 ? .water : .sand
-        case 2: return selector < 36_000 ? .ice : .water
-        default: return .lava
+    /// The material of a pocket cell at `depth` in `palette`'s band, whose
+    /// top and bottom boundaries at its column are `top` and `bottom`: rock on
+    /// the band seam and on the material seam, else the palette material its
+    /// `selector` picks.
+    private static func pocketMaterial(_ palette: BandPalette, selector: Int, depth: Int,
+                                       top: Int, bottom: Int) -> Material {
+        if depth < top + bandSeamRows || depth >= bottom - bandSeamRows { return .solid }
+        if selector < palette.primaryBelow - materialSeamWidth { return palette.primary }
+        if selector >= palette.primaryBelow + materialSeamWidth { return palette.secondary }
+        return .solid
+    }
+
+    /// The palette of `band` from the roster biome of level `band + 1`: each
+    /// material scores the sum of `multiplier * 100`, rounded, over the
+    /// biome's three sub-bands that may place it (`maxPlacements` not 0). The
+    /// two highest scores are the primary and the secondary, ties to the lower
+    /// raw value, and `primaryBelow` splits the selector range by them.
+    private static func palette(band: Int) -> BandPalette {
+        let config = CaveBiomeRoster.config(forLevel: band + 1, height: 128)
+        var scores = [Int](repeating: 0, count: Int(UInt8.max) + 1)
+        for subBand in config.bands {
+            for material in Material.allCases {
+                guard let density = subBand.densities[material], density.maxPlacements != 0 else { continue }
+                scores[Int(material.rawValue)] += Int((density.multiplier * 100).rounded())
+            }
         }
+        let ranked = Material.allCases
+            .filter { scores[Int($0.rawValue)] > 0 }
+            .sorted { first, second in
+                let firstScore = scores[Int(first.rawValue)]
+                let secondScore = scores[Int(second.rawValue)]
+                return firstScore != secondScore ? firstScore > secondScore : first.rawValue < second.rawValue
+            }
+        precondition(ranked.count >= 2, "band \(band) biome places fewer than two materials")
+        let primaryScore = scores[Int(ranked[0].rawValue)]
+        let secondaryScore = scores[Int(ranked[1].rawValue)]
+        return BandPalette(name: CaveBiomeRoster.biomeName(forLevel: band + 1), primary: ranked[0],
+                           secondary: ranked[1],
+                           primaryBelow: 65_536 * primaryScore / (primaryScore + secondaryScore))
     }
 
     /// Maps a meander value (0...65,535) to an offset in -640...640.

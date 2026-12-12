@@ -148,7 +148,7 @@ character only, no health, creatures or map; Save & Quit reports a save
 error), choose **Streamed Run** on the title screen; it
 starts on the spawn pad. This path is experimental. To start elsewhere, launch
 with the `noirpx.settings.debug.streamedRun` key set to `spawn`,
-`corridor:<depth>` (80...32000) or `gallery:<band>` (0...3), which makes New Run
+`corridor:<depth>` (80...32000) or `gallery:<band>` (0...7), which makes New Run
 and Streamed Run use that start.
 See [world streaming](docs/interfaces/world-streaming.md#streamed-run-in-the-app):
 
@@ -658,7 +658,7 @@ full-width traverse at the declared camera speed, and prints its tick, publish
 proxy, generation, residency-peak, acting-cell, memory, load and per-band
 reaction-growth lines and a `STREAMING_RESULT PASS|FAIL` line; it exits 1 when
 the run misses its budget or a ceiling, or leaves a band's growth unmeasured.
-`--screenshots <dir>` (only with `--streaming`) also writes six PNG views of
+`--screenshots <dir>` (only with `--streaming`) also writes ten PNG views of
 the live resident snapshot into the directory. The line format and the failure
 reasons are in
 [docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md):

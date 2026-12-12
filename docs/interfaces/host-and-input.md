@@ -124,8 +124,9 @@ the running app cover is in that section's "Verification status" paragraph.
   incremental snapshot and `residentChunks` from the run, `worldBounds` with
   `StreamedWorld.worldCells` (negative y), `worldSize` 16,384 × 32,768,
   `worldSpawnY` -1, `worldSpawn` the character's start, `cellsToExit` nil, and
-  neutral Cave Run-only values (full health, level 1, "Streamed world", no
-  creatures, perks, flask contents, gold or kills, outcome `.playing`).
+  neutral Cave Run-only values (full health, level 1, no creatures, perks,
+  flask contents, gold or kills, outcome `.playing`). `biomeName` is the run's
+  own: the roster name of the band the character is in (`StreamedRun.biomeName`).
   `residentChunks` is nil for Cave Run.
 - **Camera and input:** `FixtureViewport` clamps against `worldBounds`
   (negative y, floor division throughout); the clamp is the one the focus uses.

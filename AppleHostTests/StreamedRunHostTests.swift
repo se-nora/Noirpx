@@ -65,12 +65,13 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(bundle.tickTimeUs, 11)
         XCTAssertEqual(bundle.publishTimeUs, 22)
         XCTAssertEqual(bundle.totalSteps, 3)
+        // The spawn pad lies in band 0.
+        XCTAssertEqual(bundle.biomeName, "Mossy Surface")
 
         // Neutral Cave Run-only fields.
         XCTAssertEqual(bundle.health, CaveRun.baseMaxHealth)
         XCTAssertEqual(bundle.maxHealth, CaveRun.baseMaxHealth)
         XCTAssertEqual(bundle.level, 1)
-        XCTAssertEqual(bundle.biomeName, "Streamed world")
         XCTAssertTrue(bundle.creatures.isEmpty)
         XCTAssertTrue(bundle.activePerks.isEmpty)
         XCTAssertEqual(bundle.flask, Flask())
@@ -89,6 +90,47 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(bundle.mana, Int(wandController.manaPool.current))
         XCTAssertEqual(bundle.maxMana, Int(wandController.manaPool.maximum))
         XCTAssertFalse(bundle.isCasting)
+    }
+
+    private func bundle(of run: StreamedRun) -> SnapshotBundle {
+        SnapshotBundle.from(
+            streamed: run,
+            wandController: makeWandController(seed: run.seed),
+            tickTimeUs: 0,
+            publishTimeUs: 0,
+            totalSteps: run.currentTick,
+            simulatedToWallRatio: 1.0,
+            runGeneration: 0
+        )
+    }
+
+    func testStreamedBundlePublishesTheGalleryBandName() throws {
+        XCTAssertEqual(bundle(of: try StreamedRun(seed: Self.seed, start: .gallery(band: 0))).biomeName,
+                       "Mossy Surface")
+        XCTAssertEqual(bundle(of: try StreamedRun(seed: Self.seed, start: .gallery(band: 7))).biomeName,
+                       "Crystal Lab")
+    }
+
+    /// From a corridor start above boundary 1 the character falls down the
+    /// guide corridor (steering to its center, jumping when blocked) until
+    /// its center's band changes; the published name follows it.
+    func testStreamedBundleNameFollowsTheCharacterAcrossBoundaryOne() throws {
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000))
+        let generator = run.world.generator
+        XCTAssertEqual(bundle(of: run).biomeName, "Mossy Surface")
+        var lastX = run.character.position.x
+        var blockedTicks = 0
+        while run.biomeName == "Mossy Surface", run.currentTick < 1_200 {
+            let position = run.character.position
+            let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
+            let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
+            let jump = run.character.grounded && horizontal != 0 && blockedTicks >= 4
+            try run.advance(horizontal: horizontal, jump: jump)
+            blockedTicks = horizontal != 0 && run.character.position.x == lastX ? blockedTicks + 1 : 0
+            lastX = run.character.position.x
+        }
+        XCTAssertEqual(bundle(of: run).biomeName, "Collapsed Mine",
+                       "tick \(run.currentTick), depth \(-1 - run.character.cameraCenter.y)")
     }
 
     func testCaveRunBundleHasNilMask() throws {

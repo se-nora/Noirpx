@@ -7,7 +7,7 @@ final class StreamedLavaBandTests: XCTestCase {
     private let scenario = SandboxScenario.streamedLavaBand
     /// The first completed tick at which a lava cell lies in the follow
     /// camera's view at the default video size, as measured.
-    private let firstLavaTick = 263
+    private let firstLavaTick = 23
 
     /// Whether a lava cell lies in the follow camera's view of `run` at
     /// `longEdge` cells on the long edge of a `width` x `height` frame.
@@ -34,7 +34,7 @@ final class StreamedLavaBandTests: XCTestCase {
     func testLavaComesIntoViewAtTheMeasuredTickAndStays() throws {
         let streamed = try XCTUnwrap(scenario.streamed)
         XCTAssertEqual(scenario.runKind, .streamed)
-        XCTAssertEqual(streamed.start, .gallery(band: 3))
+        XCTAssertEqual(streamed.start, .gallery(band: 6))
         XCTAssertTrue(scenario.durationRationale.contains(String(firstLavaTick)))
         XCTAssertEqual(scenario.durationTicks, firstLavaTick + 30)
 
@@ -46,15 +46,28 @@ final class StreamedLavaBandTests: XCTestCase {
         }
     }
 
-    /// The scenario's long edge is the smallest from 160 that shows lava:
-    /// the widest camera, 509 cells, shows it from the first tick, so seed 1
-    /// is the first seed that shows lava at all.
-    func testWidestCameraShowsLavaFromTheFirstTick() throws {
+    /// Seed 2 is the first seed whose widest camera, 509 cells, shows lava
+    /// within 600 ticks of the walk east: seed 1's never does, seed 2's shows
+    /// it from the first tick. The scenario's long edge is the smallest from
+    /// 160 that shows lava, so 160 itself.
+    func testSeedIsTheFirstWhoseWidestCameraShowsLava() throws {
+        let widest = SandboxValidation.longEdgeRange.upperBound
+        let streamed = try XCTUnwrap(scenario.streamed)
+        let seedOne = SandboxScenario(
+            id: "streamed-lava-band-seed-1", title: scenario.title, summary: scenario.summary,
+            durationTicks: 600, durationRationale: scenario.durationRationale, seed: 1,
+            start: streamed.start, cameraLongEdgeCells: widest, inputs: scenario.inputs)
+        var seedOneRunner = try StreamedSandboxRunner(scenario: seedOne)
+        while !seedOneRunner.isFinished {
+            try seedOneRunner.step()
+            XCTAssertFalse(try lavaInView(seedOneRunner.run, longEdge: widest), "seed 1, tick \(seedOneRunner.tick)")
+        }
+
         var runner = try StreamedSandboxRunner(scenario: scenario)
         try runner.step()
-        XCTAssertTrue(try lavaInView(runner.run, longEdge: SandboxValidation.longEdgeRange.upperBound))
-        XCTAssertEqual(scenario.seed, 1)
-        XCTAssertEqual(scenario.streamed?.cameraLongEdgeCells, 160)
+        XCTAssertTrue(try lavaInView(runner.run, longEdge: widest))
+        XCTAssertEqual(scenario.seed, 2)
+        XCTAssertEqual(streamed.cameraLongEdgeCells, 160)
     }
 
     /// At every captured frame each chunk the follow camera shows is resident,

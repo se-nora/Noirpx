@@ -104,7 +104,10 @@ final class HeadlessCommandTests: XCTestCase {
         XCTAssertNil(try HeadlessOptions.parse(base).streamedRun)
         XCTAssertEqual(try HeadlessOptions.parse(base + ["--streamed-run", "gallery:0"]).streamedRun,
                        "gallery:0")
-        for extra in [["--streamed-run"], ["--streamed-run", "gallery:99"], ["--streamed-run", "cave"],
+        XCTAssertEqual(try HeadlessOptions.parse(base + ["--streamed-run", "gallery:7"]).streamedRun,
+                       "gallery:7")
+        for extra in [["--streamed-run"], ["--streamed-run", "gallery:8"], ["--streamed-run", "gallery:99"],
+                      ["--streamed-run", "cave"],
                       ["--streamed-run", "spawn", "--streamed-run", "spawn"]] {
             XCTAssertThrowsError(try HeadlessOptions.parse(base + extra), "\(extra)")
         }

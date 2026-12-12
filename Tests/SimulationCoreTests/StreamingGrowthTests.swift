@@ -7,7 +7,7 @@ import SimulationCore
 final class StreamingGrowthTests: XCTestCase {
     private let generator = StreamedWorldGenerator(seed: StreamingBenchmark.seed)
 
-    /// Four measured bands; band 3 grows by 3.
+    /// Eight measured bands; band 3 grows by 3.
     private func completeReport() -> StreamingGrowth.Report {
         StreamingGrowth.Report(
             bands: [
@@ -15,9 +15,13 @@ final class StreamingGrowthTests: XCTestCase {
                 StreamingGrowth.Band(band: 1, sampleTicks: 900, generatedPeak: 138, livePeak: 138),
                 StreamingGrowth.Band(band: 2, sampleTicks: 900, generatedPeak: 38, livePeak: 38),
                 StreamingGrowth.Band(band: 3, sampleTicks: 40, generatedPeak: 75, livePeak: 225),
+                StreamingGrowth.Band(band: 4, sampleTicks: 400, generatedPeak: 50, livePeak: 50),
+                StreamingGrowth.Band(band: 5, sampleTicks: 400, generatedPeak: 50, livePeak: 50),
+                StreamingGrowth.Band(band: 6, sampleTicks: 400, generatedPeak: 50, livePeak: 50),
+                StreamingGrowth.Band(band: 7, sampleTicks: 2_000, generatedPeak: 60, livePeak: 60),
             ],
-            peak: StreamingGrowth.Peak(tick: 3_900, focus: CellPosition(x: 8_192, y: -31_000), band: 3,
-                                       depths: 30_656...31_231, live: 225, generated: 75))
+            peak: StreamingGrowth.Peak(tick: 1_700, focus: CellPosition(x: 8_192, y: -14_000), band: 3,
+                                       depths: 13_696...14_271, live: 225, generated: 75))
     }
 
     private func region(y: ClosedRange<Int>) -> ChunkRegion {
@@ -30,10 +34,10 @@ final class StreamingGrowthTests: XCTestCase {
                        "STREAMING_GROWTH BAND=3 SAMPLE_TICKS=40 GENERATED_PEAK=75 LIVE_PEAK=225 RATIO=3.000 FACTOR=3")
         let report = completeReport()
         XCTAssertTrue(report.isComplete)
-        XCTAssertEqual(report.lines.count, 5)
+        XCTAssertEqual(report.lines.count, 9)
         XCTAssertEqual(report.lines[3], band.line)
-        XCTAssertEqual(report.lines[4], "STREAMING_GROWTH_PEAK TICK=3900 FOCUS=8192,-31000 BAND=3 " +
-                                        "DEPTHS=30656...31231 LIVE=225 GENERATED=75")
+        XCTAssertEqual(report.lines[8], "STREAMING_GROWTH_PEAK TICK=1700 FOCUS=8192,-14000 BAND=3 " +
+                                        "DEPTHS=13696...14271 LIVE=225 GENERATED=75")
     }
 
     func testRatioIsLivePeakOverGeneratedPeakAndFactorRoundsUp() {
@@ -74,11 +78,11 @@ final class StreamingGrowthTests: XCTestCase {
     }
 
     func testMissingBandFailsTheRun() {
-        var threeBands = completeReport()
-        threeBands.bands.removeLast()
-        XCTAssertEqual(threeBands.lines.count, 5, "a missing band still prints its line")
-        XCTAssertTrue(threeBands.lines[3].hasSuffix("RATIO=none FACTOR=none"))
-        assertFailsTheRun(threeBands)
+        var sevenBands = completeReport()
+        sevenBands.bands.removeLast()
+        XCTAssertEqual(sevenBands.lines.count, 9, "a missing band still prints its line")
+        XCTAssertTrue(sevenBands.lines[7].hasSuffix("RATIO=none FACTOR=none"))
+        assertFailsTheRun(sevenBands)
         var reordered = completeReport()
         reordered.bands.swapAt(0, 1)
         assertFailsTheRun(reordered)
@@ -88,12 +92,12 @@ final class StreamingGrowthTests: XCTestCase {
     }
 
     func testTickIsSampledOnlyInsideOneBandsNominalDepth() {
-        XCTAssertEqual(StreamingGrowth.band(of: region(y: -511 ... -503)), 3, "deepest row at depth 32,703")
+        XCTAssertEqual(StreamingGrowth.band(of: region(y: -511 ... -503)), 7, "deepest row at depth 32,703")
         XCTAssertNil(StreamingGrowth.band(of: region(y: -512 ... -504)), "deepest row at depth 32,767 is border")
-        XCTAssertEqual(StreamingGrowth.band(of: region(y: -400 ... -392)), 3, "shallowest row at depth 25,024")
-        XCTAssertNil(StreamingGrowth.band(of: region(y: -399 ... -391)), "shallowest row at depth 24,960")
-        XCTAssertEqual(StreamingGrowth.depths(of: region(y: -400 ... -392)), 25_024...25_599)
-        // Rows -136...-128 hold depths 8,128...8,703, across the band 0/1 boundary range.
+        XCTAssertEqual(StreamingGrowth.band(of: region(y: -464 ... -456)), 7, "shallowest row at depth 29,120")
+        XCTAssertNil(StreamingGrowth.band(of: region(y: -463 ... -455)), "shallowest row at depth 29,056")
+        XCTAssertEqual(StreamingGrowth.depths(of: region(y: -464 ... -456)), 29_120...29_695)
+        // Rows -136...-128 hold depths 8,128...8,703, across the band 1/2 boundary range.
         XCTAssertNil(StreamingGrowth.band(of: region(y: -136 ... -128)))
         XCTAssertEqual(StreamingGrowth.band(of: region(y: -20 ... -12)), 0)
 
@@ -104,18 +108,20 @@ final class StreamingGrowthTests: XCTestCase {
         XCTAssertEqual(growth.computedChunkCount, 0)
         growth.sample(tick: 1, focus: CellPosition(x: 8_192, y: -8_448), region: region(y: -136 ... -128),
                       live: 40) { _ in false }
-        XCTAssertEqual(growth.report.bands.map(\.sampleTicks), [0, 0, 0, 0], "a straddling tick samples no band")
+        XCTAssertEqual(growth.report.bands.map(\.sampleTicks), [0, 0, 0, 0, 0, 0, 0, 0],
+                       "a straddling tick samples no band")
         XCTAssertEqual(growth.report.peak?.band, nil)
         XCTAssertEqual(growth.report.peak?.live, 40, "a straddling tick may still be the peak")
-        growth.sample(tick: 2, focus: CellPosition(x: 8_192, y: -29_000), region: region(y: -458 ... -450),
+        growth.sample(tick: 2, focus: CellPosition(x: 8_192, y: -29_400), region: region(y: -464 ... -456),
                       live: 30) { _ in false }
-        XCTAssertEqual(growth.report.bands.map(\.sampleTicks), [0, 0, 0, 1])
-        XCTAssertEqual(growth.report.bands[3].livePeak, 30)
+        XCTAssertEqual(growth.report.bands.map(\.sampleTicks), [0, 0, 0, 0, 0, 0, 0, 1])
+        XCTAssertEqual(growth.report.bands[7].livePeak, 30)
         XCTAssertEqual(growth.report.peak?.tick, 1)
     }
 
     func testGeneratedCountSkipsNonResidentChunksAndIsMemoized() {
-        let region = ChunkRegion(x: 20...28, y: -100 ... -92)
+        // Band 7 near the traverse's densest focus; the odd columns hold 4 of its 43 acting cells.
+        let region = ChunkRegion(x: 52...60, y: -508 ... -500)
         let evenColumns: (ChunkPosition) -> Bool = { $0.x.isMultiple(of: 2) }
         var expected = 0
         var all = 0
@@ -139,15 +145,15 @@ final class StreamingGrowthTests: XCTestCase {
 
     func testPeakLineNamesFirstTickOfTheGreatestLiveCount() {
         var growth = StreamingGrowth(generator: generator)
-        let band3 = region(y: -458 ... -450)
+        let band7 = region(y: -464 ... -456)
         for (tick, live) in [10, 30, 30, 20].enumerated() {
-            growth.sample(tick: tick, focus: CellPosition(x: 8_192 + tick, y: -29_000), region: band3,
+            growth.sample(tick: tick, focus: CellPosition(x: 8_192 + tick, y: -29_400), region: band7,
                           live: live) { _ in false }
         }
-        XCTAssertEqual(growth.report.peak?.line, "STREAMING_GROWTH_PEAK TICK=1 FOCUS=8193,-29000 BAND=3 " +
-                                                 "DEPTHS=28736...29311 LIVE=30 GENERATED=0")
-        XCTAssertEqual(growth.report.bands[3].sampleTicks, 4)
-        XCTAssertEqual(growth.report.bands[3].livePeak, 30)
+        XCTAssertEqual(growth.report.peak?.line, "STREAMING_GROWTH_PEAK TICK=1 FOCUS=8193,-29400 BAND=7 " +
+                                                 "DEPTHS=29120...29695 LIVE=30 GENERATED=0")
+        XCTAssertEqual(growth.report.bands[7].sampleTicks, 4)
+        XCTAssertEqual(growth.report.bands[7].livePeak, 30)
         growth.sample(tick: 4, focus: CellPosition(x: 8_192, y: -8_448), region: region(y: -136 ... -128),
                       live: 31) { _ in false }
         XCTAssertEqual(growth.report.peak?.line, "STREAMING_GROWTH_PEAK TICK=4 FOCUS=8192,-8448 BAND=none " +
@@ -156,11 +162,11 @@ final class StreamingGrowthTests: XCTestCase {
 
     func testLiveAndGeneratedCountTheSameRegionBeforeAnyTick() throws {
         var world = try StreamedWorld(seed: StreamingBenchmark.seed)
-        // The band-3 focus on the `SimBenchmark --streaming` traverse (y = -32,256, x in steps of 64) whose
-        // simulated region holds the most generated lava: 12 acting cells, the band's measured generated peak.
-        _ = try world.recenter(on: CellPosition(x: 6_976, y: -32_256))
+        // The band-7 focus on the `SimBenchmark --streaming` traverse (y = -32,256, x in steps of 64) whose
+        // simulated region holds the most generated acting cells (magic and acid pockets): 74.
+        _ = try world.recenter(on: CellPosition(x: 3_712, y: -32_256))
         let region = try XCTUnwrap(world.simulatedRegion)
-        XCTAssertEqual(StreamingGrowth.band(of: region), 3)
+        XCTAssertEqual(StreamingGrowth.band(of: region), 7)
         var growth = StreamingGrowth(generator: world.generator)
         let generated = growth.generatedActingCells(in: region) { world.isResident($0) }
         XCTAssertGreaterThan(generated, 0)

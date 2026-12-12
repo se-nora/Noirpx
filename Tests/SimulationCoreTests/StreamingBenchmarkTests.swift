@@ -35,6 +35,24 @@ final class StreamingBenchmarkTests: XCTestCase {
         XCTAssertGreaterThan(onCorridor.count, path.descentTicks * 9 / 10)
     }
 
+    /// One capture per band on the descent, then e and d on the traverse.
+    /// Each band's window lies inside its nominal depth, clear of the 318-row
+    /// view's half height at both ends, and the descent passes through it.
+    func testCaptureLabelsAndBandWindows() throws {
+        XCTAssertEqual(StreamingBenchmark.captureLabels,
+                       ["band0", "band1", "band2", "band3", "band4", "band5", "band6", "band7", "e", "d"])
+        XCTAssertGreaterThan(StreamingBenchmark.bandCaptureInset, try StreamingBenchmark.viewport(
+            at: CellPosition(x: 8_192, y: -16_000)).rows / 2)
+        let descentDepths = path.steps[0..<path.descentTicks].map { -1 - $0.y }
+        for band in 0..<StreamedWorldGenerator.bandCount {
+            let window = StreamingBenchmark.bandCaptureDepths(band: band)
+            let nominal = StreamedWorldGenerator.nominalDepths(band: band)
+            XCTAssertEqual(window.lowerBound - nominal.lowerBound, 288, "band \(band)")
+            XCTAssertEqual(nominal.upperBound - window.upperBound, 288, "band \(band)")
+            XCTAssertTrue(descentDepths.contains(where: window.contains), "the descent enters band \(band)'s window")
+        }
+    }
+
     /// A result that passes every rule.
     private func passingResult() -> StreamingBenchmark.Result {
         var result = StreamingBenchmark.Result()
@@ -81,7 +99,8 @@ final class StreamingBenchmarkTests: XCTestCase {
             "RESIDENT_CELLS=1183744/4194304", "ACTING_CELLS=", "ACTING_CELLS_P95=",
             "STREAMING_MEMORY RSS_AFTER_FILL_MIB=50 RSS_END_MIB=70 GROWTH_MIB=20 LIMIT_MIB=128",
             "STREAMING_LOAD LOADAVG_1M=", "LOADAVG_5M=", "LOADAVG_15M=",
-            "STREAMING_SCREENSHOT LABEL=a CENTER=8192,-32256 DEPTH=32255 MATERIALS=3 CROSSES_512=xy PATH=/tmp/a.png",
+            "STREAMING_SCREENSHOT LABEL=band0 CENTER=8192,-32256 DEPTH=32255 MATERIALS=3 CROSSES_512=xy " +
+                "PATH=/tmp/band0.png",
             "STREAMING_GROWTH BAND=", "SAMPLE_TICKS=", "GENERATED_PEAK=", "LIVE_PEAK=", "RATIO=", "FACTOR=",
             "STREAMING_GROWTH_PEAK TICK=", "FOCUS=", "BAND=", "DEPTHS=", "LIVE=", "GENERATED=",
             "STREAMING_RESULT PASS",
@@ -89,7 +108,8 @@ final class StreamingBenchmarkTests: XCTestCase {
         for key in keys {
             XCTAssertTrue(text.contains(key), "missing \(key)")
         }
-        XCTAssertEqual(text.components(separatedBy: "STREAMING_SCREENSHOT").count - 1, 6)
+        XCTAssertEqual(text.components(separatedBy: "STREAMING_SCREENSHOT").count - 1,
+                       StreamedWorldGenerator.bandCount + 2)
         let lines = passingResult().lines
         let growthLines = lines.filter { $0.hasPrefix("STREAMING_GROWTH") }
         XCTAssertEqual(growthLines.count, StreamedWorldGenerator.bandCount + 1)

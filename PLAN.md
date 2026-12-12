@@ -66,7 +66,8 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   with sleeping chunks and host deadlines. It is not connected to the app and
   does not promise determinism.
 - **Streamed world (`StreamedWorld`):** a finite 16,384 × 32,768-cell world
-  from a stateless integer generator, held in memory only inside a bounded
+  from a stateless integer generator (eight depth bands, one per cave biome),
+  held in memory only inside a bounded
   window around a focus cell: nearest chunks install first under a per-tick
   cap, the 9 × 9 chunks around the focus are simulated on the deterministic
   phased schedule (worker count chosen by the host; results independent of
@@ -107,7 +108,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); generated sound effects, music, spatial mix, ambience beds and volume settings in place |
-| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun` | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), depth HUD and map, vitals and camera-priority residency for the streamed run (`world-streaming-run-hud-map`, `world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), per-band content (`world-streaming-biome-content`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun` | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), depth HUD and map, vitals and camera-priority residency for the streamed run (`world-streaming-run-hud-map`, `world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -132,8 +133,8 @@ button (or the launch argument `-noirpx.settings.debug.streamedRun`) through
 the opt-in `StreamedRun`, with no health, map or creatures. Closing the gap in play also requires a continuous run
 (`world-continuous-descent`), navigation aids (`world-map-discovery`,
 `world-streaming-run-hud-map`), vitals (`world-streaming-run-vitals`), and
-content per biome (`world-streaming-biome-content`, `biome-roster-expansion`,
-`cave-side-areas`, `biome-creature-rosters`, `world-streaming-creatures`).
+content per biome (`biome-roster-expansion`, `cave-side-areas`,
+`biome-creature-rosters`, `world-streaming-creatures`).
 
 Decisions for the streamed run in the app (`world-streaming-host-integration`):
 
@@ -227,8 +228,8 @@ bounds; the ranking is the useful part.
 | Other matrices and replays (8 tests) | 10–16 s each |
 | `SimBenchmark` five Release scenes (600 ticks each) | sand_avalanche: P50=26.8µs P95=28.2µs MAX=40.3µs PUBLISH=26.9µs RASTER=17µs; water_oil_pool: P50=9.8µs P95=10.2µs MAX=11.7µs PUBLISH=9.8µs RASTER=7µs; fire_oil_burn: P50=12.2µs P95=12.7µs MAX=15.0µs PUBLISH=12.2µs RASTER=7µs; idle_cave: P50=2.3µs P95=2.7µs MAX=3.1µs PUBLISH=2.3µs RASTER=47µs; cave_run: P50=2.0µs P95=2.7µs MAX=3.0µs PUBLISH=2.1µs RASTER=50µs |
 | `SimBenchmark --incremental` harness (1000 ticks; local M3 Release, proxy, not device) | sand_avalanche (seed 1001): spurious/comparable dirty 2475/16079 = 0.1539; dirty/active P50=0.0600 P95=0.1080, activeChunksMin=250, gateBinding=true; dirty/live P50=1.0000 P95=1.0000, liveChunksMax=27; publish proxy P50=44µs P95=70µs; draw proxy not recorded; digestMatch true for seeds 1001, 42, 123, 999 (1000/1000 each). cave_run (seed 42): spurious/comparable dirty 0/7148 = 0.0000; dirty/active P50=0.0350 P95=0.0350, activeChunksMin=200, gateBinding=false; dirty/live P50=0.8750 P95=1.0000, liveChunksMax=8; publish proxy P50=17µs P95=19µs; draw proxy P50=391µs P95=448µs; digestMatch true for seeds 42, 123 (1000/1000 each) |
-| `SimBenchmark --streaming` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 7.07/8.80/11.45, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world, one run: tick P50=136µs P95=523µs P99=649µs MAX=1,154µs; descent first/last 10% P95=348µs/555µs; publish proxy P50=60µs P95=114µs; generation per 64 × 64 chunk P50=61µs P95=90µs MAX=130µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 17 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 138/256 acting cells (P95 88); reaction growth (live / generated acting-cell peak per band) 138/138, 138/138, 39/38, 108/12 (ratios 1.000, 1.000, 1.027, 9.000); RSS 16 MiB after the fill, 42 MiB at the end (+26 MiB) |
-| `SimBenchmark --streaming-priority` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 11.30/14.60/14.29, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8, one run: tick P50=96µs P95=728µs P99=768µs MAX=16,914µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=10µs P95=13µs MAX=68µs; initial fill 119 chunks in 13 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 138/256 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 19 MiB after the fill, 41 MiB at the end (+22 MiB) |
+| `SimBenchmark --streaming` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 5.69/10.28/12.80, not device) | 7,193 ticks (4,096 descent, 2,048 traverse) on the 16,384 × 32,768 streamed world, one run: tick P50=137µs P95=443µs P99=656µs MAX=1,108µs; descent first/last 10% P95=496µs/421µs; publish proxy P50=59µs P95=76µs; generation per 64 × 64 chunk P50=73µs P95=80µs MAX=138µs (12,512 chunks, fastest of 3); initial fill 91 chunks in 7 ms; peaks 9/16 generation chunks, 221/1,024 resident and allocated simulation chunks (of 131,072 slots), 905,216/4,194,304 resident cells, 92/256 acting cells (P95 43); reaction growth (live / generated acting-cell peak, bands 0 to 7) 92/92, 14/14, 52/52, 41/41, 37/37, 35/35, 6/6, 92/74 (ratios 1.000 for bands 0 to 6, 1.244 for band 7); RSS 16 MiB after the fill, 45 MiB at the end (+29 MiB) |
+| `SimBenchmark --streaming-priority` (Release; phased schedule, 2 workers; local Mac under other agents' load, load average 6.46/10.66/12.98, not device) | 4,096 descent ticks on the streamed world, 509 × 286-cell camera, seed 5717ea3d00000001, load gap 4, keep gap 5, cap 8, one run: tick P50=94µs P95=749µs P99=793µs MAX=1,391µs; camera step (viewport, keep rectangle, tracker update over at most 304 chunks) P50=9µs P95=11µs MAX=28µs; initial fill 119 chunks in 8 ms; residency peak 268, first-tenth peak 268, final 136 (slack 34), 9,639 installs, 9,622 evictions, 0 stored; peaks 12/16 generation chunks, 268/1,024 simulation chunks, 1,097,728/4,194,304 resident cells, 92/256 acting cells; 0 ticks with a visible or simulated chunk missing, 0 chunks beyond the keep gap at the end; RSS 19 MiB after the fill, 42 MiB at the end (+23 MiB) |
 | Headless app, Streamed Run and Cave Run (Release with temporary stderr timing lines; local Mac, headless, not device, background priority; 1343 × 767 points at scale 2; each walking right for 13 s) | Streamed Run figures measured on the scan schedule (`gallery:0`, seed 2234898074736690163, start (9214, −4073), ticks 332–1319, load average 11.81/29.30/31.05): worker tick P50=259µs P95=300µs; worker publish (bundle build + buffer write) P50=467µs P95=494µs (600 ticks); `GameModel.update` frame work P50=4,890µs P95=5,260µs (600 frames); app publish telemetry 1µs (168 of 600 frames had a sample). Cave Run (seed 42, start (−495, 234), ticks 221–1174, load average 10.46/27.59/30.39): worker tick P50=6,920µs P95=7,966µs; worker publish P50=364µs P95=548µs (600 ticks); frame work P50=4,105µs P95=5,019µs (600 frames); app publish telemetry 1–2µs. Frames come from a 60 Hz offscreen timer; presentation, vsync and GPU compositing are not measured |
 
 `SimBenchmark` numbers are Release; idle_cave and cave_run include character
@@ -270,16 +271,15 @@ acting cell of the cave scenes (14.1 µs, `cave_run_512x256`, measured on the
 scan schedule), rounded down to
 a multiple of 256; the generator's pocket thresholds keep each simulated
 region within 3/4 of it once each band's generated count is scaled by its
-reaction factor, the rounded-up ratio of live to generated acting-cell peak
-that `STREAMING_GROWTH` measures on the moving camera path (phased, WORKERS=2):
-1 in bands 0 and 1 (ratio 1.000), 9 in the lava band (ratio 9.000, where lava
-sets fire to every empty neighbor and cools only over about 120,000 processed
-turns). Band 2 measured ratio 1.027, factor 2, and keeps factor 1 because
-bands 0 to 2 lie outside the lava sizing (follow-up
-`streamed-band2-reaction-factor`); a camera that stays put may grow more than
-the moving path shows (follow-up `streamed-lava-dwell-growth`). The lava band
-is thin enough for that factor (pocket threshold 64,000), and the run's
-acting-cell peak is 138 of 256, in band 0. The p95 of 523 µs (phased,
+charged reaction factor, the rounded-up ratio of live to generated acting-cell
+peak that `STREAMING_GROWTH` measures on the moving camera path (phased,
+WORKERS=2) or a higher inherited floor: 1 in bands 0 and 2 to 5 (ratio 1.000),
+2 in band 7 (ratio 1.244, magic liquid turning its rock walls into acting
+products) and 9 in the lava-primary bands 1 and 6, which measured ratio 1.000
+on too few cells to replace the floor. Those two bands are thinner (pocket
+threshold 64,000) for that factor, and the run's acting-cell peak is 92 of 256,
+in band 0. A camera that stays put may grow more than the moving path shows
+(follow-up `streamed-lava-dwell-growth`). The p95 of 443 µs (phased,
 WORKERS=2, one run under load) shows the time budget is conservative on this
 Mac; it is the bound content must respect until the streamed world runs on
 device.
@@ -287,9 +287,8 @@ device.
 The priority-driven row is the same timed tick with the priority plan, plus the
 camera step timed separately, and fails on the same budgets plus a missing
 visible or simulated chunk, a chunk beyond the keep gap at the end, and
-resident growth over the first-tenth peak. Its median p95 is 629 µs (693 µs
-for the scan schedule in the same alternating session); the 8 ms fill and
-sub-millisecond p95 are local Mac numbers and not iPhone evidence.
+resident growth over the first-tenth peak. Its 8 ms fill and sub-millisecond
+p95 are local Mac numbers and not iPhone evidence.
 
 Decision (`on-demand-chunk-loading`): priority steps install at most 8 chunks
 per tick, evict beyond a keep gap of 5 chunks from the visible range, and load
@@ -1147,6 +1146,20 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 ## Consequential decisions
 
 - **Explosion camera shake radius formula (goal `explosion-camera-shake`, 2026-12-09):** The shake radius is computed from the blast flash bounding box as half the larger side, minimum 1.0 cell. No additional scale factor is applied. The raw radius is passed to CameraController, which applies its own trauma formula. If the radius formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
+- **Streamed world bands and pocket palette:** the streamed world stacks one
+  band per `CaveBiomeRoster` biome, in roster order, with hard boundaries and
+  seams of rock between materials. Each band's two pocket materials come from a
+  rule over the roster's placement data, not from a hand-written list, so
+  terrain follows the roster and the pocket threshold is the only per-band
+  budget knob. Rejected: every material scoring at least 3/4 of the top one (a
+  cutoff that flips on small data changes and varies the palette size) and
+  every placed material (bands stop being distinct). Tradeoff: the lava-primary
+  bands 1 and 6 are charged an inherited reaction factor of 9 although they
+  measured 1 on small samples (14 and 6 generated cells), so their pockets are
+  sparser than the measurement alone requires; only a heavier measurement
+  replaces the floor, and dwell growth is unmeasured
+  (`streamed-lava-dwell-growth`). See
+  [world streaming](docs/interfaces/world-streaming.md#generator).
 
 ## Open decisions and risks
 

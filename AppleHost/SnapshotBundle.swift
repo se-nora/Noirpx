@@ -485,7 +485,7 @@ public struct SnapshotBundle: Sendable {
             runGold: 0,
             runKills: 0,
             level: 1,
-            biomeName: "Streamed world",
+            biomeName: run.biomeName,
             sanctuaryState: .notInSanctuary,
             activePerks: activePerks,
             activeWand: wandController.wand,

@@ -61,6 +61,9 @@ public struct StreamedRun {
 
     public var residentChunks: Set<ChunkPosition> { world.residentChunks }
 
+    /// The roster biome name of the band the character's center lies in.
+    public var biomeName: String { world.generator.biomeName(at: character.cameraCenter) }
+
     /// Workers of the world's phased material pass.
     public var workerCount: Int { world.workerCount }
 

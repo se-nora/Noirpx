@@ -221,12 +221,14 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(SettingsStore.parseStreamedRunStart("corridor:2048"), .corridor(depth: 2048))
         XCTAssertEqual(SettingsStore.parseStreamedRunStart("corridor:32000"), .corridor(depth: 32_000))
         XCTAssertEqual(SettingsStore.parseStreamedRunStart("gallery:0"), .gallery(band: 0))
+        XCTAssertEqual(SettingsStore.parseStreamedRunStart("gallery:7"), .gallery(band: 7))
         XCTAssertEqual(SettingsStore.parseStreamedRunStart("gallery:\(StreamedWorldGenerator.bandCount - 1)"),
                        .gallery(band: StreamedWorldGenerator.bandCount - 1))
 
         // Unknown, malformed or out-of-range values keep the Cave Run.
         for raw in [nil, "", "Spawn", "spawn:1", "corridor", "corridor:", "corridor:abc", "corridor:79",
-                    "corridor:32001", "corridor:-5", "gallery:-1", "gallery:\(StreamedWorldGenerator.bandCount)",
+                    "corridor:32001", "corridor:-5", "gallery:-1", "gallery:8", "gallery:99",
+                    "gallery:\(StreamedWorldGenerator.bandCount)",
                     "gallery:1:2", "cave"] as [String?] {
             XCTAssertNil(SettingsStore.parseStreamedRunStart(raw), "\(raw ?? "nil")")
         }

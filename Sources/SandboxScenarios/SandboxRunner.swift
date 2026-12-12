@@ -1,6 +1,7 @@
 import SimulationCore
 
-/// Plays a validated scenario one fixed tick at a time.
+/// Plays a validated Cave Run scenario one fixed tick at a time
+/// (`StreamedSandboxRunner` plays a streamed one).
 ///
 /// Per tick, in declaration order, the tick's actions apply: `move` sets the
 /// held direction, `jump` jumps this tick, `levitate` sets the held jump,
@@ -19,6 +20,8 @@ public struct SandboxRunner {
     public static let borderMaterial: Material = .sanctuaryWall
 
     public let scenario: SandboxScenario
+    /// The scenario's Cave Run world.
+    public let cave: SandboxCaveWorld
     public private(set) var run: CaveRun
     /// Completed ticks, 0...scenario.durationTicks.
     public private(set) var tick: Int = 0
@@ -30,14 +33,20 @@ public struct SandboxRunner {
 
     public var isFinished: Bool { tick >= scenario.durationTicks }
 
+    /// - Throws: `SandboxError.wrongRunKind` for a streamed scenario, before
+    ///   validation; then the first validation error.
     public init(scenario: SandboxScenario) throws {
+        guard let cave = scenario.cave else {
+            throw SandboxError.wrongRunKind(id: scenario.id, actual: scenario.runKind)
+        }
         try scenario.validate()
         self.scenario = scenario
-        let width = scenario.worldWidth
-        let height = scenario.worldHeight
+        self.cave = cave
+        let width = cave.worldWidth
+        let height = cave.worldHeight
 
         var cells: [CellPosition: Material] = [:]
-        for shape in scenario.layout.shapes {
+        for shape in cave.layout.shapes {
             for cell in shape.rect.cells {
                 cells[cell] = shape.material == .empty ? nil : shape.material
             }
@@ -53,28 +62,23 @@ public struct SandboxRunner {
         }
 
         var run = try CaveRun.authored(seed: scenario.seed, width: width, height: height,
-                                       cells: cells, playerPosition: scenario.layout.player)
+                                       cells: cells, playerPosition: cave.layout.player)
         // One slot per spell; a spell-less layout still needs one (empty) slot.
         var slots: [Spell?] = []
-        for id in scenario.layout.spells {
+        for id in cave.layout.spells {
             guard let blueprint = RecipeRegistry.blueprintById[id] else { throw SandboxError.spellNotCastable(id) }
             slots.append(Spell(blueprint: blueprint))
         }
         if slots.isEmpty { slots.append(nil) }
         run.wands = [Wand(slots: slots, capacity: slots.count)]
-        for (index, creature) in scenario.layout.creatures.enumerated() {
+        for (index, creature) in cave.layout.creatures.enumerated() {
             guard run.addCreature(kind: creature.kind, at: creature.position, direction: creature.direction) != nil else {
                 throw SandboxError.creatureOutsideWorld(index: index, position: creature.position)
             }
         }
         self.run = run
         wandController = WandController(wand: run.wands[0], manaPool: ManaPool(), seed: scenario.seed, wandIndex: 0)
-
-        var actionsByTick: [Int: [SandboxAction]] = [:]
-        for input in scenario.inputs {
-            actionsByTick[input.tick, default: []].append(input.action)
-        }
-        self.actionsByTick = actionsByTick
+        actionsByTick = scenario.actionsByTick
     }
 
     /// Applies this tick's scripted actions and advances one tick.

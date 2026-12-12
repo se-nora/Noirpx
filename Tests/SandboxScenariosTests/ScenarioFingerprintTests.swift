@@ -16,7 +16,7 @@ final class ScenarioFingerprintTests: XCTestCase {
         for scenario in SandboxCatalog.all {
             let url = committed.appendingPathComponent("\(scenario.id).txt")
             let recorded = try? String(contentsOf: url, encoding: .utf8)
-            let actual = try SandboxRunner.endStateFingerprint(of: scenario)
+            let actual = try scenario.endStateFingerprint()
             XCTAssertEqual(recorded, actual + "\n", "end state of \(scenario.id); \(howToRecord)")
         }
     }
@@ -29,15 +29,16 @@ final class ScenarioFingerprintTests: XCTestCase {
 
     func testFingerprintFollowsStateTheMaterialDigestLeavesOut() throws {
         let base = SandboxScenario.lavaMeetsWater
-        let player = base.layout.player
+        let cave = try XCTUnwrap(base.cave)
+        let player = cave.layout.player
         let moved = SandboxScenario(
             id: base.id, title: base.title, summary: base.summary,
             durationTicks: base.durationTicks, durationRationale: base.durationRationale,
-            worldWidth: base.worldWidth, worldHeight: base.worldHeight, seed: base.seed,
-            layout: SandboxLayout(shapes: base.layout.shapes,
+            worldWidth: cave.worldWidth, worldHeight: cave.worldHeight, seed: base.seed,
+            layout: SandboxLayout(shapes: cave.layout.shapes,
                                   player: .init(x: player.x + 1, y: player.y),
-                                  creatures: base.layout.creatures, spells: base.layout.spells),
-            inputs: base.inputs, camera: base.camera)
+                                  creatures: cave.layout.creatures, spells: cave.layout.spells),
+            inputs: base.inputs, camera: cave.camera)
         let first = try SandboxRunner(scenario: base)
         let second = try SandboxRunner(scenario: moved)
         XCTAssertEqual(first.run.sessionDigest, second.run.sessionDigest)

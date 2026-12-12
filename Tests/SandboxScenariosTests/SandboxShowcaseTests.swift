@@ -591,10 +591,11 @@ final class SandboxShowcaseTests: XCTestCase {
             XCTAssertEqual(try snapshot.material(at: CellPosition(x: cellX, y: receiverRow)), .sand)
         }
 
-        let worldBounds = FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)
+        let cave = try XCTUnwrap(scenario.cave)
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
         let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 800, drawableHeight: 450,
-                                                     center: scenario.camera.center,
-                                                     longEdgeCells: scenario.camera.longEdgeCells,
+                                                     center: cave.camera.center,
+                                                     longEdgeCells: cave.camera.longEdgeCells,
                                                      worldBounds: worldBounds))
         XCTAssertEqual(viewport.columns, 128)
         XCTAssertEqual(viewport.rows, 72)

@@ -30,6 +30,9 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
     case invalidBlastRadius(tick: Int, radius: Int)
     case paintedBlastRejected(tick: Int)
     case invalidCamera
+    case invalidStreamedStart(StreamedRun.Start)
+    case actionNotSupportedInStreamedRun(tick: Int)
+    case wrongRunKind(id: String, actual: SandboxRunKind)
     case castFailed(tick: Int, spell: String)
     case wandCastFailed(tick: Int, result: CastStartResult)
     case alreadyFinished
@@ -82,6 +85,13 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
             return "painted blast at tick \(tick) was not queued: the run is over or the tick already has one"
         case .invalidCamera:
             return "camera center is outside the world or longEdgeCells is outside \(SandboxValidation.longEdgeRange)"
+        case .invalidStreamedStart(let start):
+            return "streamed start \(start) is outside its range: corridor depth \(StreamedRun.corridorStartDepths), "
+                + "gallery band 0..<\(StreamedWorldGenerator.bandCount)"
+        case .actionNotSupportedInStreamedRun(let tick):
+            return "input at tick \(tick) is not move, jump or levitate, the only actions of a streamed run"
+        case .wrongRunKind(let id, let actual):
+            return "scenario \"\(id)\" is a \(actual.rawValue) run, which this runner does not play"
         case .castFailed(let tick, let spell):
             return "cast of \"\(spell)\" at tick \(tick) spawned no projectile"
         case .wandCastFailed(let tick, let result):

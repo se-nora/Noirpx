@@ -907,13 +907,33 @@ scenarios instead.
   rectangle, place a painted blast), and a fixed camera. `SandboxCatalog.all` lists every scenario;
   each lives in its own file in `Sources/SandboxScenarios/Scenarios/`, so a
   new scenario is one file and one catalog line.
+- **Run kinds.** A scenario has one of two run kinds, `SandboxRunKind`. A
+  Cave Run scenario carries an authored world (size, layout, fixed camera). A
+  streamed scenario carries a seed, a start (`.spawnPad`) and a camera size
+  (`cameraLongEdgeCells`) instead: it plays on the generated streamed world,
+  steered by `move`, `jump` and `levitate` inputs only, and its camera follows
+  the character. `SandboxCatalog.appPlayable` is the catalog's Cave Run
+  scenarios in catalog order; the app's sandbox list shows exactly those,
+  because the app's worker plays Cave Runs only. Handing a streamed scenario to
+  `SandboxRunner` (or a Cave Run to `StreamedSandboxRunner`) fails with
+  `SandboxError.wrongRunKind`.
+- **Two runners.** Decision: one runner type per run kind. The two runs share
+  almost nothing (an authored fixed world stamped once versus a streamed world
+  that installs chunks around a moving focus, a wand and spell commands versus
+  character steering), so a single runner would be a switch over every member.
+  `SandboxRunner` stays cave-only and byte-for-byte what the app plays;
+  `StreamedSandboxRunner` is the streamed counterpart with the same
+  `step()`/`isFinished` shape, used by the headless render only. Tradeoff: two
+  runners to keep in the same stepping order; the shared surface
+  (`SandboxScenario.endStateFingerprint()` and the render entry) is the one
+  place that picks the runner by run kind.
 - **Validation is fail-closed.** `validate()` reports the first violation in
   field order as a `SandboxError` (bad or duplicate id, empty or multi-line
   text, duration out of range, anything outside the world, unknown spell,
   input outside the time box, a tick painting more cells than the
   simulation's per-tick command budget, bad camera). The runner, the renderer,
   and `--list-scenarios` validate before doing anything.
-- **Runner.** `SandboxRunner` builds the world with `CaveRun.authored` (world
+- **Runner.** `SandboxRunner` plays a Cave Run scenario. It builds the world with `CaveRun.authored` (world
   x 0..<width, y 0..<height, stamped at tick 1, no generated content, and a
   one-cell indestructible `.sanctuaryWall` ring on the edge, so paint, digging
   and explosions cannot open the world edge) and steps one tick at a time: the
@@ -923,17 +943,30 @@ scenarios instead.
   its own, so a scenario replays to the same digest on the same build; a test
   runs every catalog scenario twice and another asserts each scenario's
   advertised interaction inside its time box.
+  `StreamedSandboxRunner` plays a streamed scenario: it builds a `StreamedRun`
+  from the scenario's seed and start, and per tick applies the tick's `move`,
+  `jump` and `levitate` actions in declaration order (any other action is
+  `SandboxError.actionNotSupportedInStreamedRun`), then advances the streamed
+  run once, which moves the character, ticks the world and streams chunks
+  around the new focus. Its only randomness is the world generator's seed, so
+  it too replays to the same state on the same build.
 - **Headless render.** `CaptureComparison --scenario <id> --out <path.mp4>`
   renders the current build only (no `--ref`, no checkout): one frame per two
   ticks at 30 fps, the title as a caption band, creatures, projectiles, and
-  debris drawn, frames streamed to ffmpeg one at a time and the output
+  debris drawn (a streamed scenario's frames are projected around the
+  character, the camera following it, with chunks not yet resident filled as
+  the app fills them), frames streamed to ffmpeg one at a time and the output
   replaced only after a clean encode. `scripts/showcase-videos.sh` renders the
   scenarios a commit range touched or whose fingerprint it moved, at most
   three.
   `NOIRPX_FFMPEG` is the render's test seam for ffmpeg; the script's tests stub
   `swift` and `ffmpeg` on `PATH`, and the script has no binary override.
 - **End-state fingerprints.** `SandboxRunner.fingerprint` is 16 hex digits
-  over `CaveRun.sessionDigest` plus the player, run counters, and projectiles.
+  over `CaveRun.sessionDigest` plus the player, run counters, and projectiles;
+  `StreamedSandboxRunner.fingerprint` is 16 hex digits over the last step's
+  snapshot digest, the character position, and the world tick.
+  `SandboxScenario.endStateFingerprint()` plays the scenario to the end of its
+  time box on the runner of its run kind and returns that runner's value.
   `Tests/ScenarioFingerprints/<id>.txt` commits each scenario's value after its
   last tick, and a test fails when one is stale, so a diff of those files names
   the scenarios whose outcome a change moved without running the old version.
@@ -942,7 +975,7 @@ scenarios instead.
   conflicting. Tradeoff: only the end state is compared, so a change that
   affects intermediate ticks or drawing alone moves no fingerprint.
 - **In-app player.** The title screen's Sandbox button opens a scenario list
-  (`SandboxCatalog.all`, entry `i` plays catalog index `i`, paged to the
+  (`SandboxCatalog.appPlayable`, entry `i` plays list index `i`, paged to the
   canvas: Prev/Next and a page label appear only when one page does not fit
   the catalog). A scenario plays from tick 0 at the same 60 Hz tick rate as a
   run, framed by the scenario's own camera (center and `longEdgeCells`), with
@@ -952,7 +985,7 @@ scenarios instead.
   fitted title, Restart, Title, and "Finished" when they fit; at most 45% of
   a landscape canvas's width), not a full-width band, so the world keeps the
   headless render's framing and no scenario content sits under the panel (a
-  test checks every catalog scenario at 2556x1456 and 1280x720). It is opaque
+  test checks every app-playable scenario at 2556x1456 and 1280x720). It is opaque
   because `DisplayListRaster.overlay` turns HUD fills below alpha 255 opaque
   over the world today. A scenario script ends, so playback HOLDS on the
   final tick once `durationTicks` have run: the panel shows "Finished" and
@@ -968,7 +1001,7 @@ scenarios instead.
   elapsed tick and never past `durationTicks`, and publishes a bundle after
   each. Input commands, the viewport, and active chunks never reach it, so the
   run's digest after N ticks equals the headless runner's after N ticks; a
-  test compares both for every catalog scenario. A runner that fails to build
+  test compares both for every app-playable scenario. A runner that fails to build
   publishes an empty bundle, and one whose step throws holds its last tick;
   both report through `onSandboxFailed` and the playback panel shows the error.
   Details are in [host-and-input](docs/interfaces/host-and-input.md).

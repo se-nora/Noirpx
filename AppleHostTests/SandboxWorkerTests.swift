@@ -94,8 +94,9 @@ final class SandboxWorkerTests: XCTestCase {
     // MARK: - Playback parity (A6)
 
     func testPlaybackMatchesHeadlessForEveryCatalogScenario() throws {
-        XCTAssertFalse(SandboxCatalog.all.isEmpty)
-        for scenario in SandboxCatalog.all {
+        XCTAssertFalse(SandboxCatalog.appPlayable.isEmpty)
+        for scenario in SandboxCatalog.appPlayable {
+            let cave = try XCTUnwrap(scenario.cave, scenario.id)
             let expected = try headless(scenario)
             let worker = startedWorker(scenario)
             XCTAssertEqual(worker.runStartsApplied(), 1, scenario.id)
@@ -113,12 +114,12 @@ final class SandboxWorkerTests: XCTestCase {
             XCTAssertEqual(front.totalSteps, UInt64(scenario.durationTicks), scenario.id)
             XCTAssertEqual(front.runGeneration, 1, scenario.id)
             XCTAssertEqual(front.sandbox, SandboxPlaybackState(
-                scenarioId: scenario.id, cameraCenter: scenario.camera.center,
-                cameraLongEdgeCells: scenario.camera.longEdgeCells,
+                scenarioId: scenario.id, cameraCenter: cave.camera.center,
+                cameraLongEdgeCells: cave.camera.longEdgeCells,
                 completedTicks: scenario.durationTicks, durationTicks: scenario.durationTicks), scenario.id)
             // Same world bounds as the headless capture (ScenarioRender).
-            XCTAssertEqual(front.worldBounds, FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1,
-                                                                        y: 0...scenario.worldHeight - 1), scenario.id)
+            XCTAssertEqual(front.worldBounds, FixtureViewport.CellRange(x: 0...cave.worldWidth - 1,
+                                                                        y: 0...cave.worldHeight - 1), scenario.id)
         }
     }
 
@@ -298,6 +299,22 @@ final class SandboxWorkerTests: XCTestCase {
         XCTAssertNil(front.sandbox)
         XCTAssertEqual(front.seed, 0)
         XCTAssertEqual(front.snapshot.chunks.allCount, 0)
+    }
+
+    func testStreamedScenarioFailsThroughOnSandboxFailed() throws {
+        let streamed = try scenario("guide-corridor-descent")
+        let worker = SimulationWorker()
+        let log = failureLog(worker)
+
+        worker.enqueueRunStart(.startSandbox(streamed))
+        worker.pump(steps: 4)
+
+        XCTAssertEqual(worker.runStartsApplied(), 1)
+        XCTAssertEqual(log.calls.map(\.id), ["guide-corridor-descent"])
+        XCTAssertEqual(log.calls.map(\.message),
+                       [String(describing: SandboxError.wrongRunKind(id: "guide-corridor-descent", actual: .streamed))])
+        XCTAssertNil(worker.sandboxStateForTesting)
+        XCTAssertNil(worker.readFront().sandbox)
     }
 
     // MARK: - Leaving sandbox mode

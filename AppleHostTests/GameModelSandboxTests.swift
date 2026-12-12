@@ -38,7 +38,7 @@ final class GameModelSandboxTests: XCTestCase {
     }
 
     /// Model with a never-started worker and a temporary save store.
-    private func makeModel(catalog: [SandboxScenario] = SandboxCatalog.all,
+    private func makeModel(catalog: [SandboxScenario] = SandboxCatalog.appPlayable,
                            settings: InMemorySettingsStorage = InMemorySettingsStorage()) throws -> GameModel {
         if savesDirectory == nil {
             try useTemporarySaveStore()
@@ -355,6 +355,18 @@ final class GameModelSandboxTests: XCTestCase {
         XCTAssertEqual(model.simulationWorker.readFront().seed, 0)
         XCTAssertEqual(try directoryContents(directory), [:], "no slot file")
         XCTAssertEqual(model.displayState?.pauseOpen, false)
+    }
+
+    func testDefaultCatalogIsTheCaveRunListInOrder() throws {
+        let model = try makeModel()
+        XCTAssertEqual(model.sandboxCatalog.map(\.id), [
+            "lava-meets-water", "firebolt-oil-pool", "creatures-lava-trench", "lava-through-fire",
+            "explosion-flash", "explosion-blast-shape", "braked-fall", "creature-palette-lineup",
+            "level-transition-showcase", "corpse-burn-loot", "timer-payload-bomb", "light-through-liquids",
+            "explosion-brush-craters", "turretmoth-bolt-hits-player", "hazard-damage-ticks",
+            "painted-blast-creature-reach", "player-hazard-statuses",
+        ])
+        XCTAssertFalse(model.sandboxCatalog.map(\.id).contains("guide-corridor-descent"))
     }
 
     func testInvalidCatalogShowsErrorAndNoEntries() throws {

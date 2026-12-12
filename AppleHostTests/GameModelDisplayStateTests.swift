@@ -28,7 +28,7 @@ final class GameModelDisplayStateTests: XCTestCase {
 
     /// Creates a GameModel with a never-started worker (synchronous pump)
     /// and a temporary save store.
-    private func makeModel(catalog: [SandboxScenario] = SandboxCatalog.all) -> GameModel {
+    private func makeModel(catalog: [SandboxScenario] = SandboxCatalog.appPlayable) -> GameModel {
         SaveStore.setSharedForTesting(SaveStore(directory: tempDir))
         return GameModel(
             settingsStorage: InMemorySettingsStorage(),

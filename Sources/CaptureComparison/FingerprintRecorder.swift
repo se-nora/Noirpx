@@ -20,7 +20,7 @@ enum FingerprintRecorder {
             let name = "\(scenario.id).txt"
             current.insert(name)
             let url = root.appendingPathComponent(name)
-            let text = try SandboxRunner.endStateFingerprint(of: scenario) + "\n"
+            let text = try scenario.endStateFingerprint() + "\n"
             guard (try? String(contentsOf: url, encoding: .utf8)) != text else { continue }
             try text.write(to: url, atomically: true, encoding: .utf8)
             changed.append(name)

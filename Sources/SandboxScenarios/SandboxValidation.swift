@@ -14,8 +14,9 @@ public enum SandboxValidation {
 }
 
 extension SandboxScenario {
-    /// Throws the first `SandboxError` found, checking fields in declaration
-    /// order. Arithmetic is overflow-safe for any `Int` input.
+    /// Throws the first `SandboxError` found, checking the common fields in
+    /// declaration order, then the world's. Arithmetic is overflow-safe for
+    /// any `Int` input.
     public func validate() throws {
         guard Self.isValidId(id) else { throw SandboxError.invalidId(id) }
         try Self.validateText(title, field: .title)
@@ -26,27 +27,37 @@ extension SandboxScenario {
             throw SandboxError.durationOutOfRange(durationTicks)
         }
         try Self.validateText(durationRationale, field: .durationRationale)
-        guard SandboxValidation.worldSizeRange.contains(worldWidth),
-              SandboxValidation.worldSizeRange.contains(worldHeight) else {
-            throw SandboxError.worldSizeOutOfRange(width: worldWidth, height: worldHeight)
+        switch world {
+        case .cave(let cave):
+            try validateCave(cave)
+        case .streamed(let streamed):
+            try validateStreamed(streamed)
         }
-        try validateLayout()
-        try validateInputs()
-        guard contains(camera.center), SandboxValidation.longEdgeRange.contains(camera.longEdgeCells) else {
+    }
+
+    private func validateCave(_ cave: SandboxCaveWorld) throws {
+        guard SandboxValidation.worldSizeRange.contains(cave.worldWidth),
+              SandboxValidation.worldSizeRange.contains(cave.worldHeight) else {
+            throw SandboxError.worldSizeOutOfRange(width: cave.worldWidth, height: cave.worldHeight)
+        }
+        try Self.validateLayout(cave)
+        try validateCaveInputs(cave)
+        guard cave.contains(cave.camera.center), SandboxValidation.longEdgeRange.contains(cave.camera.longEdgeCells) else {
             throw SandboxError.invalidCamera
         }
     }
 
-    private func validateLayout() throws {
-        for (index, shape) in layout.shapes.enumerated() where !fits(shape.rect) {
+    private static func validateLayout(_ cave: SandboxCaveWorld) throws {
+        let layout = cave.layout
+        for (index, shape) in layout.shapes.enumerated() where !cave.fits(shape.rect) {
             throw SandboxError.shapeOutsideWorld(index: index)
         }
-        guard fits(layout.player, width: FixtureCharacter.width, height: FixtureCharacter.height) else {
+        guard cave.fits(layout.player, width: FixtureCharacter.width, height: FixtureCharacter.height) else {
             throw SandboxError.playerOutsideWorld(layout.player)
         }
         for (index, creature) in layout.creatures.enumerated() {
             let body = species(for: creature.kind)
-            guard fits(creature.position, width: body.width, height: body.height) else {
+            guard cave.fits(creature.position, width: body.width, height: body.height) else {
                 throw SandboxError.creatureOutsideWorld(index: index, position: creature.position)
             }
             guard creature.direction == -1 || creature.direction == 1 else {
@@ -73,27 +84,25 @@ extension SandboxScenario {
         (RecipeRegistry.blueprintById[spell]?.lifetimeTicks ?? 0) > 0
     }
 
-    private func validateInputs() throws {
+    private func validateCaveInputs(_ cave: SandboxCaveWorld) throws {
         var paintedCellsByTick: [Int: Int] = [:]
         for input in inputs {
-            guard input.tick >= 0, input.tick < durationTicks else {
-                throw SandboxError.inputOutsideTimeBox(tick: input.tick, durationTicks: durationTicks)
-            }
+            try validateTick(input)
             switch input.action {
             case .move(let value):
                 guard (-1...1).contains(value) else { throw SandboxError.invalidMove(tick: input.tick, value: value) }
             case .jump, .levitate:
                 break
             case .cast(let spell, let aim):
-                guard contains(aim) else { throw SandboxError.aimOutsideWorld(tick: input.tick) }
-                guard layout.spells.contains(spell) else {
+                guard cave.contains(aim) else { throw SandboxError.aimOutsideWorld(tick: input.tick) }
+                guard cave.layout.spells.contains(spell) else {
                     throw SandboxError.castSpellNotInLoadout(tick: input.tick, spell: spell)
                 }
                 guard Self.flies(spell) else { throw SandboxError.spellNotCastable(spell) }
             case .castWand(let aim):
-                guard contains(aim) else { throw SandboxError.aimOutsideWorld(tick: input.tick) }
+                guard cave.contains(aim) else { throw SandboxError.aimOutsideWorld(tick: input.tick) }
             case .paint(_, let rect):
-                guard fits(rect) else { throw SandboxError.paintOutsideWorld(tick: input.tick) }
+                guard cave.fits(rect) else { throw SandboxError.paintOutsideWorld(tick: input.tick) }
                 // A validated rect lies inside a world of at most 512x512 cells,
                 // so the product and the per-tick sum cannot overflow.
                 let cells = paintedCellsByTick[input.tick, default: 0] + rect.width * rect.height
@@ -102,7 +111,7 @@ extension SandboxScenario {
                 }
                 paintedCellsByTick[input.tick] = cells
             case .paintedBlast(let center, let radius):
-                guard contains(center) else { throw SandboxError.paintedBlastOutsideWorld(tick: input.tick) }
+                guard cave.contains(center) else { throw SandboxError.paintedBlastOutsideWorld(tick: input.tick) }
                 guard (1...BrushShape.maxRadius).contains(radius) else {
                     throw SandboxError.invalidBlastRadius(tick: input.tick, radius: radius)
                 }
@@ -110,21 +119,34 @@ extension SandboxScenario {
         }
     }
 
-    private func contains(_ position: CellPosition) -> Bool {
-        position.x >= 0 && position.x < worldWidth && position.y >= 0 && position.y < worldHeight
+    /// The start (checked against the generator of `seed`), the inputs (only
+    /// `move`, `jump` and `levitate`), then the follow camera.
+    private func validateStreamed(_ streamed: SandboxStreamedWorld) throws {
+        do {
+            _ = try StreamedRun.startPosition(streamed.start, generator: StreamedWorldGenerator(seed: seed))
+        } catch StreamedRunError.invalidStart(let start) {
+            throw SandboxError.invalidStreamedStart(start)
+        }
+        for input in inputs {
+            try validateTick(input)
+            switch input.action {
+            case .move(let value):
+                guard (-1...1).contains(value) else { throw SandboxError.invalidMove(tick: input.tick, value: value) }
+            case .jump, .levitate:
+                break
+            case .cast, .castWand, .paint, .paintedBlast:
+                throw SandboxError.actionNotSupportedInStreamedRun(tick: input.tick)
+            }
+        }
+        guard SandboxValidation.longEdgeRange.contains(streamed.cameraLongEdgeCells) else {
+            throw SandboxError.invalidCamera
+        }
     }
 
-    private func fits(_ rect: SandboxRect) -> Bool {
-        rect.width >= 1 && rect.height >= 1
-            && fits(CellPosition(x: rect.x, y: rect.y), width: rect.width, height: rect.height)
-    }
-
-    /// True when a `width` x `height` body at `origin` lies inside the world.
-    /// `worldWidth - width` cannot overflow: the world side is 16...512 and
-    /// `width` is at least 1.
-    private func fits(_ origin: CellPosition, width: Int, height: Int) -> Bool {
-        origin.x >= 0 && origin.y >= 0
-            && origin.x <= worldWidth - width && origin.y <= worldHeight - height
+    private func validateTick(_ input: SandboxInput) throws {
+        guard input.tick >= 0, input.tick < durationTicks else {
+            throw SandboxError.inputOutsideTimeBox(tick: input.tick, durationTicks: durationTicks)
+        }
     }
 
     private static func validateText(_ text: String, field: SandboxError.Field) throws {
@@ -146,5 +168,24 @@ extension SandboxScenario {
             previous = scalar
         }
         return true
+    }
+}
+
+extension SandboxCaveWorld {
+    fileprivate func contains(_ position: CellPosition) -> Bool {
+        position.x >= 0 && position.x < worldWidth && position.y >= 0 && position.y < worldHeight
+    }
+
+    fileprivate func fits(_ rect: SandboxRect) -> Bool {
+        rect.width >= 1 && rect.height >= 1
+            && fits(CellPosition(x: rect.x, y: rect.y), width: rect.width, height: rect.height)
+    }
+
+    /// True when a `width` x `height` body at `origin` lies inside the world.
+    /// `worldWidth - width` cannot overflow: the world side is 16...512 and
+    /// `width` is at least 1.
+    fileprivate func fits(_ origin: CellPosition, width: Int, height: Int) -> Bool {
+        origin.x >= 0 && origin.y >= 0
+            && origin.x <= worldWidth - width && origin.y <= worldHeight - height
     }
 }

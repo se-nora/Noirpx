@@ -4,7 +4,7 @@ import SimulationCore
 import XCTest
 
 /// The in-app playback panel leaves every scenario's content in view: for each
-/// catalog scenario, framed as the app frames playback (the scenario camera
+/// app-playable scenario, framed as the app frames playback (the scenario camera
 /// clamped to the scenario world, `FixtureViewport`), the world cells under the
 /// panel (`GameUI.standard` on the `HUDCanvas` of the drawable, no safe-area
 /// insets as on macOS) hold none of the scenario's layout shapes, player,
@@ -14,12 +14,12 @@ final class SandboxPlaybackCoverageTests: XCTestCase {
     private let drawables: [(width: Int, height: Int)] = [(2556, 1456), (1280, 720)]
 
     /// World cells under the playback panel, or nil when the panel misses the world.
-    private func coveredCells(_ scenario: SandboxScenario, finished: Bool,
+    private func coveredCells(_ scenario: SandboxScenario, cave: SandboxCaveWorld, finished: Bool,
                               drawableWidth: Int, drawableHeight: Int) throws -> FixtureViewport.CellRange? {
         let viewport = try XCTUnwrap(FixtureViewport(
             drawableWidth: Double(drawableWidth), drawableHeight: Double(drawableHeight),
-            center: scenario.camera.center, longEdgeCells: scenario.camera.longEdgeCells,
-            worldBounds: FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)))
+            center: cave.camera.center, longEdgeCells: cave.camera.longEdgeCells,
+            worldBounds: FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)))
         // As MetalRenderer: the HUD canvas covers the world viewport rect.
         let canvas = try XCTUnwrap(HUDCanvas(destinationWidth: Int(viewport.width),
                                              destinationHeight: Int(viewport.height)))
@@ -48,10 +48,10 @@ final class SandboxPlaybackCoverageTests: XCTestCase {
     }
 
     /// Cells that show what the scenario is about.
-    private func contentCells(_ scenario: SandboxScenario) -> [CellPosition] {
-        var cells = scenario.layout.shapes.flatMap(\.rect.cells)
-        cells.append(scenario.layout.player)
-        cells += scenario.layout.creatures.map(\.position)
+    private func contentCells(_ scenario: SandboxScenario, cave: SandboxCaveWorld) -> [CellPosition] {
+        var cells = cave.layout.shapes.flatMap(\.rect.cells)
+        cells.append(cave.layout.player)
+        cells += cave.layout.creatures.map(\.position)
         for input in scenario.inputs {
             switch input.action {
             case .paint(_, let rect): cells += rect.cells
@@ -65,13 +65,15 @@ final class SandboxPlaybackCoverageTests: XCTestCase {
     }
 
     func testPanelCoversNoScenarioContent() throws {
-        XCTAssertFalse(SandboxCatalog.all.isEmpty)
-        for scenario in SandboxCatalog.all {
-            let content = contentCells(scenario)
+        XCTAssertFalse(SandboxCatalog.appPlayable.isEmpty)
+        for scenario in SandboxCatalog.appPlayable {
+            let cave = try XCTUnwrap(scenario.cave, scenario.id)
+            let content = contentCells(scenario, cave: cave)
             XCTAssertFalse(content.isEmpty, scenario.id)
             for drawable in drawables {
                 for finished in [false, true] {
-                    guard let covered = try coveredCells(scenario, finished: finished, drawableWidth: drawable.width,
+                    guard let covered = try coveredCells(scenario, cave: cave, finished: finished,
+                                                         drawableWidth: drawable.width,
                                                          drawableHeight: drawable.height) else { continue }
                     for cell in content {
                         XCTAssertFalse(covered.contains(cell),
@@ -85,15 +87,16 @@ final class SandboxPlaybackCoverageTests: XCTestCase {
     /// The lava source of lava-meets-water (columns 62-64, rows 58-60) is in
     /// view and not under the panel at the capture sizes.
     func testLavaSourceIsVisibleBesideThePanel() throws {
-        let scenario = try XCTUnwrap(SandboxCatalog.all.first { $0.id == "lava-meets-water" })
+        let scenario = try XCTUnwrap(SandboxCatalog.appPlayable.first { $0.id == "lava-meets-water" })
+        let cave = try XCTUnwrap(scenario.cave)
         let source = SandboxRect(x: 62, y: 58, width: 3, height: 3).cells
         for drawable in drawables {
             let viewport = try XCTUnwrap(FixtureViewport(
                 drawableWidth: Double(drawable.width), drawableHeight: Double(drawable.height),
-                center: scenario.camera.center, longEdgeCells: scenario.camera.longEdgeCells,
-                worldBounds: FixtureViewport.CellRange(x: 0...scenario.worldWidth - 1, y: 0...scenario.worldHeight - 1)))
+                center: cave.camera.center, longEdgeCells: cave.camera.longEdgeCells,
+                worldBounds: FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)))
             for finished in [false, true] {
-                let covered = try coveredCells(scenario, finished: finished, drawableWidth: drawable.width,
+                let covered = try coveredCells(scenario, cave: cave, finished: finished, drawableWidth: drawable.width,
                                                drawableHeight: drawable.height)
                 for cell in source {
                     XCTAssertTrue(viewport.visibleCellRange.contains(cell), "\(cell) in view at \(drawable)")

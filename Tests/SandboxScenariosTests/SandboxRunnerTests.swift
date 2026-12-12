@@ -210,10 +210,10 @@ final class SandboxRunnerTests: XCTestCase {
                           })
     }
 
-    /// Every catalog scenario, run twice on fresh runners for its whole time
-    /// box, ends in the same world digest, player, and creature state.
+    /// Every Cave Run catalog scenario, run twice on fresh runners for its
+    /// whole time box, ends in the same world digest, player, and creature state.
     func testEveryCatalogScenarioReplaysIdentically() throws {
-        for scenario in SandboxCatalog.all {
+        for scenario in SandboxCatalog.appPlayable {
             let first = try finalState(scenario)
             let second = try finalState(scenario)
             XCTAssertEqual(first, second, scenario.id)

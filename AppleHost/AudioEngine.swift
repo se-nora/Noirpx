@@ -207,18 +207,14 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         set { listenerLock.withLock { _listenerPosition = newValue } }
     }
 
-<<<<<<< HEAD
     /// Current listener velocity in cells per tick. Thread-safe accessor.
     var listenerVelocity: CellVelocity {
         get { listenerLock.withLock { _listenerVelocity } }
         set { listenerLock.withLock { _listenerVelocity = newValue } }
     }
 
-    // World read seam for occlusion; read once per play(). Protected by
-=======
     // World read seam for occlusion; read once per play() for non-deterministic modes,
     // and once per drainPending() batch for .deterministic mode. Protected by
->>>>>>> ca534796a (audio-deterministic-occlusion: wire occlusion gain into deterministic mixer)
     // worldProviderLock, never nested with listenerLock.
     private let worldProviderLock = NSLock()
     private var _worldProvider: (any WorldProvider)?
@@ -585,6 +581,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                             provider.material(at: $0)
                         }
                     }
+                }
+                  }
                 }
             }
         }
@@ -986,7 +984,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return sound.takes[index]
     }
 
-<<<<<<< HEAD
     /// The buffer a pooled voice schedules to play `buffer` at pitch `rate`:
     /// the same instance at exactly 1.0, otherwise a resampled copy, or nil
     /// when `AudioRateResampler` rejects the input. Records `rate` in the
@@ -1000,10 +997,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return resampled
     }
 
-    /// Adds `source` (channel 0, times `item.volume`) into the
-=======
     /// Adds `source` (channel 0, times `volume`) into the
->>>>>>> ca534796a (audio-deterministic-occlusion: wire occlusion gain into deterministic mixer)
     /// deterministic mix at `(item.tick - firstTick) * deterministicSamplesPerTick`,
     /// where `firstTick` is the tick of the first item ever mixed. The storage
     /// doubles until the item fits; earlier samples are kept and the new

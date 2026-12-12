@@ -537,9 +537,11 @@ A take that fails to decode is left out, and a key with no take stays silent.
 - `play()` does one locked dictionary lookup and no file I/O. A key that is not
   loaded is silent and logged once (`.skipped` engines still report it to
   sinks). Volume is the router's effective volume times the spatial gain
-  (distance falloff, times occlusion when a `worldProvider` is set; the app sets
-  none, so the factor is 1.0), and for a material contact times
-  `intensity / 255`.
+  (distance falloff, and in non-deterministic modes times occlusion when a
+  `worldProvider` is set; the app sets none, so the factor is 1.0), and for a
+  material contact times `intensity / 255`. In `.deterministic` mode, spatial
+  gain and occlusion are both computed in `drainPending()` using the drain-time
+  listener position; `play()` stores only the base volume (times intensity).
 - The pending queue holds 256 items; on overflow the oldest item among those
   with the lowest `SoundID.priority` is dropped. `drainPending()` is dispatched
   to `audioQueue` only when the queue goes from empty to non-empty.

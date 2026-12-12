@@ -1,7 +1,7 @@
 ---
 id: rendering-pipeline-foundation
 title: Rendering pipeline foundation
-status: inprogress
+status: todo
 priority: 42
 complexity: 3
 track: noita

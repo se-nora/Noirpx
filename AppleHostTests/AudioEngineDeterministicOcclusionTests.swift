@@ -138,7 +138,7 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         // deterministicSink should receive the spatial gain (no occlusion multiplier)
         let records = collector.all
         XCTAssertEqual(records.count, 1, "Exactly one deterministicSink call expected")
-        let expectedGain = (1.0 - (10.0 / 60.0))  // 50/60 ≈ 0.8333
+        let expectedGain = Float(1.0 - (10.0 / 60.0))  // 50/60 ≈ 0.8333
         XCTAssertEqual(records[0].volume, expectedGain, accuracy: 0.001,
                        "deterministicSink should receive spatial gain without occlusion")
     }
@@ -319,7 +319,7 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
     /// deterministicSink receives the occluded volume (not pre-occlusion) for 1/2/3 occluders.
     func testDeterministicSinkReceivesOccludedVolume() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let spatialGain = (1.0 - (3.0 / 60.0))  // Event at (3, 0), listener at (0, 0): distance 3
+        let spatialGain = Float(1.0 - (3.0 / 60.0))  // Event at (3, 0), listener at (0, 0): distance 3
 
         // One occluder at (1, 0) → occlusion gain 0.5
         var (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
@@ -352,7 +352,7 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         _ = engine.renderDeterministicBuffer()!
         let records3 = collector.all
         XCTAssertEqual(records3.count, 1)
-        let spatialGain4 = (1.0 - (4.0 / 60.0))
+        let spatialGain4 = Float(1.0 - (4.0 / 60.0))
         XCTAssertEqual(records3[0].volume, spatialGain4 * 0.125, accuracy: 0.001,
                        "deterministicSink should receive occluded volume (spatial * 0.125)")
     }
@@ -410,7 +410,7 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
 
         let records = collector.all
         XCTAssertEqual(records.count, 1)
-        let spatialGain = (1.0 - (7.0 / 60.0))  // distance 7 at drain time
+        let spatialGain = Float(1.0 - (7.0 / 60.0))  // distance 7 at drain time
         XCTAssertEqual(records[0].volume, spatialGain * 0.5, accuracy: 0.001,
                        "deterministicSink should use drain-time listener position for occlusion")
     }

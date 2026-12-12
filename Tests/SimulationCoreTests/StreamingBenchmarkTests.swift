@@ -38,6 +38,7 @@ final class StreamingBenchmarkTests: XCTestCase {
     /// A result that passes every rule.
     private func passingResult() -> StreamingBenchmark.Result {
         var result = StreamingBenchmark.Result()
+        result.workers = 2
         result.fillChunks = 91
         result.totalTicks = path.steps.count
         result.descentTicks = path.descentTicks
@@ -63,7 +64,7 @@ final class StreamingBenchmarkTests: XCTestCase {
         let text = passingResult().lines.joined(separator: "\n")
         let keys = [
             "STREAMING_WORLD WIDTH=16384 HEIGHT=32768 SIM_CHUNK_SLOTS=131072 SEED=", "CAMERA_SPEED=8",
-            "INSTALL_CAP=4", "WANTED_RADIUS=6", "KEEP_RADIUS=8", "SIMULATED_RADIUS=4",
+            "INSTALL_CAP=4", "WANTED_RADIUS=6", "KEEP_RADIUS=8", "SIMULATED_RADIUS=4 WORKERS=2",
             "STREAMING_FILL CHUNKS=", " MS=",
             "STREAMING_TICKS TOTAL=", "DESCENT=4096", "TRAVERSE=2048", "P50_TICK_US=", "P95_TICK_US=",
             "P99_TICK_US=", "MAX_TICK_US=",

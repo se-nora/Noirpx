@@ -722,6 +722,75 @@ same base, and rejected:
 | one `rgba32Float` texture, 16 B/texel | +23.3 % / +29.8 % | +11.4 % | cave lowest-to-lowest, +29.8 % (base spread over 25 %) |
 | `rg16Float` depth plane, `rgba16Float` tint plane read only in tinted cells | +17.8 % / +34.8 % | +34.9 % | cave lowest-to-lowest, +34.8 %, and lava median, +34.9 % |
 
+### Lighting pass bimodality investigation (measured 2026-12-11 on agent/lighting-cave-gpu-timing-bimodality)
+
+Goal: explain the bimodal GPU timing clusters seen in cave lighting (~5–7 ms and ~12–13 ms peaks)
+and determine whether the tile-list kernel and the all-lights kernel fall in the
+same timing cluster (i.e., whether list culling saves work within one cluster).
+
+Debug, `NOIRPX_BENCHMARK=1 swift test --filter LightingBenchmarkTests.testLightingPassTimings`.
+509 × 318 light map (1600 × 1000 drawable, 32 × 20 tiles), cave seed 0x123456789ABCDEF0, 17 lights.
+Dispatch size: 16 × 16 threadgroups (one per tile) for all cave runs; 32 × 4 threadgroups for 32×4 runs.
+Sampled with GPU timestamps (`MTLCommandBuffer.gpuStartTime` / `gpuEndTime`), median of 30 per configuration.
+No `powermetrics` (requires root), so GPU clock / power state not sampled.
+
+**Configurations dispatched in order (A → B → C → D → E), each with 30 samples:**
+- A: Shipping kernel, culled tile lists (baseline), 16 × h threadgroups
+- B: Shipping ↔ historical all-lights interleaved, both at 16 × h threadgroups; shipping uses culled lists, all-lights iterates all lights (no tile list)
+- C: Shipping ↔ historical all-lights interleaved, shipping at 16 × h, all-lights at 32 × 4 threadgroups
+- D: Shipping with no-ray gap (shadow rays disabled on untimed dispatches), 16 × h threadgroups
+- E: Shipping ↔ historical all-lights interleaved, both at 16 × h threadgroups — controlled same-cluster comparison at identical threadgroup geometry
+
+**Key findings from LIGHTING_BIMODAL output (cave, 17 lights) — latest run (2026-12-11):**
+
+| Pattern | Variant | p50 | Max | Low cluster (≤8ms) | High cluster (≥10ms) | Other | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A | shipping (culled, 30 consecutive) | 5.267 ms | 6.302 ms | 30/30 (100%) | 0/30 (0%) | 0/30 | Tight low cluster |
+| B | shipping | 12.242 ms | 12.668 ms | 9/30 (30%) | 20/30 (67%) | 1/30 | Bimodal (mostly high) |
+| B | all-lights | 11.501 ms | 12.147 ms | 6/30 (20%) | 19/30 (63%) | 5/30 | Bimodal (mostly high) |
+| C | shipping | 12.464 ms | 12.707 ms | 0/30 (0%) | 30/30 (100%) | 0/30 | High cluster (all-lights at 32×4) |
+| C | all-lights | 12.639 ms | 12.877 ms | 0/30 (0%) | 30/30 (100%) | 0/30 | High cluster (at 32×4) |
+| D | shipping | 12.513 ms | 13.001 ms | 0/30 (0%) | 30/30 (100%) | 0/30 | High cluster (no-ray gap dispatches untimed) |
+| E | shipping | 8.629 ms | 12.659 ms | 15/30 (50%) | 13/30 (43%) | 2/30 | Controlled same-cluster (bimodal) |
+| E | all-lights | 7.393 ms | 12.078 ms | 16/30 (53%) | 13/30 (43%) | 1/30 | Same two clusters (bimodal) |
+
+**Pattern E same-cluster pair comparison (paired by dispatch index, same-band only):**
+
+| Cluster | Pair count | Median delta (shipping − all-lights) |
+| --- | --- | --- |
+| Low (≤8ms) | 14 | +0.289 ms |
+| High (≥10ms) | 12 | +0.843 ms |
+
+**Pattern B pair comparison (global median, interleaved dispatch):**
+- shipping median = 12.242 ms, all-lights median = 11.501 ms, delta = +0.741 ms
+
+**Pattern C pair comparison (global median, interleaved dispatch):**
+- shipping median = 12.464 ms, all-lights median = 12.639 ms, delta = -0.175 ms
+
+**Consecutive baseline (separate 30-sample run with 5 warm-ups, `gpu_culled_consecutive_*` in LIGHTING_BENCH):**
+- p50 = 12.43 ms, max = 12.77 ms (modes not printed in LIGHTING_BIMODAL; Pattern A modes: 30 low, 0 high, 0 other)
+
+**Interpretation:**
+
+1. **Two timing clusters observed.** The benchmark shows two clusters (~5–7 ms and ~12–13 ms, approximately 2× apart). Pattern A (30 consecutive culled dispatches) ran entirely in the low cluster (30/30 ≤8 ms, p50 = 5.267 ms, max = 6.302 ms). Pattern B shipping: 9/30 low (30%), 20/30 high (67%); Pattern B all-lights: 6/30 low (20%), 19/30 high (63%). Patterns C and D ran entirely in the high cluster (0/30 low). Pattern E shows both kernels bimodal with similar low/high splits (shipping 15/30 low, 13/30 high; all-lights 16/30 low, 13/30 high). The separate consecutive baseline run (`gpu_culled_consecutive_*`) in this run also ran entirely in the high cluster (p50 = 12.43 ms, max = 12.77 ms). The cluster locations (~5–7 ms and ~12–13 ms) are consistent across all patterns and both kernels across multiple runs; which cluster a given run lands in varies with execution context. Dispatch pattern remains a candidate (Pattern A and D differ by no-ray gap dispatches and land in different clusters); kernel choice and culling are not the determining factor. The cause remains unobserved (GPU clock/power state was not sampled).
+
+2. **Tile-list culling does not create a distinct fast cluster.** Pattern A (culled, 30 consecutive dispatches) ran entirely in the low cluster in this run, while Patterns C and D (interleaved, same culled lists) ran entirely in the high cluster. Pattern B is concentrated in the high cluster but not exclusively (shipping 30% low, all-lights 20% low). The cluster locations are the same across all patterns and both kernels. Cluster assignment varies with execution context; culling and kernel choice are not the determining factor. Dispatch pattern remains a candidate (Pattern A and D differ by no-ray gap dispatches and land in different clusters). GPU clock/power state was not sampled.
+
+3. **The two kernels fall in the same timing clusters.** Pattern E provides the controlled comparison: shipping kernel (uses culled tile lists) vs historical all-lights kernel (from commit affd0f20, with maxBrightness=1, maxEffectiveDepth=31.606961258558215, rayInfinity=1e30, 4 shadow samples, exact Vogel-disc offsets; iterates all lights, no tile-list culling) at identical 16×h threadgroups. Both kernels show bimodal distributions with the same two peaks. The same-cluster pair comparison (paired by dispatch index, classified into timing bands, delta computed only for same-band pairs) shows small deltas: +0.289 ms in the low cluster (14 pairs), +0.843 ms in the high cluster (12 pairs). The shipping kernel is marginally slower in both clusters. *Same-band pairing does not prove identical GPU clock state; no runtime clock/power state was sampled (powermetrics requires root). Reported as same-timing-band comparison.*
+
+4. **Shadow rays dominate the cost.** When rays are fully disabled (no-ray variants in LIGHTING_BENCH show ~0.02–0.21 ms on GPU), the cost drops dramatically, confirming rays are the primary cost. Pattern D inserts 30 untimed no-ray gap dispatches between timed shipping dispatches; its timed shipping samples remain concentrated in the high cluster (p50 ~12.5 ms). The separate no-ray baseline runs at ~0.04 ms and does not exhibit either timing cluster; inserting untimed no-ray dispatches did not move the timed shipping samples out of the high band.
+
+5. **Consecutive baseline properly collected.** `gpu_culled_consecutive_*` samples are collected in a dedicated 30-sample run with 5 warm-ups, separate from the interleaved variants. They appear in LIGHTING_BENCH output as required. In this run the separate consecutive baseline ran entirely in the high cluster (p50 = 12.43 ms, max = 12.77 ms), while Pattern A's 30 consecutive dispatches ran entirely in the low cluster (30 low, 0 high, 0 other) — the observed timing assignment differed between Pattern A and the dedicated consecutive baseline; the mechanism remains unobserved (GPU clock/power state was not sampled).
+
+6. **Load markers present.** Each pattern A–E emits both `load_start` and `load_end` in LIGHTING_BIMODAL_LOAD.
+
+7. **Hypotheses tested for bimodality cause.** Three hypotheses were tested in this benchmark:
+   - H1: Tile-list culling creates a separate fast path (ruled out — Patterns A, C, D use same culled lists but land in different clusters within the run).
+   - H2: The two kernels have distinct timing profiles (ruled out — Pattern E same-band pairing shows both kernels populate both clusters with small deltas: +0.29 ms low, +0.84 ms high).
+   - H3: GPU clock/power state transition causes the 2× separation (not directly tested — powermetrics requires root; same-band pairing does not prove identical GPU clock state).
+
+**Conclusion:** The benchmark reveals two GPU timing clusters (~5–7 ms and ~12–13 ms). The tile-list kernel (shipping) and the all-lights kernel (historical, from affd0f20) both populate the same two clusters; neither kernel has a separate "fast path." The same-timing-band pair comparison in Pattern E shows deltas of +0.29 ms (low, 14 pairs) and +0.84 ms (high, 12 pairs), confirming both kernels experience similar timing behavior. GPU clock/power state was not sampled (requires root), so the cause of the bimodality is not directly observed — the 2× peak separation is consistent with a GPU frequency transition but not proven. Tested hypotheses: H1 (culling creates fast path) ruled out; H2 (kernels have distinct profiles) ruled out; H3 (GPU frequency transition) not directly testable without root. The observed timing assignment differed between Pattern A and the dedicated consecutive baseline; its mechanism remains unobserved.
+
 ## Architecture and invariants
 
 ### Simulation

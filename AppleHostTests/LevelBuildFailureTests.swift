@@ -226,6 +226,26 @@ final class LevelBuildFailureTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .playing)
     }
 
+    /// The new run is applied, so no run start is pending: only the report's
+    /// run generation can tell it belongs to the replaced run.
+    func testLateFailureReportAfterNewRunIsAppliedIsDropped() throws {
+        let model = makeModel()
+        model.newRun(seed: Self.seed, modifiers: .noSanctuary)
+        step(model, 0)
+        model.simulationWorker.failsNextLevelBuildForTesting = true
+        let latched = try reachLatch(model)
+        model.update(at: 0)
+        // Drains `.nextLevel`; the failure report is only queued for the main actor.
+        model.simulationWorker.pump(steps: 0)
+        model.newRun(seed: Self.seed)
+        step(model, 0)
+        XCTAssertNotEqual(try XCTUnwrap(model.currentBundle).runGeneration, latched.runGeneration)
+
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        XCTAssertNil(model.errorMessage, "a report for a replaced run must be dropped")
+        XCTAssertFalse(model.debugPanelOpen)
+    }
+
     // MARK: - Assertions
 
     /// The run started after a failure is a new, playing run with the report gone.

@@ -298,6 +298,12 @@ final class SimulationWorker {
     /// The streamed run; nil outside streamed mode. Valid only while the thread is not running.
     internal var streamedRunForTesting: StreamedRun? { streamedRun }
 
+    /// Writes `bundle` to the front buffer, as a publish would. Valid only
+    /// while the thread is not running.
+    internal func publishForTesting(_ bundle: SnapshotBundle) {
+        doubleBuffer.write(bundle)
+    }
+
     // MARK: - Worker Thread Loop
 
     /// Runs the simulation at a fixed 60 Hz rate, mirroring the host's display-link

@@ -47,7 +47,17 @@ struct HUDRender {
         var gold: Int?
         /// The Exit line under the HUD bar.
         var showExitReadout = false
+        /// The run sits deep in the streamed world (`streamedPosition`): a
+        /// Depth line instead of the Exit line.
+        var streamed = false
+        /// Opens the streamed world map, explored from the spawn down to the
+        /// character.
+        var includeStreamedMap = false
     }
+
+    /// A streamed scene's spawn pad and character cell.
+    static let streamedSpawn = CellPosition(x: 8_192, y: -72)
+    static let streamedPosition = CellPosition(x: 8_200, y: -2_400)
 
     static let version = "0.44.0"
 
@@ -280,8 +290,27 @@ struct HUDRender {
             worldMap = map
         }
 
+        // A streamed scene keeps the cave run's HUD fields but stands at
+        // `streamedPosition` in the streamed world, with what a streamed bundle
+        // publishes there: the band name, an empty flask and no Exit line.
+        var streamedWorldMap: StreamedWorldMap?
+        if scene.includeStreamedMap {
+            // A 64 x 36 camera every 8 rows of the descent from the spawn pad.
+            var map = StreamedWorldMap(spawn: streamedSpawn)
+            let descent = streamedSpawn.y - streamedPosition.y
+            for y in stride(from: streamedSpawn.y, through: streamedPosition.y, by: -8) {
+                let x = streamedSpawn.x + (streamedPosition.x - streamedSpawn.x) * (streamedSpawn.y - y) / descent
+                if let cells = StreamedWorldMap.visibleCells(center: CellPosition(x: x, y: y), columns: 64, rows: 36,
+                                                             worldBounds: StreamedWorldMap.worldCells) {
+                    map.reveal(cells)
+                }
+            }
+            streamedWorldMap = map
+        }
+        let streamedFlask = Flask()
+
         // Build DisplayListState from CaveRun
-        let position = run.character.position
+        let position = scene.streamed ? streamedPosition : run.character.position
         let wand = run.wands.first ?? Wand()
         // Materials present in the generated world stand in for the player's
         // discovered set (the app's `MaterialDiscovery` scans the world the same way).
@@ -300,25 +329,27 @@ struct HUDRender {
 
         return DisplayListState(
             version: scene.version,
-            worldKind: .cave,
+            worldKind: scene.streamed ? .streamed : .cave,
             seed: scene.seed,
             runModifiers: run.modifiers,
-            worldWidth: run.size.width,
-            worldHeight: run.size.height,
+            worldWidth: scene.streamed ? StreamedWorldMap.worldCells.x.count : run.size.width,
+            worldHeight: scene.streamed ? StreamedWorldMap.worldCells.y.count : run.size.height,
             position: position,
             tick: scene.tick,
-            depth: run.world.spawn.y - position.y,
-            cellsToExit: scene.showExitReadout ? max(0, run.cellsToExitBand) : nil,
+            depth: scene.streamed ? StreamedWorldMap.depth(forWorldY: position.y) : run.world.spawn.y - position.y,
+            cellsToExit: scene.showExitReadout && !scene.streamed ? max(0, run.cellsToExitBand) : nil,
             level: scene.showRunDetails ? run.level : nil,
-            biomeName: scene.showRunDetails ? run.biomeName : nil,
+            biomeName: scene.showRunDetails
+                ? (scene.streamed ? StreamedWorldGenerator(seed: scene.seed).biomeName(at: position) : run.biomeName)
+                : nil,
             outcome: died ? .died : displayOutcome,
             health: died ? 0 : run.health,
             maxHealth: run.maxHealth,
             energy: scene.showRunDetails ? run.character.levitationEnergy : nil,
             maxEnergy: scene.showRunDetails ? FixtureCharacter.maxLevitationEnergy : nil,
             runGold: died ? 137 : scene.gold ?? run.runGold,
-            flaskContents: run.flask.contents,
-            flaskCapacity: run.flask.capacity,
+            flaskContents: scene.streamed ? streamedFlask.contents : run.flask.contents,
+            flaskCapacity: scene.streamed ? streamedFlask.capacity : run.flask.capacity,
             kills: died ? 9 : run.runKills,
             playTimeTicks: died ? 7_500 : run.playTimeTicks,
             causeOfDeath: died ? "fire" : run.causeOfDeath?.displayName,
@@ -339,10 +370,11 @@ struct HUDRender {
             craftingAllowed: scene.craftingGrid != nil,
             craftingGrid: scene.craftingGrid ?? CraftingGrid(),
             worldMap: worldMap,
+            streamedWorldMap: streamedWorldMap,
             framesPerSecond: scene.openDebug ? scene.framesPerSecond : nil,
             renderedChunks: scene.openDebug ? scene.renderedChunks : nil,
             statusError: scene.statusError,
-            worldMapOpen: scene.includeMap,
+            worldMapOpen: scene.includeMap || scene.includeStreamedMap,
             inventoryOpen: scene.openInventory,
             materialPickerOpen: scene.openPicker,
             debugPanelOpen: scene.openDebug,

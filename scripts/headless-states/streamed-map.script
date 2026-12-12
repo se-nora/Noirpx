@@ -1,0 +1,42 @@
+# screen: playing
+# shows: streamed world map after the explosion brush blasted the character 700 to 950 cells down from a gallery start, start (orange) above the character (green)
+# args: --streamed-run gallery:0
+click-tag titleStreamedRun
+until loaded timeout=120000
+wait 1500
+state
+key q
+click-tag selectExplosion
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key =
+key q
+click 1338 1000
+wait 2500
+click 1338 1000
+wait 2500
+click 1338 1000
+wait 2500
+click 1338 1000
+wait 2500
+click 1338 1000
+wait 2500
+click 1338 1000
+wait 2500
+state
+key m
+capture streamed-map

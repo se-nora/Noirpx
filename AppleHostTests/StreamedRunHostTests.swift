@@ -1,4 +1,5 @@
 import XCTest
+import GamePersistence
 import GamePresentation
 import SimulationCore
 @testable import Noirpx
@@ -339,5 +340,247 @@ final class StreamedRunHostTests: XCTestCase {
         XCTAssertEqual(bundle.seed, Self.seed)
         XCTAssertNil(bundle.residentChunks)
         XCTAssertNotNil(model.worldMap)
+    }
+
+    // MARK: - Streamed map and depth
+
+    /// A model on a never-started worker (every tick and frame is the test's),
+    /// with `streamedStart` as the streamed-run setting and a temporary save store.
+    @MainActor
+    private func makePumpedModel(streamedStart: String?) -> GameModel {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("noirpx_streamed_map_\(UUID().uuidString)")
+        SaveStore.setSharedForTesting(SaveStore(directory: directory))
+        addTeardownBlock {
+            SaveStore.setSharedForTesting(nil)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let storage = InMemorySettingsStorage()
+        if let streamedStart { storage.set(streamedStart, forKey: Self.settingKey) }
+        return GameModel(settingsStorage: storage, startsSimulationThread: false)
+    }
+
+    /// One worker tick and one frame at a time until the loading screen is dismissed.
+    @MainActor
+    private func pumpRunStart(_ model: GameModel) {
+        let deadline = Date().addingTimeInterval(Self.pollTimeout)
+        while model.loadingProgress != nil, Date() < deadline {
+            model.simulationWorker.pump(steps: 1)
+            model.update(at: ProcessInfo.processInfo.systemUptime)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertNil(model.loadingProgress, "Loading screen never dismissed")
+    }
+
+    /// A 1920 x 1080 drawable: 509 x 286 cells.
+    private static func landscapeViewport() throws -> FixtureViewport {
+        try XCTUnwrap(FixtureViewport(drawableWidth: 1_920, drawableHeight: 1_080))
+    }
+
+    @MainActor
+    func testStreamedBundleCreatesMapAndToggleOpensCloses() throws {
+        let model = makePumpedModel(streamedStart: "spawn")
+        let viewport = try Self.landscapeViewport()
+        model.setViewport(viewport)
+        model.startTitleRun(seed: Self.seed)
+        pumpRunStart(model)
+
+        let bundle = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(bundle.residentChunks)
+        let map = try XCTUnwrap(model.streamedWorldMap)
+        XCTAssertEqual(map.spawn, bundle.worldSpawn)
+        XCTAssertEqual(model.streamedMapTracker.generation, bundle.runGeneration)
+        XCTAssertNil(model.worldMap)
+        // Revealed from the camera view clamped to the world's top edge.
+        let view = try XCTUnwrap(StreamedWorldMap.visibleCells(
+            center: bundle.character.cameraCenter, columns: viewport.columns, rows: viewport.rows,
+            worldBounds: Self.streamedBounds))
+        XCTAssertEqual(view.y.upperBound, -1)
+        for x in [view.x.lowerBound, view.x.upperBound] {
+            for y in [view.y.lowerBound, view.y.upperBound] {
+                XCTAssertTrue(map.isExplored(column: StreamedWorldMap.column(forWorldX: x),
+                                             row: StreamedWorldMap.row(forWorldY: y)), "(\(x), \(y))")
+            }
+        }
+        XCTAssertFalse(map.isExplored(column: 0, row: StreamedWorldMap.rows - 1))
+
+        let closed = try XCTUnwrap(model.displayState)
+        XCTAssertFalse(closed.worldMapOpen)
+        XCTAssertEqual(closed.streamedWorldMap, map)
+
+        model.handleActionTag(.toggleWorldMap)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        let open = try XCTUnwrap(model.displayState)
+        XCTAssertTrue(open.worldMapOpen)
+        XCTAssertEqual(open.streamedWorldMap, model.streamedWorldMap)
+        XCTAssertNil(open.worldMap)
+
+        model.handleActionTag(.toggleWorldMap)
+        XCTAssertEqual(model.displayState?.worldMapOpen, false)
+    }
+
+    @MainActor
+    func testRestartSameSeedClearsMap() throws {
+        let model = makePumpedModel(streamedStart: "spawn")
+        let wide = try Self.landscapeViewport()
+        model.setViewport(wide)
+        model.startTitleRun(seed: Self.seed)
+        pumpRunStart(model)
+        let first = try XCTUnwrap(model.currentBundle)
+        let wideMap = try XCTUnwrap(model.streamedWorldMap)
+        let wideView = try XCTUnwrap(StreamedWorldMap.visibleCells(
+            center: first.character.cameraCenter, columns: wide.columns, rows: wide.rows,
+            worldBounds: Self.streamedBounds))
+        let farCorner = (column: StreamedWorldMap.column(forWorldX: wideView.x.lowerBound),
+                         row: StreamedWorldMap.row(forWorldY: wideView.y.lowerBound))
+        XCTAssertTrue(wideMap.isExplored(column: farCorner.column, row: farCorner.row))
+
+        model.restart()
+        XCTAssertNil(model.streamedWorldMap)
+        XCTAssertNil(model.displayState?.streamedWorldMap)
+
+        // A 64 x 36 view after the restart cannot reach the wide view's corner.
+        model.setViewport(try XCTUnwrap(FixtureViewport(drawableWidth: 640, drawableHeight: 360, longEdgeCells: 64)))
+        pumpRunStart(model)
+        let second = try XCTUnwrap(model.currentBundle)
+        XCTAssertEqual(second.seed, first.seed)
+        XCTAssertEqual(second.worldSpawn, first.worldSpawn)
+        XCTAssertGreaterThan(second.runGeneration, first.runGeneration)
+        XCTAssertEqual(model.streamedMapTracker.generation, second.runGeneration)
+        let map = try XCTUnwrap(model.streamedWorldMap)
+        XCTAssertEqual(map.spawn, second.worldSpawn)
+        XCTAssertFalse(map.isExplored(column: farCorner.column, row: farCorner.row))
+        XCTAssertLessThan(map.exploredCount, wideMap.exploredCount)
+    }
+
+    @MainActor
+    func testStreamedToCaveLeavesNoStaleMap() throws {
+        let model = makePumpedModel(streamedStart: nil)
+        model.setViewport(try Self.landscapeViewport())
+        model.handleActionTag(.titleStreamedRun)
+        pumpRunStart(model)
+        XCTAssertNotNil(model.currentBundle?.residentChunks)
+        XCTAssertNotNil(model.streamedWorldMap)
+
+        // A Cave Run frame alone drops the streamed map.
+        var cave = try CaveRun(seed: Self.seed, width: 256, height: 128, level: 1)
+        let caveBundle = SnapshotBundle.from(
+            &cave,
+            wandController: makeWandController(seed: Self.seed),
+            tickTimeUs: 0,
+            publishTimeUs: 0,
+            totalSteps: 0,
+            simulatedToWallRatio: 1.0,
+            worldBounds: nil,
+            previousSnapshot: nil,
+            runGeneration: try XCTUnwrap(model.currentBundle).runGeneration
+        )
+        model.simulationWorker.publishForTesting(caveBundle)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertNil(model.streamedWorldMap)
+        XCTAssertNil(model.displayState?.streamedWorldMap)
+
+        model.returnToTitle()
+        model.startTitleRun(seed: Self.seed)
+        pumpRunStart(model)
+        XCTAssertNil(model.currentBundle?.residentChunks)
+        XCTAssertNil(model.streamedWorldMap)
+        XCTAssertNil(model.displayState?.streamedWorldMap)
+        XCTAssertNotNil(model.worldMap)
+    }
+
+    @MainActor
+    func testCaveToStreamedLeavesNoStaleMap() throws {
+        let model = makePumpedModel(streamedStart: nil)
+        model.setViewport(try Self.landscapeViewport())
+        model.startTitleRun(seed: Self.seed)
+        pumpRunStart(model)
+        XCTAssertNil(model.currentBundle?.residentChunks)
+        XCTAssertNotNil(model.worldMap)
+        XCTAssertNil(model.streamedWorldMap)
+
+        model.returnToTitle()
+        model.handleActionTag(.titleStreamedRun)
+        pumpRunStart(model)
+        let bundle = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(bundle.residentChunks)
+        XCTAssertNil(model.worldMap)
+        XCTAssertNil(model.displayState?.worldMap)
+        let map = try XCTUnwrap(model.streamedWorldMap)
+        XCTAssertEqual(map.spawn, bundle.worldSpawn)
+        XCTAssertEqual(model.streamedMapTracker.generation, bundle.runGeneration)
+        XCTAssertEqual(model.displayState?.streamedWorldMap, map)
+    }
+
+    /// The published depth is `-1 - y` (cells below the world's top row) on
+    /// every frame of a fall down the guide corridor, from two depths.
+    @MainActor
+    func testDisplayDepthIsMinusOneMinusY() throws {
+        for startDepth in [600, 2_400] {
+            let model = makePumpedModel(streamedStart: "corridor:\(startDepth)")
+            model.startTitleRun(seed: Self.seed)
+            pumpRunStart(model)
+            var depths: [Int] = []
+            for _ in 0..<60 {
+                model.simulationWorker.pump(steps: 1)
+                model.update(at: ProcessInfo.processInfo.systemUptime)
+                let bundle = try XCTUnwrap(model.currentBundle)
+                XCTAssertEqual(bundle.worldSpawnY, -1)
+                let state = try XCTUnwrap(model.displayState)
+                XCTAssertEqual(state.worldKind, .streamed)
+                let depth = try XCTUnwrap(state.depth)
+                XCTAssertEqual(depth, StreamedWorldMap.depth(forWorldY: bundle.character.position.y))
+                XCTAssertEqual(depth, -1 - bundle.character.position.y)
+                depths.append(depth)
+            }
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(depths.min()), startDepth, "start \(startDepth)")
+            XCTAssertGreaterThan(try XCTUnwrap(depths.last), try XCTUnwrap(depths.first),
+                                 "start \(startDepth): the character falls")
+        }
+        XCTAssertEqual(StreamedWorldMap.depth(forWorldY: -1), 0)
+        XCTAssertEqual(StreamedWorldMap.depth(forWorldY: -32_768), 32_767)
+    }
+
+    /// `bundle` carrying scenario playback state, as a sandbox frame does.
+    private static func withSandbox(_ bundle: SnapshotBundle) -> SnapshotBundle {
+        SnapshotBundle(
+            snapshot: bundle.snapshot, character: bundle.character, creatures: bundle.creatures,
+            flask: bundle.flask, health: bundle.health, maxHealth: bundle.maxHealth,
+            levitationEnergy: bundle.levitationEnergy, runGold: bundle.runGold, runKills: bundle.runKills,
+            level: bundle.level, biomeName: bundle.biomeName, sanctuaryState: bundle.sanctuaryState,
+            activePerks: bundle.activePerks, activeWand: bundle.activeWand,
+            nextWandSlotIndex: bundle.nextWandSlotIndex, secondaryWand: bundle.secondaryWand,
+            mana: bundle.mana, maxMana: bundle.maxMana, isCasting: bundle.isCasting,
+            isLevelComplete: bundle.isLevelComplete, tick: bundle.tick, runStartTick: bundle.runStartTick,
+            outcome: bundle.outcome, causeOfDeath: bundle.causeOfDeath, worldBounds: bundle.worldBounds,
+            worldSize: bundle.worldSize, worldSpawnY: bundle.worldSpawnY, worldSpawn: bundle.worldSpawn,
+            cellsToExit: bundle.cellsToExit, tickTimeUs: bundle.tickTimeUs,
+            publishTimeUs: bundle.publishTimeUs, totalSteps: bundle.totalSteps,
+            simulatedToWallRatio: bundle.simulatedToWallRatio, seed: bundle.seed,
+            runModifiers: bundle.runModifiers, renderFrame: bundle.renderFrame,
+            incrementalSnapshot: bundle.incrementalSnapshot, residentChunks: bundle.residentChunks,
+            runGeneration: bundle.runGeneration,
+            sandbox: SandboxPlaybackState(scenarioId: "streamed-scenario", cameraCenter: bundle.worldSpawn,
+                                          cameraLongEdgeCells: 128, completedTicks: 0, durationTicks: 60)
+        )
+    }
+
+    @MainActor
+    func testStreamedSandboxBundleLeavesStreamedMapNil() throws {
+        let model = makePumpedModel(streamedStart: "spawn")
+        model.setViewport(try Self.landscapeViewport())
+        model.startTitleRun(seed: Self.seed)
+        model.simulationWorker.pump(steps: 0)
+        let streamed = try XCTUnwrap(model.currentBundle)
+        XCTAssertNotNil(streamed.residentChunks)
+
+        model.simulationWorker.publishForTesting(Self.withSandbox(streamed))
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertNil(model.streamedWorldMap)
+
+        // The same frame without playback state makes the map.
+        model.simulationWorker.publishForTesting(streamed)
+        model.update(at: ProcessInfo.processInfo.systemUptime)
+        XCTAssertEqual(model.streamedWorldMap?.spawn, streamed.worldSpawn)
     }
 }

@@ -13,8 +13,9 @@ settings never start a run by themselves.
 - **Cave Run** (New Run, then a seed; or Daily Run): the real game, with
   health, creatures, wands and a map. Falling far kills.
 - **Streamed Run**: an experimental, much larger world. Walking, casting and
-  painting (materials and the Explosion brush) work; there are no creatures,
-  health or map.
+  painting (materials and the Explosion brush) work; there are no creatures or
+  health. The HUD shows the depth below the world's top, and `m` opens a map of
+  what has been seen, with the start and the character marked.
 - **Sandbox**: scripted showcase scenes that play by themselves; input does not
   affect them.
 
@@ -86,4 +87,7 @@ example `goto sandbox-list`, then `click-tag sandboxScenario:<n>` for the scene
 you need. A deeper streamed start is `goto streamed-run --streamed-run
 corridor:<depth>` (80...32000) or `gallery:<band>` (0...7). `goto
 explosion-brush` picks the Explosion brush in a streamed run and blasts the
-spawn chamber's walls at a small and a large radius.
+spawn chamber's walls at a small and a large radius. `goto streamed-map` starts
+in a gallery, blasts the floor six times with the Explosion brush at radius 96
+(the character drops 700 to 950 cells; walking along a gallery stops at a climb
+in many seeds) and opens the streamed map.

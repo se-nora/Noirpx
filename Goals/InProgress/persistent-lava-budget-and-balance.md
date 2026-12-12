@@ -60,3 +60,37 @@ content against the existing rule.
   docs only). If lava density changes, a before and after headless screenshot
   of a lava-band region (`SimBenchmark --streaming --screenshots <dir>`) is in
   the QA evidence.
+
+## Result
+`SimBenchmark --streaming` now prints each band's reaction growth. Lava's
+measured growth was far above the assumed 2, so deep-band lava was thinned
+(`pocketAbove[3]` 62,750 -> 64,000) and band 3 is charged factor 9.
+
+Measured on the phased schedule, WORKERS=2, moving camera path; dwell growth is
+not measured.
+
+- Before (62,750): band 3 ratio 3.307 (75 generated, 248 live); path peak
+  248/256, set by band 3.
+- After (64,000): ratios 1.000 / 1.000 / 1.027 / 9.000 for bands 0-3; band 3 is
+  12 generated, 108 live. Path peak 138/256: TICK=135, FOCUS=8437,-1089, BAND=0,
+  DEPTHS=832...1407 (54 cells under the 192 limit).
+- Cost of the change: generated lava in band 3's peak window fell from 75 to 12
+  cells, so the deepest band is visibly sparse. The ratio rises as lava thins,
+  so 63,000 (234), 63,250 (237), 63,500 (237) and 63,750 (content test) failed.
+- Content factors are 1 / 1 / 1 / 9. Band 2 measured FACTOR=2 and keeps 1
+  (bands 0-2 are a non-goal): `streamed-band2-reaction-factor`. Growth with a
+  stationary camera: `streamed-lava-dwell-growth`.
+- Goldens: unchanged from main (StreamedWorld 0xf2e2db759e8d1de8, Priority
+  0x7f7eb5d6eb1e4649, StreamedRun 0x94bafd378f76263e); replay gate passes.
+- Fingerprints: only the new `streamed-lava-band` (28fa719ed00edd38).
+- Showcase: `streamed-lava-band`, lava in view from tick 263 of 293.
+- Screenshots (`--streaming`, before / after): c (7906,-32001) none / none; e
+  (8192,-32256) a tiny red speck / none; d (16000,-32256) none / none. No pair
+  shows lava in both, so the screenshot acceptance line is met only as evidence
+  of the change; lava on screen is covered by the showcase scenario and its test.
+- The phased lava test asserts at tick 10, not at the end: fire dies at tick 32,
+  so an end-of-run check passes even when fire blocks lava. It saw 96 lava cells
+  in the fire rectangle and fails when fire is not passable.
+
+Unverified: app builds and the app itself; MP4 frames not inspected by eye;
+dwell growth; timings are single runs on a loaded Mac.

@@ -1,7 +1,7 @@
 ---
 id: world-streaming-biome-content
 title: Stack the biome roster in the streamed world
-status: todo
+status: inprogress
 priority: 5
 complexity: 7
 track: noita

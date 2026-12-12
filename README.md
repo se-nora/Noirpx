@@ -144,9 +144,11 @@ scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anyw
 ```
 
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
-character only, no health, creatures or map; Save & Quit reports a save
-error), choose **Streamed Run** on the title screen; it
-starts on the spawn pad. This path is experimental. To start elsewhere, launch
+character only, no health or creatures; Save & Quit reports a save error),
+choose **Streamed Run** on the title screen; it starts on the spawn pad. The
+HUD shows `Depth <n>`, the cells below the world's top, and **M** (MAP on
+touch) opens a map of the explored world with the start and the character
+marked; the map is cleared on every run start. This path is experimental. To start elsewhere, launch
 with the `noirpx.settings.debug.streamedRun` key set to `spawn`,
 `corridor:<depth>` (80...32000) or `gallery:<band>` (0...7), which makes New Run
 and Streamed Run use that start.
@@ -412,8 +414,9 @@ id, or `--scenario` with `--ref` exits non-zero without writing a file.
 A scenario has one of two run kinds. A Cave Run plays on an authored cave
 with a fixed camera. A streamed run plays on the generated streamed world, one
 tick at a time with the chunks around the character loaded as it moves, and its
-video renders with the camera following the character; the camera size comes
-from the scenario. For example `--scenario guide-corridor-descent` follows the
+video renders with the camera following the character and the HUD's
+`Depth <n>` readout under the caption; the camera size comes from the
+scenario. For example `--scenario guide-corridor-descent` follows the
 character down a guide corridor to depth 600. The app's sandbox list plays Cave
 Runs only.
 

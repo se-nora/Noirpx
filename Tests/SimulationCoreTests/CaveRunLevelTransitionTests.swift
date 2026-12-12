@@ -497,6 +497,62 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         XCTAssertEqual(nextLevel.runKills, killsAtTransition, "runKills should carry through .noSanctuary path")
     }
 
+    // MARK: - carriedParts carries through both paths
+
+    private let heldParts = [WandPart(partType: .core, tier: 2, partId: "held-core", flags: [.manaFree]),
+                             WandPart(partType: .grip, tier: 0, partId: "held-grip")]
+
+    func testCarriedPartsCarriedThroughSanctuaryPath() throws {
+        var run = try levelWithOneKill(modifiers: [])
+        run.testSetCarriedParts(heldParts)
+        XCTAssertTrue(run.requestLevelComplete())
+        var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        XCTAssertEqual(sanctuary.carriedParts, heldParts)
+        let nextLevel = try XCTUnwrap(sanctuary.exitSanctuary())
+        XCTAssertEqual(nextLevel.level, 2)
+        XCTAssertEqual(nextLevel.carriedParts, heldParts)
+    }
+
+    func testCarriedPartsCarriedThroughNoSanctuaryPath() throws {
+        var run = try levelWithOneKill(modifiers: [.noSanctuary])
+        run.testSetCarriedParts(heldParts)
+        XCTAssertTrue(run.requestLevelComplete())
+        let nextLevel = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        XCTAssertEqual(nextLevel.level, 2)
+        XCTAssertEqual(nextLevel.carriedParts, heldParts)
+    }
+
+    func testNewRunStartsWithEmptyCarriedParts() throws {
+        let run = try CaveRun(seed: 1, width: 128, height: 64)
+        XCTAssertEqual(run.carriedParts, [])
+    }
+
+    /// The level number keeps part ids apart even though creature ids restart per level.
+    func testPartIdsUniqueAcrossLevels() throws {
+        func killSpitlingPartIds(in run: inout CaveRun) throws -> [String] {
+            let extents = run.world.extents
+            let id = try XCTUnwrap(run.addCreature(kind: .spitling,
+                                                   at: CellPosition(x: extents.minX + 2, y: extents.minY + 2)))
+            run.killCreature(id: id)
+            try run.advance(horizontal: 0, jump: false)
+            return run.pickups.compactMap { pickup in
+                if case .wandPart(let part) = pickup.drop { return part.partId }
+                return nil
+            }
+        }
+        var run = try CaveRun(seed: 1, width: 128, height: 64, modifiers: [.noSanctuary])
+        let first = try killSpitlingPartIds(in: &run)
+        XCTAssertTrue(run.requestLevelComplete())
+        var second = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        let secondIds = try killSpitlingPartIds(in: &second)
+
+        XCTAssertFalse(first.isEmpty)
+        XCTAssertFalse(secondIds.isEmpty)
+        XCTAssertTrue(first.allSatisfy { $0.hasPrefix("part-L1-") }, "\(first)")
+        XCTAssertTrue(secondIds.allSatisfy { $0.hasPrefix("part-L2-") }, "\(secondIds)")
+        XCTAssertTrue(Set(first).isDisjoint(with: secondIds))
+    }
+
     // MARK: - Reachability measurement (acceptance 8)
 
     /// Measures, for 8 seeds per biome level at 1024×512, whether a 5×9 body can move from the

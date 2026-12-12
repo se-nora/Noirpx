@@ -101,6 +101,23 @@ final class PickupRenderingTests: XCTestCase {
         XCTAssertFalse(waterColors.contains(0))
     }
 
+    func testWandPartGlyphDistinctFromGoldFlaskAndMaterials() {
+        let part = RenderPickup(PickupEntity(id: 1, drop: .wandPart(WandPart(partType: .core, tier: 0, partId: "p")),
+                                             position: CellPosition(x: 4, y: 4)))
+        XCTAssertEqual(part.kind, .wandPart)
+        XCTAssertEqual(part.glyph.count, 4)
+        XCTAssertEqual(Set(part.glyph.map { CellPosition(x: $0.dx, y: $0.dy) }),
+                       [CellPosition(x: 0, y: 0), CellPosition(x: 1, y: 0),
+                        CellPosition(x: 0, y: 1), CellPosition(x: 1, y: 1)])
+        XCTAssertTrue(part.glyph.allSatisfy { $0.color == 0xffe65aaa })
+        XCTAssertNotEqual(RenderPickup.wandPartColor, RenderPickup.goldColor)
+        XCTAssertNotEqual(RenderPickup.wandPartColor, RenderPickup.flaskGlassColor)
+        for material in Material.allCases {
+            XCTAssertNotEqual(RenderPickup.wandPartColor, FixturePixels.materialColor(material),
+                              "wand part shares a color with \(material)")
+        }
+    }
+
     func testNewMaterialsHaveDistinctColors() {
         let remains: [Material] = [.corpse, .bone, .ash]
         for material in remains {
@@ -154,6 +171,30 @@ final class PickupRenderingTests: XCTestCase {
                                                               snapshot: snapshot).pixels,
             "frames without pickups differ between paths"
         )
+    }
+
+    func testWandPartPickupDrawsIdenticallyOnRasterAndRenderGraph() throws {
+        var run = try makeRunWithPickups()
+        run.testAppendPickup(.wandPart(WandPart(partType: .emitter, tier: 2, partId: "p")),
+                             at: CellPosition(x: 40, y: 1))
+        let snapshot = run.simulation.snapshot
+        let viewport = makeViewport(run)
+        let camera = makeCamera(run, viewport: viewport)
+        let frame = makeFrame(run, pickups: run.pickups)
+
+        let fixture = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport, character: run.character,
+                                              pickups: run.pickups, frame: snapshot.tick).pixels
+        let fromFrame = FixturePixels.rasterizeFromRenderFrame(renderFrame: frame, viewport: viewport,
+                                                               camera: camera, snapshot: snapshot).pixels
+        let outputs = RenderGraph.executeHeadless(frame: frame, viewport: viewport, camera: camera, snapshot: snapshot)
+        let graph = RenderGraph.composite(outputs, viewport: viewport, frame: frame, camera: camera)
+
+        XCTAssertTrue(fixture == fromFrame, "rasterize and rasterizeFromRenderFrame differ")
+        XCTAssertTrue(graph == fromFrame, "RenderGraph composite and rasterizeFromRenderFrame differ")
+        for cell in [CellPosition(x: 40, y: 1), CellPosition(x: 41, y: 1),
+                     CellPosition(x: 40, y: 2), CellPosition(x: 41, y: 2)] {
+            XCTAssertEqual(pixel(graph, at: cell, viewport: viewport), bytes(RenderPickup.wandPartColor), "\(cell)")
+        }
     }
 
     // MARK: - Read-only rendering

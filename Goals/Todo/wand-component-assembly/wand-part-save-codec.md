@@ -55,3 +55,12 @@ Saves must persist wand parts so that reloading a save produces the same wand (s
 ## Note from wand-part-types-and-stats
 
 The codec must encode `WandPart.SaveState` in full, including `tier` and the `WandPartType` raw byte (the sketch above omits both).
+
+## Note from wand-part-loot-drops
+
+- Wand part pickups on the ground are already saved (pickup drop kind 3 in
+  `SaveCodec`). What remains is `CaveRun.carriedParts` (at most
+  `maxCarriedParts`, carried across levels, currently lost on reload) and the
+  part ids.
+- The rules version is already past the "15" in Scope; take a fresh one.
+- Flip the test that pins a restored run to an empty `carriedParts`.

@@ -39,6 +39,15 @@ save persistence of wand pickups (follows pickup-save-state).
 - The showcase scenario test asserts drop and collection within its time box,
   and its MP4 is rendered.
 
+## Note from wand-part-loot-drops
+
+Creatures already drop wand parts on death
+(`SimulationCore/Session/WandPartDropTable.swift`): crawlers and bashers by
+chance with weighted tiers, spitlings, burstbacks and turretmoths from a static
+per-species loadout. Before Todo the project owner decides whether a killed
+caster drops its whole wand, its parts, or both. When casting lands, compose
+the caster's wand from that species' loadout.
+
 Open before Todo: a project-owner decision on what happens when the player
 picks up a wand while already carrying the maximum (refuse and leave it on the
 ground, or swap with the active wand); creature-wand-casting-core and

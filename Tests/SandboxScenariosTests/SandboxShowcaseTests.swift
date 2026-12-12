@@ -479,6 +479,34 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(runner.run.outcome, .playing)
     }
 
+    // MARK: - wand-part-salvage
+
+    func testWandPartDropsAndIsCollectedInsideTimeBox() throws {
+        let scenario = SandboxScenario.wandPartSalvage
+        var runner = try SandboxRunner(scenario: scenario)
+        var seenParts: [WandPart] = []
+        var lastCollectionTick: Int?
+
+        while !runner.isFinished {
+            let carried = runner.run.carriedParts.count
+            try runner.step()
+            for pickup in runner.run.pickups {
+                if case .wandPart(let part) = pickup.drop, !seenParts.contains(part) {
+                    seenParts.append(part)
+                }
+            }
+            if runner.run.carriedParts.count > carried { lastCollectionTick = runner.tick }
+            assertPlayerUnharmed(runner)
+        }
+
+        XCTAssertEqual(runner.run.runKills, 1, "the firebolt killed the turretmoth")
+        XCTAssertEqual(seenParts.count, 3, "three distinct wand parts lay on the ground")
+        XCTAssertEqual(runner.run.carriedParts.count, 3, "the player collected all three wand parts")
+        XCTAssertTrue(runner.run.carriedParts.allSatisfy { seenParts.contains($0) },
+                      "every carried part was seen on the ground")
+        XCTAssertEqual(lastCollectionTick, scenario.durationTicks, "no idle tail")
+    }
+
     // MARK: - timer-payload-bomb
 
     func testTimerBoltReleasesItsBombSixtyTicksIntoFlight() throws {

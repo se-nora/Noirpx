@@ -23,7 +23,7 @@ public struct LootTable: Equatable, Sendable {
         LootEntry(drop: .flask(FlaskFill(material: .water, cells: 6)), weight: 1),
     ])
 
-    /// Most drops one death can produce, carried flask and guaranteed gold included.
+    /// Most drops one death can produce, carried flask, guaranteed gold and wand parts included.
     public static let maxDropsPerDeath = 4
 
     /// Per-death loot seed. Each step is finalized through `SplitMix64` so
@@ -70,6 +70,17 @@ public struct LootTable: Equatable, Sendable {
             }
         }
         return drops
+    }
+
+    /// `drops` followed by the death's wand parts, which take only the room gold
+    /// and flask drops leave under `maxDropsPerDeath`.
+    public static func deathDrops(for species: CreatureSpecies, partLoot: WandPartLoot,
+                                  carriedFlask: FlaskFill?, seed: UInt64,
+                                  level: Int, creatureId: UInt64) -> [LootDrop] {
+        let base = drops(for: species, carriedFlask: carriedFlask, seed: seed)
+        let parts = partLoot.parts(seed: seed, level: level, creatureId: creatureId,
+                                   limit: maxDropsPerDeath - base.count)
+        return base + parts.map(LootDrop.wandPart)
     }
 
     private static func isFlask(_ drop: LootDrop?) -> Bool {

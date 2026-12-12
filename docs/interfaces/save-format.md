@@ -382,7 +382,7 @@ command-enqueueing API other than validated restoration.
 ## Version 7: canonical run format
 
 The canonical `encodeRun`/`decodeRun` format is v7 (`SaveCodec.v7FormatVersion`)
-with `rulesVersion = 23` and `digestVersion = 20`. Material identifiers run
+with `rulesVersion = 24` and `digestVersion = 20`. Material identifiers run
 0-20; the remains materials `corpse`, `bone` and `ash` (18-20) are ordinary
 cells and round-trip with the chunks. The damage-cause codes (u8) are 0 none,
 1 contact, 2 explosion, 3 fire, 4 lava, 5 acid, 6 fall damage, 7 fell below the
@@ -411,7 +411,7 @@ omitted and therefore have zero motion on restore. The arrays are part of the
 chunk snapshot and the saved-world digest.
 
 The Beacon Run v1 layout appends the same two motion fields after `fireElapsed`
-(20 bytes per nonempty cell) and shares `rulesVersion = 23` with the canonical
+(20 bytes per nonempty cell) and shares `rulesVersion = 24` with the canonical
 run format. The legacy Cave Run v3 encoder does not carry motion.
 
 The player's status block follows the u16 modifiers: seven
@@ -429,17 +429,23 @@ range rule (`CaveRun.isValidPlayerStatus`) and fail with `.playerStatus`.
 The payload ends with the pickup block, little-endian: a u32 `pickupCount`
 (at most `CaveRun.maxLivePickups` = 24), one entry per pickup in array order,
 then the u64 `nextPickupId`. An entry is the u64 id, a u8 drop kind (1 gold,
-2 flask), the drop (gold: i32 amount; flask: u8 material, i32 cells), then i32
-x, i32 y and i32 `remainingTicks`. Decode rejects a count above the limit with
+2 flask, 3 wand part), the drop (gold: i32 amount; flask: u8 material, i32
+cells; wand part: as below), then i32 x, i32 y and i32 `remainingTicks`. A wand
+part is u8 `partType`, u8 `tier`, the stat deltas (u8 capacity, u16 cast delay,
+u16 recharge, u8 mana max, u8 mana regen, u8 spread, each the two's-complement
+bit pattern of its signed value), u8 flags and the string `partId`. Decode
+rejects a count above the limit with
 `SaveError.oversizedCount(field: .pickups, ...)` before reading any entry, an
 unknown material byte with `SaveError.unknownMaterial` and a short block with
 `SaveError.truncatedInput`. `decodeRun`, `encodeRun` and `CaveRun.restore`
 apply the same rules and report the first failure: `nextPickupId` is at least 1
 (`.invalidGameplayField(.nextPickupId)`); each pickup, in array order, has a
 known drop kind, a gold amount or flask cell count in `1...Int32.max`, a
-collectible flask liquid, a position inside the world extents (inclusive) and
-`remainingTicks` in `1...PickupEntity.lifetimeTicks`
-(`.invalidPickup(id:field:)`); ids are unique (`.duplicatePickupIds`),
+collectible flask liquid, a wand part of a known type with tier at most 2, only
+known flag bits and a `partId` of 1-64 UTF-8 bytes, a position inside the world
+extents (inclusive) and `remainingTicks` in `1...PickupEntity.lifetimeTicks`
+(`.invalidPickup(id:field:)`, the part fields being `.partType`, `.partTier`,
+`.partFlags` and `.partId`); ids are unique (`.duplicatePickupIds`),
 strictly ascending and below `nextPickupId` (`.invalidPickup` with `.idOrder`
 or `.idNotBelowNextPickupId`).
 
@@ -448,11 +454,12 @@ id, but no creature carried flask.
 `CreatureSaveState` has no `carriedFlask` field: `CaveRun.restore` re-derives
 it from the species for living creatures and sets it to `nil` for dead ones,
 so a restored death cannot drop a flask twice. It holds no
-`CaveRun.materialPalette` either: a restored run starts with an empty palette.
+`CaveRun.materialPalette` or `CaveRun.carriedParts` either: a restored run
+starts with both empty.
 
 Decode rejects other canonical run formats and rules rather than migrating
 them: a format 6 save fails with `SaveError.unknownFormatVersion(6)`, and a save
-at `rulesVersion` 22 or earlier (Beacon Run v1 included) fails with
+at `rulesVersion` 23 or earlier (Beacon Run v1 included) fails with
 `SaveError.unsupportedRulesVersion`. Motion is validated, never clamped:
 empty/non-profile cells require zeroes; sand velocity is [-512, 0], water
 [-768, 0], Steam [0, 1024], and remainders [-255, 255]. Invalid entries throw

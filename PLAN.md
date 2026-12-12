@@ -763,6 +763,13 @@ same base, and rejected:
   Contract:
   [Cave Run death outputs](docs/interfaces/cave-world-and-cave-run.md#creature-death-outputs),
   [remains materials](docs/interfaces/materials-reactions.md#remains-materials-18-20).
+- **Wand parts roll from their own table and stream.** `WandPartDropTable` is an
+  exhaustive switch over creature kinds, so a new kind has to decide what it
+  drops, and `WandPartLoot` rolls from the death's loot seed under its own salt.
+  Parts follow gold and flask in the drop list and fill what is left of the four
+  drops. Weighted entries in the existing `LootTable` were rejected: they change
+  its totals and shift every gold and flask roll. Collected parts are `CaveRun`
+  session state like the material palette.
 - **The material palette is run session state.** Cells collected with the flask
   also count into a `CaveRun` palette. It is player inventory like the flask, so
   it follows the character across levels, and it stays out of the digest and

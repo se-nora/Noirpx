@@ -319,7 +319,7 @@ final class PickupSaveTests: XCTestCase {
     }
 
     func testRejectsUnknownDropKind() throws {
-        for kind: Int64 in [0, 3] {
+        for kind: Int64 in [0, 4, 255] {
             try assertBytesRejected(.invalidPickup(id: 1, field: .dropKind)) { bytes, at in
                 patch(&bytes, at: at.gold + 8, kind, width: 1)
             }
@@ -462,15 +462,132 @@ final class PickupSaveTests: XCTestCase {
 
     // MARK: - Rules version
 
-    func testRejectsRulesVersion22() throws {
+    func testRejectsRulesVersion23() throws {
         var bytes = try codec.encodeRun(try baseState(pickups: []))
-        patch(&bytes, at: 8, 22, width: 2)
-        assertThrows(.unsupportedRulesVersion(22), "decode") { _ = try codec.decodeRun(bytes) }
+        patch(&bytes, at: 8, 23, width: 2)
+        assertThrows(.unsupportedRulesVersion(23), "decode") { _ = try codec.decodeRun(bytes) }
     }
 
-    func testSavesStampRulesVersion23() throws {
+    func testSavesStampRulesVersion24() throws {
         let bytes = try codec.encodeRun(try baseState(pickups: []))
-        XCTAssertEqual(SaveCodec.rulesVersion, 23)
-        XCTAssertEqual(Array(bytes[8..<10]), [23, 0])
+        XCTAssertEqual(SaveCodec.rulesVersion, 24)
+        XCTAssertEqual(Array(bytes[8..<10]), [24, 0])
+    }
+
+    // MARK: - Wand part pickups
+
+    private func partPickup(flags: WandPartFlags = [], partId: String = "p") -> PickupEntity {
+        PickupEntity(id: 1, drop: .wandPart(WandPart(partType: .grip, tier: 1, partId: partId, flags: flags)),
+                     position: CellPosition(x: 40, y: 50))
+    }
+
+    /// A save holding only `partPickup(partId:)`, with the offset of its kind byte.
+    /// From there: type +1, tier +2, flags +11, id length +12, id +14.
+    private func partSave(partId: String) throws -> (bytes: [UInt8], kind: Int) {
+        let bytes = try codec.encodeRun(try baseState(pickups: [partPickup(partId: partId)]))
+        XCTAssertNoThrow(try codec.decodeRun(bytes), "unpatched save")
+        let kind = bytes.count - nextIdBytes - 26 - partId.utf8.count
+        XCTAssertEqual(bytes[kind], 3)
+        return (bytes, kind)
+    }
+
+    /// `partSave` with the stored part id replaced, lengths included.
+    private func partSave(replacingIdWith partId: String) throws -> [UInt8] {
+        var (bytes, kind) = try partSave(partId: "p")
+        patch(&bytes, at: kind + 12, Int64(partId.utf8.count), width: 2)
+        bytes.replaceSubrange((kind + 14)..<(kind + 15), with: Array(partId.utf8))
+        patch(&bytes, at: 12, Int64(bytes.count - SaveCodec.headerByteCount), width: 4)
+        return bytes
+    }
+
+    func testPartPickupRoundTripsEqual() throws {
+        let part = WandPart(partType: .core, tier: 2,
+                            statDeltas: WandStatDeltas(capacityDelta: -3, castDelayDelta: -300, rechargeDelta: 1200,
+                                                       manaMaxDelta: -7, manaRegenDelta: 5, spreadDelta: -11),
+                            flags: [.alwaysCast, .chainCast], partId: "salvage-test")
+        var run = try makeRun(seed: runSeed)
+        run.testAppendPickup(.wandPart(part), at: CellPosition(x: 40, y: 50))
+
+        let bytes = try codec.encodeRun(try saveState(of: run))
+        let entry: [UInt8] = [0x03, 0x00, 0x02, 0xFD, 0xD4, 0xFE, 0xB0, 0x04, 0xF9, 0x05, 0xF5, 0x09, 0x0C, 0x00]
+            + Array("salvage-test".utf8)
+        let matches = (0...(bytes.count - entry.count)).filter { Array(bytes[$0..<($0 + entry.count)]) == entry }
+        XCTAssertEqual(matches.count, 1, "kind, fields and id as stored")
+
+        let decoded = try codec.decodeRun(bytes)
+        XCTAssertEqual(decoded.pickups.map(\.drop), [.wandPart(part)])
+        XCTAssertEqual(try CaveRun.restore(from: decoded).pickups, run.pickups)
+    }
+
+    func testRejectsUnknownPartType() throws {
+        var (bytes, kind) = try partSave(partId: "p")
+        patch(&bytes, at: kind + 1, 3, width: 1)
+        assertThrows(.invalidPickup(id: 1, field: .partType), "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testRejectsOutOfRangePartTier() throws {
+        var (bytes, kind) = try partSave(partId: "p")
+        patch(&bytes, at: kind + 2, 3, width: 1)
+        assertThrows(.invalidPickup(id: 1, field: .partTier), "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testRejectsOverlongPartId() throws {
+        let longest = String(repeating: "a", count: 64)
+        XCTAssertNoThrow(try codec.decodeRun(try partSave(replacingIdWith: longest)), "64 bytes are allowed")
+
+        let expected = SaveError.invalidPickup(id: 1, field: .partId)
+        try assertStateRejected([partPickup(partId: longest + "a")], expected)
+        let bytes = try partSave(replacingIdWith: longest + "a")
+        assertThrows(expected, "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testRejectsEmptyPartId() throws {
+        let expected = SaveError.invalidPickup(id: 1, field: .partId)
+        try assertStateRejected([partPickup(partId: "")], expected)
+        let bytes = try partSave(replacingIdWith: "")
+        assertThrows(expected, "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testRejectsUnknownPartFlagBits() throws {
+        let expected = SaveError.invalidPickup(id: 1, field: .partFlags)
+        try assertStateRejected([partPickup(flags: WandPartFlags(rawValue: 0x10))], expected)
+        var (bytes, kind) = try partSave(partId: "p")
+        patch(&bytes, at: kind + 11, 0x10, width: 1)
+        assertThrows(expected, "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testRestoredRunHasEmptyCarriedPartsUntilSaveCodecGoal() throws {
+        var run = try makeRun(seed: runSeed)
+        run.testSetCarriedParts([WandPart(partType: .core, tier: 0, partId: "held")])
+        XCTAssertEqual(try roundTrip(run).carriedParts, [])
+    }
+
+    func testPartIdsStayUniqueAndMatchControlAfterRestore() throws {
+        func partDrops(_ run: CaveRun) -> [WandPart] {
+            run.pickups.compactMap { pickup in
+                if case .wandPart(let part) = pickup.drop { return part }
+                return nil
+            }
+        }
+        func killSpitling(at position: CellPosition, in run: inout CaveRun) throws {
+            let id = try XCTUnwrap(run.addCreature(kind: .spitling, at: position))
+            run.killCreature(id: id)
+            try run.advance(horizontal: 0, jump: false)
+        }
+        var control = try makeRun(seed: runSeed)
+        let cell = try creatureCell(for: .spitling, in: control, fromX: control.character.position.x + 16)
+        try killSpitling(at: cell, in: &control)
+        let firstDeath = partDrops(control)
+        XCTAssertFalse(firstDeath.isEmpty, "a part lies on the ground at save time")
+
+        var restored = try roundTrip(control)
+        XCTAssertEqual(partDrops(restored), firstDeath)
+        try killSpitling(at: cell, in: &control)
+        try killSpitling(at: cell, in: &restored)
+
+        let controlIds = partDrops(control).map(\.partId)
+        XCTAssertGreaterThan(controlIds.count, firstDeath.count, "the second death drops parts too")
+        XCTAssertEqual(partDrops(restored), partDrops(control))
+        XCTAssertEqual(Set(controlIds).count, controlIds.count)
     }
 }

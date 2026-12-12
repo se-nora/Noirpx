@@ -440,7 +440,7 @@ Excluded from starting pool: explosive (`bomb`, `gunpowder_blast`), digging (`di
 
 ## Wand Parts
 
-`WandPart` (`partType` core/grip/emitter, `tier` 0...2, `statDeltas: WandStatDeltas`, inert `flags: WandPartFlags`, `partId`) plus `WandPart.SaveState` (raw mirror; `WandPart(saveState:)` clamps tier, keeps deltas verbatim). `WandComposer.composeWand(parts:baseSeed:) -> Wand` is a pure function in an enum (the one-type-per-file gate forbids a free function). Parts are not yet wired into `CaveRun`, saved, or digested; flags change nothing.
+`WandPart` (`partType` core/grip/emitter, `tier` 0...2, `statDeltas: WandStatDeltas`, inert `flags: WandPartFlags`, `partId`) plus `WandPart.SaveState` (raw mirror; `WandPart(saveState:)` clamps tier, keeps deltas verbatim). `WandComposer.composeWand(parts:baseSeed:) -> Wand` is a pure function in an enum (the one-type-per-file gate forbids a free function). Creature deaths drop parts as `LootDrop.wandPart` pickups ([Cave Run death outputs](cave-world-and-cave-run.md#creature-death-outputs)). A collected part is appended to `CaveRun.carriedParts`, at most `CaveRun.maxCarriedParts` = 24; that list is neither saved nor digested, and no run composes a wand from it. Part pickups on the ground round-trip in run saves ([save format](save-format.md)), where `WandPartFlags.allKnown` is the mask of accepted flag bits. Flags have no effect.
 
 Tier-0 deltas (negative castDelay, recharge, spread are improvements; unlisted deltas are 0):
 

@@ -210,6 +210,11 @@ public struct CaveRun {
     internal private(set) var nextPickupId: UInt64 = 1
     /// Most pickups alive at once; spawning past it evicts the oldest.
     public static let maxLivePickups = 24
+    /// Collected wand parts, in collection order. Session state like `materialPalette`:
+    /// not in the snapshot, its digest, `sessionDigest` or saves; carried across levels.
+    public private(set) var carriedParts: [WandPart] = []
+    /// Most wand parts carried; a further part pickup stays on the ground.
+    public static let maxCarriedParts = 24
 
     /// Per-level alive creature cap: globalCap (20) scaled by budgetDepthScaling for the current level.
     /// Counts alive creatures only; dead creatures in the array are skipped.
@@ -904,7 +909,9 @@ public struct CaveRun {
             enqueueRemains(remains)
 
             let lootSeed = LootTable.seed(runSeed: seed, creatureId: dead.id, deathTick: deathTick)
-            let drops = LootTable.drops(for: deadSpecies, carriedFlask: dead.carriedFlask, seed: lootSeed)
+            let drops = LootTable.deathDrops(for: deadSpecies, partLoot: WandPartDropTable.loot(for: dead.kind),
+                                             carriedFlask: dead.carriedFlask, seed: lootSeed,
+                                             level: level, creatureId: dead.id)
             creatures[index].carriedFlask = nil
             for (k, drop) in drops.enumerated() {
                 let x = dead.center.x + CaveRun.dropOffsets[k % CaveRun.dropOffsets.count]
@@ -940,7 +947,9 @@ public struct CaveRun {
     /// the cell below is inside the world and does not block the character.
     /// Collect: within Chebyshev `goldCollectRadius` of the character's body
     /// rect; gold credits `runGold`, a flask fills the player's flask (overflow
-    /// lost); either way the pickup is removed. Age: removed when its lifetime ends.
+    /// lost), a wand part joins `carriedParts`; a collected pickup is removed.
+    /// A part is not collected while `maxCarriedParts` are carried.
+    /// Age: removed when its lifetime ends.
     mutating func advancePickups() {
         guard !pickups.isEmpty else { return }
         let extents = world.extents
@@ -962,14 +971,22 @@ public struct CaveRun {
             let dx = max(bodyMinX - pickup.position.x, 0, pickup.position.x - bodyMaxX)
             let dy = max(bodyMinY - pickup.position.y, 0, pickup.position.y - bodyMaxY)
             if max(dx, dy) <= radius {
+                let collected: Bool
                 switch pickup.drop {
                 case .gold(let amount):
                     runGold += max(0, amount)
                     pendingPlayerAudio.goldCells += max(0, amount)
+                    collected = true
                 case .flask(let fill):
                     _ = flask.collect(material: fill.material, cells: fill.cells)
+                    collected = true
+                case .wandPart(let part):
+                    collected = carriedParts.count < CaveRun.maxCarriedParts
+                    if collected {
+                        carriedParts.append(part)
+                    }
                 }
-                continue
+                if collected { continue }
             }
 
             pickup.remainingTicks -= 1
@@ -1293,6 +1310,7 @@ public struct CaveRun {
         var runGold: Int
         var flask: Flask
         var materialPalette: [Material: Int]
+        var carriedParts: [WandPart]
         var runKills: Int
         var activePerks: Set<PerkType>
         var perkMaxHealthBonus: Int
@@ -1310,6 +1328,7 @@ public struct CaveRun {
             runGold: runGold,
             flask: flask,
             materialPalette: materialPalette,
+            carriedParts: carriedParts,
             runKills: runKills,
             activePerks: activePerks,
             perkMaxHealthBonus: perkMaxHealthBonus,
@@ -1327,6 +1346,7 @@ public struct CaveRun {
         runGold = state.runGold
         flask = state.flask
         materialPalette = state.materialPalette
+        carriedParts = state.carriedParts
         runKills = state.runKills
         activePerks = state.activePerks
         perkMaxHealthBonus = state.perkMaxHealthBonus
@@ -1926,6 +1946,11 @@ public struct CaveRun {
                                    remainingTicks: Int = PickupEntity.lifetimeTicks) {
         appendPickup(drop, at: position)
         pickups[pickups.count - 1].remainingTicks = remainingTicks
+    }
+
+    /// Test-only: replaces the carried wand parts.
+    mutating func testSetCarriedParts(_ parts: [WandPart]) {
+        carriedParts = parts
     }
 
     /// Test-only: spawns a projectile from a specific origin toward a target.

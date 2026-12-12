@@ -362,9 +362,9 @@ final class GameModelSandboxTests: XCTestCase {
         XCTAssertEqual(model.sandboxCatalog.map(\.id), [
             "lava-meets-water", "firebolt-oil-pool", "creatures-lava-trench", "lava-through-fire",
             "explosion-flash", "explosion-blast-shape", "braked-fall", "creature-palette-lineup",
-            "level-transition-showcase", "corpse-burn-loot", "timer-payload-bomb", "light-through-liquids",
-            "explosion-brush-craters", "turretmoth-bolt-hits-player", "hazard-damage-ticks",
-            "painted-blast-creature-reach", "player-hazard-statuses",
+            "level-transition-showcase", "corpse-burn-loot", "wand-part-salvage", "timer-payload-bomb",
+            "light-through-liquids", "explosion-brush-craters", "turretmoth-bolt-hits-player",
+            "hazard-damage-ticks", "painted-blast-creature-reach", "player-hazard-statuses",
         ])
         XCTAssertFalse(model.sandboxCatalog.map(\.id).contains("guide-corridor-descent"))
     }

@@ -33,6 +33,7 @@ public enum SaveField: Equatable, Sendable {
 /// Saved pickup fields whose decoded values can violate the run's invariants.
 public enum SavePickupField: Equatable, Sendable {
     case dropKind, goldAmount, flaskMaterial, flaskCells, position, remainingTicks
+    case partType, partTier, partFlags, partId
     /// Ids are not in ascending order.
     case idOrder
     /// The id is one the allocator has yet to hand out.

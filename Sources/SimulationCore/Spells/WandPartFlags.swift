@@ -15,4 +15,7 @@ public struct WandPartFlags: OptionSet, Equatable, Sendable {
     public static let noSpread = WandPartFlags(rawValue: 1 << 2)
     /// Reserved: a cast triggers the next slot immediately.
     public static let chainCast = WandPartFlags(rawValue: 1 << 3)
+
+    /// Every bit defined above.
+    public static let allKnown: WandPartFlags = [.alwaysCast, .manaFree, .noSpread, .chainCast]
 }

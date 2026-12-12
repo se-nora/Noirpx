@@ -30,3 +30,19 @@ message. Found by reading code; not observed.
   asserts that exactly one `.nextLevel` is sent over many frames.
 - The same test asserts a non-nil host error message and no crash.
 - `LevelCompleteTransitionTests` pass unmodified.
+
+## Result
+
+A next level that fails to build keeps the run generation, so the host asks
+once, shows "Next level failed. Start a new run." and opens the debug panel.
+New Run, Restart and other run starts clear that message and no other.
+
+No showcase scenario: the change only affects the host path for a failed level
+build. Sandbox scenarios run without `GameModel` and never request a next level,
+so none can show it. Coverage is in `AppleHostTests/LevelBuildFailureTests`.
+
+Unverified: the message on screen (the failure needs a test-only injection), a
+real build failure, iPhone and narrow-screen panel width. The regression test
+was shown to fail with the previous `.nextLevel` logic restored on the branch,
+not on a `main` checkout. A renderer error and this message can overwrite each
+other.

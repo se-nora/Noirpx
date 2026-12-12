@@ -38,8 +38,8 @@ once, shows "Next level failed. Start a new run." and opens the debug panel.
 New Run, Restart and other run starts clear that message and no other.
 
 No showcase scenario: the change only affects the host path for a failed level
-build. Sandbox scenarios run without `GameModel` and never request a next level,
-so none can show it. Coverage is in `AppleHostTests/LevelBuildFailureTests`.
+build. The sandbox path never requests a next level, so no scenario can show it.
+Coverage is in `AppleHostTests/LevelBuildFailureTests`.
 
 Unverified: the message on screen (the failure needs a test-only injection), a
 real build failure, iPhone and narrow-screen panel width. The regression test

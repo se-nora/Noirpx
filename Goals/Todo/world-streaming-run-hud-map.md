@@ -1,7 +1,7 @@
 ---
 id: world-streaming-run-hud-map
 title: Depth readout and explored-world map for the streamed run
-status: inprogress
+status: todo
 priority: 5
 complexity: 6
 track: noita

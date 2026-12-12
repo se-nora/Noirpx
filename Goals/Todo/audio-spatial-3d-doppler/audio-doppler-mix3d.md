@@ -9,6 +9,7 @@ depends: [audio-spatial, audio-event-velocity]
 blocked-by: []
 areas: [audio, host]
 group: audio-spatial-3d-doppler
+runner: claude
 ---
 
 ## Why

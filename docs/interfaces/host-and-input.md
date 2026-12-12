@@ -80,6 +80,11 @@ Blocking material paint inside the character body is rejected by `CaveRun.paint`
 - **Exit readout:** `SnapshotBundle.cellsToExit` is the Cave Run's
   `cellsToExitBand` floored at 0, nil in the sanctuary and in streamed runs;
   `GameModel` passes it to `DisplayListState.cellsToExit`.
+- **Exit marker:** the host passes the Cave Run's `exitBoundaryRow` to
+  `RenderFrameBuilder.make(..., exitBoundaryRow:)` (nil in the sanctuary,
+  after completion latches, and in streamed runs); the renderer draws
+  `ExitBandMarker` on that row after lighting and under the HUD, projected
+  with the frame's camera and stepped by `RenderFrame.tick`.
 - **Error handling:** `CaveRun(seed:, width:, height:)` throws
   `SimulationError.worldGenerationFailed` on invalid size (< 128×64) or layout
   failure; host surfaces error in HUD, clears on Restart/New Run.

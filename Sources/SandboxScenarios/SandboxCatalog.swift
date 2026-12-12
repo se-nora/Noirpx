@@ -21,6 +21,7 @@ public enum SandboxCatalog {
         .hazardDamageTicks,
         .paintedBlastCreatureReach,
         .playerHazardStatuses,
+        .levelExitBand,
         .guideCorridorDescent,
         .streamedLavaBand,
         .streamedBandBoundary,

@@ -829,7 +829,13 @@ same base, and rejected:
   frame without one composites with ambient 0), so a full white light shows a
   material at its own base colour, coloured light tints by multiplication, and
   nothing is pushed past
-  its base colour; the HUD is drawn unlit on top. Light enters materials, and
+  its base colour; the HUD is drawn unlit on top. The exit boundary marker
+  (`ExitBandMarker`) is drawn after lighting and under the HUD with a fixed
+  colour, so it stays bright in the dark without adding a light source. On
+  the Metal path the composite's alpha says how a pixel is lit: 255 lit, 0
+  unlit (`ExitBandMarker.unlitAlpha`, the marker's dashes); the CPU composite
+  lights the scene before drawing the marker and keeps alpha 255. Light
+  enters materials, and
   translucent ones colour it. `MaterialOptics` holds every per-material optical
   value, all presentation-only: a penetration depth (rock and other dense
   solids 1 cell, loose powders 1.5 and ash 2, ice and crystal 3, liquids 4 to

@@ -22,6 +22,7 @@ public struct RenderFrameBuilder {
     ///   - deadCreatureTracking: Tracking of dead creatures (ID -> death tick).
     ///     Updated in-place: new deaths added, old deaths removed after 6 ticks.
     ///   - pickups: Loot pickups lying in the world (CaveRun.pickups).
+    ///   - exitBoundaryRow: World row of the exit boundary (CaveRun.exitBoundaryRow).
     /// - Returns: A RenderFrame containing all renderer-visible state for this tick.
     public static func make(
         snapshot: SimulationSnapshot,
@@ -33,7 +34,8 @@ public struct RenderFrameBuilder {
         debrisSnapshots: [DebrisParticleSnapshot],
         rigidBodySnapshots: [RigidBodySnapshot],
         deadCreatureTracking: inout DeadCreatureTracking,
-        pickups: [PickupEntity] = []
+        pickups: [PickupEntity] = [],
+        exitBoundaryRow: Int? = nil
     ) -> RenderFrame {
         // 1. Material dirty rects: diff chunks (cells + thermalStates)
         let materialDirtyRects = computeMaterialDirtyRects(
@@ -91,7 +93,8 @@ public struct RenderFrameBuilder {
             projectiles: projectileSnapshots,
             debris: debrisSnapshots,
             blastFlash: blastFlash ?? BlastFlash(cells: [], tick: 0),
-            pickups: RenderPickup.make(pickups)
+            pickups: RenderPickup.make(pickups),
+            exitBoundaryRow: exitBoundaryRow
         )
         return frame
     }

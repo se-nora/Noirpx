@@ -214,7 +214,8 @@ final class ScenarioCaptureTests: XCTestCase {
 
     /// Every scenario frame is lit: the cells pass through the game's light
     /// map over `ScenarioRender.ambientLevel` before upscale and caption: each
-    /// channel is its base value times `ambientLevel` plus the light there.
+    /// channel is its base value times `ambientLevel` plus the light there. The
+    /// exit marker is drawn over the lit cells afterward.
     func testRenderAppliesLightingOverScenarioAmbient() throws {
         XCTAssertGreaterThan(ScenarioRender.ambientLevel, RenderLightSource.defaultAmbientLevel)
         XCTAssertLessThan(ScenarioRender.ambientLevel, 1)
@@ -250,13 +251,15 @@ final class ScenarioCaptureTests: XCTestCase {
         }
         XCTAssertGreaterThan(dimmed, 0, "cells away from light are dimmed toward the ambient")
 
-        var expectedFrame = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows,
+        let frameCells = ScenarioRender.frameCells(run, viewport: viewport, frame: 0)
+        XCTAssertNotEqual(frameCells, lit, "the exit marker is drawn over the lit cells")
+        var expectedFrame = upscaleNearest(frameCells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                            toWidth: width, toHeight: height)
         DisplayListRaster.composite(onto: &expectedFrame, ScenarioRender.captionList(title: scenario.title, width: width, height: height))
         var frames: [[UInt8]] = []
         _ = try ScenarioRender.render(scenario, width: width, height: height) { frames.append($0) }
         XCTAssertEqual(frames.count, 1)
-        XCTAssertEqual(frames.first, expectedFrame, "the rendered frame is the lit frame")
+        XCTAssertEqual(frames.first, expectedFrame, "the rendered frame is the lit frame with the exit marker")
     }
 
     /// An opted-in scenario's frames carry that tick's health in the caption;
@@ -284,7 +287,7 @@ final class ScenarioCaptureTests: XCTestCase {
             let target = min((frames + 1) * ScenarioRender.ticksPerFrame, scenario.durationTicks)
             while mirror.tick < target { try mirror.step() }
             let run = mirror.run
-            let cells = ScenarioRender.litCells(run, viewport: viewport, frame: UInt64(frames))
+            let cells = ScenarioRender.frameCells(run, viewport: viewport, frame: UInt64(frames))
             var expected = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                           toWidth: width, toHeight: height)
             let title = ScenarioRender.captionTitle(scenario, health: run.health)

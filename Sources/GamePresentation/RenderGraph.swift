@@ -169,7 +169,10 @@ public final class RenderGraph: Sendable {
     /// 5. Lighting layer (index 5): with `.lit(ambient:)`, applied by
     ///    `FixturePixels.applyLightMap`, the same formula as the Metal fragment
     ///    shader's `noirpxLit`. With `.unlit` (the default) it is skipped.
-    /// 6. UI layer (index 6): opaque pixels overwrite, never lit (stub: all
+    /// 6. Exit band marker: `ExitBandMarker.draw` writes the dotted line on
+    ///    `frame.exitBoundaryRow`, projected using `camera`, unlit and with
+    ///    either lighting mode. Skipped when camera or the row is nil.
+    /// 7. UI layer (index 6): opaque pixels overwrite, never lit (stub: all
     ///    transparent, no-op).
     public static func composite(
         _ layers: [LayerOutput],
@@ -259,6 +262,20 @@ public final class RenderGraph: Sendable {
                 width: viewport.columns,
                 height: viewport.rows,
                 ambient: ambient
+            )
+        }
+
+        // Exit band marker: after lighting so its colour stays fixed in the dark,
+        // before the UI so the UI wins. Drawn under `.unlit` too.
+        if let cam = camera {
+            ExitBandMarker.draw(
+                into: &composite,
+                columns: viewport.columns,
+                rows: viewport.rows,
+                boundaryRow: frame.exitBoundaryRow,
+                tick: frame.tick,
+                cameraX: Int(cam.position.x.rounded()),
+                cameraY: Int(cam.position.y.rounded())
             )
         }
 

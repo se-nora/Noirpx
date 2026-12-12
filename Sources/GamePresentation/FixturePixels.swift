@@ -456,8 +456,10 @@ public enum FixturePixels {
                     camX: viewport.center.x, camY: viewport.center.y)
 
         // Blast flash overlay (presentation only): age-based fade + shockwave
-        // ring, CPU alpha-composited over existing pixels because MetalRenderer
-        // discards alpha (fragmentMain returns float4(..., 1.0)).
+        // ring, alpha-composited over existing pixels on the CPU because Metal
+        // does not alpha-blend. Composite alpha is a lit flag, 255 = lit by the
+        // lighting pass, 0 = drawn unlit (used only by the exit band marker); no
+        // other value may be written.
         // Excluded from the snapshot digest and save format.
         if let fade = blastFlashFade(frameTick: snapshot.tick, flashTick: snapshot.blastFlash.tick),
            !snapshot.blastFlash.cells.isEmpty {
@@ -875,8 +877,10 @@ public enum FixturePixels {
         drawPickups(renderFrame.pickups, into: &pixels, width: width, height: height, camX: camX, camY: camY)
 
         // Blast flash overlay (presentation only): age-based fade + shockwave
-        // ring, CPU alpha-composited over existing pixels because MetalRenderer
-        // discards alpha (fragmentMain returns float4(..., 1.0)).
+        // ring, alpha-composited over existing pixels on the CPU because Metal
+        // does not alpha-blend. Composite alpha is a lit flag, 255 = lit by the
+        // lighting pass, 0 = drawn unlit (used only by the exit band marker); no
+        // other value may be written.
         // Excluded from the snapshot digest and save format.
         if let fade = blastFlashFade(frameTick: renderFrame.tick, flashTick: renderFrame.blastFlash.tick),
            !renderFrame.blastFlash.cells.isEmpty {

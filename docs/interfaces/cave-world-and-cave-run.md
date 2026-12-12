@@ -319,6 +319,7 @@ public struct CaveRun {
     public var cellsToExitBand: Int { character.position.y - exitBandY }
     internal var levelComplete: Bool = false
     public var isLevelComplete: Bool { levelComplete }
+    public var exitBoundaryRow: Int? { get }              // exitBandY, or nil (see "Exit boundary marker")
     internal private(set) var fallLimit: Int
     public var schedule: SimulationSchedule { simulation.schedule }
 
@@ -463,6 +464,7 @@ showcase scenarios (`SandboxRunner`) use it.
   world. **The exit-band completion rule still applies**: `exitBandY = extents.minY + height / 16`,
   so a character whose bottom row (`character.position.y`) is at or below
   `exitBandY` will complete the level (y grows upward; the band is at the bottom). `fallLimit` is `-4`.
+  `exitBoundaryRow` publishes that row (4 in a 72-row world) until completion latches.
 - Fail-closed: width or height outside 8...1024 throws
   `SimulationError.worldGenerationFailed` (never clamped); a non-empty cell
   outside the world, or a player body (5 × 9 from `playerPosition`) that does
@@ -552,6 +554,25 @@ tick ends after step 7):
 Once `outcome != .playing`, further `advance` calls are no-ops (input frozen,
 paint disabled by host); pickups stop moving and ageing. Insufficient descent (grounded mid-shaft) is detected
 by the test harness as `insufficientDescent`, not as a `CaveRun.Outcome`.
+
+### Exit boundary marker
+
+`exitBoundaryRow` publishes `exitBandY` for hosts that mark the level exit.
+It is nil in a sanctuary (no exit band) and once completion has latched; a
+dead run still publishes it. The simulation never reads it back.
+`RenderFrameBuilder.make(..., exitBoundaryRow:)` copies it into
+`RenderFrame.exitBoundaryRow`, and `ExitBandMarker` draws that row as a
+dotted line one cell high across the visible columns: dash cells take the
+fixed bright `ExitBandMarker.color`, gap cells keep the scene underneath.
+The dash phase is keyed to world x (`isDash(worldX:tick:)`: `dashLength` 2
+of every `period` 4 cells), so the line scrolls with the camera, and it
+steps one cell every `stepTicks` = 8 simulation ticks, so it animates only
+with the tick. It is drawn after lighting and under the UI, adds no light
+source, and projects its row with the same camera as the chunk raster
+(`screenRow(boundaryRow:cameraY:rows:)`). `RenderGraph.composite` draws it
+with its camera and `frame.tick`; `ScenarioRender.frameCells` draws it over
+a Cave Run's lit cells in showcase videos, with the viewport's camera and the
+snapshot tick.
 
 ### Creature death outputs
 

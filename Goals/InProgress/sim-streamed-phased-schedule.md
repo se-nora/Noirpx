@@ -68,12 +68,14 @@ Unverified:
   unknown.
 - No physical-iPhone timing. The headless-app Streamed Run row in PLAN.md is
   still the scan measurement.
+- The `guide-corridor-descent` video was rendered but its frames were not viewed
+  (frame extraction was not permitted in the pass).
 
 Left over:
 - The 256 acting-cell budget is derived on scan; the phased `--streaming` peak is
   248 (225 before). Follow-up: `streamed-acting-budget-phased`.
   `persistent-lava-budget-and-balance` still quotes the 225 peak.
-- Three doc comments in `Sources/AppleHost/SimulationWorker.swift`
+- Three doc comments in `AppleHost/SimulationWorker.swift`
   (`hostPhasedWorkerCount`, `init(phasedWorkerCount:)`,
   `CaveRunSession.phasedWorkerCount`) name only the Cave Run; they now apply to
   streamed runs too. For `world-streaming-host-priority-residency`, which edits

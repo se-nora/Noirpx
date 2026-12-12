@@ -99,6 +99,20 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     var atlasForTesting: ChunkAtlas? { atlas }
     var atlasSyncForTesting: AtlasSyncState? { atlasSync }
 
+    /// Frames committed and not yet completed, across the lit and canvas paths.
+    private static let maxFramesInFlight = 3
+    /// Every drawn frame holds one permit until its command buffer completes.
+    let frameGate = FrameInFlightGate(limit: MetalRenderer.maxFramesInFlight)
+    /// The lit path's textures and buffers, one slot per frame in flight.
+    let lightingRing: LightingFrameRing
+
+    /// The frame steps a test can make fail.
+    enum FrameStep: CaseIterable {
+        case commandBuffer, computeEncoder, renderEncoder
+    }
+    /// Test seam: this step of every frame fails as if Metal returned nil.
+    var failingStepForTesting: FrameStep?
+
     // Weak reference to GameModel for renderFrame access
     private weak var gameModel: GameModel?
 
@@ -133,6 +147,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         self.onLightMapTime = onLightMapTime
         self.onFrameTime = onFrameTime
         self.onUpdate = onUpdate
+        self.lightingRing = LightingFrameRing(device: device, slotCount: Self.maxFramesInFlight)
         super.init()
         do {
             guard let queue = device.makeCommandQueue() else {
@@ -510,22 +525,23 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                        width: viewport.width, height: viewport.height))
         presentedHUDOnly = nil
 
-        guard let queue, let pipeline, let target = frameTargetProvider(view) else { return }
+        guard let queue, let pipeline else { return }
+        let permit = frameGate.acquire()
+        defer { permit.releaseIfUnused() }
+        guard let target = frameTargetProvider(view) else { return }
         let descriptor = Self.renderPass(for: target, clearColor: view.clearColor)
+        lightingRing.beginFrame()
 
         let textureWidth = viewport.columns
         let textureHeight = viewport.rows
-        let textureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm, width: textureWidth, height: textureHeight, mipmapped: false
-        )
-        textureDescriptor.usage = [MTLTextureUsage.shaderRead, MTLTextureUsage.shaderWrite]
-        let hudTextureDescriptor = MTLTextureDescriptor.texture2DDescriptor(
-            pixelFormat: .rgba8Unorm, width: worldHUDCanvas.width, height: worldHUDCanvas.height, mipmapped: false
-        )
-        hudTextureDescriptor.usage = [MTLTextureUsage.shaderRead]
-        guard let materialTexture = device.makeTexture(descriptor: textureDescriptor),
-              let lightTexture = device.makeTexture(descriptor: textureDescriptor),
-              let hudTexture = device.makeTexture(descriptor: hudTextureDescriptor),
+        guard let materialTexture = lightingRing.texture(.materialTexture, width: textureWidth, height: textureHeight,
+                                                         pixelFormat: .rgba8Unorm, usage: [.shaderRead, .shaderWrite]),
+              let lightTexture = lightingRing.texture(.lightTexture, width: textureWidth, height: textureHeight,
+                                                      pixelFormat: .rgba8Unorm, usage: [.shaderRead, .shaderWrite]),
+              let hudTexture = lightingRing.texture(.hudTexture, width: worldHUDCanvas.width,
+                                                    height: worldHUDCanvas.height,
+                                                    pixelFormat: .rgba8Unorm, usage: [.shaderRead]),
+              failingStepForTesting != .commandBuffer,
               let buffer = queue.makeCommandBuffer() else {
             report("Could not create Metal frame resources.")
             return
@@ -798,12 +814,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         } else {
             // No HUD state: clear HUD texture to fully transparent.
             lastHUDPlacement = nil
-            let empty = [UInt8](repeating: 0, count: worldHUDCanvas.width * worldHUDCanvas.height * 4)
-            empty.withUnsafeBytes { bytes in
-                hudTexture.replace(region: MTLRegionMake2D(0, 0, worldHUDCanvas.width, worldHUDCanvas.height),
-                                   mipmapLevel: 0, withBytes: bytes.baseAddress!,
-                                   bytesPerRow: worldHUDCanvas.width * 4)
-            }
+            Self.clearHUD(hudTexture, canvas: worldHUDCanvas)
         }
 
         // Upload composited material + overlays to materialTexture
@@ -824,12 +835,14 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         )
         var gpuLightingEncoded = false
         if let lightingPipeline, let lightingThreadgroup {
-            if let attenuationTexture = LightAttenuationMask.makeTexture(
-                device: device,
-                texels: attenuation,
+            if let attenuationTexture = lightingRing.texture(
+                .attenuationTexture,
                 width: textureWidth,
-                height: textureHeight
-            ) {
+                height: textureHeight,
+                pixelFormat: LightAttenuationMask.pixelFormat,
+                usage: [.shaderRead]
+            ), LightAttenuationMask.fill(attenuationTexture, texels: attenuation,
+                                         width: textureWidth, height: textureHeight) {
                 let packedLights = LightingPass.packedLights(
                     from: renderFrame.lightSources,
                     camera: lightingCamera,
@@ -839,13 +852,18 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 let tileLists = LightTileLists(lights: packedLights, width: textureWidth, height: textureHeight)
                 // Metal buffers cannot be empty: an unused placeholder element
                 // stands in for no lights or no list entries.
-                let lightBuffer = makeSharedBuffer(packedLights.isEmpty ? [GPULight.zero] : packedLights)
-                let tileOffsetsBuffer = makeSharedBuffer(tileLists.offsets)
-                let tileIndicesBuffer = makeSharedBuffer(
-                    tileLists.lightIndices.isEmpty ? [UInt32(0)] : tileLists.lightIndices
+                let lightBuffer = lightingRing.buffer(
+                    .lightBuffer,
+                    holding: packedLights.isEmpty ? [GPULight.zero] : packedLights
+                )
+                let tileOffsetsBuffer = lightingRing.buffer(.tileOffsetsBuffer, holding: tileLists.offsets)
+                let tileIndicesBuffer = lightingRing.buffer(
+                    .tileIndicesBuffer,
+                    holding: tileLists.lightIndices.isEmpty ? [UInt32(0)] : tileLists.lightIndices
                 )
                 if let lightBuffer, let tileOffsetsBuffer, let tileIndicesBuffer {
-                    if let encoder = buffer.makeComputeCommandEncoder() {
+                    if let encoder = failingStepForTesting == .computeEncoder
+                        ? nil : buffer.makeComputeCommandEncoder() {
                         encoder.setComputePipelineState(lightingPipeline)
                         encoder.setTexture(lightTexture, index: LightingShaderSource.outputTextureIndex)
                         encoder.setTexture(attenuationTexture, index: LightingShaderSource.attenuationTextureIndex)
@@ -906,7 +924,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         onLightMapTime(lightMicros)
 
         // Draw
-        guard let encoder = buffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+        guard let encoder = failingStepForTesting == .renderEncoder
+            ? nil : buffer.makeRenderCommandEncoder(descriptor: descriptor) else {
             report("Could not create render encoder.")
             return
         }
@@ -928,7 +947,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.endEncoding()
         target.finish(buffer)
         observeFrameFailure(of: buffer)
-        buffer.commit()
+        permit.commit(buffer)
+        lightingRing.didCommit(buffer)
     }
 
     /// Renders the loading screen through the Metal pipeline at HUD canvas
@@ -941,6 +961,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         frameStart: Double,
         frameIntervalUs: UInt64?
     ) {
+        let permit = frameGate.acquire()
+        defer { permit.releaseIfUnused() }
         guard let target = frameTargetProvider(view),
               let canvas = HUDCanvas(destinationWidth: target.texture.width,
                                      destinationHeight: target.texture.height) else { return }
@@ -951,7 +973,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         guard let baseTexture = makeCanvasTexture(DisplayListRaster.overlay(list),
                                                   width: list.width, height: list.height, canvas: canvas) else { return }
         if let interval = frameIntervalUs { onFrameTime(interval) }
-        _ = drawCanvasQuad(into: target, base: baseTexture, hud: blankTexture(), placement: canvas.placement)
+        _ = drawCanvasQuad(into: target, base: baseTexture, hud: blankTexture(), placement: canvas.placement,
+                           permit: permit)
     }
 
     /// HUD-only draw path for screens without a world render frame (title, settings, paused, died).
@@ -980,6 +1003,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
            presented.drawableSize == view.drawableSize {
             return
         }
+        let permit = frameGate.acquire()
+        defer { permit.releaseIfUnused() }
         guard let target = frameTargetProvider(view) else { return }
 
         let rasterStart = CFAbsoluteTimeGetCurrent()
@@ -995,7 +1020,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         guard let hudTexture = makeCanvasTexture(hudRaster, width: displayList.width,
                                                  height: displayList.height, canvas: canvas) else { return }
         if let interval = frameIntervalUs { onFrameTime(interval) }
-        if drawCanvasQuad(into: target, base: blankTexture(), hud: hudTexture, placement: canvas.placement) {
+        if drawCanvasQuad(into: target, base: blankTexture(), hud: hudTexture, placement: canvas.placement,
+                          permit: permit) {
             presentedHUDOnly = (state: state, canvas: canvas, drawableSize: view.drawableSize)
         }
     }
@@ -1056,9 +1082,21 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         }
         guard upload.count >= canvas.width * canvas.height * 4 else {
             report("HUD raster is \(upload.count) bytes; expected \(canvas.width * canvas.height * 4) for the HUD canvas.")
+            // A reused texture would otherwise show an older frame's HUD.
+            Self.clearHUD(texture, canvas: canvas)
             return
         }
         upload.withUnsafeBytes { bytes in
+            texture.replace(region: MTLRegionMake2D(0, 0, canvas.width, canvas.height),
+                            mipmapLevel: 0, withBytes: bytes.baseAddress!,
+                            bytesPerRow: canvas.width * 4)
+        }
+    }
+
+    /// Fills a canvas-sized HUD texture with fully transparent pixels.
+    private static func clearHUD(_ texture: MTLTexture, canvas: HUDCanvas) {
+        let empty = [UInt8](repeating: 0, count: canvas.width * canvas.height * 4)
+        empty.withUnsafeBytes { bytes in
             texture.replace(region: MTLRegionMake2D(0, 0, canvas.width, canvas.height),
                             mipmapLevel: 0, withBytes: bytes.baseAddress!,
                             bytesPerRow: canvas.width * 4)
@@ -1094,17 +1132,21 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     }
 
     /// Draws base + HUD into `placement` (drawable pixels) with ambient=1.0 and no light.
-    /// Returns whether the frame was committed for presentation.
+    /// Returns whether the frame was committed for presentation; committing
+    /// spends `permit`.
     @discardableResult
     private func drawCanvasQuad(into target: FrameTarget,
-                                base: MTLTexture?, hud: MTLTexture?, placement: DisplayRect) -> Bool {
+                                base: MTLTexture?, hud: MTLTexture?, placement: DisplayRect,
+                                permit: FramePermit) -> Bool {
         guard let queue, let pipeline, let base, let hud, let light = blankTexture(),
+              failingStepForTesting != .commandBuffer,
               let commandBuffer = queue.makeCommandBuffer() else {
             report("Could not create Metal frame resources.")
             return false
         }
         let descriptor = Self.renderPass(for: target, clearColor: MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1))
-        guard let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
+        guard let encoder = failingStepForTesting == .renderEncoder
+            ? nil : commandBuffer.makeRenderCommandEncoder(descriptor: descriptor) else {
             report("Could not create render encoder.")
             return false
         }
@@ -1127,22 +1169,13 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         encoder.endEncoding()
         target.finish(commandBuffer)
         observeFrameFailure(of: commandBuffer)
-        commandBuffer.commit()
+        permit.commit(commandBuffer)
         return true
     }
 
     private func report(_ message: String) {
         NSLog("%@", message)
         DispatchQueue.main.async { [onError] in onError(message) }
-    }
-
-    /// Shared-storage buffer holding `values`; nil when `values` is empty or
-    /// Metal cannot allocate it.
-    private func makeSharedBuffer<Element>(_ values: [Element]) -> MTLBuffer? {
-        values.withUnsafeBytes { bytes in
-            guard let baseAddress = bytes.baseAddress, bytes.count > 0 else { return nil }
-            return device.makeBuffer(bytes: baseAddress, length: bytes.count, options: .storageModeShared)
-        }
     }
 
     private func reportLightingFailureOnce(_ message: String) {

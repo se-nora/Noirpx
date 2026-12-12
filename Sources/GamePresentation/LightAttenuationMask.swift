@@ -39,7 +39,19 @@ extension LightAttenuationMask {
             mipmapped: false
         )
         descriptor.usage = [.shaderRead]
-        guard let texture = device.makeTexture(descriptor: descriptor) else { return nil }
+        guard let texture = device.makeTexture(descriptor: descriptor),
+              fill(texture, texels: texels, width: width, height: height) else { return nil }
+        return texture
+    }
+
+    /// Overwrites `texture` with `texels` in half precision; false when
+    /// `width` or `height` is not positive, `texels` holds fewer than
+    /// `width * height` values, the texture is not `width` x `height` in
+    /// `pixelFormat`, or the half-precision conversion fails.
+    public static func fill(_ texture: MTLTexture, texels: [Texel], width: Int, height: Int) -> Bool {
+        guard width > 0, height > 0, texels.count >= width * height,
+              texture.width == width, texture.height == height,
+              texture.pixelFormat == pixelFormat else { return false }
         let rowBytes = bytesPerRow(width: width)
         let channelsPerRow = width * Texel.scalarCount
         // Half-precision bit patterns; `Float16` is unavailable on x86_64 macOS.
@@ -61,7 +73,7 @@ extension LightAttenuationMask {
                 return vImageConvert_PlanarFtoPlanar16F(&floats, &rounded, vImage_Flags(kvImageNoFlags))
             }
         }
-        guard status == kvImageNoError else { return nil }
+        guard status == kvImageNoError else { return false }
         halves.withUnsafeBytes { bytes in
             texture.replace(
                 region: MTLRegionMake2D(0, 0, width, height),
@@ -70,7 +82,7 @@ extension LightAttenuationMask {
                 bytesPerRow: rowBytes
             )
         }
-        return texture
+        return true
     }
 }
 #endif

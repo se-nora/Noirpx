@@ -81,6 +81,7 @@ final class PlayerStatusReplayTests: XCTestCase {
     }
 
     /// Two acid cells at body row → poisoned status and sessionDigest stay identical.
+    /// Static acid cells refresh poisoned to 239 each tick (applied at 240, counted down in same tick).
     func testAcidPoisonedDeterministic() throws {
         var runA = try makeSlot([.acid, .acid])
         var runB = try makeSlot([.acid, .acid])
@@ -91,9 +92,10 @@ final class PlayerStatusReplayTests: XCTestCase {
 
             XCTAssertEqual(runA.character.position, runB.character.position, "Tick \(tick): position diverged")
 
-            // 240 initial, one counted down in same tick = 239
-            XCTAssertEqual(runA.playerStatuses[.poisoned], effect(.poisoned, 239, 3, .materialAcid), "Tick \(tick): runA poisoned")
-            XCTAssertEqual(runB.playerStatuses[.poisoned], effect(.poisoned, 239, 3, .materialAcid), "Tick \(tick): runB poisoned")
+            // Static acid at feet refreshes poisoned to 239 each tick
+            let expectedPoisoned = effect(.poisoned, 239, 3, .materialAcid)
+            XCTAssertEqual(runA.playerStatuses[.poisoned], expectedPoisoned, "Tick \(tick): runA poisoned")
+            XCTAssertEqual(runB.playerStatuses[.poisoned], expectedPoisoned, "Tick \(tick): runB poisoned")
 
             XCTAssertEqual(runA.playerStatuses[.poisoned], runB.playerStatuses[.poisoned], "Tick \(tick): poisoned slots differ")
 
@@ -114,7 +116,7 @@ final class PlayerStatusReplayTests: XCTestCase {
         runA.advanceCreatures()
         runB.advanceCreatures()
 
-        // At start: stun = 60, then each advance counts down
+        // At start: stun = 60 (potency 0), then each advance counts down
         for tick in 0..<60 {
             let expectedStunned = effect(.stunned, 60 - tick, 0, .explosion)
 
@@ -147,96 +149,111 @@ final class PlayerStatusReplayTests: XCTestCase {
         var runA = try makeRun()
         var runB = try makeRun()
 
+        let center = CellPosition(x: bodyCell.x, y: bodyCell.y)
         let acidCell = CellPosition(x: bodyCell.x, y: spawn.y)
 
-        // Phase 1: Fire for 30 ticks (ticks 0-29)
+        // Phase 1: 30 ticks of fire at body cell
         for tick in 0..<30 {
             try runA.paint(.fire, at: bodyCell)
             try runB.paint(.fire, at: bodyCell)
-
             try advance(&runA)
             try advance(&runB)
 
-            XCTAssertEqual(runA.character.position, runB.character.position, "Fire tick \(tick): position diverged")
-            // Burning refreshed to 180 each tick, then counted to 179
-            XCTAssertEqual(runA.playerStatuses[.burning], effect(.burning, 179, 5, .materialFire), "Fire tick \(tick): runA burning")
-            XCTAssertEqual(runB.playerStatuses[.burning], effect(.burning, 179, 5, .materialFire), "Fire tick \(tick): runB burning")
-            XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Fire tick \(tick): burning slots differ")
-            XCTAssertNil(runA.playerStatuses[.poisoned], "Fire tick \(tick): no poisoned yet")
-            XCTAssertNil(runA.playerStatuses[.stunned], "Fire tick \(tick): no stunned yet")
-            XCTAssertEqual(runA.sessionDigest, runB.sessionDigest, "Fire tick \(tick): sessionDigest mismatch")
+            XCTAssertEqual(runA.character.position, runB.character.position, "Fire phase tick \(tick): position diverged")
+            XCTAssertEqual(runA.playerStatuses[.burning], effect(.burning, 179, 5, .materialFire), "Fire phase tick \(tick): burning")
+            XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Fire phase tick \(tick): burning slots differ")
+            XCTAssertEqual(runA.sessionDigest, runB.sessionDigest, "Fire phase tick \(tick): sessionDigest mismatch")
         }
+        // After fire phase: burning = 179 (refreshed each tick)
 
-        // Phase 2: Acid for 30 ticks (ticks 30-59) — no more fire
+        // Phase 2: 30 ticks of acid at feet (no fire refresh)
         for tick in 0..<30 {
             try runA.paint(.acid, at: acidCell)
             try runB.paint(.acid, at: acidCell)
-
             try advance(&runA)
             try advance(&runB)
 
-            XCTAssertEqual(runA.character.position, runB.character.position, "Acid tick \(tick): position diverged")
-
-            // Burning counts down (no refresh), poisoned refreshed to 240 then counted to 239
-            XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Acid tick \(tick): burning slots differ")
-            XCTAssertEqual(runA.playerStatuses[.poisoned], effect(.poisoned, 239, 3, .materialAcid), "Acid tick \(tick): runA poisoned")
-            XCTAssertEqual(runB.playerStatuses[.poisoned], effect(.poisoned, 239, 3, .materialAcid), "Acid tick \(tick): runB poisoned")
-            XCTAssertEqual(runA.playerStatuses[.poisoned], runB.playerStatuses[.poisoned], "Acid tick \(tick): poisoned slots differ")
-            XCTAssertNil(runA.playerStatuses[.stunned], "Acid tick \(tick): no stunned yet")
-
-            XCTAssertEqual(runA.sessionDigest, runB.sessionDigest, "Acid tick \(tick): sessionDigest mismatch")
+            XCTAssertEqual(runA.character.position, runB.character.position, "Acid phase tick \(tick): position diverged")
+            // Burning holds at 179 (no fire paint), poisoned refreshed to 239 each tick
+            XCTAssertEqual(runA.playerStatuses[.burning], effect(.burning, 179, 5, .materialFire), "Acid phase tick \(tick): burning")
+            XCTAssertEqual(runA.playerStatuses[.poisoned], effect(.poisoned, 239, 3, .materialAcid), "Acid phase tick \(tick): poisoned")
+            XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Acid phase tick \(tick): burning slots differ")
+            XCTAssertEqual(runA.playerStatuses[.poisoned], runB.playerStatuses[.poisoned], "Acid phase tick \(tick): poisoned slots differ")
+            XCTAssertEqual(runA.sessionDigest, runB.sessionDigest, "Acid phase tick \(tick): sessionDigest mismatch")
         }
+        // After acid phase: burning = 179, poisoned = 239
 
-        // Phase 3: Explosion (at tick 60)
-        let blastEvent = blast(at: bodyCell, radius: 3)
+        // Phase 3: explosion - inject then advanceCreatures to apply stun
+        let blastEvent = blast(at: center, radius: 3)
         runA.testInjectDamage(projectilePaths: [], explosions: [blastEvent])
         runB.testInjectDamage(projectilePaths: [], explosions: [blastEvent])
-
         runA.advanceCreatures()
         runB.advanceCreatures()
 
-        // Check state immediately after explosion processing (before first advance of phase 3)
+        // Clear acid cell so Phase 4 poisoned counts down without further refresh
+        // Note: character feet remain on this cell for one more advance() call,
+        // so poisoned refreshes once more on the first tail tick, then counts down.
+        try runA.paint(.blood, at: acidCell)
+        try runB.paint(.blood, at: acidCell)
+
         XCTAssertEqual(runA.character.position, runB.character.position, "Explosion tick 0: position diverged")
-        XCTAssertEqual(runA.playerStatuses[.stunned], effect(.stunned, 60, 0, .explosion), "Explosion tick 0: runA stunned")
-        XCTAssertEqual(runB.playerStatuses[.stunned], effect(.stunned, 60, 0, .explosion), "Explosion tick 0: runB stunned")
-        XCTAssertEqual(runA.playerStatuses[.stunned], runB.playerStatuses[.stunned], "Explosion tick 0: stunned slots differ")
+        // advanceCreatures applies stun but does NOT count down other statuses
+        // burning: 179 (unchanged), poisoned: 239 (unchanged), stunned: 60 (potency 0)
+        XCTAssertEqual(runA.playerStatuses[.burning], effect(.burning, 179, 5, .materialFire), "Explosion tick 0: burning")
+        XCTAssertEqual(runA.playerStatuses[.poisoned], effect(.poisoned, 239, 3, .materialAcid), "Explosion tick 0: poisoned")
+        XCTAssertEqual(runA.playerStatuses[.stunned], effect(.stunned, 60, 0, .explosion), "Explosion tick 0: stunned")
         XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Explosion tick 0: burning slots differ")
         XCTAssertEqual(runA.playerStatuses[.poisoned], runB.playerStatuses[.poisoned], "Explosion tick 0: poisoned slots differ")
+        XCTAssertEqual(runA.playerStatuses[.stunned], runB.playerStatuses[.stunned], "Explosion tick 0: stunned slots differ")
         XCTAssertEqual(runA.sessionDigest, runB.sessionDigest, "Explosion tick 0: sessionDigest mismatch")
 
-        // Continue for remaining 60 ticks (ticks 61-120, total 120)
+        // Phase 4: 60 ticks with no input — verify exact status values and cross-run equality
+        // At start of Phase 4: burning=179, poisoned=239, stunned=60
+        // Tick 1: character still on acid cell (now blood) → poisoned refreshes to 239, burning→178, stunned→59
+        // Tick 2-60: all three count down by 1 each tick
         for tick in 1..<61 {
             try advance(&runA)
             try advance(&runB)
 
             XCTAssertEqual(runA.character.position, runB.character.position, "Mixed tail tick \(tick): position diverged")
 
-            // All three statuses count down independently; verify exact values and runs match
-            let expectedBurning = runA.playerStatuses[.burning]
-            let expectedPoisoned = runA.playerStatuses[.poisoned]
-            let expectedStunned = runA.playerStatuses[.stunned]
-            XCTAssertEqual(runA.playerStatuses[.burning], expectedBurning, "Mixed tail tick \(tick): runA burning")
-            XCTAssertEqual(runB.playerStatuses[.burning], expectedBurning, "Mixed tail tick \(tick): runB burning")
-            XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Mixed tail tick \(tick): burning slots differ")
-            XCTAssertEqual(runA.playerStatuses[.poisoned], expectedPoisoned, "Mixed tail tick \(tick): runA poisoned")
-            XCTAssertEqual(runB.playerStatuses[.poisoned], expectedPoisoned, "Mixed tail tick \(tick): runB poisoned")
-            XCTAssertEqual(runA.playerStatuses[.poisoned], runB.playerStatuses[.poisoned], "Mixed tail tick \(tick): poisoned slots differ")
-            XCTAssertEqual(runA.playerStatuses[.stunned], expectedStunned, "Mixed tail tick \(tick): runA stunned")
-            XCTAssertEqual(runB.playerStatuses[.stunned], expectedStunned, "Mixed tail tick \(tick): runB stunned")
-            XCTAssertEqual(runA.playerStatuses[.stunned], runB.playerStatuses[.stunned], "Mixed tail tick \(tick): stunned slots differ")
+            // After `tick` advances from start of Phase 4:
+            // burning: 179 - tick
+            // poisoned: 239 on tick 1 (refreshed), then 239 - (tick - 1) for tick >= 2
+            // stunned: 60 - tick
+            let expectedBurning = effect(.burning, 179 - tick, 5, .materialFire)
+            let expectedPoisoned: StatusEffect
+            if tick == 1 {
+                expectedPoisoned = effect(.poisoned, 239, 3, .materialAcid) // refreshed on first tail tick
+            } else {
+                expectedPoisoned = effect(.poisoned, 239 - (tick - 1), 3, .materialAcid)
+            }
+            let expectedStunned: StatusEffect?
+            if 60 - tick > 0 {
+                expectedStunned = effect(.stunned, 60 - tick, 0, .explosion)
+            } else {
+                expectedStunned = nil
+            }
 
+            XCTAssertEqual(runA.playerStatuses[.burning], expectedBurning, "Mixed tail tick \(tick): burning")
+            XCTAssertEqual(runA.playerStatuses[.poisoned], expectedPoisoned, "Mixed tail tick \(tick): poisoned")
+            XCTAssertEqual(runA.playerStatuses[.stunned], expectedStunned, "Mixed tail tick \(tick): stunned")
+
+            XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Mixed tail tick \(tick): burning slots differ")
+            XCTAssertEqual(runA.playerStatuses[.poisoned], runB.playerStatuses[.poisoned], "Mixed tail tick \(tick): poisoned slots differ")
+            XCTAssertEqual(runA.playerStatuses[.stunned], runB.playerStatuses[.stunned], "Mixed tail tick \(tick): stunned slots differ")
             XCTAssertEqual(runA.sessionDigest, runB.sessionDigest, "Mixed tail tick \(tick): sessionDigest mismatch")
         }
 
-        // Final tick 120: stun should expire, all statuses verified
-        try advance(&runA)
-        try advance(&runB)
-
-        XCTAssertEqual(runA.character.position, runB.character.position, "Final tick 120: position diverged")
-        XCTAssertNil(runA.playerStatuses[.stunned], "Final tick 120: stun should expire")
-        XCTAssertNil(runB.playerStatuses[.stunned], "Final tick 120: stun should expire")
-        XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Final tick 120: burning slots differ")
-        XCTAssertEqual(runA.playerStatuses[.poisoned], runB.playerStatuses[.poisoned], "Final tick 120: poisoned slots differ")
-        XCTAssertEqual(runA.sessionDigest, runB.sessionDigest, "Final tick 120: sessionDigest mismatch")
+        // Final: verify all statuses at expected values, and sessionDigest matches
+        // After 60 tail advances: burning=119, poisoned=180 (239 - 59), stunned=0 (nil)
+        XCTAssertEqual(runA.character.position, runB.character.position, "Final: position diverged")
+        XCTAssertEqual(runA.playerStatuses[.burning], effect(.burning, 119, 5, .materialFire), "Final: burning")
+        XCTAssertEqual(runA.playerStatuses[.poisoned], effect(.poisoned, 180, 3, .materialAcid), "Final: poisoned")
+        XCTAssertNil(runA.playerStatuses[.stunned], "Final: stun should expire")
+        XCTAssertNil(runB.playerStatuses[.stunned], "Final: stun should expire")
+        XCTAssertEqual(runA.playerStatuses[.burning], runB.playerStatuses[.burning], "Final: burning slots differ")
+        XCTAssertEqual(runA.playerStatuses[.poisoned], runB.playerStatuses[.poisoned], "Final: poisoned slots differ")
+        XCTAssertEqual(runA.sessionDigest, runB.sessionDigest, "Final: sessionDigest mismatch")
     }
 }

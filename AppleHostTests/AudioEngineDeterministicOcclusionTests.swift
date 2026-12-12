@@ -116,6 +116,7 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
     // MARK: - Tests
 
     /// With no world provider, occlusion gain is 1.0 and the buffer amplitude is unchanged.
+    /// The spatial gain is computed at play time using the play-time listener position.
     func testNilProviderGainIsOne() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
         let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
@@ -317,9 +318,10 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
     }
 
     /// deterministicSink receives the occluded volume (not pre-occlusion) for 1/2/3 occluders.
+    /// All values use drain-time listener position (which equals play-time in this test).
     func testDeterministicSinkReceivesOccludedVolume() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let spatialGain = Float(1.0 - (3.0 / 60.0))  // Event at (3, 0), listener at (0, 0): distance 3
+        // Event at (3, 0), listener at (0, 0): distance 3 → spatial gain = 1 - 3/60 = 57/60 = 0.95
 
         // One occluder at (1, 0) → occlusion gain 0.5
         var (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
@@ -329,6 +331,7 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         _ = engine.renderDeterministicBuffer()!
         let records1 = collector.all
         XCTAssertEqual(records1.count, 1)
+        let spatialGain = Float(1.0 - (3.0 / 60.0))
         XCTAssertEqual(records1[0].volume, spatialGain * 0.5, accuracy: 0.001,
                        "deterministicSink should receive occluded volume (spatial * 0.5)")
 
@@ -357,12 +360,13 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
                        "deterministicSink should receive occluded volume (spatial * 0.125)")
     }
 
-    /// When listener moves between play() and drain, the 60-cell bound is enforced at drain time.
-    func testListenerMoveEnforcesMaxDistanceAtDrain() {
+    /// Listener move after play() does NOT change spatial gain or maxDistance bound.
+    /// The play-time listener snapshot is used for both.
+    func testListenerMoveDoesNotChangeGainOrMaxDistance() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
         let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
 
-        // Play with listener at origin: event at (10, 0) → within 60 cells, would be audible
+        // Play with listener at origin: event at (10, 0) → within 60 cells
         engine.listenerPosition = cell(0, 0)
         engine.worldProvider = nil
         engine.setDrainEnabled(false)
@@ -371,47 +375,48 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         // Move listener far away (beyond maxDistance) before drain
         engine.listenerPosition = cell(100, 0)
 
-        // Drain — event should be silent because distance >= 60 at drain time
+        // Drain — event should STILL be audible because maxDistance uses play-time listener (distance 10)
         engine.setDrainEnabled(true)
         let buffer = engine.renderDeterministicBuffer()!
 
-        // Buffer should be all zeros (silent)
+        // Buffer should NOT be silent - spatial gain based on play-time listener (distance 10)
         let maxVal = maxSample(buffer)
-        XCTAssertEqual(maxVal, 0.0, accuracy: 0.0001,
-                       "Event beyond maxDistance at drain time should produce silence")
+        let expectedGain = Float(1.0 - (10.0 / 60.0))
+        XCTAssertEqual(maxVal, expectedGain * 0.5, accuracy: 0.001,
+                       "Event should use play-time listener for maxDistance, not drain-time")
 
-        // deterministicSink should receive volume 0
+        // deterministicSink should receive the play-time spatial gain
         let records = collector.all
         XCTAssertEqual(records.count, 1, "Exactly one deterministicSink call expected")
-        XCTAssertEqual(records[0].volume, 0.0, accuracy: 0.0001,
-                       "deterministicSink should receive 0 volume when listener moved beyond maxDistance")
+        XCTAssertEqual(records[0].volume, expectedGain, accuracy: 0.001,
+                       "deterministicSink should receive play-time spatial gain")
     }
 
-    /// When listener moves between play() and drain, occlusion uses drain-time listener position.
-    func testListenerMoveUsesDrainTimeOcclusion() {
+    /// Listener move after play() does NOT change occlusion.
+    /// The play-time listener snapshot is used for occlusion.
+    func testListenerMoveDoesNotChangeOcclusion() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
         let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
 
-        // Play with listener at (0, 0): event at (3, 0), occluder at (1, 0) would give 0.5 occlusion
+        // Play with listener at (0, 0): event at (3, 0), occluder at (1, 0) between them
         engine.listenerPosition = cell(0, 0)
-        // No occluders at play time
-        engine.worldProvider = MapProvider(cells: [:])
+        engine.worldProvider = MapProvider(cells: [cell(1, 0): .solid])
         engine.setDrainEnabled(false)
         engine.play(explosion(x: 3, y: 0, tick: 1))
 
         // Move listener to (10, 0) and add occluder between new listener and event
-        // New listener at (10, 0), event at (3, 0): distance 7, occluder at (5, 0) between them
+        // This should NOT affect the result because occlusion uses play-time listener
         engine.listenerPosition = cell(10, 0)
         engine.worldProvider = MapProvider(cells: [cell(5, 0): .solid])
 
-        // Drain — occlusion should use drain-time listener position
+        // Drain — occlusion should use play-time listener position
         engine.setDrainEnabled(true)
         _ = engine.renderDeterministicBuffer()!
 
         let records = collector.all
         XCTAssertEqual(records.count, 1)
-        let spatialGain = Float(1.0 - (7.0 / 60.0))  // distance 7 at drain time
+        let spatialGain = Float(1.0 - (3.0 / 60.0))  // distance 3 at play time
         XCTAssertEqual(records[0].volume, spatialGain * 0.5, accuracy: 0.001,
-                       "deterministicSink should use drain-time listener position for occlusion")
+                       "deterministicSink should use play-time listener position for occlusion")
     }
 }

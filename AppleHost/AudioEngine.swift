@@ -915,10 +915,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // item that passes the retrigger cooldown is mixed in full at an
             // offset derived from its event tick, never from the batch, so
             // batching on audioQueue cannot change the buffer.
-            // Capture provider and listener once so occlusion is consistent
-            // across the batch and matches replay verification.
+            // Read provider once; use play-time listener from PendingItem for
+            // spatial gain and occlusion so that pan, gain, and occlusion share
+            // one listener snapshot. Batching on audioQueue then cannot change
+            // the buffer.
             let provider = worldProvider
-            let listener = listenerPosition
             for item in items {
                 switch item.soundID {
                 case .ambientBed, .ambientStop:

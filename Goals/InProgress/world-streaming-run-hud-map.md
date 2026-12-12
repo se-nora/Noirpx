@@ -70,8 +70,12 @@ Unverified:
 
 - No agent viewed the MP4 frames (`ffmpeg` denied); the readout is proven in
   frames before encoding.
-- The full hosted suite was not green before the merge gate: the `sanctuary`
-  headless route ended on `died` once (`sanctuary-route-load-flake`).
+- Earlier delivery gate runs failed under machine load on tests outside this
+  change: the `sanctuary` headless route ended on `died`
+  (`sanctuary-route-load-flake`), two streamed-descent P95 budgets were missed
+  at load average 49 (`streamed-descent-budget-load-flake`), and the unit-test
+  runner self-test matched another session's process
+  (`checks-run-unit-tests-selftest-cross-session`).
 - iOS Simulator runtime of the streamed HUD and map; portrait and touch map
   appearance, the MAP button and tap-to-close are covered by tests only.
 - Click-to-close and the M key in a real macOS window (the headless route sends
@@ -82,4 +86,5 @@ Unverified:
 - At landscape size one camera view is about 6 x 4 canvas pixels, so little
   explored area is visible (`streamed-map-local-view`).
 
-Follow-ups: `streamed-map-local-view`, `showcase-frame-export`.
+Follow-ups: `streamed-map-local-view`, `showcase-frame-export`,
+`streamed-descent-budget-load-flake`.

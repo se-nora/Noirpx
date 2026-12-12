@@ -244,6 +244,128 @@ final class MetalRendererTests: XCTestCase {
         XCTAssertTrue(sawChangedCells, "no visible chunk changed cells within 72 ticks")
     }
 
+    /// On the `level-exit-band` frame the Metal image matches the CPU lit
+    /// composite on the marker row: a dash shows `ExitBandMarker.color`
+    /// unlit in the dark, and a gap cell over rock keeps the lit (dimmed) scene.
+    func testExitBandMarkerIsUnlitAndMatchesCPUComposite() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+        let index = try XCTUnwrap(model.sandboxCatalog.firstIndex { $0.id == "level-exit-band" })
+        var errors: [String] = []
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { errors.append($0) },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { model.update(at: $0) }
+        )
+        renderer.setGameModel(model, seed: 1)
+        let view = makeView(device: device)
+
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: .bgra8Unorm, width: Int(view.drawableSize.width), height: Int(view.drawableSize.height),
+            mipmapped: false
+        )
+        descriptor.usage = [.renderTarget, .shaderRead]
+        descriptor.storageMode = device.hasUnifiedMemory ? .shared : .managed
+        let target = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+        var drawn: MTLCommandBuffer?
+        renderer.frameTargetProvider = { _ in
+            FrameTarget(texture: target, finish: { commandBuffer in
+                if target.storageMode == .managed, let blit = commandBuffer.makeBlitCommandEncoder() {
+                    blit.synchronize(resource: target)
+                    blit.endEncoding()
+                }
+                drawn = commandBuffer
+            })
+        }
+
+        model.handleActionTag(.titleSandbox)
+        model.handleActionTag(.sandboxScenario(index))
+        model.simulationWorker.pump(steps: 0)
+        renderer.draw(in: view)
+        model.simulationWorker.pump(steps: 9)
+        drawn = nil
+        renderer.draw(in: view)
+        let commandBuffer = try XCTUnwrap(drawn, "the scenario frame was not drawn")
+        await commandBuffer.completed()
+        XCTAssertNil(commandBuffer.error)
+
+        // CPU reference with the projection `draw` builds for scenario playback:
+        // no follow camera, so the viewport's center at zoom 1.
+        let bundle = try XCTUnwrap(model.currentBundle)
+        let sandbox = try XCTUnwrap(bundle.sandbox)
+        let frame = try XCTUnwrap(bundle.renderFrame)
+        let boundaryRow = try XCTUnwrap(frame.exitBoundaryRow)
+        let viewport = try XCTUnwrap(MetalRenderer.worldViewport(
+            drawableSize: view.drawableSize,
+            followCenter: sandbox.cameraCenter,
+            sandbox: sandbox,
+            worldBounds: bundle.worldBounds
+        ))
+        let camera = RenderCamera(
+            position: SIMD2<Float>(Float(viewport.center.x), Float(viewport.center.y)),
+            zoom: 1,
+            columns: viewport.columns,
+            rows: viewport.rows,
+            longEdgeCells: max(viewport.columns, viewport.rows)
+        )
+        let layers = RenderGraph.defaultGraph.execute(frame: frame, viewport: viewport, camera: camera,
+                                                      snapshot: bundle.snapshot)
+        let lit = RenderGraph.composite(layers, viewport: viewport, frame: frame, camera: camera,
+                                        lighting: .lit(ambient: frame.ambientLevel))
+        let unlit = RenderGraph.composite(layers, viewport: viewport, frame: frame, camera: camera,
+                                          lighting: .unlit)
+
+        var screen = [UInt8](repeating: 0, count: target.width * target.height * 4)
+        screen.withUnsafeMutableBytes { buffer in
+            target.getBytes(buffer.baseAddress!, bytesPerRow: target.width * 4,
+                            from: MTLRegionMake2D(0, 0, target.width, target.height), mipmapLevel: 0)
+        }
+        /// RGB of the Metal frame at the centre of viewport cell (column, row).
+        func screenRGB(column: Int, row: Int) -> [Int] {
+            let x = Int(viewport.x + (Double(column) + 0.5) * viewport.scale)
+            let y = Int(viewport.y + (Double(row) + 0.5) * viewport.scale)
+            let offset = (y * target.width + x) * 4
+            return [Int(screen[offset + 2]), Int(screen[offset + 1]), Int(screen[offset])]
+        }
+        func cpuRGB(_ composite: [UInt8], column: Int, row: Int) -> [Int] {
+            let offset = (row * viewport.columns + column) * 4
+            return [Int(composite[offset]), Int(composite[offset + 1]), Int(composite[offset + 2])]
+        }
+        func near(_ lhs: [Int], _ rhs: [Int]) -> Bool {
+            zip(lhs, rhs).allSatisfy { abs($0 - $1) <= 4 }
+        }
+        let markerColor = [Int(ExitBandMarker.color.r), Int(ExitBandMarker.color.g), Int(ExitBandMarker.color.b)]
+
+        // The scenario's boundary row is rock except for the empty pocket at x 44...83.
+        let row = try XCTUnwrap(ExitBandMarker.screenRow(boundaryRow: boundaryRow, cameraY: viewport.center.y,
+                                                         rows: viewport.rows), "the marker row is off-screen")
+        let worldXAtColumnZero = viewport.center.x - viewport.columns / 2
+        let rockColumns = (0..<viewport.columns).filter { column in
+            let worldX = worldXAtColumnZero + column
+            return (1...126).contains(worldX) && !(44...83).contains(worldX)
+        }
+        let dash = try XCTUnwrap(rockColumns.first { ExitBandMarker.isDash(worldX: worldXAtColumnZero + $0, tick: frame.tick) })
+        let gap = try XCTUnwrap(rockColumns.first { !ExitBandMarker.isDash(worldX: worldXAtColumnZero + $0, tick: frame.tick) })
+
+        let dashPixel = screenRGB(column: dash, row: row)
+        XCTAssertTrue(near(dashPixel, cpuRGB(lit, column: dash, row: row)), "dash \(dashPixel) vs CPU composite")
+        XCTAssertTrue(near(dashPixel, markerColor), "dash \(dashPixel) vs marker colour \(markerColor)")
+
+        let gapPixel = screenRGB(column: gap, row: row)
+        let gapUnlit = cpuRGB(unlit, column: gap, row: row)
+        XCTAssertTrue(near(gapPixel, cpuRGB(lit, column: gap, row: row)), "gap \(gapPixel) vs CPU lit composite")
+        XCTAssertLessThan(gapPixel.reduce(0, +), gapUnlit.reduce(0, +), "gap \(gapPixel) is not dimmed below \(gapUnlit)")
+        XCTAssertFalse(near(gapPixel, markerColor), "gap \(gapPixel) shows the marker colour")
+
+        // Error callbacks arrive through the main queue.
+        try await Task.sleep(nanoseconds: 1_000_000_000)
+        XCTAssertEqual(errors, [])
+    }
+
     /// A drawable-size change during scenario frames never reaches
     /// `onViewport`; the first normal run frame afterwards does.
     func testDrawableResizeDuringSandboxSkipsViewportCallbackUntilNormalFrame() async throws {

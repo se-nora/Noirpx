@@ -432,6 +432,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             // Drain pending events up to and including the current render frame's tick.
             // Events are delivered in tick order, each exactly once.
             while let nextPending = pendingEvents.first, nextPending.tick <= renderFrame.tick {
+                // Camera-only frame: it is never drawn, so it carries no exit row (nil).
                 let synthesizedFrame = RenderFrame(
                     materialDirtyRects: [],
                     creatures: [],
@@ -628,6 +629,9 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         // Seed with the cave background color (matches FixturePixels.rasterize:
         // UInt32(0xff1f140f) little-endian = [0x0f, 0x14, 0x1f, 0xff]).
         // Viewport pixels not covered by a resident chunk stay background, not black.
+        // Alpha is the lit flag read by `fragmentMain`, never coverage: 255 = lit
+        // (every scene writer below), 0 = unlit (`ExitBandMarker.unlitAlpha`, the
+        // exit marker's dashes). No other value may reach the texture.
         var composite = [UInt8](repeating: 0, count: pixelCount * 4)
         for p in 0..<pixelCount {
             composite[p * 4]     = 0x0f
@@ -796,6 +800,19 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 }
             }
         }
+
+        // Exit band marker, written unlit: the shader skips lighting for its
+        // dashes, so they keep a fixed colour in the dark (matches RenderGraph.composite).
+        ExitBandMarker.draw(
+            into: &composite,
+            columns: viewport.columns,
+            rows: viewport.rows,
+            boundaryRow: renderFrame.exitBoundaryRow,
+            tick: renderFrame.tick,
+            cameraX: camX,
+            cameraY: camY,
+            alpha: ExitBandMarker.unlitAlpha
+        )
 
         // HUD layer (index 6) — rendered via GameUI component tree to GPU HUD texture.
         // Composited in fragment shader via source-over alpha on texture(2).
@@ -1357,9 +1374,12 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         float4 lightColor = light.sample(lightSmp, in.uv);
         float4 hudColor = hud.sample(smp, in.uv);
         // Composite: light brightens the base up to its own colour (noirpxLit),
-        // then the HUD is source-over blended unlit on top.
+        // then the HUD is source-over blended unlit on top. The base alpha is a
+        // lit flag, not coverage: 1 (255) is lit, 0 is drawn unlit at its own
+        // colour (the exit marker's dashes); no other value is written.
         float3 lit = noirpxLit(base.rgb, lightColor.rgb, ambient);
-        float3 outColor = mix(lit, hudColor.rgb, hudColor.a);
+        float3 world = base.a > 0.5 ? lit : base.rgb;
+        float3 outColor = mix(world, hudColor.rgb, hudColor.a);
         return float4(clamp(outColor, 0.0, 1.0), 1.0);
     }
 

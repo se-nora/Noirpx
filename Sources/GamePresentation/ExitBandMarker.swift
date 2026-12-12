@@ -15,8 +15,10 @@ public enum ExitBandMarker {
     public static let period = 4
     /// Simulation ticks per one-cell pattern step.
     public static let stepTicks: UInt64 = 8
-    /// Alpha for callers that write the dashes without marking their pixels
-    /// as covered; `RenderGraph.composite` draws with 255.
+    /// Alpha the Metal host writes for the dashes. Its composite's alpha is a
+    /// lit flag read by the fragment shader: 255 lit, 0 (this value) drawn
+    /// unlit at its own colour, no other value. `RenderGraph.composite` lights
+    /// the scene before the marker and draws it with 255.
     public static let unlitAlpha: UInt8 = 0
 
     /// Viewport row of `boundaryRow` (world row), or nil when off-screen.

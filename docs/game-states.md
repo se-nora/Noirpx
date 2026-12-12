@@ -89,5 +89,5 @@ corridor:<depth>` (80...32000) or `gallery:<band>` (0...7). `goto
 explosion-brush` picks the Explosion brush in a streamed run and blasts the
 spawn chamber's walls at a small and a large radius. `goto streamed-map` starts
 in a gallery, blasts the floor six times with the Explosion brush at radius 96
-(the character drops 700 to 950 cells; walking along a gallery stops at a climb
-in many seeds) and opens the streamed map.
+(the character drops several hundred cells or more; walking along a gallery stops
+at a climb in many seeds) and opens the streamed map.

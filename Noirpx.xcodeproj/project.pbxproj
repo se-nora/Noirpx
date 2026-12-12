@@ -23,6 +23,7 @@
 		A10000000000000000000008 /* InputMetalView_iOS.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* InputMetalView_iOS.swift */; };
 		A10000000000000000000009 /* InputMetalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* InputMetalView.swift */; };
 		A1000000000000000000000A /* MetalRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000009 /* MetalRenderer.swift */; };
+		A100000000000000000F0201 /* LightingFrameRing.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0201 /* LightingFrameRing.swift */; };
 		A1000000000000000000000B /* DoubleBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* DoubleBuffer.swift */; };
 		A1000000000000000000000D /* SnapshotBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000E /* SnapshotBundle.swift */; };
 		A1000000000000000000000F /* InputSlot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* InputSlot.swift */; };
@@ -118,6 +119,7 @@
 		A20000000000000000000058 /* InputSlotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000057 /* InputSlotTests.swift */; };
 		A100000000000000000E00F3 /* PaintStrokeWorkerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E00F3 /* PaintStrokeWorkerTests.swift */; };
 		A1000000000000000000005A /* MetalRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000005A /* MetalRendererTests.swift */; };
+		A100000000000000000F0202 /* LightingFrameRingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000F0202 /* LightingFrameRingTests.swift */; };
 		A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E0008 /* HeadlessCommandTests.swift */; };
 		A100000000000000000E00F1 /* HeadlessStateRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E00F1 /* HeadlessStateRouteTests.swift */; };
 		A100000000000000000E0009 /* HeadlessHostTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A200000000000000000E0009 /* HeadlessHostTests.swift */; };
@@ -151,6 +153,7 @@
 		A20000000000000000000007 /* InputMetalView_iOS.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMetalView_iOS.swift; sourceTree = "<group>"; };
 		A20000000000000000000008 /* InputMetalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputMetalView.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* MetalRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRenderer.swift; sourceTree = "<group>"; };
+		A200000000000000000F0201 /* LightingFrameRing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingFrameRing.swift; sourceTree = "<group>"; };
 		A2000000000000000000000C /* DoubleBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoubleBuffer.swift; sourceTree = "<group>"; };
 		A2000000000000000000000E /* SnapshotBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotBundle.swift; sourceTree = "<group>"; };
 		A20000000000000000000010 /* InputSlot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSlot.swift; sourceTree = "<group>"; };
@@ -237,6 +240,7 @@
 		A20000000000000000000057 /* InputSlotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InputSlotTests.swift; sourceTree = "<group>"; };
 		A200000000000000000E00F3 /* PaintStrokeWorkerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaintStrokeWorkerTests.swift; sourceTree = "<group>"; };
 		A2000000000000000000005A /* MetalRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetalRendererTests.swift; sourceTree = "<group>"; };
+		A200000000000000000F0202 /* LightingFrameRingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightingFrameRingTests.swift; sourceTree = "<group>"; };
 		A200000000000000000E0008 /* HeadlessCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessCommandTests.swift; sourceTree = "<group>"; };
 		A200000000000000000E00F1 /* HeadlessStateRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessStateRouteTests.swift; sourceTree = "<group>"; };
 		A200000000000000000E0009 /* HeadlessHostTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HeadlessHostTests.swift; sourceTree = "<group>"; };
@@ -343,6 +347,7 @@
 				A20000000000000000000007 /* InputMetalView_iOS.swift */,
 				A20000000000000000000008 /* InputMetalView.swift */,
 				A20000000000000000000009 /* MetalRenderer.swift */,
+				A200000000000000000F0201 /* LightingFrameRing.swift */,
 				A20000000000000000000050 /* MetalAccessibilityOverlay.swift */,
 				A2000000000000000000000C /* DoubleBuffer.swift */,
 				A2000000000000000000000E /* SnapshotBundle.swift */,
@@ -417,6 +422,7 @@
 				A20000000000000000000043 /* VoiceAllocatorTests.swift */,
 				A20000000000000000000045 /* SettingsStoreTests.swift */,
 				A2000000000000000000005A /* MetalRendererTests.swift */,
+				A200000000000000000F0202 /* LightingFrameRingTests.swift */,
 				A200000000000000000E0008 /* HeadlessCommandTests.swift */,
 				A200000000000000000E00F1 /* HeadlessStateRouteTests.swift */,
 				A200000000000000000E0009 /* HeadlessHostTests.swift */,
@@ -658,6 +664,7 @@
 				A10000000000000000000008 /* InputMetalView_iOS.swift in Sources */,
 				A10000000000000000000009 /* InputMetalView.swift in Sources */,
 				A1000000000000000000000A /* MetalRenderer.swift in Sources */,
+				A100000000000000000F0201 /* LightingFrameRing.swift in Sources */,
 				A1000000000000000000000C /* MetalAccessibilityOverlay.swift in Sources */,
 				A1000000000000000000000B /* DoubleBuffer.swift in Sources */,
 				A1000000000000000000000D /* SnapshotBundle.swift in Sources */,
@@ -712,6 +719,7 @@
 				A10000000000000000000041 /* ChunkAtlasTests.swift in Sources */,
 				A10000000000000000000045 /* SettingsStoreTests.swift in Sources */,
 				A1000000000000000000005A /* MetalRendererTests.swift in Sources */,
+				A100000000000000000F0202 /* LightingFrameRingTests.swift in Sources */,
 				A100000000000000000E0008 /* HeadlessCommandTests.swift in Sources */,
 				A100000000000000000E00F1 /* HeadlessStateRouteTests.swift in Sources */,
 				A100000000000000000E0009 /* HeadlessHostTests.swift in Sources */,

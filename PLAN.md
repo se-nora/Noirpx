@@ -730,7 +730,7 @@ same timing cluster (i.e., whether list culling saves work within one cluster).
 
 Debug, `NOIRPX_BENCHMARK=1 swift test --filter LightingBenchmarkTests.testLightingPassTimings`.
 509 × 318 light map (1600 × 1000 drawable, 32 × 20 tiles), cave seed 0x123456789ABCDEF0, 17 lights.
-Dispatch size: 16 × 16 threadgroups (one per tile) for all cave runs; 32 × 4 threadgroups for 32×4 runs.
+Threadgroup size: 16×16 threads; dispatch 32×20 threadgroups (one per tile) for cave runs; 32×4 threadgroups for 32×4 runs.
 Sampled with GPU timestamps (`MTLCommandBuffer.gpuStartTime` / `gpuEndTime`), median of 30 per configuration.
 No `powermetrics` (requires root), so GPU clock / power state not sampled.
 
@@ -784,7 +784,7 @@ No `powermetrics` (requires root), so GPU clock / power state not sampled.
 
 6. **Load markers present.** Each pattern A–E emits both `load_start` and `load_end` in LIGHTING_BIMODAL_LOAD.
 
-7. **Hypotheses tested for bimodality cause.** Three hypotheses were tested in this benchmark:
+7. **Hypotheses tested for bimodality cause.** The following hypotheses were tested in this benchmark (dispatch/execution context remains an unresolved candidate):
    - H1: Tile-list culling creates a separate fast path (ruled out — Patterns A, C, D use same culled lists but land in different clusters within the run).
    - H2: The two kernels have distinct timing profiles (ruled out — Pattern E same-band pairing shows both kernels populate both clusters with small deltas: +0.29 ms low, +0.84 ms high).
    - H3: GPU clock/power state transition causes the 2× separation (not directly tested — powermetrics requires root; same-band pairing does not prove identical GPU clock state).

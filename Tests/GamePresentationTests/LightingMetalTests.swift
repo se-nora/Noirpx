@@ -509,7 +509,7 @@ final class LightingBenchmarkTests: XCTestCase {
     /// All-lights loop kernel from commit affd0f20 ("No tile lists"), with binding
     /// indices adapted to the harness: texture(0)=output, texture(1)=attenuation,
     /// buffer(0)=lights, buffer(3)=lightCount. Loop structure, early exit,
-    /// constants numerically equivalent to the historical baseline (same Float values, different literal spellings).
+    /// constants numerically equivalent to the historical baseline; maxEffectiveDepth differs by 1 Float ULP (31.606961258558215f vs 31.60696029663086f).
     /// Constants: maxBrightness=1, maxEffectiveDepth≈31.607 (sqrt(1000)), rayInfinity=1e30, 4 shadow samples.
     private static let allLightsKernelSource: String = """
     #include <metal_stdlib>

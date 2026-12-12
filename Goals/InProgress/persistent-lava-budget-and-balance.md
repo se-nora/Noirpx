@@ -74,20 +74,25 @@ not measured.
 - After (64,000): ratios 1.000 / 1.000 / 1.027 / 9.000 for bands 0-3; band 3 is
   12 generated, 108 live. Path peak 138/256: TICK=135, FOCUS=8437,-1089, BAND=0,
   DEPTHS=832...1407 (54 cells under the 192 limit).
-- Cost of the change: generated lava in band 3's peak window fell from 75 to 12
-  cells, so the deepest band is visibly sparse. The ratio rises as lava thins,
-  so 63,000 (234), 63,250 (237), 63,500 (237) and 63,750 (content test) failed.
+- Cost of the change: band 3's generated peak per simulated region fell from 75
+  to 12 cells, so the deepest band is visibly sparse. The threshold had to move:
+  at 62,750 the measured factor is 4, and 75 x 4 fails the content test.
+  63,000, 63,250 and 63,500 failed on live peaks above 192 (234, 237, 237);
+  63,750 failed the content test (252 > 192).
 - Content factors are 1 / 1 / 1 / 9. Band 2 measured FACTOR=2 and keeps 1
   (bands 0-2 are a non-goal): `streamed-band2-reaction-factor`. Growth with a
   stationary camera: `streamed-lava-dwell-growth`.
 - Goldens: unchanged from main (StreamedWorld 0xf2e2db759e8d1de8, Priority
   0x7f7eb5d6eb1e4649, StreamedRun 0x94bafd378f76263e); replay gate passes.
 - Fingerprints: only the new `streamed-lava-band` (28fa719ed00edd38).
+- `streamed-acting-budget-phased` (Todo) still cites the 248 peak; after this
+  goal the path peak is 138.
 - Showcase: `streamed-lava-band`, lava in view from tick 263 of 293.
-- Screenshots (`--streaming`, before / after): c (7906,-32001) none / none; e
-  (8192,-32256) a tiny red speck / none; d (16000,-32256) none / none. No pair
-  shows lava in both, so the screenshot acceptance line is met only as evidence
-  of the change; lava on screen is covered by the showcase scenario and its test.
+- Screenshots (`--streaming`, before / after): c (7906,-32001) no lava visible
+  in either; e (8192,-32256) a tiny red speck before, none after; d
+  (16000,-32256) no lava visible in either. The stricter bar set for this pass,
+  lava visible in both shots of a pair, is NOT met. Lava on screen is covered
+  only by the showcase scenario and its test.
 - The phased lava test asserts at tick 10, not at the end: fire dies at tick 32,
   so an end-of-run check passes even when fire blocks lava. It saw 96 lava cells
   in the fire rectangle and fails when fire is not passable.

@@ -37,6 +37,9 @@ enum AppScreen: String, CaseIterable, Sendable {
 final class GameModel: ObservableObject {
     @Published private(set) var snapshot: SimulationSnapshot?
     @Published var errorMessage: String?
+    /// `errorMessage` when the worker could not build the next level; a run
+    /// start clears it.
+    static let nextLevelFailureMessage = "Next level failed. Start a new run."
     @Published private(set) var renderGeneration = 0
     /// Current app screen. Defaults to `.title` on init; `.playing` only while
     /// a cave run is active. The simulation ticks only when this is `.playing`
@@ -833,6 +836,11 @@ final class GameModel: ObservableObject {
                 self.sandboxError = message
             }
         }
+        simulationWorker.onNextLevelFailed = { [weak self] generation in
+            Task { @MainActor in
+                self?.handleNextLevelFailed(runGeneration: generation)
+            }
+        }
         // On the publishing thread, copy this tick's camera events into the
         // lock-protected queue. Captures only the queue: neither the bundle nor
         // the model outlives the call.
@@ -883,6 +891,15 @@ final class GameModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// The worker could not build the next level: the run stays latched at the
+    /// exit, so show the error once. A report for a run already replaced (a
+    /// run start pending or applied) is dropped.
+    private func handleNextLevelFailed(runGeneration: UInt64) {
+        guard pendingRunRequest == nil, currentBundle?.runGeneration == runGeneration else { return }
+        errorMessage = Self.nextLevelFailureMessage
+        debugPanelOpen = true
     }
 
 /// Thread-safe queue of camera events: one entry per published tick that
@@ -1041,6 +1058,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         inventoryOpen = false
         materialPickerOpen = false
         debugPanelOpen = false
+        if errorMessage == Self.nextLevelFailureMessage { errorMessage = nil }
         worldMap = nil
         streamedMapTracker.reset()
         runWallStart = 0
@@ -1766,7 +1784,8 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
 
         // The run stands still after the exit-band latch until the next level
         // is requested. The generation stops a repeat while the worker has not
-        // yet applied the request.
+        // yet applied the request; a failed build keeps the generation, so the
+        // failure is reported once and never retried.
         if bundle.isLevelComplete, bundle.outcome == .playing,
            case .notInSanctuary = bundle.sanctuaryState,
            levelCompleteRequestGeneration != bundle.runGeneration {

@@ -339,7 +339,10 @@ decides whether the worker is unpaused.
   `UInt64` run counter at every run start (restart, new run, load, next level,
   sanctuary exit, scenario start) and every bundle carries it as
   `SnapshotBundle.runGeneration`, so the renderer can tell two runs with equal
-  seed and level apart. `SnapshotBundle.sandbox` is nil outside sandbox mode;
+  seed and level apart. Next level bumps it only once the level is built; a
+  failed build keeps the generation, leaves the run latched at the exit, and
+  calls `onNextLevelFailed(runGeneration)`, so `GameModel` shows one error and
+  never asks again for that generation. `SnapshotBundle.sandbox` is nil outside sandbox mode;
   otherwise it holds `SandboxPlaybackState` (`scenarioId`, the scenario's
   `cameraCenter` and `cameraLongEdgeCells`, `completedTicks`,
   `durationTicks`, and `isFinished` once `completedTicks >= durationTicks`).

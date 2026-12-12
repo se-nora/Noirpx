@@ -203,8 +203,8 @@ public struct CaveRun {
     /// Next creature ID to assign. Starts at 1.
     internal private(set) var nextCreatureId: UInt64 = 1
 
-    /// Loot lying in the world, in spawn (id) order. Session state only: not
-    /// in the snapshot, its digest, `sessionDigest`, or saves.
+    /// Loot lying in the world, in spawn (id) order. Not in the snapshot, its
+    /// digest or `sessionDigest`; run saves carry it in array order.
     public private(set) var pickups: [PickupEntity] = []
     /// Next pickup ID to assign. Starts at 1.
     internal private(set) var nextPickupId: UInt64 = 1
@@ -933,7 +933,7 @@ public struct CaveRun {
             pickups.removeFirst()
         }
         pickups.append(PickupEntity(id: nextPickupId, drop: drop, position: position))
-        nextPickupId += 1
+        nextPickupId &+= 1
     }
 
     /// Moves, collects, and ages pickups, in id order. Fall: one cell down when
@@ -1922,8 +1922,10 @@ public struct CaveRun {
     }
 
     /// Test-only: spawns a pickup through the same path death loot uses.
-    mutating func testAppendPickup(_ drop: LootDrop, at position: CellPosition) {
+    mutating func testAppendPickup(_ drop: LootDrop, at position: CellPosition,
+                                   remainingTicks: Int = PickupEntity.lifetimeTicks) {
         appendPickup(drop, at: position)
+        pickups[pickups.count - 1].remainingTicks = remainingTicks
     }
 
     /// Test-only: spawns a projectile from a specific origin toward a target.
@@ -2236,6 +2238,8 @@ public struct CaveRun {
               generatedWorld.extents.maxY == state.worldExtentsMaxY else {
             throw SaveError.worldMetadataMismatch
         }
+        try RunSaveState.validatePickups(state.pickups, nextPickupId: state.nextPickupId,
+                                         extents: generatedWorld.extents)
 
         // Reconstruct simulation from chunks and commands.
         let worldRect = ChunkRegion(x: -8...7, y: -8...7) // matches default in Simulation.init
@@ -2427,6 +2431,9 @@ public struct CaveRun {
             result.biomeHazards[index].stepAccumulator = hazardState.stepAccumulator
         }
         result.nextHazardId = state.nextHazardId
+
+        result.pickups = state.pickups
+        result.nextPickupId = state.nextPickupId
 
         // Sanctuary state is not persisted; always reset to notInSanctuary.
         result.sanctuaryState = .notInSanctuary

@@ -91,7 +91,7 @@ public enum RunLoadFailureKind: Equatable, Sendable {
              .worldHeightOutOfRange, .worldWidthOutOfRange, .worldDimensionProductOutOfRange,
              .duplicateCreatureIds, .flaskCountOutOfRange, .flaskEntryCountOutOfRange,
              .flaskTotalCountOutOfRange, .wandNextSlotIndexOutOfRange, .wandActiveSlotIndexOutOfRange,
-             .biomeHazardSizeOutOfRange, .excessiveEmptyChunks:
+             .biomeHazardSizeOutOfRange, .excessiveEmptyChunks, .invalidPickup, .duplicatePickupIds:
             self = .damagedContent
         }
     }

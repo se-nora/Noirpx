@@ -54,11 +54,13 @@ final class PlayerStatusSaveTests: XCTestCase {
         XCTAssertTrue(run.applyPlayerStatus(
             StatusEffect(status: .burning, remainingTicks: 300, source: .spell, potency: 5)))
         let bytes = try codec.encodeRun(run)
-        // The block ends the payload: the burning record (presence, status, ticks
-        // i32, source, potency i32), then six absent slots.
-        let record = bytes.count - 17
-        XCTAssertEqual(Array(bytes[record...]),
+        // The status block precedes the 12-byte pickup tail (no pickups, next id
+        // 1): the burning record (presence, status, ticks i32, source, potency
+        // i32), then six absent slots.
+        let record = bytes.count - 29
+        XCTAssertEqual(Array(bytes[record..<record + 17]),
                        [1, 0, 0x2c, 0x01, 0, 0, StatusSource.spell.rawValue, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        XCTAssertEqual(Array(bytes.suffix(12)), [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0])
 
         let cases: [(offset: Int, value: [UInt8], field: SaveField)] = [
             (0, [2], .playerStatus),

@@ -1,0 +1,476 @@
+/// Tests for live pickups in v7 run saves: round trip, resumed behavior and
+/// rejection of bad pickup data.
+@testable import SimulationCore
+import XCTest
+
+final class PickupSaveTests: XCTestCase {
+    private let codec = SaveCodec()
+
+    /// Generated cave whose creatures include no ranged species.
+    private let runSeed: UInt64 = 1
+
+    /// Encoded size of a gold and of a flask pickup entry.
+    private let goldEntryBytes = 25
+    private let flaskEntryBytes = 26
+    /// Encoded size of the trailing next pickup id.
+    private let nextIdBytes = 8
+
+    // MARK: - Helpers
+
+    private func makeRun(seed: UInt64) throws -> CaveRun {
+        try CaveRun(seed: seed, width: 512, height: 256)
+    }
+
+    private func saveState(of run: CaveRun) throws -> RunSaveState {
+        let wandRuntimes = run.wands.indices.map { index in
+            WandController(wand: run.wands[index], manaPool: ManaPool(),
+                           seed: run.seed, wandIndex: index).saveRuntimeState()
+        }
+        return try XCTUnwrap(run.makeSaveState(wandRuntime: wandRuntimes))
+    }
+
+    /// Save and restore through the canonical codec.
+    private func roundTrip(_ run: CaveRun) throws -> CaveRun {
+        try CaveRun.restore(from: try codec.decodeRun(try codec.encodeRun(try saveState(of: run))))
+    }
+
+    private func blocks(_ run: CaveRun, _ position: CellPosition) -> Bool {
+        run.simulation.materialForGameplay(at: position).blocksCharacter
+    }
+
+    /// First cell accepted by `accept`, scanning columns outward from `fromX`
+    /// and each column upward around the character's height, more than 2 cells
+    /// from every body cell.
+    private func firstCell(in run: CaveRun, fromX: Int,
+                           where accept: (CellPosition) -> Bool) throws -> CellPosition {
+        let extents = run.world.extents
+        let body = run.character.bodyCells
+        let characterY = run.character.position.y
+        let rows = max(extents.minY + 3, characterY - 40)...min(extents.maxY, characterY + 20)
+        for x in fromX..<min(fromX + 80, extents.maxX + 1) {
+            for y in rows {
+                let position = CellPosition(x: x, y: y)
+                let clearOfBody = body.allSatisfy { max(abs($0.x - x), abs($0.y - y)) > 2 }
+                if clearOfBody, accept(position) { return position }
+            }
+        }
+        return try XCTUnwrap(nil as CellPosition?, "no matching cell from x \(fromX)")
+    }
+
+    /// An open cell standing on a blocking cell.
+    private func restingCell(in run: CaveRun, fromX: Int) throws -> CellPosition {
+        try firstCell(in: run, fromX: fromX) { position in
+            !blocks(run, position) && blocks(run, CellPosition(x: position.x, y: position.y - 1))
+        }
+    }
+
+    /// A dry spot on the ground with room for the body of `kind`.
+    private func creatureCell(for kind: Creature.Kind, in run: CaveRun, fromX: Int) throws -> CellPosition {
+        let entry = species(for: kind)
+        return try firstCell(in: run, fromX: fromX) { position in
+            blocks(run, CellPosition(x: position.x, y: position.y - 1)) && (0..<entry.width).allSatisfy { dx in
+                (0..<entry.height).allSatisfy { dy in
+                    let cell = CellPosition(x: position.x + dx, y: position.y + dy)
+                    return run.simulation.materialForGameplay(at: cell) == .empty
+                }
+            }
+        }
+    }
+
+    /// A cell with at least 3 open cells below it and ground further down.
+    private func fallingCell(in run: CaveRun, fromX: Int) throws -> CellPosition {
+        try firstCell(in: run, fromX: fromX) { position in
+            let open = (0...3).allSatisfy { !blocks(run, CellPosition(x: position.x, y: position.y - $0)) }
+            guard open else { return false }
+            return (run.world.extents.minY..<(position.y - 3)).contains { y in
+                blocks(run, CellPosition(x: position.x, y: y))
+            }
+        }
+    }
+
+    // MARK: - Round trip
+
+    func testPickupsRoundTripThroughBytes() throws {
+        var run = try makeRun(seed: runSeed)
+        let extents = run.world.extents
+        run.testAppendPickup(.gold(amount: 7), at: CellPosition(x: extents.minX, y: extents.minY),
+                             remainingTicks: 1)
+        run.testAppendPickup(.flask(FlaskFill(material: .water, cells: 6)),
+                             at: CellPosition(x: extents.maxX, y: extents.maxY), remainingTicks: 500)
+        run.testAppendPickup(.gold(amount: Int(Int32.max)), at: CellPosition(x: 40, y: 50),
+                             remainingTicks: 900)
+        run.testAppendPickup(.flask(FlaskFill(material: .oil, cells: 6)), at: CellPosition(x: 41, y: 50))
+
+        let state = try saveState(of: run)
+        let bytes = try codec.encodeRun(state)
+        let decoded = try codec.decodeRun(bytes)
+        XCTAssertEqual(try codec.encodeRun(decoded), bytes)
+        XCTAssertEqual(decoded.pickups, run.pickups)
+        XCTAssertEqual(decoded.nextPickupId, 5)
+
+        let restored = try CaveRun.restore(from: decoded)
+        XCTAssertEqual(restored.pickups, run.pickups)
+        XCTAssertEqual(restored.nextPickupId, run.nextPickupId)
+    }
+
+    // MARK: - Resumed behavior
+
+    func testRestoredRunMatchesControlFor300Ticks() throws {
+        var control = try makeRun(seed: runSeed)
+        XCTAssertTrue(control.creatures.allSatisfy { species(for: $0.kind).projectileBlueprintId == nil },
+                      "seed \(runSeed) spawns a ranged creature")
+        let crawlerCell = try creatureCell(for: .crawler, in: control,
+                                           fromX: control.character.position.x + 16)
+        let crawlerId = try XCTUnwrap(control.addCreature(kind: .crawler, at: crawlerCell))
+        for _ in 0..<5 {
+            try control.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertEqual(control.creatures.first { $0.id == crawlerId }?.alive, true)
+
+        let characterX = control.character.position.x
+        let fallingStart = try fallingCell(in: control, fromX: characterX + 6)
+        let restingStart = try restingCell(in: control, fromX: characterX + 12)
+        control.testAppendPickup(.flask(FlaskFill(material: .water, cells: 6)), at: control.character.position)
+        control.testAppendPickup(.gold(amount: 11), at: control.character.position)
+        control.testAppendPickup(.gold(amount: 13), at: fallingStart, remainingTicks: 600)
+        control.testAppendPickup(.gold(amount: 17), at: restingStart, remainingTicks: 100)
+        let collectedFlaskId = control.nextPickupId - 4
+        let collectedId = control.nextPickupId - 3
+        let fallingId = control.nextPickupId - 2
+        let expiringId = control.nextPickupId - 1
+        XCTAssertTrue(control.simulation.snapshot.projectiles.isEmpty, "no projectiles at save")
+
+        var restored = try roundTrip(control)
+        let goldAtSave = control.runGold
+        let flaskAtSave = control.flask.contents
+        var goldBeforeExpiry = goldAtSave
+        var fell = false
+
+        for tick in 1...300 {
+            try control.advance(horizontal: 0, jump: false)
+            try restored.advance(horizontal: 0, jump: false)
+
+            let mismatch: String?
+            if restored.sessionDigest != control.sessionDigest {
+                mismatch = "sessionDigest"
+            } else if restored.pickups != control.pickups {
+                mismatch = "pickups"
+            } else if restored.runGold != control.runGold {
+                mismatch = "runGold"
+            } else if restored.flask.contents != control.flask.contents {
+                mismatch = "flask.contents"
+            } else if restored.outcome != .playing || control.outcome != .playing {
+                mismatch = "outcome"
+            } else if !restored.simulation.snapshot.projectiles.isEmpty
+                        || !control.simulation.snapshot.projectiles.isEmpty {
+                mismatch = "projectiles"
+            } else {
+                mismatch = nil
+            }
+            if let mismatch {
+                XCTFail("tick \(tick): \(mismatch) differs from the unsaved run")
+                return
+            }
+
+            let ids = restored.pickups.map(\.id)
+            if tick == 1 {
+                XCTAssertFalse(ids.contains(collectedId), "the touched pickup is collected")
+                XCTAssertEqual(restored.runGold, goldAtSave + 11)
+                XCTAssertFalse(ids.contains(collectedFlaskId), "the touched flask is collected")
+                XCTAssertEqual(restored.flask.contents,
+                               flaskAtSave.merging([.water: 6], uniquingKeysWith: +))
+            }
+            if let falling = restored.pickups.first(where: { $0.id == fallingId }),
+               falling.position.y < fallingStart.y {
+                fell = true
+            }
+            if tick == 20 {
+                XCTAssertTrue(ids.contains(fallingId), "the falling pickup is still alive")
+            }
+            if tick == 99 {
+                XCTAssertTrue(ids.contains(expiringId), "alive until its last tick")
+                goldBeforeExpiry = restored.runGold
+            }
+            if tick == 100 {
+                XCTAssertFalse(ids.contains(expiringId), "expired on its last tick")
+                XCTAssertEqual(restored.runGold, goldBeforeExpiry, "expiry pays nothing")
+            }
+        }
+        XCTAssertTrue(fell, "the falling pickup moved down after restore")
+    }
+
+    // MARK: - Carried flasks
+
+    func testHealmenderFlaskSurvivesRestore() throws {
+        var run = try makeRun(seed: runSeed)
+        let characterX = run.character.position.x
+        let doomedCell = try creatureCell(for: .healmender, in: run, fromX: characterX + 20)
+        let livingCell = try creatureCell(for: .healmender, in: run, fromX: doomedCell.x + 16)
+        let doomedId = try XCTUnwrap(run.addCreature(kind: .healmender, at: doomedCell))
+        let livingId = try XCTUnwrap(run.addCreature(kind: .healmender, at: livingCell))
+        let carried = FlaskFill(material: .water, cells: 8)
+
+        let index = try XCTUnwrap(run.creatures.firstIndex { $0.id == doomedId })
+        for _ in 0..<20 where run.creatures[index].alive {
+            let cell = run.creatures[index].position
+            run.testInjectDamage(projectilePaths: [(projectileId: 1,
+                                                    cells: [cell, CellPosition(x: cell.x + 1, y: cell.y)],
+                                                    damageType: .physical, damageBonus: 5, owner: .player)],
+                                 explosion: nil)
+            run.advanceCreatures()
+        }
+        XCTAssertFalse(run.creatures[index].alive, "the healmender dies")
+
+        func flaskPickups(_ run: CaveRun) -> [FlaskFill] {
+            run.pickups.compactMap { pickup in
+                if case .flask(let fill) = pickup.drop { return fill }
+                return nil
+            }
+        }
+        func flaskPickupIds(_ run: CaveRun) -> [UInt64] {
+            run.pickups.compactMap { pickup in
+                if case .flask = pickup.drop { return pickup.id }
+                return nil
+            }
+        }
+        for _ in 0..<10 where !flaskPickups(run).contains(carried) {
+            try run.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertTrue(flaskPickups(run).contains(carried), "the carried flask dropped")
+        XCTAssertEqual(run.creatures.first { $0.id == livingId }?.alive, true, "one healmender lives")
+        let flaskIdsAtSave = flaskPickupIds(run)
+
+        var restored = try roundTrip(run)
+        let living = try XCTUnwrap(restored.creatures.first { $0.id == livingId })
+        XCTAssertTrue(living.alive)
+        XCTAssertEqual(living.carriedFlask, carried)
+        let doomed = try XCTUnwrap(restored.creatures.first { $0.id == doomedId })
+        XCTAssertFalse(doomed.alive)
+        XCTAssertNil(doomed.carriedFlask)
+        XCTAssertEqual(restored.pickups, run.pickups)
+
+        for _ in 0..<60 {
+            try restored.advance(horizontal: 0, jump: false)
+        }
+        XCTAssertEqual(flaskPickupIds(restored), flaskIdsAtSave, "no second drop")
+    }
+
+    // MARK: - Rejection
+
+    private let goldPickup = PickupEntity(id: 1, drop: .gold(amount: 5), position: CellPosition(x: 40, y: 50))
+    private let flaskPickup = PickupEntity(id: 2, drop: .flask(FlaskFill(material: .water, cells: 6)),
+                                           position: CellPosition(x: 41, y: 50))
+
+    private func gold(id: UInt64 = 1, amount: Int = 5, x: Int = 40, y: Int = 50,
+                      remainingTicks: Int = PickupEntity.lifetimeTicks) -> PickupEntity {
+        PickupEntity(id: id, drop: .gold(amount: amount), position: CellPosition(x: x, y: y),
+                     remainingTicks: remainingTicks)
+    }
+
+    private func flask(id: UInt64 = 2, material: Material = .water, cells: Int = 6) -> PickupEntity {
+        PickupEntity(id: id, drop: .flask(FlaskFill(material: material, cells: cells)),
+                     position: CellPosition(x: 41, y: 50))
+    }
+
+    private func baseState(pickups: [PickupEntity], nextPickupId: UInt64 = 3) throws -> RunSaveState {
+        let run = try CaveRun(seed: runSeed, width: 256, height: 128)
+        return withModifiedState(try saveState(of: run), pickups: pickups, nextPickupId: nextPickupId)
+    }
+
+    /// Offsets of the two entries and the next id in a save of `goldPickup`
+    /// followed by `flaskPickup`.
+    private func offsets(_ bytes: [UInt8]) -> (gold: Int, flask: Int, nextId: Int) {
+        let nextId = bytes.count - nextIdBytes
+        let flask = nextId - flaskEntryBytes
+        return (flask - goldEntryBytes, flask, nextId)
+    }
+
+    private func patch(_ bytes: inout [UInt8], at offset: Int, _ value: Int64, width: Int) {
+        for byte in 0..<width {
+            bytes[offset + byte] = UInt8(truncatingIfNeeded: value >> (byte * 8))
+        }
+    }
+
+    private func assertThrows(_ expected: SaveError, _ label: String,
+                              file: StaticString = #filePath, line: UInt = #line,
+                              _ body: () throws -> Void) {
+        XCTAssertThrowsError(try body(), label, file: file, line: line) { error in
+            XCTAssertEqual(error as? SaveError, expected, label, file: file, line: line)
+        }
+    }
+
+    /// Both the encoder and restore reject a hand-built state.
+    private func assertStateRejected(_ pickups: [PickupEntity], nextPickupId: UInt64 = 3,
+                                     _ expected: SaveError,
+                                     file: StaticString = #filePath, line: UInt = #line) throws {
+        let state = try baseState(pickups: pickups, nextPickupId: nextPickupId)
+        assertThrows(expected, "encode", file: file, line: line) { _ = try codec.encodeRun(state) }
+        assertThrows(expected, "restore", file: file, line: line) { _ = try CaveRun.restore(from: state) }
+    }
+
+    /// Decoding a valid save with patched pickup bytes fails.
+    private func assertBytesRejected(_ expected: SaveError,
+                                     file: StaticString = #filePath, line: UInt = #line,
+                                     _ mutate: (inout [UInt8], (gold: Int, flask: Int, nextId: Int)) -> Void) throws {
+        var bytes = try codec.encodeRun(try baseState(pickups: [goldPickup, flaskPickup]))
+        XCTAssertNoThrow(try codec.decodeRun(bytes), "unpatched save", file: file, line: line)
+        mutate(&bytes, offsets(bytes))
+        assertThrows(expected, "decode", file: file, line: line) { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testRejectsUnknownDropKind() throws {
+        for kind: Int64 in [0, 3] {
+            try assertBytesRejected(.invalidPickup(id: 1, field: .dropKind)) { bytes, at in
+                patch(&bytes, at: at.gold + 8, kind, width: 1)
+            }
+        }
+    }
+
+    func testRejectsNonCollectibleFlaskMaterial() throws {
+        let expected = SaveError.invalidPickup(id: 2, field: .flaskMaterial)
+        try assertStateRejected([goldPickup, flask(material: .solid)], expected)
+        try assertBytesRejected(expected) { bytes, at in
+            patch(&bytes, at: at.flask + 9, Int64(Material.solid.rawValue), width: 1)
+        }
+    }
+
+    func testRejectsUnknownFlaskMaterialByte() throws {
+        try assertBytesRejected(.unknownMaterial(0xFF)) { bytes, at in
+            patch(&bytes, at: at.flask + 9, 0xFF, width: 1)
+        }
+    }
+
+    func testRejectsEmptyGoldAmount() throws {
+        let expected = SaveError.invalidPickup(id: 1, field: .goldAmount)
+        try assertStateRejected([gold(amount: 0), flaskPickup], expected)
+        try assertStateRejected([gold(amount: Int(Int32.max) + 1), flaskPickup], expected)
+        try assertBytesRejected(expected) { bytes, at in
+            patch(&bytes, at: at.gold + 9, 0, width: 4)
+        }
+    }
+
+    func testRejectsEmptyFlask() throws {
+        let expected = SaveError.invalidPickup(id: 2, field: .flaskCells)
+        try assertStateRejected([goldPickup, flask(cells: 0)], expected)
+        try assertStateRejected([goldPickup, flask(cells: Int(Int32.max) + 1)], expected)
+        try assertBytesRejected(expected) { bytes, at in
+            patch(&bytes, at: at.flask + 10, 0, width: 4)
+        }
+    }
+
+    func testRejectsPositionOutsideExtents() throws {
+        let bounds = try baseState(pickups: [])
+        let edges = [gold(x: bounds.worldExtentsMinX), gold(x: bounds.worldExtentsMaxX),
+                     gold(y: bounds.worldExtentsMinY), gold(y: bounds.worldExtentsMaxY)]
+        for edge in edges {
+            let inside = try baseState(pickups: [edge, flaskPickup])
+            let restored = try CaveRun.restore(from: try codec.decodeRun(try codec.encodeRun(inside)))
+            XCTAssertEqual(restored.pickups, [edge, flaskPickup], "the extents are inclusive")
+        }
+
+        let expected = SaveError.invalidPickup(id: 1, field: .position)
+        for x in [bounds.worldExtentsMinX - 1, bounds.worldExtentsMaxX + 1] {
+            try assertStateRejected([gold(x: x), flaskPickup], expected)
+            try assertBytesRejected(expected) { bytes, at in
+                patch(&bytes, at: at.gold + 13, Int64(x), width: 4)
+            }
+        }
+        for y in [bounds.worldExtentsMinY - 1, bounds.worldExtentsMaxY + 1] {
+            try assertStateRejected([gold(y: y), flaskPickup], expected)
+            try assertBytesRejected(expected) { bytes, at in
+                patch(&bytes, at: at.gold + 17, Int64(y), width: 4)
+            }
+        }
+    }
+
+    func testRejectsRemainingTicksOutOfRange() throws {
+        let expected = SaveError.invalidPickup(id: 1, field: .remainingTicks)
+        for ticks in [0, PickupEntity.lifetimeTicks + 1] {
+            try assertStateRejected([gold(remainingTicks: ticks), flaskPickup], expected)
+            try assertBytesRejected(expected) { bytes, at in
+                patch(&bytes, at: at.gold + 21, Int64(ticks), width: 4)
+            }
+        }
+    }
+
+    func testRejectsDuplicateIds() throws {
+        let expected = SaveError.duplicatePickupIds(ids: [1])
+        try assertStateRejected([goldPickup, flask(id: 1)], expected)
+        try assertBytesRejected(expected) { bytes, at in
+            patch(&bytes, at: at.flask, 1, width: 8)
+        }
+    }
+
+    func testRejectsDescendingIds() throws {
+        let expected = SaveError.invalidPickup(id: 1, field: .idOrder)
+        try assertStateRejected([gold(id: 2), flask(id: 1)], expected)
+        try assertBytesRejected(expected) { bytes, at in
+            patch(&bytes, at: at.gold, 2, width: 8)
+            patch(&bytes, at: at.flask, 1, width: 8)
+        }
+    }
+
+    func testRejectsIdNotBelowNextPickupId() throws {
+        let expected = SaveError.invalidPickup(id: 2, field: .idNotBelowNextPickupId)
+        try assertStateRejected([goldPickup, flaskPickup], nextPickupId: 2, expected)
+        try assertBytesRejected(expected) { bytes, at in
+            patch(&bytes, at: at.nextId, 2, width: 8)
+        }
+    }
+
+    func testRejectsZeroNextPickupId() throws {
+        let expected = SaveError.invalidGameplayField(.nextPickupId)
+        try assertStateRejected([], nextPickupId: 0, expected)
+        try assertBytesRejected(expected) { bytes, at in
+            patch(&bytes, at: at.nextId, 0, width: 8)
+        }
+    }
+
+    func testDropAfterLargestNextPickupIdWrapsAndFailsToSave() throws {
+        var run = try CaveRun.restore(from: try baseState(pickups: [], nextPickupId: .max))
+        run.testAppendPickup(.gold(amount: 5), at: CellPosition(x: 40, y: 50))
+        XCTAssertEqual(run.pickups.map(\.id), [.max])
+        XCTAssertEqual(run.nextPickupId, 0)
+
+        let state = try saveState(of: run)
+        assertThrows(.invalidGameplayField(.nextPickupId), "encode") { _ = try codec.encodeRun(state) }
+    }
+
+    func testRejectsTooManyPickups() throws {
+        let count = CaveRun.maxLivePickups + 1
+        let expected = SaveError.oversizedCount(field: .pickups, declared: count,
+                                                limit: CaveRun.maxLivePickups)
+        try assertStateRejected((1...count).map { gold(id: UInt64($0)) }, nextPickupId: UInt64(count + 1),
+                                expected)
+
+        var bytes = try codec.encodeRun(try baseState(pickups: [], nextPickupId: 1))
+        patch(&bytes, at: bytes.count - nextIdBytes - 4, Int64(count), width: 4)
+        assertThrows(expected, "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testRejectsTruncatedPickupBlock() throws {
+        var bytes = try codec.encodeRun(try baseState(pickups: [goldPickup, flaskPickup]))
+        bytes.removeLast(10)
+        patch(&bytes, at: 12, Int64(bytes.count - SaveCodec.headerByteCount), width: 4)
+        XCTAssertThrowsError(try codec.decodeRun(bytes)) { error in
+            guard case SaveError.truncatedInput = error else {
+                XCTFail("Expected truncatedInput, got \(error)")
+                return
+            }
+        }
+    }
+
+    // MARK: - Rules version
+
+    func testRejectsRulesVersion22() throws {
+        var bytes = try codec.encodeRun(try baseState(pickups: []))
+        patch(&bytes, at: 8, 22, width: 2)
+        assertThrows(.unsupportedRulesVersion(22), "decode") { _ = try codec.decodeRun(bytes) }
+    }
+
+    func testSavesStampRulesVersion23() throws {
+        let bytes = try codec.encodeRun(try baseState(pickups: []))
+        XCTAssertEqual(SaveCodec.rulesVersion, 23)
+        XCTAssertEqual(Array(bytes[8..<10]), [23, 0])
+    }
+}

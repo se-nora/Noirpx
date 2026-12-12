@@ -193,8 +193,10 @@ may yield fewer children than configured. Placement rejects out-of-world coordin
 overlap, and overlap with any alive creature.
 
 **Digest.** `sessionDigest` folds all creatures by ascending id — children are
-auto-included. `digestVersion` is 20; creatures are saved in `RunSaveState`
-(`CreatureSaveState`), while pickups and `carriedFlask` are not. Runs containing splitter species diverge from pre-split golden
+auto-included. `digestVersion` is 20. The digest excludes pickups and
+`carriedFlask`; `RunSaveState` saves creatures (`CreatureSaveState`) and
+pickups (in the run-state tail), and `carriedFlask` is derived on restore.
+Runs containing splitter species diverge from pre-split golden
 `sessionDigest` values (expected rule change); non-splitter replays are unaffected
 because appended catalog entries keep `species(for:)` indices 0-16 stable.
 
@@ -592,14 +594,14 @@ does not block the character; it is collected when within Chebyshev
 body rect, gold adding to `runGold` and a flask filling the player's flask
 through `Flask.collect` (overflow is lost); otherwise it ages and is removed
 after `PickupEntity.lifetimeTicks` = 1800 ticks. Pickups are not part of the
-simulation snapshot, its digest, `sessionDigest` or saves; `enterSanctuary`
-clears them. Presentation copies them into `RenderFrame.pickups`
+simulation snapshot, its digest or `sessionDigest`; run saves carry them.
+`enterSanctuary` clears them. Presentation copies them into `RenderFrame.pickups`
 (`[RenderPickup]`, ascending id: `id`, `kind` gold or a flask tinted by its
 liquid, `position`, and a small opaque cell `glyph`); renderers draw them after
 the creatures and never write back.
 
 Tests spawn a pickup through the same path with the internal
-`testAppendPickup(_:at:)` seam.
+`testAppendPickup(_:at:remainingTicks:)` seam.
 
 ### Health and damage
 
@@ -717,16 +719,16 @@ Tests spawn a pickup through the same path with the internal
 ([save format](save-format.md#version-7-canonical-run-format)).
 `makeSaveState(wandRuntime:)` assembles the simulation (chunks, queued
 commands, random state), character, health, gold, kills, level, perks, flask,
-wands and their runtimes, creatures, biome hazards, modifiers and player
-statuses;
+wands and their runtimes, creatures, biome hazards, modifiers, player
+statuses, live pickups and the next pickup id;
 `SaveCodec.encodeRun`/`decodeRun` write and read it, and
 `CaveRun.restore(from:schedule:)` rebuilds the run, regenerating the world from
 the seed and size and rejecting a metadata mismatch. Hardcore runs return
 `nil`, and a run inside the sanctuary throws `SaveError.sanctuaryActive`.
 
 Remains cells are ordinary material cells and round-trip with the chunks.
-Pickups are session-only: `pickups` is not saved, so loot lying in the world
-is lost on save and load. A creature's carried flask is not saved either:
+Pickups round-trip with their ids, drops, positions and `remainingTicks`, and
+`restore` keeps their id order. A creature's carried flask is not saved:
 `restore` re-derives `carriedFlask` from the species for living creatures and
 leaves it `nil` for dead ones, so a restored creature cannot drop a second
 flask. The material palette is not saved: a restored run starts with an empty

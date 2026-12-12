@@ -31,6 +31,57 @@ public struct RunSaveState: Equatable, Sendable {
         public static let minChunkEncodingBytes = 8 // minimum bytes per chunk (header only)
     }
 
+    /// Fails closed on a pickup list no live run can hold. Shared by
+    /// `SaveCodec.decodeRun`, `SaveCodec.encodeRun` and `CaveRun.restore`;
+    /// the first failure throws.
+    static func validatePickups(_ pickups: [PickupEntity], nextPickupId: UInt64,
+                                extents: CaveWorldExtents) throws {
+        guard pickups.count <= CaveRun.maxLivePickups else {
+            throw SaveError.oversizedCount(field: .pickups, declared: pickups.count,
+                                           limit: CaveRun.maxLivePickups)
+        }
+        guard nextPickupId >= 1 else {
+            throw SaveError.invalidGameplayField(.nextPickupId)
+        }
+        let amounts = 1...Int(Int32.max)
+        for pickup in pickups {
+            switch pickup.drop {
+            case .gold(let amount):
+                guard amounts.contains(amount) else {
+                    throw SaveError.invalidPickup(id: pickup.id, field: .goldAmount)
+                }
+            case .flask(let fill):
+                guard Flask.isCollectible(fill.material) else {
+                    throw SaveError.invalidPickup(id: pickup.id, field: .flaskMaterial)
+                }
+                guard amounts.contains(fill.cells) else {
+                    throw SaveError.invalidPickup(id: pickup.id, field: .flaskCells)
+                }
+            }
+            guard pickup.position.x >= extents.minX, pickup.position.x <= extents.maxX,
+                  pickup.position.y >= extents.minY, pickup.position.y <= extents.maxY else {
+                throw SaveError.invalidPickup(id: pickup.id, field: .position)
+            }
+            guard pickup.remainingTicks >= 1, pickup.remainingTicks <= PickupEntity.lifetimeTicks else {
+                throw SaveError.invalidPickup(id: pickup.id, field: .remainingTicks)
+            }
+        }
+        var seen: Set<UInt64> = []
+        var duplicates: Set<UInt64> = []
+        for pickup in pickups where !seen.insert(pickup.id).inserted {
+            duplicates.insert(pickup.id)
+        }
+        guard duplicates.isEmpty else {
+            throw SaveError.duplicatePickupIds(ids: duplicates.sorted())
+        }
+        for (previous, pickup) in zip(pickups, pickups.dropFirst()) where pickup.id < previous.id {
+            throw SaveError.invalidPickup(id: pickup.id, field: .idOrder)
+        }
+        if let last = pickups.last, last.id >= nextPickupId {
+            throw SaveError.invalidPickup(id: last.id, field: .idNotBelowNextPickupId)
+        }
+    }
+
     /// Seed used for world generation and global RNG.
     public let seed: UInt64
     /// Completed simulation tick count.
@@ -111,6 +162,12 @@ public struct RunSaveState: Equatable, Sendable {
     // MARK: - Run Modifiers
     public let modifiers: RunModifiers
 
+    // MARK: - Pickups
+    /// Live pickups in id order.
+    public let pickups: [PickupEntity]
+    /// Next pickup id the run will assign.
+    public let nextPickupId: UInt64
+
     public init(
         seed: UInt64,
         tick: UInt64,
@@ -154,7 +211,9 @@ public struct RunSaveState: Equatable, Sendable {
         creatures: [CreatureSaveState],
         biomeHazards: [BiomeHazardSaveState],
         nextHazardId: UInt64,
-        modifiers: RunModifiers = .none
+        modifiers: RunModifiers = .none,
+        pickups: [PickupEntity] = [],
+        nextPickupId: UInt64 = 1
     ) {
         self.seed = seed
         self.tick = tick
@@ -199,5 +258,7 @@ public struct RunSaveState: Equatable, Sendable {
         self.biomeHazards = biomeHazards
         self.nextHazardId = nextHazardId
         self.modifiers = modifiers
+        self.pickups = pickups
+        self.nextPickupId = nextPickupId
     }
 }

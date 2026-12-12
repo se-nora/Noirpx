@@ -24,7 +24,7 @@ import XCTest
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.
-    static let recordedRulesVersion: UInt16 = 22
+    static let recordedRulesVersion: UInt16 = 23
 
     struct PersistedTable {
         let name: String
@@ -73,6 +73,16 @@ final class SaveRulesVersionGuardTests: XCTestCase {
         }
     }
 
+    /// Mirrors SaveCodec's private drop kind bytes for saved pickups. Like
+    /// `castStateEntry`, the switch has no default, so a new `LootDrop` case
+    /// stops it compiling.
+    private static func lootDropEntry(_ drop: LootDrop) -> String {
+        switch drop {
+        case .gold: return "gold=1"
+        case .flask: return "flask=2"
+        }
+    }
+
     // MARK: - Tables
 
     static func persistedTables() -> [PersistedTable] {
@@ -93,6 +103,11 @@ final class SaveRulesVersionGuardTests: XCTestCase {
             .idle,
             .casting(spellIndex: 0, delayRemaining: 0),
             .recharging(remaining: 0),
+        ]
+
+        let lootDrops: [LootDrop] = [
+            .gold(amount: 1),
+            .flask(FlaskFill(material: .water, cells: 1)),
         ]
 
         return [
@@ -218,6 +233,12 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                 pinned: ["idle=0", "casting=1", "recharging=2"],
                 live: castStates.map { castStateEntry($0) }
             ),
+            PersistedTable(
+                name: "LootDrop",
+                persistedAs: "exhaustive switch, compile-time; drop kind bytes are private to SaveCodec",
+                pinned: ["gold=1", "flask=2"],
+                live: lootDrops.map { lootDropEntry($0) }
+            ),
         ]
     }
 
@@ -225,7 +246,7 @@ final class SaveRulesVersionGuardTests: XCTestCase {
 
     func testPersistedEnumTablesMatchRecordedRulesVersion() {
         let tables = Self.persistedTables()
-        XCTAssertEqual(tables.count, 14)
+        XCTAssertEqual(tables.count, 15)
         XCTAssertEqual(Set(tables.map { $0.name }).count, tables.count, "table names must be unique")
         for table in tables {
             if let message = Self.violation(of: table) { XCTFail(message) }

@@ -42,7 +42,8 @@ build. The sandbox path never requests a next level, so no scenario can show it.
 Coverage is in `AppleHostTests/LevelBuildFailureTests`.
 
 Unverified: the message on screen (the failure needs a test-only injection), a
-real build failure, iPhone and narrow-screen panel width. The regression test
+real build failure, iPhone, narrow-screen panel width, and clearing the message
+on save load or scenario start. The regression test
 was shown to fail with the previous `.nextLevel` logic restored on the branch,
 not on a `main` checkout. A renderer error and this message can overwrite each
 other.

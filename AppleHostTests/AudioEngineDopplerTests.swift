@@ -91,6 +91,28 @@ final class AudioEngineDopplerTests: XCTestCase {
         XCTAssertEqual(items[0].rate, 1.0, accuracy: 0.001, "materialContact has no velocity, rate should be 1.0")
     }
 
+    /// MaterialContact with non-zero listener velocity → rate follows mix3D (Doppler from listener motion)
+    func testMaterialContactWithListenerVelocityRateFollowsMix3D() async throws {
+        let engine = makeEngine()
+        engine.setDrainEnabled(false)
+        engine.router.setMasterVolume(1.0)
+        engine.router.setSfxVolume(1.0)
+
+        engine.listenerPosition = CellPosition(x: 10, y: 10)
+        // Listener moving right toward stationary source at x=34
+        engine.listenerVelocity = CellVelocity(dx: 30, dy: 0)
+
+        // Stationary source at x=34 (24 cells right of listener)
+        // u = (-1, 0), vl = -dot((30, 0), (-1, 0)) = 30
+        // shift = (60 + 30) / (60 - 0) = 1.5
+        engine.play(.materialContact(material: .water, secondaryMaterial: nil, position: CellPosition(x: 34, y: 10), intensity: 255, tick: 1))
+
+        let items = engine.pendingItems
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].soundID, .materialContact)
+        XCTAssertEqual(items[0].rate, 1.5, accuracy: 0.001, "Listener moving toward stationary materialContact should change rate")
+    }
+
     /// ambientBed → rate = 1.0 (positionless)
     func testAmbientBedRateIsOne() async throws {
         let engine = makeEngine()

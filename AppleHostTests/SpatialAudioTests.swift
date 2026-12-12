@@ -301,6 +301,7 @@ final class SpatialAudioTests: XCTestCase {
 
     func testMix3DPanAndGainMatchMix() {
         let testCases: [(CellPosition, CellPosition)] = [
+            (CellPosition(x: 10, y: 10), CellPosition(x: 10, y: 10)),
             (CellPosition(x: 0, y: 0), CellPosition(x: 10, y: 10)),
             (CellPosition(x: 5, y: 5), CellPosition(x: 10, y: 10)),
             (CellPosition(x: 34, y: 10), CellPosition(x: 10, y: 10)),

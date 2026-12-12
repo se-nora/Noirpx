@@ -59,3 +59,36 @@ Assumption: the streamed run uses Cave Run's numbers unchanged; balance for a
   outcome; two runs with one seed, start and inputs match.
 - Showcase scenario: exempt (core rules with no host path); the visible
   result ships with `streamed-run-vitals-host`.
+
+## Result
+
+`StreamedRun` takes Cave Run's fall and contact damage (lava, acid, fire) and
+can die. The rules are defined once in
+`Sources/SimulationCore/Session/PlayerVitals.swift`; `CaveRun` forwards to it
+with its behaviour, digests and tests unchanged. Only resident cells hurt. A
+dead run ignores move, jump and levitate and refuses paint, blast and cast while
+the world keeps ticking. The character's body cells are the streamed world's
+`ownerBodyCells` each tick, so owned shots pass through the character.
+
+The state digest and streamed fingerprints include health and outcome. The
+`StreamedRun` golden is re-pinned (its script runs at 100,000 HP, so it never
+covers death). Fingerprints moved for that reason only:
+`guide-corridor-descent` 0e0cfc6955eec433 -> d8f811f07080028b,
+`streamed-band-boundary` cc24687ff04517b5 -> d08b6d1369cadb5d,
+`streamed-lava-band` 91d54c59cf055316 -> 84d8fefd1cb29c26.
+
+A showcase was added despite the exemption above, because the repository rule
+requires one for a simulation change: `streamed-fall-death` (seed 351, corridor
+depth 1,000), a 1,215-cell fall, death at tick 412, and held inputs that move
+nothing to tick 442. The merge report renders three videos by default and may
+leave this one out.
+
+Known consequence: with Cave Run's unchanged numbers, that guide-corridor drop
+is lethal; `streamed-descent-survivable-route` (Planning) covers it. Until
+`streamed-run-vitals-host`, the app shows full health and a dead character
+stands frozen.
+
+Unverified: the showcase video frames were not viewed; damage and death were not
+seen in the app (the direct muted launch was denied by permissions; a headless
+streamed-run launch reached play); no iPhone or performance measurement;
+`AppleHostTests` ran in no pass stage and are left to the merge checks.

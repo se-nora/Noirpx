@@ -236,7 +236,8 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         let world = try StreamedWorld(restoringSeed: fresh.seed, workers: 1, tick: fresh.currentTick,
                                       randomState: simulation.currentRandomState, resident: resident,
                                       commands: [], store: store, focus: fresh.focus)
-        let run = try StreamedRun(restoring: fresh.start, world: world, character: fresh.character)
+        let run = try StreamedRun(restoring: fresh.start, world: world, character: fresh.character,
+                                  vitals: PlayerVitals())
 
         let clock = ContinuousClock()
         var bytes: [UInt8] = []

@@ -1,14 +1,19 @@
-/// A run in the streamed world: a `StreamedWorld` and a `FixtureCharacter`,
-/// nothing else (no health, gold, creatures, perks, flask or hazards).
+/// A run in the streamed world: a `StreamedWorld`, a `FixtureCharacter` and
+/// the character's `PlayerVitals`, nothing else (no gold, creatures, perks,
+/// flask, statuses or save).
 ///
 /// Each tick the character moves against the previous step's snapshot, then
 /// the world ticks and streams by the camera's chunk priorities around the
-/// new focus. The focus is the character's camera center clamped as
-/// `FixtureViewport` clamps a `viewEdgeCells` × `viewEdgeCells` view inside
-/// `StreamedWorld.worldCells`. The clamp never moves the focus faster than
-/// the camera center, and the character moves at most 1 cell across and 6
-/// cells up or down per tick (a 3-cell step-up plus a 3-cell velocity step),
-/// within `StreamedWorld.maxFocusStepPerTick`.
+/// new focus, then Cave Run's contact and fall damage rules apply to the
+/// character on the new state. Only resident cells hurt. Once the character
+/// is dead it no longer moves and the writers refuse every write, while the
+/// world keeps ticking and streaming around the last focus. The focus is the
+/// character's camera center clamped as `FixtureViewport` clamps a
+/// `viewEdgeCells` × `viewEdgeCells` view inside `StreamedWorld.worldCells`.
+/// The clamp never moves the focus faster than the camera center, and the
+/// character moves at most 1 cell across and 6 cells up or down per tick (a
+/// 3-cell step-up plus a 3-cell velocity step), within
+/// `StreamedWorld.maxFocusStepPerTick`.
 ///
 /// Residency follows the world's priority policy: a `residency` input maps
 /// the clamped focus to the visible chunk region and the camera's chunk
@@ -65,8 +70,25 @@ public struct StreamedRun {
     public private(set) var snapshot: SimulationSnapshot
     /// The report of the last step (the start's recenter before any tick).
     public private(set) var lastReport: StreamedWorld.StepReport
+    /// The character's health, outcome and damage causes, under Cave Run's
+    /// contact and fall rules.
+    public private(set) var vitals = PlayerVitals()
 
     public var currentTick: UInt64 { world.currentTick }
+
+    /// FNV-1a, one word per value from 0, over the snapshot digest, the health
+    /// in thousandths and the outcome (0 playing, 1 died): what a replay of
+    /// the run pins.
+    public var stateDigest: UInt64 {
+        var hash = fnv1aAppendWord(0, snapshot.digest)
+        hash = fnv1aAppendWord(hash, UInt64(vitals.healthThousandths))
+        let outcomeCode: UInt64
+        switch vitals.outcome {
+        case .playing: outcomeCode = 0
+        case .died: outcomeCode = 1
+        }
+        return fnv1aAppendWord(hash, outcomeCode)
+    }
 
     /// The world's focus: the clamped camera center of the last step.
     public var focus: CellPosition {
@@ -109,15 +131,16 @@ public struct StreamedRun {
         self.world = world
     }
 
-    /// A run restored from a streamed run save: `world` and `character` as
-    /// saved, the spawn recomputed from `start`, and an empty last report
-    /// with the world's stats. No tick runs.
-    init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter) throws {
+    /// A run restored from a streamed run save: `world`, `character` and
+    /// `vitals` as saved, the spawn recomputed from `start`, and an empty last
+    /// report with the world's stats. No tick runs.
+    init(restoring start: Start, world: StreamedWorld, character: FixtureCharacter, vitals: PlayerVitals) throws {
         seed = world.generator.seed
         self.start = start
         spawn = try Self.startPosition(start, generator: world.generator)
         self.world = world
         self.character = character
+        self.vitals = vitals
         snapshot = world.snapshot
         lastReport = StreamedWorld.StepReport(installed: [], installedFromStore: [], evicted: [], stored: [],
                                               stats: world.stats)
@@ -188,29 +211,55 @@ public struct StreamedRun {
         return CellPosition(x: min(max(center.x, minX), maxX), y: min(max(center.y, minY), maxY))
     }
 
-    /// One tick: the character moves against the previous snapshot, then the
-    /// world ticks and streams by `residency` of the focus of the new camera
-    /// center. `residency` is called once, after the character's move, and
-    /// not at all when that move throws. Throws before any change.
+    /// One tick: the character moves against the previous snapshot (not once
+    /// dead), its body becomes the world's `ownerBodyCells`, the world ticks
+    /// and streams by `residency` of the focus of the new camera center, then
+    /// a living character takes material contact damage, then fall damage for
+    /// a landing this tick. `residency` is called once, after the character's
+    /// move (also once dead), and not at all when that move throws. Throws
+    /// before any change.
     @discardableResult
     public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
                                  residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
         var next = character
-        try next.advance(snapshot: snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
+        if vitals.outcome == .playing {
+            try next.advance(snapshot: snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
+        }
         let focus = Self.focus(forCameraCenter: next.cameraCenter)
         let input = residency(focus)
-        let report = try world.advance(focus: focus, visible: input.visible, priorities: input.priorities)
+        let previousBody = world.ownerBodyCells
+        world.ownerBodyCells = next.bodyCells
+        let report: StreamedWorld.StepReport
+        do {
+            report = try world.advance(focus: focus, visible: input.visible, priorities: input.priorities)
+        } catch {
+            world.ownerBodyCells = previousBody
+            throw error
+        }
         character = next
         snapshot = world.snapshot
         lastReport = report
+        if vitals.outcome == .playing {
+            let cells = PlayerVitals.hazardCellCounts(origin: character.position) { contactMaterial(at: $0) }
+            vitals.applyMaterialContact(cells)
+            vitals.applyLanding(of: character)
+        }
         return report
     }
 
+    /// The material at `position` for contact damage: the world's cell when
+    /// its chunk is resident, else `.empty` (a non-resident cell never hurts).
+    func contactMaterial(at position: CellPosition) -> Material {
+        world.isResident(ChunkPosition(cell: position)) ? world.simulation.materialForGameplay(at: position) : .empty
+    }
+
     /// Paints `material` at `position` for the next tick. Returns false and
-    /// changes nothing when `position` is not resident, or when a blocking
-    /// material would land in the character's body.
+    /// changes nothing once the character is dead, when `position` is not
+    /// resident, or when a blocking material would land in the character's
+    /// body.
     @discardableResult
     public mutating func paint(_ material: Material, at position: CellPosition) throws -> Bool {
+        guard vitals.outcome == .playing else { return false }
         guard !(material.blocksCharacter && character.contains(position)) else { return false }
         let (tick, overflow) = currentTick.addingReportingOverflow(1)
         guard !overflow else { throw SimulationError.tickOverflow }
@@ -224,8 +273,10 @@ public struct StreamedRun {
 
     /// Queues a brush stroke for the next tick. Only cells in the simulated
     /// region are written, and blocking material skips the character body.
+    /// Queues nothing once the character is dead.
     public mutating func enqueuePaintStroke(from start: CellPosition, to end: CellPosition, radius: Int,
                                             material: Material) throws {
+        guard vitals.outcome == .playing else { return }
         let (tick, overflow) = currentTick.addingReportingOverflow(1)
         guard !overflow else { throw SimulationError.tickOverflow }
         try world.enqueuePaintStroke(from: start, to: end, radius: radius, material: material,
@@ -233,9 +284,11 @@ public struct StreamedRun {
     }
 
     /// Queues a painted blast for the next tick. Returns false and changes
-    /// nothing when `center` is not resident or one is already queued.
+    /// nothing once the character is dead, when `center` is not resident or
+    /// when one is already queued.
     @discardableResult
     public mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> Bool {
+        guard vitals.outcome == .playing else { return false }
         let (tick, overflow) = currentTick.addingReportingOverflow(1)
         guard !overflow else { throw SimulationError.tickOverflow }
         do {
@@ -246,15 +299,21 @@ public struct StreamedRun {
     }
 
     /// Casts a spell projectile owned by the character from `origin` toward
-    /// `toward`. Returns its id, or 0 when nothing was spawned (the origin is
-    /// not resident, or the blueprint cannot fly).
+    /// `toward`. Returns its id, or 0 when nothing was spawned (the character
+    /// is dead, the origin is not resident, or the blueprint cannot fly).
     @discardableResult
     public mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64 {
+        guard vitals.outcome == .playing else { return 0 }
         do {
             return try world.spawnProjectile(blueprint: blueprint, origin: origin, target: toward,
                                              owner: .player)
         } catch {
             return 0
         }
+    }
+
+    /// Test helper: sets character health directly, in whole hit points.
+    mutating func testSetHealth(_ hitPoints: Int) {
+        vitals.healthThousandths = hitPoints * 1000
     }
 }

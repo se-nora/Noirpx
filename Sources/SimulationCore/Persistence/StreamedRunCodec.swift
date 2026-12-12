@@ -436,7 +436,7 @@ public struct StreamedRunCodec: Sendable {
         do {
             let world = try StreamedWorld(restoringSeed: seed, workers: workers, tick: tick, randomState: randomState,
                                           resident: residentEntries, commands: commands, store: store, focus: focus)
-            var run = try StreamedRun(restoring: start, world: world, character: character)
+            var run = try StreamedRun(restoring: start, world: world, character: character, vitals: PlayerVitals())
             for stroke in strokes {
                 try run.enqueuePaintStroke(from: stroke.from, to: stroke.to, radius: stroke.radius,
                                            material: stroke.material)

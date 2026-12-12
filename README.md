@@ -144,11 +144,13 @@ scripts/open-app.sh DerivedData/mac/Build/Products/Debug/Noirpx.app --craft-anyw
 ```
 
 To walk the 16,384 × 32,768-cell streamed world instead of Cave Run (the
-character only, no health or creatures; Save & Quit reports a save error),
-choose **Streamed Run** on the title screen; it starts on the spawn pad. The
-HUD shows `Depth <n>`, the cells below the world's top, and **M** (MAP on
-touch) opens a map of the explored world with the start and the character
-marked; the map is cleared on every run start. This path is experimental. To start elsewhere, launch
+character only, no creatures; contact and fall damage apply and can kill, but
+the HUD still shows full health and a dead character stands frozen; Save &
+Quit reports a save error), choose **Streamed Run** on the title screen; it
+starts on the spawn pad. The HUD shows `Depth <n>`, the cells below the
+world's top, and **M** (MAP on touch) opens a map of the explored world with
+the start and the character marked; the map is cleared on every run start.
+This path is experimental. To start elsewhere, launch
 with the `noirpx.settings.debug.streamedRun` key set to `spawn`,
 `corridor:<depth>` (80...32000) or `gallery:<band>` (0...7), which makes New Run
 and Streamed Run use that start.

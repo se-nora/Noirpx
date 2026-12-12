@@ -309,6 +309,14 @@ public struct StreamedWorld {
     /// installed, or it was installed from the store.
     func isExternallyModified(_ chunk: ChunkPosition) -> Bool { simulation.isExternallyModified(chunk) }
 
+    /// The character's body cells the next tick's projectile pass lets an
+    /// owned shot through (`Simulation.ownerBodyCells`); `StreamedRun` sets
+    /// it before every tick.
+    internal var ownerBodyCells: Set<CellPosition> {
+        get { simulation.ownerBodyCells }
+        set { simulation.ownerBodyCells = newValue }
+    }
+
     public var stats: Stats {
         let resident = simulation.residentChunks
         let footprint = Footprint(resident)

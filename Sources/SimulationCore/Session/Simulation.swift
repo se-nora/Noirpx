@@ -277,11 +277,11 @@ public struct Simulation {
     var lastFlaskCollectAudioTick: UInt64? = nil
     var lastFlaskPourAudioTick: UInt64? = nil
     static let flaskAudioIntervalTicks: UInt64 = 6
-    /// The player's body cells, set by Cave Run before each tick's projectile pass.
-    /// A shot with an owner (player or creature) passes through them unless it has
-    /// friendlyFire; a world shot does not. CaveRun.advanceCreatures tests
-    /// creature-owned paths against them for player damage. Empty means no
-    /// pass-through and no player hits (the StreamedRun case).
+    /// The player's body cells, set by Cave Run and StreamedRun before each
+    /// tick's projectile pass. A shot with an owner (player or creature) passes
+    /// through them unless it has friendlyFire; a world shot does not.
+    /// CaveRun.advanceCreatures tests creature-owned paths against them for
+    /// player damage. Empty means no pass-through and no player hits.
     public var ownerBodyCells: Set<CellPosition> = []
     /// Active projectiles in the simulation. Advanced after material/explosion pass each tick.
     /// Readable inside the module for session-only entity state the snapshot omits.

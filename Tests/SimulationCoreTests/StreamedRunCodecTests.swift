@@ -55,7 +55,8 @@ final class StreamedRunCodecTests: XCTestCase {
                                       ceilings: lowered, workers: 1)
         let character = FixtureCharacter(position: try StreamedRun.startPosition(Self.start, generator: world.generator))
         _ = try world.recenter(on: StreamedRun.focus(forCameraCenter: character.cameraCenter))
-        let loweredRun = try StreamedRun(restoring: Self.start, world: world, character: character)
+        let loweredRun = try StreamedRun(restoring: Self.start, world: world, character: character,
+                                         vitals: PlayerVitals())
         assertEncodeThrows(loweredRun, .storeBoundMismatch(4))
     }
 
@@ -567,7 +568,8 @@ final class StreamedRunCodecTests: XCTestCase {
         let base = try freshRun()
         var world = base.world
         try world.queueExplosion(ExplosionInput(center: base.character.cameraCenter, radius: 4, power: 4))
-        let run = try StreamedRun(restoring: Self.start, world: world, character: base.character)
+        let run = try StreamedRun(restoring: Self.start, world: world, character: base.character,
+                                  vitals: PlayerVitals())
         assertEncodeThrows(run, .invalidBrush)
     }
 
@@ -788,7 +790,7 @@ final class StreamedRunCodecTests: XCTestCase {
         let world = try StreamedWorld(restoringSeed: run.seed, workers: 1, tick: run.currentTick,
                                       randomState: simulation.currentRandomState, resident: resident,
                                       commands: simulation.pendingCommands, store: store, focus: run.focus)
-        return try StreamedRun(restoring: run.start, world: world, character: run.character)
+        return try StreamedRun(restoring: run.start, world: world, character: run.character, vitals: run.vitals)
     }
 
     /// A run restored through the hooks with `character`, the focus its
@@ -799,7 +801,7 @@ final class StreamedRunCodecTests: XCTestCase {
             .positions.map { ($0, false, nil) }
         let world = try StreamedWorld(restoringSeed: Self.seed, workers: 1, tick: 0, randomState: Self.seed,
                                       resident: resident, commands: [], store: ModifiedChunkStore(), focus: focus)
-        return try StreamedRun(restoring: Self.start, world: world, character: character)
+        return try StreamedRun(restoring: Self.start, world: world, character: character, vitals: PlayerVitals())
     }
 
     private typealias Cell = (material: Material, thermal: ThermalCellState, velocity: Int32, remainder: Int32)
@@ -830,7 +832,8 @@ final class StreamedRunCodecTests: XCTestCase {
         let store = ModifiedChunkStore(bound: ModifiedChunkStore.shippedBound, ordered: stored, revertedCount: 0)
         let world = try StreamedWorld(restoringSeed: Self.seed, workers: 1, tick: 0, randomState: Self.seed,
                                       resident: resident, commands: [], store: store, focus: base.focus)
-        return try StreamedRun(restoring: Self.start, world: world, character: base.character)
+        return try StreamedRun(restoring: Self.start, world: world, character: base.character,
+                               vitals: PlayerVitals())
     }
 
     private func canonical(_ positions: [ChunkPosition]) -> [ChunkPosition] {

@@ -174,6 +174,12 @@ public struct CaveRun {
     /// Public getter for levelComplete for cross-module access.
     public var isLevelComplete: Bool { levelComplete }
 
+    /// The exit band's row (`exitBandY`) for hosts that mark the level exit. Nil in a sanctuary,
+    /// which has no exit band, and once completion has latched; a dead run still publishes the row.
+    public var exitBoundaryRow: Int? {
+        sanctuaryState == .notInSanctuary && !levelComplete ? exitBandY : nil
+    }
+
     /// Current simulation tick (completed tick count).
     public var currentTick: UInt64 {
         simulation.snapshot.tick

@@ -634,6 +634,43 @@ final class CaveRunLevelTransitionTests: XCTestCase {
         XCTAssertFalse(run.isLevelComplete)
     }
 
+    /// exitBoundaryRow publishes the band row (extents.minY + 72 / 16; generated worlds are centred
+    /// on y = 0, so minY is -36) while the level runs, also on a dead run, and is nil once
+    /// completion latches and in a sanctuary; the next level publishes its own.
+    func testExitBoundaryRowTracksBandAndClearsOnLatchAndSanctuary() throws {
+        var run = try CaveRun(seed: 1, width: 128, height: 72)
+        XCTAssertEqual(run.exitBoundaryRow, run.world.extents.minY + 4)
+        XCTAssertEqual(run.exitBoundaryRow, run.exitBandY)
+
+        var dead = run
+        dead.testSetHealth(1)
+        dead.damagePlayer(thousandths: 30_000, cause: .lava)
+        XCTAssertEqual(dead.outcome, .died, "Precondition: the run died")
+        XCTAssertEqual(dead.exitBoundaryRow, dead.world.extents.minY + 4, "A dead run still publishes the row")
+
+        var inSanctuary = run
+        inSanctuary.enterSanctuary(unlockedSpellIds: [])
+        XCTAssertNotEqual(inSanctuary.sanctuaryState, .notInSanctuary, "Precondition: in the sanctuary")
+        XCTAssertNil(inSanctuary.exitBoundaryRow, "No exit row in the sanctuary")
+
+        XCTAssertTrue(run.requestLevelComplete())
+        XCTAssertNil(run.exitBoundaryRow, "No exit row once completion latched")
+        var sanctuary = try XCTUnwrap(run.nextLevel(unlockedSpellIds: []))
+        XCTAssertNil(sanctuary.exitBoundaryRow)
+        let levelTwo = try XCTUnwrap(sanctuary.exitSanctuary())
+        XCTAssertEqual(levelTwo.level, 2)
+        XCTAssertEqual(levelTwo.exitBoundaryRow, levelTwo.exitBandY)
+        XCTAssertEqual(levelTwo.exitBoundaryRow, levelTwo.world.extents.minY + 4)
+
+        var direct = try CaveRun(seed: 1, width: 128, height: 72, modifiers: [.noSanctuary])
+        XCTAssertTrue(direct.requestLevelComplete())
+        XCTAssertNil(direct.exitBoundaryRow)
+        let directNext = try XCTUnwrap(direct.nextLevel(unlockedSpellIds: []))
+        XCTAssertEqual(directNext.level, 2)
+        XCTAssertEqual(directNext.exitBoundaryRow, directNext.world.extents.minY + 4,
+                       "The .noSanctuary next level publishes its row")
+    }
+
     // MARK: - Exit-band helpers
 
     /// Authored 64×64 run with a solid floor in rows 0..<4: the body standing on it has its

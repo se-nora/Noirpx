@@ -80,15 +80,16 @@ struct GalleryController {
 /// around the character every tick, and the writers' resident-only rule.
 final class StreamedRunTests: XCTestCase {
     /// Fixture seed for every run in this file (starts `.spawnPad`,
-    /// `.corridor(depth: 1_000)`, `.corridor(depth: 2_000)` and
-    /// `.gallery(band: 0)`). Chosen from the 0x5717_EA3D_0000_00xx family
-    /// because its spawn room has a pad (0x…42 has none and spawns airborne)
-    /// and `GalleryController` walks its band-0 gallery about 890 cells right
-    /// from `galleryStartX` before its first back-off; most seeds' galleries
-    /// hold a breach or drop that stops a walker without one within 600
-    /// cells. The walk back left needs the back-off: it meets an overhang at
-    /// the foot of the drop near x 9,773.
-    static let seed: UInt64 = 0x5717_EA3D_0000_0016
+    /// `.corridor(depth: 1_000)`, `.corridor(depth: 2_000)`,
+    /// `.corridor(depth: 4_000)` and `.gallery(band:)`). Chosen from the
+    /// 0x5717_EA3D_0000_00xx family because its spawn room has a pad (0x…26
+    /// and 0x…2f have none and spawn airborne) and `GalleryController` walks
+    /// its band-0 gallery 1,372 cells right from `galleryStartX` in 1,400
+    /// ticks without a back-off; 53 of the seeds 0x…00 to 0x…3f hold a breach
+    /// or drop that stops a walker without one within 600 cells. The store
+    /// round trip's walk back left, from about x 9,790 to chunk(P)'s reinstall
+    /// near x 9,660, needs no back-off either.
+    static let seed: UInt64 = 0x5717_EA3D_0000_0011
 
     private func assertWindowResident(_ resident: Set<ChunkPosition>, around center: CellPosition, radius: Int,
                                       _ message: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -146,6 +147,30 @@ final class StreamedRunTests: XCTestCase {
         let corridor = try StreamedRun(seed: Self.seed, start: .corridor(depth: 80))
         XCTAssertEqual(corridor.spawn.y, -81)
         XCTAssertEqual(corridor.spawn.x + 2, corridor.world.generator.corridorCenterX(atY: -81))
+    }
+
+    // MARK: - Biome name
+
+    func testGalleryStartNamesItsBand() throws {
+        for band in 0..<StreamedWorldGenerator.bandCount {
+            let run = try StreamedRun(seed: Self.seed, start: .gallery(band: band))
+            XCTAssertEqual(run.biomeName, StreamedWorldGenerator.bandNames[band], "band \(band)")
+        }
+    }
+
+    /// From a corridor start above boundary 1 the descent controller falls
+    /// until the character's center leaves band 0; the name follows it.
+    func testBiomeNameFollowsTheCharacterAcrossBoundaryOne() throws {
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000))
+        var controller = DescentController(generator: run.world.generator)
+        XCTAssertEqual(run.biomeName, "Mossy Surface")
+        while run.biomeName == "Mossy Surface", run.currentTick < 1_200 {
+            let input = controller.input(for: run.character)
+            try run.advance(horizontal: input.horizontal, jump: input.jump)
+        }
+        XCTAssertEqual(run.biomeName, "Collapsed Mine",
+                       "tick \(run.currentTick), depth \(-1 - run.character.cameraCenter.y)")
+        XCTAssertEqual(run.world.generator.band(at: run.character.cameraCenter), 1)
     }
 
     // MARK: - Focus follows the character

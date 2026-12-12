@@ -27,11 +27,12 @@ enum StreamingBenchmark {
     static let screenshotDrawableHeight = 636.0
     /// Rows of the climb after the descent, and the traverse row.
     static let traverseY = -32_256
-    /// Capture b looks for at least this many distinct materials (empty
-    /// included) from `varietySearchDepths.lowerBound` and fails past the
-    /// upper bound.
+    /// Band captures look for at least this many distinct materials (empty
+    /// included), and the run fails when no capture shows that many.
     static let varietyMaterials = 3
-    static let varietySearchDepths = 12_288...16_000
+    /// Rows a band capture keeps clear of each end of the band's nominal
+    /// depth, so its 318-row view shows that band only.
+    static let bandCaptureInset = 288
     /// Worker count of the phased schedule the streamed benchmarks run on.
     /// Mirrors `SimulationWorker.hostPhasedWorkerCount`, which `SimBenchmark`
     /// cannot import from the app host.
@@ -99,9 +100,19 @@ enum StreamingBenchmark {
         }
     }
 
-    /// The labels every run must capture, in capture order (the traverse runs
-    /// left to right, so e at x = 8,192 comes before d at x = 16,000).
-    static let captureLabels = ["a", "b", "f", "c", "e", "d"]
+    /// The labels every run must capture, in capture order: one per depth
+    /// band on the descent (`band0`...), then the traverse, which runs left to
+    /// right, so e at x = 8,192 comes before d at x = 16,000.
+    static let captureLabels = (0..<StreamedWorldGenerator.bandCount).map(bandCaptureLabel) + ["e", "d"]
+
+    static func bandCaptureLabel(_ band: Int) -> String { "band\(band)" }
+
+    /// The descent depths band `band` is captured at: its nominal depth
+    /// without `bandCaptureInset` rows at either end.
+    static func bandCaptureDepths(band: Int) -> ClosedRange<Int> {
+        let nominal = StreamedWorldGenerator.nominalDepths(band: band)
+        return (nominal.lowerBound + bandCaptureInset)...(nominal.upperBound - bandCaptureInset)
+    }
 
     struct Result {
         var workers = 0
@@ -265,8 +276,8 @@ enum StreamingBenchmark {
             growth.sample(tick: index, focus: focus, region: world.simulatedRegion,
                           live: report.stats.actingCellsInSimulatedRegion, isResident: { world.isResident($0) })
 
-            // Every pending label is checked, so a capture that never fires
-            // (b without variety) does not hold back the later ones.
+            // Every pending label is checked, so each capture fires in its own
+            // window whether or not an earlier label has fired.
             for label in pending {
                 guard let capture = try capture(label, at: index, focus: focus, path: path, snapshot: snapshot,
                                                 directory: screenshotsDirectory) else { continue }
@@ -317,27 +328,29 @@ enum StreamingBenchmark {
         result.peakResidentCells = max(result.peakResidentCells, stats.residentCells)
     }
 
-    /// Takes capture `label` when tick `index` reaches its capture point.
+    /// Takes capture `label` when tick `index` reaches its capture point. A
+    /// band capture fires on the first descent tick inside
+    /// `bandCaptureDepths(band:)` whose view shows `varietyMaterials`
+    /// materials, else on the last descent tick inside them.
     private static func capture(_ label: String, at index: Int, focus: CellPosition, path: Path,
                                 snapshot: SimulationSnapshot, directory: String?) throws -> Capture? {
-        let depth = -1 - focus.y
         let isDescent = index < path.descentTicks
         let isTraverse = index >= path.traverseStartIndex
-        switch label {
-        case "a": guard isDescent, depth >= 512 else { return nil }
-        case "b":
-            guard isDescent, varietySearchDepths.contains(depth),
-                  visibleMaterials(snapshot, viewport: try viewport(at: focus)).count >= varietyMaterials else {
-                return nil
+        var acceptsAnyView = true
+        if let band = (0..<StreamedWorldGenerator.bandCount).first(where: { bandCaptureLabel($0) == label }) {
+            let window = bandCaptureDepths(band: band)
+            guard isDescent, window.contains(-1 - focus.y) else { return nil }
+            acceptsAnyView = index + 1 == path.descentTicks || !window.contains(-1 - path.steps[index + 1].y)
+        } else {
+            switch label {
+            case "d": guard isTraverse, focus.x >= 16_000 else { return nil }
+            case "e": guard isTraverse, focus.x >= 8_192 else { return nil }
+            default: return nil
             }
-        case "f": guard isDescent, depth >= 20_480 else { return nil }
-        case "c": guard isDescent, depth >= 32_000 else { return nil }
-        case "d": guard isTraverse, focus.x >= 16_000 else { return nil }
-        case "e": guard isTraverse, focus.x >= 8_192 else { return nil }
-        default: return nil
         }
         let viewport = try viewport(at: focus)
         let materials = visibleMaterials(snapshot, viewport: viewport)
+        guard materials.count >= varietyMaterials || acceptsAnyView else { return nil }
         var written: String?
         if let directory {
             let file = URL(fileURLWithPath: directory).appendingPathComponent("\(label).png").standardizedFileURL.path

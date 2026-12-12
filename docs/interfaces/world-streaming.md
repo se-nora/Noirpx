@@ -50,24 +50,66 @@ Layers, in priority order per cell:
    5 × 9 character always fits); and one 25-cell-tall gallery across the full
    interior width in each band (`galleryCenterY(band:atX:)`, which returns a
    cell y).
-3. **Depth bands:** four bands with boundaries near depths 8,448, 16,640 and
-   24,832, wobbling ±192 cells.
+3. **Depth bands:** eight bands (`bandCount`, one per `CaveBiomeRoster`
+   biome), 4,096 rows apart. Band b is the biome of roster level b + 1. The
+   boundary between bands k - 1 and k lies at depth 4,096k + 64 to
+   4,096k + 448, wobbling ±192 cells with the column.
 4. **Caverns:** a cell is open where its density falls below the band's
-   threshold. Density weighs three noise octaves 2:4:2 (lattices 256 × 128,
-   64 × 32 and 16 × 8 cells); the medium octave carries half the weight, so
-   every 512 × 512 generation chunk keeps an open fraction near the band's
-   average instead of swinging with the coarse caverns alone.
-5. **Pockets:** rock more than 24 cells from every carved path becomes the
-   band's pocket material where pocket noise is above the band's threshold:
-   sand (band 0), water or sand (band 1), ice or water (band 2), lava (band 3).
+   threshold (29,500 in every band). Density weighs three noise octaves 2:4:2
+   (lattices 256 × 128, 64 × 32 and 16 × 8 cells); the medium octave carries
+   half the weight, so every 512 × 512 generation chunk keeps an open fraction
+   near the band's average instead of swinging with the coarse caverns alone.
+5. **Pockets:** rock more than 24 cells from every carved path takes one of
+   the band's two palette materials where pocket noise is above the band's
+   `pocketAbove` threshold. Two seams keep rock between materials (below).
 6. Rock otherwise.
 
-| Band | Depth (nominal) | Cavern threshold `openBelow` | Pocket threshold `pocketAbove` | Pocket material |
-| --- | --- | --- | --- | --- |
-| 0 | 0 to 8,447 | 29,500 | 62,000 | sand |
-| 1 | to 16,639 | 30,500 | 61,500 | water or sand |
-| 2 | to 24,831 | 28,500 | 62,500 | ice or water |
-| 3 | to the bottom | 29,500 | 64,000 | lava |
+The gallery of band b is centred at depth 4,096b + 2,304, meandering ±640
+cells with the column, so it lies at least 1,200 rows inside its band.
+
+| Band | Biome | Depth at every column | Primary (score) | Secondary (score) | `primaryBelow` | `pocketAbove` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0 | Mossy Surface | 8 to 4,159 | slime (550) | ice (450) | 36,044 | 62,500 |
+| 1 | Collapsed Mine | 4,544 to 8,255 | lava (470) | pitch (400) | 35,404 | 64,000 |
+| 2 | Coal Works | 8,640 to 12,351 | pitch (700) | oil (620) | 34,753 | 62,500 |
+| 3 | Flooded Galleries | 12,736 to 16,447 | water (950) | slime (570) | 40,960 | 62,500 |
+| 4 | Frozen Vault | 16,832 to 20,543 | ice (1,000) | gold (550) | 42,281 | 62,500 |
+| 5 | Fungal Hollow | 20,928 to 24,639 | slime (900) | blood (560) | 40,398 | 62,500 |
+| 6 | Ember Shafts | 25,024 to 28,735 | lava (900) | gunpowder (480) | 42,740 | 64,000 |
+| 7 | Crystal Lab | 29,120 to 32,759 | magic liquid (900) | acid (510) | 41,831 | 62,500 |
+
+The depth column is `nominalDepths(band:)`: the rows that belong to the band
+whatever the boundary wobble.
+
+**Palette rule.** Each palette is derived once from the band's roster biome,
+not hand-tuned, so the terrain follows the roster and `pocketAbove` is the only
+per-band budget knob. A material's score is the sum of `multiplier * 100`,
+rounded, over the biome's three sub-bands that may place it (`maxPlacements`
+not 0). The two highest scores are the primary and the secondary; a tie goes to
+the lower raw value (band 0: ice beats gold at 450). `primaryBelow` =
+65,536 × primary score / (sum of both scores), in integers.
+
+**Seams.** A pocket cell picks its material from a selector noise in
+0...65,535: primary below `primaryBelow` - 1,280, secondary at or above
+`primaryBelow` + 1,280, rock in between. The selector changes too slowly to
+cross that gap between 8-adjacent cells, so a band's two materials never touch.
+A pocket cell also lies at least 4 rows from both boundaries of its band at its
+column (the world's top and bottom excepted), and a boundary moves less than
+one row per column, so pockets of adjacent bands never touch either.
+
+**What generation guarantees.** No two different palette materials are
+8-adjacent when the world generates, so loading terrain starts no reaction
+between pockets of different materials. Pockets are not walled off from
+anything else: they can border caverns, and a material that reacts with rock
+does so as soon as its chunk is simulated. Magic liquid turns its own rock
+walls into sand, water, oil, pitch, fire, steam and finally empty, and acid
+dissolves them, so the load of band 7 grows on entry. These are material-pass
+changes, so they revert when the chunk is evicted.
+
+**Queries.** `band(at:)` gives the band of a cell (0 above the world, 7 below
+it), `biomeName(at:)` its roster name, `bandNames` the eight names in order,
+`bandCount` their number, and `pocketMaterials(band:)` the band's primary then
+secondary.
 
 Pocket cells are the only cells the generator produces that act every tick
 (empty and rock never act), so `pocketAbove` sets the streamed world's tick
@@ -374,11 +416,13 @@ mutating func enqueuePaintedBlast(center: CellPosition, radius: Int) throws -> B
 mutating func castSpell(blueprint: ProjectileBlueprint, origin: CellPosition, toward: CellPosition) -> UInt64
 static func focus(forCameraCenter center: CellPosition) -> CellPosition
 // state: seed, start, spawn, world, character, snapshot, lastReport,
-// currentTick, focus, residentChunks, incrementalSnapshot
+// currentTick, focus, residentChunks, incrementalSnapshot, biomeName
 ```
 
+`biomeName` is the roster name of the band the character's center lies in.
+
 **Start modes.** `StreamedRun.Start` is `.spawnPad` (default),
-`.corridor(depth:)` (80...32,000) or `.gallery(band:)` (0..<4); an out-of-range
+`.corridor(depth:)` (80...32,000) or `.gallery(band:)` (0..<8); an out-of-range
 value throws `StreamedRunError.invalidStart`. Positions come from the
 generator alone. `.spawnPad` is the five-cell-wide floor stretch of the spawn
 room (floor row -73) with an empty 5 × 9 body above it nearest the room's
@@ -492,7 +536,7 @@ descent (a 20-cell sand stroke at tick 10, jumps at ticks 30, 31, 90, 200 and
 `phasedReplayWorkerCounts` (2 and 4) in one process, requires equal final
 digest, character, resident set and store, and pins the digest
 (`GoldenDigests`: `expectedStreamedRunGolden` =
-`0x94bafd378f76263e`; generator v1, radii 6/8/4, cap 4, phased schedule,
+`0xa904b2ed878a363a`; generator v2, radii 6/8/4, cap 4, phased schedule,
 workers-independent, digest v20, view 509 focus clamp); `scripts/replay-gate.sh` cross-checks it as a fifth
 absolute entry.
 
@@ -538,7 +582,7 @@ projectiles, explosions) and build, and invariant across worker counts. It
 is not invariant across install budgets or recenter timing: residency decides
 what is simulated, so the digest depends on it. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
-a final digest (`GoldenDigests`: generator v1, radii 6/8/4, cap 4, phased
+a final digest (`GoldenDigests`: generator v2, radii 6/8/4, cap 4, phased
 schedule, workers-independent, digest v20).
 
 A priority run is reproducible for a given seed, sequence of
@@ -546,7 +590,7 @@ A priority run is reproducible for a given seed, sequence of
 depends on the viewport sequence and not only on the seed, and the plan draws
 no random numbers (map iteration feeds a total-order sort, evictions are
 sorted). `StreamedWorldPriorityReplayTests` pins a second final digest
-(`GoldenDigests`: generator v1, load and keep gaps 4/5, priority cap 8,
+(`GoldenDigests`: generator v2, load and keep gaps 4/5, priority cap 8,
 simulated radius 4, view 509 × 286 through `GamePresentation`
 `FixtureViewport` and `ViewportTracker`, phased schedule, workers-independent,
 digest v20), and compares worker counts like `StreamedWorldReplayTests`. That
@@ -569,22 +613,34 @@ acting cells), so ⌊5,000 / 14.1⌋ = 355 and the budget is **256** acting
 cells. The budget is not re-derived for the phased schedule the streamed
 world runs on; it stays the scan-measured figure. The generator keeps every
 sampled 9 × 9-chunk region within 3/4 of it, 192 cells, after multiplying its
-generated acting cells by the band's reaction factor
-(`StreamedWorldContentBudgetTests`): 1 for bands 0 to 2 and 9 for band 3.
+generated acting cells by the band's charged reaction factor
+(`StreamedWorldContentBudgetTests`, one case per band). A band's charged factor
+is its `FACTOR` from `SimBenchmark --streaming` (moving camera path, phased,
+WORKERS=2), or a higher inherited floor:
+
+| Band | Biome | `SAMPLE_TICKS` | `GENERATED_PEAK` | `LIVE_PEAK` | `FACTOR` | Charged | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | Mossy Surface | 448 | 92 | 92 | 1 | 1 | measured |
+| 1 | Collapsed Mine | 400 | 14 | 14 | 1 | 9 | inherited floor |
+| 2 | Coal Works | 400 | 52 | 52 | 1 | 1 | measured |
+| 3 | Flooded Galleries | 400 | 41 | 41 | 1 | 1 | measured |
+| 4 | Frozen Vault | 400 | 37 | 37 | 1 | 1 | measured |
+| 5 | Fungal Hollow | 400 | 35 | 35 | 1 | 1 | measured |
+| 6 | Ember Shafts | 400 | 6 | 6 | 1 | 9 | inherited floor |
+| 7 | Crystal Lab | 3,442 | 74 | 92 | 2 | 2 | measured |
+
 Lava sets fire to every empty neighbor each turn and cools only over about
-120,000 processed turns, so its live acting cells outgrow the generated
-count. The factor is the band's `FACTOR` from `SimBenchmark --streaming`: on
-its moving camera path (phased, WORKERS=2), bands 0 to 3 reach generated
-peaks of 138, 138, 38 and 12 acting cells per simulated region and live peaks
-of 138, 138, 39 and 108 (ratios 1.000, 1.000, 1.027 and 9.000; factors 1, 1,
-2 and 9). Band 2 keeps factor 1 although it measured 2, because bands 0 to 2
-lie outside the lava sizing (follow-up `streamed-band2-reaction-factor`). The
-live count includes chunks the tick's streaming step has just installed, which
-have not been ticked yet. Dwell is not measured: a camera that stays on one
-lava region may grow it further (follow-up `streamed-lava-dwell-growth`). The
-path's acting-cell peak is 138 of the 256, in band 0, and
-`SimBenchmark --streaming` fails a run whose acting-cell peak exceeds the
-budget.
+120,000 processed turns, so its live acting cells can outgrow the generated
+count. Bands 1 and 6 (lava primary) are sampled only by the descent, on small
+generated peaks, so their measured 1 is weak evidence: they are charged 9, the
+ratio measured for a lava band on a full-width traverse (generated 12, live
+108), and their pockets are sparser (`pocketAbove` 64,000) to fit. Band 7's factor comes from magic liquid turning its own rock walls into
+acting products. The live count includes chunks the tick's streaming step has
+just installed, which have not been ticked yet. Dwell is not measured: a camera
+that stays on one lava or magic region may grow it beyond its factor (follow-up
+`streamed-lava-dwell-growth`). The path's acting-cell peak is 92 of the 256
+(margin 164), in band 0, and `SimBenchmark --streaming` fails a run whose
+acting-cell peak exceeds the budget.
 
 **Measured.** See the streamed-world row of the PLAN.md baselines.
 
@@ -614,13 +670,13 @@ STREAMING_GENERATION CHUNKS=<n> P50_US=<us> P95_US=<us> MAX_US=<us>
 STREAMING_PEAKS GEN_CHUNKS=<n>/16 SIM_CHUNKS=<n>/1024 ALLOCATED_CHUNKS=<n>/1024 RESIDENT_CELLS=<n>/4194304 ACTING_CELLS=<peak>/<budget> ACTING_CELLS_P95=<n>
 STREAMING_MEMORY RSS_AFTER_FILL_MIB=<n> RSS_END_MIB=<n> GROWTH_MIB=<n> LIMIT_MIB=128
 STREAMING_LOAD LOADAVG_1M=<x> LOADAVG_5M=<x> LOADAVG_15M=<x>
-STREAMING_SCREENSHOT LABEL=<a..f> CENTER=<x>,<y> DEPTH=<d> MATERIALS=<distinct incl. empty> CROSSES_512=<none|x|y|xy> PATH=<abs path|none>
+STREAMING_SCREENSHOT LABEL=<band0..band7|e|d> CENTER=<x>,<y> DEPTH=<d> MATERIALS=<distinct incl. empty> CROSSES_512=<none|x|y|xy> PATH=<abs path|none>
 STREAMING_GROWTH BAND=<b> SAMPLE_TICKS=<n> GENERATED_PEAK=<n> LIVE_PEAK=<n> RATIO=<x.xxx|none> FACTOR=<n|none>
 STREAMING_GROWTH_PEAK TICK=<i> FOCUS=<x>,<y> BAND=<b|none> DEPTHS=<shallowest>...<deepest> LIVE=<n> GENERATED=<n>
 STREAMING_RESULT PASS|FAIL [REASONS=<comma list>]
 ```
 
-One `STREAMING_GROWTH` line per band 0 to 3 measures reaction growth. A tick
+One `STREAMING_GROWTH` line per band 0 to 7 measures reaction growth. A tick
 is a band's sample tick when its simulated region lies wholly inside that
 band's nominal depth (`StreamedWorldGenerator.nominalDepths(band:)`).
 `LIVE_PEAK` is the greatest acting-cell count of the region after a sample
@@ -650,17 +706,14 @@ Screenshots are 509 × 318-cell views (1018 × 636 pixels) of the live resident
 snapshot through `FixturePixels.rgba` and `PNGWriter`, written as
 `<dir>/<label>.png`:
 
-Captures are taken in the order a, b, f, c, e, d (the traverse runs left to
-right):
+Captures are taken in the order band0 to band7, e, d (the traverse runs left
+to right):
 
 | Label | Capture point |
 | --- | --- |
-| a | descent at depth 512 (x near 8,192) |
-| b | first descent tick at depth ≥ 12,288 whose view has at least 3 materials (missing if none by depth 16,000) |
-| f | descent at depth 20,480 |
-| c | descent at depth 32,000 |
-| d | traverse at x = 16,000, y = -32,256 |
+| `band0`...`band7` | descent, inside the band's nominal depths shrunk by 288 rows at both ends: the first tick whose view has at least 3 materials (empty included), else the window's last tick |
 | e | traverse at x = 8,192, y = -32,256, a generation-chunk corner (`CROSSES_512=xy`) |
+| d | traverse at x = 16,000, y = -32,256 |
 
 Times, RSS and load are local measurements of the development Mac, not
 iPhone results.

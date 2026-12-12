@@ -70,3 +70,37 @@ later without changing generator output.
   with `CaptureComparison --scenario <id> --out .goal/showcase/<id>.mp4` is in
   the QA evidence by absolute path.
 - One headless screenshot per band (`SimBenchmark --streaming --screenshots`).
+
+## Result
+The streamed world now stacks the eight Cave Run biomes by depth and the HUD
+names the biome you are in. On screen the bands still look almost the same:
+pocket materials are so sparse that no capture at a gallery start shows any, so
+the name is what tells them apart. Thresholds follow the roster densities;
+denser pockets need their own goal.
+
+- Generator: `bandCount` is 8, each band has a pocket palette taken from the
+  roster; `gallery:0` to `gallery:7` start in their band. The same seed now
+  produces different streamed terrain.
+- Budget: acting-cell peak 92 of 256 (margin 164, band 0); tick p95 443 us,
+  749 us on the priority run; residency peak 268. Bands 1 and 6 are sampled only
+  along the descent (14 and 6 generated cells), too few to trust their measured
+  factor of 1, so they keep the inherited lava factor of 9.
+- Showcase: new `streamed-band-boundary` (band 3 to 4, a pocket material from
+  each comes into view); `streamed-lava-band` moved to band 6, seed 2.
+- Streamed goldens changed (Cave Run unchanged): `StreamedRunReplayTests`
+  `0x94bafd378f76263e` to `0xa904b2ed878a363a`,
+  `StreamedWorldPriorityReplayTests` `0x7f7eb5d6eb1e4649` to
+  `0x2100535f844e77ef`, `StreamedWorldReplayTests` `0xf2e2db759e8d1de8` to
+  `0xd8daadfde5e90e14`. Fingerprints: `streamed-lava-band`,
+  `guide-corridor-descent`, `streamed-band-boundary` (new).
+- Checks: replay and phased replay gates pass; `checks.sh --quick` passed (2673
+  tests) before one fast test was added, which passed in focused runs; hosted
+  `AppleHostTests` 44 passed; the macOS app launched muted. The slow tier runs
+  only in delivery.
+- Unverified: the slow tier was denied during development; nobody watched the
+  showcase videos, and the lava one is under one second long; walking is
+  exercised in band 0 only (band 7, where magic liquid eats rock walls, is
+  untested); growth over a long dwell and iPhone performance are unmeasured.
+- Follow-up: `streamed-band-pocket-density`. `streamed-band2-reaction-factor` is
+  obsolete (band 2 is now Coal Works, factor 1); drop recommended.
+  `streamed-lava-dwell-growth` should now name bands 1, 6 and 7.

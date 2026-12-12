@@ -647,27 +647,50 @@ final class StreamedWorldPriorityTests: XCTestCase {
         let y = -3_000
         let focus = CellPosition(x: generator.corridorCenterX(atY: y), y: y)
         _ = try world.recenter(on: focus, try camera.input(focus))
+        // A sand stroke on the corridor, and 128 cells east a sand patch on a
+        // rock floor with a blast in it, all applied in one tick:
+        // - Two chunks are always flagged: every command write sets its cell
+        //   and marks its chunk outside the material pass, same-material
+        //   writes included, so the floor flags its chunk even on rock. The
+        //   stroke spans x focus.x - 10...+10 and the patch and floor
+        //   focus.x + 123...+133; the gap is wider than a 64-cell chunk, so
+        //   the two share no chunk for any corridor x.
+        // - The patch is simulated: the corridor center is 8,192 +/- 640, so
+        //   the patch is inside the world, and its far edge is at most 3
+        //   chunks from the focus chunk, inside `simulatedRadius` (4).
+        // - A modified chunk holds heat: commands apply at the start of the
+        //   tick and pending explosions after the material pass, so the blast
+        //   meets the patch. Sand (hardness 30) mostly breaks, and a broken
+        //   sand cell becomes burning fire (heat 300) on 30% of rolls, which
+        //   lives 32 ticks, so it still burns after 3 ticks.
+        // - The blast stays in the flagged chunks: it spans y -3,002...-2,990,
+        //   inside chunk row -47, and x stays within the patch's columns. The
+        //   rolls are deterministic per seed.
+        // 21 + 11 + 81 = 113 commands, within `maxSpellCommandsPerTick`.
         let tick = world.currentTick + 1
+        let patchX = focus.x + 128
+        var commands: [SimulationCommand] = []
         for x in (focus.x - 10)...(focus.x + 10) {
-            try world.enqueue(SimulationCommand(tick: tick, position: CellPosition(x: x, y: y), material: .sand))
+            commands.append(SimulationCommand(tick: tick, position: CellPosition(x: x, y: y), material: .sand))
         }
-        // The blast sits on the first sand cell of the simulated window: band-0
-        // solid (hardness 90) rarely breaks or burns at power 100.
-        let window = try XCTUnwrap(world.simulatedRegion)
-        var blastCenter: CellPosition?
-        for position in window.positions where blastCenter == nil {
-            let cells = Support.published(world, position).cells
-            if let index = cells.firstIndex(of: .sand) {
-                blastCenter = CellPosition(x: position.x * 64 + index % 64, y: position.y * 64 + index / 64)
+        for x in (patchX - 5)...(patchX + 5) {
+            commands.append(SimulationCommand(tick: tick, position: CellPosition(x: x, y: y - 1), material: .solid))
+        }
+        for patchY in y...(y + 8) {
+            for x in (patchX - 4)...(patchX + 4) {
+                commands.append(SimulationCommand(tick: tick, position: CellPosition(x: x, y: patchY), material: .sand))
             }
         }
-        try world.queueExplosion(ExplosionInput(center: try XCTUnwrap(blastCenter), radius: 6, power: 100))
+        for command in commands {
+            try world.enqueue(command)
+        }
+        try world.queueExplosion(ExplosionInput(center: CellPosition(x: patchX, y: y + 4), radius: 6, power: 100))
         for _ in 0..<3 {
             _ = try world.advance(focus: focus, try camera.input(focus))
         }
         let modified = world.residentChunks.filter { world.simulation.isExternallyModified($0) }
             .sorted { ($0.y, $0.x) < ($1.y, $1.x) }
-        XCTAssertGreaterThanOrEqual(modified.count, 2, "the stroke and the blast flag chunks")
+        XCTAssertGreaterThanOrEqual(modified.count, 2, "the stroke and the patch flag chunks")
         let recorded = modified.map { Support.published(world, $0) }
         XCTAssertTrue(recorded.contains { $0.thermalStates.contains { $0 != .zero } }, "a modified chunk holds heat")
 

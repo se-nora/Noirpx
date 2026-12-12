@@ -322,14 +322,24 @@ final class StreamedWorldResidencyTests: XCTestCase {
     func testDigChunkSurvivesUnloadReload() throws {
         var world = try StreamedWorld(seed: seed)
         _ = try world.recenter(on: home)
+        // The generator places no sand, so the test paints one grain on a
+        // 3-wide rock floor: it can neither fall nor slide, and the material
+        // pass never flags a chunk, so only the dig does.
         let snapshot = world.snapshot
-        var dug: CellPosition?
-        for chunk in snapshot.chunks.fullChunks where dug == nil {
-            if let index = chunk.cells.firstIndex(of: .sand) {
-                dug = CellPosition(x: chunk.position.x * 64 + index % 64, y: chunk.position.y * 64 + index / 64)
+        var floored: CellPosition?
+        for chunk in snapshot.chunks.fullChunks where floored == nil {
+            for index in chunk.cells.indices where floored == nil && chunk.cells[index] == .empty {
+                let cell = CellPosition(x: chunk.position.x * 64 + index % 64, y: chunk.position.y * 64 + index / 64)
+                let floor = (-1...1).allSatisfy {
+                    world.simulation.material(at: CellPosition(x: cell.x + $0, y: cell.y - 1)) == .solid
+                }
+                if floor { floored = cell }
             }
         }
-        let cell = try XCTUnwrap(dug, "band 0 must hold resident sand")
+        let cell = try XCTUnwrap(floored, "no empty cell on a 3-wide solid floor")
+        try world.enqueue(SimulationCommand(tick: world.currentTick + 1, position: cell, material: .sand))
+        _ = try world.advance(focus: home)
+        XCTAssertEqual(world.simulation.material(at: cell), .sand)
         try world.excavateSand(at: cell)
         XCTAssertEqual(world.simulation.material(at: cell), .empty)
         let chunk = ChunkPosition(cell: cell)
@@ -338,11 +348,11 @@ final class StreamedWorldResidencyTests: XCTestCase {
         XCTAssertEqual(world.simulation.material(at: cell), .empty)
     }
 
-    /// The first chunk, in (y, x) order of a fixed band-3 window, whose
-    /// generated content holds lava.
+    /// The first chunk, in (y, x) order of a fixed window inside band 6
+    /// (depth 25,536...28,159), whose generated content holds lava.
     private func lavaChunk(_ generator: StreamedWorldGenerator) -> ChunkPosition? {
-        for y in -460 ... -440 {
-            for x in 30...50 {
+        for y in -440 ... -400 {
+            for x in 30...200 {
                 let position = ChunkPosition(x: x, y: y)
                 if generator.simulationChunkContent(at: position).cells.contains(.lava) { return position }
             }
@@ -353,7 +363,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
     func testExplosionChunkSurvivesUnloadReload() throws {
         var world = try StreamedWorld(seed: seed)
         let radius = 6
-        let target = try XCTUnwrap(lavaChunk(world.generator), "the band-3 window must hold lava")
+        let target = try XCTUnwrap(lavaChunk(world.generator), "the band-6 window must hold lava")
         let focus = CellPosition(x: target.x * 64 + 32, y: target.y * 64 + 32)
         _ = try world.recenter(on: focus)
         // The blast sits on rock out of reach of the chunk's lava, so it hits
@@ -555,7 +565,7 @@ final class StreamedWorldResidencyTests: XCTestCase {
     /// regenerate when they return.
     func testDoesNotPersistSettleOnlyChunks() throws {
         var world = try StreamedWorld(seed: seed)
-        let focus = CellPosition(x: 3_000, y: -12_000)
+        let focus = try XCTUnwrap(fallingWaterCell(world.generator), "band 3 must hold water above an empty cell")
         _ = try world.recenter(on: focus)
         let simulated = try XCTUnwrap(world.simulatedRegion)
         for _ in 0..<30 {
@@ -574,6 +584,26 @@ final class StreamedWorldResidencyTests: XCTestCase {
             XCTAssertTrue(published(world, position).cells == world.generator.simulationChunkContent(at: position).cells,
                           "\(position) regenerates")
         }
+    }
+
+    /// A band-3 water cell with an empty cell below it, so the material pass
+    /// moves it on the first ticks. Pockets are sparse, so a fixed position
+    /// could hold none.
+    private func fallingWaterCell(_ generator: StreamedWorldGenerator) -> CellPosition? {
+        let span = 256
+        let bandTop = StreamedWorldGenerator.bandSpacing * 3
+        let bandBottom = bandTop + StreamedWorldGenerator.bandSpacing
+        for topDepth in stride(from: bandTop + 1_024, to: bandBottom - 1_024, by: span) {
+            for minX in stride(from: 1_024, to: 15_000, by: span) {
+                let rect = SimulationCore.CellRect(minX: minX, minY: -1 - (topDepth + span - 1),
+                                                   maxX: minX + span - 1, maxY: -1 - topDepth)
+                let cells = generator.materials(in: rect)
+                for index in span..<cells.count where cells[index] == .water && cells[index - span] == .empty {
+                    return CellPosition(x: minX + index % span, y: rect.minY + index / span)
+                }
+            }
+        }
+        return nil
     }
 
     /// Normalization is defensive: writers already clear empty cells. A

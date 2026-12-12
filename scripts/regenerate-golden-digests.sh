@@ -85,13 +85,13 @@ import Foundation
 internal struct GoldenDigests {
     static let table: [String: UInt64] = [
         "CreatureDefensesTests/testDeterministicReplayGoldenDigest": $creature_val,
-        // Streamed run: generator v1, wanted/keep/simulated radii 6/8/4,
+        // Streamed run: generator v2, wanted/keep/simulated radii 6/8/4,
         // install cap 4, phased schedule, workers-independent, digest v20,
         // focus clamped for a 509-cell view.
         "StreamedRunReplayTests/testTwoRunsMatchFinalState": $run_val,
-        // Priority-driven streamed world: generator v1, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v20.
+        // Priority-driven streamed world: generator v2, load/keep gaps 4/5, priority cap 8, simulated radius 4, view 509 × 286 through GamePresentation FixtureViewport + ViewportTracker (tracker band drift changes it: see testTrackerBandsMatchPriorityGaps), phased schedule, workers-independent, digest v20.
         "StreamedWorldPriorityReplayTests/testPriorityTwoRunsMatchEveryTick": $priority_val,
-        // Streamed world: generator v1, wanted/keep/simulated radii 6/8/4,
+        // Streamed world: generator v2, wanted/keep/simulated radii 6/8/4,
         // install cap 4, phased schedule, workers-independent, digest v20.
         "StreamedWorldReplayTests/testTwoRunsMatchEveryTick": $streamed_val,
         "WorldTests/testFixtureReplayAndGoldenDigest": $world_val,

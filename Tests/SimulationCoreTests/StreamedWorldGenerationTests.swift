@@ -72,12 +72,12 @@ final class StreamedWorldGenerationTests: XCTestCase {
         assertDirectEqualsAfterNeighbors(gx: 16, gy: -32)
     }
 
-    /// gy = -17 spans depth 8,192...8,703, which holds the band 0/1 boundary.
+    /// gy = -9 spans depth 4,096...4,607, which holds the band 0/1 boundary.
     func testDirectEqualsAfterNeighbors_DepthBandBoundary() {
         let generator = StreamedWorldGenerator(seed: seed)
-        let bands = Set(stride(from: 8_192, through: 8_703, by: 8).map { generator.band(atX: 16 * 512 + 100, depth: $0) })
-        XCTAssertEqual(bands, [0, 1], "gy = -17 must straddle the first band boundary")
-        assertDirectEqualsAfterNeighbors(gx: 16, gy: -17)
+        let bands = Set(stride(from: 4_096, through: 4_607, by: 8).map { generator.band(atX: 16 * 512 + 100, depth: $0) })
+        XCTAssertEqual(bands, [0, 1], "gy = -9 must straddle the first band boundary")
+        assertDirectEqualsAfterNeighbors(gx: 16, gy: -9)
     }
 
     // MARK: - Criterion 2: seams
@@ -107,10 +107,10 @@ final class StreamedWorldGenerationTests: XCTestCase {
     func testTwoByTwoWindowEqualsAssembledGenerationChunks() {
         // World-edge block: top-left corner of the world.
         assertWindowEqualsAssembly(gx: 0, gy: -2)
-        // Interior block across the band 1/2 boundary (depth 16,384...17,407).
+        // Interior block across the band 3/4 boundary (depth 16,384...17,407).
         let generator = StreamedWorldGenerator(seed: seed)
         let bands = Set(stride(from: 16_384, through: 17_407, by: 16).map { generator.band(atX: 10 * 512, depth: $0) })
-        XCTAssertEqual(bands, [1, 2])
+        XCTAssertEqual(bands, [3, 4])
         assertWindowEqualsAssembly(gx: 10, gy: -34)
     }
 
@@ -151,12 +151,19 @@ final class StreamedWorldGenerationTests: XCTestCase {
                                     "the comparison must cover pocket materials")
     }
 
-    private func firstChunkWithPocket(_ generator: StreamedWorldGenerator, band: Int) -> ChunkSnapshot? {
-        let firstChunkRow = -1 - (8_192 * band + 1_024) / 64
-        for row in 0..<64 {
+    /// The first simulation chunk, in row then column order from depth
+    /// `bandSpacing * band + 1_024` down 48 chunk rows (all inside band
+    /// `band`), that holds a pocket cell, or `containing` when given.
+    private func firstChunkWithPocket(_ generator: StreamedWorldGenerator, band: Int,
+                                      containing: Material? = nil) -> ChunkSnapshot? {
+        let firstChunkRow = -1 - (StreamedWorldGenerator.bandSpacing * band + 1_024) / 64
+        for row in 0..<48 {
             for column in 0..<64 {
                 let content = generator.simulationChunkContent(at: ChunkPosition(x: 40 + column, y: firstChunkRow - row))
-                if content.cells.contains(where: { $0 != .empty && $0 != .solid }) { return content }
+                let found = content.cells.contains { material in
+                    containing.map { material == $0 } ?? (material != .empty && material != .solid)
+                }
+                if found { return content }
             }
         }
         return nil
@@ -222,7 +229,10 @@ final class StreamedWorldGenerationTests: XCTestCase {
     /// The nominal depths of each band lie clear of the wobbling boundaries:
     /// both ends are in the band at every 64th column.
     func testNominalDepthsMatchBandBoundaryRange() {
-        let expected = [8...8_255, 8_640...16_447, 16_832...24_639, 25_024...32_759]
+        XCTAssertEqual(StreamedWorldGenerator.bandSpacing * StreamedWorldGenerator.bandCount,
+                       StreamedWorldGenerator.worldHeight)
+        let expected = [8...4_159, 4_544...8_255, 8_640...12_351, 12_736...16_447,
+                        16_832...20_543, 20_928...24_639, 25_024...28_735, 29_120...32_759]
         XCTAssertEqual((0..<StreamedWorldGenerator.bandCount).map(StreamedWorldGenerator.nominalDepths(band:)),
                        expected)
         let generator = StreamedWorldGenerator(seed: seed)
@@ -253,9 +263,10 @@ final class StreamedWorldGenerationTests: XCTestCase {
     func testSampledDepthsContainAtLeastThreeNonEmptyMaterials() {
         let generator = StreamedWorldGenerator(seed: seed)
         var materials: Set<Material> = []
-        // Four generation chunks across the width at one depth per band.
+        // Four generation chunks across the width at one depth per band, all
+        // inside the band, holding only its pocket materials.
         for band in 0..<StreamedWorldGenerator.bandCount {
-            let gy = -1 - (8_192 * band + 1_024) / 512
+            let gy = -1 - (StreamedWorldGenerator.bandSpacing * band + 1_024) / 512
             var bandMaterials: Set<Material> = []
             for gx in [4, 12, 20, 28] {
                 let cells = generator.materials(in: generationRect(gx: gx, gy: gy))
@@ -263,9 +274,12 @@ final class StreamedWorldGenerationTests: XCTestCase {
                 materials.formUnion(cells)
             }
             XCTAssertFalse(bandMaterials.isEmpty, "band \(band) has no pocket material")
+            XCTAssertTrue(bandMaterials.isSubset(of: Set(StreamedWorldGenerator.pocketMaterials(band: band))),
+                          "band \(band): \(bandMaterials)")
         }
         XCTAssertGreaterThanOrEqual(materials.subtracting([.empty]).count, 3)
-        XCTAssertTrue(materials.isSuperset(of: [.solid, .sand, .water, .ice, .lava]), "\(materials)")
+        XCTAssertTrue(materials.isSuperset(of: [.solid, .slime, .ice, .lava, .pitch, .oil, .water, .gold, .blood,
+                                                .gunpowder, .magicLiquid, .acid]), "\(materials)")
     }
 
     // MARK: - Border and chunk content
@@ -277,7 +291,9 @@ final class StreamedWorldGenerationTests: XCTestCase {
             XCTAssertEqual(generator.material(at: cell), .solid, "\(cell)")
         }
         XCTAssertEqual(generator.material(at: CellPosition(x: generator.corridorCenterX(atY: -9), y: -9)), .empty)
-        guard let lavaChunk = firstChunkWithPocket(generator, band: 3) else { return XCTFail("no lava chunk") }
+        guard let lavaChunk = firstChunkWithPocket(generator, band: 6, containing: .lava) else {
+            return XCTFail("no lava chunk in band 6")
+        }
         for (index, material) in lavaChunk.cells.enumerated() {
             let expected = MaterialBehavior.forMaterial(material).initialThermalState(mode: .deterministic)
             XCTAssertEqual(lavaChunk.thermalStates[index], expected)

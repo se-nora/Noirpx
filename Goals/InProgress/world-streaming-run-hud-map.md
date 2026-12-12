@@ -56,3 +56,30 @@ the streamed run as a gap. Serves PLAN.md pillar 4 (descent and run structure).
   passes a stated depth inside its `durationTicks`; the MP4 rendered with
   `CaptureComparison --scenario <id> --out .goal/showcase/<id>.mp4` is in the QA
   evidence by absolute path.
+
+## Result
+
+A streamed run now shows a depth readout (-1 - the character's y) in the play
+HUD and opens an explored-world map with spawn and character markers through the
+existing map control. Cave Run's display list is unchanged. Two UI catalog
+entries, a headless route and the `guide-corridor-descent` showcase readout
+were added. Code review, tests, visual check and product-owner acceptance
+passed; QA accepted with limits.
+
+Unverified:
+
+- No agent viewed the MP4 frames (`ffmpeg` denied); the readout is proven in
+  frames before encoding.
+- The full hosted suite was not green before the merge gate: the `sanctuary`
+  headless route ended on `died` once (`sanctuary-route-load-flake`).
+- iOS Simulator runtime of the streamed HUD and map; portrait and touch map
+  appearance, the MAP button and tap-to-close are covered by tests only.
+- Click-to-close and the M key in a real macOS window (the headless route sends
+  the M key).
+- Frame-time cost of the open map and of the per-frame map update (only the item
+  count is tested).
+- Physical iPhone ergonomics and performance.
+- At landscape size one camera view is about 6 x 4 canvas pixels, so little
+  explored area is visible (`streamed-map-local-view`).
+
+Follow-ups: `streamed-map-local-view`, `showcase-frame-export`.

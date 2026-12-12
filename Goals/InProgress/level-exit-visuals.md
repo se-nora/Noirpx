@@ -1,7 +1,7 @@
 ---
 id: level-exit-visuals
 title: The level exit band is marked in the world
-status: todo
+status: inprogress
 priority: 45
 complexity: 5
 track: noita

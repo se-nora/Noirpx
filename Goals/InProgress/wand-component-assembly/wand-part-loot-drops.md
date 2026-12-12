@@ -70,9 +70,10 @@ Unverified or limited:
 - Spitling, burstback and turretmoth do not appear in generated caves, so
   normal play yields parts only from crawlers (10% per type) and bashers (20%
   per type).
-- Visual check is UNVERIFIED: the glyph look and the Metal drawing path were
-  not judged beyond sandbox captures, and no MP4 frame was opened. Parts from
-  one body overlap into one blob that hides most of the gold.
+- Visual check PASS covers the sandbox list, the violet pickups before and
+  after collection, and a Cave Run start. Glyph size and legibility were not
+  judged and no MP4 frame was opened. Parts from one body overlap into one blob
+  that hides most of the gold.
 - No part-specific test of falling or pickup expiry. Parts share the live
   pickup cap with gold and flasks and may push out older gold (not measured).
 - Collecting a part, or refusing one when full, has no sound or cue.

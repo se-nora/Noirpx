@@ -1,7 +1,7 @@
 ---
 id: creature-spawner-nests-entity
 title: SpawnerNest entity type
-status: inprogress
+status: todo
 priority: 43
 complexity: 3
 track: noita

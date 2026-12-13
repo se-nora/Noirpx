@@ -129,6 +129,8 @@ public struct DisplayListState: Equatable, Sendable {
 
     // Status / diagnostics (debug panel)
     public let worldMap: WorldMap?
+    /// A streamed run's explored map; nil outside streamed runs.
+    public let streamedWorldMap: StreamedWorldMap?
     /// Presented frames per second, nil when not measured yet.
     public let framesPerSecond: Double?
     /// World chunks drawn in the last frame, nil when not measured yet.
@@ -260,6 +262,7 @@ public struct DisplayListState: Equatable, Sendable {
         craftingAllowed: Bool = false,
         craftingGrid: CraftingGrid = CraftingGrid(),
         worldMap: WorldMap? = nil,
+        streamedWorldMap: StreamedWorldMap? = nil,
         framesPerSecond: Double? = nil,
         renderedChunks: Int? = nil,
         errorMessage: String? = nil,
@@ -339,6 +342,7 @@ public struct DisplayListState: Equatable, Sendable {
         self.craftingAllowed = craftingAllowed
         self.craftingGrid = craftingGrid
         self.worldMap = worldMap
+        self.streamedWorldMap = streamedWorldMap
         self.framesPerSecond = framesPerSecond
         self.renderedChunks = renderedChunks
         self.errorMessage = errorMessage

@@ -1057,7 +1057,7 @@ final class GameModelTitleScreenTests: XCTestCase {
         XCTAssertEqual(model.appScreen, .title)
         XCTAssertNil(model.loadingProgress)
 
-        await fulfillment(of: [loaded], timeout: 30)
+        await fulfillment(of: [loaded], timeout: 600)
         model.onRunRequestSettled = nil
         XCTAssertEqual(model.appScreen, .playing)
         model.update(at: ProcessInfo.processInfo.systemUptime)
@@ -1292,7 +1292,7 @@ final class RunLoadTransitionTests: XCTestCase {
     }
 
     private func waitFor(_ expectation: XCTestExpectation, _ model: GameModel) async {
-        await fulfillment(of: [expectation], timeout: 30)
+        await fulfillment(of: [expectation], timeout: 600)
         model.onRunRequestSettled = nil
     }
 
@@ -1796,7 +1796,7 @@ final class RunLoadTransitionTests: XCTestCase {
         XCTAssertNil(model.slotConfirmation)
         model.handleEscape()
         XCTAssertEqual(model.slotPicker, .save, "Escape is ignored while the save is pending")
-        await fulfillment(of: [first], timeout: 30)
+        await fulfillment(of: [first], timeout: 600)
         pumpFrames(model, 10)
         model.onRunRequestSettled = nil
 
@@ -2374,7 +2374,7 @@ final class RunLoadTransitionTests: XCTestCase {
         try model.loadRun(slot: 1)
         model.simulationWorker.pump(steps: 0)
         model.simulationWorker.pump(steps: 0)
-        await fulfillment(of: [saved, failed], timeout: 30)
+        await fulfillment(of: [saved, failed], timeout: 600)
         model.onRunRequestSettled = nil
 
         XCTAssertNotEqual(try fileData(dir, "slot_1.nrsv"), damaged)

@@ -76,8 +76,9 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   seed, install budget and call sequence. It runs headless in
   `SimBenchmark --streaming` and `--streaming-priority`, and in the app
   through the opt-in `StreamedRun` session (launch argument
-  `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; no
-  health, creatures, hazards, save or world map yet). It is wired into the app
+  `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; a
+  depth readout and an explored map, but no health, creatures, hazards or save
+  yet). It is wired into the app
   behind that launch argument; core, planner and viewport behaviour is
   verified by tests. The headless Release app shows deep starts
   (`corridor:2048`, `gallery:0`) with the camera following a walk, and a
@@ -108,7 +109,7 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
 | Descent and run structure | One shaft, per-level regeneration, restart/new run | Levels and biomes (`biome-descent`), eight-biome roster (`biome-roster-expansion`), optional branches and secrets (`cave-side-areas`), one continuous world per run (`world-continuous-descent`), safe zone and shop (`sanctuary`), perks (`perks`), death summary (`run-summary`), persistence of runs (not yet queued) |
 | Survival kit | Move and jump; falling ends the run | Health and status effects (`player-health`), levitation (`levitation`), flasks (`flasks`) |
 | Presentation | Flat colors, unclamped camera, no audio | Per-cell texture and camera bounds (`pixel-look`), glow and darkness (`lighting-glow`), audio engine landed (0.74.0); generated sound effects, music, spatial mix, ambience beds and volume settings in place |
-| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun` | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), depth HUD and map, vitals and camera-priority residency for the streamed run (`world-streaming-run-hud-map`, `world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), explored-world map (`world-map-discovery`) |
+| Scale and performance | 1024 × 512 fully resident world in the app; 16,384 × 32,768 streamed world (`StreamedWorld`), started from the title screen's Streamed Run button or the launch argument `-noirpx.settings.debug.streamedRun`, with a depth readout and an explored-world map | Benchmark (`sim-benchmark-harness`), allocation-free tick (`sim-hot-loop-allocations`), dirty rects (`sim-dirty-rects`), incremental snapshots (`snapshot-incremental`), multithreading (`sim-parallel-chunks`), larger resident baseline (`world-scale-baseline`), vitals and camera-priority residency for the streamed run (`world-streaming-run-vitals`, `world-streaming-host-priority-residency`), modified-chunk persistence (`world-streaming-modified-chunk-persistence`), off-tick generation (`world-streaming-parallel-generation`), explored-world map (`world-map-discovery`) |
 
 ### World scale: Noita versus Noirpx
 
@@ -130,9 +131,9 @@ about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
 (priority steps) simulation chunks (1,183,744 or 1,478,656 cells) in memory, so its size is bounded by the generator, not by
 memory or tick cost. The app starts it from the title screen's Streamed Run
 button (or the launch argument `-noirpx.settings.debug.streamedRun`) through
-the opt-in `StreamedRun`, with no health, map or creatures. Closing the gap in play also requires a continuous run
-(`world-continuous-descent`), navigation aids (`world-map-discovery`,
-`world-streaming-run-hud-map`), vitals (`world-streaming-run-vitals`), and
+the opt-in `StreamedRun`, with a depth readout and an explored map but no
+health or creatures. Closing the gap in play also requires a continuous run
+(`world-continuous-descent`), vitals (`world-streaming-run-vitals`), and
 content per biome (`biome-roster-expansion`, `cave-side-areas`,
 `biome-creature-rosters`, `world-streaming-creatures`).
 
@@ -172,6 +173,19 @@ Decisions for the streamed run in the app (`world-streaming-host-integration`):
   from focus radii (not camera priorities) leaves a known transient hole at
   chunk distance 5 while the install backlog drains
   (`world-streaming-host-priority-residency`).
+- **Depth is measured from the world's top.** The HUD's `Depth <n>` is
+  -1 - y, so the spawn pad reads about 71 and the number means the same at
+  any start; depth below the spawn would differ per seed.
+- **The streamed map is a fixed coarse bitset.** `StreamedWorldMap` keeps one
+  bit per 16 × 16 cell block of the whole world (1,024 × 2,048 bits, 262,144
+  bytes, allocated once), not cells and not sparse tiles. A cell-level
+  `WorldMap` would take about 36 MiB; sparse tiles would save memory only
+  until a long run had crossed most of them, and need a growth policy. The
+  fixed bitset has a known worst case (`retainedByteCap` 524,288 bounds it),
+  no chunk cache, O(1) reveal per word, and the overlay draws it at no finer
+  than 6 × 6 blocks per drawn cell anyway, so finer storage would not show.
+  It holds no materials or POIs and is not saved; the cost is that it cannot
+  show what was there, only that it was seen.
 
 Infrastructure goals that unblock parallel work come first: a warm-build check
 script (`checks-warm-builds`), a fast default test tier (`test-suite-speed`),
@@ -984,7 +998,8 @@ scenarios instead.
   ticks at 30 fps, the title as a caption band, creatures, projectiles, and
   debris drawn (a streamed scenario's frames are projected around the
   character, the camera following it, with chunks not yet resident filled as
-  the app fills them), frames streamed to ffmpeg one at a time and the output
+  the app fills them, and the app's `HudBar` draws its `Depth <n>` readout
+  under the caption through `HeadlessHUD`), frames streamed to ffmpeg one at a time and the output
   replaced only after a clean encode. `scripts/showcase-videos.sh` renders the
   scenarios a commit range touched or whose fingerprint it moved, at most
   three.

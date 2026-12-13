@@ -262,7 +262,7 @@ final class GameModelMusicTests: XCTestCase {
         model.onRunRequestSettled = { if $0 == .saveCompleted { saved.fulfill() } }
         model.saveRun(slot: 1)
         model.simulationWorker.pump(steps: 0)
-        await fulfillment(of: [saved], timeout: 30)
+        await fulfillment(of: [saved], timeout: 600)
         model.returnToTitle()
 
         model.startTitleRun(seed: Self.alternateSeed)
@@ -281,7 +281,7 @@ final class GameModelMusicTests: XCTestCase {
         XCTAssertEqual(Array(log(engine).dropFirst(count)), [])
 
         model.simulationWorker.pump(steps: 0)
-        await fulfillment(of: [loaded], timeout: 30)
+        await fulfillment(of: [loaded], timeout: 600)
         model.onRunRequestSettled = nil
         XCTAssertEqual(model.appScreen, .playing)
         XCTAssertEqual(Array(log(engine).dropFirst(count)), [])

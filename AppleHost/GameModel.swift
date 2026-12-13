@@ -283,6 +283,12 @@ final class GameModel: ObservableObject {
     }
     /// Built from bundle snapshot + viewport each tick; nil when no active run.
     @Published private(set) var worldMap: WorldMap? = nil
+    /// A streamed run's explored map, revealed from the clamped camera view
+    /// each frame; one map per run generation. Not published: only the Metal
+    /// HUD reads it, every frame.
+    private(set) var streamedMapTracker = StreamedWorldMapTracker()
+    /// The streamed run's map; nil outside a streamed run.
+    var streamedWorldMap: StreamedWorldMap? { streamedMapTracker.map }
 
     /// Current seed.
     var seed: UInt64 {
@@ -485,6 +491,7 @@ final class GameModel: ObservableObject {
                 craftingAllowed: isCraftingAllowed,
                 craftingGrid: craftingGrid,
                 worldMap: worldMap,
+                streamedWorldMap: streamedWorldMap,
                 framesPerSecond: framesPerSecond,
                 renderedChunks: renderedChunks,
                 errorMessage: errorMessage,
@@ -1031,6 +1038,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         materialPickerOpen = false
         debugPanelOpen = false
         worldMap = nil
+        streamedMapTracker.reset()
         runWallStart = 0
     }
 
@@ -1392,11 +1400,14 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         let shaft = stride(from: 0, to: cells.count, by: batchSize).map {
             cells[$0..<min($0 + batchSize, cells.count)]
         }
-        // What the shaft cuts through pours into it and would catch the character above
-        // the band, so the deepest batch is cleared again on every tick of the fall. A
-        // fall takes more ticks than this (at most 3 cells each), so none of these are
-        // still queued to paint the next world.
-        let refills = Array(repeating: shaft[0], count: (body.y - bandTop) / 3)
+        // The shaft keeps filling with what it cuts through, and the character would
+        // overtake that and land on it above the exit band. So the rows from just under
+        // the band to 16 above it are cleared again, one batch per tick from the first
+        // tick of the fall. The last of these batches is queued no later than the next
+        // level, so none of them paints the next world.
+        let refillRows = (bandTop - 4)..<(bandTop - 4 + batchSize / columns.count)
+        let refill = ArraySlice(cells.filter { refillRows.contains($0.y) })
+        let refills = Array(repeating: refill, count: (body.y - bandTop) / 3 + 3)
         // The worker can be some ticks past the last bundle; batches due in the past
         // would all land on one tick and be truncated.
         let firstTick = nextTargetTick + 30
@@ -1688,8 +1699,9 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
             showWorldMap = false
         }
 
-        // World map: initialize on first bundle, update each tick. None for a
-        // streamed run (its 16,384 x 32,768 map would take ~36 MiB).
+        // Cave world map: initialize on first bundle, update each tick. A
+        // streamed run keeps `streamedMapTracker` instead (below): a cell-level
+        // `WorldMap` of its 16,384 x 32,768 world would take ~36 MiB.
         if let bounds = bundle.worldBounds, bundle.residentChunks == nil {
             if worldMap == nil {
                 worldMap = WorldMap(worldMinX: bounds.x.lowerBound,
@@ -1711,6 +1723,21 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
                                  biomeConfig: biomeConfig,
                                  spawn: bundle.worldSpawn)
             }
+        }
+
+        // Streamed map: one per run generation, revealed from the camera view
+        // clamped to the world as the renderer clamps it. Scenario frames
+        // returned above; a Cave Run frame drops any streamed map.
+        if bundle.residentChunks != nil {
+            var visibleCells: FixtureViewport.CellRange?
+            if let columns = viewportColumns, let rows = viewportRows, let bounds = bundle.worldBounds {
+                visibleCells = StreamedWorldMap.visibleCells(center: bundle.character.cameraCenter,
+                                                             columns: columns, rows: rows, worldBounds: bounds)
+            }
+            streamedMapTracker.update(runGeneration: bundle.runGeneration, spawn: bundle.worldSpawn,
+                                      visibleCells: visibleCells)
+        } else {
+            streamedMapTracker.reset()
         }
 
         // Update published state from bundle
@@ -2116,6 +2143,7 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     /// Returns to the title screen, pausing the simulation.
     func returnToTitle() {
         activeStreamedStart = nil
+        streamedMapTracker.reset()
         acceptedMusicInput = nil
         if loadingProgress != nil || pendingRunRequest != nil { endRunLoading() }
         isPaused = false

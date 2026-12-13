@@ -76,12 +76,18 @@ catch clicks through it.
   bar, and flask material swatches under them. Current mana lives here
   because it changes with every cast; the wand's mana cap is wand
   information and lives in the inventory. Under the swatches a right-aligned
-  `Exit <n>` line shows the cells left down to the cave's exit
-  (`cellsToExit`), the distance down to the exit boundary row, which the
-  world shows as a dotted line (`ExitBandMarker`, under the HUD) once it is
-  in view; the readout is absent where there is no exit (sanctuary and streamed
-  runs) and in sandbox playback, which draws no `HudBar` while its world still
-  shows the marker.
+  readout line (`HudBar.readoutLabel`) shows `Exit <n>`, the cells left down
+  to the cave's exit (`cellsToExit`), the distance down to the exit boundary
+  row, which the world shows as a dotted line (`ExitBandMarker`, under the
+  HUD) once it is in view; in a streamed run, which has no exit, it shows
+  `Depth <n>` instead (`state.depth`, `StreamedWorldMap.depth(forWorldY:)` =
+  -1 - y: cells below the world's top edge, not below the spawn pad, which
+  reads about 71). The line is absent in a sanctuary run, which has neither,
+  and in sandbox playback, which draws no `HudBar` while a cave scenario's
+  world still shows the marker. The `WandSlotStrip` sits below the line.
+  Showcase videos of streamed scenarios, rendered outside sandbox playback,
+  draw the same line with `HudBar` under their caption
+  (`ScenarioRender.readoutUI`).
   Display-only: no hit regions, so clicks over it reach the world.
 - **`WandSlotStrip`**: a horizontal strip anchored at the safe-area
   left edge (`safeLeft`), 8 pt below the `HudBar` bottom, showing the active
@@ -239,6 +245,24 @@ consumes the key down, so no `^` is left pending to compose with the next key.
   Biome, Spawn.
 - **Reset**: cleared on Restart, New Run, and level advance. Not persisted
   across app sessions.
+- **Streamed run**: the same toggle opens `StreamedWorldMapOverlay` over a
+  `StreamedWorldMap` instead (`state.streamedWorldMap`; the cave `worldMap`
+  is nil then). Why a separate map: a cell-level `WorldMap` of the
+  16,384 × 32,768 world would take about 36 MiB. The streamed map keeps one
+  bit per 16 × 16 cell block (1,024 × 2,048 blocks, 262,144 bytes, allocated
+  once; `retainedByteCap` 524,288 bounds it). `GameModel` owns it through
+  `StreamedWorldMapTracker`: each streamed bundle reveals the blocks under
+  the camera view clamped to the world as the renderer clamps it
+  (`StreamedWorldMap.visibleCells`), reading the published bundle only. A new
+  `runGeneration` (every Restart and New Run, even with the same seed and
+  start) starts an empty map, a Cave Run bundle or leaving the run drops it,
+  and it is never saved. The overlay draws the whole world fitted to the
+  canvas (to the space between the touch control rows on touch): fog, one
+  fill per horizontal run of explored drawn cells (each drawn cell covers at
+  least 6 × 6 blocks, so a fully explored map emits at most 33,000 display
+  items, about the Cave Run map's scale), a spawn marker (orange) and the character marker (green, outlined,
+  drawn last), each 5 × 5 canvas pixels, and a legend of only Explored, Spawn
+  and You. No POIs, biome lines, scrolling or zoom.
 
 ## Slot picker
 

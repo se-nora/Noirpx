@@ -1,4 +1,4 @@
-import GamePresentation
+@testable import GamePresentation
 import XCTest
 @testable import HUDRender
 
@@ -32,5 +32,46 @@ final class UICatalogTests: XCTestCase {
         for (a, b) in zip(first, second) {
             XCTAssertEqual(try UICatalog.png(for: a), try UICatalog.png(for: b), a.name)
         }
+    }
+
+    func testStreamedEntriesShowDepthAndMap() throws {
+        let canvas = try UICatalog.canvas().canvas
+        let entries = try UICatalog.entries()
+        func items(_ name: String) throws -> [DisplayItem] {
+            let entry = try XCTUnwrap(entries.first { $0.name == name }, name)
+            guard case .hud(let state) = entry.content else {
+                XCTFail("\(name) is not a HUD entry")
+                return []
+            }
+            var ui = GameUI.standard(canvas: canvas)
+            return ui.displayList(state: state).items
+        }
+        func texts(_ items: [DisplayItem]) -> [String] {
+            items.compactMap { item in
+                guard case .text(_, let runs, _) = item else { return nil }
+                return runs.map(\.text).joined()
+            }
+        }
+        func drawsExplored(_ items: [DisplayItem]) -> Bool {
+            items.contains { item in
+                guard case .fillRect(_, let color) = item else { return false }
+                return color == StreamedWorldMapOverlay.exploredColor
+            }
+        }
+        func togglesMap(_ items: [DisplayItem]) -> Bool {
+            items.contains { item in
+                guard case .hitRegion(_, let tag) = item else { return false }
+                return tag == .toggleWorldMap
+            }
+        }
+
+        let hud = try items("streamed-hud")
+        XCTAssertTrue(texts(hud).contains("Depth 2399"), "\(texts(hud))")
+        XCTAssertFalse(texts(hud).contains { $0.hasPrefix("Exit") })
+        XCTAssertFalse(drawsExplored(hud))
+
+        let map = try items("streamed-map")
+        XCTAssertTrue(togglesMap(map))
+        XCTAssertTrue(drawsExplored(map))
     }
 }

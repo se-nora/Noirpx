@@ -6,7 +6,8 @@ import SimulationCore
 /// Headless render of one sandbox scenario: one frame every 2 ticks (30 fps
 /// at the fixed 60 Hz tick), lit like the game but over a brighter ambient
 /// (`ambientLevel`), a Cave Run's exit boundary marker drawn after lighting,
-/// the scenario title burned in as a caption.
+/// the scenario title burned in as a caption; a streamed run, which has no
+/// exit, shows the app's `Depth <n>` readout (`HudBar`) under the caption.
 /// Frames go to `sink` one at a time; none are kept.
 enum ScenarioRender {
     static let ticksPerFrame = 2
@@ -74,9 +75,17 @@ enum ScenarioRender {
     /// Each frame follows the character: the viewport is centered on its
     /// camera center, clamped to the streamed world, and visible chunks the
     /// world does not hold as resident are painted as the game paints them.
+    /// Over the caption, the HUD canvas for the frame size carries the depth
+    /// readout (`readoutState`, `readoutUI`) below the caption band.
     private static func renderStreamed(_ scenario: SandboxScenario, streamed: SandboxStreamedWorld,
                                        width: Int, height: Int,
                                        sink: ([UInt8]) throws -> Void) throws -> Result {
+        guard let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height) else {
+            throw viewportFailure(scenario)
+        }
+        let readout = readoutUI(canvas: canvas)
+        let captionBand = captionBandHeight(title: scenario.title, width: width, height: height)
+        let topInset = (captionBand + canvas.pixelScale - 1) / canvas.pixelScale
         var runner = try StreamedSandboxRunner(scenario: scenario)
         var frameCount = 0
         var framesWithUnloadedChunks = 0
@@ -89,14 +98,16 @@ enum ScenarioRender {
                                                   width: width, height: height) else {
                 throw viewportFailure(scenario)
             }
-            var cells = lit(snapshot: run.snapshot, viewport: viewport, character: run.character,
-                            creatures: [], pickups: [], frame: UInt64(frameCount))
+            var cells = streamedLitCells(run: run, viewport: viewport, frame: UInt64(frameCount))
             if !fillUnloadedChunks(&cells, viewport: viewport, residentChunks: run.residentChunks).isEmpty {
                 framesWithUnloadedChunks += 1
             }
             var pixels = upscaleNearest(cells, fromWidth: viewport.columns, fromHeight: viewport.rows,
                                         toWidth: width, toHeight: height)
             DisplayListRaster.composite(onto: &pixels, captionList(title: scenario.title, width: width, height: height))
+            HeadlessHUD.composite(state: readoutState(character: run.character.position, canvas: canvas,
+                                                      topInset: topInset),
+                                  canvas: canvas, ui: readout, onto: &pixels, width: width, height: height)
             try sink(pixels)
             frameCount += 1
         }
@@ -154,6 +165,47 @@ enum ScenarioRender {
             creatures: run.creatures, pickups: run.pickups, frame: frame)
     }
 
+    /// The same for a streamed run, which has no creatures or pickups; visible
+    /// chunks that are not resident still need `fillUnloadedChunks`.
+    static func streamedLitCells(run: StreamedRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
+        lit(snapshot: run.snapshot, viewport: viewport, character: run.character,
+            creatures: [], pickups: [], frame: frame)
+    }
+
+    /// The HUD state of a streamed frame's readout: the `Depth <n>` line for
+    /// `character`, on `canvas`, below a `topInset` (canvas pixels) that
+    /// clears the caption band. It carries no meters, flask or wand, so
+    /// `HudBar` draws the readout alone.
+    static func readoutState(character: CellPosition, canvas: HUDCanvas, topInset: Int) -> DisplayListState {
+        DisplayListState(
+            version: "",
+            worldKind: .streamed,
+            seed: 0,
+            worldWidth: StreamedWorldMap.worldCells.x.count,
+            worldHeight: StreamedWorldMap.worldCells.y.count,
+            position: character,
+            tick: 0,
+            depth: StreamedWorldMap.depth(forWorldY: character.y),
+            health: nil,
+            maxHealth: nil,
+            energy: nil,
+            maxEnergy: nil,
+            selectedMaterial: .sand,
+            manaPool: ManaPool(maximum: 0, regenerationPerTick: 0, startingMana: 0),
+            viewportWidth: canvas.width,
+            viewportHeight: canvas.height,
+            safeAreaInsets: HUDInsets(top: topInset)
+        )
+    }
+
+    /// The part of `GameUI.standard` a streamed capture draws: `HudBar`
+    /// alone, built at scale 1 on `canvas` as the standard tree is.
+    static func readoutUI(canvas: HUDCanvas) -> GameUI {
+        var ui = GameUI(outputHeight: canvas.height, designHeight: canvas.height)
+        ui.addChild(HudBar())
+        return ui
+    }
+
     private static func lit(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
                             creatures: [Creature], pickups: [PickupEntity], frame: UInt64) -> [UInt8] {
         var (cells, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
@@ -174,17 +226,27 @@ enum ScenarioRender {
     /// A translucent black band across the top with the title in white, at
     /// scale 2 when it fits the frame width and scale 1 otherwise.
     static func captionList(title: String, width: Int, height: Int) -> DisplayList {
-        let text = BitmapFont.normalize(title)
-        let padding = 6
-        let scale = BitmapFont.textWidth(text, scale: 2) + 2 * padding <= width ? 2 : 1
-        let bandHeight = BitmapFont.glyphHeight * scale + 2 * padding
-        let band = DisplayRect(x: 0, y: 0, width: width, height: min(bandHeight, height))
+        let caption = captionLayout(title: title, width: width)
+        let band = DisplayRect(x: 0, y: 0, width: width, height: captionBandHeight(title: title, width: width, height: height))
         var list = DisplayList(width: width, height: height)
         list.append(.fillRect(rect: band, color: DisplayColor(r: 0, g: 0, b: 0, a: 160)))
-        list.append(.text(rect: DisplayRect(x: padding, y: 0, width: max(0, width - 2 * padding), height: band.height),
-                          runs: [DisplayTextRun(text: text, color: .white, scale: scale)],
-                          baselineFromTop: BitmapFont.centeredBaseline(inHeight: band.height, scale: scale)))
+        list.append(.text(rect: DisplayRect(x: captionPadding, y: 0, width: max(0, width - 2 * captionPadding),
+                                            height: band.height),
+                          runs: [DisplayTextRun(text: caption.text, color: .white, scale: caption.scale)],
+                          baselineFromTop: BitmapFont.centeredBaseline(inHeight: band.height, scale: caption.scale)))
         return list
+    }
+
+    /// Height in frame pixels of `captionList`'s band.
+    static func captionBandHeight(title: String, width: Int, height: Int) -> Int {
+        min(BitmapFont.glyphHeight * captionLayout(title: title, width: width).scale + 2 * captionPadding, height)
+    }
+
+    private static let captionPadding = 6
+
+    private static func captionLayout(title: String, width: Int) -> (text: String, scale: Int) {
+        let text = BitmapFont.normalize(title)
+        return (text, BitmapFont.textWidth(text, scale: 2) + 2 * captionPadding <= width ? 2 : 1)
     }
 }
 

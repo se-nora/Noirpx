@@ -9,9 +9,9 @@ import SimulationCore
 /// top `outerPadding` below the top inset, so it clears the macOS title bar and
 /// the iOS status bar/notch while the world still draws edge to edge.
 /// Each row is a label ("HP", "MP", "LV", "FL") left of its bar, vertically centered on
-/// it; flask material swatches sit right-aligned under the bars, and an
-/// `Exit <n>` line (`state.cellsToExit`) under those. The frame covers the
-/// labels and that line. The bar is display-only and registers no hit regions, so
+/// it; flask material swatches sit right-aligned under the bars, and a readout
+/// line under those: `Exit <n>` (`state.cellsToExit`) in the cave, `Depth <n>`
+/// (`state.depth`) in a streamed run. The frame covers the labels and that line. The bar is display-only and registers no hit regions, so
 /// clicks and taps over it reach the world (paint, aim, cast). Sizes scale via
 /// the ScaledFrameProvider; label text is drawn at native `BitmapFont` size.
 /// Drawn whenever the in-game HUD is: no panel toggle hides it. Scenario
@@ -30,15 +30,28 @@ public struct HudBar: UIComponent, Sendable {
     private let flaskSpacing: Int = 6
 
     private static let labels = ["HP", "MP", "LV", "FL"]
-    /// Gap above the exit readout in logical pixels.
-    private static let exitGap = 4
+    /// Gap above the readout line in logical pixels.
+    private static let readoutGap = 4
 
     public init() {}
 
-    /// Height (display-list pixels) the exit readout adds to the cluster; 0
+    /// The line under the cluster: `Exit <n>` while the cave has an exit to
+    /// reach, else `Depth <n>` in a streamed run, else none.
+    static func readoutLabel(state: DisplayListState) -> String? {
+        if let cellsToExit = state.cellsToExit { return "Exit \(cellsToExit)" }
+        if state.worldKind == .streamed, let depth = state.depth { return depthLabel(depth) }
+        return nil
+    }
+
+    /// The streamed run's readout for `depth` cells below the world's top.
+    static func depthLabel(_ depth: Int) -> String {
+        "Depth \(depth)"
+    }
+
+    /// Height (display-list pixels) the readout line adds to the cluster; 0
     /// without one. `WandSlotStrip` places itself below it.
-    static func exitRowHeight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
-        state.cellsToExit == nil ? 0 : provider.scaled(exitGap) + BitmapFont.glyphHeight
+    static func readoutRowHeight(state: DisplayListState, provider: ScaledFrameProvider) -> Int {
+        readoutLabel(state: state) == nil ? 0 : provider.scaled(readoutGap) + BitmapFont.glyphHeight
     }
 
     public mutating func render(into list: inout DisplayList, state: DisplayListState) {
@@ -72,11 +85,11 @@ public struct HudBar: UIComponent, Sendable {
             ? 0 : swatches.count * scaledFlaskSize + (swatches.count - 1) * scaledFlaskSpacing
         let swatchRowHeight = swatches.isEmpty ? 0 : scaledBarSpacing + scaledFlaskSize
 
-        let exitLabel = state.cellsToExit.map { "Exit \($0)" }
-        let exitWidth = exitLabel.map { BitmapFont.textWidth($0) } ?? 0
+        let readoutLabel = Self.readoutLabel(state: state)
+        let readoutWidth = readoutLabel.map { BitmapFont.textWidth($0) } ?? 0
 
-        let totalWidth = max(rowWidth, swatchRowWidth, exitWidth)
-        let totalHeight = barsHeight + swatchRowHeight + Self.exitRowHeight(state: state, provider: provider)
+        let totalWidth = max(rowWidth, swatchRowWidth, readoutWidth)
+        let totalHeight = barsHeight + swatchRowHeight + Self.readoutRowHeight(state: state, provider: provider)
 
         // Top-right anchor; a canvas narrower than the cluster keeps its left edge on screen.
         let clusterRight = list.width - safeRight - outerPadding
@@ -136,11 +149,11 @@ public struct HudBar: UIComponent, Sendable {
             swatchX += scaledFlaskSize + scaledFlaskSpacing
         }
 
-        if let exitLabel {
-            let exitY = originY + totalHeight - BitmapFont.glyphHeight
+        if let readoutLabel {
+            let readoutY = originY + totalHeight - BitmapFont.glyphHeight
             list.append(.text(
-                rect: DisplayRect(x: rightEdge - exitWidth, y: exitY, width: exitWidth, height: BitmapFont.glyphHeight),
-                runs: [DisplayTextRun(text: exitLabel, color: DisplayColor.white, bold: true)],
+                rect: DisplayRect(x: rightEdge - readoutWidth, y: readoutY, width: readoutWidth, height: BitmapFont.glyphHeight),
+                runs: [DisplayTextRun(text: readoutLabel, color: DisplayColor.white, bold: true)],
                 baselineFromTop: BitmapFont.centeredBaseline(inHeight: BitmapFont.glyphHeight)
             ))
         }

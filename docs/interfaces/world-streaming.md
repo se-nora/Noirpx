@@ -508,13 +508,28 @@ button starts at that start, or at the spawn pad without one. With the key set
 mode of the current run. Restart always does; the run sits behind the loading screen while the start
 recenters.
 
+**Depth readout and map.** Both are presentation-only and read published
+bundles; the run itself is unchanged. The HUD's readout line shows
+`Depth <n>`, n = `StreamedWorldMap.depth(forWorldY: y)` = -1 - y for the
+character's position: cells below the world's top edge (0 at y = -1, about
+71 on the spawn pad), with no clamp or offset. `M` (or `MAP` on touch) opens
+the explored map: `StreamedWorldMap` keeps one bit per 16 × 16 cell block,
+so the map row of world row y is (-1 - y) / 16 and its column x / 16, both
+clamped into the world (1,024 × 2,048 blocks, 262,144 bytes allocated once,
+under `retainedByteCap` = 524,288). `GameModel` reveals the blocks under the
+camera view, clamped to the world as the renderer clamps it, on every
+streamed bundle. The map is reset on every run start (a new `runGeneration`,
+even with the same seed and start), dropped for a Cave Run or on return to
+the title, and never saved. Layout and drawing are in
+[hud.md](hud.md#explored-world-map).
+
 **Known limits.**
 - Streamed-mode Save & Quit reports a save error (`noActiveRun`): the streamed
   run has no save, and this is expected. Loading a save in streamed mode
   starts a Cave Run.
-- No health, damage, hazards, creatures, depth HUD or world map; the HUD shows
-  neutral values (full health, level 1) and the world map is not created
-  (a 16,384 × 32,768 map would take about 36 MiB).
+- No health, damage, hazards or creatures; the HUD shows neutral values (full
+  health, level 1). The explored map has no points of interest, biome
+  lines, scrolling or zoom, and resets with every run.
 - Visibility margin: the focus policy keeps every chunk within `visibleRadius`
   resident, but a view lagging the character by the camera's smoothing (modelled
   as up to 16 cells: interpolation between two published frames plus up to 8

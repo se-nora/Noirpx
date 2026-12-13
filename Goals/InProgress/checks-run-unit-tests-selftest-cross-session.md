@@ -46,7 +46,7 @@ only see its own processes.
 `scripts/test-run-unit-tests.sh` (the only code file) now starts the hanging
 fixture child with `$work/hang-child` as its argv[0] and matches only `$work`
 and that path in the survivor check, the "hang started" wait and the `pkill`.
-The script resolves `$work` to its physical form and fails closed if it holds a
+The script normalizes `$work` (`cd` then `pwd`) and fails closed if it holds a
 pgrep regex character.
 
 Two copies started together (2026-12-13), 23 `ok` lines each:

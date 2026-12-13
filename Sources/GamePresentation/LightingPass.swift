@@ -22,11 +22,20 @@ import SimulationCore
 ///   occluder.
 /// - Point lights stay at full intensity through their radius, then fade with a
 ///   smoothstep to zero at twice that radius, measured from the light centre.
+/// - On a surface texel of the glint mask (`LightGlintMask`), each light also
+///   adds its arriving light times the Schlick reflectance at the angle between
+///   the surface normal and the light, the material's `reflectionTint`, and
+///   `glintStrength`.
 /// - The light map holds light only; the composite multiplies the base colour
 ///   by `clamp(ambient + light, 0, maxBrightness)`.
 public struct LightingPass: RenderPass {
     public init() {}
 
+    /// Render-graph light layer. It passes no residency mask (an absent chunk
+    /// counts as air for the glint), which is safe because production never
+    /// lights through this pass: `MetalRenderer` runs the graph with
+    /// `includeLighting: false` and builds its masks with
+    /// `bundle.residentChunks` itself.
     public func execute(context: RenderContext, frame: RenderFrame) -> LayerOutput {
         let camera = Self.projectionCamera(for: context.camera, viewport: context.viewport)
 
@@ -65,11 +74,19 @@ public struct LightingPass: RenderPass {
     /// unlit base colour and is never pushed past it.
     public static let maxBrightness: Float = 1
 
+    /// Scale of the glint term (the Fresnel reflection of each light on a
+    /// surface texel of `LightGlintMask`); 0 turns the glint off.
+    public static let glintStrength: Float = 1
+
     /// Ray-walk sentinel for an axis the ray does not move along.
     static let rayInfinity: Float = 1e30
 
-    /// Rows per parallel attenuation-mask band.
+    /// Rows per parallel lighting-mask band.
     private static let bandRows = 8
+
+    /// Material-grid value of a cell whose material is unknown: out of the
+    /// world, or in a chunk outside the residency mask.
+    private static let unknownCell: UInt8 = 0xFF
 
     /// Camera convention shared by the CPU light map, attenuation mask, and Metal inputs.
     public static func projectionCamera(
@@ -93,43 +110,132 @@ public struct LightingPass: RenderPass {
     }
 
     /// Per-texel `MaterialOptics.maskTexel` of each cell (layout in
-    /// `LightAttenuationMask`). Cells outside the simulation bounds or not
-    /// loaded in the snapshot get the zero texel (clear, untinted); so does
-    /// everything outside the viewport, which the mask does not cover.
+    /// `LightAttenuationMask`), without a residency mask: `lightMasks(...).attenuation`.
     public static func lightAttenuationMask(
         snapshot: SimulationSnapshot,
         viewport: FixtureViewport,
         camera: RenderCamera? = nil
     ) -> [LightAttenuationMask.Texel] {
+        lightMasks(snapshot: snapshot, viewport: viewport, camera: camera, residentChunks: nil).attenuation
+    }
+
+    /// The attenuation and glint masks of the viewport, built in one pass over
+    /// the snapshot.
+    ///
+    /// Attenuation: the `MaterialOptics.maskTexel` of each cell. Cells outside
+    /// the simulation bounds or not loaded in the snapshot get the zero texel
+    /// (clear, untinted); so does everything outside the viewport, which the
+    /// mask does not cover. `residentChunks` never changes it.
+    ///
+    /// Glint (layout in `LightGlintMask`): a texel is a surface when its cell
+    /// reflects (non-zero `reflectionTint`), it is not on the mask's border,
+    /// none of its 8 neighbours is unknown, at least one edge neighbour is
+    /// clear, and the raw normal is not (0, 0). A cell is unknown when it lies
+    /// outside `Simulation.coordinateBounds`, or when `residentChunks` is given
+    /// and does not hold its chunk; unknown never counts as clear. Nil
+    /// `residentChunks` means a world without a residency mask, where an
+    /// absent chunk is air.
+    public static func lightMasks(
+        snapshot: SimulationSnapshot,
+        viewport: FixtureViewport,
+        camera: RenderCamera? = nil,
+        residentChunks: Set<ChunkPosition>?
+    ) -> (attenuation: [LightAttenuationMask.Texel], glint: [LightGlintMask.Texel]) {
+        precondition(Material.allCases.count < Int(unknownCell), "material raw values must stay below the unknown marker")
         let width = viewport.columns
         let height = viewport.rows
         let projection = projectionCamera(for: camera, viewport: viewport)
         let cameraX = Int(projection.position.x)
         let cameraY = Int(projection.position.y)
         var attenuation = [LightAttenuationMask.Texel](repeating: .zero, count: width * height)
+        var materials = [UInt8](repeating: unknownCell, count: width * height)
+        var glint = LightGlintMask.empty(width: width, height: height)
         let bandCount = (height + bandRows - 1) / bandRows
         let texels = MaterialOptics.maskTexels
 
         // Rows are independent reads of the immutable snapshot; bands write
         // disjoint rows, so the parallel result equals a serial pass.
         attenuation.withUnsafeMutableBufferPointer { attenuationBuffer in
-            nonisolated(unsafe) let output = attenuationBuffer
-            DispatchQueue.concurrentPerform(iterations: bandCount) { band in
-                for y in (band * bandRows)..<min(height, (band + 1) * bandRows) {
-                    let worldY = cameraY + height / 2 - 1 - y
-                    for x in 0..<width {
-                        let worldX = cameraX + x - width / 2
-                        guard Simulation.coordinateBounds.contains(worldX),
-                              Simulation.coordinateBounds.contains(worldY),
-                              let material = try? snapshot.material(at: CellPosition(x: worldX, y: worldY)) else {
-                            continue
+            materials.withUnsafeMutableBufferPointer { materialBuffer in
+                nonisolated(unsafe) let output = attenuationBuffer
+                nonisolated(unsafe) let grid = materialBuffer
+                DispatchQueue.concurrentPerform(iterations: bandCount) { band in
+                    for y in (band * bandRows)..<min(height, (band + 1) * bandRows) {
+                        let worldY = cameraY + height / 2 - 1 - y
+                        // Residency of the chunk the row last looked up: one set
+                        // lookup per run of cells in the same chunk.
+                        var cachedChunk: ChunkPosition?
+                        var cachedChunkIsResident = false
+                        for x in 0..<width {
+                            let worldX = cameraX + x - width / 2
+                            let cell = CellPosition(x: worldX, y: worldY)
+                            guard Simulation.coordinateBounds.contains(worldX),
+                                  Simulation.coordinateBounds.contains(worldY),
+                                  let material = try? snapshot.material(at: cell) else {
+                                continue
+                            }
+                            output[y * width + x] = texels[Int(material.rawValue)]
+                            if let residentChunks {
+                                let chunk = ChunkPosition(cell: cell)
+                                if chunk != cachedChunk {
+                                    cachedChunk = chunk
+                                    cachedChunkIsResident = residentChunks.contains(chunk)
+                                }
+                                guard cachedChunkIsResident else { continue }
+                            }
+                            grid[y * width + x] = material.rawValue
                         }
-                        output[y * width + x] = texels[Int(material.rawValue)]
                     }
                 }
             }
         }
-        return attenuation
+
+        // The 3x3 neighbourhood crosses band edges, so the surface pass starts
+        // once the whole material grid is written.
+        let isReflective = MaterialOptics.isReflective
+        let isClear = MaterialOptics.isClear
+        materials.withUnsafeBufferPointer { materialBuffer in
+            glint.withUnsafeMutableBufferPointer { glintBuffer in
+                nonisolated(unsafe) let grid = materialBuffer
+                nonisolated(unsafe) let output = glintBuffer
+                DispatchQueue.concurrentPerform(iterations: bandCount) { band in
+                    for y in (band * bandRows)..<min(height, (band + 1) * bandRows) {
+                        for x in 0..<width {
+                            let centre = grid[y * width + x]
+                            guard centre != unknownCell, isReflective[Int(centre)],
+                                  x > 0, y > 0, x < width - 1, y < height - 1 else { continue }
+                            var normalX = 0
+                            var normalY = 0
+                            var hasUnknownNeighbour = false
+                            var hasClearEdgeNeighbour = false
+                            for deltaY in -1...1 {
+                                for deltaX in -1...1 where deltaX != 0 || deltaY != 0 {
+                                    let neighbour = grid[(y + deltaY) * width + x + deltaX]
+                                    if neighbour == unknownCell {
+                                        hasUnknownNeighbour = true
+                                    } else if isClear[Int(neighbour)] {
+                                        let isEdge = deltaX == 0 || deltaY == 0
+                                        let weight = isEdge ? 2 : 1
+                                        normalX += weight * deltaX
+                                        normalY += weight * deltaY
+                                        hasClearEdgeNeighbour = hasClearEdgeNeighbour || isEdge
+                                    }
+                                }
+                            }
+                            guard !hasUnknownNeighbour, hasClearEdgeNeighbour,
+                                  normalX != 0 || normalY != 0 else { continue }
+                            output[y * width + x] = LightGlintMask.Texel(
+                                Float(normalX),
+                                Float(normalY),
+                                Float(centre),
+                                1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        return (attenuation, glint)
     }
 
     /// Validates, projects, and clamps light sources into the packed records
@@ -165,23 +271,29 @@ public struct LightingPass: RenderPass {
     }
 
     /// CPU light map for render-frame light sources over the snapshot's
-    /// attenuation mask. Each texel holds the accumulated light colour (RGB,
-    /// rounded to the nearest byte) with alpha 255 when any channel is lit.
+    /// attenuation and glint masks (`lightMasks`). Each texel holds the
+    /// accumulated light colour (RGB, rounded to the nearest byte) with alpha
+    /// 255 when any channel is lit.
     public static func lightMap(
         lightSources: [RenderLightSource],
         snapshot: SimulationSnapshot?,
         viewport: FixtureViewport,
-        camera: RenderCamera? = nil
+        camera: RenderCamera? = nil,
+        residentChunks: Set<ChunkPosition>? = nil
     ) -> [UInt8] {
         let width = viewport.columns
         let height = viewport.rows
         let projection = projectionCamera(for: camera, viewport: viewport)
-        let attenuationMask = snapshot.map {
-            lightAttenuationMask(snapshot: $0, viewport: viewport, camera: camera)
-        } ?? [LightAttenuationMask.Texel](repeating: .zero, count: width * height)
+        let masks = snapshot.map {
+            lightMasks(snapshot: $0, viewport: viewport, camera: camera, residentChunks: residentChunks)
+        } ?? (
+            attenuation: [LightAttenuationMask.Texel](repeating: .zero, count: width * height),
+            glint: LightGlintMask.empty(width: width, height: height)
+        )
         return lightMap(
             packedLights: packedLights(from: lightSources, camera: projection, width: width, height: height),
-            attenuationMask: attenuationMask,
+            attenuationMask: masks.attenuation,
+            glintMask: masks.glint,
             width: width,
             height: height
         )
@@ -191,34 +303,42 @@ public struct LightingPass: RenderPass {
     /// `lightingCompute` kernel, over the same `LightTileLists`. Tiles are
     /// processed in parallel and each walks only its own light list; within a
     /// texel, lights accumulate in buffer order, so the result is identical to
-    /// a serial pass over every light.
+    /// a serial pass over every light. `glintMask` holds exactly
+    /// `width * height` texels; pass `LightGlintMask.empty` for no glint.
     public static func lightMap(
         packedLights lights: [GPULight],
         attenuationMask: [LightAttenuationMask.Texel],
+        glintMask: [LightGlintMask.Texel],
         width: Int,
         height: Int
     ) -> [UInt8] {
         precondition(width >= 0 && height >= 0)
+        precondition(glintMask.count == width * height, "the glint mask covers another grid")
         return lightMap(
             packedLights: lights,
             tileLists: LightTileLists(lights: lights, width: width, height: height),
             attenuationMask: attenuationMask,
+            glintMask: glintMask,
             width: width,
             height: height
         )
     }
 
     /// CPU light map over prebuilt tile lists; tests and the benchmark pass
-    /// `LightTileLists.everyLightInEveryTile` here to compare against no culling.
+    /// `LightTileLists.everyLightInEveryTile` here to compare against no culling,
+    /// and tests pass `glintStrength: 0` to compare against no glint.
     static func lightMap(
         packedLights lights: [GPULight],
         tileLists: LightTileLists,
         attenuationMask: [LightAttenuationMask.Texel],
+        glintMask: [LightGlintMask.Texel],
         width: Int,
-        height: Int
+        height: Int,
+        glintStrength: Float = LightingPass.glintStrength
     ) -> [UInt8] {
         precondition(width >= 0 && height >= 0)
         precondition(attenuationMask.count >= width * height)
+        precondition(glintMask.count >= width * height)
         precondition(tileLists.width == width && tileLists.height == height, "tile lists cover another grid")
         precondition(tileLists.lightCount == lights.count, "tile lists index another light array")
         let pixelCount = width * height
@@ -229,29 +349,38 @@ public struct LightingPass: RenderPass {
         // write disjoint texels, and every borrow outlives `concurrentPerform`.
         lights.withUnsafeBufferPointer { lightPointer in
             attenuationMask.withUnsafeBufferPointer { maskPointer in
-                shadowDiscOffsets.withUnsafeBufferPointer { discPointer in
-                    tileLists.offsets.withUnsafeBufferPointer { offsetPointer in
-                        tileLists.lightIndices.withUnsafeBufferPointer { indexPointer in
-                            accumulated.withUnsafeMutableBufferPointer { accumulatedBuffer in
-                                nonisolated(unsafe) let lightBuffer = lightPointer
-                                nonisolated(unsafe) let maskBuffer = maskPointer
-                                nonisolated(unsafe) let discBuffer = discPointer
-                                nonisolated(unsafe) let offsetBuffer = offsetPointer
-                                nonisolated(unsafe) let indexBuffer = indexPointer
-                                nonisolated(unsafe) let output = accumulatedBuffer
-                                DispatchQueue.concurrentPerform(iterations: tileLists.tileCount) { tile in
-                                    accumulateTile(
-                                        tile,
-                                        tileColumns: tileColumns,
-                                        offsets: offsetBuffer,
-                                        lightIndices: indexBuffer,
-                                        lights: lightBuffer,
-                                        mask: maskBuffer,
-                                        disc: discBuffer,
-                                        width: width,
-                                        height: height,
-                                        into: output
-                                    )
+                glintMask.withUnsafeBufferPointer { glintPointer in
+                    MaterialOptics.glintOptics.withUnsafeBufferPointer { opticsPointer in
+                        shadowDiscOffsets.withUnsafeBufferPointer { discPointer in
+                            tileLists.offsets.withUnsafeBufferPointer { offsetPointer in
+                                tileLists.lightIndices.withUnsafeBufferPointer { indexPointer in
+                                    accumulated.withUnsafeMutableBufferPointer { accumulatedBuffer in
+                                        nonisolated(unsafe) let lightBuffer = lightPointer
+                                        nonisolated(unsafe) let maskBuffer = maskPointer
+                                        nonisolated(unsafe) let glintBuffer = glintPointer
+                                        nonisolated(unsafe) let opticsBuffer = opticsPointer
+                                        nonisolated(unsafe) let discBuffer = discPointer
+                                        nonisolated(unsafe) let offsetBuffer = offsetPointer
+                                        nonisolated(unsafe) let indexBuffer = indexPointer
+                                        nonisolated(unsafe) let output = accumulatedBuffer
+                                        DispatchQueue.concurrentPerform(iterations: tileLists.tileCount) { tile in
+                                            accumulateTile(
+                                                tile,
+                                                tileColumns: tileColumns,
+                                                offsets: offsetBuffer,
+                                                lightIndices: indexBuffer,
+                                                lights: lightBuffer,
+                                                mask: maskBuffer,
+                                                glint: glintBuffer,
+                                                glintOptics: opticsBuffer,
+                                                glintStrength: glintStrength,
+                                                disc: discBuffer,
+                                                width: width,
+                                                height: height,
+                                                into: output
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -346,7 +475,8 @@ public struct LightingPass: RenderPass {
     // MARK: - Hot loop
 
     /// Accumulates one tile's listed lights over the part of each light's
-    /// `texelBounds` inside the tile.
+    /// `texelBounds` inside the tile: the arriving light, plus its glint on
+    /// the surface texels of `glint`.
     private static func accumulateTile(
         _ tile: Int,
         tileColumns: Int,
@@ -354,6 +484,9 @@ public struct LightingPass: RenderPass {
         lightIndices: UnsafeBufferPointer<UInt32>,
         lights: UnsafeBufferPointer<GPULight>,
         mask: UnsafeBufferPointer<LightAttenuationMask.Texel>,
+        glint: UnsafeBufferPointer<LightGlintMask.Texel>,
+        glintOptics: UnsafeBufferPointer<SIMD4<Float>>,
+        glintStrength: Float,
         disc: UnsafeBufferPointer<SIMD2<Float>>,
         width: Int,
         height: Int,
@@ -397,10 +530,35 @@ public struct LightingPass: RenderPass {
                     // Per channel the same products, in the same order, as
                     // `color * (intensity * falloff * transmission)` with a
                     // scalar transmission.
-                    accumulated[y * width + x] += color * ((intensity * falloff) * transmission)
+                    let arriving = color * ((intensity * falloff) * transmission)
+                    accumulated[y * width + x] += arriving
+                    let surface = glint[y * width + x]
+                    guard surface.w > 0.5, distanceSquared > 0 else { continue }
+                    // Fresnel reflection of the arriving light; the raw normal
+                    // is normalised here, the vector to the light by its length.
+                    let toLightX = -deltaX
+                    let toLightY = -deltaY
+                    let normalLength = (surface.x * surface.x + surface.y * surface.y).squareRoot()
+                    let cosTheta = (surface.x * toLightX + surface.y * toLightY)
+                        / (normalLength * distanceSquared.squareRoot())
+                    guard cosTheta > 0 else { continue }
+                    let optics = glintOptics[Int(surface.z)]
+                    let reflectance = glintReflectance(cosTheta: cosTheta, r0: optics.x)
+                    let tint = SIMD3<Float>(optics.y, optics.z, optics.w)
+                    accumulated[y * width + x] += arriving * ((glintStrength * reflectance) * tint)
                 }
             }
         }
+    }
+
+    /// Schlick reflectance `r0 + (1 - r0) * (1 - cosTheta)^5`, written out as
+    /// products in the order the Metal `noirpxGlintReflectance` uses.
+    @inline(__always)
+    static func glintReflectance(cosTheta: Float, r0: Float) -> Float {
+        let complement = 1 - cosTheta
+        let complementSquared = complement * complement
+        let complementFifth = complementSquared * complementSquared * complement
+        return r0 + (1 - r0) * complementFifth
     }
 
     @inline(__always)

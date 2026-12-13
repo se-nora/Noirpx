@@ -111,7 +111,10 @@ final class LightTranslucentFilteringTests: XCTestCase {
             for x in 3...6 {
                 mask[x] = MaterialOptics.of(material).maskTexel
             }
-            let map = LightingPass.lightMap(packedLights: [light], attenuationMask: mask, width: width, height: 1)
+            let map = LightingPass.lightMap(
+                packedLights: [light], attenuationMask: mask, glintMask: LightGlintMask.empty(width: width, height: 1),
+                width: width, height: 1
+            )
             let offset = 8 * 4
             return (map[offset], map[offset + 1], map[offset + 2])
         }
@@ -203,12 +206,14 @@ final class LightTranslucentFilteringTests: XCTestCase {
         let kernel = try LightingMetalHarness.Kernel(device: device)
         func run(_ lights: [GPULight]) throws -> (cpu: [UInt8], gpu: [UInt8]) {
             let cpu = LightingPass.lightMap(
-                packedLights: lights, attenuationMask: scene.attenuationMask, width: scene.width, height: scene.height
+                packedLights: lights, attenuationMask: scene.attenuationMask, glintMask: scene.glintMask,
+                width: scene.width, height: scene.height
             )
             let gpu = try kernel.run(
                 lights: lights,
                 tileLists: LightTileLists(lights: lights, width: scene.width, height: scene.height),
                 mask: scene.attenuationMask,
+                glint: scene.glintMask,
                 width: scene.width,
                 height: scene.height
             ).bytes
@@ -321,6 +326,7 @@ struct TintedLightingScene {
     let sources: [RenderLightSource]
     let packedLights: [GPULight]
     let attenuationMask: [LightAttenuationMask.Texel]
+    let glintMask: [LightGlintMask.Texel]
 
     var width: Int { viewport.columns }
     var height: Int { viewport.rows }
@@ -370,7 +376,9 @@ struct TintedLightingScene {
             light(2, 0, 0, color: SIMD3(1, 0.1, 0.1), radius: 30, intensity: 0.7, softness: 0),
             light(3, 10, 25, color: SIMD3(0.2, 0.4, 1), radius: 25, intensity: 0.9, softness: 3.5)
         ]
-        attenuationMask = LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport)
+        let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
+        attenuationMask = masks.attenuation
+        glintMask = masks.glint
         packedLights = Self.packedLights(from: sources, viewport: viewport)
     }
 

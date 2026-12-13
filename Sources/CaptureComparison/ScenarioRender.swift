@@ -162,14 +162,14 @@ enum ScenarioRender {
     /// over `ambientLevel`), one RGBA pixel per cell, before upscale and caption.
     static func litCells(_ run: CaveRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
         lit(snapshot: run.simulation.snapshot, viewport: viewport, character: run.character,
-            creatures: run.creatures, pickups: run.pickups, frame: frame)
+            creatures: run.creatures, pickups: run.pickups, residentChunks: nil, frame: frame)
     }
 
     /// The same for a streamed run, which has no creatures or pickups; visible
     /// chunks that are not resident still need `fillUnloadedChunks`.
     static func streamedLitCells(run: StreamedRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
         lit(snapshot: run.snapshot, viewport: viewport, character: run.character,
-            creatures: [], pickups: [], frame: frame)
+            creatures: [], pickups: [], residentChunks: run.residentChunks, frame: frame)
     }
 
     /// The HUD state of a streamed frame's readout: the `Depth <n>` line for
@@ -206,12 +206,16 @@ enum ScenarioRender {
         return ui
     }
 
+    /// `residentChunks` is the run's residency mask (nil for a cave run); the
+    /// glint treats a cell outside it as unknown.
     private static func lit(snapshot: SimulationSnapshot, viewport: FixtureViewport, character: FixtureCharacter,
-                            creatures: [Creature], pickups: [PickupEntity], frame: UInt64) -> [UInt8] {
+                            creatures: [Creature], pickups: [PickupEntity], residentChunks: Set<ChunkPosition>?,
+                            frame: UInt64) -> [UInt8] {
         var (cells, _) = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
                                                  character: character, creatures: creatures,
                                                  pickups: pickups, frame: frame)
-        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character)
+        let light = FixturePixels.lightMap(snapshot: snapshot, viewport: viewport, character: character,
+                                           residentChunks: residentChunks)
         FixturePixels.applyLightMap(to: &cells, lightMap: light, width: viewport.columns, height: viewport.rows,
                                     ambient: ambientLevel)
         return cells

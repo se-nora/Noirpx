@@ -841,14 +841,15 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                                     bytesPerRow: textureWidth * 4)
         }
 
-        // Build only the presentation attenuation mask and the light tile lists on
-        // the CPU; light accumulation runs on Metal and writes the texture sampled
-        // by the composite shader.
+        // Build only the presentation attenuation and glint masks and the light
+        // tile lists on the CPU; light accumulation runs on Metal and writes the
+        // texture sampled by the composite shader.
         let lightingCamera = LightingPass.projectionCamera(for: camera, viewport: viewport)
-        let attenuation = LightingPass.lightAttenuationMask(
+        let masks = LightingPass.lightMasks(
             snapshot: bundle.snapshot,
             viewport: viewport,
-            camera: lightingCamera
+            camera: lightingCamera,
+            residentChunks: bundle.residentChunks
         )
         var gpuLightingEncoded = false
         if let lightingPipeline, let lightingThreadgroup {
@@ -858,8 +859,16 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 height: textureHeight,
                 pixelFormat: LightAttenuationMask.pixelFormat,
                 usage: [.shaderRead]
-            ), LightAttenuationMask.fill(attenuationTexture, texels: attenuation,
-                                         width: textureWidth, height: textureHeight) {
+            ), LightAttenuationMask.fill(attenuationTexture, texels: masks.attenuation,
+                                         width: textureWidth, height: textureHeight),
+               let glintTexture = lightingRing.texture(
+                .glintTexture,
+                width: textureWidth,
+                height: textureHeight,
+                pixelFormat: LightAttenuationMask.pixelFormat,
+                usage: [.shaderRead]
+               ), LightAttenuationMask.fill(glintTexture, texels: masks.glint,
+                                            width: textureWidth, height: textureHeight) {
                 let packedLights = LightingPass.packedLights(
                     from: renderFrame.lightSources,
                     camera: lightingCamera,
@@ -884,6 +893,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                         encoder.setComputePipelineState(lightingPipeline)
                         encoder.setTexture(lightTexture, index: LightingShaderSource.outputTextureIndex)
                         encoder.setTexture(attenuationTexture, index: LightingShaderSource.attenuationTextureIndex)
+                        encoder.setTexture(glintTexture, index: LightingShaderSource.glintTextureIndex)
                         encoder.setBuffer(lightBuffer, offset: 0, index: LightingShaderSource.lightBufferIndex)
                         encoder.setBuffer(
                             tileOffsetsBuffer,
@@ -908,7 +918,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                     reportLightingFailureOnce("Could not create Metal light or tile-list buffers; using CPU lighting fallback.")
                 }
             } else {
-                reportLightingFailureOnce("Could not create Metal attenuation texture; using CPU lighting fallback.")
+                reportLightingFailureOnce("Could not create Metal lighting mask textures; using CPU lighting fallback.")
             }
         } else {
             reportLightingFailureOnce(
@@ -920,7 +930,8 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 renderFrame: renderFrame,
                 viewport: viewport,
                 camera: lightingCamera,
-                snapshot: bundle.snapshot
+                snapshot: bundle.snapshot,
+                residentChunks: bundle.residentChunks
             )
             lightPixels.withUnsafeBytes { bytes in
                 lightTexture.replace(

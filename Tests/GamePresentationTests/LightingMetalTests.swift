@@ -23,9 +23,13 @@ final class LightingMetalTests: XCTestCase {
             name: "fixture",
             lights: lights,
             mask: mask,
+            glint: scene.glintMask,
             width: scene.width,
             height: scene.height,
-            cpu: LightingPass.lightMap(packedLights: lights, attenuationMask: mask, width: scene.width, height: scene.height)
+            cpu: LightingPass.lightMap(
+                packedLights: lights, attenuationMask: mask, glintMask: scene.glintMask,
+                width: scene.width, height: scene.height
+            )
         )
     }
 
@@ -35,6 +39,7 @@ final class LightingMetalTests: XCTestCase {
             name: "cave",
             lights: cave.scene.packedLights,
             mask: cave.scene.attenuationMask,
+            glint: cave.scene.glintMask,
             width: cave.scene.viewport.columns,
             height: cave.scene.viewport.rows,
             cpu: cave.lightMap
@@ -48,6 +53,7 @@ final class LightingMetalTests: XCTestCase {
             name: "lava",
             lights: lava.scene.packedLights,
             mask: lava.scene.attenuationMask,
+            glint: lava.scene.glintMask,
             width: lava.scene.viewport.columns,
             height: lava.scene.viewport.rows,
             cpu: lava.lightMap
@@ -62,6 +68,7 @@ final class LightingMetalTests: XCTestCase {
             name: "fixture",
             lights: fixture.packedLights,
             mask: fixture.attenuationMask,
+            glint: fixture.glintMask,
             width: fixture.width,
             height: fixture.height
         )
@@ -71,6 +78,7 @@ final class LightingMetalTests: XCTestCase {
                 name: name,
                 lights: cave.scene.packedLights,
                 mask: cave.scene.attenuationMask,
+                glint: cave.scene.glintMask,
                 width: cave.scene.viewport.columns,
                 height: cave.scene.viewport.rows
             )
@@ -119,12 +127,14 @@ final class LightingMetalTests: XCTestCase {
             name: "seeded",
             lights: lights,
             mask: fixture.attenuationMask,
+            glint: fixture.glintMask,
             width: fixture.width,
             height: fixture.height
         )
         let cpu = LightingPass.lightMap(
             packedLights: lights,
             attenuationMask: fixture.attenuationMask,
+            glintMask: fixture.glintMask,
             width: fixture.width,
             height: fixture.height
         )
@@ -136,6 +146,7 @@ final class LightingMetalTests: XCTestCase {
             name: "seeded",
             lights: lights,
             mask: fixture.attenuationMask,
+            glint: fixture.glintMask,
             width: fixture.width,
             height: fixture.height,
             cpu: cpu
@@ -224,6 +235,7 @@ final class LightingMetalTests: XCTestCase {
         name: String,
         lights: [GPULight],
         mask: [LightAttenuationMask.Texel],
+        glint: [LightGlintMask.Texel],
         width: Int,
         height: Int,
         cpu: [UInt8]
@@ -234,6 +246,7 @@ final class LightingMetalTests: XCTestCase {
             lights: lights,
             tileLists: LightTileLists(lights: lights, width: width, height: height),
             mask: mask,
+            glint: glint,
             width: width,
             height: height
         ).bytes
@@ -266,17 +279,21 @@ final class LightingMetalTests: XCTestCase {
         name: String,
         lights: [GPULight],
         mask: [LightAttenuationMask.Texel],
+        glint: [LightGlintMask.Texel],
         width: Int,
         height: Int
     ) throws {
         let device = try LightingMetalHarness.device()
         let kernel = try LightingMetalHarness.Kernel(device: device)
         let culledLists = LightTileLists(lights: lights, width: width, height: height)
-        let culled = try kernel.run(lights: lights, tileLists: culledLists, mask: mask, width: width, height: height).bytes
+        let culled = try kernel.run(
+            lights: lights, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height
+        ).bytes
         let unculled = try kernel.run(
             lights: lights,
             tileLists: .everyLightInEveryTile(lightCount: lights.count, width: width, height: height),
             mask: mask,
+            glint: glint,
             width: width,
             height: height
         ).bytes
@@ -327,18 +344,20 @@ final class LightingMetalTests: XCTestCase {
         let lights = [light]
 
         let lists = LightTileLists(lights: lights, width: width, height: height)
+        let glint = LightGlintMask.empty(width: width, height: height)
 
         // CPU reference
         let cpu = LightingPass.lightMap(
             packedLights: lights,
             attenuationMask: mask,
+            glintMask: glint,
             width: width,
             height: height
         )
 
         // GPU
         let gpu = try kernel.run(
-            lights: lights, tileLists: lists, mask: mask, width: width, height: height
+            lights: lights, tileLists: lists, mask: mask, glint: glint, width: width, height: height
         ).bytes
 
 
@@ -385,17 +404,19 @@ final class LightingMetalTests: XCTestCase {
         )
         let lights = [light]
         let lists = LightTileLists(lights: lights, width: width, height: height)
+        let glint = LightGlintMask.empty(width: width, height: height)
 
         let cpu = LightingPass.lightMap(
             packedLights: lights,
             attenuationMask: mask,
+            glintMask: glint,
             width: width,
             height: height
         )
 
         let threadgroup16x8 = MTLSize(width: 16, height: 8, depth: 1)
         let gpu16x8 = try kernel.run(
-            lights: lights, tileLists: lists, mask: mask, width: width, height: height,
+            lights: lights, tileLists: lists, mask: mask, glint: glint, width: width, height: height,
             threadgroup: threadgroup16x8
         ).bytes
 
@@ -410,7 +431,7 @@ final class LightingMetalTests: XCTestCase {
 
         let threadgroup16x1 = MTLSize(width: 16, height: 1, depth: 1)
         let gpu16x1 = try kernel.run(
-            lights: lights, tileLists: lists, mask: mask, width: width, height: height,
+            lights: lights, tileLists: lists, mask: mask, glint: glint, width: width, height: height,
             threadgroup: threadgroup16x1
         ).bytes
 
@@ -435,6 +456,7 @@ final class LightingMetalTests: XCTestCase {
         let fixtureCPU = LightingPass.lightMap(
             packedLights: fixture.packedLights,
             attenuationMask: fixture.attenuationMask,
+            glintMask: fixture.glintMask,
             width: fixture.width,
             height: fixture.height
         )
@@ -471,6 +493,7 @@ final class LightingMetalTests: XCTestCase {
         let seededCPU = LightingPass.lightMap(
             packedLights: seededLights,
             attenuationMask: fixture.attenuationMask,
+            glintMask: fixture.glintMask,
             width: fixture.width,
             height: fixture.height
         )
@@ -479,13 +502,14 @@ final class LightingMetalTests: XCTestCase {
         // 0x123456789ABCDEF0 for cave/lava, seed 0x5EED_7117 for seeded. Tinted
         // texels per scene: fixture and seeded, the water pool and ice column;
         // cave, 130 ice, 28 slime, 25 acid, 14 oil, 2 blood, 1 magic liquid;
-        // lava, the cave's (27 slime) plus 2880 lava.
+        // lava, the cave's (27 slime) plus 2880 lava. Fixture and seeded also
+        // carry the water glint on the pool's rim; cave and lava hold no water.
         // Update these when the light model or a scene changes.
         let expectedDigests: [(name: String, bytes: [UInt8], digest: String)] = [
-            ("fixture", fixtureCPU, "f358e462d6a7557b7267b6818d353cd64cf6b16db034418b69b84bbb180d125f"),
+            ("fixture", fixtureCPU, "9c616d4722ebd604b6883cf81106980a54571d06209107946a3ab0c18cc21925"),
             ("cave", caveCPU, "ce910c5354da095679f6ae95e252d91ff32aa22472692b6afad07aa0618bc438"),
             ("lava", lavaCPU, "a190ad2a551a245180b792cc759a0dee57533a97d1b4b1ec5401475845a0ab58"),
-            ("seeded", seededCPU, "efb3b5e3c56016a9c8ef044a64ac137982260a87add215176e28b4c361b1d229")
+            ("seeded", seededCPU, "fc471e969da699c6a7f050c1e7389ad9b91305669d5d6d3dfef2fa148dada493")
         ]
 
         for (name, bytes, expected) in expectedDigests {
@@ -725,20 +749,24 @@ final class LightingBenchmarkTests: XCTestCase {
                 _ = LightTileLists(lights: packed, width: width, height: height)
             }
             let maskMilliseconds = Self.median(warmups: 2, runs: 10) {
-                _ = frame.attenuationMask
+                _ = frame.lightMasks
             }
             let lightMapMilliseconds = Self.median(warmups: 2, runs: 10) {
                 _ = frame.lightMap()
             }
-            let mask = frame.attenuationMask
+            let masks = frame.lightMasks
+            let mask = masks.attenuation
+            let glint = masks.glint
             let culledCPUMilliseconds = Self.median(warmups: 2, runs: 10) {
                 _ = LightingPass.lightMap(
-                    packedLights: packed, tileLists: culledLists, attenuationMask: mask, width: width, height: height
+                    packedLights: packed, tileLists: culledLists, attenuationMask: mask, glintMask: glint,
+                    width: width, height: height
                 )
             }
             let unculledCPUMilliseconds = Self.median(warmups: 2, runs: 10) {
                 _ = LightingPass.lightMap(
-                    packedLights: packed, tileLists: unculledLists, attenuationMask: mask, width: width, height: height
+                    packedLights: packed, tileLists: unculledLists, attenuationMask: mask, glintMask: glint,
+                    width: width, height: height
                 )
             }
             let variants: [(lights: [GPULight], lists: LightTileLists, threadgroup: MTLSize?, label: String)] = [
@@ -758,7 +786,7 @@ final class LightingBenchmarkTests: XCTestCase {
             var consecutiveSamples: [(idx: Int, ms: Double, valid: Bool)] = []
             for run in 0..<35 {
                 let result = try kernel.run(
-                    lights: packed, tileLists: culledLists, mask: mask, width: width, height: height
+                    lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height
                 )
                 if run >= 5 {
                     let valid = result.gpuStartTime != 0 && result.gpuEndTime != 0
@@ -771,7 +799,8 @@ final class LightingBenchmarkTests: XCTestCase {
                 for _ in 0..<5 {
                     let (lights, lists, threadgroup, _) = variants[variant]
                     _ = try kernel.run(
-                        lights: lights, tileLists: lists, mask: mask, width: width, height: height, threadgroup: threadgroup
+                        lights: lights, tileLists: lists, mask: mask, glint: glint, width: width, height: height,
+                        threadgroup: threadgroup
                     )
                 }
             }
@@ -782,7 +811,8 @@ final class LightingBenchmarkTests: XCTestCase {
                 for variant in variants.indices {
                     let (lights, lists, threadgroup, label) = variants[variant]
                     let result = try kernel.run(
-                        lights: lights, tileLists: lists, mask: mask, width: width, height: height, threadgroup: threadgroup
+                        lights: lights, tileLists: lists, mask: mask, glint: glint, width: width, height: height,
+                        threadgroup: threadgroup
                     )
                     let valid = result.gpuStartTime != 0 && result.gpuEndTime != 0
                     let ms = valid ? result.milliseconds : -1
@@ -839,6 +869,7 @@ final class LightingBenchmarkTests: XCTestCase {
             print(
                 "LIGHTING_BENCH scene=\(scene) size=\(width)x\(height) lights=\(packed.count)"
                     + " lava_lights=\(frame.frame.lightSources.filter { $0.type == .lava }.count)"
+                    + " glint_surface_texels=\(glint.filter { $0.w > 0.5 }.count)"
                     + " shadow_samples=\(LightingPass.shadowSampleCount)"
                     + " load_start=\(loadStart) load_end=\(loadEnd)"
                     + " tile=\(LightTileLists.tileSize)"
@@ -883,6 +914,7 @@ final class LightingBenchmarkTests: XCTestCase {
                     packed: packed,
                     culledLists: culledLists,
                     mask: mask,
+                    glint: glint,
                     width: width,
                     height: height
                 )
@@ -893,6 +925,7 @@ final class LightingBenchmarkTests: XCTestCase {
                     packed: packed,
                     culledLists: culledLists,
                     mask: mask,
+                    glint: glint,
                     width: width,
                     height: height,
                     shippingThreadgroup: shippingThreadgroup
@@ -907,6 +940,7 @@ final class LightingBenchmarkTests: XCTestCase {
                     packed: packed,
                     culledLists: culledLists,
                     mask: mask,
+                    glint: glint,
                     width: width,
                     height: height,
                     shippingThreadgroup: shippingThreadgroup
@@ -919,6 +953,7 @@ final class LightingBenchmarkTests: XCTestCase {
                     packed: packed,
                     culledLists: culledLists,
                     mask: mask,
+                    glint: glint,
                     width: width,
                     height: height,
                     shippingThreadgroup: shippingThreadgroup,
@@ -933,6 +968,7 @@ final class LightingBenchmarkTests: XCTestCase {
                     culledLists: culledLists,
                     noRay: noRay,
                     mask: mask,
+                    glint: glint,
                     width: width,
                     height: height,
                     shippingThreadgroup: shippingThreadgroup
@@ -947,6 +983,7 @@ final class LightingBenchmarkTests: XCTestCase {
                     packed: packed,
                     culledLists: culledLists,
                     mask: mask,
+                    glint: glint,
                     width: width,
                     height: height,
                     shippingThreadgroup: shippingThreadgroup
@@ -981,9 +1018,9 @@ final class LightingBenchmarkTests: XCTestCase {
     }
 
     /// Correct output before any timing: the tinted all-lights kernel writes
-    /// the shipping bytes, and the historical one, which reads no tint, stays
-    /// within the parity tests' 2/255 of the shipping kernel on the same mask
-    /// with the tint cleared.
+    /// the shipping bytes, and the historical one, which reads no tint and no
+    /// glint, stays within the parity tests' 2/255 of the shipping kernel on
+    /// the same mask with the tint cleared and an empty glint mask.
     private func assertAllLightsKernelsMatchShipping(
         shippingKernel: LightingMetalHarness.Kernel,
         allLightsKernel: LightingMetalHarness.Kernel,
@@ -991,24 +1028,30 @@ final class LightingBenchmarkTests: XCTestCase {
         packed: [GPULight],
         culledLists: LightTileLists,
         mask: [LightAttenuationMask.Texel],
+        glint: [LightGlintMask.Texel],
         width: Int,
         height: Int
     ) throws {
         func bytes(
-            _ kernel: LightingMetalHarness.Kernel, _ mask: [LightAttenuationMask.Texel], lightCount: Int? = nil
+            _ kernel: LightingMetalHarness.Kernel,
+            _ mask: [LightAttenuationMask.Texel],
+            _ glint: [LightGlintMask.Texel],
+            lightCount: Int? = nil
         ) throws -> [UInt8] {
             try kernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height, lightCount: lightCount
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
+                lightCount: lightCount
             ).bytes
         }
-        let shipping = try bytes(shippingKernel, mask)
-        let tinted = try bytes(tintedAllLightsKernel, mask, lightCount: packed.count)
+        let shipping = try bytes(shippingKernel, mask, glint)
+        let tinted = try bytes(tintedAllLightsKernel, mask, glint, lightCount: packed.count)
         let tintedDiffering = zip(shipping, tinted).filter { $0.0 != $0.1 }.count
         XCTAssertEqual(tinted.count, shipping.count)
         XCTAssertEqual(tintedDiffering, 0, "tinted all-lights kernel and shipping kernel differ")
         let untintedMask = mask.map { LightAttenuationMask.Texel($0.x, 0, 0, 0) }
-        let untintedShipping = try bytes(shippingKernel, untintedMask)
-        let historical = try bytes(allLightsKernel, untintedMask, lightCount: packed.count)
+        let noGlint = LightGlintMask.empty(width: width, height: height)
+        let untintedShipping = try bytes(shippingKernel, untintedMask, noGlint)
+        let historical = try bytes(allLightsKernel, untintedMask, noGlint, lightCount: packed.count)
         let historicalMaxDiff = zip(untintedShipping, historical).map { abs(Int($0.0) - Int($0.1)) }.max() ?? 255
         XCTAssertEqual(historical.count, untintedShipping.count)
         XCTAssertLessThanOrEqual(historicalMaxDiff, 2, "historical all-lights kernel differs from untinted shipping")
@@ -1036,6 +1079,7 @@ final class LightingBenchmarkTests: XCTestCase {
         packed: [GPULight],
         culledLists: LightTileLists,
         mask: [LightAttenuationMask.Texel],
+        glint: [LightGlintMask.Texel],
         width: Int,
         height: Int,
         shippingThreadgroup: MTLSize
@@ -1046,14 +1090,14 @@ final class LightingBenchmarkTests: XCTestCase {
         // 5 warm-up
         for _ in 0..<5 {
             _ = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
         }
         var samples: [(idx: Int, ms: Double, valid: Bool)] = []
         for idx in 0..<30 {
             let result = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
             let valid = result.gpuStartTime != 0 && result.gpuEndTime != 0
@@ -1079,6 +1123,7 @@ final class LightingBenchmarkTests: XCTestCase {
         packed: [GPULight],
         culledLists: LightTileLists,
         mask: [LightAttenuationMask.Texel],
+        glint: [LightGlintMask.Texel],
         width: Int,
         height: Int,
         shippingThreadgroup: MTLSize
@@ -1096,7 +1141,7 @@ final class LightingBenchmarkTests: XCTestCase {
         for _ in 0..<5 {
             for entry in kernels {
                 _ = try entry.kernel.run(
-                    lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                    lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                     threadgroup: shippingThreadgroup, lightCount: entry.lightCount
                 )
             }
@@ -1106,7 +1151,7 @@ final class LightingBenchmarkTests: XCTestCase {
             for slot in idx.isMultiple(of: 2) ? [0, 1] : [1, 0] {
                 let entry = kernels[slot]
                 let result = try entry.kernel.run(
-                    lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                    lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                     threadgroup: shippingThreadgroup, lightCount: entry.lightCount
                 )
                 let valid = result.gpuStartTime != 0 && result.gpuEndTime != 0
@@ -1133,6 +1178,7 @@ final class LightingBenchmarkTests: XCTestCase {
         packed: [GPULight],
         culledLists: LightTileLists,
         mask: [LightAttenuationMask.Texel],
+        glint: [LightGlintMask.Texel],
         width: Int,
         height: Int,
         shippingThreadgroup: MTLSize,
@@ -1149,18 +1195,18 @@ final class LightingBenchmarkTests: XCTestCase {
         // 5 warm-up each (interleaved)
         for _ in 0..<5 {
             _ = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
             _ = try allLightsKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: allLightsThreadgroup32x4, lightCount: lightCount
             )
         }
 
         for idx in 0..<30 {
             let shippingResult = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
             let shippingValid = shippingResult.gpuStartTime != 0 && shippingResult.gpuEndTime != 0
@@ -1169,7 +1215,7 @@ final class LightingBenchmarkTests: XCTestCase {
             print("LIGHTING_BIMODAL pattern=\(pattern) variant=shipping idx=\(idx) ms=\(String(format: "%.3f", shippingMs))")
 
             let allLightsResult = try allLightsKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: allLightsThreadgroup32x4, lightCount: lightCount
             )
             let allLightsValid = allLightsResult.gpuStartTime != 0 && allLightsResult.gpuEndTime != 0
@@ -1193,6 +1239,7 @@ final class LightingBenchmarkTests: XCTestCase {
         culledLists: LightTileLists,
         noRay: [GPULight],
         mask: [LightAttenuationMask.Texel],
+        glint: [LightGlintMask.Texel],
         width: Int,
         height: Int,
         shippingThreadgroup: MTLSize
@@ -1204,11 +1251,11 @@ final class LightingBenchmarkTests: XCTestCase {
         // 5 warm-up (shipping + no-ray gap)
         for _ in 0..<5 {
             _ = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
             _ = try shippingKernel.run(
-                lights: noRay, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: noRay, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
         }
@@ -1216,7 +1263,7 @@ final class LightingBenchmarkTests: XCTestCase {
         var samples: [(idx: Int, ms: Double, valid: Bool)] = []
         for idx in 0..<30 {
             let shippingResult = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: packed, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
             let shippingValid = shippingResult.gpuStartTime != 0 && shippingResult.gpuEndTime != 0
@@ -1226,7 +1273,7 @@ final class LightingBenchmarkTests: XCTestCase {
 
             // Untimed no-ray gap dispatch
             _ = try shippingKernel.run(
-                lights: noRay, tileLists: culledLists, mask: mask, width: width, height: height,
+                lights: noRay, tileLists: culledLists, mask: mask, glint: glint, width: width, height: height,
                 threadgroup: shippingThreadgroup
             )
         }
@@ -1451,10 +1498,13 @@ enum LightingMetalHarness {
         /// bytes, the GPU execution time, and the raw GPU start/end timestamps.
         /// `threadgroup` overrides the kernel's threadgroup; only the benchmark passes one.
         /// `lightCount` is bound at `lightCountBufferIndex` for the all-lights kernels.
+        /// The glint mask is bound at `glintTextureIndex`; the historical
+        /// all-lights kernel declares no texture there and ignores it.
         func run(
             lights: [GPULight],
             tileLists: LightTileLists,
             mask: [LightAttenuationMask.Texel],
+            glint: [LightGlintMask.Texel],
             width: Int,
             height: Int,
             threadgroup: MTLSize? = nil,
@@ -1463,6 +1513,7 @@ enum LightingMetalHarness {
             precondition(tileLists.width == width && tileLists.height == height, "tile lists cover another grid")
             precondition(tileLists.lightCount == lights.count, "tile lists index another light array")
             precondition(mask.count >= width * height)
+            precondition(glint.count >= width * height)
             let outputDescriptor = MTLTextureDescriptor.texture2DDescriptor(
                 pixelFormat: .rgba8Unorm, width: width, height: height, mipmapped: false
             )
@@ -1470,6 +1521,9 @@ enum LightingMetalHarness {
             let output = try XCTUnwrap(device.makeTexture(descriptor: outputDescriptor))
             let maskTexture = try XCTUnwrap(LightAttenuationMask.makeTexture(
                 device: device, texels: mask, width: width, height: height
+            ))
+            let glintTexture = try XCTUnwrap(LightAttenuationMask.makeTexture(
+                device: device, texels: glint, width: width, height: height
             ))
             let lightBuffer = try LightingMetalHarness.buffer(device, lights.isEmpty ? [GPULight.zero] : lights)
             let offsetsBuffer = try LightingMetalHarness.buffer(device, tileLists.offsets)
@@ -1483,6 +1537,7 @@ enum LightingMetalHarness {
             encoder.setComputePipelineState(pipeline)
             encoder.setTexture(output, index: LightingShaderSource.outputTextureIndex)
             encoder.setTexture(maskTexture, index: LightingShaderSource.attenuationTextureIndex)
+            encoder.setTexture(glintTexture, index: LightingShaderSource.glintTextureIndex)
             encoder.setBuffer(lightBuffer, offset: 0, index: LightingShaderSource.lightBufferIndex)
             encoder.setBuffer(offsetsBuffer, offset: 0, index: LightingShaderSource.tileLightOffsetsBufferIndex)
             encoder.setBuffer(indicesBuffer, offset: 0, index: LightingShaderSource.tileLightIndicesBufferIndex)

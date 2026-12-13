@@ -307,7 +307,7 @@ public struct ResidentSimulation {
                 let cellMaterial = material(at: pos)
                 guard cellMaterial != .empty else { continue }
 
-                let hardness = MaterialBehavior.forMaterial(cellMaterial).hardness
+                let hardness = cellMaterial.hardness
                 guard hardness > 0 else { continue }
 
                 let destroyChance = max(0, min(100, power - hardness))
@@ -321,27 +321,11 @@ public struct ResidentSimulation {
                 explodedCells.insert(pos)
                 guard blastCellCount < maxBlastCellsPerTick else { continue }
 
-                // Determine conversion: fire or steam based on material.
+                // Determine conversion: fire or steam from the row's blast chances.
                 let conversionRoll = Int(blastRoll(at: pos, tick: tick, salt: 0x9a2e8b4f7c3d1a6e) % 100)
-                let becomesFire: Bool
-                let becomesSteam: Bool
-                switch cellMaterial {
-                case .pitch, .oil, .blood, .slime, .gunpowder, .sand, .magicLiquid, .corpse:
-                    becomesFire = conversionRoll < 30
-                    becomesSteam = false
-                case .water, .ice, .acid:
-                    becomesFire = false
-                    becomesSteam = conversionRoll < 40
-                case .lava:
-                    becomesFire = conversionRoll < 20
-                    becomesSteam = conversionRoll < 40
-                case .solid, .gold:
-                    becomesFire = conversionRoll < 10
-                    becomesSteam = false
-                default:
-                    becomesFire = false
-                    becomesSteam = false
-                }
+                let row = cellMaterial.properties
+                let becomesFire = conversionRoll < Int(row.blastFireChance)
+                let becomesSteam = conversionRoll < Int(row.blastSteamChance)
 
                 let newMaterial: Material
                 if becomesFire {

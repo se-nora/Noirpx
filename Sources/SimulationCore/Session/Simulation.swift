@@ -2354,7 +2354,7 @@ extension Simulation {
 
                             let pos = CellPosition(x: origin.x + sx * ax, y: origin.y + sy * ay)
                             let cellMaterial = isInBounds(pos) ? material(at: pos) : .empty
-                            let hardness = MaterialBehavior.forMaterial(cellMaterial).hardness
+                            let hardness = cellMaterial.hardness
                             let fate: BlastFate
                             if received <= 0 {
                                 fate = .unreached
@@ -2415,28 +2415,12 @@ extension Simulation {
 
                 let cellMaterial = material(at: pos)
 
-                // Determine conversion: fire or steam (hot gas) based on material and a second roll.
-                // Fire for flammables and organics; steam for liquids and ice.
+                // Determine conversion: fire or steam (hot gas) from the row's blast
+                // chances and a second roll; fire wins when both hit.
                 let conversionRoll = Int(blastRoll(at: pos, tick: tick, salt: 0x9a2e8b4f7c3d1a6e) % 100)
-                let becomesFire: Bool
-                let becomesSteam: Bool
-                switch cellMaterial {
-                case .pitch, .oil, .blood, .slime, .gunpowder, .sand, .magicLiquid, .corpse:
-                    becomesFire = conversionRoll < 30
-                    becomesSteam = false
-                case .water, .ice, .acid:
-                    becomesFire = false
-                    becomesSteam = conversionRoll < 40
-                case .lava:
-                    becomesFire = conversionRoll < 20
-                    becomesSteam = conversionRoll < 40 // lava can produce steam
-                case .solid, .gold:
-                    becomesFire = conversionRoll < 10
-                    becomesSteam = false
-                default:
-                    becomesFire = false
-                    becomesSteam = false
-                }
+                let row = cellMaterial.properties
+                let becomesFire = conversionRoll < Int(row.blastFireChance)
+                let becomesSteam = conversionRoll < Int(row.blastSteamChance)
 
                 let newMaterial: Material
                 if becomesFire {

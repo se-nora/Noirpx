@@ -1,6 +1,4 @@
 final class SandBehavior: MovingBehavior, @unchecked Sendable {
-    override var hardness: Int { 30 }
-    override var isPowder: Bool { true }
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .water || material == .oil
     }

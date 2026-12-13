@@ -1,6 +1,4 @@
 final class FireBehavior: FlameBehavior, @unchecked Sendable {
-    override var hardness: Int { 0 }
-
     /// Fire created by explosion conversion: hot and burning immediately.
     static let explosionFireThermalState = ThermalCellState(heat: 300, isBurning: true)
 

@@ -11,7 +11,7 @@ class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
     ]
 
     override func accepts(_ material: Material) -> Bool {
-        material == .water || MaterialBehavior.forMaterial(material).ignitionThreshold != nil
+        material == .water || material.properties.isFlammable
     }
 
     override func destinations(source: CellPosition, direction: Int,
@@ -22,7 +22,7 @@ class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
                                           canVisit: canVisit, material: material, rng: rng)
         let diagonal = [(-1, -1), (1, -1), (-1, 1), (1, 1)].compactMap { dx, dy in
             let target = CellPosition(x: source.x + dx, y: source.y + dy)
-            return canVisit(target) && MaterialBehavior.forMaterial(material(target)).ignitionThreshold != nil
+            return canVisit(target) && material(target).properties.isFlammable
                 ? target : nil
         }
         return cardinal + diagonal
@@ -38,7 +38,7 @@ class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
         guard age >= 2 else { return }
         let eligible = destinations.filter {
             !moved.contains($0) && !thermal($0).isBurning
-                && MaterialBehavior.forMaterial(material($0)).ignitionThreshold != nil
+                && material($0).properties.isFlammable
         }
         guard !eligible.isEmpty else { return }
         let start = Int(age) % eligible.count

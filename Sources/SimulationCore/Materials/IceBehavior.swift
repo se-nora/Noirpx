@@ -1,8 +1,11 @@
 final class IceBehavior: MovingBehavior, @unchecked Sendable {
-    override var hardness: Int { 40 }
-
-    /// Heat threshold above which ice melts to water. One declaration point.
-    static let meltThreshold: UInt16 = 50
+    /// Heat threshold above which ice melts to water: the ice row's meltPoint.
+    static var meltThreshold: UInt16 {
+        guard let point = Material.ice.properties.meltPoint else {
+            preconditionFailure("The ice row declares no meltPoint")
+        }
+        return point
+    }
 
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .water || material == .oil

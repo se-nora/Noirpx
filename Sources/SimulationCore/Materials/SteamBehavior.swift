@@ -13,11 +13,14 @@
 final class SteamBehavior: MovingBehavior, @unchecked Sendable {
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
-    override var hardness: Int { 0 }
-
     /// Condensation threshold: steam condenses to water when its heat drops
-    /// below this after cooling. One declaration point per material.
-    static let condensationThreshold: UInt16 = 50
+    /// below this after cooling. The steam row's condensationPoint.
+    static var condensationThreshold: UInt16 {
+        guard let point = Material.steam.properties.condensationPoint else {
+            preconditionFailure("The steam row declares no condensationPoint")
+        }
+        return point
+    }
 
     /// Drag intervals (ticks per cell at 60Hz): air/empty=8 (~8 cells/sec),
     /// water=15 (~4 cells/sec), oil=12 (~5 cells/sec).

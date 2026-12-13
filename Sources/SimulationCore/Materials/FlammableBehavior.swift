@@ -1,5 +1,11 @@
 class FlammableBehavior: FlameBehavior, @unchecked Sendable {
-    var burnoutAge: UInt16 { 64 }
+    /// Burning turns before burnout: the row's combustion burnoutAge.
+    final var burnoutAge: UInt16 {
+        guard let combustion = properties.combustion else {
+            preconditionFailure("\(material) is stepped as flammable but its row has no combustion")
+        }
+        return combustion.burnoutAge
+    }
     override func receiveHeat(at target: CellPosition, state: ThermalCellState, amount: UInt16,
                               canVisit: (CellPosition) -> Bool,
                               material: (CellPosition) -> Material) -> MaterialAction {

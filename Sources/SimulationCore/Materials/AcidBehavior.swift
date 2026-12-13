@@ -1,17 +1,8 @@
 final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
-    override var hardness: Int { 15 }
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .oil && dy < 0
-    }
-
-    /// Materials acid eats through on contact.
-    private static func dissolves(_ material: Material) -> Bool {
-        switch material {
-        case .solid, .sand, .corpse: return true
-        default: return false
-        }
     }
 
     override func resolve(source: CellPosition, current: Material, destinations: [CellPosition],
@@ -23,7 +14,7 @@ final class AcidBehavior: LiquidMovementBehavior, @unchecked Sendable {
                           rng: () -> Bool = { false }) -> MaterialAction {
         let cardinals = [(0, -1), (-1, 0), (1, 0), (0, 1)]
         let candidates = cardinals.map { CellPosition(x: source.x + $0.0, y: source.y + $0.1) }
-            .filter { canVisit($0) && Self.dissolves(material($0)) }
+            .filter { canVisit($0) && material($0).properties.corrodibility > 0 }
         let dissolve = !candidates.isEmpty
             && ((source.x & 3) == 0)
         if dissolve {

@@ -43,4 +43,34 @@ only see its own processes.
 
 ## Result
 
-Written at delivery.
+`scripts/test-run-unit-tests.sh` (the only code file) now starts the hanging
+fixture child with `$work/hang-child` as its argv[0] and matches only `$work`
+and that path in the survivor check, the "hang started" wait and the `pkill`.
+The script resolves `$work` to its physical form and fails closed if it holds a
+pgrep regex character.
+
+Two copies started together (2026-12-13), 23 `ok` lines each:
+
+```
+copy A  start 17:15:09  end 17:17:43  all run-unit-tests self-tests passed  exit=0
+copy B  start 17:15:11  end 17:17:45  all run-unit-tests self-tests passed  exit=0
+```
+
+- `grep -n "sleep 3217" scripts/test-run-unit-tests.sh`: no hits.
+- Survivor check keeps its meaning: with a runner copy that kills only root
+  PIDs, the run exits 1 with `FAIL hang: processes survived`, listing its own
+  `.../run-unit-tests-selftest.n8aYGM/hang-child 3217`.
+- An unrelated `sleep 3217` alive during a run: exit 0, and it stayed alive.
+- Red on main: main's script (duration changed to 4217, `pkill` disabled)
+  fails with `FAIL hang: processes survived` on an unrelated `sleep 4217`. This
+  shows the cross-match, not two main runs failing each other.
+- `scripts/checks.sh --quick` exited 1:
+  `HeadlessWatchdogTests.testFiveThousandTicksIdleCaveCompletes` measured
+  4011.9 ms CPU against a 4000 ms bound at load about 15; the suite passed when
+  run alone (tracked by `watchdog-cpu-bound-change`). The steps after the unit
+  tests did not run. `--quick` does not include this self-test.
+
+Unverified before delivery: `checks.sh --full` (the delivery gate), copies run
+from two different worktrees, concurrent delivery gates. Worktrees that still
+carry the old script can keep failing each other until they update from `main`.
+No showcase scenario or visual check: tooling only.

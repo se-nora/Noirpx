@@ -18,6 +18,9 @@ export NOIRPX_SLOT_WRAPPER=
 
 runner="$(cd "$(dirname "$0")" && pwd)/run-unit-tests.py"
 work="$(mktemp -d "${TMPDIR:-/tmp}/run-unit-tests-selftest.XXXXXX")"
+work="$(cd "$work" && pwd)"
+case $work in *[!A-Za-z0-9/._-]*) echo "FAIL: work dir $work has pgrep regex characters"; exit 1;; esac
+child="$work/hang-child"
 trap 'rm -rf "$work"' EXIT
 pkg="$work/Fixture"
 mkdir -p "$pkg/Sources/Fixture" "$pkg/Tests/FixtureTests"
@@ -69,9 +72,10 @@ final class DeltaTests: XCTestCase {
     override class func setUp() { if mode == "hang-setup" { spin() } }
     func testHangs() {
         guard mode == "hang" || mode == "signal" else { return }
+        guard let marker = ProcessInfo.processInfo.environment["FIXTURE_CHILD"] else { fatalError("FIXTURE_CHILD unset") }
         var pid = pid_t()
-        var arguments = [strdup("sleep"), strdup("3217"), nil]
-        posix_spawn(&pid, "/bin/sleep", nil, nil, &arguments, nil)
+        var arguments = [strdup(marker), strdup("3217"), nil]
+        precondition(posix_spawn(&pid, "/bin/sleep", nil, nil, &arguments, nil) == 0)
         spin()
     }
 }
@@ -89,16 +93,17 @@ EOF
 
 run() {  # run <mode> [runner args]...; the runner replaces the subshell
     name="$1"; shift
-    cd "$pkg" && FIXTURE_MODE="$name" exec python3 "$runner" --jobs 2 \
+    cd "$pkg" && FIXTURE_MODE="$name" FIXTURE_CHILD="$child" exec python3 "$runner" --jobs 2 \
         --timings "$work/timings-$name.tsv" --report "$work/report-$name.tsv" "$@"
 }
 
-# Every process the fixture starts names the work directory in its command
-# line, except the test's own `sleep 3217` child.
+# Every process the fixture starts, including the hang-child sleep (argv[0]
+# `$work/hang-child`), names this run's normalized work dir in its command line,
+# so the pattern matches only this run.
 no_survivors() {
     sleep 1
-    if pgrep -fl "$work|sleep 3217"; then
-        echo "FAIL $1: processes survived"; pkill -9 -f "$work|sleep 3217"; exit 1
+    if pgrep -fl "$work"; then
+        echo "FAIL $1: processes survived"; pkill -9 -f "$work"; exit 1
     fi
 }
 
@@ -148,7 +153,7 @@ args=""
 (run signal) > "$work/out-signal.txt" 2>&1 &
 pid=$!
 waited=0
-until pgrep -f "sleep 3217" > /dev/null; do
+until pgrep -f "$child" > /dev/null; do
     [ "$waited" -lt 600 ] || { echo "FAIL signal: the hang never started"; exit 1; }
     sleep 1; waited=$((waited + 1))
 done

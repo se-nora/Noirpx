@@ -1,7 +1,7 @@
 ---
 id: watchdog-cpu-bound-change
 title: Bound the 10 000-tick watchdog runs in instructions retired instead of CPU time
-status: inprogress
+status: todo
 priority: 12
 complexity: 4
 track: test

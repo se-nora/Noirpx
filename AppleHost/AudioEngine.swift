@@ -42,12 +42,12 @@ import AppKit
 ///
 /// While `worldProvider` is set, `play(_:)` also muffles a positioned sound by
 /// the occluding cells between it and the listener. In `.deterministic` mode
-/// occlusion is NOT applied at play time; `play()` stores the play-time
-/// spatial gain and the play-time listener position. `drainPending()` reads
-/// the provider once and applies occlusion using the stored listener position,
-/// so that batching on `audioQueue` cannot change the buffer.
+/// occlusion is NOT applied at play time; it is computed in `drainPending()`
+/// using the provider and listener position captured at drain time, so that
+/// `renderDeterministicBuffer()` reflects occlusion identically across runs.
 /// In `.deterministic` mode, `router.deterministicSink` receives the
 /// **occluded** effective volume; in other modes it receives the pre-occlusion volume.
+
 /// Extracts the spatial position from an `AudioEvent`, or `nil` for positionless events.
 extension AudioEvent {
     var position: CellPosition? {
@@ -136,10 +136,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         let sound: LoadedSound?
         let soundKey: String?
         let position: CellPosition?
-        /// Listener position at play time. Used in .deterministic mode for
-        /// occlusion so that pan, spatial gain, and occlusion share the same
-        /// listener snapshot. Batching on audioQueue then cannot change the buffer.
-        let listenerPosition: CellPosition?
         let tick: UInt64
         /// Doppler pitch multiplier (1.0 = no shift). Computed at play time.
         let rate: Float
@@ -301,7 +297,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         audioQueue.sync { engine.isRunning }
     }
 
-    /// Buffers chosen for playback and how many of them were resampled.
+    /// Buffers chosen for playback and how many of those were resampled.
     internal var playbackBufferCountsForTesting: (requested: Int, resampled: Int) {
         audioQueue.sync { (playbackBufferRequestCount, resampledBufferCount) }
     }
@@ -568,7 +564,6 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                 let mix = SpatialAudio.mix(eventPos: eventPos, listenerPos: listenerPos)
                 pan = mix.pan
                 gain = mix.gain
-<<<<<<< HEAD
                 // rate stays 1.0 (no Doppler in deterministic mode)
                 // Occlusion is NOT applied here; deferred to drainPending().
             } else {
@@ -587,17 +582,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                         }
                     }
                 }
-                  }
-=======
-                if gain > 0, listener != nil, let provider = worldProvider {
-                    gain *= SpatialAudio.occlusionGain(eventPos: eventPos, listenerPos: listenerPos) {
-                        provider.material(at: $0)
-                    }
->>>>>>> 132efb467 (audio-deterministic-occlusion: wire occlusion gain into deterministic mixer)
-                }
             }
-            // In .deterministic mode, gain stays 1.0; spatial gain + occlusion
-            // are applied in drainPending() using the drain-time listener.
         }
 
         let intensityScale: Float = {
@@ -924,11 +909,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             // item that passes the retrigger cooldown is mixed in full at an
             // offset derived from its event tick, never from the batch, so
             // batching on audioQueue cannot change the buffer.
-            // Read provider once; use play-time listener from PendingItem for
-            // spatial gain and occlusion so that pan, gain, and occlusion share
-            // one listener snapshot. Batching on audioQueue then cannot change
-            // the buffer.
+            // Capture provider and listener once so occlusion is consistent
+            // across the batch and matches replay verification.
             let provider = worldProvider
+            let listener = listenerPosition
             for item in items {
                 switch item.soundID {
                 case .ambientBed, .ambientStop:
@@ -939,36 +923,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     guard let buffer = pickTake(for: item) else {
                         preconditionFailure("AudioEngine.deterministic: \(item.soundID) at tick \(item.tick) has no take")
                     }
-<<<<<<< HEAD
                     // Apply occlusion gain for non-ambient items with positive volume.
                     var effectiveVolume = item.volume
                     if effectiveVolume > 0, let listenerPos = listener, let prov = provider, let eventPos = item.position {
                         // Enforce maxDistance bound at drain time (listener may have moved since play()).
-=======
-                    // In deterministic mode, spatial gain is computed at drain time using the
-                    // drain-time listener. item.volume is the base volume (no spatial gain).
-                    var effectiveVolume = item.volume
-                    if effectiveVolume > 0, let listenerPos = listenerPosition, let eventPos = item.position {
->>>>>>> 132efb467 (audio-deterministic-occlusion: wire occlusion gain into deterministic mixer)
                         let dx = Float(eventPos.x - listenerPos.x)
                         let dy = Float(eventPos.y - listenerPos.y)
                         let distance = hypotf(dx, dy)
                         if distance < SpatialAudio.maxDistance {
-<<<<<<< HEAD
                             effectiveVolume *= SpatialAudio.occlusionGain(eventPos: eventPos,
                                                                           listenerPos: listenerPos) {
                                 prov.material(at: $0)
-=======
-                            // Apply spatial gain at drain time
-                            let spatialGain = max(0, min(1, 1.0 - (distance / SpatialAudio.maxDistance)))
-                            effectiveVolume *= spatialGain
-                            // Apply occlusion if provider is available
-                            if let prov = provider {
-                                let occlusion = SpatialAudio.occlusionGain(eventPos: eventPos, listenerPos: listenerPos) {
-                                    prov.material(at: $0)
-                                }
-                                effectiveVolume *= occlusion
->>>>>>> 132efb467 (audio-deterministic-occlusion: wire occlusion gain into deterministic mixer)
                             }
                         } else {
                             effectiveVolume = 0

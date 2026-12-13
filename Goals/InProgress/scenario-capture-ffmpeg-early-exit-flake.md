@@ -1,7 +1,7 @@
 ---
 id: scenario-capture-ffmpeg-early-exit-flake
 title: Make the ffmpeg early-exit capture test independent of CPU load
-status: todo
+status: inprogress
 priority: 40
 complexity: 4
 track: infra

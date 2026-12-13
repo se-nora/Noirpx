@@ -24,7 +24,7 @@ import XCTest
 final class SaveRulesVersionGuardTests: XCTestCase {
 
     /// `SaveCodec.rulesVersion` the pinned tables below were last checked against.
-    static let recordedRulesVersion: UInt16 = 24
+    static let recordedRulesVersion: UInt16 = 25
 
     struct PersistedTable {
         let name: String
@@ -162,7 +162,9 @@ final class SaveRulesVersionGuardTests: XCTestCase {
                 pinned: [
                     "fireImmunity=0", "extraLevitation=1", "maxHealth=2",
                     "fasterManaRegen=3", "explosionImmunity=4", "goldMagnet=5",
-                    "craftAnywhere=6",
+                    "craftAnywhere=6", "meleeImmunity=7", "spellEfficiency=8",
+                    "quickHands=9", "levitationMaster=10", "bloodMoney=11",
+                    "glassCannon=12",
                 ],
                 live: PerkType.allCases.map { perk in
                     "\(perk)=\(code { $0.writePerkCode(perk) })"

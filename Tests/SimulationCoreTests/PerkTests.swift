@@ -382,16 +382,48 @@ final class PerkTests: XCTestCase {
     // MARK: - PerkType CaseIterable Tests
 
     func testPerkTypeAllCases() {
-        let allCases = PerkType.allCases
-        XCTAssertEqual(allCases.count, 7)
-        XCTAssertTrue(allCases.contains(.fireImmunity))
-        XCTAssertTrue(allCases.contains(.extraLevitation))
-        XCTAssertTrue(allCases.contains(.maxHealth))
-        XCTAssertTrue(allCases.contains(.fasterManaRegen))
-        XCTAssertTrue(allCases.contains(.explosionImmunity))
-        XCTAssertTrue(allCases.contains(.goldMagnet))
-        // Saves encode perks by case index, so `craftAnywhere` stays last.
-        XCTAssertEqual(allCases.last, .craftAnywhere)
+        // Saves encode perks by case index, so a new perk goes last.
+        XCTAssertEqual(PerkType.allCases, [
+            .fireImmunity, .extraLevitation, .maxHealth, .fasterManaRegen,
+            .explosionImmunity, .goldMagnet, .craftAnywhere, .meleeImmunity,
+            .spellEfficiency, .quickHands, .levitationMaster, .bloodMoney, .glassCannon,
+        ])
+    }
+
+    func testRuleOnlyPerksChangeNoStatOnApplyOrRevert() throws {
+        for type: PerkType in [.meleeImmunity, .spellEfficiency, .quickHands, .glassCannon] {
+            var run = try CaveRun(seed: 42, width: 256, height: 128)
+            let digest = run.sessionDigest
+            let effect = PerkEffectFactory.make(for: type)
+
+            effect.apply(to: &run)
+            effect.revert(from: &run)
+
+            XCTAssertEqual(run.sessionDigest, digest, type.description)
+            XCTAssertEqual(run.effectiveMaxHealth, 100, type.description)
+            XCTAssertEqual(run.character.effectiveMaxLevitationEnergy, 180, type.description)
+            XCTAssertEqual(run.wandPerkValues, .none, type.description)
+        }
+    }
+
+    func testLevitationMasterApplyAndRevert() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        let effect = PerkEffectFactory.make(for: .levitationMaster)
+
+        effect.apply(to: &run)
+        XCTAssertEqual(run.character.effectiveMaxLevitationEnergy, 270)
+        effect.revert(from: &run)
+        XCTAssertEqual(run.character.effectiveMaxLevitationEnergy, 180)
+    }
+
+    func testBloodMoneyApplyAndRevert() throws {
+        var run = try CaveRun(seed: 42, width: 256, height: 128)
+        let effect = PerkEffectFactory.make(for: .bloodMoney)
+
+        effect.apply(to: &run)
+        XCTAssertEqual(run.effectiveMaxHealth, 70)
+        effect.revert(from: &run)
+        XCTAssertEqual(run.effectiveMaxHealth, 100)
     }
 
     func testCraftAnywhereIsNeverOfferedAndLeavesOffersUnchanged() {
@@ -407,7 +439,7 @@ final class PerkTests: XCTestCase {
     /// A change to the offerable pool or to the draw moves these.
     func testPerkOffersForSeedArePinned() {
         let offers = PerkGenerator.generate(seed: 42, level: 2, unlockedPerkPool: PerkType.allCases)
-        XCTAssertEqual(offers.map(\.type), [.fireImmunity, .fasterManaRegen, .maxHealth])
+        XCTAssertEqual(offers.map(\.type), [.explosionImmunity, .quickHands, .fireImmunity])
     }
 
     // MARK: - Idempotent Reapply Tests

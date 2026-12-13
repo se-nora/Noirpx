@@ -48,6 +48,8 @@ public struct CaveRun {
     public static let baseMaxHealth = 100
     /// Hit points the max-health perk adds.
     public static let maxHealthPerkBonus = 30
+    /// Hit points of max health the blood money perk takes.
+    public static let bloodMoneyMaxHealthPenalty = 30
     /// Highest health a run can legally hold: the base pool plus the max-health
     /// perk bonus. Save decoding rejects anything above it.
     public static let maxHealthCeiling = baseMaxHealth + maxHealthPerkBonus
@@ -257,8 +259,25 @@ public struct CaveRun {
     /// Active perks selected this run.
     public internal(set) var activePerks: Set<PerkType> = []
 
-    /// Perk: max health bonus in hit points (added to `maxHealth`).
-    public internal(set) var perkMaxHealthBonus: Int = 0
+    /// Hit points the max-health perk adds.
+    var perkMaxHealthGrant = 0
+
+    /// Hit points the blood money perk takes away.
+    var perkMaxHealthPenalty = 0
+
+    /// Net perk change to `maxHealth` in hit points; negative when only a
+    /// penalty applies.
+    public var perkMaxHealthBonus: Int { perkMaxHealthGrant - perkMaxHealthPenalty }
+
+    /// Highest health the run can have now: `maxHealth` plus the perk change.
+    public var effectiveMaxHealth: Int { maxHealth + perkMaxHealthBonus }
+
+    /// What the active perks change about wand casting, for the owner of the
+    /// run's `WandController`.
+    public var wandPerkValues: WandPerkValues {
+        WandPerkValues(spellEfficiency: activePerks.contains(.spellEfficiency),
+                       quickHands: activePerks.contains(.quickHands))
+    }
 
     /// Perk: faster mana regen multiplier (1.0 or 1.5).
     public internal(set) var perkFasterManaRegenMultiplier: Double = 1.0
@@ -540,6 +559,11 @@ public struct CaveRun {
         // volley in one tick cannot make an earlier hit inherit a later hit's type.
         var projectileHitsByType: [UInt64: [DamageType: Int]] = [:]
         var projectileDamageBonusByType: [UInt64: [DamageType: Int]] = [:]
+        // Glass cannon: the player's own hits count a second time. Kept apart so
+        // creature-owned shots in the same tick are not doubled.
+        var playerHitsByType: [UInt64: [DamageType: Int]] = [:]
+        var playerDamageBonusByType: [UInt64: [DamageType: Int]] = [:]
+        let glassCannon = activePerks.contains(.glassCannon)
         // Player damage from creature shots that newly crossed the character body.
         let playerBody = simulation.ownerBodyCells
         var shotThousandths = 0
@@ -557,6 +581,10 @@ public struct CaveRun {
                 if creature.bodyCells.contains(where: path.cells.contains) {
                     projectileHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
                     projectileDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
+                    if glassCannon && path.owner == .player {
+                        playerHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
+                        playerDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
+                    }
                 }
             }
         }
@@ -609,7 +637,11 @@ public struct CaveRun {
                     var projectileHurt = false
                     for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
                         let bonus = projectileDamageBonusByType[creature.id]?[type] ?? 0
-                        let result = creature.applyDamage((creature.projectileDamage + bonus) * hits, type: type,
+                        let playerHits = playerHitsByType[creature.id]?[type] ?? 0
+                        let playerBonus = playerDamageBonusByType[creature.id]?[type] ?? 0
+                        let damage = (creature.projectileDamage + bonus) * hits
+                            + (creature.projectileDamage + playerBonus) * playerHits
+                        let result = creature.applyDamage(damage, type: type,
                                                           source: .projectile, statusSource: .projectile)
                         if result.healthDamage > 0 {
                             projectileHurt = true
@@ -772,7 +804,9 @@ public struct CaveRun {
 
         // Player damage, applied after the pass so a creature that died this
         // tick has not bitten. Bites and shots of one tick add up.
-        damagePlayer(thousandths: biteThousandths, cause: .contact)
+        if !activePerks.contains(.meleeImmunity) {
+            damagePlayer(thousandths: biteThousandths, cause: .contact)
+        }
 
         // Every blast of this tick that reaches the body, sized by its radius.
         var blastReached = false
@@ -955,6 +989,7 @@ public struct CaveRun {
     /// rect; gold credits `runGold`, a flask fills the player's flask (overflow
     /// lost), a wand part joins `carriedParts`; a collected pickup is removed.
     /// A part is not collected while `maxCarriedParts` are carried.
+    /// Blood money raises what a gold pickup pays (`goldPayout`).
     /// Age: removed when its lifetime ends.
     mutating func advancePickups() {
         guard !pickups.isEmpty else { return }
@@ -980,8 +1015,9 @@ public struct CaveRun {
                 let collected: Bool
                 switch pickup.drop {
                 case .gold(let amount):
-                    runGold += max(0, amount)
-                    pendingPlayerAudio.goldCells += max(0, amount)
+                    let payout = goldPayout(max(0, amount))
+                    runGold += payout
+                    pendingPlayerAudio.goldCells += payout
                     collected = true
                 case .flask(let fill):
                     _ = flask.collect(material: fill.material, cells: fill.cells)
@@ -1001,6 +1037,14 @@ public struct CaveRun {
             }
         }
         pickups = remaining
+    }
+
+    /// Gold a pickup of `amount` pays: half again with blood money, rounded up,
+    /// saturating. Gold mined from cells is not scaled.
+    private func goldPayout(_ amount: Int) -> Int {
+        guard activePerks.contains(.bloodMoney) else { return amount }
+        let (payout, overflowed) = amount.addingReportingOverflow(amount / 2 + amount % 2)
+        return overflowed ? Int.max : payout
     }
 
     /// Chebyshev reach, in cells, for collecting gold cells and pickups; the
@@ -1253,7 +1297,7 @@ public struct CaveRun {
         let shopInventory = SanctuaryShopGenerator.generate(seed: seed, level: level, unlockedSpellIds: unlockedSpellIds)
 
         // Apply full heal and clear the statuses.
-        healthThousandths = (maxHealth + perkMaxHealthBonus) * 1000
+        healthThousandths = effectiveMaxHealth * 1000
         playerStatuses = StatusSlots()
 
         // Loot left in the cave does not follow the player.
@@ -1276,6 +1320,7 @@ public struct CaveRun {
 
         // Reapply active perks to the new character.
         reapplyActivePerks()
+        character.levitationEnergy = character.effectiveMaxLevitationEnergy
 
         // Set sanctuary state with entered tick (using CaveRun.currentTick getter).
         sanctuaryState = .inSanctuary(
@@ -1319,7 +1364,6 @@ public struct CaveRun {
         var carriedParts: [WandPart]
         var runKills: Int
         var activePerks: Set<PerkType>
-        var perkMaxHealthBonus: Int
         var perkFasterManaRegenMultiplier: Double
         var baseWandManaRegen: [UInt8]
         var healthThousandths: Int
@@ -1337,7 +1381,6 @@ public struct CaveRun {
             carriedParts: carriedParts,
             runKills: runKills,
             activePerks: activePerks,
-            perkMaxHealthBonus: perkMaxHealthBonus,
             perkFasterManaRegenMultiplier: perkFasterManaRegenMultiplier,
             baseWandManaRegen: baseWandManaRegen,
             healthThousandths: healthThousandths,
@@ -1355,7 +1398,6 @@ public struct CaveRun {
         carriedParts = state.carriedParts
         runKills = state.runKills
         activePerks = state.activePerks
-        perkMaxHealthBonus = state.perkMaxHealthBonus
         perkFasterManaRegenMultiplier = state.perkFasterManaRegenMultiplier
         baseWandManaRegen = state.baseWandManaRegen
         healthThousandths = state.healthThousandths
@@ -1363,6 +1405,7 @@ public struct CaveRun {
         causeOfDeath = state.causeOfDeath
         lastDamageCause = state.lastDamageCause
         reapplyActivePerks()  // caps health at new max, idempotent
+        character.levitationEnergy = character.effectiveMaxLevitationEnergy
     }
 
     // MARK: - Public completion entry point (for host launch-argument hook)
@@ -1390,14 +1433,15 @@ public struct CaveRun {
             baseWandManaRegen = wands.map { $0.manaRegenPerTick }
         }
 
-        // One-time heal on maxHealth selection.
-        if type == .maxHealth {
-            let bonus = CaveRun.maxHealthPerkBonus // perkMaxHealthBonus after apply
-            healthThousandths = min(healthThousandths + bonus * 1000, (maxHealth + bonus) * 1000)
-        }
-
         let effect = PerkEffectFactory.make(for: type)
         effect.apply(to: &self)
+
+        // One-time heal on maxHealth selection.
+        if type == .maxHealth {
+            healthThousandths = min(healthThousandths + CaveRun.maxHealthPerkBonus * 1000,
+                                    effectiveMaxHealth * 1000)
+        }
+        healthThousandths = min(healthThousandths, effectiveMaxHealth * 1000)
         return true
     }
 
@@ -1411,11 +1455,13 @@ public struct CaveRun {
     /// Resets all perk fields to baseline, then reapplies each effect.
     public mutating func reapplyActivePerks() {
         // Reset perk fields to baseline.
-        perkMaxHealthBonus = 0
+        perkMaxHealthGrant = 0
+        perkMaxHealthPenalty = 0
         perkFasterManaRegenMultiplier = 1.0
         character.perkFireImmunity = false
         character.perkExplosionImmunity = false
         character.perkExtraLevitationMultiplier = 1.0
+        character.perkLevitationMaster = false
         character.perkGoldMagnetMultiplier = 1.0
 
         // Restore wand mana regen from captured base values.
@@ -1430,19 +1476,24 @@ public struct CaveRun {
         }
 
         // Cap health at new max after reapply.
-        let newMax = maxHealth + perkMaxHealthBonus
-        healthThousandths = min(healthThousandths, newMax * 1000)
+        healthThousandths = min(healthThousandths, effectiveMaxHealth * 1000)
     }
 
     /// The only way player health goes down, in thousandths of a hit point.
     /// Records the cause and ends the run at 0; does nothing for a zero amount or
-    /// once the run has ended. Callers keep their own immunity checks.
+    /// once the run has ended. Glass cannon raises the amount by half. Callers
+    /// keep their own immunity checks.
     mutating func damagePlayer(thousandths: Int, cause: DamageCause) {
         guard thousandths > 0, outcome == .playing else { return }
         if pendingPlayerAudio.shownHealthBeforeDamage == nil {
             pendingPlayerAudio.shownHealthBeforeDamage = health
         }
-        healthThousandths = max(healthThousandths - thousandths, 0)
+        var amount = thousandths
+        if activePerks.contains(.glassCannon) {
+            let (tripled, overflowed) = thousandths.multipliedReportingOverflow(by: 3)
+            amount = overflowed ? Int.max : tripled / 2 + tripled % 2
+        }
+        healthThousandths = max(healthThousandths - amount, 0)
         lastDamageCause = cause
         if healthThousandths == 0 {
             killPlayer(cause: cause)
@@ -2353,10 +2404,13 @@ public struct CaveRun {
 
         // Reconstruct perks.
         result.activePerks = Set(state.activePerks)
-        result.perkMaxHealthBonus = 0
+        result.perkMaxHealthGrant = 0
+        result.perkMaxHealthPenalty = 0
         result.perkFasterManaRegenMultiplier = 1.0
         // Reapply perks to capture base wand mana regen and apply effects.
         result.reapplyActivePerks()
+        // Levitation energy is not saved: a restored character starts full.
+        result.character.levitationEnergy = result.character.effectiveMaxLevitationEnergy
 
         // Reconstruct flask.
         result.flask = Flask(capacity: state.flaskCapacity)

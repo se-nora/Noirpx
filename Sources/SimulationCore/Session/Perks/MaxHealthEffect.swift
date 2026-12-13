@@ -8,14 +8,12 @@ public struct MaxHealthEffect: PerkEffect {
     public func apply(to caveRun: inout CaveRun) {
         // Set the absolute bonus (can only select once per run).
         // Do NOT heal here - heal is done in selectPerk on first selection.
-        caveRun.perkMaxHealthBonus = CaveRun.maxHealthPerkBonus
-        let newMax = caveRun.maxHealth + caveRun.perkMaxHealthBonus
-        caveRun.healthThousandths = min(caveRun.healthThousandths, newMax * 1000)
+        caveRun.perkMaxHealthGrant = CaveRun.maxHealthPerkBonus
+        caveRun.healthThousandths = min(caveRun.healthThousandths, caveRun.effectiveMaxHealth * 1000)
     }
 
     public func revert(from caveRun: inout CaveRun) {
-        caveRun.perkMaxHealthBonus = 0
-        let newMax = caveRun.maxHealth + caveRun.perkMaxHealthBonus
-        caveRun.healthThousandths = min(caveRun.healthThousandths, newMax * 1000)
+        caveRun.perkMaxHealthGrant = 0
+        caveRun.healthThousandths = min(caveRun.healthThousandths, caveRun.effectiveMaxHealth * 1000)
     }
 }

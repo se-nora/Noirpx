@@ -955,6 +955,58 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertEqual(turret.health, turret.maxHealth)
     }
 
+    // MARK: - perk-glass-cannon-melee-immunity
+
+    func testGlassCannonShardKillsTheCrawlerWhoseBiteDoesNoHarm() throws {
+        let scenario = SandboxScenario.perkGlassCannonMeleeImmunity
+        var runner = try SandboxRunner(scenario: scenario)
+        var biteTick: Int?
+        var killTick: Int?
+
+        while !runner.isFinished {
+            try runner.step()
+            XCTAssertEqual(runner.run.health, 100, "the bite does no harm, tick \(runner.tick)")
+            if biteTick == nil, runner.run.creatures.contains(where: { $0.bitePauseRemaining > 0 }) {
+                biteTick = runner.tick
+            }
+            if killTick == nil, runner.run.runKills == 1 { killTick = runner.tick }
+        }
+
+        let bite = try XCTUnwrap(biteTick, "the crawler bites inside the time box")
+        let kill = try XCTUnwrap(killTick, "the crawler dies inside the time box")
+        XCTAssertLessThan(bite, kill)
+        XCTAssertLessThanOrEqual(kill, scenario.durationTicks - 15, "time box shows the aftermath of the kill")
+        XCTAssertLessThanOrEqual(scenario.durationTicks - kill, 30, "no idle tail")
+
+        let unperked = try runGlassCannonScenario(perks: [], ticks: kill)
+        XCTAssertTrue(unperked.hurt, "without the perks the bite takes health before the kill tick")
+
+        let immuneOnly = try runGlassCannonScenario(perks: [.meleeImmunity], ticks: kill)
+        XCTAssertEqual(immuneOnly.run.runKills, 0, "without glass cannon the crawler survives the shard")
+        XCTAssertEqual(immuneOnly.run.creatures.count, 1)
+        XCTAssertGreaterThan(immuneOnly.run.creatures.first?.health ?? 0, 0)
+    }
+
+    /// The glass cannon scenario with only its perks replaced, stepped `ticks`
+    /// times; `hurt` is whether the player ever lost health.
+    private func runGlassCannonScenario(perks: [PerkType], ticks: Int) throws -> (run: CaveRun, hurt: Bool) {
+        let base = SandboxScenario.perkGlassCannonMeleeImmunity
+        let cave = try XCTUnwrap(base.cave)
+        let layout = SandboxLayout(shapes: cave.layout.shapes, player: cave.layout.player,
+                                   creatures: cave.layout.creatures, spells: cave.layout.spells, perks: perks)
+        let scenario = SandboxScenario(id: base.id, title: base.title, summary: base.summary,
+                                       durationTicks: base.durationTicks, durationRationale: base.durationRationale,
+                                       worldWidth: cave.worldWidth, worldHeight: cave.worldHeight, seed: base.seed,
+                                       layout: layout, inputs: base.inputs, camera: cave.camera)
+        var runner = try SandboxRunner(scenario: scenario)
+        var hurt = false
+        for _ in 0..<ticks {
+            try runner.step()
+            if runner.run.health < 100 { hurt = true }
+        }
+        return (runner.run, hurt)
+    }
+
     // MARK: - hazard-damage-ticks
 
     func testHazardDamageTicksLowersHealthEveryTick() throws {

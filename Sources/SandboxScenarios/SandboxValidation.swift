@@ -77,6 +77,10 @@ extension SandboxScenario {
         if let first = layout.spells.first, !layout.spells.contains(where: Self.flies) {
             throw SandboxError.spellNotCastable(first)
         }
+        var perks: Set<PerkType> = []
+        for perk in layout.perks where !perks.insert(perk).inserted {
+            throw SandboxError.duplicatePerk(perk)
+        }
     }
 
     /// True for a spell that flies (lifetime above 0); modifiers only change the next one.

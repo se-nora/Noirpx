@@ -69,6 +69,18 @@ final class SandboxRunnerTests: XCTestCase {
         XCTAssertNil(empty.run.wands[0].slots[0])
     }
 
+    func testInitSelectsLayoutPerksAndGivesTheWandTheirValues() throws {
+        let perks: [PerkType] = [.spellEfficiency, .quickHands]
+        let runner = try SandboxRunner(scenario: SandboxFixture.scenario(perks: perks))
+        XCTAssertEqual(runner.run.activePerks, Set(perks))
+        XCTAssertNotEqual(runner.run.wandPerkValues, .none)
+        XCTAssertEqual(runner.wandController.perkValues, runner.run.wandPerkValues)
+
+        let plain = try SandboxRunner(scenario: SandboxFixture.scenario())
+        XCTAssertTrue(plain.run.activePerks.isEmpty)
+        XCTAssertEqual(plain.wandController.perkValues, .none)
+    }
+
     func testStepRunsExactlyTheTimeBoxThenRefuses() throws {
         var runner = try SandboxRunner(scenario: SandboxFixture.scenario(durationTicks: 3))
         for expected in 1...3 {

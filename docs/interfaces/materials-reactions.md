@@ -134,7 +134,7 @@ added.
 ## Explosions
 
 These rules are `Simulation.applyExplosion` and belong to
-`SaveCodec.rulesVersion` 24. `ResidentSimulation` has its own explosion code: a
+`SaveCodec.rulesVersion` 25. `ResidentSimulation` has its own explosion code: a
 square of Chebyshev radius around the center with destruction chance
 `max(0, min(100, power - hardness))`.
 
@@ -199,7 +199,7 @@ square of Chebyshev radius around the center with destruction chance
 Creature deaths leave remains cells (see
 [Cave world and Cave Run](cave-world-and-cave-run.md#creature-death-outputs)).
 All three are powders that block the character and settle like sand. These
-rules belong to `SaveCodec.rulesVersion` 24.
+rules belong to `SaveCodec.rulesVersion` 25.
 
 - `corpse` (18): `CorpseBehavior` is a `FlammableBehavior` (hardness 20,
   ignition threshold 60, burnout age 40) that moves through a private

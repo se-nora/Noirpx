@@ -95,13 +95,14 @@ policy either.
 - Host test: every chunk intersecting the 509-cell view, grown by the camera lag, is
   resident after every tick of the descent and the traverse. Hosted suites
   `StreamedRunHostTests`, `PaintStrokeWorkerTests`, `SandboxWorkerTests`,
-  `HostPhasedScheduleTests`, `LevelCompleteTransitionTests`: 70 passed on
-  generator v2 (the host scripts walk the SwiftPM `StreamedRunTests` seed
-  `0x5717_EA3D_0000_0011`).
+  `HostPhasedScheduleTests`, `LevelCompleteTransitionTests`: all 70 pass (69 in
+  one run; the one seed-dependent `StreamedRunHostTests` case passed with its
+  suite, 20 of 20, after the host scripts moved to the SwiftPM
+  `StreamedRunTests` seed `0x5717_EA3D_0000_0011`).
 - New streamed golden `0x78d06712ac2b54ac` (generator v2, phased schedule,
   equal on 1, 2 and 4 workers); replay-gate cross-check OK. Peak resident
-  chunks 323 on both host scripts (221 under the focus policy, measured on
-  generator v1), within `maxResidentSimulationChunks`.
+  chunks 323 under the priority policy and 221 under the focus policy, within
+  `maxResidentSimulationChunks`.
 - Scenario fingerprints moved with the residency: `guide-corridor-descent`
   `0e0cfc6955eec433` to `e6e33e134b33b624`, `streamed-lava-band`
   `91d54c59cf055316` to `f91a5a66cc463f27`, `streamed-band-boundary`
@@ -112,41 +113,35 @@ policy either.
   `StreamedRunCamera` residency, passed in as a `SimulationCore`
   `StreamedRunResidencySource`, so `SandboxScenarios` still imports only
   `SimulationCore`.
-- `SimBenchmark --streaming-priority` was **not run from the command line**
-  (permission denied in the pass). The slow suite
-  `StreamedWorldPrioritySlowTests`, which runs the same driver's full descent,
-  passed (2 tests). The change does not touch `StreamedWorld` or the benchmark.
+- `SimBenchmark --streaming-priority` passes: `MISSING_VISIBLE_TICKS=0`,
+  `MISSING_SIMULATED_TICKS=0`, tick p95 625 us, peak resident 268 chunks.
 
 ### Timing (local Mac only, not device)
 
 Per-bundle `tickTimeUs` and `publishTimeUs` from `SimulationWorker`, collected
 by an uncommitted hosted probe (`.goal/TimingProbeTests.swift` in the goal
 worktree). Release, `ENABLE_TESTABILITY=YES`, `CODE_SIGNING_ALLOWED=NO`; start
-`corridor:2048`, same seed and input script, 600 ticks and 1247 cells of
-descent on both sides. "Before" is the focus policy with the publish-time fix;
-"after" is the priority policy with the camera step inside `tickTimeUs`.
-Microseconds, p50 / p95 / max, in run order:
+`corridor:2048`, 600 ticks, two seeds; cells descended and final position are
+identical on both sides (1247 cells on seed `0x…0016`, 1452 on `0x…0011`).
+"Before" is current `main` (focus policy) with the publish-time fix; "after" is
+this branch, with the camera step inside `tickTimeUs`. Three alternating runs a
+side, 1-minute load 5.8 to 8.1. Median of the three p95 values, microseconds:
 
-| Run | Load (1 min) | Tick | Publish |
-|---|---|---|---|
-| before 1 | 7.55 | 239 / 662 / 7231 | 539 / 563 / 622 |
-| after 1 | 8.45 | 236 / 845 / 5549 | 425 / 454 / 464 |
-| before 2 | 7.25 | 213 / 636 / 6676 | 492 / 507 / 3034 |
-| after 2 | 6.59 | 301 / 1069 / 7521 | 521 / 570 / 740 |
-| before 3 | 8.06 | 261 / 712 / 7436 | 543 / 562 / 812 |
-| after 3 | 13.36 | 302 / 1054 / 7199 | 519 / 587 / 899 |
+| Seed | Tick before | Tick after | Publish before | Publish after |
+|---|---|---|---|---|
+| `0x…0016` | 387 | **675** | 332 | **374** |
+| `0x…0011` | 337 | **626** | 336 | **373** |
 
-Median of the three p95 values: tick 662 before, **1054 after**; publish 562
-before, **570 after**. Both are within 8,000 us; publish p95 is also within the
-2 ms publish budget (information only). Tick 1's publish sample is 0 (the start
-bundle is not timed) and is excluded; the other 599 are non-zero. The debug
-panel shows neither time.
+The priority policy costs about 290 us of tick p95. The worst single sample was
+1,703 us, inside the 8,000 us budget. The times come from the probe; the debug
+panel shows neither.
 
 ### Screenshots and exemptions
 
-Headless Release captures, one frame each while moving, show no unloaded fill:
-`corridor:2048` (seed 3825046731398526288, (7615, -2225) to (7708, -2372)) and
-`gallery:0` (seed 408311601052277169, (9214, -4167) to (9408, -4266)).
+Headless Release captures show no unloaded fill, judged by eye (single frames
+taken right after a movement input, not during it; no pixel sampling):
+`corridor:2048` (seed 13163658204222145115, (8078, -2263) to (8198, -2342)) and
+`gallery:0` (seed 16661834816812889748, (9214, -2500) to (9161, -2506)).
 Showcase scenario: exempt (residency policy, no new interaction).
 
 ### Not verified

@@ -85,13 +85,15 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   (`corridor:2048`, `gallery:0`) with the camera following a walk, and a
   renderer-side count found no unloaded-fill frame during the gallery walks and
   the static `corridor:2048` view; these observations were made under the
-  focus-radius policy. Two later headless Release frames under the camera
-  priority policy (`corridor:2048` moving to (7708, -2372), `gallery:0` moving
-  to (9408, -4266)) showed no unloaded fill, judged by eye (single frames, no
-  pixel sampling). The fill itself was seen only by forcing a chunk unloaded in
-  an uncommitted build. The hosted `StreamedRunHostTests`, `ChunkAtlasTests` and
-  `SettingsStoreTests` pass. Not verified by execution: the isolated
-  `scanAndDiscover` cost, a real window and iPhone.
+  focus-radius policy. Under the camera priority policy, headless Release
+  streamed runs (`corridor:2048`, seed 13163658204222145115, (8078, -2263) to
+  (8198, -2342); `gallery:0`, seed 16661834816812889748, (9214, -2500) to
+  (9161, -2506)) show no unloaded fill in single frames taken right after a
+  movement input, judged by eye (no pixel sampling). The fill itself is seen
+  only by forcing a chunk unloaded in an uncommitted build. The hosted
+  `StreamedRunHostTests`, `ChunkAtlasTests` and `SettingsStoreTests` pass. Not
+  verified by execution: the isolated `scanAndDiscover` cost, a real window and
+  iPhone.
 - **Presentation (`GamePresentation` + `AppleHost`):** a single Metal view
   that draws the world via an incremental chunk atlas updated from `IncrementalSnapshot.dirty`/`removed`/`allKeys` each frame, with the full `SimulationSnapshot` as the digest authority and fallback, and every screen and the in-game HUD from one display-list
   tree (`GameUI.standard`, shared with the headless capture tools); macOS

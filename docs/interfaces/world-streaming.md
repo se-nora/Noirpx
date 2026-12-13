@@ -620,9 +620,10 @@ gallery) with the camera keeping the character centred while terrain scrolls
 during a walk, and a renderer-side count of unloaded chunks in view reads zero
 through the gallery walks and the static `corridor:2048` view. The unloaded
 fill is seen on screen only by forcing one chunk unloaded in an uncommitted
-build. Two later single-frame headless captures under the camera-priority
-policy (the same two starts) showed no unloaded fill, judged by eye. Cost is
-in the PLAN.md baselines. Untested in the running app: the cost of
+build. Under the camera-priority policy, headless streamed runs (the same two
+starts, seeds 13163658204222145115 and 16661834816812889748) show no unloaded
+fill in single frames taken right after a movement input, judged by eye. Cost
+is in the PLAN.md baselines. Untested in the running app: the cost of
 the visible-only `scanAndDiscover` scan, a real window and iPhone.
 
 ## Modified chunks

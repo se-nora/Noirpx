@@ -20,7 +20,7 @@ This file is an index. Each contract lives in one subsystem document under
 - [World streaming](docs/interfaces/world-streaming.md) - the finite
   16,384 × 32,768-cell streamed world: stateless generator, residency gate,
   install and eviction rules, priority-driven residency, modified-chunk store,
-  acting-cell budget, `SimBenchmark --streaming`,
+  per-chunk creature spawn plan, acting-cell budget, `SimBenchmark --streaming`,
   `SimBenchmark --streaming-priority`, and the opt-in `StreamedRun` session the
   app enters with the `noirpx.settings.debug.streamedRun` launch argument.
 - [Snapshots and digest](docs/interfaces/snapshots-digest.md) - immutable

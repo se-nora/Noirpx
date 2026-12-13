@@ -114,14 +114,20 @@ that branch.
 
 ## Result
 
-All acceptance criteria met:
+Delivered:
 
-- **`AppleHost/SpatialAudio.swift`**: Added `Mix3D` struct with `pan`, `gain`, `dopplerShift`; constants `speedOfSound=60.0`, `minDopplerShift=0.5`, `maxDopplerShift=2.0`; `mix3D(eventPos:eventVel:listenerPos:listenerVel:)` function computing Doppler shift from source and listener velocities along the line of sight, clamping to `[0.5, 2.0]`, handling zero distance and denominator edge cases. Fixed unit vector direction bug (from source→listener, not listener→source).
+- `SpatialAudio.mix3D` with `Mix3D`, `speedOfSound` and the shift clamp; `pan` and `gain` come from `mix`.
+- `AudioEvent.velocity` (exhaustive switch), `AudioEngine.listenerVelocity`, `PendingItem.rate` and the fourth `pendingItems` element. Playback does not read `rate`.
+- `mix3D` tests in `SpatialAudioTests` and engine tests in `AudioEngineDopplerTests`.
 
-- **`AppleHost/AudioEngine.swift`**: Added exhaustive `AudioEvent.velocity` extension (returns payload velocity for `.explosion`, `.spellCast`, `.creatureHurt`, `.creatureDeath`; `nil` for `.materialContact`, `.ambientBed`, `.ambientStop`); added `listenerVelocity` property protected by `listenerLock`; `PendingItem` gains `rate: Float`; `play(_:)` reads listener position and velocity under the lock and computes `rate` from `mix3D().dopplerShift` (1.0 for positionless events or no listener); updated `pendingItems` test accessor to return 4-tuple with `rate`.
+Evidence on the branch after updating from current `main`: the four acceptance suites passed (46 tests), `SpatialAudioTests` and `AudioEngineDopplerTests` again after the review fixes (32 tests), `checks.sh --quick` passed, the macOS Release app built and launched. `checks.sh --full` (all `AppleHostTests` and the iOS simulator build) runs in `merge-goal.sh`, which refuses to merge when it fails.
 
-- **Tests**: `SpatialAudioTests.swift` — 12 new `mix3D` tests covering all acceptance cases (stationary, approaching/receding at various speeds, clamping, perpendicular, zero distance, listener motion, negative coordinates, pan/gain parity with `mix`, determinism 1000 iterations). All 23 SpatialAudio tests pass. `AudioEngineDopplerTests.swift` — 7 new `.skipped` mode tests covering engine integration: explosion/spell/creature events with velocities yield `rate == dopplerShift`; `.materialContact` with listener gives 1.0; `.ambientBed` gives 1.0; no listener gives 1.0; setting `listenerVelocity` changes rate per `mix3D`. All 7 tests pass.
+No showcase scenario: nothing visible or audible changes.
 
-- **Full AppleHostTests suite**: 380 tests pass (0 failures).
+Unverified: no sound was played, `rate` is not applied to playback, and the app never sets `listenerVelocity`, so no Doppler from listener motion occurs at runtime. No physical-device or performance check.
 
-- **No showcase scenario**: This goal adds only internal math and engine plumbing — no audible or visible change to the game.
+Notes for refinement of later goals:
+
+- `audio-listener-camera-smooth` multiplies the per-tick listener delta by the tick rate, but `speedOfSound` is in cells per tick; it should pass the raw per-tick delta.
+- `audio-deterministic-doppler` names `Mix3D.rate` (the field is `dopplerShift`), expects `mix3D` at drain time although `play` already stores `PendingItem.rate`, and cites `Sources/AppleHost/SpatialAudio.swift` (the file is `AppleHost/SpatialAudio.swift`).
+- `audio-spatial-3d-doppler`: at 60 cells per tick, ordinary speeds shift pitch only a few percent, so check it is audible; `.materialContact` will shift with listener motion, which is worth an explicit decision.

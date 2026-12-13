@@ -59,11 +59,27 @@ density. Steppers never decide a cell's fate from their own row's tags,
 density, asset name, blast chances or hardness; cell decisions read the cell's
 own row.
 
-Adding a material takes a `Material` case, its row in `properties(of:)` (the
-compiler reports the missing case there), and either an existing stepper that
-meets the sharing rule or a new `MaterialBehavior` subclass with a
-`MaterialStepper` case, a static instance and its line in
+In `SimulationCore`, adding a material takes a `Material` case, its row in
+`properties(of:)` (the compiler reports the missing case there), and either an
+existing stepper that meets the sharing rule or a new `MaterialBehavior`
+subclass with a `MaterialStepper` case, a static instance and its line in
 `withBehavior(stepper:_:)`.
+
+`GamePresentation` needs an entry too, in each of these exhaustive switches
+(no `default`, so the compiler reports a missing case):
+`MaterialOptics.of(_:)`, `FixturePixels.materialColor(_:)`,
+`FixturePixels.cellColor`, `Material.wandName` (`WandCasting.swift`) and
+`HUDAccessibility.materialName`. It also needs its palette in
+`FixturePixels.palettePointers`; the compiler does not check that table, and a
+material without one has a transparent `MaterialAtlas` row.
+
+A material that carries velocity (sand, water and steam do) also takes a case
+in `MaterialVelocityResolver.resolve` with its gravity, terminal velocity and
+step limit (any other material gets the fallback action), a place in the
+material checks that call the resolver in both `Simulation` and
+`PhasedWorker`, and its velocity bounds in `SaveCodec.isValidMotion`, which
+otherwise rejects a save holding non-zero motion for it. All three have
+branches specific to sand or steam to check as well.
 
 ## Material expansion (identifiers 8-15)
 

@@ -103,16 +103,10 @@ final class MaterialCatalogTests: XCTestCase {
         15: "magicLiquid", 16: "sanctuaryWall", 17: "crystal", 18: "corpse", 19: "bone", 20: "ash",
     ]
 
-    private static func row(_ material: Material) -> Row {
-        guard let row = rows.first(where: { $0.material == material }) else {
-            preconditionFailure("No literal row for \(material)")
-        }
-        return row
-    }
-
     func testEveryMaterialHasOneRowWithBoundedValues() {
         XCTAssertEqual(Material.allCases.count, 21)
         XCTAssertEqual(Self.rows.count, 21)
+        XCTAssertEqual(Self.rows.map(\.material), Material.allCases)
         for material in Material.allCases {
             XCTAssertEqual(Self.rawValueNames[material.rawValue], "\(material)")
             let row = material.properties

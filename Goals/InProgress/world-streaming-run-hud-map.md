@@ -74,11 +74,13 @@ fall. The feature code is unchanged by this.
 
 Unverified:
 
-- The full checks did not run on the final code before the delivery gate; the
-  hosted transition and headless route tests passed (19 of 19).
-- The visual check of the final code is recorded as unverified: walked-path,
-  map-edge, marker-size and showcase-rise criteria rest on the earlier passing
-  check and the unit tests of the unchanged feature code.
+- The full checks did not run on the final code before the delivery gate; after
+  the rebase onto the level-exit visuals, focused package and hosted tests
+  passed (103 of 103).
+- The visual check after the rebase covers four screens (Cave Run spawn, deep
+  streamed run, open map, sanctuary). Walked-path, map-edge, marker-size and
+  showcase-rise criteria rest on the earlier passing check and the unit tests of
+  the unchanged feature code.
 - Spawn and character markers sit close together on the map at landscape size.
 - `dig-to-exit` covers falls of 2 to 20 cells by analysis only, and a main
   thread stall of 31 ticks or more can still make its batches land on one tick

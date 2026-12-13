@@ -7,7 +7,7 @@ complexity: 7
 track: perf
 depends: []
 blocked-by: []
-areas: [sim-engine, app-host]
+areas: []
 runner: claude
 ---
 

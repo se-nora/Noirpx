@@ -130,6 +130,66 @@ final class AllocationMeterTests: XCTestCase {
         XCTAssertEqual(freeing.callingThread, 0)
     }
 
+    func testCountsRequestedBytes() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        let sink = AllocationSink(capacity: 0)
+        sink.raw = realloc(malloc(16), 4_096)
+        free(sink.raw)
+        sink.raw = nil
+
+        let counted = try meter.count {
+            sink.raw = malloc(100)
+            sink.raw = realloc(sink.raw, 5_000)
+        }
+        free(sink.raw)
+
+        XCTAssertEqual(counted.callingThread, 2)
+        XCTAssertEqual(counted.bytes, 5_100)
+    }
+
+    func testChunkArrayCalibrationWatchesExactlyTheChunkArraySizes() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        var cells: [Int32] = []
+        let uncalibrated = try meter.count { cells = [Int32](repeating: 1, count: 4_096) }
+        XCTAssertEqual(uncalibrated.watchedAllocations, 0)
+
+        try meter.verifyChunkArrayCalibration(cellCount: 4_096)
+        let chunkArray = try meter.count { cells = [Int32](repeating: 2, count: 4_096) }
+        XCTAssertEqual(cells.count, 4_096)
+        XCTAssertEqual(chunkArray.watchedAllocations, 1)
+        XCTAssertEqual(chunkArray.watchedBytes, chunkArray.bytes)
+        XCTAssertGreaterThanOrEqual(chunkArray.watchedBytes, 16_384)
+
+        var shorter: [Int32] = []
+        var longer: [Int32] = []
+        let nearMisses = try meter.count {
+            shorter = [Int32](repeating: 3, count: 4_095)
+            longer = [Int32](repeating: 4, count: 4_097)
+        }
+        XCTAssertEqual(shorter.count + longer.count, 8_192)
+        XCTAssertEqual(nearMisses.callingThread, 2)
+        XCTAssertEqual(nearMisses.watchedAllocations, 0)
+        XCTAssertEqual(nearMisses.watchedBytes, 0)
+    }
+
+    func testFailedChunkArrayCalibrationWatchesNothing() throws {
+        let meter = try AllocationMeter()
+        defer { meter.remove() }
+        try meter.verifyChunkArrayCalibration(cellCount: 4_096)
+
+        XCTAssertThrowsError(try meter.verifyChunkArrayCalibration(cellCount: 0)) { error in
+            guard case .chunkArrayCalibrationMismatch = error as? AllocationMeterError else {
+                return XCTFail("unexpected error \(error)")
+            }
+        }
+        var cells: [Int32] = []
+        let counted = try meter.count { cells = [Int32](repeating: 1, count: 4_096) }
+        XCTAssertEqual(cells.count, 4_096)
+        XCTAssertEqual(counted.watchedAllocations, 0)
+    }
+
     func testEventClassification() {
         for type: UInt32 in [2, 10, 74, 14] {
             XCTAssertTrue(AllocationMeter.countsEvent(type: type), "type \(type)")

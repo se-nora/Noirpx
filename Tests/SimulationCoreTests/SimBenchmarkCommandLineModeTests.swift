@@ -137,4 +137,21 @@ final class SimBenchmarkCommandLineModeTests: XCTestCase {
             }
         }
     }
+
+    func testSnapshotChurnAloneParses() {
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--snapshot-churn"]), .success(.snapshotChurn))
+        XCTAssertEqual(CommandLineMode.parse(arguments: ["--snapshot-churn", "--snapshot-churn"]),
+                       .success(.snapshotChurn))
+    }
+
+    func testSnapshotChurnCombinedWithAnyOtherFlagIsRejected() {
+        let others = [["--digest"], ["--motion-10k"], ["--incremental"], ["--phased"], ["--streaming"],
+                      ["--streaming-priority"], ["--allocations"], ["--audio-sink"], ["--screenshots", "d"]]
+        for other in others {
+            for arguments in [["--snapshot-churn"] + other, other + ["--snapshot-churn"]] {
+                XCTAssertEqual(CommandLineMode.parse(arguments: arguments), .failure(.snapshotChurnNotExclusive),
+                               "arguments \(arguments)")
+            }
+        }
+    }
 }

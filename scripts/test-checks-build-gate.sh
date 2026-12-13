@@ -312,6 +312,10 @@ begin() {
     ln -s "$top/shared/bin" "$work/bin"
     ln -s "$top/shared/slot wrapper" "$work/slot wrapper"
     cp -R "$top/shared/template" "$wt"
+    # --full runs a built product, which the fake swift does not produce.
+    mkdir -p "$wt/.build/release"
+    printf '#!/bin/sh\nexit 0\n' > "$wt/.build/release/SimBenchmark"
+    chmod +x "$wt/.build/release/SimBenchmark"
 }
 
 finish() {

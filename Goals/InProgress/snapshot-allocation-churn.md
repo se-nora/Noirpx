@@ -80,3 +80,74 @@ renderer memory, changes to snapshot semantics.
 - `scripts/checks.sh <worktree> --full` passes.
 
 ## Result
+
+`COWArray` recycles up to two spare buffers per array; snapshots hold a
+one-reference view (`COWArray.ReadOnly`). Spares are released when a chunk
+sleeps (one still writable by the phased step keeps them until the first tick it
+is not), is deallocated or is evicted. The tick command queue no longer
+allocates when nothing is due. `SimBenchmark --snapshot-churn` guards this in
+`checks.sh --full` and fails on the unfixed code. The guard baseline is the
+pre-fix commit `bbb49d84`.
+
+| Guard, unfixed -> fixed | Allocations / dirty chunk | Bytes / dirty chunk |
+| --- | --- | --- |
+| cave, app (budgeted) | 4.087 -> 0 | 79,653 -> 0 |
+| cave, stress | 4.087 -> 0.511 | 79,653 -> 9,957 |
+| streamed, app (budgeted) | 20.000 -> 0 | 389,760 -> 0 |
+| streamed, stress | 20.000 -> 2.500 | 389,760 -> 48,720 |
+
+| Per tick, unfixed -> fixed | Dirty chunks | Array allocations | Array bytes | Total bytes |
+| --- | --- | --- | --- | --- |
+| cave, app | 7.83 | 32 -> 0 | 623,616 -> 0 | 761,764 -> 137,313 |
+| cave, stress | 7.83 | 32 -> 4 | 623,616 -> 77,952 | 761,750 -> 215,502 |
+| streamed, app | 2.00 | 40 -> 0 | 779,520 -> 0 | 922,307 -> 141,862 |
+| streamed, stress | 2.00 | 40 -> 5 | 779,520 -> 97,440 | 922,257 -> 239,421 |
+
+`app` drops 100%; `stress` drops 87.5% in both scenes, below the 90% criterion.
+The app is not instrumented: counts come from `SimBenchmark`'s model of its
+snapshot retention. `stress` additionally models pending main-thread publish
+tasks, which the existing goal `published-bundle-task-retention` removes.
+
+Tick time: unverified (no idle CPU window). Median incl. publish, fixed vs
+current `main`, under load:
+
+- Run A (load 29-31): streamed app 103.3%, cave app 94.8%, streamed stress
+  110.9% (102.3% vs unfixed code in the same tree).
+- Run B (load not recorded, 5 alternations): cave app 96.1%, cave stress
+  91.8%, streamed app 102.2%, streamed stress 104.2%.
+- A first version was at 120% on streamed because every `COWArray` grew from
+  one reference to three; the `ReadOnly` view removed that.
+
+Criterion "physical footprint after 7 minutes stays under 2 GB": Not measured
+(tools denied). Waived at PO acceptance and deferred to
+`memory-footprint-probe`. Whether the 84 GB symptom is fixed is unproven.
+`footprint`, `vmmap`, `heap` and `/usr/bin/time` are all denied by permissions
+in the unattended run; RSS is not a substitute. The fix's effect on the
+reported footprint is shown only by the allocation counts of the benchmark's
+model of the app.
+
+Resident set size only (`ps`, headless Release app, 7 minutes of play, start ->
+minute 7, MB = KB/1024, samples transcribed by hand from `ps`): cave unfixed
+340 -> 283, fixed 341 -> 275; streamed unfixed 193 -> 135, fixed 190 -> 163
+(about 28 MB above unfixed). The unfixed build's RSS was under 400 MB at the
+start and at minute 7, the only two points sampled. RSS excludes swapped and
+compressed memory, so this does not show whether the footprint growth
+reproduced. Water was poured in `cave-run`; the streamed picker has no water
+entry, so the default material was used, with different seeds per run.
+
+Known limit: a chunk alternating between sleep and wake releases and
+reallocates its spares. No showcase scenario: performance only, no visible
+behaviour. Unverified: idle-machine timing, physical footprint and peak,
+footprint of a human-played 7-minute windowed session, play feel and frame
+pacing, real-window app session, iOS, physical devices. `checks.sh --full` runs
+at delivery.
+
+`GameModel.scanAndDiscover` has no code change: it already returns once
+everything is discovered (`AppleHost/GameModel.swift:1850`). A dirty-only scan
+could miss unchanged chunks entering view; `discovery-scan-cost` measures the
+cost first. Snapshot digests are unchanged: `SnapshotDigestPinTests` holds
+literals captured on the unfixed code, and they pass.
+
+Follow-ups: `memory-footprint-probe` (footprint), `publish-path-allocations`
+(remaining publish-path bytes, idle-CPU tick time), `discovery-scan-cost`
+(discovery scan).

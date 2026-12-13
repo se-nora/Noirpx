@@ -655,6 +655,19 @@ are a local measurement, not iPhone evidence:
 .build/release/SimBenchmark --allocations
 ```
 
+`--snapshot-churn` is exclusive as well. It counts the chunk cell, thermal and
+velocity array allocations made per tick while published snapshots are held, on
+a walled water basin in a cave run and in a streamed run, and prints one
+`snapshot-churn <cave|streamed> retention=<app|stress> ...` line per scene and
+retention model. It exits 1 when a `retention=app` line is over its budget
+(`Sources/SimBenchmark/SnapshotChurnBenchmark.swift`), or when the run cannot
+be trusted; `retention=stress` lines are information only. `--full` runs it as
+the snapshot churn guard:
+
+```sh
+.build/release/SimBenchmark --snapshot-churn
+```
+
 `--streaming` is exclusive too. It drives the 16,384 × 32,768-cell streamed
 world (`StreamedWorld`) along a full descent of the guide corridor and a
 full-width traverse at the declared camera speed, and prints its tick, publish

@@ -2,7 +2,7 @@
 id: level-request-failure-fail-closed
 title: A failed next-level build shows an error instead of retrying
 status: todo
-priority: 6
+priority: 7
 complexity: 3
 track: infra
 depends: [cave-bottom-freeze]

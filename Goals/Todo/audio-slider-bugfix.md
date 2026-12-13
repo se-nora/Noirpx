@@ -2,7 +2,7 @@
 id: audio-slider-bugfix
 title: Fix audio settings sliders jumping to 0 volume
 status: todo
-priority: 1
+priority: 2
 complexity: 3
 track: noita
 depends: []

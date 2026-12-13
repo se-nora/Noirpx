@@ -1,7 +1,7 @@
 ---
 id: phased-crossseed-seed42-slow-tier
 title: Cover CrossSeed seed 42 at 256x128 under phased workers 1, 2 and 4
-status: todo
+status: inprogress
 priority: 60
 track: test
 depends: [slow-tier-failures]

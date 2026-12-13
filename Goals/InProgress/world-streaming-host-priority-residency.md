@@ -138,14 +138,17 @@ panel shows neither.
 
 ### Screenshots and exemptions
 
-Headless Release captures show no unloaded fill, judged by eye (single frames
-taken right after a movement input, not during it; no pixel sampling):
-`corridor:2048` (seed 13163658204222145115, (8078, -2263) to (8198, -2342)) and
-`gallery:0` (seed 16661834816812889748, (9214, -2500) to (9161, -2506)).
+Headless Release captures show no unloaded fill, judged by eye (no pixel
+sampling): `corridor:2048` (seed 13163658204222145115, (8078, -2263) to
+(8198, -2342)) and `gallery:0` (seed 16661834816812889748, (9214, -2500) to
+(9161, -2506), less than one chunk). Each is a single frame of a settled view,
+about 90 ticks or more after the character had stopped, so a hole lasting a few
+ticks could not appear in it. The per-tick host test carries the no-hole claim.
 Showcase scenario: exempt (residency policy, no new interaction).
 
 ### Not verified
 
+- What is on screen during motion.
 - iPhone performance and real-window presentation.
 
 Follow-up: no new goal. `Goals/Todo/debug-panel-timing-telemetry.md` already

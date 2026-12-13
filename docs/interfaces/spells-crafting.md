@@ -192,21 +192,26 @@ public struct ManaPool: Equatable, Sendable {
 ### `WandController`
 Manages wand casting: cooldowns, mana, cast initiation, per-tick updates.
 ```swift
-public struct WandController: Sendable {
+public struct WandController: Equatable, Sendable {
     public var wand: Wand
     public var manaPool: ManaPool
+    public var perkValues: WandPerkValues   // defaults to .none
 
     public init(wand: Wand = Wand(), manaPool: ManaPool = ManaPool())
     public mutating func setSpell(_ spell: Spell, at index: Int)
     public mutating func clearSlot(_ index: Int)
     public mutating func cycleActiveSlot(_ direction: Int)
-    public func tryStartCast() -> CastStartResult
+    public mutating func tryStartCast() -> CastStartResult
     public mutating func cancelCast()
-    public mutating func tick()
+    public mutating func tick() -> [PendingCast]
     public mutating func tickCooldowns()
     public mutating func tickMana()
 }
 ```
+
+`perkValues` (`WandPerkValues`: `spellEfficiency`, `quickHands`) is what the run's perks change about casting. The controller's owner sets it from `CaveRun.wandPerkValues` after building or restoring the controller; it is not part of `WandRuntimeState`. The sandbox scenario runner sets it; the app's live controller does not set it, so there it stays `.none`.
+- `spellEfficiency`: each spell's mana cost, payload spells included, is a quarter less, rounded up. This reduced cost is what the controller checks, spends and reports (`insufficientMana(required:)`, `CastEvent.manaCost`).
+- `quickHands`: the recharge that ends a cast sequence takes a quarter fewer ticks, rounded up. Cast delay and per-slot cooldowns are unchanged.
 
 ### `CastStartResult`
 Result of attempting to start a cast.

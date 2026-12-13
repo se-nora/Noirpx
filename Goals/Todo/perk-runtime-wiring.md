@@ -25,6 +25,8 @@ has to reach what the player sees and casts with.
    recharge).
 2. The HUD levitation meter uses `effectiveMaxLevitationEnergy`.
 3. The perk panel text covers all perks.
+4. The HUD spell cost (`InGameComponents.swift`) shows the effective cost, not
+   the base `manaCost`, so it matches what `spellEfficiency` actually spends.
 
 ## Acceptance
 

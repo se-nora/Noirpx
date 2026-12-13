@@ -58,3 +58,33 @@ For each perk:
 - [ ] `swift test --parallel -c release` passes
 - [ ] Xcode macOS Debug build succeeds
 - [ ] `scripts/checks.sh --quick` passes (simcore-layout, edit-convention)
+
+## Result
+
+Six perks added, 13 `PerkType` cases in total: `meleeImmunity`,
+`spellEfficiency`, `quickHands`, `levitationMaster`, `bloodMoney`,
+`glassCannon`. Spell cost and recharge reach a wand through
+`WandController.perkValues`. Grounded recharge now fills levitation energy to
+the effective maximum. New showcase scenario:
+`perk-glass-cannon-melee-immunity`. Saves move to rules version 25, so older
+saves are rejected.
+
+The acceptance list above predates the current tree (12 cases, Xcode Debug
+build). It is replaced by the product owner brief: 13 cases, rule tests against
+controls, `scripts/checks.sh --quick` in the pass and the full checks at
+merge.
+
+Limits and unverified:
+
+- No player can obtain a perk until `sanctuary-perk-choice` lands.
+- The app's live `WandController` does not apply spell cost or recharge, and
+  `fasterManaRegen` does not reach a built controller. The HUD levitation meter
+  still uses 180 and the HUD shows the base spell cost. All of this is
+  `perk-runtime-wiring`.
+- No perk was observed in a launched app. The showcase video was rendered but
+  not viewed; what it shows rests on the scenario test.
+- `bloodMoney` costs 30 max health (one damage unit), not 1.
+- `fasterManaRegen` can stack when perks are reapplied after a save load. This
+  predates the change.
+- A sandbox layout with a levitation perk starts at 180 energy, not at its
+  maximum.

@@ -41,3 +41,27 @@ dependencies or privileges, GPU clock/power state. No shipping code change.
   run, with the difference in ms.
 
 ## Result
+
+The lighting benchmark prints every cave GPU sample per variant with the
+1-minute load, and interleaves the shipping tile-list kernel with test-only
+all-lights kernels. The cause of the two timing bands is not found; PLAN.md
+"Lighting pass bimodality investigation" lists the hypotheses and results. In
+the fast band, over 30 pairs of one run, tile-list minus an all-lights kernel
+doing the same work is -0.010 ms (median). No shipping code changed. Showcase
+scenario: none (benchmark and docs, no visible or behavioral change). The
+visual check is a launch check only.
+
+Unverified:
+
+- GPU clock and power state (no public API; `powermetrics` needs root).
+- The current harness has only run in the fast band, so the dispatch-pattern
+  hypothesis stays open.
+- No same-work comparison in the slow band. The only slow-band figure (+0.843 ms,
+  2026-12-11, earlier harness) is against the historical kernel, which does no
+  tint work, with the tile-list kernel dispatched first in every pair.
+- The same-work fast-band figure comes from a single run, and pairing by band
+  does not show that two dispatches ran at the same GPU clock.
+- The effect of per-dispatch buffer allocation on the GPU clock.
+- The build configuration of the 2026-12-11 run.
+- Raw logs stay in the gitignored `.goal/`; PLAN.md keeps the summaries.
+- Physical iPhone behavior.

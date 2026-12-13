@@ -500,23 +500,29 @@ final class LightingMetalTests: XCTestCase {
 /// and on the same cave with a 120 x 24 lava block: tile-list build, CPU
 /// attenuation mask, CPU light map end to end and from packed lights, and the
 /// shipping Metal kernel. "culled" uses the tile lists; "unculled" is the same
-/// code with every light listed in every tile. The shipping configuration runs
-/// once alone ("consecutive"); then GPU variants run interleaved: tile lists,
-/// every light, both again with shadow rays disabled ("noray": every light's
-/// occlusion flag cleared, lists unchanged), and tile lists with
-/// threadExecutionWidth x 4 threadgroups ("tew4"). The test asserts no timings.
+/// code with every light listed in every tile. Per scene the shipping
+/// configuration runs once alone ("consecutive"), then the GPU variants run
+/// interleaved: tile lists, every light, both again with shadow rays disabled
+/// ("noray": every light's occlusion flag cleared, lists unchanged), and tile
+/// lists with threadExecutionWidth x 4 threadgroups ("tew4"). The cave then runs
+/// the bimodality patterns, in this order:
+/// A: shipping alone, consecutive.
+/// B: shipping and historical all-lights, the first of each pair swapped every round.
+/// C: shipping, then historical all-lights at 32 x 4.
+/// D: shipping, with an untimed no-ray dispatch after each.
+/// E: as B with the tinted all-lights kernel.
+/// The test asserts no timings.
 final class LightingBenchmarkTests: XCTestCase {
-    /// All-lights loop kernel from commit affd0f20 ("No tile lists"), with binding
-    /// indices adapted to the harness: texture(0)=output, texture(1)=attenuation,
-    /// buffer(0)=lights, buffer(3)=lightCount. Loop structure, early exit,
-    /// constants numerically equivalent to the historical baseline; maxEffectiveDepth differs by 1 Float ULP (31.606961258558215f vs 31.60696029663086f).
-    /// Constants: maxBrightness=1, maxEffectiveDepth≈31.607 (sqrt(1000)), rayInfinity=1e30, 4 shadow samples.
+    /// The all-lights loop kernel, verbatim from commits affd0f20 and 578ad32d
+    /// (same source file), with only the lightCount binding moved from buffer(1)
+    /// to buffer(3) and the interpolated constants written out. It reads depth
+    /// attenuation only, so it does none of the tint work.
     private static let allLightsKernelSource: String = """
     #include <metal_stdlib>
     using namespace metal;
 
     constant float NOIRPX_MAX_BRIGHTNESS = 1.0f;
-    constant float NOIRPX_MAX_EFFECTIVE_DEPTH = 31.606961258558215f;
+    constant float NOIRPX_MAX_EFFECTIVE_DEPTH = 31.60696f;
     constant float NOIRPX_RAY_INFINITY = 1e30f;
     constant int NOIRPX_SHADOW_SAMPLE_COUNT = 4;
     constant float2 NOIRPX_SHADOW_DISC[4] = {
@@ -637,7 +643,7 @@ final class LightingBenchmarkTests: XCTestCase {
         texture2d<float, access::write> output [[texture(0)]],
         texture2d<float, access::read> attenuation [[texture(1)]],
         constant GPULight *lights [[buffer(0)]],
-        constant uint &lightCount [[buffer(3)]],
+        constant uint &lightCount [[buffer(\(LightingMetalHarness.Kernel.lightCountBufferIndex))]],
         uint2 position [[thread_position_in_grid]]
     ) {
         if (position.x >= output.get_width() || position.y >= output.get_height()) {
@@ -670,6 +676,30 @@ final class LightingBenchmarkTests: XCTestCase {
         output.write(float4(color, alpha), position);
     }
     """
+
+    /// The shipping kernel source with only its tile-list loop replaced by a
+    /// loop over every light, so it does the same tint work. Fails the test when
+    /// the shipping source no longer holds the replaced text.
+    private static func tintedAllLightsKernelSource() throws -> String {
+        let replacements = [
+            (
+                "uint entry = tileLightOffsets[tileIndex]; entry < listEnd; ++entry",
+                "uint lightIndex = 0; lightIndex < lightCount; ++lightIndex"
+            ),
+            ("lights[tileLightIndices[entry]]", "lights[lightIndex]"),
+            (
+                "uint2 position [[thread_position_in_grid]]",
+                "constant uint &lightCount [[buffer(\(LightingMetalHarness.Kernel.lightCountBufferIndex))]],\n"
+                    + "    uint2 position [[thread_position_in_grid]]"
+            )
+        ]
+        var source = LightingShaderSource.metal
+        for (shipping, allLights) in replacements {
+            let range = try XCTUnwrap(source.range(of: shipping), "shipping kernel no longer holds: \(shipping)")
+            source.replaceSubrange(range, with: allLights)
+        }
+        return source
+    }
 
     func testLightingPassTimings() throws {
         guard ProcessInfo.processInfo.environment["NOIRPX_BENCHMARK"] == "1" else {
@@ -718,6 +748,23 @@ final class LightingBenchmarkTests: XCTestCase {
                 (noRay, unculledLists, nil, "unculled_noray"),  // no culling, no shadow rays
                 (packed, culledLists, tew4, "culled_tew4")      // TEW4 threadgroup
             ]
+
+            // Shipping configuration alone, 5 warm-ups then 30 consecutive
+            // dispatches right after the CPU timings: the procedure of a
+            // single-kernel measurement. Interleaving the near-idle no-ray
+            // variants may change the GPU clock state for the short cave
+            // dispatches (not measured); this run repeats the single-kernel
+            // procedure for a like-for-like comparison.
+            var consecutiveSamples: [(idx: Int, ms: Double, valid: Bool)] = []
+            for run in 0..<35 {
+                let result = try kernel.run(
+                    lights: packed, tileLists: culledLists, mask: mask, width: width, height: height
+                )
+                if run >= 5 {
+                    let valid = result.gpuStartTime != 0 && result.gpuEndTime != 0
+                    consecutiveSamples.append((run - 5, valid ? result.milliseconds : -1, valid))
+                }
+            }
 
             // Warm up all variants
             for variant in variants.indices {
@@ -770,27 +817,11 @@ final class LightingBenchmarkTests: XCTestCase {
                 return (n > 0 && d > 0) ? String(format: "%.3f", n / d) : "-1"
             }
 
-            // Consecutive baseline: 30 dedicated shipping (culled) samples with 5 warm-ups
-            // This produces the "gpu_culled_consecutive_*" values used in LIGHTING_BENCH
-            var consecutiveSamples: [(idx: Int, ms: Double, valid: Bool)] = []
-            for _ in 0..<5 {
-                _ = try kernel.run(
-                    lights: packed, tileLists: culledLists, mask: mask, width: width, height: height, threadgroup: nil
-                )
-            }
-            for idx in 0..<30 {
-                let result = try kernel.run(
-                    lights: packed, tileLists: culledLists, mask: mask, width: width, height: height, threadgroup: nil
-                )
-                let valid = result.gpuStartTime != 0 && result.gpuEndTime != 0
-                let ms = valid ? result.milliseconds : -1
-                consecutiveSamples.append((idx, ms, valid))
-                if scene == "cave" {
-                    print("LIGHTING_BENCH_SAMPLE scene=\(scene) variant=gpu_culled_consecutive idx=\(idx) ms=\(String(format: "%.3f", ms))")
-                }
-            }
-            // Emit consecutive baseline histogram/modes for cave
+            // Printed here so nothing runs between the consecutive dispatches
             if scene == "cave" {
+                for sample in consecutiveSamples {
+                    print("LIGHTING_BENCH_SAMPLE scene=\(scene) variant=gpu_culled_consecutive idx=\(sample.idx) ms=\(String(format: "%.3f", sample.ms))")
+                }
                 emitVariantStats(variant: "gpu_culled_consecutive", samples: consecutiveSamples)
             }
 
@@ -835,45 +866,54 @@ final class LightingBenchmarkTests: XCTestCase {
             // ===== BIMODAL PATTERNS (cave only) =====
             if scene == "cave" {
                 let shippingKernel = try LightingMetalHarness.Kernel(device: device)
-                let allLightsKernel = try LightingMetalHarness.Kernel(device: device, source: Self.allLightsKernelSource)
-
                 // Shipping threadgroup (16×h) for patterns A, B, D, E
                 let shippingThreadgroup = shippingKernel.threadgroup
                 // 32×4 threadgroup for pattern C (historical all-lights config)
                 let allLightsThreadgroup32x4 = MTLSize(width: 32, height: 4, depth: 1)
+                let allLightsKernel = try LightingMetalHarness.Kernel(
+                    device: device, source: Self.allLightsKernelSource, threadgroup: shippingThreadgroup
+                )
+                let tintedAllLightsKernel = try LightingMetalHarness.Kernel(
+                    device: device, source: Self.tintedAllLightsKernelSource(), threadgroup: shippingThreadgroup
+                )
+                try assertAllLightsKernelsMatchShipping(
+                    shippingKernel: shippingKernel,
+                    allLightsKernel: allLightsKernel,
+                    tintedAllLightsKernel: tintedAllLightsKernel,
+                    packed: packed,
+                    culledLists: culledLists,
+                    mask: mask,
+                    width: width,
+                    height: height
+                )
 
                 // Pattern A: shipping only, 30 consecutive timed (5 warm)
                 try runPatternA(
-                    scene: scene,
                     shippingKernel: shippingKernel,
-                    allLightsKernel: allLightsKernel,
                     packed: packed,
                     culledLists: culledLists,
                     mask: mask,
                     width: width,
                     height: height,
-                    shippingThreadgroup: shippingThreadgroup,
-                    allLightsThreadgroup32x4: allLightsThreadgroup32x4,
-                    lightCount: packed.count
+                    shippingThreadgroup: shippingThreadgroup
                 )
 
-                // Pattern B: shipping ↔ all-lights interleaved, 30 rounds, both at 16×h
-                try runPatternB(
-                    scene: scene,
+                // Pattern B: shipping and historical all-lights alternating, both at 16×h
+                try runAlternatingPair(
+                    pattern: "B",
                     shippingKernel: shippingKernel,
                     allLightsKernel: allLightsKernel,
+                    allLightsVariant: "all-lights",
                     packed: packed,
                     culledLists: culledLists,
                     mask: mask,
                     width: width,
                     height: height,
-                    shippingThreadgroup: shippingThreadgroup,
-                    lightCount: packed.count
+                    shippingThreadgroup: shippingThreadgroup
                 )
 
                 // Pattern C: shipping ↔ all-lights interleaved, 30 rounds, all-lights at 32×4
                 try runPatternC(
-                    scene: scene,
                     shippingKernel: shippingKernel,
                     allLightsKernel: allLightsKernel,
                     packed: packed,
@@ -888,7 +928,6 @@ final class LightingBenchmarkTests: XCTestCase {
 
                 // Pattern D: shipping, no-ray gap, shipping, no-ray gap... at 16×h
                 try runPatternD(
-                    scene: scene,
                     shippingKernel: shippingKernel,
                     packed: packed,
                     culledLists: culledLists,
@@ -899,18 +938,18 @@ final class LightingBenchmarkTests: XCTestCase {
                     shippingThreadgroup: shippingThreadgroup
                 )
 
-                // Pattern E: controlled same-cluster — shipping vs historical all-lights at identical 16×h threadgroup
-                try runPatternE(
-                    scene: scene,
+                // Pattern E: as B with the tinted all-lights kernel, the same-work comparison
+                try runAlternatingPair(
+                    pattern: "E",
                     shippingKernel: shippingKernel,
-                    allLightsKernel: allLightsKernel,
+                    allLightsKernel: tintedAllLightsKernel,
+                    allLightsVariant: "tinted-all-lights",
                     packed: packed,
                     culledLists: culledLists,
                     mask: mask,
                     width: width,
                     height: height,
-                    shippingThreadgroup: shippingThreadgroup,
-                    lightCount: packed.count
+                    shippingThreadgroup: shippingThreadgroup
                 )
             }
         }
@@ -941,6 +980,45 @@ final class LightingBenchmarkTests: XCTestCase {
         )
     }
 
+    /// Correct output before any timing: the tinted all-lights kernel writes
+    /// the shipping bytes, and the historical one, which reads no tint, stays
+    /// within the parity tests' 2/255 of the shipping kernel on the same mask
+    /// with the tint cleared.
+    private func assertAllLightsKernelsMatchShipping(
+        shippingKernel: LightingMetalHarness.Kernel,
+        allLightsKernel: LightingMetalHarness.Kernel,
+        tintedAllLightsKernel: LightingMetalHarness.Kernel,
+        packed: [GPULight],
+        culledLists: LightTileLists,
+        mask: [LightAttenuationMask.Texel],
+        width: Int,
+        height: Int
+    ) throws {
+        func bytes(
+            _ kernel: LightingMetalHarness.Kernel, _ mask: [LightAttenuationMask.Texel], lightCount: Int? = nil
+        ) throws -> [UInt8] {
+            try kernel.run(
+                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height, lightCount: lightCount
+            ).bytes
+        }
+        let shipping = try bytes(shippingKernel, mask)
+        let tinted = try bytes(tintedAllLightsKernel, mask, lightCount: packed.count)
+        let tintedDiffering = zip(shipping, tinted).filter { $0.0 != $0.1 }.count
+        XCTAssertEqual(tinted.count, shipping.count)
+        XCTAssertEqual(tintedDiffering, 0, "tinted all-lights kernel and shipping kernel differ")
+        let untintedMask = mask.map { LightAttenuationMask.Texel($0.x, 0, 0, 0) }
+        let untintedShipping = try bytes(shippingKernel, untintedMask)
+        let historical = try bytes(allLightsKernel, untintedMask, lightCount: packed.count)
+        let historicalMaxDiff = zip(untintedShipping, historical).map { abs(Int($0.0) - Int($0.1)) }.max() ?? 255
+        XCTAssertEqual(historical.count, untintedShipping.count)
+        XCTAssertLessThanOrEqual(historicalMaxDiff, 2, "historical all-lights kernel differs from untinted shipping")
+        let tintedTexels = mask.filter { $0.y > 0 || $0.z > 0 || $0.w > 0 }.count
+        print(
+            "LIGHTING_BIMODAL_CHECK tinted_all_lights_differing_bytes=\(tintedDiffering)"
+                + " historical_all_lights_untinted_max_diff=\(historicalMaxDiff) tinted_texels=\(tintedTexels)"
+        )
+    }
+
     // Helper functions for safe p50/max from sample arrays
     private func p50From(_ samples: [(idx: Int, ms: Double, valid: Bool)]) -> Double {
         let valid = samples.filter { $0.valid }.map { $0.ms }.sorted()
@@ -954,17 +1032,13 @@ final class LightingBenchmarkTests: XCTestCase {
     // MARK: - Bimodal Pattern Implementations
 
     private func runPatternA(
-        scene: String,
         shippingKernel: LightingMetalHarness.Kernel,
-        allLightsKernel: LightingMetalHarness.Kernel,
         packed: [GPULight],
         culledLists: LightTileLists,
         mask: [LightAttenuationMask.Texel],
         width: Int,
         height: Int,
-        shippingThreadgroup: MTLSize,
-        allLightsThreadgroup32x4: MTLSize,
-        lightCount: Int
+        shippingThreadgroup: MTLSize
     ) throws {
         let pattern = "A"
         let loadStart = Self.loadAverage()
@@ -994,68 +1068,66 @@ final class LightingBenchmarkTests: XCTestCase {
         print("LIGHTING_BIMODAL_LOAD pattern=\(pattern) load_end=\(loadEnd)")
     }
 
-    private func runPatternB(
-        scene: String,
+    /// Patterns B and E: 30 rounds of the shipping kernel and one all-lights
+    /// kernel at the same threadgroup. Odd rounds dispatch the all-lights
+    /// kernel first, so position in the pair favours neither.
+    private func runAlternatingPair(
+        pattern: String,
         shippingKernel: LightingMetalHarness.Kernel,
         allLightsKernel: LightingMetalHarness.Kernel,
+        allLightsVariant: String,
         packed: [GPULight],
         culledLists: LightTileLists,
         mask: [LightAttenuationMask.Texel],
         width: Int,
         height: Int,
-        shippingThreadgroup: MTLSize,
-        lightCount: Int
+        shippingThreadgroup: MTLSize
     ) throws {
-        let pattern = "B"
         let loadStart = Self.loadAverage()
         print("LIGHTING_BIMODAL_LOAD pattern=\(pattern) load_start=\(loadStart)")
 
-        var shippingSamples: [(idx: Int, ms: Double, valid: Bool)] = []
-        var allLightsSamples: [(idx: Int, ms: Double, valid: Bool)] = []
+        let kernels: [(variant: String, kernel: LightingMetalHarness.Kernel, lightCount: Int?)] = [
+            ("shipping", shippingKernel, nil),
+            (allLightsVariant, allLightsKernel, packed.count)
+        ]
+        var samples = [[(idx: Int, ms: Double, valid: Bool)]](repeating: [], count: kernels.count)
 
         // 5 warm-up each (interleaved)
         for _ in 0..<5 {
-            _ = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
-                threadgroup: shippingThreadgroup
-            )
-            _ = try allLightsKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
-                threadgroup: shippingThreadgroup, lightCount: lightCount
-            )
+            for entry in kernels {
+                _ = try entry.kernel.run(
+                    lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                    threadgroup: shippingThreadgroup, lightCount: entry.lightCount
+                )
+            }
         }
 
         for idx in 0..<30 {
-            let shippingResult = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
-                threadgroup: shippingThreadgroup
-            )
-            let shippingValid = shippingResult.gpuStartTime != 0 && shippingResult.gpuEndTime != 0
-            let shippingMs = shippingValid ? shippingResult.milliseconds : -1
-            shippingSamples.append((idx, shippingMs, shippingValid))
-            print("LIGHTING_BIMODAL pattern=\(pattern) variant=shipping idx=\(idx) ms=\(String(format: "%.3f", shippingMs))")
-
-            let allLightsResult = try allLightsKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
-                threadgroup: shippingThreadgroup, lightCount: lightCount
-            )
-            let allLightsValid = allLightsResult.gpuStartTime != 0 && allLightsResult.gpuEndTime != 0
-            let allLightsMs = allLightsValid ? allLightsResult.milliseconds : -1
-            allLightsSamples.append((idx, allLightsMs, allLightsValid))
-            print("LIGHTING_BIMODAL pattern=\(pattern) variant=all-lights idx=\(idx) ms=\(String(format: "%.3f", allLightsMs))")
+            for slot in idx.isMultiple(of: 2) ? [0, 1] : [1, 0] {
+                let entry = kernels[slot]
+                let result = try entry.kernel.run(
+                    lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
+                    threadgroup: shippingThreadgroup, lightCount: entry.lightCount
+                )
+                let valid = result.gpuStartTime != 0 && result.gpuEndTime != 0
+                let ms = valid ? result.milliseconds : -1
+                samples[slot].append((idx, ms, valid))
+                print("LIGHTING_BIMODAL pattern=\(pattern) variant=\(entry.variant) idx=\(idx) ms=\(String(format: "%.3f", ms))")
+            }
         }
 
-        // Emit in order: all _HIST, then all _MODES, then _PAIR, then _LOAD
-        emitPatternSummaries(pattern: pattern, variantData: [
-            ("shipping", shippingSamples),
-            ("all-lights", allLightsSamples)
-        ], pairData: (shippingSamples, allLightsSamples))
+        // Emit in order: all _HIST, then all _MODES, then _PAIR (clustered), then _LOAD
+        emitPatternSummaries(
+            pattern: pattern,
+            variantData: kernels.indices.map { (kernels[$0].variant, samples[$0]) },
+            pairData: nil
+        )
+        emitClusteredPairStats(pattern: pattern, shippingSamples: samples[0], allLightsSamples: samples[1])
         let loadEnd = Self.loadAverage()
         print("LIGHTING_BIMODAL_LOAD pattern=\(pattern) load_end=\(loadEnd)")
     }
 
     private func runPatternC(
-        scene: String,
         shippingKernel: LightingMetalHarness.Kernel,
         allLightsKernel: LightingMetalHarness.Kernel,
         packed: [GPULight],
@@ -1116,7 +1188,6 @@ final class LightingBenchmarkTests: XCTestCase {
     }
 
     private func runPatternD(
-        scene: String,
         shippingKernel: LightingMetalHarness.Kernel,
         packed: [GPULight],
         culledLists: LightTileLists,
@@ -1166,116 +1237,16 @@ final class LightingBenchmarkTests: XCTestCase {
         print("LIGHTING_BIMODAL_LOAD pattern=\(pattern) load_end=\(loadEnd)")
     }
 
-    private func runPatternE(
-        scene: String,
-        shippingKernel: LightingMetalHarness.Kernel,
-        allLightsKernel: LightingMetalHarness.Kernel,
-        packed: [GPULight],
-        culledLists: LightTileLists,
-        mask: [LightAttenuationMask.Texel],
-        width: Int,
-        height: Int,
-        shippingThreadgroup: MTLSize,
-        lightCount: Int
-    ) throws {
-        let pattern = "E"
-        let loadStart = Self.loadAverage()
-        print("LIGHTING_BIMODAL_LOAD pattern=\(pattern) load_start=\(loadStart)")
-
-        var shippingSamples: [(idx: Int, ms: Double, valid: Bool)] = []
-        var allLightsSamples: [(idx: Int, ms: Double, valid: Bool)] = []
-
-        // 5 warm-up each (interleaved) - both at 16xh threadgroup
-        for _ in 0..<5 {
-            _ = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
-                threadgroup: shippingThreadgroup
-            )
-            _ = try allLightsKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
-                threadgroup: shippingThreadgroup, lightCount: lightCount
-            )
-        }
-
-        for idx in 0..<30 {
-            let shippingResult = try shippingKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
-                threadgroup: shippingThreadgroup
-            )
-            let shippingValid = shippingResult.gpuStartTime != 0 && shippingResult.gpuEndTime != 0
-            let shippingMs = shippingValid ? shippingResult.milliseconds : -1
-            shippingSamples.append((idx, shippingMs, shippingValid))
-            print("LIGHTING_BIMODAL pattern=\(pattern) variant=shipping idx=\(idx) ms=\(String(format: "%.3f", shippingMs))")
-
-            let allLightsResult = try allLightsKernel.run(
-                lights: packed, tileLists: culledLists, mask: mask, width: width, height: height,
-                threadgroup: shippingThreadgroup, lightCount: lightCount
-            )
-            let allLightsValid = allLightsResult.gpuStartTime != 0 && allLightsResult.gpuEndTime != 0
-            let allLightsMs = allLightsValid ? allLightsResult.milliseconds : -1
-            allLightsSamples.append((idx, allLightsMs, allLightsValid))
-            print("LIGHTING_BIMODAL pattern=\(pattern) variant=all-lights idx=\(idx) ms=\(String(format: "%.3f", allLightsMs))")
-        }
-
-        // Emit in order: all _HIST, then all _MODES, then _PAIR (clustered), then _LOAD
-        emitPatternSummaries(pattern: pattern, variantData: [
-            ("shipping", shippingSamples),
-            ("all-lights", allLightsSamples)
-        ], pairData: nil)
-        // Emit clustered pair stats separately for Pattern E
-        emitClusteredPairStats(pattern: pattern, shippingSamples: shippingSamples, allLightsSamples: allLightsSamples)
-        let loadEnd = Self.loadAverage()
-        print("LIGHTING_BIMODAL_LOAD pattern=\(pattern) load_end=\(loadEnd)")
-    }
-
     private func emitVariantStats(variant: String, samples: [(idx: Int, ms: Double, valid: Bool)]) {
-        let validSamples = samples.filter { $0.valid }.map { $0.ms }.sorted()
-        guard !validSamples.isEmpty else {
-            print("LIGHTING_BENCH_HIST variant=\(variant) buckets=0.5ms (no valid samples)")
-            print("LIGHTING_BENCH_MODES variant=\(variant) le8ms=0 ge10ms=0 other=0")
-            return
-        }
-
-        // Histogram with 0.5ms buckets
-        let minVal = validSamples.first!
-        let maxVal = validSamples.last!
-        let bucketSize = 0.5
-        let startBucket = floor(minVal / bucketSize) * bucketSize
-        let endBucket = ceil(maxVal / bucketSize) * bucketSize
-        var buckets: [Double: Int] = [:]
-        var bucketKeys: [Double] = []
-        var bucket = startBucket
-        while bucket <= endBucket {
-            buckets[bucket] = 0
-            bucketKeys.append(bucket)
-            bucket += bucketSize
-        }
-        for ms in validSamples {
-            let bucketKey = floor(ms / bucketSize) * bucketSize
-            buckets[bucketKey, default: 0] += 1
-        }
-        var histParts: [String] = []
-        for key in bucketKeys {
-            let count = buckets[key] ?? 0
-            if count > 0 {
-                let upper = key + bucketSize
-                histParts.append("[\(String(format: "%.1f", key))-\(String(format: "%.1f", upper)))=\(count)")
-            }
-        }
-        print("LIGHTING_BENCH_HIST variant=\(variant) buckets=0.5ms \(histParts.joined(separator: " "))")
-
-        // Modes: ≤8ms, ≥10ms, other
-        let le8ms = validSamples.filter { $0 <= 8.0 }.count
-        let ge10ms = validSamples.filter { $0 >= 10.0 }.count
-        let other = validSamples.count - le8ms - ge10ms
-        print("LIGHTING_BENCH_MODES variant=\(variant) le8ms=\(le8ms) ge10ms=\(ge10ms) other=\(other)")
+        print(histogramParts(label: "LIGHTING_BENCH_HIST variant=\(variant)", samples: samples))
+        print(modesParts(label: "LIGHTING_BENCH_MODES variant=\(variant)", samples: samples))
     }
 
     // Compute histogram parts for a variant (returns string, doesn't print)
-    private func histogramParts(pattern: String, variant: String, samples: [(idx: Int, ms: Double, valid: Bool)]) -> String {
+    private func histogramParts(label: String, samples: [(idx: Int, ms: Double, valid: Bool)]) -> String {
         let validSamples = samples.filter { $0.valid }.map { $0.ms }.sorted()
         if validSamples.isEmpty {
-            return "LIGHTING_BIMODAL_HIST pattern=\(pattern) variant=\(variant) buckets=0.5ms (no valid samples)"
+            return "\(label) buckets=0.5ms (no valid samples)"
         }
         let minVal = validSamples.first!
         let maxVal = validSamples.last!
@@ -1302,30 +1273,27 @@ final class LightingBenchmarkTests: XCTestCase {
                 histParts.append("[\(String(format: "%.1f", key))-\(String(format: "%.1f", upper)))=\(count)")
             }
         }
-        return "LIGHTING_BIMODAL_HIST pattern=\(pattern) variant=\(variant) buckets=0.5ms \(histParts.joined(separator: " "))"
+        return "\(label) buckets=0.5ms \(histParts.joined(separator: " "))"
     }
 
     // Compute modes parts for a variant (returns string, doesn't print)
-    private func modesParts(pattern: String, variant: String, samples: [(idx: Int, ms: Double, valid: Bool)]) -> String {
-        let validSamples = samples.filter { $0.valid }.map { $0.ms }.sorted()
-        if validSamples.isEmpty {
-            return "LIGHTING_BIMODAL_MODES pattern=\(pattern) variant=\(variant) le8ms=0 ge10ms=0 other=0"
-        }
+    private func modesParts(label: String, samples: [(idx: Int, ms: Double, valid: Bool)]) -> String {
+        let validSamples = samples.filter { $0.valid }.map { $0.ms }
         let le8ms = validSamples.filter { $0 <= 8.0 }.count
         let ge10ms = validSamples.filter { $0 >= 10.0 }.count
         let other = validSamples.count - le8ms - ge10ms
-        return "LIGHTING_BIMODAL_MODES pattern=\(pattern) variant=\(variant) le8ms=\(le8ms) ge10ms=\(ge10ms) other=\(other)"
+        return "\(label) le8ms=\(le8ms) ge10ms=\(ge10ms) other=\(other)"
     }
 
     // Emit all summaries for a pattern in correct order: all _HIST, then all _MODES, then _PAIR, then _LOAD
     private func emitPatternSummaries(pattern: String, variantData: [(variant: String, samples: [(idx: Int, ms: Double, valid: Bool)])], pairData: (shippingSamples: [(idx: Int, ms: Double, valid: Bool)], allLightsSamples: [(idx: Int, ms: Double, valid: Bool)])?) {
         // Emit all _HIST
         for data in variantData {
-            print(histogramParts(pattern: pattern, variant: data.variant, samples: data.samples))
+            print(histogramParts(label: "LIGHTING_BIMODAL_HIST pattern=\(pattern) variant=\(data.variant)", samples: data.samples))
         }
         // Emit all _MODES
         for data in variantData {
-            print(modesParts(pattern: pattern, variant: data.variant, samples: data.samples))
+            print(modesParts(label: "LIGHTING_BIMODAL_MODES pattern=\(pattern) variant=\(data.variant)", samples: data.samples))
         }
         // Emit _PAIR if present
         if let pair = pairData {
@@ -1334,9 +1302,9 @@ final class LightingBenchmarkTests: XCTestCase {
         // _LOAD is emitted by caller after this
     }
 
-    // Per-cluster medians for Pattern E pair comparison - pair by dispatch index, classify into timing bands, compute delta only for same-band pairs
+    // Per-cluster medians for the Pattern B and E pair comparisons - pair by dispatch index, classify into timing bands, compute delta only for same-band pairs
     private func emitClusteredPairStats(pattern: String, shippingSamples: [(idx: Int, ms: Double, valid: Bool)], allLightsSamples: [(idx: Int, ms: Double, valid: Bool)]) {
-        // Pair by dispatch index (since Patterns B, C, E interleave shipping and all-lights dispatches)
+        // Pair by dispatch index (one shipping and one all-lights dispatch per round)
         var lowDeltas: [Double] = []
         var highDeltas: [Double] = []
         for i in 0..<min(shippingSamples.count, allLightsSamples.count) {
@@ -1358,6 +1326,8 @@ final class LightingBenchmarkTests: XCTestCase {
             }
         }
         let lowCount = lowDeltas.count
+        let lowSlower = lowDeltas.filter { $0 > 0 }.count
+        let highSlower = highDeltas.filter { $0 > 0 }.count
         let highCount = highDeltas.count
         let lowMedian = lowDeltas.isEmpty ? -1 : lowDeltas.sorted()[lowDeltas.count / 2]
         let highMedian = highDeltas.isEmpty ? -1 : highDeltas.sorted()[highDeltas.count / 2]
@@ -1368,7 +1338,12 @@ final class LightingBenchmarkTests: XCTestCase {
         let allLightsMedian = allLightsValid.isEmpty ? -1 : allLightsValid[allLightsValid.count / 2]
         let overallDelta = (shippingMedian >= 0 && allLightsMedian >= 0) ? shippingMedian - allLightsMedian : -1
         // Print signed deltas; only use -1 sentinel when there are NO samples in that cluster
-        print("LIGHTING_BIMODAL_PAIR pattern=\(pattern) shipping_median=\(shippingMedian >= 0 ? String(format: "%.3f", shippingMedian) : "-1") all_lights_median=\(allLightsMedian >= 0 ? String(format: "%.3f", allLightsMedian) : "-1") delta_ms=\(overallDelta >= 0 ? String(format: "%.3f", overallDelta) : (overallDelta < 0 ? String(format: "%.3f", overallDelta) : "-1")) low_count=\(lowCount) low_delta=\(lowCount > 0 ? String(format: "%.3f", lowMedian) : "-1") high_count=\(highCount) high_delta=\(highCount > 0 ? String(format: "%.3f", highMedian) : "-1")")
+        let shippingMedianStr = shippingMedian >= 0 ? String(format: "%.3f", shippingMedian) : "-1"
+        let allLightsMedianStr = allLightsMedian >= 0 ? String(format: "%.3f", allLightsMedian) : "-1"
+        let overallDeltaStr = (shippingMedian >= 0 && allLightsMedian >= 0) ? String(format: "%.3f", overallDelta) : "-1"
+        let lowDeltaStr = lowCount > 0 ? String(format: "%.3f", lowMedian) : "-1"
+        let highDeltaStr = highCount > 0 ? String(format: "%.3f", highMedian) : "-1"
+        print("LIGHTING_BIMODAL_PAIR pattern=\(pattern) shipping_median=\(shippingMedianStr) all_lights_median=\(allLightsMedianStr) delta_ms=\(overallDeltaStr) low_count=\(lowCount) low_delta=\(lowDeltaStr) low_slower=\(lowSlower) high_count=\(highCount) high_delta=\(highDeltaStr) high_slower=\(highSlower)")
     }
 
     private func emitPairStats(pattern: String, shippingSamples: [(idx: Int, ms: Double, valid: Bool)], allLightsSamples: [(idx: Int, ms: Double, valid: Bool)]) {
@@ -1384,7 +1359,7 @@ final class LightingBenchmarkTests: XCTestCase {
         print("LIGHTING_BIMODAL_PAIR pattern=\(pattern) shipping_median=\(String(format: "%.3f", shippingMedian)) all_lights_median=\(String(format: "%.3f", allLightsMedian)) delta_ms=\(String(format: "%.3f", delta))")
     }
 
-        /// Light-texel pairs that pass the per-texel distance test.
+    /// Light-texel pairs that pass the per-texel distance test.
     private static func inRangePairs(_ lights: [GPULight], width: Int, height: Int) -> Int {
         var pairs = 0
         for light in lights {
@@ -1443,7 +1418,7 @@ enum LightingMetalHarness {
         let device: MTLDevice
         let pipeline: MTLComputePipelineState
         let queue: MTLCommandQueue
-        /// The shipping threadgroup, from `LightingShaderSource.threadgroupSize`.
+        /// The shipping kernel takes `LightingShaderSource.threadgroupSize`.
         let threadgroup: MTLSize
 
         /// Compiles the shipping `LightingShaderSource.metal`.
@@ -1459,22 +1434,23 @@ enum LightingMetalHarness {
             threadgroup = MTLSize(width: size.width, height: size.height, depth: 1)
         }
 
+        /// Buffer index of the light count that the all-lights kernels read.
+        static let lightCountBufferIndex = 3
+
         /// Compiles a custom MSL source. The function name must be `lightingCompute`.
-        init(device: MTLDevice, source: String) throws {
+        init(device: MTLDevice, source: String, threadgroup: MTLSize) throws {
             self.device = device
             let library = try device.makeLibrary(source: source, options: nil)
             let function = try XCTUnwrap(library.makeFunction(name: "lightingCompute"))
             pipeline = try device.makeComputePipelineState(function: function)
             queue = try XCTUnwrap(device.makeCommandQueue())
-            // For the all-lights kernel, use a fixed 32x4 threadgroup (historical config)
-            threadgroup = MTLSize(width: 32, height: 4, depth: 1)
+            self.threadgroup = threadgroup
         }
 
         /// Dispatches one frame in its own command buffer and returns the RGBA
         /// bytes, the GPU execution time, and the raw GPU start/end timestamps.
-        /// `threadgroup` overrides the shipping threadgroup; only the benchmark passes one.
-        /// `lightCount` is optional; when provided it is bound at buffer index 3 for
-        /// kernels that expect a light count (e.g., the all-lights loop kernel).
+        /// `threadgroup` overrides the kernel's threadgroup; only the benchmark passes one.
+        /// `lightCount` is bound at `lightCountBufferIndex` for the all-lights kernels.
         func run(
             lights: [GPULight],
             tileLists: LightTileLists,
@@ -1501,11 +1477,7 @@ enum LightingMetalHarness {
                 device,
                 tileLists.lightIndices.isEmpty ? [UInt32(0)] : tileLists.lightIndices
             )
-            var lightCountBuffer: MTLBuffer? = nil
-            if let lightCount = lightCount {
-                var count = UInt32(lightCount)
-                lightCountBuffer = device.makeBuffer(bytes: &count, length: MemoryLayout<UInt32>.size, options: .storageModeShared)
-            }
+            let lightCountBuffer = try lightCount.map { try LightingMetalHarness.buffer(device, [UInt32($0)]) }
             let commandBuffer = try XCTUnwrap(queue.makeCommandBuffer())
             let encoder = try XCTUnwrap(commandBuffer.makeComputeCommandEncoder())
             encoder.setComputePipelineState(pipeline)
@@ -1514,8 +1486,8 @@ enum LightingMetalHarness {
             encoder.setBuffer(lightBuffer, offset: 0, index: LightingShaderSource.lightBufferIndex)
             encoder.setBuffer(offsetsBuffer, offset: 0, index: LightingShaderSource.tileLightOffsetsBufferIndex)
             encoder.setBuffer(indicesBuffer, offset: 0, index: LightingShaderSource.tileLightIndicesBufferIndex)
-            if let lightCountBuffer = lightCountBuffer {
-                encoder.setBuffer(lightCountBuffer, offset: 0, index: 3)
+            if let lightCountBuffer {
+                encoder.setBuffer(lightCountBuffer, offset: 0, index: Self.lightCountBufferIndex)
             }
             encoder.dispatchThreads(
                 MTLSize(width: width, height: height, depth: 1),

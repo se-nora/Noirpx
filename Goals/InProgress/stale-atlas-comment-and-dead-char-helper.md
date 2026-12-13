@@ -1,7 +1,7 @@
 ---
 id: stale-atlas-comment-and-dead-char-helper
 title: Remove the stale atlas row comment and the uncalled FlameBehavior helper
-status: todo
+status: inprogress
 priority: 80
 track: infra
 complexity: 1

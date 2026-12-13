@@ -106,4 +106,7 @@ Unverified:
 
 Follow-ups: `streamed-map-local-view`, `showcase-frame-export`,
 `streamed-descent-budget-load-flake`,
-`headless-dig-to-exit-timing-independent`, `hosted-test-wall-clock-guards`.
+`headless-dig-to-exit-timing-independent`, `hosted-test-wall-clock-guards`,
+`published-bundle-task-retention` (a later gate killed the test host: the
+dig-to-exit test never yielded and reached 7 GB; it now peaks near 270 MB, the
+retention itself is unchanged from main).

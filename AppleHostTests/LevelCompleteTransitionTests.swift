@@ -43,6 +43,16 @@ final class LevelCompleteTransitionTests: XCTestCase {
         model.update(at: 0)
     }
 
+    /// Pumps one tick at a time and lets the main actor run the hop each publish
+    /// queues. That hop holds the published bundle and the model, so a run of
+    /// synchronous pumps keeps every bundle alive until the test returns.
+    private func pumpYielding(_ model: GameModel, _ steps: Int) async {
+        for _ in 0..<steps {
+            model.simulationWorker.pump(steps: 1)
+            await Task.yield()
+        }
+    }
+
     /// Empties a shaft from under the character to a few rows below the exit
     /// band, so completion latches mid-fall and no landing can kill first.
     private func digShaft(_ model: GameModel) throws {
@@ -622,18 +632,20 @@ final class LevelCompleteTransitionTests: XCTestCase {
     /// digs early in the run, while loose ice still pours into the shaft (seed 42
     /// with an app-sized viewport). The dig must reach the sanctuary alive from any
     /// run tick, with nothing left queued to paint the sanctuary or the next level.
-    func testDigToExitReachesTheSanctuaryWhateverTickItDigsOn() throws {
+    func testDigToExitReachesTheSanctuaryWhateverTickItDigsOn() async throws {
         for digTick in [0, 40, 70, 80, 200] {
             let model = makeModel()
             model.startTitleRun(seed: 42)
             step(model, 0)
             model.setViewport(try XCTUnwrap(FixtureViewport(drawableWidth: 1343, drawableHeight: 767)))
-            step(model, digTick)
+            await pumpYielding(model, digTick)
+            model.update(at: 0)
             XCTAssertTrue(model.digToExit(), "dig tick \(digTick)")
             for _ in 0..<2000 {
                 if case .inSanctuary = model.sanctuaryState { break }
                 if model.currentBundle?.outcome != .playing { break }
-                step(model, 1)
+                await pumpYielding(model, 1)
+                model.update(at: 0)
             }
             XCTAssertNil(model.currentBundle?.causeOfDeath, "dig tick \(digTick)")
             assertInSanctuary(model, level: 2)

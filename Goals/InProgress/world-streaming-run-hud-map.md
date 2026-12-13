@@ -91,7 +91,9 @@ Unverified:
   streamed-descent P95 budgets at load average 49
   (`streamed-descent-budget-load-flake`) and the unit-test runner self-test
   matching another session's process
-  (`checks-run-unit-tests-selftest-cross-session`).
+  (`checks-run-unit-tests-selftest-cross-session`). A 30 s hosted-test wait
+  timed out in two gates; all such waits are now 600 s and other wall-clock
+  deadlines remain (`hosted-test-wall-clock-guards`).
 - iOS Simulator runtime of the streamed HUD and map; portrait and touch map
   appearance, the MAP button and tap-to-close are covered by tests only.
 - Click-to-close and the M key in a real macOS window (the headless route sends
@@ -104,4 +106,4 @@ Unverified:
 
 Follow-ups: `streamed-map-local-view`, `showcase-frame-export`,
 `streamed-descent-budget-load-flake`,
-`headless-dig-to-exit-timing-independent`.
+`headless-dig-to-exit-timing-independent`, `hosted-test-wall-clock-guards`.

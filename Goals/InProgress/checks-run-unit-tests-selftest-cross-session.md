@@ -1,7 +1,7 @@
 ---
 id: checks-run-unit-tests-selftest-cross-session
 title: Concurrent run-unit-tests self-tests see and kill each other's processes
-status: todo
+status: inprogress
 priority: 3
 complexity: 2
 track: infra

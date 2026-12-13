@@ -1,7 +1,7 @@
 ---
 id: snapshot-allocation-churn
 title: Stop per-tick chunk array reallocation behind the 84 GB footprint
-status: todo
+status: inprogress
 priority: 1
 complexity: 7
 track: perf

@@ -48,3 +48,49 @@ This parent goal tracks the full rendering pipeline foundation. It is broken int
 - Camera follows character smoothly with shake/zoom effects
 - Headless test validates frame structure without GPU
 - 60 FPS on target Mac (M1+) at 1920x1080 with full world
+
+## Result
+
+All seven sub-goals were already merged. This pass audited the parent's criteria, fixed camera
+follow interpolation and added one creature-lighting test. The camera compared the display clock
+(system uptime) with `tick * interval`, so in the app it always snapped to the newest tick. It now
+measures from the time each snapshot was published.
+
+Parent criteria (not every one is met):
+
+1. All sub-goals merged: MET (seven files in `Goals/Merged/`).
+2. Publish `RenderFrame`, no simulation mutation: MET (`testNoSimulationMutation`,
+   `testDeterministicRenderFrameSequence`).
+3. Headless render graph: MET (`testHeadlessNoDevice`, `testSevenPassesInOrder`,
+   `testParityWithMonolithicPipeline`).
+4. Layers with interpolation: PARTIAL. Layer order is MET (`testSevenPassesInOrder`,
+   `testCreatureOverlapsProjectile`, `testParticleLayerAlphaBlend`). Interpolation of drawn
+   entities is NOT MET: creatures and projectiles sit at integer tick positions and particles
+   never age (`entity-render-interpolation`, `particle-age-across-ticks`). Creature attack and
+   death animations are not phase-aligned (`creature-oneshot-animation-phase`).
+5. Lights affect materials and creatures, occlusion works: MET
+   (`testWallThicknessFarSideTransmission`,
+   `testBuiltLightsUseSemanticKindsAndCastOcclusion`, `LightingMetalTests`,
+   `testDynamicLightModulatesCreatureAndWallOccludesIt`).
+6. Camera follows smoothly with shake and zoom: follow is MET
+   (`testAlphaIgnoresDisplayClockBase` and the other `CameraInterpolationTests`). Shake is NOT
+   MET: only explosions emit events and the offsets are too small to survive cell rounding
+   (`camera-shake-visible`). Zoom is NOT MET: nothing triggers it and the projection ignores it
+   (`camera-zoom-effects`). Scrolling is still in whole cells (`camera-subpixel-follow`).
+7. Headless frame structure test: MET (`RenderFrameContractTests`, `testHeadlessNoDevice`).
+8. 60 FPS at 1920x1080 with a full world: UNVERIFIED, never measured end to end
+   (`render-frame-rate-harness`).
+
+Limits of the camera fix:
+
+- With draws and ticks both at a steady 60 Hz, the publication stamp gives a constant lag of
+  under one tick, not extra in-between positions. Smoothing shows when snapshots arrive unevenly
+  or the display draws faster than the tick rate.
+- A camera event for a tick older than the newest one drawn is still dropped, as before
+  (`camera-shake-visible`).
+- One test's time input changed: `testMultiTickGapNormalization` is now
+  `testMultiTickGapMovesWithinOneInterval`, draw time 1.25/60 instead of 1.5/60, same asserted
+  position.
+
+No showcase scenario fits: sandbox playback uses a fixed framing and bypasses the follow camera,
+and the lighting change is a test only.

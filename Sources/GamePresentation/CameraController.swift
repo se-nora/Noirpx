@@ -2,8 +2,13 @@ import Foundation
 import simd
 
 /// Camera interpolation controller.
-/// Stateful: holds previous frame, current frame, and accumulated trauma.
-/// Call `advance(currentFrame:displayTime:deltaTime:)` each display frame.
+/// Stateful: holds the previous and current tick's frames, the current tick's arrival time,
+/// and accumulated trauma. Call `advance(newFrame:displayTime:deltaTime:arrivalTime:)` each
+/// display frame.
+///
+/// The camera renders one tick behind: it moves from the previous tick's target to the newest
+/// tick's target over one tick interval measured from the newest tick's arrival, then holds the
+/// newest target exactly until a newer tick arrives.
 public struct CameraController: Sendable {
     private let perlin: PerlinNoise
     private let tickInterval: Double
@@ -11,6 +16,10 @@ public struct CameraController: Sendable {
 
     private var previousFrame: RenderFrame?
     private var currentFrame: RenderFrame?
+    /// Arrival of `currentFrame` on the caller's display clock.
+    private var arrival: Double?
+    /// Highest alpha used for the current pair, so a display time regression never moves back.
+    private var lastAlpha: Float = 0.0
     private var accumulatedTrauma: Float = 0.0
     private var frameIndex: UInt64 = 0
     private var lastProcessedEventTick: UInt64 = 0
@@ -26,22 +35,25 @@ public struct CameraController: Sendable {
 
     /// Advances the controller to the next display frame.
     /// - Parameters:
-    ///   - newFrame: The latest published render frame (may be same as currentFrame if no new tick).
-    ///   - displayTime: Current display link timestamp (seconds since boot, same clock as game loop).
+    ///   - newFrame: The latest published render frame. A frame whose tick is not newer than the
+    ///     current one (repeat, synthesized same tick, or late older frame) keeps the current pair.
+    ///   - displayTime: Any monotonic clock in seconds; only differences are used; arrivalTime is
+    ///     on the same clock.
     ///   - deltaTime: Time since last display frame (seconds).
+    ///   - arrivalTime: When `newFrame` was published; `nil` stamps a newer tick with `displayTime`.
     /// - Returns: RenderCamera for this display frame.
     public mutating func advance(
         newFrame: RenderFrame?,
         displayTime: Double,
-        deltaTime: Double
+        deltaTime: Double,
+        arrivalTime: Double? = nil
     ) -> RenderCamera {
-        // Update frame tracking
-        if let frame = newFrame {
-            if frame.tick != currentFrame?.tick {
-                // New simulation frame published
-                previousFrame = currentFrame
-                currentFrame = frame
-            }
+        // Only a newer tick starts a new pair; it is stamped with its arrival.
+        if let frame = newFrame, currentFrame.map({ frame.tick > $0.tick }) ?? true {
+            previousFrame = currentFrame
+            currentFrame = frame
+            arrival = arrivalTime ?? displayTime
+            lastAlpha = 0.0
         }
 
         // Process trauma events from the latest frame (only once per frame)
@@ -72,7 +84,8 @@ public struct CameraController: Sendable {
         }
 
         // Compute interpolated camera
-        let renderCamera = computeRenderCamera(displayTime: displayTime)
+        lastAlpha = interpolationAlpha(displayTime: displayTime)
+        let renderCamera = computeRenderCamera(alpha: lastAlpha)
         frameIndex += 1
         return renderCamera
     }
@@ -83,55 +96,34 @@ public struct CameraController: Sendable {
         zoomAnimationTicksRemaining = 60
     }
 
-    private func computeRenderCamera(displayTime: Double) -> RenderCamera {
-        // Default to current frame's camera data
-        let targetCenter = currentFrame?.camera.targetCenter ?? SIMD2<Float>(0, 0)
-        let baseZoom = currentFrame?.camera.zoom ?? 1.0
+    /// Fraction of one tick interval elapsed since the newest tick arrived, clamped to 0...1 and
+    /// never below the alpha already used for this pair. Any tick gap is covered in one interval.
+    private func interpolationAlpha(displayTime: Double) -> Float {
+        guard let arrival else { return 1.0 }
+        let elapsed = max(0.0, min(1.0, (displayTime - arrival) / tickInterval))
+        return max(lastAlpha, Float(elapsed))
+    }
 
-        // Apply zoom animation on top of base zoom
-        let animatedZoom = baseZoom * animatedZoomFactor()
-
-        // If no previous frame, snap to current (first frame)
-        guard let prev = previousFrame, let curr = currentFrame else {
-            let shakeOffset = computeShakeOffset()
-            let position = targetCenter + shakeOffset
-            return RenderCamera(
-                position: position,
-                zoom: animatedZoom,
-                columns: 100, // placeholder, caller overrides
-                rows: 100,
-                longEdgeCells: 509
-            )
+    private func computeRenderCamera(alpha: Float) -> RenderCamera {
+        // Interpolate center and base zoom from the previous to the current tick; with no previous
+        // frame (first frame) or a completed interval, use the current tick's values exactly.
+        let center: SIMD2<Float>
+        let baseZoom: Float
+        if let prev = previousFrame, let curr = currentFrame, alpha < 1.0 {
+            let prevCenter = prev.camera.targetCenter
+            let currCenter = curr.camera.targetCenter
+            center = prevCenter + (currCenter - prevCenter) * alpha
+            let prevZoom = prev.camera.zoom
+            let currZoom = curr.camera.zoom
+            baseZoom = prevZoom + (currZoom - prevZoom) * alpha
+        } else {
+            center = currentFrame?.camera.targetCenter ?? SIMD2<Float>(0, 0)
+            baseZoom = currentFrame?.camera.zoom ?? 1.0
         }
 
-        // Render one tick behind: alpha = (displayTime - tickInterval - prev.tickTime) / (curr.tickTime - prev.tickTime)
-        // tickTime = tick * tickInterval (deterministic from tick number)
-        let prevTickTime = Double(prev.tick) * tickInterval
-        let currTickTime = Double(curr.tick) * tickInterval
-        let targetTime = displayTime - tickInterval // render one tick behind
-        
-        let gapDuration = max(tickInterval, currTickTime - prevTickTime) // at least one tick
-        let rawAlpha = Float((targetTime - prevTickTime) / gapDuration)
-        let alpha = max(0.0, min(1.0, rawAlpha))
-
-        // Interpolate center
-        let prevCenter = prev.camera.targetCenter
-        let currCenter = curr.camera.targetCenter
-        let interpCenter = prevCenter + (currCenter - prevCenter) * alpha
-
-        // Add shake offset
-        let shakeOffset = computeShakeOffset()
-        let finalCenter = interpCenter + shakeOffset
-
-        // Interpolate zoom (base zoom from frames, animated zoom handled separately)
-        let prevZoom = prev.camera.zoom
-        let currZoom = curr.camera.zoom
-        let interpZoom = prevZoom + (currZoom - prevZoom) * alpha
-        let finalZoom = interpZoom * animatedZoomFactor()
-
         return RenderCamera(
-            position: finalCenter,
-            zoom: finalZoom,
+            position: center + computeShakeOffset(),
+            zoom: baseZoom * animatedZoomFactor(), // zoom animation applies on top of base zoom
             columns: 100, // placeholder, caller overrides
             rows: 100,
             longEdgeCells: 509

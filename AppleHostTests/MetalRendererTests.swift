@@ -616,6 +616,40 @@ final class MetalRendererTests: XCTestCase {
 
     // MARK: - Camera Event Queue Tests
 
+    /// The camera stamps a new tick with its publication time, so each read must return the
+    /// front value together with the time it was published, never another slot's time.
+    func testDoubleBufferReturnsPublicationTimeWithValue() {
+        let buffer = DoubleBuffer<Int>(initial: 7)
+        XCTAssertEqual(buffer.readPublished().value, 7)
+        XCTAssertEqual(buffer.readPublished().publishedAt, 0)
+
+        buffer.write(1, publishedAt: 100_000.25)
+        XCTAssertEqual(buffer.readPublished().value, 1)
+        XCTAssertEqual(buffer.readPublished().publishedAt, 100_000.25)
+
+        buffer.write(2, publishedAt: 100_000.5)
+        let second = buffer.readPublished()
+        XCTAssertEqual(second.value, 2)
+        XCTAssertEqual(second.publishedAt, 100_000.5)
+        XCTAssertEqual(buffer.read(), 2)
+        XCTAssertEqual(buffer.readUnsafe(), 2)
+
+        // The slot reused after two writes carries the new time, not the stale one.
+        buffer.write(3, publishedAt: 100_001)
+        let third = buffer.readPublished()
+        XCTAssertEqual(third.value, 3)
+        XCTAssertEqual(third.publishedAt, 100_001)
+
+        // The default stamp is the publication moment on the renderer's clock.
+        let before = ProcessInfo.processInfo.systemUptime
+        buffer.write(4)
+        let after = ProcessInfo.processInfo.systemUptime
+        let fourth = buffer.readPublished()
+        XCTAssertEqual(fourth.value, 4)
+        XCTAssertGreaterThanOrEqual(fourth.publishedAt, before)
+        XCTAssertLessThanOrEqual(fourth.publishedAt, after)
+    }
+
     /// Verifies that camera events from multiple ticks published between draws
     /// are all captured in the pending queue (skipped-tick delivery).
     func testSkippedTickCameraEventQueue() {

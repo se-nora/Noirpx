@@ -23,20 +23,18 @@ final class CameraInterpolationTests: XCTestCase {
         let _ = controller.advance(newFrame: prevFrame, displayTime: 0.0, deltaTime: 1.0/60.0)
         let _ = controller.advance(newFrame: currFrame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
 
-        // At displayTime = tickInterval (one tick behind current frame's tickTime = 1/60)
-        // targetTime = 1/60 - 1/60 = 0 → alpha = 0
+        // Tick 1 arrived at displayTime = 1/60; alpha is measured relative to arrival.
+        // At displayTime = 1/60 (arrival) → alpha = 0
         let result0 = controller.advance(newFrame: currFrame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
         XCTAssertEqual(result0.position.x, 0, accuracy: 0.001)
         XCTAssertEqual(result0.position.y, 0, accuracy: 0.001)
 
-        // At displayTime = 1.5/60 (midway between prev.tickTime=0 and curr.tickTime=1/60)
-        // targetTime = 1.5/60 - 1/60 = 0.5/60 → alpha = 0.5
+        // At displayTime = 1.5/60 (half an interval after arrival) → alpha = 0.5
         let resultMid = controller.advance(newFrame: currFrame, displayTime: 1.5/60.0, deltaTime: 0.5/60.0)
         XCTAssertEqual(resultMid.position.x, 5, accuracy: 0.001)
         XCTAssertEqual(resultMid.position.y, 5, accuracy: 0.001)
 
-        // At displayTime = 2/60 (one tick behind current frame's tickTime = 1/60)
-        // targetTime = 2/60 - 1/60 = 1/60 → alpha = 1
+        // At displayTime = 2/60 (one interval after arrival) → alpha = 1
         let result1 = controller.advance(newFrame: currFrame, displayTime: 2.0/60.0, deltaTime: 0.5/60.0)
         XCTAssertEqual(result1.position.x, 10, accuracy: 0.001)
         XCTAssertEqual(result1.position.y, 10, accuracy: 0.001)
@@ -58,8 +56,8 @@ final class CameraInterpolationTests: XCTestCase {
         let _ = controller.advance(newFrame: prevFrame, displayTime: 0.0, deltaTime: 1.0/60.0)
         let _ = controller.advance(newFrame: currFrame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
 
-        // displayTime before targetTime (targetTime = displayTime - tickInterval)
-        // At displayTime = 0.5/60, targetTime = -0.5/60 < prev.tickTime=0 → alpha = 0
+        // Tick 1 arrived at displayTime = 1/60; alpha is measured relative to arrival.
+        // At displayTime = 0.5/60 (before arrival) → alpha = 0
         let before = controller.advance(newFrame: currFrame, displayTime: 0.5/60.0, deltaTime: 1.0/60.0)
         XCTAssertEqual(before.position.x, 0, accuracy: 0.001)
         XCTAssertEqual(before.position.y, 0, accuracy: 0.001)
@@ -103,7 +101,7 @@ final class CameraInterpolationTests: XCTestCase {
         let _ = controller.advance(newFrame: prevFrame, displayTime: 0.0, deltaTime: 1.0/60.0)
         let _ = controller.advance(newFrame: currFrame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
 
-        // At displayTime = tickInterval (targetTime = 0 = prev.tickTime)
+        // At displayTime = 1/60 (tick 1's arrival, alpha = 0 relative to arrival)
         let result0 = controller.advance(newFrame: currFrame, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
         XCTAssertEqual(result0.zoom, 1.0, accuracy: 0.001)
 
@@ -199,24 +197,22 @@ final class CameraInterpolationTests: XCTestCase {
         XCTAssertEqual(r1.position.y, r2.position.y, accuracy: 0.0001)
     }
 
-    // MARK: - Multi-tick-per-frame Tests (gap normalization)
+    // MARK: - Multi-tick-per-frame Tests (gap catch-up)
 
-    func testMultiTickGapNormalization() {
+    func testMultiTickGapMovesWithinOneInterval() {
         var controller = CameraController(seed: 42)
 
         // Simulate: tick 0 published, then tick 2 published (tick 1 dropped/catch-up)
-        // Gap = 2 ticks
+        // Gap = 2 ticks, covered in one interval after tick 2's arrival
         let frame0 = makeFrame(targetCenter: SIMD2<Float>(0, 0), tick: 0)
         let frame2 = makeFrame(targetCenter: SIMD2<Float>(20, 0), tick: 2)
 
         let _ = controller.advance(newFrame: frame0, displayTime: 0.0, deltaTime: 1.0/60.0)
         let _ = controller.advance(newFrame: frame2, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
 
-        // At displayTime = 1.5/60 (midway through the 2-tick gap)
-        // prev.tickTime = 0, curr.tickTime = 2/60, gapDuration = 2/60
-        // targetTime = 1.5/60 - 1/60 = 0.5/60
-        // alpha = 0.5/60 / 2/60 = 0.25
-        let result = controller.advance(newFrame: frame2, displayTime: 1.5/60.0, deltaTime: 0.5/60.0)
+        // Tick 2 arrived at displayTime = 1/60; at displayTime = 1.25/60
+        // alpha = (1.25/60 - 1/60) / (1/60) = 0.25 relative to arrival
+        let result = controller.advance(newFrame: frame2, displayTime: 1.25/60.0, deltaTime: 0.25/60.0)
         XCTAssertEqual(result.position.x, 5, accuracy: 0.001) // 0 + 20 * 0.25
     }
 
@@ -229,11 +225,343 @@ final class CameraInterpolationTests: XCTestCase {
         let _ = controller.advance(newFrame: frame0, displayTime: 0.0, deltaTime: 1.0/60.0)
         let _ = controller.advance(newFrame: frame1, displayTime: 1.0/60.0, deltaTime: 1.0/60.0)
 
-        // At displayTime = 1.5/60, targetTime = 0.5/60
-        // prev.tickTime = 0, curr.tickTime = 1/60, gap = 1/60
-        // alpha = 0.5
+        // Tick 1 arrived at displayTime = 1/60; at displayTime = 1.5/60
+        // alpha = 0.5 relative to arrival
         let result = controller.advance(newFrame: frame1, displayTime: 1.5/60.0, deltaTime: 0.5/60.0)
         XCTAssertEqual(result.position.x, 5, accuracy: 0.001)
+    }
+
+    // MARK: - Display Clock Independence
+
+    func testAlphaIgnoresDisplayClockBase() {
+        // The host's display clock (systemUptime) is unrelated to tick * tickInterval: here it
+        // starts at 100000 s while ticks start at 0. Draws run at 120 Hz and a new tick is
+        // published on every second draw, so the draw between two publications is half an
+        // interval past the newest tick's arrival.
+        var controller = CameraController(seed: 42)
+        let displayBase = 100_000.0
+        var drawsBetweenTargets = 0
+        for draw in 0..<12 {
+            let tick = UInt64(draw / 2)
+            let frame = makeFrame(targetCenter: SIMD2<Float>(4 * Float(tick), 0), tick: tick)
+            let camera = controller.advance(
+                newFrame: frame,
+                displayTime: displayBase + Double(draw) / 120.0,
+                deltaTime: 1.0 / 120.0
+            )
+            guard tick > 0 else { continue }
+            let previousTarget = 4 * Float(tick - 1)
+            let currentTarget = 4 * Float(tick)
+            XCTAssertGreaterThanOrEqual(camera.position.x, previousTarget, "draw \(draw)")
+            XCTAssertLessThanOrEqual(camera.position.x, currentTarget, "draw \(draw)")
+            if camera.position.x > previousTarget + 0.001 && camera.position.x < currentTarget - 0.001 {
+                drawsBetweenTargets += 1
+            }
+        }
+        // Ticks 1...5 each get one mid-interval draw strictly between consecutive targets.
+        XCTAssertEqual(drawsBetweenTargets, 5, "Mid-interval draws must land strictly between consecutive targets")
+    }
+
+    func testSameResultsAtAnyClockAndTickBase() {
+        // One uneven draw sequence (draws 0.37 interval apart, a new tick each interval) replayed
+        // on three bases. The target track is the same in all three: 4 cells per tick counted
+        // from the run's first tick, so a loaded save at tick 1,000,000 keeps small coordinates.
+        func positions(displayBase: Double, firstTick: UInt64) -> [SIMD2<Float>] {
+            var controller = CameraController(seed: 42)
+            return (0..<40).map { draw in
+                let elapsedIntervals = Double(draw) * 0.37
+                let tick = firstTick + UInt64(elapsedIntervals.rounded(.down))
+                return controller.advance(
+                    newFrame: makeMovingFrame(tick: tick, firstTick: firstTick),
+                    displayTime: displayBase + elapsedIntervals / 60.0,
+                    deltaTime: 0.37 / 60.0
+                ).position
+            }
+        }
+        let reference = positions(displayBase: 0, firstTick: 0)
+        let farClock = positions(displayBase: 100_000, firstTick: 0)
+        let loadedSave = positions(displayBase: 2, firstTick: 1_000_000)
+
+        let movingDraws = reference.filter { $0.x.rounded() != $0.x }.count
+        XCTAssertGreaterThan(movingDraws, 10, "The sequence must include sub-tick positions")
+        for draw in reference.indices {
+            XCTAssertEqual(farClock[draw].x, reference[draw].x, accuracy: 0.001, "display offset, draw \(draw)")
+            XCTAssertEqual(farClock[draw].y, reference[draw].y, accuracy: 0.001, "display offset, draw \(draw)")
+            XCTAssertEqual(loadedSave[draw].x, reference[draw].x, accuracy: 0.001, "tick base, draw \(draw)")
+            XCTAssertEqual(loadedSave[draw].y, reference[draw].y, accuracy: 0.001, "tick base, draw \(draw)")
+        }
+    }
+
+    func testStillTargetIsExact() {
+        // Ticks 0...4 move the target 4 cells each; from tick 4 on it stays at (16, 3).
+        var controller = CameraController(seed: 42)
+        for draw in 0..<20 {
+            let tick = UInt64(draw / 2)
+            let target = SIMD2<Float>(4 * Float(min(tick, 4)), 3)
+            let camera = controller.advance(
+                newFrame: makeFrame(targetCenter: target, tick: tick),
+                displayTime: 100_000 + Double(draw) / 120.0,
+                deltaTime: 1.0 / 120.0
+            )
+            // Tick 5 is the second tick with the still target: both pair ends are (16, 3).
+            if tick >= 5 {
+                XCTAssertEqual(camera.position, SIMD2<Float>(16, 3), "draw \(draw)")
+            }
+        }
+    }
+
+    func testStallReturnsNewestTickExactly() {
+        let interval = 1.0 / 60.0
+        let displayBase = 100_000.0
+        var controller = CameraController(seed: 42)
+        let _ = controller.advance(newFrame: makeMovingFrame(tick: 0), displayTime: displayBase, deltaTime: interval)
+        let _ = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: displayBase + interval, deltaTime: interval)
+        // No new tick for more than one interval after tick 1's arrival: tick 1's target exactly.
+        for stalled in [1.25, 2.0, 5.0, 60.0] {
+            let camera = controller.advance(
+                newFrame: makeMovingFrame(tick: 1),
+                displayTime: displayBase + interval * (1 + stalled),
+                deltaTime: interval
+            )
+            XCTAssertEqual(camera.position, SIMD2<Float>(4, 0), "stalled \(stalled) intervals")
+        }
+
+        // A 2...4 tick gap is covered within one interval of its arrival, then held exactly.
+        for gap in UInt64(2)...4 {
+            var gapController = CameraController(seed: 42)
+            let _ = gapController.advance(newFrame: makeMovingFrame(tick: 0), displayTime: displayBase, deltaTime: interval)
+            let gapArrival = displayBase + Double(gap) * interval
+            let _ = gapController.advance(newFrame: makeMovingFrame(tick: gap), displayTime: gapArrival, deltaTime: interval)
+            let midway = gapController.advance(
+                newFrame: makeMovingFrame(tick: gap),
+                displayTime: gapArrival + 0.5 * interval,
+                deltaTime: 0.5 * interval
+            )
+            XCTAssertEqual(midway.position.x, 2 * Float(gap), accuracy: 0.001, "gap \(gap) midway")
+            for stalled in [1.25, 3.0] {
+                let camera = gapController.advance(
+                    newFrame: makeMovingFrame(tick: gap),
+                    displayTime: gapArrival + stalled * interval,
+                    deltaTime: interval
+                )
+                XCTAssertEqual(camera.position, SIMD2<Float>(4 * Float(gap), 0), "gap \(gap) stalled \(stalled)")
+            }
+        }
+    }
+
+    func testUnevenArrivalMonotonicNoOvershoot() {
+        // Seeded uneven host timing: draw gaps of 0.25...1.75 intervals, 0...3 ticks published per
+        // draw at a random moment inside the gap, late older-tick frames, and same-tick
+        // synthesized advances with deltaTime 0. The target only moves forward, so the camera
+        // must never move backwards nor pass the newest delivered target.
+        let interval = 1.0 / 60.0
+        var random = SplitMix64(seed: 0x5EED_CA3E_2A)
+        func unit() -> Double { Double(random.next() >> 11) / Double(UInt64(1) << 53) }
+
+        var controller = CameraController(seed: 42)
+        var displayTime = 100_000.0
+        var deliveredTick: UInt64 = 0
+        var newestTick: UInt64 = 0
+        var publishedAt = displayTime
+        var lastX = controller.advance(newFrame: makeMovingFrame(tick: 0), displayTime: displayTime, deltaTime: interval).position.x
+        var drawsBetweenTargets = 0
+
+        func observe(_ camera: RenderCamera, _ label: String) {
+            XCTAssertGreaterThanOrEqual(camera.position.x, lastX, "moved backwards: \(label)")
+            XCTAssertLessThanOrEqual(camera.position.x, 4 * Float(deliveredTick), "overshot: \(label)")
+            XCTAssertEqual(camera.position.y, 0, "\(label)")
+            lastX = camera.position.x
+        }
+
+        for draw in 0..<2_000 {
+            let drawGap = interval * (0.25 + 1.5 * unit())
+            displayTime += drawGap
+            let published = random.next() % 4
+            if published > 0 {
+                newestTick += published
+                publishedAt = displayTime - drawGap * unit()
+            }
+            if random.next() % 6 == 0, deliveredTick > 0 {
+                // A late frame older than the current tick reaches the controller.
+                let lateTick = deliveredTick - 1 - random.next() % min(deliveredTick, 3)
+                let late = makeFrame(targetCenter: SIMD2<Float>(-100, 0), tick: lateTick)
+                observe(controller.advance(newFrame: late, displayTime: displayTime, deltaTime: drawGap), "late, draw \(draw)")
+            }
+            deliveredTick = newestTick
+            if random.next() % 3 == 0 {
+                // The host synthesizes the newest tick for its events before the real advance.
+                observe(
+                    controller.advance(
+                        newFrame: makeMovingFrame(tick: newestTick),
+                        displayTime: displayTime,
+                        deltaTime: 0,
+                        arrivalTime: publishedAt
+                    ),
+                    "synthesized, draw \(draw)"
+                )
+            }
+            let camera = controller.advance(
+                newFrame: makeMovingFrame(tick: newestTick),
+                displayTime: displayTime,
+                deltaTime: drawGap,
+                arrivalTime: publishedAt
+            )
+            observe(camera, "draw \(draw)")
+            if camera.position.x.rounded() != camera.position.x { drawsBetweenTargets += 1 }
+        }
+        XCTAssertGreaterThan(drawsBetweenTargets, 100, "Uneven timing must still produce sub-tick motion")
+
+        // After the last tick, a stall longer than one interval holds the newest target exactly.
+        let held = controller.advance(
+            newFrame: makeMovingFrame(tick: newestTick),
+            displayTime: displayTime + 1.5 * interval,
+            deltaTime: 1.5 * interval
+        )
+        XCTAssertEqual(held.position, SIMD2<Float>(4 * Float(newestTick), 0))
+    }
+
+    func testOlderTickKeepsPairAndTrauma() {
+        let interval = 1.0 / 60.0
+        let displayBase = 100_000.0
+
+        // Without trauma: a late tick-0 frame with another target does not move the camera back.
+        var plain = CameraController(seed: 42)
+        let _ = plain.advance(newFrame: makeMovingFrame(tick: 0), displayTime: displayBase, deltaTime: interval)
+        let _ = plain.advance(newFrame: makeMovingFrame(tick: 1), displayTime: displayBase + interval, deltaTime: interval)
+        let midway = plain.advance(newFrame: makeMovingFrame(tick: 1), displayTime: displayBase + 1.5 * interval, deltaTime: 0.5 * interval)
+        XCTAssertEqual(midway.position.x, 2, accuracy: 0.001)
+        let lateTarget = makeFrame(targetCenter: SIMD2<Float>(-40, 0), tick: 0)
+        let afterLate = plain.advance(newFrame: lateTarget, displayTime: displayBase + 1.75 * interval, deltaTime: 0.25 * interval)
+        XCTAssertEqual(afterLate.position.x, 3, accuracy: 0.001, "Late older frame keeps the pair and its arrival")
+
+        // With trauma: the subject gets a late tick-0 frame carrying its own event, the control
+        // re-receives tick 1 instead. Identical output means the pair, trauma, and event
+        // bookkeeping are unchanged by the late frame (no re-delivery, no older event).
+        let eventFrame = makeFrame(
+            targetCenter: SIMD2<Float>(4, 0),
+            tick: 1,
+            events: [CameraEvent(kind: .playerHit, tick: 1)]
+        )
+        let lateEventFrame = makeFrame(
+            targetCenter: SIMD2<Float>(-40, 0),
+            tick: 0,
+            events: [CameraEvent(kind: .playerHit, tick: 0)]
+        )
+        func primed() -> CameraController {
+            var controller = CameraController(seed: 42)
+            let _ = controller.advance(newFrame: makeMovingFrame(tick: 0), displayTime: displayBase, deltaTime: interval)
+            let _ = controller.advance(newFrame: eventFrame, displayTime: displayBase + interval, deltaTime: interval)
+            return controller
+        }
+        var subject = primed()
+        var control = primed()
+        let late = subject.advance(newFrame: lateEventFrame, displayTime: displayBase + 1.5 * interval, deltaTime: 0.5 * interval)
+        let held = control.advance(newFrame: eventFrame, displayTime: displayBase + 1.5 * interval, deltaTime: 0.5 * interval)
+        XCTAssertNotEqual(held.position, SIMD2<Float>(2, 0), "Trauma shake must be observable")
+        XCTAssertEqual(late.position, held.position)
+        XCTAssertEqual(late.zoom, held.zoom)
+
+        let followUps: [(intervals: Double, frame: RenderFrame)] = [
+            (2.0, eventFrame),
+            (2.5, makeMovingFrame(tick: 2)),
+            (3.0, makeMovingFrame(tick: 2)),
+            (4.0, makeMovingFrame(tick: 2)),
+        ]
+        for followUp in followUps {
+            let displayTime = displayBase + followUp.intervals * interval
+            let subjectCamera = subject.advance(newFrame: followUp.frame, displayTime: displayTime, deltaTime: 0.5 * interval)
+            let controlCamera = control.advance(newFrame: followUp.frame, displayTime: displayTime, deltaTime: 0.5 * interval)
+            XCTAssertEqual(subjectCamera.position, controlCamera.position, "at \(followUp.intervals) intervals")
+        }
+    }
+
+    func testSixtyHertzPublicationPhaseGivesSubTickMotion() {
+        // Default vsync at 60 Hz equals the tick rate. Each tick is published 0.4 interval before
+        // the draw that first reads it, so every draw is 40 % of the way to the newest target.
+        let interval = 1.0 / 60.0
+        var controller = CameraController(seed: 42)
+        for draw in 0..<10 {
+            let tick = UInt64(draw)
+            let drawTime = 100_000 + Double(draw) * interval
+            let camera = controller.advance(
+                newFrame: makeMovingFrame(tick: tick),
+                displayTime: drawTime,
+                deltaTime: interval,
+                arrivalTime: drawTime - 0.4 * interval
+            )
+            guard tick > 0 else { continue }
+            XCTAssertEqual(camera.position.x, 4 * Float(tick) - 2.4, accuracy: 0.001, "draw \(draw)")
+        }
+    }
+
+    func testSynthesizedSameTickDoesNotRestampPair() {
+        let interval = 1.0 / 60.0
+        let displayBase = 100_000.0
+        var controller = CameraController(seed: 42)
+        let _ = controller.advance(newFrame: makeMovingFrame(tick: 0), displayTime: displayBase, deltaTime: interval, arrivalTime: displayBase)
+
+        // The host synthesizes tick 1 for its events (deltaTime 0), then advances with the real
+        // tick-1 frame at the same frame start; the real advance carries a later stamp.
+        let drawTime = displayBase + interval
+        let _ = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: drawTime, deltaTime: 0, arrivalTime: drawTime - 0.25 * interval)
+        let real = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: drawTime, deltaTime: interval, arrivalTime: drawTime)
+        XCTAssertEqual(real.position.x, 1, accuracy: 0.001, "alpha 0.25 from the synthesized frame's arrival")
+
+        // Next draw: another synthesized tick-1 advance with a later stamp still keeps the arrival.
+        let nextDraw = drawTime + 0.5 * interval
+        let _ = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: nextDraw, deltaTime: 0, arrivalTime: nextDraw)
+        let later = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: nextDraw, deltaTime: 0.5 * interval, arrivalTime: nextDraw)
+        XCTAssertEqual(later.position.x, 3, accuracy: 0.001, "alpha 0.75 from the original arrival")
+    }
+
+    func testDuplicateTickHoldsPair() {
+        let interval = 1.0 / 60.0
+        let displayBase = 100_000.0
+        var controller = CameraController(seed: 42)
+        let _ = controller.advance(newFrame: makeMovingFrame(tick: 0), displayTime: displayBase, deltaTime: interval)
+        let _ = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: displayBase + interval, deltaTime: interval)
+
+        // A repeated tick 1 with different data neither replaces the pair nor restamps arrival.
+        let duplicate = makeFrame(targetCenter: SIMD2<Float>(100, 50), zoom: 3, tick: 1)
+        let mid = controller.advance(newFrame: duplicate, displayTime: displayBase + 1.5 * interval, deltaTime: 0.5 * interval)
+        XCTAssertEqual(mid.position.x, 2, accuracy: 0.001)
+        XCTAssertEqual(mid.position.y, 0, accuracy: 0.001)
+        XCTAssertEqual(mid.zoom, 1, accuracy: 0.001)
+        let threeQuarters = controller.advance(newFrame: duplicate, displayTime: displayBase + 1.75 * interval, deltaTime: 0.25 * interval)
+        XCTAssertEqual(threeQuarters.position.x, 3, accuracy: 0.001)
+        let done = controller.advance(newFrame: duplicate, displayTime: displayBase + 2.5 * interval, deltaTime: 0.75 * interval)
+        XCTAssertEqual(done.position, SIMD2<Float>(4, 0))
+        XCTAssertEqual(done.zoom, 1)
+    }
+
+    func testFirstFrameSnaps() {
+        let target = SIMD2<Float>(12.5, -3)
+        let cases: [(displayTime: Double, arrivalTime: Double?)] = [
+            (0, nil),
+            (100_000, nil),
+            (100_000, 100_005), // published after the frame start
+            (2, 1),
+        ]
+        for (index, timing) in cases.enumerated() {
+            var controller = CameraController(seed: 42)
+            let camera = controller.advance(
+                newFrame: makeFrame(targetCenter: target, zoom: 1.5, tick: 1_000_000),
+                displayTime: timing.displayTime,
+                deltaTime: 1.0 / 60.0,
+                arrivalTime: timing.arrivalTime
+            )
+            XCTAssertEqual(camera.position, target, "case \(index)")
+            XCTAssertEqual(camera.zoom, 1.5, "case \(index)")
+
+            // The next tick, published after this draw's frame start, starts from the first target.
+            let next = controller.advance(
+                newFrame: makeFrame(targetCenter: target + SIMD2<Float>(4, 0), zoom: 1.5, tick: 1_000_001),
+                displayTime: timing.displayTime + 1.0 / 60.0,
+                deltaTime: 1.0 / 60.0,
+                arrivalTime: timing.displayTime + 1.5 / 60.0
+            )
+            XCTAssertEqual(next.position, target, "case \(index): alpha 0 before publication")
+        }
     }
 
     // MARK: - Zoom Animation Tests
@@ -501,6 +829,11 @@ final class CameraInterpolationTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Frame whose target moves 4 cells per tick along x, counted from `firstTick`.
+    private func makeMovingFrame(tick: UInt64, firstTick: UInt64 = 0) -> RenderFrame {
+        makeFrame(targetCenter: SIMD2<Float>(4 * Float(tick - firstTick), 0), tick: tick)
+    }
 
     private func makeFrame(
         targetCenter: SIMD2<Float> = .zero,

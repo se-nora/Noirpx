@@ -27,6 +27,8 @@ has to reach what the player sees and casts with.
 3. The perk panel text covers all perks.
 4. The HUD spell cost (`InGameComponents.swift`) shows the effective cost, not
    the base `manaCost`, so it matches what `spellEfficiency` actually spends.
+5. The `WandController` block in `docs/interfaces/spells-crafting.md` also
+   lists `init(wand:manaPool:seed:wandIndex:)`.
 
 ## Acceptance
 

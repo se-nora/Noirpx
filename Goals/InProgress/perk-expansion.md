@@ -88,3 +88,5 @@ Limits and unverified:
   predates the change.
 - A sandbox layout with a levitation perk starts at 180 energy, not at its
   maximum.
+- The levitation recharge fix has tests on the branch but none was shown
+  failing on the old code.

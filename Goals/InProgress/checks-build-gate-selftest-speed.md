@@ -1,7 +1,7 @@
 ---
 id: checks-build-gate-selftest-speed
 title: Cut the checks build gate self-test runtime
-status: todo
+status: inprogress
 priority: 5
 complexity: 4
 track: infra

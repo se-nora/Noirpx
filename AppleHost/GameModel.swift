@@ -1837,15 +1837,14 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
     private var runWallStart = 0.0   // wall time when current run started (seconds)
 
     /// Scan `chunks` for materials not yet discovered, observing any found.
-    /// A streamed run (residency mask set) holds up to 289 chunks, so only the
-    /// chunks within `StreamedWorld.visibleRadius` of the camera focus (which
-    /// contain the view) are scanned.
+    /// A streamed run (residency mask set) holds up to 361 chunks, so only
+    /// the chunks of the 509-cell view centered on the camera focus are
+    /// scanned.
     private func scanAndDiscover(bundle: SnapshotBundle) {
         guard !materialDiscovery.discovered.isSuperset(of: drawableMaterials) else { return }
         let undiscovered = drawableMaterials.subtracting(materialDiscovery.discovered)
-        let scanRegion: ChunkRegion? = bundle.residentChunks == nil ? nil : StreamedWorld.chunkWindow(
-            around: StreamedRun.focus(forCameraCenter: bundle.character.cameraCenter),
-            radius: StreamedWorld.visibleRadius
+        let scanRegion: ChunkRegion? = bundle.residentChunks == nil ? nil : StreamedRunCamera.visibleChunks(
+            focus: StreamedRun.focus(forCameraCenter: bundle.character.cameraCenter)
         )
         var found = Set<SimulationCore.Material>()
         for chunk in bundle.snapshot.fullChunks where scanRegion?.contains(chunk.position) ?? true {

@@ -31,6 +31,10 @@ final class SimulationWorker {
     /// `streamedRun` is non-nil. Mutated in place: a copy would share the
     /// world's chunk storage and force a copy-on-write of it.
     private var streamedRun: StreamedRun?
+    /// The current streamed run's camera, the run's residency input: fresh at
+    /// every streamed run start, advanced once per successful step. Written
+    /// only here; internal so tests can read it.
+    private(set) var streamedRunCamera = StreamedRunCamera()
     /// Set once the current streamed run's advance has thrown and been logged.
     private var streamedRunFailureLogged = false
     private var scheduler = FixedTickScheduler()
@@ -42,6 +46,9 @@ final class SimulationWorker {
     private var totalSteps: UInt64 = 0
     private var runDeathCaptured = false
     private var currentSeed: UInt64 = 42
+    /// Build-and-write time of the previous tick's bundle, published by the next
+    /// one: a bundle cannot hold its own. Zero at a run start (not a sample).
+    private var lastPublishTimeUs: UInt64 = 0
     private var caveRunSession: CaveRunSession
     
     // Previous snapshot for dirty rect computation
@@ -526,14 +533,19 @@ final class SimulationWorker {
     /// emits error progress and writes `.empty`.
     private func applyStreamedRunControl(seed: UInt64, start: StreamedRun.Start) {
         do {
-            let newRun = try StreamedRun(seed: seed, start: start, workers: caveRunSession.phasedWorkerCount)
+            var camera = StreamedRunCamera()
+            let newRun = try StreamedRun(seed: seed, start: start, workers: caveRunSession.phasedWorkerCount) {
+                camera.residency(focus: $0)
+            }
             caveRun = nil
             streamedRun = newRun
+            streamedRunCamera = camera
             resetPaintedBlast()
             caveRunSession.seed = seed
             streamedRunFailureLogged = false
             scheduler.reset()
             totalSteps = 0
+            lastPublishTimeUs = 0
             let wand = WandFactory.startingWand(seed: seed)
             let wc = WandController(
                 wand: wand,
@@ -614,6 +626,7 @@ final class SimulationWorker {
         runDeathCaptured = false
         scheduler.reset()
         totalSteps = 0
+        lastPublishTimeUs = 0
         // Initialize wandController unconditionally — safe even in sanctuary
         // (no aim/cast commands are sent there), avoids nil on edge paths.
         let activeWand = newRun.wands[0]
@@ -788,7 +801,7 @@ final class SimulationWorker {
             &run,
             wandController: wandController ?? WandController(),
             tickTimeUs: tickTimeUs,
-            publishTimeUs: nowUs() - publishStartUs,
+            publishTimeUs: lastPublishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: worldBounds,
@@ -796,6 +809,7 @@ final class SimulationWorker {
             runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
+        lastPublishTimeUs = nowUs() - publishStartUs
         onBundlePublished?(bundle)
 
         caveRun = run
@@ -803,8 +817,8 @@ final class SimulationWorker {
 
     /// `advanceRun` for the streamed run: wand, commands, casts and held
     /// paint, then one step, publishing the bundle. Mutates `streamedRun` in
-    /// place. A throwing step leaves the run unchanged, is logged once per run
-    /// and publishes nothing.
+    /// place. A throwing step leaves the run and its camera unchanged, is
+    /// logged once per run and publishes nothing.
     private func advanceStreamedRun() {
         var payload = inputSlot.consumeTransient()
         let controls = payload.controls
@@ -861,13 +875,17 @@ final class SimulationWorker {
             break
         }
 
+        // The camera's view and priorities are built inside the timed step;
+        // a throwing step drops the advanced copy with the step.
         let tickStartUs = nowUs()
+        var camera = streamedRunCamera
         do {
             try streamedRun?.advance(
                 horizontal: controls.horizontal,
                 jump: controls.jump,
                 heldJump: controls.heldJump
-            )
+            ) { camera.residency(focus: $0) }
+            streamedRunCamera = camera
         } catch {
             if !streamedRunFailureLogged {
                 streamedRunFailureLogged = true
@@ -886,12 +904,13 @@ final class SimulationWorker {
             wandController: wandController ?? WandController(),
             activePerks: grantedPerks,
             tickTimeUs: tickTimeUs,
-            publishTimeUs: nowUs() - publishStartUs,
+            publishTimeUs: lastPublishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             runGeneration: runGeneration
         )
         doubleBuffer.write(bundle)
+        lastPublishTimeUs = nowUs() - publishStartUs
         onBundlePublished?(bundle)
     }
 
@@ -912,6 +931,7 @@ final class SimulationWorker {
         resetPaintedBlast()
         scheduler.reset()
         totalSteps = 0
+        lastPublishTimeUs = 0
         do {
             sandboxRunner = try SandboxRunner(scenario: scenario)
             publishSandbox(tickTimeUs: 0)
@@ -958,7 +978,7 @@ final class SimulationWorker {
             &run,
             wandController: WandController(),
             tickTimeUs: tickTimeUs,
-            publishTimeUs: nowUs() - publishStartUs,
+            publishTimeUs: lastPublishTimeUs,
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
             worldBounds: FixtureViewport.CellRange(x: 0...cave.worldWidth - 1,
@@ -974,6 +994,7 @@ final class SimulationWorker {
             )
         )
         doubleBuffer.write(bundle)
+        lastPublishTimeUs = nowUs() - publishStartUs
         onBundlePublished?(bundle)
     }
 

@@ -116,11 +116,15 @@ the running app cover is in that section's "Verification status" paragraph.
   `.nextLevel`, `.exitSanctuary`, `.purchaseSanctuaryOffer` and `.grantGold`
   do nothing.
   The streamed run is mutated in place (never copied: its chunk table has
-  131,072 slots).
+  131,072 slots). Beside it the worker owns the run's `StreamedRunCamera`,
+  fresh at every streamed run start: its viewport history belongs to one run.
 - **Tick:** `advanceStreamedRun` mirrors the Cave Run step: input, wand,
   commands, casts from the body center, the held brush (strokes are clipped to
   the simulated region, not to `activeChunks`), then
-  `StreamedRun.advance`. `StreamedRun.advance` itself is transactional, but the
+  `StreamedRun.advance`. Inside that step, after the character moves, the run
+  asks a copy of the camera for the residency of the post-move focus, so the
+  world never installs for a stale view; the worker keeps the copy only if the
+  step succeeds. `StreamedRun.advance` itself is transactional, but the
   worker has already ticked the wand, enqueued brush work and spawned projectiles
   before calling it, so those effects are not rolled back. A throw is treated
   as an invariant violation: it is logged once per run and nothing is
@@ -140,8 +144,8 @@ the running app cover is in that section's "Verification status" paragraph.
   chunks, and draws `UnloadedChunkFill` over `plan.unloaded` after the base
   layer (rules in [World streaming](world-streaming.md#streamed-run-in-the-app)).
 - **Map and discovery:** `GameModel` creates no `WorldMap` when
-  `residentChunks` is non-nil, and `scanAndDiscover` scans only the chunks
-  within `visibleRadius` of the focus.
+  `residentChunks` is non-nil, and `scanAndDiscover` scans only the chunks of
+  the 509-cell view around the focus (`StreamedRunCamera.visibleChunks`).
 
 #### Hold-to-draw input (this increment, v0.31.0)
 

@@ -35,7 +35,8 @@ final class StreamedViewportTests: XCTestCase {
     }
 
     func testSpawnRowClampsToTopEdge() throws {
-        let run = try StreamedRun(seed: 7)
+        var camera = StreamedRunCamera()
+        let run = try StreamedRun(seed: 7) { camera.residency(focus: $0) }
         let view = try viewport(1920, 1080, center: run.character.cameraCenter)
         XCTAssertEqual(view.rows, 286)
         XCTAssertEqual(view.center.y, -143)
@@ -47,7 +48,8 @@ final class StreamedViewportTests: XCTestCase {
     }
 
     func testDepthCentersOnCharacter() throws {
-        let run = try StreamedRun(seed: 7, start: .corridor(depth: 2_048))
+        var camera = StreamedRunCamera()
+        let run = try StreamedRun(seed: 7, start: .corridor(depth: 2_048)) { camera.residency(focus: $0) }
         let center = run.character.cameraCenter
         let view = try viewport(1920, 1080, center: center)
         XCTAssertEqual(view.center, center)
@@ -76,6 +78,7 @@ final class StreamedViewportTests: XCTestCase {
             (1920, 1080), (1080, 1920), (509, 509), (2048, 1536), (1170, 2532),
         ]
         let offsets = [(0, 0), (16, 16), (-16, 16), (16, -16), (-16, -16), (16, 0), (0, -16)]
+        var widestLagGap = 0
         for (width, height) in drawables {
             for x in sampleXs {
                 for y in sampleYs {
@@ -83,6 +86,7 @@ final class StreamedViewportTests: XCTestCase {
                     let focus = StreamedRun.focus(forCameraCenter: target)
                     let tight = try viewport(width, height, center: target)
                     let inner = StreamedWorld.chunkWindow(around: focus, radius: StreamedWorld.visibleRadius)
+                    let visible = StreamedRunCamera.visibleChunks(focus: focus)
                     for chunk in tight.visibleChunks.positions {
                         XCTAssertTrue(inner.x.contains(chunk.x) && inner.y.contains(chunk.y),
                                       "\(width)x\(height) target (\(x), \(y)) chunk \(chunk)")
@@ -92,6 +96,7 @@ final class StreamedViewportTests: XCTestCase {
                     for (dx, dy) in offsets {
                         let lagged = try viewport(width, height, center: CellPosition(x: x + dx, y: y + dy))
                         for chunk in lagged.visibleChunks.positions {
+                            widestLagGap = max(widestLagGap, StreamedWorld.chunkGap(chunk, to: visible))
                             XCTAssertTrue(wider.x.contains(chunk.x) && wider.y.contains(chunk.y),
                                           "\(width)x\(height) target (\(x), \(y)) lag (\(dx), \(dy)) chunk \(chunk)")
                         }
@@ -99,6 +104,9 @@ final class StreamedViewportTests: XCTestCase {
                 }
             }
         }
-        XCTAssertLessThanOrEqual(StreamedWorld.visibleRadius + 1, StreamedWorld.wantedRadius)
+        // The lag reaches one chunk past the visible range a streamed run
+        // streams around, inside the band it loads.
+        XCTAssertEqual(widestLagGap, 1)
+        XCTAssertLessThanOrEqual(widestLagGap, StreamedWorld.priorityLoadGap)
     }
 }

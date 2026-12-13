@@ -6,7 +6,9 @@ import SimulationCore
 /// Per tick, in declaration order, the tick's actions apply: `move` sets the
 /// held direction, `jump` jumps this tick, `levitate` sets the held jump. Then
 /// the streamed run advances once: the character moves, the world ticks and
-/// streams around the new focus. The runner has no randomness of its own; the
+/// streams the chunks the runner's residency source ranks for the new focus.
+/// Callers pass a fresh GamePresentation `StreamedRunCamera`, the residency
+/// the app's streamed run uses. The runner has no randomness of its own; the
 /// world generator's seed is the only source.
 public struct StreamedSandboxRunner {
     public let scenario: SandboxScenario
@@ -17,22 +19,27 @@ public struct StreamedSandboxRunner {
     public private(set) var tick: Int = 0
     /// Chunks installed by the steps so far (the start's install excluded).
     public private(set) var installsAfterStart: Int = 0
+    private var residency: any StreamedRunResidencySource
     private var heldMove: Int = 0
     private var heldJump = false
     private let actionsByTick: [Int: [SandboxAction]]
 
     public var isFinished: Bool { tick >= scenario.durationTicks }
 
+    /// - Parameter residency: a fresh source; the runner calls it once for
+    ///   the start and once per step.
     /// - Throws: `SandboxError.wrongRunKind` for a Cave Run scenario, before
     ///   validation; then the first validation error.
-    public init(scenario: SandboxScenario) throws {
+    public init(scenario: SandboxScenario, residency: some StreamedRunResidencySource) throws {
         guard let streamed = scenario.streamed else {
             throw SandboxError.wrongRunKind(id: scenario.id, actual: scenario.runKind)
         }
         try scenario.validate()
         self.scenario = scenario
         self.streamed = streamed
-        run = try StreamedRun(seed: scenario.seed, start: streamed.start)
+        var source = residency
+        run = try StreamedRun(seed: scenario.seed, start: streamed.start) { source.residency(focus: $0) }
+        self.residency = source
         actionsByTick = scenario.actionsByTick
     }
 
@@ -55,7 +62,11 @@ public struct StreamedSandboxRunner {
                 throw SandboxError.actionNotSupportedInStreamedRun(tick: tick)
             }
         }
-        let report = try run.advance(horizontal: heldMove, jump: jump, heldJump: heldJump)
+        var source = residency
+        let report = try run.advance(horizontal: heldMove, jump: jump, heldJump: heldJump) {
+            source.residency(focus: $0)
+        }
+        residency = source
         installsAfterStart += report.installed.count
         tick += 1
     }

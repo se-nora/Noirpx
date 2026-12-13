@@ -1,4 +1,5 @@
 import Foundation
+import GamePresentation
 import SandboxScenarios
 
 /// Writes the committed end-state fingerprints: one `<id>.txt` per catalog
@@ -20,7 +21,7 @@ enum FingerprintRecorder {
             let name = "\(scenario.id).txt"
             current.insert(name)
             let url = root.appendingPathComponent(name)
-            let text = try scenario.endStateFingerprint() + "\n"
+            let text = try scenario.endStateFingerprint(streamedResidency: StreamedRunCamera()) + "\n"
             guard (try? String(contentsOf: url, encoding: .utf8)) != text else { continue }
             try text.write(to: url, atomically: true, encoding: .utf8)
             changed.append(name)

@@ -4,6 +4,83 @@ import GamePresentation
 import SimulationCore
 @testable import Noirpx
 
+// The two controllers below are copies of the SwiftPM `StreamedRunTests`
+// controllers: this test target cannot import that test module.
+
+/// Walks toward the guide corridor's center one row below the character and
+/// falls down it; jumps when a sideways move has been blocked for four ticks.
+private struct DescentController {
+    let generator: StreamedWorldGenerator
+    private var lastX: Int?
+    private var lastHorizontal = 0
+    private var blockedTicks = 0
+
+    init(generator: StreamedWorldGenerator) {
+        self.generator = generator
+    }
+
+    mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool) {
+        let position = character.position
+        blockedTicks = lastHorizontal != 0 && position.x == lastX ? blockedTicks + 1 : 0
+        let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
+        let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
+        lastX = position.x
+        lastHorizontal = horizontal
+        return (horizontal, character.grounded && horizontal != 0 && blockedTicks >= 4)
+    }
+}
+
+/// Walks one way along a gallery; jumps after four blocked ticks and holds
+/// the jump (levitates) after twelve. Still grounded after eight blocked
+/// ticks means the jump hit an overhang at the foot of the wall: it backs
+/// off 8, 12, 16 or 4 ticks, then takes a running jump held until it lands.
+private struct GalleryController {
+    private enum Phase {
+        case walk
+        case retreat(ticks: Int)
+        case leap(jumped: Bool)
+    }
+
+    let direction: Int
+    private var lastX: Int?
+    private var blockedTicks = 0
+    private var phase = Phase.walk
+    private var retreats = 0
+
+    init(direction: Int) {
+        self.direction = direction
+    }
+
+    mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool, heldJump: Bool) {
+        blockedTicks = character.position.x == lastX ? blockedTicks + 1 : 0
+        lastX = character.position.x
+        switch phase {
+        case .retreat(let ticks):
+            phase = ticks > 1 ? .retreat(ticks: ticks - 1) : .leap(jumped: false)
+            return (-direction, false, false)
+        case .leap(let jumped):
+            if !jumped {
+                phase = .leap(jumped: true)
+                return (direction, character.grounded, true)
+            }
+            if !character.grounded {
+                return (direction, false, true)
+            }
+            phase = .walk
+            blockedTicks = 0
+        case .walk:
+            break
+        }
+        if character.grounded && blockedTicks >= 8 {
+            retreats += 1
+            phase = .retreat(ticks: 4 * (1 + retreats % 4))
+            blockedTicks = 0
+            return (-direction, false, false)
+        }
+        return (direction, character.grounded && blockedTicks >= 4, blockedTicks >= 12)
+    }
+}
+
 /// Host side of the streamed run: the `SnapshotBundle` it publishes.
 final class StreamedRunHostTests: XCTestCase {
 
@@ -20,9 +97,10 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     func testStreamedBundleCarriesMaskBoundsAndNeutralFields() throws {
-        var run = try StreamedRun(seed: Self.seed)
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed) { camera.residency(focus: $0) }
         for _ in 0..<3 {
-            try run.advance(horizontal: 0, jump: false)
+            try run.advance(horizontal: 0, jump: false) { camera.residency(focus: $0) }
         }
         let wandController = makeWandController(seed: Self.seed)
         let bundle = SnapshotBundle.from(
@@ -36,16 +114,20 @@ final class StreamedRunHostTests: XCTestCase {
         )
 
         // Residency mask: the run's resident set, a superset of the published
-        // chunks; a chunk beyond the keep radius is in neither.
+        // chunks. It holds the in-world chunks of the view and its critical
+        // border; a chunk on the focus row one past the load gap of the view
+        // is never installed by a run that stands still, so it is in neither.
         let mask = try XCTUnwrap(bundle.residentChunks)
         XCTAssertEqual(mask, run.residentChunks)
         let fullKeys = bundle.snapshot.chunks.fullKeys
         XCTAssertFalse(fullKeys.isEmpty)
         XCTAssertTrue(fullKeys.isSubset(of: mask))
         let focusChunk = ChunkPosition(cell: run.focus)
-        let window = StreamedWorld.chunkWindow(around: run.focus, radius: StreamedWorld.visibleRadius)
-        XCTAssertTrue(Set(window.positions).isSubset(of: mask))
-        let beyond = ChunkPosition(x: focusChunk.x + StreamedWorld.keepRadius + 1, y: focusChunk.y)
+        let visible = StreamedRunCamera.visibleChunks(focus: run.focus)
+        let border = ChunkRegion(x: (visible.x.lowerBound - 1)...(visible.x.upperBound + 1),
+                                 y: (visible.y.lowerBound - 1)...(visible.y.upperBound + 1))
+        XCTAssertTrue(Set(border.positions.filter(StreamedWorld.worldChunks.contains)).isSubset(of: mask))
+        let beyond = ChunkPosition(x: visible.x.upperBound + StreamedWorld.priorityLoadGap + 1, y: focusChunk.y)
         XCTAssertFalse(mask.contains(beyond))
         XCTAssertFalse(fullKeys.contains(beyond))
         let incremental = try XCTUnwrap(bundle.incrementalSnapshot)
@@ -106,17 +188,20 @@ final class StreamedRunHostTests: XCTestCase {
     }
 
     func testStreamedBundlePublishesTheGalleryBandName() throws {
-        XCTAssertEqual(bundle(of: try StreamedRun(seed: Self.seed, start: .gallery(band: 0))).biomeName,
-                       "Mossy Surface")
-        XCTAssertEqual(bundle(of: try StreamedRun(seed: Self.seed, start: .gallery(band: 7))).biomeName,
-                       "Crystal Lab")
+        func galleryRun(band: Int) throws -> StreamedRun {
+            var camera = StreamedRunCamera()
+            return try StreamedRun(seed: Self.seed, start: .gallery(band: band)) { camera.residency(focus: $0) }
+        }
+        XCTAssertEqual(bundle(of: try galleryRun(band: 0)).biomeName, "Mossy Surface")
+        XCTAssertEqual(bundle(of: try galleryRun(band: 7)).biomeName, "Crystal Lab")
     }
 
     /// From a corridor start above boundary 1 the character falls down the
     /// guide corridor (steering to its center, jumping when blocked) until
     /// its center's band changes; the published name follows it.
     func testStreamedBundleNameFollowsTheCharacterAcrossBoundaryOne() throws {
-        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000))
+        var camera = StreamedRunCamera()
+        var run = try StreamedRun(seed: Self.seed, start: .corridor(depth: 4_000)) { camera.residency(focus: $0) }
         let generator = run.world.generator
         XCTAssertEqual(bundle(of: run).biomeName, "Mossy Surface")
         var lastX = run.character.position.x
@@ -126,7 +211,7 @@ final class StreamedRunHostTests: XCTestCase {
             let offset = generator.corridorCenterX(atY: position.y - 1) - FixtureCharacter.width / 2 - position.x
             let horizontal = abs(offset) <= 1 ? 0 : offset.signum()
             let jump = run.character.grounded && horizontal != 0 && blockedTicks >= 4
-            try run.advance(horizontal: horizontal, jump: jump)
+            try run.advance(horizontal: horizontal, jump: jump) { camera.residency(focus: $0) }
             blockedTicks = horizontal != 0 && run.character.position.x == lastX ? blockedTicks + 1 : 0
             lastX = run.character.position.x
         }
@@ -582,5 +667,231 @@ final class StreamedRunHostTests: XCTestCase {
         model.simulationWorker.publishForTesting(streamed)
         model.update(at: ProcessInfo.processInfo.systemUptime)
         XCTAssertEqual(model.streamedWorldMap?.spawn, streamed.worldSpawn)
+    }
+
+    // MARK: - Worker camera residency
+
+    /// The SwiftPM `StreamedRunTests` fixture seed, whose guide corridor and
+    /// band-0 gallery the controllers above walk.
+    private static let residencySeed: UInt64 = 0x5717_EA3D_0000_0011
+    /// Cells the drawn camera may lag the focus by on each axis.
+    private static let cameraLagCells = 16
+
+    /// A guide-corridor descent from depth 2,048 and a band-0 gallery
+    /// traverse to the right.
+    private enum ResidencyScript: CaseIterable {
+        case descent
+        case traverse
+
+        var start: StreamedRun.Start {
+            switch self {
+            case .descent: return .corridor(depth: 2_048)
+            case .traverse: return .gallery(band: 0)
+            }
+        }
+
+        var ticks: Int {
+            switch self {
+            case .descent: return 300
+            case .traverse: return 400
+            }
+        }
+    }
+
+    /// The input of a `ResidencyScript`: `DescentController` or
+    /// `GalleryController(direction: 1)`.
+    private struct ScriptDriver {
+        private var descent: DescentController?
+        private var gallery: GalleryController?
+
+        init(_ script: ResidencyScript, generator: StreamedWorldGenerator) {
+            switch script {
+            case .descent: descent = DescentController(generator: generator)
+            case .traverse: gallery = GalleryController(direction: 1)
+            }
+        }
+
+        mutating func input(for character: FixtureCharacter) -> (horizontal: Int, jump: Bool, heldJump: Bool) {
+            if var controller = descent {
+                let input = controller.input(for: character)
+                descent = controller
+                return (input.horizontal, input.jump, false)
+            }
+            guard var controller = gallery else { preconditionFailure("a driver has one controller") }
+            let input = controller.input(for: character)
+            gallery = controller
+            return input
+        }
+    }
+
+    private static func focus(of bundle: SnapshotBundle) -> CellPosition {
+        StreamedRun.focus(forCameraCenter: bundle.character.cameraCenter)
+    }
+
+    /// The in-world chunks of the 509-cell view centered on `focus` grown by
+    /// `cameraLagCells` on each side.
+    private func grownView(focus: CellPosition) -> [ChunkPosition] {
+        let view = StreamedRunCamera.viewport(focus: focus).visibleCellRange
+        let lag = Self.cameraLagCells
+        let low = ChunkPosition(cell: CellPosition(x: view.x.lowerBound - lag, y: view.y.lowerBound - lag))
+        let high = ChunkPosition(cell: CellPosition(x: view.x.upperBound + lag, y: view.y.upperBound + lag))
+        return ChunkRegion(x: low.x...high.x, y: low.y...high.y).positions.filter(StreamedWorld.worldChunks.contains)
+    }
+
+    /// Starts a `residencySeed` streamed run at `start` on a never-started
+    /// worker and returns its baseline bundle.
+    private func startResidencyRun(_ worker: SimulationWorker, start: StreamedRun.Start) -> SnapshotBundle {
+        worker.enqueueRunStart(.newStreamedRun(seed: Self.residencySeed, start: start))
+        worker.pump(steps: 0)
+        return worker.readFront()
+    }
+
+    /// One worker tick with `input`; returns the bundle it published.
+    private func step(_ worker: SimulationWorker,
+                      _ input: (horizontal: Int, jump: Bool, heldJump: Bool)) -> SnapshotBundle {
+        worker.writeInput(InputPayload(controls: GameplayInputResult(
+            horizontal: input.horizontal,
+            jump: input.jump,
+            heldJump: input.heldJump
+        )))
+        worker.pump(steps: 1)
+        return worker.readFront()
+    }
+
+    /// Runs `ticks` descent ticks on `worker`'s current run, asserting each
+    /// published tick, and returns the last bundle.
+    private func descend(_ worker: SimulationWorker, from bundle: SnapshotBundle, ticks: Int,
+                         file: StaticString = #filePath, line: UInt = #line) -> SnapshotBundle {
+        var driver = ScriptDriver(.descent, generator: StreamedWorldGenerator(seed: Self.residencySeed))
+        var current = bundle
+        for _ in 0..<ticks {
+            let expectedTick = current.tick + 1
+            current = step(worker, driver.input(for: current.character))
+            XCTAssertEqual(current.tick, expectedTick, file: file, line: line)
+        }
+        return current
+    }
+
+    /// The worker drives the run with its camera: on both scripts every tick
+    /// is published, every chunk of the view grown by the camera lag is
+    /// resident, and residency stays within the keep band of a 509-cell view
+    /// (19 × 19 chunks at most).
+    func testWorkerKeepsGrownViewResidentOnDescentAndTraverse() throws {
+        for script in ResidencyScript.allCases {
+            let worker = SimulationWorker()
+            let baseline = startResidencyRun(worker, start: script.start)
+            XCTAssertEqual(baseline.seed, Self.residencySeed, "\(script)")
+            XCTAssertEqual(baseline.tick, 0, "\(script)")
+            var peak = try XCTUnwrap(baseline.residentChunks, "\(script)").count
+            var driver = ScriptDriver(script, generator: StreamedWorldGenerator(seed: Self.residencySeed))
+            var bundle = baseline
+            for tick in 1...script.ticks {
+                bundle = step(worker, driver.input(for: bundle.character))
+                XCTAssertEqual(bundle.tick, UInt64(tick), "\(script)")
+                let resident = try XCTUnwrap(bundle.residentChunks, "\(script) tick \(tick)")
+                let missing = grownView(focus: Self.focus(of: bundle)).filter { !resident.contains($0) }
+                XCTAssertTrue(missing.isEmpty, "\(script) tick \(tick): \(missing.count) grown-view chunks not "
+                              + "resident, e.g. \(missing.prefix(1))")
+                XCTAssertLessThanOrEqual(resident.count, 361, "\(script) tick \(tick)")
+                peak = max(peak, resident.count)
+            }
+            let start = baseline.character.position
+            let end = bundle.character.position
+            switch script {
+            case .descent:
+                XCTAssertGreaterThanOrEqual(start.y - end.y, 128, "descent moved \(start.y - end.y) cells down")
+            case .traverse:
+                XCTAssertGreaterThanOrEqual(end.x - start.x, 128, "traverse moved \(end.x - start.x) cells across")
+            }
+            print("worker \(script): peak resident \(peak), moved from \(start) to \(end)")
+        }
+    }
+
+    /// Every streamed run start gives the run a fresh camera: a second start
+    /// after the first run's view has settled (past `ViewportTracker`'s
+    /// 30-update still limit) prioritizes like a camera that has seen only
+    /// the new start, and the run then plays out as on a fresh worker.
+    func testSecondRunStartGetsFreshTracker() throws {
+        let worker = SimulationWorker()
+        _ = startResidencyRun(worker, start: .spawnPad)
+        var focuses: [CellPosition] = []
+        for tick in 1...60 {
+            let bundle = step(worker, (0, false, false))
+            XCTAssertEqual(bundle.tick, UInt64(tick))
+            focuses.append(Self.focus(of: bundle))
+        }
+        // Precondition: the focus held still on each of the last 31 ticks,
+        // so the first run's camera has settled.
+        let still = focuses.suffix(32)
+        XCTAssertTrue(still.allSatisfy { $0 == still.last }, "focus moved in the last 31 ticks: \(Array(still))")
+
+        let second = startResidencyRun(worker, start: .spawnPad)
+        XCTAssertEqual(second.tick, 0)
+        let focus = Self.focus(of: worker.readFront())
+
+        // The worker's camera prioritizes like one that has seen only `focus`.
+        var observed = worker.streamedRunCamera
+        var expected = StreamedRunCamera()
+        _ = expected.residency(focus: focus)
+        let expectedPriorities = expected.residency(focus: focus).priorities
+        XCTAssertEqual(observed.residency(focus: focus).priorities, expectedPriorities)
+
+        // Sensitivity: a camera that kept the settled view freezes the chunks
+        // one past the load gap that a fresh camera still lists as `.low`.
+        var settled = StreamedRunCamera()
+        for _ in 0..<31 {
+            _ = settled.residency(focus: focus)
+        }
+        let settledPriorities = settled.residency(focus: focus).priorities
+        let visible = StreamedRunCamera.visibleChunks(focus: focus)
+        let flipped = expectedPriorities.filter { position, priority in
+            StreamedWorld.chunkGap(position, to: visible) == StreamedWorld.priorityKeepGap
+                && priority == .low && settledPriorities[position] == .frozen
+        }
+        XCTAssertFalse(flipped.isEmpty, "a settled camera prioritizes the start like a fresh one")
+        XCTAssertNotEqual(settledPriorities, expectedPriorities)
+
+        // Outcome: the second run descends exactly as the same run on a fresh worker.
+        let fresh = SimulationWorker()
+        let freshStart = startResidencyRun(fresh, start: .spawnPad)
+        XCTAssertEqual(freshStart.snapshot.digest, second.snapshot.digest)
+        let reused = descend(worker, from: second, ticks: 150)
+        let reference = descend(fresh, from: freshStart, ticks: 150)
+        XCTAssertEqual(reused.tick, reference.tick)
+        XCTAssertEqual(reused.character, reference.character)
+        XCTAssertEqual(reused.snapshot.digest, reference.snapshot.digest)
+        XCTAssertEqual(reused.residentChunks, reference.residentChunks)
+        let endFocus = Self.focus(of: reused)
+        var reusedCamera = worker.streamedRunCamera
+        var referenceCamera = fresh.streamedRunCamera
+        XCTAssertEqual(reusedCamera.residency(focus: endFocus).priorities,
+                       referenceCamera.residency(focus: endFocus).priorities)
+        print("second run descent moved from \(second.character.position) to \(reused.character.position)")
+    }
+
+    /// `publishTimeUs` is the previous tick's bundle build and write: 0 on a
+    /// run's baseline and first tick (the baseline is not timed), a sample
+    /// from tick 2. A restart resets it, so the old run's last publish time
+    /// does not appear in the new run's first tick.
+    func testPublishTimeIsPreviousPublishAndResetsAtRunStart() {
+        let worker = SimulationWorker()
+        var baseline = startResidencyRun(worker, start: .spawnPad)
+        for pass in ["first start", "restart"] {
+            XCTAssertEqual(baseline.tick, 0, pass)
+            XCTAssertNotNil(baseline.residentChunks, pass)
+            XCTAssertEqual(baseline.publishTimeUs, 0, "\(pass) baseline")
+
+            let first = step(worker, (0, false, false))
+            XCTAssertEqual(first.tick, 1, pass)
+            XCTAssertEqual(first.publishTimeUs, 0, "\(pass) tick 1")
+
+            let second = step(worker, (0, false, false))
+            XCTAssertEqual(second.tick, 2, pass)
+            XCTAssertGreaterThan(second.publishTimeUs, 0, "\(pass) tick 2")
+
+            worker.enqueueRunStart(.restart(newSeed: false))
+            worker.pump(steps: 0)
+            baseline = worker.readFront()
+        }
     }
 }

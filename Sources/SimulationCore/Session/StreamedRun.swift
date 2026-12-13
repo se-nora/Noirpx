@@ -2,20 +2,31 @@
 /// nothing else (no health, gold, creatures, perks, flask or hazards).
 ///
 /// Each tick the character moves against the previous step's snapshot, then
-/// the world ticks and streams around the new focus. The focus is the
-/// character's camera center clamped as `FixtureViewport` clamps a
-/// `viewEdgeCells` × `viewEdgeCells` view inside `StreamedWorld.worldCells`,
-/// so every view the host draws lies within `StreamedWorld.visibleRadius`
-/// chunks of the focus. The clamp never moves the focus faster than the
-/// camera center, and the character moves at most 1 cell across and 6 cells
-/// up or down per tick (a 3-cell step-up plus a 3-cell velocity step), within
-/// `StreamedWorld.maxFocusStepPerTick`.
+/// the world ticks and streams by the camera's chunk priorities around the
+/// new focus. The focus is the character's camera center clamped as
+/// `FixtureViewport` clamps a `viewEdgeCells` × `viewEdgeCells` view inside
+/// `StreamedWorld.worldCells`. The clamp never moves the focus faster than
+/// the camera center, and the character moves at most 1 cell across and 6
+/// cells up or down per tick (a 3-cell step-up plus a 3-cell velocity step),
+/// within `StreamedWorld.maxFocusStepPerTick`.
+///
+/// Residency follows the world's priority policy: a `residency` input maps
+/// the clamped focus to the visible chunk region and the camera's chunk
+/// priorities (in the app, GamePresentation's `StreamedRunCamera`); the world
+/// evicts resident chunks farther than `StreamedWorld.priorityKeepGap` from
+/// the visible region and installs `.critical`, then `.high` chunks within
+/// `StreamedWorld.priorityLoadGap` of it, at most
+/// `StreamedWorld.maxPriorityInstallsPerTick` per tick.
 ///
 /// Writes go through the world's writers: a write to a non-resident cell is
 /// dropped, never allocated. A run is reproducible for a given seed, start
-/// and input sequence (install budget `StreamedWorld.maxInstallsPerTick`),
-/// whatever the worker count.
+/// and input sequence when its residency is a function of the focus sequence
+/// alone, as a fresh `StreamedRunCamera`'s is, whatever the worker count.
 public struct StreamedRun {
+    /// What the camera asks of the world for one focus: the chunks a view
+    /// centered on it shows, and a priority for every chunk around them.
+    public typealias Residency = (visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority])
+
     /// Where the character starts.
     public enum Start: Equatable, Sendable {
         /// On the floor of the spawn room at the top of the world.
@@ -71,17 +82,21 @@ public struct StreamedRun {
     /// (the next tick clears the dirty and removed sets).
     public var incrementalSnapshot: IncrementalSnapshot { world.simulation.incrementalSnapshot }
 
-    /// Builds the world, places the character at `start` and makes every
-    /// chunk within `StreamedWorld.wantedRadius` of the focus resident. No
-    /// tick runs. The world's phased material pass runs on `workers` workers;
-    /// results do not depend on the count.
+    /// Builds the world, places the character at `start`, asks `residency`
+    /// once for the start focus and makes every in-world `.critical` and
+    /// `.high` chunk within `StreamedWorld.priorityLoadGap` of the visible
+    /// region resident at once. No tick runs. The world's phased material
+    /// pass runs on `workers` workers; results do not depend on the count.
     /// - Throws: `SimulationError.invalidWorkerCount` unless
     ///   `1...SimulationSchedule.maximumWorkerCount` contains `workers`.
-    public init(seed: UInt64, start: Start = .spawnPad, workers: Int = 1) throws {
+    public init(seed: UInt64, start: Start = .spawnPad, workers: Int = 1,
+                residency: (CellPosition) -> Residency) throws {
         var world = try StreamedWorld(seed: seed, workers: workers)
         let spawn = try Self.startPosition(start, generator: world.generator)
         let character = FixtureCharacter(position: spawn)
-        lastReport = try world.recenter(on: Self.focus(forCameraCenter: character.cameraCenter))
+        let focus = Self.focus(forCameraCenter: character.cameraCenter)
+        let input = residency(focus)
+        lastReport = try world.recenter(on: focus, visible: input.visible, priorities: input.priorities)
         self.seed = seed
         self.start = start
         self.spawn = spawn
@@ -156,13 +171,17 @@ public struct StreamedRun {
     }
 
     /// One tick: the character moves against the previous snapshot, then the
-    /// world ticks and streams around the focus of the new camera center.
-    /// Throws before any change.
+    /// world ticks and streams by `residency` of the focus of the new camera
+    /// center. `residency` is called once, after the character's move, and
+    /// not at all when that move throws. Throws before any change.
     @discardableResult
-    public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false) throws -> StreamedWorld.StepReport {
+    public mutating func advance(horizontal: Int, jump: Bool, heldJump: Bool = false,
+                                 residency: (CellPosition) -> Residency) throws -> StreamedWorld.StepReport {
         var next = character
         try next.advance(snapshot: snapshot, horizontal: horizontal, jump: jump, heldJump: heldJump)
-        let report = try world.advance(focus: Self.focus(forCameraCenter: next.cameraCenter))
+        let focus = Self.focus(forCameraCenter: next.cameraCenter)
+        let input = residency(focus)
+        let report = try world.advance(focus: focus, visible: input.visible, priorities: input.priorities)
         character = next
         snapshot = world.snapshot
         lastReport = report

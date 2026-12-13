@@ -14,21 +14,12 @@ class LiquidMovementBehavior: MovingBehavior, @unchecked Sendable {
         let left = CellPosition(x: source.x - 1, y: source.y)
         let right = CellPosition(x: source.x + 1, y: source.y)
 
-        var ordered: [CellPosition] = [down]
-
-        // Diagonals in random order each attempt, independent of `direction`.
-        if rng() {
-            ordered.append(contentsOf: [diagLeft, diagRight])
-        } else {
-            ordered.append(contentsOf: [diagRight, diagLeft])
-        }
-
-        // Horizontals in random order each attempt, independent of `direction`.
-        if rng() {
-            ordered.append(contentsOf: [left, right])
-        } else {
-            ordered.append(contentsOf: [right, left])
-        }
+        // Diagonals, then horizontals, each pair in random order every attempt and
+        // independent of `direction`. One literal keeps the candidate list a single
+        // fixed-size array the optimizer can keep off the heap.
+        let diagonals = rng() ? (diagLeft, diagRight) : (diagRight, diagLeft)
+        let horizontals = rng() ? (left, right) : (right, left)
+        let ordered = [down, diagonals.0, diagonals.1, horizontals.0, horizontals.1]
 
         return ordered.compactMap { target in
             guard canVisit(target) else { return nil }

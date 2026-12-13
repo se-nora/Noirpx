@@ -2,6 +2,29 @@
 
 ## Summary
 
+**Current bound: instructions retired, not CPU time.** Both 10 000-tick tests in
+`Tests/SimulationCoreTests/HeadlessWatchdogTests.swift` assert that the
+instructions retired by their timed ticks (`ri_instructions` from
+`proc_pid_rusage`, process-wide) are at most twice a release basis:
+
+| scene | basis | bound |
+|---|---|---|
+| fire over oil | 264 151 785 420 | 528 303 570 840 |
+| idle cave | 53 452 284 938 | 106 904 569 876 |
+
+The bases are release counts (`swift test -c release`) with Apple Swift 6.4.2
+(swiftlang-6.4.2.1.9) for arm64-apple-macosx27.2, on Apple silicon with 4
+performance and 4 efficiency CPUs. They are measured on the source tree of goal
+`watchdog-cpu-bound-change`, not on `6fdbe3c2`, which the CPU-time tables below
+describe. The bases are lower than the `6fdbe3c2` probe counts in this document
+(default priority: fire 264.2e9 against 321.3e9, idle 53.5e9 against 56.5e9),
+and this document does not explain the gap. The test file holds each basis next
+to its constant. Thread CPU time, the ratio of process to thread CPU time and
+the max tick are printed, not asserted, and a debug build does not assert the
+instruction count. The reason: thread CPU time follows core placement, while
+instruction counts, as measured by the probe on `6fdbe3c2`, agree within
+0.24 % across conditions.
+
 **Cause of the spread between conditions: core placement and the clock rate of
 the core the timed thread runs on.** In every condition each scene does the same
 work (equal digests and work counters, instruction counts within 0.24 %). Thread
@@ -14,9 +37,9 @@ background class, runs at a much lower clock.
 | fire over oil, CPU ms (P-core share) | 20 392 (99 %) | 26 093 (60 %) | **52 954** (0 %) |
 | idle cave, CPU ms (P-core share) | 3 417 (99.7 %) | 4 993 (52 %) | 10 113 (0 %) |
 
-The 45 000 ms bound fails for fire over oil at background priority and holds in
-the other five measurements. Each cell is one run (n = 1), and every run has
-`alone=no` (see Limits).
+A 45 000 ms thread-CPU bound fails for fire over oil at background priority
+(52 954 ms) and holds in the other five measurements. Each cell is one run
+(n = 1), and every run has `alone=no` (see Limits).
 
 ## Definitions
 
@@ -25,6 +48,9 @@ the other five measurements. Each cell is one run (n = 1), and every run has
 - **P-core share** (`p_share`): CPU time on performance cores divided by process
   CPU time, from `proc_pid_rusage`. `p_ghz` and `e_ghz` are cycles divided by
   CPU time per core type.
+- **Instructions retired**: `ri_instructions` from `proc_pid_rusage`
+  (`RUSAGE_INFO_V6`), the instructions completed by all threads of the process.
+  A figure for a scene is the difference over its timed ticks.
 - **Active chunk**: an allocated or overflow chunk in the scene's region that has
   an acting cell or a dirty rect, which is the source rule of the material pass.
 - **Acting cell**: a cell whose material `acts` (`MaterialBehavior.acts(for:)`):
@@ -181,11 +207,39 @@ counting, access checks, heap allocation) and 1145 in the engine's own code.
 The work is 1600 acting oil cells in 8 active chunks (of the 40 chunks in the
 active region) at ticks 1000 and 10 000.
 
-## Bound verdict
+## Bound
 
-The bound is 45 000 ms of thread CPU time over 10 000 ticks (for fire over oil,
-9 999 timed advances after the first tick). n = 1 for every row; the value is
-the only and therefore highest observed one.
+Each 10 000-tick test asserts an upper limit on the instructions retired by its
+timed ticks, at twice the basis:
+
+| scene | basis | bound | timed range |
+|---|---|---|---|
+| fire over oil | 264 151 785 420 | 528 303 570 840 | ticks 2 to 10 000, without the checkpoint reads |
+| idle cave | 53 452 284 938 | 106 904 569 876 | advances 1 to 10 000 after world generation, without the checkpoint reads |
+
+The bases are release counts (`swift test -c release`) with Apple Swift 6.4.2
+(swiftlang-6.4.2.1.9) for arm64-apple-macosx27.2, on Apple silicon with 4
+performance and 4 efficiency CPUs, measured on the source tree of goal
+`watchdog-cpu-bound-change`.
+
+To print the current counts:
+
+```sh
+NOIRPX_SLOW_TESTS=1 swift test -c release --scratch-path .build --filter 'HeadlessWatchdogTests/testTenThousandTicks'
+```
+
+This is a bare `swift test` because `scripts/run-unit-tests.py` prints test
+output only for failing batches, so a passing run through it shows no counts.
+The bare command has no hung-test limit.
+
+A basis moves after a compiler, toolchain or engine change that moves the count:
+set it to the new release count. A change that pushes the count past the bound
+needs a stated reason in its goal's `## Result` before the basis moves.
+
+The bound is not in CPU time, because CPU time depends on where the scheduler
+places the thread. Measured against a 45 000 ms thread-CPU bound over 10 000
+ticks (for fire over oil, 9 999 timed advances after the first tick), with n = 1
+in every cell:
 
 | condition | fire over oil | idle cave |
 |---|---|---|
@@ -193,11 +247,9 @@ the only and therefore highest observed one.
 | default priority, full suite in parallel | holds, 26 093 ms (1.7 x headroom) | holds, 4 993 ms |
 | background priority | **fails**, 52 954 ms (1.18 x the bound) | holds, 10 113 ms |
 
-A fixed 45 000 ms thread-CPU bound does not hold for fire over oil when the
-process runs at background priority, with the thread entirely on efficiency
-cores at 1.65 GHz. Whether it holds with the thread entirely on efficiency cores
-at 2.7 GHz is not measured. The change of bound is the goal
-[watchdog-cpu-bound-change](../Goals/Planning/watchdog-cpu-bound-change.md).
+The failing run has the thread entirely on efficiency cores at 1.65 GHz. Whether
+a 45 000 ms thread-CPU bound holds with the thread entirely on efficiency cores
+at 2.7 GHz is not measured.
 
 ## Earlier figures
 
@@ -259,7 +311,8 @@ measurement.
 - The figures are for the tree of `main` commit `6fdbe3c2` and are not measured
   on a later one. Later commits on `main` change files under `Sources/`,
   `Sources/SimulationCore/Session/Simulation.swift` (which holds `advance`)
-  among them.
+  among them. The instruction bases in Bound are from the tree of goal
+  `watchdog-cpu-bound-change`, not from `6fdbe3c2`.
 - Core placement is chosen by the scheduler and is not pinned. A different mix
   gives a different CPU time for the same condition.
 - Evidence is from one local Mac. Other Macs, iPhone and CI are not verified.

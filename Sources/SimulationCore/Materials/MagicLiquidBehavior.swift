@@ -1,7 +1,6 @@
 final class MagicLiquidBehavior: MaterialBehavior, @unchecked Sendable {
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
-    override var hardness: Int { 10 }
     private static let cycle: [Material: Material] = [
         .solid: .sand, .sand: .water, .water: .oil, .oil: .pitch,
         .pitch: .fire, .fire: .steam, .steam: .empty

@@ -1,8 +1,5 @@
 final class BloodBehavior: FlammableBehavior, @unchecked Sendable {
-    private static let movement = LiquidMovementBehavior()
-    override var hardness: Int { 5 }
-    override var ignitionThreshold: UInt16? { 60 }
-    override var burnoutAge: UInt16 { 24 }
+    private static let movement = LiquidMovementBehavior(material: .blood)
     override var usesDirection: Bool { true }
 
     func canDisplace(_ material: Material, dy: Int) -> Bool {

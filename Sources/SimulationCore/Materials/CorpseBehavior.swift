@@ -1,11 +1,7 @@
 /// Creature remains: a flammable powder that settles like sand and burns out
 /// into ash, leaving a flame in the empty cell above.
 final class CorpseBehavior: FlammableBehavior, @unchecked Sendable {
-    private static let movement = SandBehavior()
-    override var hardness: Int { 20 }
-    override var ignitionThreshold: UInt16? { 60 }
-    override var burnoutAge: UInt16 { 40 }
-    override var isPowder: Bool { true }
+    private static let movement = SandBehavior(material: .sand)
     override var usesDirection: Bool { true }
 
     override func destinations(source: CellPosition, direction: Int,

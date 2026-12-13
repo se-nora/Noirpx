@@ -1,8 +1,5 @@
 final class OilBehavior: FlammableBehavior, @unchecked Sendable {
-    private static let movement = LiquidMovementBehavior()
-    override var hardness: Int { 5 }
-    override var ignitionThreshold: UInt16? { 80 }
-    override var burnoutAge: UInt16 { 48 }
+    private static let movement = LiquidMovementBehavior(material: .oil)
     override var usesDirection: Bool { true }
 
     override func destinations(source: CellPosition, direction: Int,

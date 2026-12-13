@@ -1,7 +1,6 @@
 final class SlimeBehavior: MovingBehavior, @unchecked Sendable {
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
-    override var hardness: Int { 15 }
     override func canDisplace(_ material: Material, dy: Int) -> Bool { false }
     override func offsets(direction: Int) -> [(Int, Int)] {
         let horizontal: [(Int, Int)] = direction >= 0 ? [(1, 0), (-1, 0)] : [(-1, 0), (1, 0)]
@@ -17,7 +16,7 @@ final class SlimeBehavior: MovingBehavior, @unchecked Sendable {
                           rng: () -> Bool = { false }) -> MaterialAction {
         var state = thermal(source)
         state.heat = state.heat == .max ? .max : state.heat + 1
-        let canMove = (state.heat % 3 == 0)
+        let canMove = (state.heat % UInt16(properties.viscosity) == 0)
         if !canMove {
             return MaterialAction(thermalWrites: [(source, state)])
         }

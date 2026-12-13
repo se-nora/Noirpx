@@ -1,6 +1,4 @@
 final class GunpowderBehavior: MovingBehavior, @unchecked Sendable {
-    override var hardness: Int { 5 }
-    override var isPowder: Bool { true }
     override func canDisplace(_ material: Material, dy: Int) -> Bool {
         material == .water || material == .oil
     }
@@ -24,7 +22,7 @@ final class GunpowderBehavior: MovingBehavior, @unchecked Sendable {
             guard canVisit(t) else { continue }
             let m = material(t)
             if m == .fire || m == .lava { explodes = true; break }
-            if MaterialBehavior.forMaterial(m).ignitionThreshold != nil && thermal(t).isBurning {
+            if m.properties.isFlammable && thermal(t).isBurning {
                 explodes = true; break
             }
         }

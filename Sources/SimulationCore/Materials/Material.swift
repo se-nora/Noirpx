@@ -24,38 +24,20 @@ public enum Material: UInt8, CaseIterable, Sendable {
 
     /// Whether this material cannot be destroyed by paint, dig, or explosion.
     /// Only `sanctuaryWall` is indestructible.
-    public var isIndestructible: Bool {
-        switch self {
-        case .sanctuaryWall: return true
-        default: return false
-        }
-    }
+    public var isIndestructible: Bool { properties.tags.contains(.indestructible) }
 
     /// Hardness of this material (used by burrowing creatures to decide if they
     /// can excavate it). Higher values require more digPower.
-    public var hardness: Int {
-        switch self {
-        case .crystal: return 255
-        default: return MaterialBehavior.forMaterial(self).hardness
-        }
-    }
+    public var hardness: Int { Int(properties.hardness) }
 
     /// True for materials the worm traverses without excavating (hardness 0).
     public static func isPassThrough(_ material: Material) -> Bool {
-        switch material {
-        case .fire, .steam: return true
-        default: return false
-        }
+        material.properties.tags.contains(.passThrough)
     }
 
     /// True for powder materials (sand, gunpowder, gold, corpse, bone, ash) that slide diagonally
     /// and participate in pressure-based horizontal spread.
-    public var isPowder: Bool {
-        switch self {
-        case .sand, .gunpowder, .gold, .corpse, .bone, .ash: return true
-        default: return false
-        }
-    }
+    public var isPowder: Bool { properties.phase == .powder }
 
     /// True for terrain materials the worm can excavate with the given digPower.
     /// Terrain = `blocksCharacter`, not pass-through, not indestructible,
@@ -69,22 +51,9 @@ public enum Material: UInt8, CaseIterable, Sendable {
         return h > 0 && h <= digPower
     }
 
-    public var blocksCharacter: Bool {
-        switch self {
-        case .solid, .sand, .pitch, .ice, .gunpowder, .gold, .sanctuaryWall, .crystal,
-             .corpse, .bone, .ash: return true
-        case .empty, .water, .fire, .oil, .steam, .lava, .acid, .blood, .slime, .magicLiquid: return false
-        }
-    }
+    public var blocksCharacter: Bool { properties.tags.contains(.blocksCharacter) }
 
     /// Canonical asset name for this material (single source of truth for audio keys).
     /// Preserves camelCase for `magicLiquid` and `sanctuaryWall` to match goal literals.
-    public var assetName: String {
-        switch self {
-        case .solid: return "rock"
-        case .magicLiquid: return "magicLiquid"
-        case .sanctuaryWall: return "sanctuaryWall"
-        default: return String(describing: self)
-        }
-    }
+    public var assetName: String { properties.assetName.description }
 }

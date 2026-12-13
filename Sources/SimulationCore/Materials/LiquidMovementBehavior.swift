@@ -1,4 +1,9 @@
 class LiquidMovementBehavior: MovingBehavior, @unchecked Sendable {
+    /// A liquid mover that reads the water row.
+    convenience init() {
+        self.init(material: .water)
+    }
+
     override func destinations(source: CellPosition, direction: Int,
                                canVisit: (CellPosition) -> Bool,
                                material: (CellPosition) -> Material,

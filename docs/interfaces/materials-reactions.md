@@ -1,5 +1,70 @@
 # Materials and reactions
 
+## Material catalog
+
+Every per-material constant lives in one row:
+`MaterialCatalog.properties(of:)` in
+`Sources/SimulationCore/Materials/MaterialCatalog.swift` is one exhaustive
+switch over `Material` (no `default`) returning a plain-value
+`MaterialProperties`, read as `material.properties`. Keeping the constants in
+one table means a material's numbers are reviewed in one place and a new
+material cannot compile without a full row. Behavior stays in the steppers
+(`MaterialBehavior` subclasses, one file each); a row only names its stepper.
+
+Fields and their consumers:
+
+- `stepper` (`MaterialStepper`): picks the shared behavior instance through
+  `MaterialCatalog.withBehavior(stepper:_:)`, the only material-to-behavior
+  factory; `MaterialBehavior.forMaterial(_:)` and the static dispatch helpers
+  (`acts(for:)`, `usesDirection(for:)`, `destinations`, `secondaryDestinations`,
+  `resolve`) go through it.
+- `phase` (`MaterialPhase`): `Material.isPowder` and `MaterialBehavior.isPowder`
+  are `phase == .powder`. The other phases are declared.
+- `hardness`: `Material.hardness` and `MaterialBehavior.hardness`; read by both
+  schedulers' explosions, digging and burrowing creatures.
+- `density`: declared. Sinking rules live in the steppers; the catalog test
+  keeps the values ordered the way those rules act (powders and ice sink in
+  water and oil, water and acid sink in oil, steam is lightest).
+- `tags`: `blocksCharacter` (`Material.blocksCharacter`), `passThrough`
+  (`Material.isPassThrough`), `indestructible` (`Material.isIndestructible`),
+  `contactActor` (`MaterialContact.isActor`), `canBurn`
+  (`MaterialContact.canBurn`).
+- `assetName`: `Material.assetName` (audio keys).
+- `combustion` (ignition threshold, burnout age): `MaterialBehavior.ignitionThreshold`
+  and `FlammableBehavior.burnoutAge`; a flammable stepper whose row has no
+  combustion traps.
+- `corrodibility`: acid dissolves a neighbor whose row has a non-zero value
+  (solid, sand, corpse).
+- `viscosity`: slime moves on processed turns where its phase counter is a
+  multiple of this value (3); every other row is 1.
+- `blastFireChance`, `blastSteamChance`: percent chances a cell destroyed by an
+  explosion becomes fire or, when the fire roll misses, steam; the same roll is
+  compared to both. Read by both schedulers.
+- `meltPoint`: `IceBehavior.meltThreshold`. `condensationPoint`:
+  `SteamBehavior.condensationThreshold`. Both trap when their row has none.
+- `freezePoint`, `boilPoint`, `solubility`, `conductivity`, `stainEffect`:
+  declared, read by no rule.
+
+Derived values: `Material.isDiggable` keeps its guard chain over the row
+(not empty, not pass-through, blocks characters, not indestructible, hardness
+in `1...digPower`). A material is flammable exactly when its row has
+`combustion` (`isFlammable`); fire spread, lava, gunpowder and burning checks
+use that.
+
+Stepper sharing: a stepper reads its home row (`MaterialBehavior.material`). A
+row may name another material's stepper only when phase, hardness,
+combustion, viscosity, meltPoint and condensationPoint equal the home row's;
+`crystal` steps with `sanctuaryWall`'s stepper and differs only in tags and
+density. Steppers never decide a cell's fate from their own row's tags,
+density, asset name, blast chances or hardness; cell decisions read the cell's
+own row.
+
+Adding a material takes a `Material` case, its row in `properties(of:)` (the
+compiler reports the missing case there), and either an existing stepper that
+meets the sharing rule or a new `MaterialBehavior` subclass with a
+`MaterialStepper` case, a static instance and its line in
+`withBehavior(stepper:_:)`.
+
 ## Material expansion (identifiers 8-15)
 
 Digest version bumped from 4 to 5 and rules version from 2 to 3 for this change.

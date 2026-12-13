@@ -1,7 +1,6 @@
 final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
     override var acts: Bool { true }
     override var usesDirection: Bool { true }
-    override var hardness: Int { 20 }
 
     /// Heat deposited into water when lava quenches it to steam.
     static let quenchSteamHeat: UInt16 = 200
@@ -87,7 +86,7 @@ final class LavaBehavior: MaterialBehavior, @unchecked Sendable {
                 action.writes.append((target, .fire))
                 action.moved.append(target)
                 action.thermalWrites.append((target, ThermalCellState()))
-            } else if MaterialBehavior.forMaterial(m).ignitionThreshold != nil {
+            } else if m.properties.isFlammable {
                 let reaction = MaterialBehavior.forMaterial(m).receiveHeat(
                     at: target, state: thermal(target), amount: Self.heatingAmount,
                     canVisit: canVisit, material: material)

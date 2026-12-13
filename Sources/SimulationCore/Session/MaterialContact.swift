@@ -9,24 +9,12 @@ enum MaterialContact {
 
     /// Materials whose actions can produce a contact event.
     static func isActor(_ material: Material) -> Bool {
-        switch material {
-        case .lava, .acid, .blood, .fire, .pitch, .oil, .magicLiquid, .corpse:
-            return true
-        case .empty, .solid, .sand, .water, .steam, .slime, .ice, .gunpowder, .gold,
-             .sanctuaryWall, .crystal, .bone, .ash:
-            return false
-        }
+        material.properties.tags.contains(.contactActor)
     }
 
     /// Materials that carry a burning thermal state.
     static func canBurn(_ material: Material) -> Bool {
-        switch material {
-        case .pitch, .oil, .blood, .corpse:
-            return true
-        case .empty, .solid, .sand, .water, .fire, .steam, .lava, .acid, .slime, .ice,
-             .gunpowder, .gold, .magicLiquid, .sanctuaryWall, .crystal, .bone, .ash:
-            return false
-        }
+        material.properties.tags.contains(.canBurn)
     }
 
     /// Classifies one action of `actor` at `source`. Call it before any of the
@@ -77,8 +65,7 @@ enum MaterialContact {
                 if previous != newMaterial {
                     return .reaction(other: previous, position: position, intensity: 140)
                 }
-            case .empty, .solid, .sand, .water, .steam, .slime, .ice, .gunpowder, .gold,
-                 .sanctuaryWall, .crystal, .bone, .ash:
+            default:
                 break
             }
         }

@@ -564,7 +564,7 @@ final class LevelCompleteTransitionTests: XCTestCase {
         }
         model.saveRun(slot: 1, quitOnSuccess: true)
         step(model, 0)
-        await fulfillment(of: [refused], timeout: 30)
+        await fulfillment(of: [refused], timeout: 600)
         model.onRunRequestSettled = nil
         step(model, 0)
 

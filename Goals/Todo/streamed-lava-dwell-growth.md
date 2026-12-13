@@ -1,0 +1,77 @@
+---
+id: streamed-lava-dwell-growth
+title: Charge the streamed liquid bands their growth under a long dwell
+status: todo
+priority: 45
+complexity: 5
+track: noita
+depends: []
+blocked-by: []
+areas: [worldgen, streaming]
+runner: claude
+---
+
+## Why
+
+The content budget keeps every simulated region within 3/4 of
+`StreamedWorld.maxActingCellsInSimulatedRegion` (192 of 256 acting cells), after
+multiplying a band's generated acting cells by its charged reaction factor
+(`StreamedWorldContentBudgetTests`). The factors come from `SimBenchmark
+--streaming`, where the camera keeps moving; `docs/interfaces/world-streaming.md`
+("Dwell is not measured") names the gap. Lava stays molten for a whole run (it
+cools over about 120,000 processed turns) and sets fire to every empty
+neighbour, and Crystal Lab's magic liquid turns its own rock walls into acting
+products. A player who stops in a pocket of band 1 (Collapsed Mine), band 6
+(Ember Shafts) or band 7 (Crystal Lab) can therefore see more acting cells than
+the path measured, and the lava bands carry an inherited floor of 9 backed by a
+weak path sample (generated peaks 14 and 6). Serves PLAN.md pillar 7 (scale and
+performance): the region budget has to hold for a player who stands still, not
+only one who moves.
+
+## Scope
+
+- `Sources/SimBenchmark/StreamingGrowth.swift` and `StreamingBenchmark.swift`: a
+  dwell probe in `SimBenchmark --streaming`. For each band, a stationary focus
+  at the band's pocket region (the `StreamedRun.Start.gallery(band:)` start is
+  the reference position), a declared dwell length in ticks, and one line per
+  band such as `STREAMING_DWELL BAND=.. FOCUS=.. DWELL_TICKS=.. GENERATED=..
+  LIVE_PEAK=.. LIVE_END=.. RATIO=.. FACTOR=..`. The run fails when a band has no
+  generated acting cell or the dwell peak exceeds the acting-cell budget.
+- `Tests/SimulationCoreTests/StreamedWorldContentBudgetTests.swift`: a band
+  whose generated peak still fits the budget at its dwell factor is charged the
+  larger of its path factor and its dwell factor (bands 1, 6 and 7 are the
+  expected movers; every band is measured so none is assumed).
+- A band that fails the budget at its dwell factor keeps its present charged
+  factor. This goal changes neither the generator, the material rules nor the
+  budget for it: the doc table states the shortfall, and the delivery files one
+  Planning goal that names the band, the measured dwell peak and the three
+  candidate fixes (thinner pockets, a rule change, a larger budget) for the
+  owner to choose from.
+- `docs/interfaces/world-streaming.md`: the factor table gains the dwell column
+  and the "Dwell is not measured" sentence becomes the measurement.
+- Non-goals: material rules, `CaveBiomeRoster`, Cave Run, the pocket density
+  work (`streamed-band-pocket-density` follows this goal), the acting budget
+  itself.
+
+## Acceptance
+
+The acceptance holds whatever the dwell measurement turns out to be.
+
+- `SimBenchmark --streaming` prints one `STREAMING_DWELL` line per band with the
+  dwell length in ticks, the generated count of the same region and the live
+  peak; the existing `STREAMING_GROWTH` lines and the run's exit status keep
+  their meaning.
+- `StreamedWorldContentBudgetTests` passes in release with every charged factor
+  at or above the path factor, and at or above the dwell factor printed by that
+  run for every band that fits the budget at it.
+- For each band that does not fit the budget at its dwell factor, the doc table
+  states the shortfall and a Planning goal with the measurement and the three
+  candidate fixes exists; the Result names it. If every band fits, the Result
+  says so.
+- The streaming doc's factor table states both measurements per band.
+- No golden and no fingerprint changes (the generator is not edited).
+- `scripts/replay-gate.sh` and `scripts/phased-replay-gate.sh` pass.
+
+## Result
+
+Written at delivery.

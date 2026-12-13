@@ -21,9 +21,19 @@ At `Simulation.swift:650`, each cell with thermal transfers builds a `Dictionary
 - Preserve thermal transfer order and dedup semantics; digests identical.
 
 ## Acceptance
-- Instruments (Release): 0 `Dictionary` allocations from thermal transfers per tick.
-- All thermal behavior tests pass (fire→water→steam, lava→water, chain limits).
-- Digest identical across all `SimBenchmark` scenes.
-- P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
+- No `Dictionary` is built per cell from `thermalTransfers` anywhere in
+  `Sources/SimulationCore`; the Result shows the grep and its empty output.
+- `SimBenchmark --allocations` (Release) is run before and after on every scene
+  and schedule it measures; both tables go into the Result. Allocations per tick
+  drop on every scene with thermal transfers (the Result names them) on the scan
+  and phased-1 lines, and rise on no scan or phased-1 line; phased-4 lines move
+  by no more than the spread recorded in PLAN.md's allocation baseline.
+- All thermal behavior tests pass (fire, water and steam; lava and water; chain
+  limits).
+- `scripts/replay-gate.sh` and `scripts/phased-replay-gate.sh` pass with no
+  golden digest re-recorded; `SimBenchmark --digest` matches `main`.
+- `SimBenchmark --phased` P50 tick is not worse than `main` on any scene (local
+  Release numbers, both recorded in the Result; not iPhone evidence).
+- No showcase scenario: pure performance change with identical output.
 
 ## Result

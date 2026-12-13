@@ -5,7 +5,7 @@ status: todo
 priority: 18
 complexity: 3
 track: noita
-depends: [explosion-blast-shape, explosion-damage-events, explosion-camera-shake]
+depends: [explosion-blast-shape, explosion-damage-events, explosion-camera-shake, explosion-cap-claims, explosion-power-tuning]
 blocked-by: []
 areas: [sim-engine, sim-rules, entities, rendering]
 group: explosion-propagation

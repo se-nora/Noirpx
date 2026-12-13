@@ -1,37 +1,30 @@
 ---
 id: character-paint-input-macos
-title: Paint from the material palette with keyboard and mouse
+title: Paint collected liquids on macOS with a paint-source key
 status: planning
 priority: 40
 complexity: 5
 track: noita
 depends: [character-paint-inventory, material-palette-accounting-and-persistence]
-blocked-by: []
-areas: [app-host]
+blocked-by: [nora-decision-palette-vs-flask]
+areas: [app-host, simulation-worker]
 runner: claude
 ---
 
 ## Why
-`CaveRun.paintFromPalette` places collected liquids, but no host input reaches
-it, so a macOS player cannot use the material palette.
+PLAN.md pillar 2 (the player character and its tools). `CaveRun.paintFromPalette` places collected liquids, but no host input reaches it: the left mouse button (`AppleHost/InputMetalView_macOS.swift` paint path, `GameModel.paint`/`paintStroke`) paints the free, unlimited dev brush, and number keys only pick that brush (`GameModel.selectMaterialShortcut`, line 974). A macOS player cannot spend collected liquid.
 
 ## Scope
-Number keys select a palette material (`CaveRun.paletteMaterials` order) and
-holding the paint input places it at the cursor through
-`paintFromPalette(material:at:)`. The host paints at most once per target per
-tick: the core checks the pre-tick snapshot, so a repeated same-tick call on one
-target spends a cell each time. Out of scope: iOS input, palette HUD, sanctuary
-refills, paint audio.
+Add a paint source to the macOS host: the free brush (today's behavior) or a stocked liquid from the run's liquid inventory (`material-palette-accounting-and-persistence` decides which inventory). `X` cycles the source (unused in the key list, docs/interfaces/hud.md lines 180-190); number keys keep selecting the dev brush. With a stocked liquid selected, left-click paints through a new `SimulationWorker` command (beside `.paint`, `AppleHost/SimulationWorker.swift`, line 1027) that calls the run's spend-and-place API, at most once per target cell per tick (the core checks the pre-tick snapshot, so a repeat on one target would spend a cell each time). Out of scope: iOS, HUD counts, shop refills, paint audio.
 
 ## Acceptance
-- With collected water, selecting it by number key and holding the paint input
-  on an empty cell in reach adds water there and lowers the count by one per
-  painted cell.
-- Holding the input on one target across several host frames of the same tick
-  spends one cell.
-- With no palette material selected, the existing number-key behavior is
-  unchanged.
+- With collected water, cycling the source to water and holding left-click on an empty cell in reach adds water there and lowers the count by one per painted cell.
+- Holding on one target across several host frames of one tick spends one cell.
+- With the free brush selected, number keys and mouse painting behave as before (existing `GameModelSandboxTests` and input tests pass unmodified).
+- A headless test drives the new command through the worker and reads the count.
 
-Open before Todo: number keys already pick the dev brush material
-(`GameModel.selectMaterialShortcut`), so decide how palette selection replaces or
-coexists with it and which input is the paint button.
+## Blocked
+Which liquid inventory model does the run use? Today one collected cell counts in both the flask and the material palette (PLAN.md lines 891-894, merged 0.273.0 `character-paint-inventory`). A pour returns only the flask's copy, so collect, pour, collect again adds a palette cell each round, and a save keeps the flask and drops the palette.
+1. The flask is the only liquid inventory: the palette is removed and paint spends flask cells. Recommended: no save change, and the flask fills of Todo `sanctuary-shop-mix` cover refills (`sanctuary-palette-refills` is then dropped). This removes the palette merged in 0.273.0.
+2. Flask and palette stay as two stocks: a collect fills the flask only, an explicit transfer moves cells into the palette, and the palette is saved (`SaveCodec.rulesVersion` bump).
+3. Something else.

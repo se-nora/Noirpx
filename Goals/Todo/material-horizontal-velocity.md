@@ -5,7 +5,7 @@ status: todo
 priority: 26
 complexity: 9
 track: sim-engine
-depends: [material-velocity-pressure]
+depends: [material-velocity-pressure, material-motion-profiles]
 blocked-by: []
 areas: [sim-engine, sim-rules, persistence-core]
 runner: claude

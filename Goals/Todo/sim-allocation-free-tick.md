@@ -24,11 +24,20 @@ PO: *"Optimizations to remove blockers are okay."* Hot loop allocates arrays, cl
 - Profile with `SimBenchmark` Release
 
 ## Acceptance
-- [ ] Zero-heap-allocation Release test: no heap allocations across ≥600 `advance()` ticks of seeded `cave_run` (`swift test --parallel -c release`, malloc counter).
-- [ ] `cave_run` benchmark P95 tick ≤ 3.5µs (current 2.7µs); P50/P95/MAX recorded in PLAN.md.
-- [ ] All `SimulationCoreTests` pass determinism replay unchanged.
-- [ ] `sim-parallel-chunks` can start without GC risk.
-- [ ] One-time local Instruments Allocations run of SimBenchmark `cave_run` (Release): 0 allocations attributed to `Simulation.advance()`; recorded in Result.
+- `SimBenchmark --allocations` (Release) prints `ALLOCS_PER_TICK_MAX=0` on the
+  scan and phased-1 lines of sand_avalanche, water_oil_pool and fire_oil_burn.
+  Phased-4 lines stay within the worker-dispatch excess recorded in PLAN.md's
+  allocation baseline, or the Result shows it removed. The cave rows are
+  recorded before and after, and every remaining cave allocation is named with
+  its source (the cave ticks include `CaveRun` game logic).
+- A test drives `Simulation.advance` directly (no SimBenchmark scene code inside
+  the counted window), counts with the allocation meter, and asserts zero
+  allocations across 600 seeded ticks of the three dense scenes under scan and
+  phased 1; it runs in `scripts/checks.sh`.
+- `scripts/replay-gate.sh` and `scripts/phased-replay-gate.sh` pass with no
+  golden digest re-recorded; `SimBenchmark --digest` matches `main`.
+- `SimBenchmark --phased` P50 tick is not worse than `main` on any scene (local
+  Release numbers, both recorded in the Result; not iPhone evidence).
 
 ## Result
 Refined into 5 dispatchable sub-goals:

@@ -1,54 +1,60 @@
 ---
 id: creature-carried-wand-drop
-title: Wand-carrying creatures drop their wand as a pickup
+title: Spell-caster creatures drop their carried wand as a pickup
 status: planning
 priority: 45
-complexity: 6
+complexity: 7
 track: noita
-depends: [creature-corpse-loot-carry, creature-wand-casting-integration]
-blocked-by: []
-areas: [entities, spells]
+depends: [creature-wand-casting-integration]
+blocked-by: [nora-decision-caster-wand-drop]
+areas: [entities, spells, persistence-core, rendering]
 runner: claude
 ---
 
 ## Why
-This is the remaining acceptance line of creature-corpse-loot-carry: a
-creature that casts through its carried wand drops that wand on death, and the
-player can pick it up. It ties combat to the wand system the way humanoid
-enemies in Noita-like games do.
+Creature casters carry a wand, but a kill gives the player at most wand parts
+(`WandPartDropTable`, merged with `wand-part-loot-drops`). Pickups are saved and rendered
+(`pickup-save-state`, merged), so a new drop kind touches the loot table, the run save, the
+pickup renderer and the collect path.
 
 ## Scope
-Add a .wand(Wand) case to LootDrop, carried by caster creatures
-(creature-wand-casting-core adds wandController). On death the wand drops once
-as a PickupEntity, in the carried-flask way: it is not duplicated by loot
-rolls, and the creature's wand field is cleared. Collecting it appends it to
-CaveRun.wands within the save bounds (minWandCount...maxWandCount). Render a
-wand pickup glyph. Showcase: a caster is killed, its wand drops, the player
-collects it, and the wand count increases; the MP4 path is part of the QA
-evidence. Out of scope: wand-part decomposition (wand-part-loot-drops), and
-save persistence of wand pickups (follows pickup-save-state).
+Written for answers 1a and 2a of the Blocked section (a caster drops its whole wand, not parts;
+a pickup with the player already at `maximumWandCount` (8) is refused and the pickup stays on the
+ground, like parts at `maxCarriedParts`). Another answer changes the lines that name them.
+- The wand drops once, in the carried-flask way (`LootTable.drops(for:carriedFlask:seed:)`): it
+  is the creature's own wand with the stats and slot loadout it cast with, loot rolls never add a
+  second wand, and the creature's wand field is cleared.
+- `LootDrop.wand` case, handled in `LootTable` (drops at LootTable.swift:44, :78-83), the
+  `CaveRun` collect switch (~CaveRun.swift:982-993), `RunSaveState.validatePickups` and
+  `SaveError.invalidPickup`, `SaveCodec` pickup encode (~:1765-1795) and decode (~:2537) with a new
+  kind code, and `RenderPickup` (init switch, glyph, colour).
+- Bump `SaveCodec.rulesVersion` (24 at refinement) and re-record goldens that move.
+- Add a `WandPartDropTable` entry if the caster kind from `creature-wand-casting-core` needs one.
+- Showcase: a scenario where a caster dies, drops a wand, the player collects it, with MP4 evidence.
+Out of scope: wand assembly, pickup feedback effects, caster casting behaviour.
 
 ## Acceptance
-- A caster with a carried wand drops exactly one wand pickup on death, and the
-  dropped wand has the same stats and slot loadout as the one it cast with.
-- Loot rolls never add a second wand when a carried wand dropped.
-- Collecting the wand pickup adds the wand to CaveRun.wands, with the
-  full-inventory behavior chosen by the project owner.
-- Two runs of the same seed and inputs give identical sessionDigest and pickups
-  for 300 ticks through cast, death and pickup.
-- The showcase scenario test asserts drop and collection within its time box,
-  and its MP4 is rendered.
+- A test kills a caster in `CaveRun` and asserts exactly one wand pickup appears with the stats
+  and slot loadout of the wand it cast with, over a set of loot seeds (no second wand from rolls).
+- Two runs of the same seed and inputs give identical `sessionDigest` and pickups for 300 ticks
+  through cast, death and pickup.
+- The showcase scenario test asserts drop and collection within its time box.
+- Collecting adds the wand; at 8 wands collecting is refused and the pickup stays; both tested.
+- Save and load round-trips a wand pickup byte-identically; a corrupted wand pickup throws
+  `invalidPickup`.
+- Every `LootDrop` consumer handles the new case (exhaustive switches compile without defaults).
 
-## Note from wand-part-loot-drops
+## Blocked
 
-Creatures already drop wand parts on death
-(`SimulationCore/Session/WandPartDropTable.swift`): crawlers and bashers by
-chance with weighted tiers, spitlings, burstbacks and turretmoths from a static
-per-species loadout. Before Todo the project owner decides whether a killed
-caster drops its whole wand, its parts, or both. When casting lands, compose
-the caster's wand from that species' loadout.
+The idea reserved two decisions for the project owner ("Before Todo the project owner decides",
+"the full-inventory behavior chosen by the project owner"); neither PLAN.md nor the code settles
+them. Nothing is lost by waiting: `creature-wand-casting-integration` is still in Todo.
 
-Open before Todo: a project-owner decision on what happens when the player
-picks up a wand while already carrying the maximum (refuse and leave it on the
-ground, or swap with the active wand); creature-wand-casting-core and
-creature-wand-casting-integration landing.
+1. What does a killed caster drop? (a) its whole wand as one pickup, and no parts from
+   `WandPartDropTable` for that kill; (b) only wand parts, as today, and this goal is dropped;
+   (c) both the wand and the parts.
+2. What happens when the player walks onto a wand pickup while carrying 8 wands
+   (`SaveCodec.maximumWandCount`)? (a) refused, the pickup stays on the ground; (b) it swaps
+   with the active wand, which drops as a pickup.
+
+The file is written for 1a and 2a.

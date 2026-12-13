@@ -1,0 +1,49 @@
+---
+id: music-state-low-health
+title: Play the low-health music when the player is nearly dead
+status: todo
+priority: 31
+complexity: 4
+track: noita
+depends: []
+blocked-by: []
+areas: [audio, host]
+group: music-state-overlays
+runner: claude
+---
+
+## Why
+
+PLAN.md pillar 6. Near death the music should say so. `state/low_health` exists
+in `Assets/audio/music/` (60 s loop, 60 bpm heartbeat drone) but nothing plays it.
+
+## Scope
+
+Files: `AppleHost/MusicDirector.swift` (`MusicBundleInput` gains `health` and
+`maxHealth`, filled from `SnapshotBundle.health` / `maxHealth`; the cue rule),
+`scripts/bundle-music-assets.sh` (table row `state/low_health|music-state-low-health`),
+`AppleHost/Resources/Audio/` (bundled copy and `AudioManifest.json` loop region,
+written by the script), `AppleHostTests`, `docs/interfaces/host-and-input.md`
+(Music).
+
+1. Enter when `health * 10 <= maxHealth * 3` (30%), leave when
+   `health * 100 >= maxHealth * 45` (45%). The state is part of `MusicDirector`'s
+   mutable state so the hysteresis holds between calls; health is whole hit points.
+2. Only on a playing biome run per the parent's rules; entering the sanctuary or
+   dying clears it.
+3. Both cue transitions use the existing crossfade.
+
+Non-goals: layering, new assets, a heartbeat effect, world-event music.
+
+## Acceptance
+
+- A director test sequence: health 100/100 gives the biome cue; 30/100 gives
+  `state/low_health`; 40/100 stays `state/low_health`; 45/100 returns to the
+  biome cue; 31/100 stays on the biome cue.
+- No overlay in sanctuary, loading, summary, sandbox, title or on a streamed run.
+- `scripts/bundle-music-assets.sh` run twice changes nothing the second time;
+  `AudioManifest.json` has the new asset and loop region.
+- Existing `MusicDirector` and `AudioEngine` music tests pass unmodified.
+- Audible quality is not claimed.
+
+## Result

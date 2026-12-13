@@ -187,9 +187,10 @@ final class ParityTest: XCTestCase {
         let newLight = FixturePixels.lightMapFromRenderFrame(
             renderFrame: frame,
             viewport: viewport,
-            snapshot: snapshot
+            snapshot: snapshot,
+            residentChunks: nil
         )
-        
+
         // Compare
         XCTAssertEqual(oldLight.count, newLight.count, "Light map buffer size differs")
         if oldLight.count == newLight.count {
@@ -282,7 +283,8 @@ final class ParityTest: XCTestCase {
             let newLight = FixturePixels.lightMapFromRenderFrame(
                 renderFrame: frame,
                 viewport: viewport,
-                snapshot: snapshot
+                snapshot: snapshot,
+                residentChunks: nil
             )
             var newPixels = newRaster.pixels
             FixturePixels.applyLightMap(to: &newPixels, lightMap: newLight, width: viewport.columns, height: viewport.rows, ambient: 0.15)

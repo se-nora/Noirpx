@@ -827,6 +827,47 @@ same run: +0.172 ms over 30 fast pairs, tile-list slower in 21. The 2026-12-11 p
    step in item 5, but nothing measures it. Pairing by band does not show that two
    dispatches ran at the same clock.
 
+### Lighting pass baseline (water glint) (measured 2026-12-13 on agent/light-water-glint)
+
+Release `LightingBenchmarkTests` on a loaded local Mac; nothing here is iPhone
+evidence. Base is `main` without the glint. Three runs per side alternate, base
+first, on the 509 × 318 cave (17 lights) and lava (2,897 lights) scenes above;
+each run reports the p50 of 30 consecutive dispatches of the shipping kernel
+(the gated figure). The limit is a 10 % rise in the cave.
+
+| Cave GPU consecutive p50 (ms) | Run 1 | Run 2 | Run 3 | Median | Pooled median, 90 samples |
+| --- | --- | --- | --- | --- | --- |
+| base | 5.11 | 3.22 | 3.20 | 3.22 | 3.254 |
+| glint | 5.06 | 5.21 | 3.40 | 5.06 | 4.844 |
+
+**As measured this way the cave exceeds the limit** (+57 % on the median of the
+runs, +49 % on the pooled median). The dispatch times are bimodal on both sides,
+near 3.2 and 5.1 ms (see the bimodality investigation above), and the sides
+spend different shares of their samples in each mode. Counting only the fast
+mode (samples at most 4.2 ms), the median is 3.206 ms for the base (60 of 90
+samples) and 3.35 ms with the glint (26 of 90), about +4.5 %.
+
+A paired comparison runs the shipping kernel and the same kernel with the glint
+removed in one process on the same inputs, 200 iterations in alternating order.
+The per-iteration ratios (shipping over no glint) are:
+
+| Scene | Median ratio | Quartiles |
+| --- | --- | --- |
+| cave (no surface texel) | 1.027 | 1.006 to 1.052 |
+| cave with a synthetic water surface row (507 texels) | 1.024 | 0.998 to 1.055 |
+| lava | 1.002 | 0.934 to 1.078 |
+
+The benchmark's cave view holds no surface texel, so it measures what the glint
+costs where nothing glints: the extra texel read and its branch. The CPU mask
+p50, which includes the surface pass, has a median of 0.98 ms against 0.91 ms in
+the cave; in the lava the GPU medians are 15.37 ms against 15.88 ms and the CPU
+mask medians 0.92 ms against 0.97 ms. 1-minute load at the start of the cave
+runs was 11.63, 9.69, and 7.45 (base) and 9.64, 7.85, and 10.85 (glint).
+
+The golden GPU light map digests of the fixture (`9c616d47...`) and seeded
+(`fc471e96...`) scenes include the glint; the cave, lava, and untinted digests
+are the same as without it.
+
 ## Architecture and invariants
 
 ### Simulation
@@ -974,14 +1015,34 @@ same run: +0.172 ms over 30 fast pairs, tile-list slower in 21. The 2026-12-11 p
   softness and with distance from the occluder, with no randomness. Ray work
   grows linearly with the sample count, which is 4; the measured cost of 8, 6,
   and 4 rays is in "Lighting pass baseline", and counts below 4 are
-  unmeasured. The Metal kernel and the CPU light map (headless captures,
-  tests, and the Metal fallback) share the packed lights, the attenuation
-  mask, the constants, and the light tile lists. The mask
+  unmeasured. Water also glints. On a surface texel, a water cell that shares
+  an edge with a clear cell (air, fire, or steam), each light adds the light
+  arriving there (colour, intensity, falloff, and shadow transmission) times
+  `strength × R × tint`, where `R = r0 + (1 - r0)(1 - cos θ)^5` is Schlick
+  reflectance, `r0` follows from the refractive index 1.33 (about 0.020), the
+  tint is (0.3, 0.5, 1.0), the strength is `LightingPass.glintStrength` (1),
+  and θ is the angle between the surface normal and the direction to the
+  light; a light behind the surface adds nothing. The glint is therefore faint
+  under an overhead light and grows toward grazing angles. The normal is the
+  sum of the directions to the clear cells among the 8 neighbours (weight 2
+  across an edge, 1 across a corner). A cell on the mask border, beside an
+  unknown cell, or with a zero normal does not glint. `LightingPass.lightMasks`
+  finds surfaces and normals on the CPU in the same pass as the attenuation
+  mask and writes them to `LightGlintMask` as `(normal x, normal y, material,
+  1)`, all exact in half precision, which the kernel reads once per texel from
+  a second `rgba16Float` texture. The surface rule thus exists once, in Swift,
+  so the two paths cannot disagree on it. The kernel could not apply it from
+  the attenuation mask alone, which does not tell clear cells from unknown
+  ones and has no free channel for a material, and it would cost nine reads a
+  texel instead of one. The Metal kernel and the CPU light map (headless
+  captures, tests, and the Metal fallback) share the packed lights, both
+  masks, the constants, and the light tile lists. The attenuation mask
   (`LightAttenuationMask`) holds `1 / depth` and `σ` for R, G, and B per
   light-map texel: `SIMD4<Float>` on the CPU, and one `rgba16Float` texture
   (8 bytes per texel) on the GPU, which the app and the parity test fill
-  through the same upload and the kernel reads once per ray step. No
-  per-material value appears in the shader source. Lights are culled
+  through the same upload and the kernel reads once per ray step. The only
+  per-material values in the shader source are the glint's `r0` and tint, a
+  table indexed by the material in the glint texel. Lights are culled
   per 16 × 16 texel tile: `LightTileLists`, built serially on the CPU each
   frame, lists in buffer order every light whose clamped outer-radius box
   (`floor(p - 2r)` to `ceil(p + 2r)`) overlaps the tile. The CPU light map and

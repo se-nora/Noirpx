@@ -549,8 +549,12 @@ public enum FixturePixels {
     /// Pure function of material IDs, thermal burning state, cell positions, and
     /// the character position — never frame index or RNG — so replays are
     /// deterministic. Presentation-only: reads the immutable snapshot, never mutates it.
+    ///
+    /// `residentChunks` is the snapshot's residency mask (nil for a world
+    /// without one); the glint treats a cell outside it as unknown.
     public static func lightMap(snapshot: SimulationSnapshot, viewport: FixtureViewport,
-                                character: FixtureCharacter? = nil) -> [UInt8] {
+                                character: FixtureCharacter? = nil,
+                                residentChunks: Set<ChunkPosition>? = nil) -> [UInt8] {
         let sources = LightingPass.fixtureLightSources(
             snapshot: snapshot,
             viewport: viewport,
@@ -559,7 +563,8 @@ public enum FixturePixels {
         return LightingPass.lightMap(
             lightSources: sources,
             snapshot: snapshot,
-            viewport: viewport
+            viewport: viewport,
+            residentChunks: residentChunks
         )
     }
 
@@ -693,18 +698,22 @@ public enum FixturePixels {
         }
     }
     
-    /// Computes light map from RenderFrame light sources.
+    /// Computes light map from RenderFrame light sources. `residentChunks` is
+    /// the snapshot's residency mask (nil for a world without one); the glint
+    /// treats a cell outside it as unknown.
     public static func lightMapFromRenderFrame(
         renderFrame: RenderFrame,
         viewport: FixtureViewport,
         camera: RenderCamera? = nil,
-        snapshot: SimulationSnapshot? = nil
+        snapshot: SimulationSnapshot? = nil,
+        residentChunks: Set<ChunkPosition>?
     ) -> [UInt8] {
         LightingPass.lightMap(
             lightSources: renderFrame.lightSources,
             snapshot: snapshot,
             viewport: viewport,
-            camera: camera
+            camera: camera,
+            residentChunks: residentChunks
         )
     }
 

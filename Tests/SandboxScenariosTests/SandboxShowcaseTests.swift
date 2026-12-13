@@ -1,6 +1,6 @@
 @testable import CaptureComparison
 import Foundation
-import GamePresentation
+@testable import GamePresentation
 @testable import SandboxScenarios
 @testable import SimulationCore
 import XCTest
@@ -737,7 +737,8 @@ final class SandboxShowcaseTests: XCTestCase {
             deadCreatureTracking: &deadTracking
         )
         let ambient = frame.ambientLevel
-        let lightMap = FixturePixels.lightMapFromRenderFrame(renderFrame: frame, viewport: viewport, snapshot: snapshot)
+        let lightMap = FixturePixels.lightMapFromRenderFrame(renderFrame: frame, viewport: viewport, snapshot: snapshot,
+                                                             residentChunks: nil)
         var lit = base
         FixturePixels.applyLightMap(to: &lit, lightMap: lightMap, width: 128, height: 72, ambient: ambient)
         let playerMap = LightingPass.lightMap(lightSources: frame.lightSources.filter { $0.type == .player },
@@ -795,6 +796,137 @@ final class SandboxShowcaseTests: XCTestCase {
         XCTAssertLessThanOrEqual(playerReceiver.z, 0.5 * playerReceiver.x, "player light under lava is red-dominant")
         XCTAssertGreaterThanOrEqual(playerReceiver.x / Double(receiver.count), 10, "player light reaches the receiver")
         XCTAssertLessThanOrEqual(factorReceiver.z, factorReceiver.x, "receiver composite is not bluer than red")
+    }
+
+    // MARK: - water-glint
+
+    func testWaterGlintLightsSurfaceAtGrazingAngles() throws {
+        let scenario = SandboxScenario.waterGlint
+        var runner = try SandboxRunner(scenario: scenario)
+        let initialCounts = materialCounts(runner.run.simulation.snapshot)
+        var previousMaterials = materialsIgnoringFire(runner.run.simulation.snapshot)
+        var previousPlayer = runner.run.character.position
+        var lastChange = 0
+        while !runner.isFinished {
+            try runner.step()
+            assertPlayerUnharmed(runner)
+            let materials = materialsIgnoringFire(runner.run.simulation.snapshot)
+            XCTAssertFalse(materials.contains(.steam), "steam at tick \(runner.tick)")
+            if materials != previousMaterials || runner.run.character.position != previousPlayer {
+                lastChange = runner.tick
+            }
+            previousMaterials = materials
+            previousPlayer = runner.run.character.position
+        }
+        // Measured: nothing changes after tick 0, so the time box is only the
+        // 120-tick hold.
+        XCTAssertLessThanOrEqual(lastChange, scenario.durationTicks - 120,
+                                 "the layout holds still for the 120-tick capture hold")
+
+        let run = runner.run
+        let snapshot = run.simulation.snapshot
+        XCTAssertEqual(materialCounts(snapshot)[.water, default: 0], initialCounts[.water, default: 0], "water count")
+
+        let cave = try XCTUnwrap(scenario.cave)
+        let worldBounds = FixtureViewport.CellRange(x: 0...cave.worldWidth - 1, y: 0...cave.worldHeight - 1)
+        let viewport = try XCTUnwrap(FixtureViewport(drawableWidth: 800, drawableHeight: 450,
+                                                     center: cave.camera.center,
+                                                     longEdgeCells: cave.camera.longEdgeCells,
+                                                     worldBounds: worldBounds))
+        let width = viewport.columns, height = viewport.rows
+        XCTAssertEqual(width, 128)
+        XCTAssertEqual(height, 72)
+
+        var deadTracking: RenderFrameBuilder.DeadCreatureTracking = [:]
+        let frame = RenderFrameBuilder.make(
+            snapshot: snapshot,
+            previousSnapshot: nil,
+            character: run.character,
+            creatures: run.creatures,
+            blastFlash: snapshot.blastFlash,
+            projectileSnapshots: snapshot.projectiles,
+            debrisSnapshots: snapshot.debris,
+            rigidBodySnapshots: snapshot.rigidBodies,
+            deadCreatureTracking: &deadTracking
+        )
+        let lights = frame.lightSources.filter { $0.type != .ambient }
+        XCTAssertEqual(lights.map(\.type), [.player], "the player is the only light")
+        let light = try XCTUnwrap(lights.first).position
+
+        let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
+        let packed = LightingPass.packedLights(
+            from: lights,
+            camera: LightingPass.projectionCamera(for: nil, viewport: viewport),
+            width: width,
+            height: height
+        )
+        let tileLists = LightTileLists(lights: packed, width: width, height: height)
+        func lightMap(glintStrength: Float) -> [UInt8] {
+            LightingPass.lightMap(packedLights: packed, tileLists: tileLists,
+                                  attenuationMask: masks.attenuation, glintMask: masks.glint,
+                                  width: width, height: height, glintStrength: glintStrength)
+        }
+        let glinting = lightMap(glintStrength: LightingPass.glintStrength)
+        let plain = lightMap(glintStrength: 0)
+
+        // The composite of the captures: the same base under each light map at
+        // the capture ambient.
+        let ambient: Float = 0.5
+        let base = FixturePixels.rasterize(snapshot: snapshot, viewport: viewport,
+                                           character: run.character, creatures: run.creatures).pixels
+        var on = base
+        FixturePixels.applyLightMap(to: &on, lightMap: glinting, width: width, height: height, ambient: ambient)
+        var off = base
+        FixturePixels.applyLightMap(to: &off, lightMap: plain, width: width, height: height, ambient: ambient)
+        XCTAssertEqual(on, ScenarioRender.litCells(run, viewport: viewport, frame: 0),
+                       "the rendered scenario shows the glinting composite")
+
+        // The surface is the top row of the pool and nothing else; the camera
+        // maps world (x, y) to texel (x, 71 - y).
+        let surfaceRow = 20
+        let surface = masks.glint.indices.filter { masks.glint[$0].w > 0.5 }
+        XCTAssertEqual(surface, (34...123).map { (height - 1 - surfaceRow) * width + $0 })
+
+        var thetas: [Double] = []
+        var gains: [Double] = []
+        for index in surface {
+            let x = index % width
+            for channel in index * 4..<index * 4 + 3 {
+                XCTAssertLessThan(ambient + Float(glinting[channel]) / 255, 1,
+                                  "x \(x) channel \(channel - index * 4) is unclipped")
+            }
+            // Angle between the flat surface's upward normal and the light.
+            let theta = atan2(Double(abs(x - light.x)), Double(light.y - surfaceRow)) * 180 / .pi
+            guard theta >= 75 else { continue }
+            XCTAssertEqual(masks.glint[index], SIMD4(0, -4, Float(Material.water.rawValue), 1), "flat surface at x \(x)")
+            XCTAssertGreaterThan(glinting[index * 4 + 2], plain[index * 4 + 2], "glint at x \(x)")
+            thetas.append(theta)
+            gains.append(Double(on[index * 4 + 2]) - Double(off[index * 4 + 2]))
+        }
+        XCTAssertGreaterThanOrEqual(thetas.count, 60)
+        let meanGain = gains.reduce(0, +) / Double(max(1, gains.count))
+        XCTAssertGreaterThanOrEqual(meanGain, 8, "mean composite blue gain of the grazing surface")
+        print("WATER_GLINT T_stable=\(lastChange) surface=\(surface.count) grazing=\(thetas.count) "
+              + "theta_min=\(thetas.min() ?? 0) theta_max=\(thetas.max() ?? 0) mean_blue_gain=\(meanGain) "
+              + "blue_gain_min=\(gains.min() ?? 0) blue_gain_max=\(gains.max() ?? 0) "
+              + "max_light_byte=\(surface.flatMap { glinting[$0 * 4..<$0 * 4 + 3] }.max() ?? 0)")
+
+        if let directory = ProcessInfo.processInfo.environment["NOIRPX_WATER_GLINT_PNG_DIR"] {
+            // Each cell as an 8x8 block, so the one-cell surface row can be seen.
+            let scale = 8
+            for (name, pixels) in [("on", on), ("off", off)] {
+                var enlarged: [UInt8] = []
+                enlarged.reserveCapacity(pixels.count * scale * scale)
+                for y in 0..<height * scale {
+                    for x in 0..<width * scale {
+                        let offset = (y / scale * width + x / scale) * 4
+                        enlarged.append(contentsOf: pixels[offset..<offset + 4])
+                    }
+                }
+                try PNGWriter.write(enlarged, width: width * scale, height: height * scale,
+                                    to: "\(directory)/water-glint-\(name).png")
+            }
+        }
     }
 
     // MARK: - turretmoth-bolt-hits-player

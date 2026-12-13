@@ -15,8 +15,9 @@ public enum LightAttenuationMask {
 
 #if canImport(Metal)
 extension LightAttenuationMask {
-    /// r = `Texel.x`, g/b/a = `Texel.y`/`z`/`w`, in half precision. Bound at
-    /// `LightingShaderSource.attenuationTextureIndex`.
+    /// r = `Texel.x`, g/b/a = `Texel.y`/`z`/`w`, in half precision: the
+    /// format of every rgba16Float lighting mask, bound at
+    /// `LightingShaderSource.attenuationTextureIndex` and `glintTextureIndex`.
     public static let pixelFormat: MTLPixelFormat = .rgba16Float
     /// Bytes of one GPU texel: four half-precision channels.
     public static let bytesPerTexel = 4 * MemoryLayout<UInt16>.stride
@@ -26,7 +27,8 @@ extension LightAttenuationMask {
         width * bytesPerTexel
     }
 
-    /// Shader-read mask texture filled from `texels`; nil when `width` or
+    /// Shader-read rgba16Float lighting mask texture (attenuation or glint)
+    /// filled from `texels`; nil when `width` or
     /// `height` is not positive, `texels` holds fewer than `width * height`
     /// values, the device cannot create a texture, or the half-precision
     /// conversion fails.
@@ -44,7 +46,8 @@ extension LightAttenuationMask {
         return texture
     }
 
-    /// Overwrites `texture` with `texels` in half precision; false when
+    /// Overwrites the rgba16Float lighting mask `texture` with `texels` in
+    /// half precision; false when
     /// `width` or `height` is not positive, `texels` holds fewer than
     /// `width * height` values, the texture is not `width` x `height` in
     /// `pixelFormat`, or the half-precision conversion fails.

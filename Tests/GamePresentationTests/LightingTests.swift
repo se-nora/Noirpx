@@ -395,6 +395,7 @@ final class LightingTests: XCTestCase {
             LightingPass.lightMap(
                 packedLights: fixture.packedLights,
                 attenuationMask: fixture.attenuationMask,
+                glintMask: fixture.glintMask,
                 width: fixture.width,
                 height: fixture.height
             ),
@@ -571,6 +572,7 @@ struct LightingFixtureScene {
     let sources: [RenderLightSource]
     let packedLights: [GPULight]
     let attenuationMask: [LightAttenuationMask.Texel]
+    let glintMask: [LightGlintMask.Texel]
 
     var width: Int { viewport.columns }
     var height: Int { viewport.rows }
@@ -644,24 +646,31 @@ struct LightingFixtureScene {
         packedLights = LightingPass.packedLights(
             from: sources, camera: camera, width: viewport.columns, height: viewport.rows
         )
-        attenuationMask = LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport)
+        let masks = LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, residentChunks: nil)
+        attenuationMask = masks.attenuation
+        glintMask = masks.glint
     }
 
-    /// Serial per-texel reference for this fixture's lights and mask.
+    /// Serial per-texel reference for this fixture's lights and masks.
     func serialReferenceLightMap() -> [UInt8] {
-        Self.serialReferenceLightMap(lights: packedLights, mask: attenuationMask, width: width, height: height)
+        Self.serialReferenceLightMap(
+            lights: packedLights, mask: attenuationMask, glint: glintMask, width: width, height: height
+        )
     }
 
     /// Serial per-texel reference: lights outer, texels inner, single-threaded.
     /// On the lava scene this takes seconds; run with -c release (GamePresentation
     /// is -O in Debug too, but the test target is not). Built only from the
-    /// public per-ray helpers.
+    /// public per-ray helpers and the public reflection optics; the glint term
+    /// repeats the light map's products in the same order.
     static func serialReferenceLightMap(
         lights: [GPULight],
         mask attenuationMask: [LightAttenuationMask.Texel],
+        glint glintMask: [LightGlintMask.Texel],
         width: Int,
         height: Int
     ) -> [UInt8] {
+        let materials = Dictionary(uniqueKeysWithValues: Material.allCases.map { (Float($0.rawValue), $0) })
         var accumulated = [SIMD3<Float>](repeating: .zero, count: width * height)
         for light in lights {
             let radius = light.positionRadius.z
@@ -682,7 +691,22 @@ struct LightingFixtureScene {
                     }
                     let falloff = LightingPass.pointLightFalloff(distanceSquared: distanceSquared, radius: radius)
                     let color = SIMD3<Float>(light.colorIntensity.x, light.colorIntensity.y, light.colorIntensity.z)
-                    accumulated[y * width + x] += color * ((light.colorIntensity.w * falloff) * transmission)
+                    let arriving = color * ((light.colorIntensity.w * falloff) * transmission)
+                    accumulated[y * width + x] += arriving
+                    let surface = glintMask[y * width + x]
+                    guard surface.w > 0.5, distanceSquared > 0,
+                          let material = materials[surface.z] else { continue }
+                    let normalLength = (surface.x * surface.x + surface.y * surface.y).squareRoot()
+                    let cosTheta = (surface.x * -deltaX + surface.y * -deltaY)
+                        / (normalLength * distanceSquared.squareRoot())
+                    guard cosTheta > 0 else { continue }
+                    let optics = MaterialOptics.of(material)
+                    let r0 = optics.reflectanceAtNormalIncidence
+                    let complement = 1 - cosTheta
+                    let complementSquared = complement * complement
+                    let reflectance = r0 + (1 - r0) * (complementSquared * complementSquared * complement)
+                    accumulated[y * width + x] += arriving * ((LightingPass.glintStrength * reflectance)
+                        * optics.reflectionTint)
                 }
             }
         }
@@ -784,9 +808,13 @@ struct LightingCaveScene {
         )
     }
 
-    var attenuationMask: [LightAttenuationMask.Texel] {
-        LightingPass.lightAttenuationMask(snapshot: snapshot, viewport: viewport, camera: camera)
+    var lightMasks: (attenuation: [LightAttenuationMask.Texel], glint: [LightGlintMask.Texel]) {
+        LightingPass.lightMasks(snapshot: snapshot, viewport: viewport, camera: camera, residentChunks: nil)
     }
+
+    var attenuationMask: [LightAttenuationMask.Texel] { lightMasks.attenuation }
+
+    var glintMask: [LightGlintMask.Texel] { lightMasks.glint }
 
     func lightMap() -> [UInt8] {
         LightingPass.lightMap(lightSources: frame.lightSources, snapshot: snapshot, viewport: viewport, camera: camera)

@@ -188,13 +188,14 @@ final class LightTileListsTests: XCTestCase {
         XCTAssertEqual(empty.offsets, [0])
         XCTAssertTrue(empty.lightIndices.isEmpty)
         XCTAssertEqual(
-            LightingPass.lightMap(packedLights: [], attenuationMask: [], width: 0, height: 0),
+            LightingPass.lightMap(packedLights: [], attenuationMask: [], glintMask: [], width: 0, height: 0),
             []
         )
         XCTAssertEqual(
             LightingPass.lightMap(
                 packedLights: [],
                 attenuationMask: [LightAttenuationMask.Texel](repeating: .zero, count: 40 * 20),
+                glintMask: LightGlintMask.empty(width: 40, height: 20),
                 width: 40,
                 height: 20
             ),
@@ -278,6 +279,7 @@ final class LightTileListsTests: XCTestCase {
             name: "fixture",
             lights: fixture.packedLights,
             mask: fixture.attenuationMask,
+            glint: fixture.glintMask,
             width: fixture.width,
             height: fixture.height,
             endToEnd: nil
@@ -291,6 +293,7 @@ final class LightTileListsTests: XCTestCase {
             name: "cave",
             lights: cave.scene.packedLights,
             mask: cave.scene.attenuationMask,
+            glint: cave.scene.glintMask,
             width: cave.scene.viewport.columns,
             height: cave.scene.viewport.rows,
             endToEnd: cave.lightMap
@@ -304,6 +307,7 @@ final class LightTileListsTests: XCTestCase {
             name: "lava",
             lights: lava.scene.packedLights,
             mask: lava.scene.attenuationMask,
+            glint: lava.scene.glintMask,
             width: lava.scene.viewport.columns,
             height: lava.scene.viewport.rows,
             endToEnd: lava.lightMap
@@ -331,6 +335,7 @@ final class LightTileListsTests: XCTestCase {
             name: "seeded",
             lights: lights,
             mask: fixture.attenuationMask,
+            glint: fixture.glintMask,
             width: fixture.width,
             height: fixture.height,
             endToEnd: nil
@@ -345,6 +350,7 @@ final class LightTileListsTests: XCTestCase {
         name: String,
         lights: [GPULight],
         mask: [LightAttenuationMask.Texel],
+        glint: [LightGlintMask.Texel],
         width: Int,
         height: Int,
         endToEnd: [UInt8]?
@@ -353,6 +359,7 @@ final class LightTileListsTests: XCTestCase {
             packedLights: lights,
             tileLists: LightTileLists(lights: lights, width: width, height: height),
             attenuationMask: mask,
+            glintMask: glint,
             width: width,
             height: height
         )
@@ -360,11 +367,16 @@ final class LightTileListsTests: XCTestCase {
             packedLights: lights,
             tileLists: .everyLightInEveryTile(lightCount: lights.count, width: width, height: height),
             attenuationMask: mask,
+            glintMask: glint,
             width: width,
             height: height
         )
-        let publicMap = LightingPass.lightMap(packedLights: lights, attenuationMask: mask, width: width, height: height)
-        let serial = LightingFixtureScene.serialReferenceLightMap(lights: lights, mask: mask, width: width, height: height)
+        let publicMap = LightingPass.lightMap(
+            packedLights: lights, attenuationMask: mask, glintMask: glint, width: width, height: height
+        )
+        let serial = LightingFixtureScene.serialReferenceLightMap(
+            lights: lights, mask: mask, glint: glint, width: width, height: height
+        )
         let litTexels = stride(from: 3, to: culled.count, by: 4).filter { culled[$0] > 0 }.count
         XCTAssertGreaterThan(litTexels, 1000, "\(name) is lit")
         Self.assertBytesEqual(culled, unculled, "\(name): tile lists against every light in every tile")

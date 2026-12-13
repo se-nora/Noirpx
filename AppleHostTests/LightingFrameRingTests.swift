@@ -251,7 +251,8 @@ final class LightingFrameRingTests: XCTestCase {
             (.materialTexture, cells, .rgba8Unorm, [.shaderRead, .shaderWrite]),
             (.lightTexture, cells, .rgba8Unorm, [.shaderRead, .shaderWrite]),
             (.hudTexture, (canvas.width, canvas.height), .rgba8Unorm, [.shaderRead]),
-            (.attenuationTexture, cells, LightAttenuationMask.pixelFormat, [.shaderRead])
+            (.attenuationTexture, cells, LightAttenuationMask.pixelFormat, [.shaderRead]),
+            (.glintTexture, cells, LightAttenuationMask.pixelFormat, [.shaderRead])
         ]
         let created = ring.resourceCreationCount
         // Each frame moves to the next slot: all three already hold the new size.
@@ -388,7 +389,8 @@ final class LightingFrameRingTests: XCTestCase {
             renderer.lightingRing.failingResourceForTesting = resource
             switch resource {
             case .materialTexture, .lightTexture, .hudTexture: expectedMessage = Self.resourcesMessage
-            case .attenuationTexture, .lightBuffer, .tileOffsetsBuffer, .tileIndicesBuffer: expectedMessage = nil
+            case .attenuationTexture, .glintTexture, .lightBuffer, .tileOffsetsBuffer, .tileIndicesBuffer:
+                expectedMessage = nil
             }
         }
 

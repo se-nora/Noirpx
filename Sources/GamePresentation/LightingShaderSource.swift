@@ -38,10 +38,12 @@ public struct GPULight: Equatable, Sendable {
 /// The app renderer prepends `metal` to its own shader body and the GPU parity
 /// tests compile the same string, so the tested kernel is the shipping kernel.
 /// Every numeric constant (sample count, disc offsets, depth cutoff, maximum
-/// brightness) is interpolated from `LightingPass` as a Float literal, and the
-/// tile size from `LightTileLists`, so the CPU and GPU paths share one
-/// definition. Per-material optical values reach the kernel only through the
-/// attenuation texture (`LightAttenuationMask`, filled from `MaterialOptics`).
+/// brightness, glint strength) is interpolated from `LightingPass` as a Float
+/// literal, and the tile size from `LightTileLists`, so the CPU and GPU paths
+/// share one definition. Per-material optical values reach the kernel only through the
+/// attenuation texture (`LightAttenuationMask`, filled from `MaterialOptics`)
+/// and the glint optics table (`MaterialOptics.glintOptics`, indexed by the
+/// material of each surface texel in the glint texture, `LightGlintMask`).
 /// The source is Swift text because SwiftPM builds no metallib for a `.metal`
 /// resource.
 public enum LightingShaderSource {
@@ -50,6 +52,9 @@ public enum LightingShaderSource {
     /// `LightAttenuationMask.makeTexture`: depth attenuation in r, RGB
     /// absorption in g, b, a, in half precision.
     public static let attenuationTextureIndex = 1
+    /// `LightAttenuationMask.makeTexture` of a `LightGlintMask`: raw surface
+    /// normal in r, g, material raw value in b, surface flag in a.
+    public static let glintTextureIndex = 2
     public static let lightBufferIndex = 0
     /// `LightTileLists.offsets`: `tileCount + 1` prefix sums.
     public static let tileLightOffsetsBufferIndex = 1
@@ -82,6 +87,11 @@ public enum LightingShaderSource {
     constant float2 NOIRPX_SHADOW_DISC[\(LightingPass.shadowSampleCount)] = {
     \(discLiterals)
     };
+    constant float NOIRPX_GLINT_STRENGTH = \(literal(LightingPass.glintStrength));
+    // (reflectance at normal incidence, reflection tint) per material raw value.
+    constant float4 NOIRPX_GLINT_OPTICS[\(MaterialOptics.glintOptics.count)] = {
+    \(glintOpticsLiterals)
+    };
 
     struct GPULight {
         float4 positionRadius;
@@ -103,6 +113,15 @@ public enum LightingShaderSource {
             return 0.0f;
         }
         return 1.0f / (1.0f + effectiveDepth * effectiveDepth);
+    }
+
+    // Schlick reflectance r0 + (1 - r0) * (1 - cosTheta)^5, as products in the
+    // order of LightingPass.glintReflectance.
+    float noirpxGlintReflectance(float cosTheta, float r0) {
+        float complement = 1.0f - cosTheta;
+        float complementSquared = complement * complement;
+        float complementFifth = complementSquared * complementSquared * complement;
+        return r0 + (1.0f - r0) * complementFifth;
     }
 
     float noirpxPointLightFalloff(float distanceSquared, float radius) {
@@ -201,9 +220,12 @@ public enum LightingShaderSource {
 
     // Walks only the light list of the texel's tile (LightTileLists); the
     // per-texel distance test below still decides which lights contribute.
+    // On a surface texel of the glint texture each light also adds its Fresnel
+    // reflection, in the order of LightingPass.accumulateTile.
     kernel void lightingCompute(
         texture2d<float, access::write> output [[texture(\(outputTextureIndex))]],
         texture2d<float, access::read> attenuation [[texture(\(attenuationTextureIndex))]],
+        texture2d<float, access::read> glint [[texture(\(glintTextureIndex))]],
         constant GPULight *lights [[buffer(\(lightBufferIndex))]],
         constant uint *tileLightOffsets [[buffer(\(tileLightOffsetsBufferIndex))]],
         constant uint *tileLightIndices [[buffer(\(tileLightIndicesBufferIndex))]],
@@ -221,6 +243,10 @@ public enum LightingShaderSource {
         float3 accumulated = float3(0.0f);
         int2 targetCell = int2(position);
         float2 targetPoint = float2(position);
+        float4 surface = glint.read(position);
+        bool isSurface = surface.w > 0.5f;
+        float normalLength = sqrt(surface.x * surface.x + surface.y * surface.y);
+        float4 optics = NOIRPX_GLINT_OPTICS[int(surface.z)];
         for (uint entry = tileLightOffsets[tileIndex]; entry < listEnd; ++entry) {
             GPULight light = lights[tileLightIndices[entry]];
             float2 delta = targetPoint - light.positionRadius.xy;
@@ -240,7 +266,18 @@ public enum LightingShaderSource {
                 }
             }
             float falloff = noirpxPointLightFalloff(distanceSquared, radius);
-            accumulated += light.colorIntensity.rgb * ((light.colorIntensity.a * falloff) * transmission);
+            float3 arriving = light.colorIntensity.rgb * ((light.colorIntensity.a * falloff) * transmission);
+            accumulated += arriving;
+            if (isSurface && distanceSquared > 0.0f) {
+                float toLightX = -delta.x;
+                float toLightY = -delta.y;
+                float cosTheta = (surface.x * toLightX + surface.y * toLightY)
+                    / (normalLength * sqrt(distanceSquared));
+                if (cosTheta > 0.0f) {
+                    float reflectance = noirpxGlintReflectance(cosTheta, optics.x);
+                    accumulated += arriving * ((NOIRPX_GLINT_STRENGTH * reflectance) * optics.yzw);
+                }
+            }
         }
         float3 color = clamp(accumulated, 0.0f, 1.0f);
         float alpha = any(color > 0.0f) ? 1.0f : 0.0f;
@@ -257,6 +294,12 @@ public enum LightingShaderSource {
     private static var discLiterals: String {
         LightingPass.shadowDiscOffsets
             .map { "    float2(\(literal($0.x)), \(literal($0.y)))" }
+            .joined(separator: ",\n")
+    }
+
+    private static var glintOpticsLiterals: String {
+        MaterialOptics.glintOptics
+            .map { "    float4(\(literal($0.x)), \(literal($0.y)), \(literal($0.z)), \(literal($0.w)))" }
             .joined(separator: ",\n")
     }
 }

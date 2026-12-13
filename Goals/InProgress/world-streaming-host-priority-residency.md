@@ -113,6 +113,9 @@ policy either.
   `StreamedRunCamera` residency, passed in as a `SimulationCore`
   `StreamedRunResidencySource`, so `SandboxScenarios` still imports only
   `SimulationCore`.
+- The distance-radius residency stays in `StreamedWorld` only for
+  `SimBenchmark --streaming`, so the `visibleRadius` text in
+  `docs/interfaces/world-streaming.md` is deliberate.
 - `SimBenchmark --streaming-priority` passes: `MISSING_VISIBLE_TICKS=0`,
   `MISSING_SIMULATED_TICKS=0`, tick p95 625 us, peak resident 268 chunks.
 

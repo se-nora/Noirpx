@@ -614,6 +614,109 @@ final class MetalRendererTests: XCTestCase {
         }
     }
 
+    // MARK: - Camera State Across setGameModel
+
+    /// Every SwiftUI update calls `setGameModel` again with the same model. That keeps the
+    /// camera's previous frame, its trauma and the undelivered events; another model
+    /// starts a fresh camera.
+    func testRepeatSetGameModelKeepsCameraState() async throws {
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), "No Metal device")
+        let renderer = MetalRenderer(
+            device: device,
+            onError: { _ in },
+            onViewport: { _ in },
+            onRasterizeTime: { _ in },
+            onLightMapTime: { _ in },
+            onFrameTime: { _ in },
+            onUpdate: { _ in }
+        )
+        let interval = FixedTickScheduler().interval
+        var now = 100_000.0
+        renderer.frameClock = { now }
+        let view = makeView(device: device)
+
+        /// A model whose cave run has published its first frame and left the loading screen.
+        func startedModel() throws -> (model: GameModel, bundle: SnapshotBundle, frame: RenderFrame) {
+            let model = GameModel(settingsStorage: InMemorySettingsStorage(), startsSimulationThread: false)
+            model.startTitleRun(seed: 42)
+            model.simulationWorker.pump(steps: 0)
+            model.update(at: 0)
+            XCTAssertNil(model.loadingProgress)
+            let bundle = try XCTUnwrap(model.currentBundle)
+            return (model, bundle, try XCTUnwrap(bundle.renderFrame))
+        }
+
+        let (model, base, frame) = try startedModel()
+        let first = frame.camera.targetCenter
+        let second = first + SIMD2<Float>(40, 0)
+        renderer.setGameModel(model, seed: 1)
+        model.simulationWorker.publishForTesting(base, publishedAt: now)
+        renderer.draw(in: view)
+        XCTAssertEqual(renderer.followCameraForTesting?.position, first)
+
+        // An explosion of the next tick is queued before the renderer can read that tick's
+        // frame, so the draw leaves it pending.
+        let explosion = CameraEvent(kind: .explosion(radius: 1000, center: first), tick: frame.tick + 1)
+        model.simulationWorker.onBundlePublished?(
+            Self.withCamera(base, tick: frame.tick + 1, targetCenter: first, events: [explosion]))
+        try await Task.sleep(nanoseconds: 100_000_000)
+        renderer.draw(in: view)
+        XCTAssertEqual(renderer.followCameraForTesting?.position, first, "the event is not due yet")
+
+        renderer.setGameModel(model, seed: 1)
+        now += interval
+        model.simulationWorker.publishForTesting(
+            Self.withCamera(base, tick: frame.tick + 1, targetCenter: second), publishedAt: now)
+        now += 0.5 * interval
+        renderer.draw(in: view)
+        let midway = try XCTUnwrap(renderer.followCameraForTesting).position
+        XCTAssertGreaterThan(midway.x, first.x, "the previous frame was lost")
+        XCTAssertLessThan(midway.x, second.x, "the previous frame was lost")
+        XCTAssertNotEqual(midway.y, first.y, "the pending explosion was lost: no shake")
+
+        renderer.setGameModel(model, seed: 1)
+        now += 0.25 * interval
+        renderer.draw(in: view)
+        let later = try XCTUnwrap(renderer.followCameraForTesting).position
+        XCTAssertGreaterThan(later.x, midway.x)
+        XCTAssertLessThan(later.x, second.x, "the previous frame was lost")
+        XCTAssertNotEqual(later.y, first.y, "the trauma was lost: no shake")
+
+        let other = try startedModel()
+        renderer.setGameModel(other.model, seed: 1)
+        other.model.simulationWorker.publishForTesting(other.bundle, publishedAt: now)
+        renderer.draw(in: view)
+        XCTAssertEqual(renderer.followCameraForTesting?.position, other.frame.camera.targetCenter,
+                       "another model kept the old camera state")
+    }
+
+    /// `bundle` with its render frame replaced by one of `tick` carrying this camera data.
+    private static func withCamera(_ bundle: SnapshotBundle, tick: UInt64, targetCenter: SIMD2<Float>,
+                                   events: [CameraEvent] = []) -> SnapshotBundle {
+        let frame = RenderFrame(
+            materialDirtyRects: [], creatures: [], particleEmitters: [], lightSources: [],
+            camera: CameraData(targetCenter: targetCenter, events: events), tick: tick
+        )
+        return SnapshotBundle(
+            snapshot: bundle.snapshot, character: bundle.character, creatures: bundle.creatures,
+            flask: bundle.flask, health: bundle.health, maxHealth: bundle.maxHealth,
+            levitationEnergy: bundle.levitationEnergy, runGold: bundle.runGold, runKills: bundle.runKills,
+            level: bundle.level, biomeName: bundle.biomeName, sanctuaryState: bundle.sanctuaryState,
+            activePerks: bundle.activePerks, activeWand: bundle.activeWand,
+            nextWandSlotIndex: bundle.nextWandSlotIndex, secondaryWand: bundle.secondaryWand,
+            mana: bundle.mana, maxMana: bundle.maxMana, isCasting: bundle.isCasting,
+            isLevelComplete: bundle.isLevelComplete, tick: tick, runStartTick: bundle.runStartTick,
+            outcome: bundle.outcome, causeOfDeath: bundle.causeOfDeath, worldBounds: bundle.worldBounds,
+            worldSize: bundle.worldSize, worldSpawnY: bundle.worldSpawnY, worldSpawn: bundle.worldSpawn,
+            cellsToExit: bundle.cellsToExit, tickTimeUs: bundle.tickTimeUs,
+            publishTimeUs: bundle.publishTimeUs, totalSteps: bundle.totalSteps,
+            simulatedToWallRatio: bundle.simulatedToWallRatio, seed: bundle.seed,
+            runModifiers: bundle.runModifiers, renderFrame: frame,
+            incrementalSnapshot: bundle.incrementalSnapshot, residentChunks: bundle.residentChunks,
+            runGeneration: bundle.runGeneration, sandbox: bundle.sandbox
+        )
+    }
+
     // MARK: - Camera Event Queue Tests
 
     /// The camera stamps a new tick with its publication time, so each read must return the

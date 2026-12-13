@@ -351,8 +351,8 @@ final class CameraInterpolationTests: XCTestCase {
 
     func testUnevenArrivalMonotonicNoOvershoot() {
         // Seeded uneven host timing: draw gaps of 0.25...1.75 intervals, 0...3 ticks published per
-        // draw at a random moment inside the gap, late older-tick frames, and same-tick
-        // synthesized advances with deltaTime 0. The target only moves forward, so the camera
+        // draw at a random moment inside the gap, late older-tick frames, and repeated same-tick
+        // advances with deltaTime 0. The target only moves forward, so the camera
         // must never move backwards nor pass the newest delivered target.
         let interval = 1.0 / 60.0
         var random = SplitMix64(seed: 0x5EED_CA3E_2A)
@@ -389,7 +389,7 @@ final class CameraInterpolationTests: XCTestCase {
             }
             deliveredTick = newestTick
             if random.next() % 3 == 0 {
-                // The host synthesizes the newest tick for its events before the real advance.
+                // The newest tick arrives once more before the draw's own advance.
                 observe(
                     controller.advance(
                         newFrame: makeMovingFrame(tick: newestTick),
@@ -397,7 +397,7 @@ final class CameraInterpolationTests: XCTestCase {
                         deltaTime: 0,
                         arrivalTime: publishedAt
                     ),
-                    "synthesized, draw \(draw)"
+                    "repeated tick, draw \(draw)"
                 )
             }
             let camera = controller.advance(
@@ -494,20 +494,20 @@ final class CameraInterpolationTests: XCTestCase {
         }
     }
 
-    func testSynthesizedSameTickDoesNotRestampPair() {
+    func testRepeatedTickDoesNotRestampPair() {
         let interval = 1.0 / 60.0
         let displayBase = 100_000.0
         var controller = CameraController(seed: 42)
         let _ = controller.advance(newFrame: makeMovingFrame(tick: 0), displayTime: displayBase, deltaTime: interval, arrivalTime: displayBase)
 
-        // The host synthesizes tick 1 for its events (deltaTime 0), then advances with the real
-        // tick-1 frame at the same frame start; the real advance carries a later stamp.
+        // Tick 1 arrives twice at the same frame start (first with deltaTime 0); the second
+        // advance carries a later stamp.
         let drawTime = displayBase + interval
         let _ = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: drawTime, deltaTime: 0, arrivalTime: drawTime - 0.25 * interval)
         let real = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: drawTime, deltaTime: interval, arrivalTime: drawTime)
-        XCTAssertEqual(real.position.x, 1, accuracy: 0.001, "alpha 0.25 from the synthesized frame's arrival")
+        XCTAssertEqual(real.position.x, 1, accuracy: 0.001, "alpha 0.25 from the first tick-1 arrival")
 
-        // Next draw: another synthesized tick-1 advance with a later stamp still keeps the arrival.
+        // Next draw: another tick-1 advance with a later stamp still keeps the arrival.
         let nextDraw = drawTime + 0.5 * interval
         let _ = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: nextDraw, deltaTime: 0, arrivalTime: nextDraw)
         let later = controller.advance(newFrame: makeMovingFrame(tick: 1), displayTime: nextDraw, deltaTime: 0.5 * interval, arrivalTime: nextDraw)
@@ -826,6 +826,44 @@ final class CameraInterpolationTests: XCTestCase {
         // Upper bound verifies clamp (trauma ≤ 1.0 → shake ≤ 8.5); lower bound verifies trauma > 0
         XCTAssertLessThanOrEqual(shakeTest, 8.5, "Trauma clamped at 1.0, shake bounded")
         XCTAssertGreaterThan(shakeTest, 0.01, "Large explosion produces non-zero shake (trauma > 0)")
+    }
+
+    func testApplyEventsShakesWithoutMovingThePair() {
+        let interval = 1.0 / 60.0
+        let displayBase = 100_000.0
+        let hit = [CameraEvent(kind: .playerHit, tick: 2)]
+        func primed(_ frame: (UInt64) -> RenderFrame) -> CameraController {
+            var controller = CameraController(seed: 42)
+            let _ = controller.advance(newFrame: frame(0), displayTime: displayBase, deltaTime: interval)
+            let _ = controller.advance(newFrame: frame(1), displayTime: displayBase + interval, deltaTime: interval)
+            return controller
+        }
+        var subject = primed { makeMovingFrame(tick: $0) }
+        // Same history with the target held at zero: its position is the shake offset alone.
+        var shake = primed { makeFrame(tick: $0) }
+        // Tick 2 was never rendered; its events arrive on their own, the second time ignored.
+        subject.applyEvents(hit, targetCenter: SIMD2<Float>(8, 0), tick: 2)
+        subject.applyEvents(hit, targetCenter: SIMD2<Float>(8, 0), tick: 2)
+        shake.applyEvents(hit, targetCenter: .zero, tick: 2)
+
+        let drawTime = displayBase + 1.5 * interval
+        let midway = subject.advance(newFrame: makeMovingFrame(tick: 1), displayTime: drawTime, deltaTime: 0.5 * interval)
+        let offset = shake.advance(newFrame: makeFrame(tick: 1), displayTime: drawTime, deltaTime: 0.5 * interval)
+        XCTAssertNotEqual(offset.position, .zero, "the applied event shakes")
+        XCTAssertEqual(midway.position.x, 2 + offset.position.x, accuracy: 0.0001, "pair is still ticks 0 and 1")
+        XCTAssertEqual(midway.position.y, offset.position.y, accuracy: 0.0001)
+
+        // The real tick-2 frame carrying the same event adds nothing.
+        var withoutEvent = subject
+        let arrival = displayBase + 2 * interval
+        let real = subject.advance(
+            newFrame: makeFrame(targetCenter: SIMD2<Float>(8, 0), tick: 2, events: hit),
+            displayTime: arrival, deltaTime: 0.5 * interval
+        )
+        let expected = withoutEvent.advance(
+            newFrame: makeMovingFrame(tick: 2), displayTime: arrival, deltaTime: 0.5 * interval
+        )
+        XCTAssertEqual(real.position, expected.position)
     }
 
     // MARK: - Helpers

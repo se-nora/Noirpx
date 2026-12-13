@@ -76,7 +76,6 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         let tick: UInt64
         let events: [CameraEvent]
         let targetCenter: SIMD2<Float>
-        let zoom: Float
     }
     private var pendingEvents: [PendingEvent] = []
 
@@ -120,8 +119,11 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     private var cameraController: CameraController?
     /// The simulation's fixed tick interval, over which the camera moves to each new tick.
     private static let cameraTickInterval = FixedTickScheduler().interval
+    /// Test seams: the clock `draw(in:)` reads (the publication times' clock) and
+    /// the follow camera of the last run frame.
+    var frameClock: () -> Double = { ProcessInfo.processInfo.systemUptime }
+    private(set) var followCameraForTesting: RenderCamera?
     /// Last simulation frame tick that was delivered to CameraController.
-    /// Used to synthesize advance calls for skipped frames that had camera events.
     private var lastDeliveredFrameTick: UInt64 = 0
     /// Last observed run generation; resets delivery state when it changes.
     private var lastRunGeneration: UInt64? = nil
@@ -244,13 +246,16 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
     /// without asserting on live MTKView state.
     @MainActor
     func setGameModel(_ gameModel: GameModel, seed: UInt64, graphicsSink: GraphicsSettingsSink?) {
+        // SwiftUI calls this on every view update: only another model starts the camera
+        // and delivery state over. Run changes reset in `draw(in:)`.
+        if cameraController == nil || self.gameModel !== gameModel {
+            // The run seed gives deterministic shake noise.
+            cameraController = CameraController(seed: seed, tickInterval: Self.cameraTickInterval)
+            pendingEvents.removeAll()
+            lastRunGeneration = nil
+            lastDeliveredFrameTick = 0
+        }
         self.gameModel = gameModel
-        // Initialize camera controller with run seed for deterministic perlin noise
-        self.cameraController = CameraController(seed: seed, tickInterval: Self.cameraTickInterval)
-        // Reset pending camera events for new run generation
-        self.pendingEvents.removeAll()
-        // Subscribe to publication-boundary camera events queue
-        // (no-op for now; draw() drains the queue each frame)
         // Apply persisted graphics settings (main-thread only; MTKView delegate).
         gameModel.settingsStore.apply(on: graphicsSink)
     }
@@ -329,7 +334,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
         view.preferredFramesPerSecond = _vsyncEnabled ? _fpsCap : 120
 
         // NSLog("[MetalRenderer.draw] called, drawableSize=%fx%f", view.drawableSize.width, view.drawableSize.height)
-        let frameStart = ProcessInfo.processInfo.systemUptime
+        let frameStart = frameClock()
 
         // Feed per-frame input into the simulation before rendering.
         // This keeps cast/aim input delivery reliable even during event tracking
@@ -374,8 +379,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             let pending = PendingEvent(
                 tick: published.tick,
                 events: published.events,
-                targetCenter: published.targetCenter,
-                zoom: published.zoom
+                targetCenter: published.targetCenter
             )
             pendingEvents.append(pending)
         }
@@ -431,36 +435,13 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
             renderViewportCenter = sandbox.cameraCenter
         } else {
             guard var cameraController = cameraController else { return }
-            
 
             // Drain pending events up to and including the current render frame's tick.
-            // Events are delivered in tick order, each exactly once.
+            // Events are delivered in tick order, each exactly once. They add trauma only:
+            // the interpolation pair holds real frames.
             while let nextPending = pendingEvents.first, nextPending.tick <= renderFrame.tick {
-                // Camera-only frame: it is never drawn, so it carries no exit row (nil).
-                let synthesizedFrame = RenderFrame(
-                    materialDirtyRects: [],
-                    creatures: [],
-                    particleEmitters: [],
-                    lightSources: [],
-                    camera: CameraData(
-                        targetCenter: nextPending.targetCenter,
-                        zoom: nextPending.zoom,
-                        events: nextPending.events
-                    ),
-                    tick: nextPending.tick,
-                    projectiles: [],
-                    debris: [],
-                    blastFlash: BlastFlash(cells: [], tick: 0)
-                )
-                // For synthesized frames, deltaTime = 0 (no trauma decay between synthetic advances).
-                // The real advance below will apply decay for the actual display delta.
-                // Ticks published in one burst share the newest bundle's publication time.
-                let _ = cameraController.advance(
-                    newFrame: synthesizedFrame,
-                    displayTime: frameStart,
-                    deltaTime: 0,
-                    arrivalTime: publication.publishedAt
-                )
+                cameraController.applyEvents(nextPending.events, targetCenter: nextPending.targetCenter,
+                                             tick: nextPending.tick)
                 pendingEvents.removeFirst()
             }
 
@@ -473,6 +454,7 @@ final class MetalRenderer: NSObject, MTKViewDelegate {
                 arrivalTime: publication.publishedAt
             )
             self.cameraController = cameraController
+            followCameraForTesting = followCamera
             lastDeliveredFrameTick = renderFrame.tick
             renderCamera = followCamera
             renderViewportCenter = CellPosition(

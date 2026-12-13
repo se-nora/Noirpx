@@ -314,8 +314,9 @@ final class SimulationWorker {
 
     /// Writes `bundle` to the front buffer, as a publish would. Valid only
     /// while the thread is not running.
-    internal func publishForTesting(_ bundle: SnapshotBundle) {
-        doubleBuffer.write(bundle)
+    internal func publishForTesting(_ bundle: SnapshotBundle,
+                                    publishedAt: Double = ProcessInfo.processInfo.systemUptime) {
+        doubleBuffer.write(bundle, publishedAt: publishedAt)
     }
 
     // MARK: - Worker Thread Loop

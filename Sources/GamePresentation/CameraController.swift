@@ -36,7 +36,7 @@ public struct CameraController: Sendable {
     /// Advances the controller to the next display frame.
     /// - Parameters:
     ///   - newFrame: The latest published render frame. A frame whose tick is not newer than the
-    ///     current one (repeat, synthesized same tick, or late older frame) keeps the current pair.
+    ///     current one (repeat or late older frame) keeps the current pair.
     ///   - displayTime: Any monotonic clock in seconds; only differences are used; arrivalTime is
     ///     on the same clock.
     ///   - deltaTime: Time since last display frame (seconds).
@@ -57,21 +57,8 @@ public struct CameraController: Sendable {
         }
 
         // Process trauma events from the latest frame (only once per frame)
-        if let frame = currentFrame, frame.tick > lastProcessedEventTick {
-            for event in frame.camera.events {
-                switch event.kind {
-                case .explosion(let radius, let center):
-                    // Trauma = 0.3 * radius/20 with falloff from center
-                    let dist = length(center - frame.camera.targetCenter)
-                    let falloff = max(0.0, 1.0 - dist / radius)
-                    accumulatedTrauma = min(1.0, accumulatedTrauma + 0.3 * (radius / 20.0) * falloff)
-                case .creatureImpact:
-                    accumulatedTrauma = min(1.0, accumulatedTrauma + 0.15)
-                case .playerHit:
-                    accumulatedTrauma = min(1.0, accumulatedTrauma + 0.25)
-                }
-            }
-            lastProcessedEventTick = frame.tick
+        if let frame = currentFrame {
+            applyEvents(frame.camera.events, targetCenter: frame.camera.targetCenter, tick: frame.tick)
         }
 
         // Decay trauma per display frame
@@ -88,6 +75,28 @@ public struct CameraController: Sendable {
         let renderCamera = computeRenderCamera(alpha: lastAlpha)
         frameIndex += 1
         return renderCamera
+    }
+
+    /// Adds the trauma of one tick's events without touching the interpolation pair, so events
+    /// of a tick that was never rendered can be delivered on their own. A tick at or before
+    /// the last processed one is ignored.
+    /// - Parameter targetCenter: The camera target of that tick, for explosion falloff.
+    public mutating func applyEvents(_ events: [CameraEvent], targetCenter: SIMD2<Float>, tick: UInt64) {
+        guard tick > lastProcessedEventTick else { return }
+        for event in events {
+            switch event.kind {
+            case .explosion(let radius, let center):
+                // Trauma = 0.3 * radius/20 with falloff from center
+                let dist = length(center - targetCenter)
+                let falloff = max(0.0, 1.0 - dist / radius)
+                accumulatedTrauma = min(1.0, accumulatedTrauma + 0.3 * (radius / 20.0) * falloff)
+            case .creatureImpact:
+                accumulatedTrauma = min(1.0, accumulatedTrauma + 0.15)
+            case .playerHit:
+                accumulatedTrauma = min(1.0, accumulatedTrauma + 0.25)
+            }
+        }
+        lastProcessedEventTick = tick
     }
 
     /// Host triggers level transition zoom animation (1.0 -> 1.2 -> 1.0 over 60 ticks).

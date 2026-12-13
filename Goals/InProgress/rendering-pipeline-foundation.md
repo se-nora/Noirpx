@@ -52,9 +52,13 @@ This parent goal tracks the full rendering pipeline foundation. It is broken int
 ## Result
 
 All seven sub-goals were already merged. This pass audited the parent's criteria, fixed camera
-follow interpolation and added one creature-lighting test. The camera compared the display clock
-(system uptime) with `tick * interval`, so in the app it always snapped to the newest tick. It now
-measures from the time each snapshot was published.
+follow interpolation and added one creature-lighting test. Two faults kept the camera from
+interpolating in the app. It compared the display clock (system uptime) with `tick * interval`,
+so it always snapped to the newest tick; it now measures from the time each snapshot was
+published. The renderer also rebuilt the camera on every SwiftUI update, losing the previous
+frame, shake and pending events; it now keeps them for the same game model
+(`testRepeatSetGameModelKeepsCameraState`). Camera events are applied directly instead of through
+synthetic frames.
 
 Parent criteria (not every one is met):
 
@@ -73,7 +77,8 @@ Parent criteria (not every one is met):
    `testBuiltLightsUseSemanticKindsAndCastOcclusion`, `LightingMetalTests`,
    `testDynamicLightModulatesCreatureAndWallOccludesIt`).
 6. Camera follows smoothly with shake and zoom: follow is MET
-   (`testAlphaIgnoresDisplayClockBase` and the other `CameraInterpolationTests`). Shake is NOT
+   (`testAlphaIgnoresDisplayClockBase` and the other `CameraInterpolationTests`,
+   `testRepeatSetGameModelKeepsCameraState`). Shake is NOT
    MET: only explosions emit events and the offsets are too small to survive cell rounding
    (`camera-shake-visible`). Zoom is NOT MET: nothing triggers it and the projection ignores it
    (`camera-zoom-effects`). Scrolling is still in whole cells (`camera-subpixel-follow`).

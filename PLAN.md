@@ -847,9 +847,10 @@ spend different shares of their samples in each mode. Counting only the fast
 mode (samples at most 4.2 ms), the median is 3.206 ms for the base (60 of 90
 samples) and 3.35 ms with the glint (26 of 90), about +4.5 %.
 
-A paired comparison runs the shipping kernel and the same kernel with the glint
-removed in one process on the same inputs, 200 iterations in alternating order.
-The per-iteration ratios (shipping over no glint) are:
+A one-off in-process A/B measurement, not part of the repository, ran the
+shipping kernel and the same kernel with the glint removed on the same inputs,
+200 iterations in alternating order. The per-iteration ratios (shipping over no
+glint) were:
 
 | Scene | Median ratio | Quartiles |
 | --- | --- | --- |
@@ -857,9 +858,10 @@ The per-iteration ratios (shipping over no glint) are:
 | cave with a synthetic water surface row (507 texels) | 1.024 | 0.998 to 1.055 |
 | lava | 1.002 | 0.934 to 1.078 |
 
-The benchmark's cave view holds no surface texel, so it measures what the glint
-costs where nothing glints: the extra texel read and its branch. The CPU mask
-p50, which includes the surface pass, has a median of 0.98 ms against 0.91 ms in
+The benchmark's cave view holds no surface texel (`glint_surface_texels` is 0 in
+all three cave glint runs), so it measures what the glint costs where nothing
+glints: the extra texel read and its branch. The CPU mask p50, which includes the
+surface pass, has a median of 0.98 ms against 0.91 ms in
 the cave; in the lava the GPU medians are 15.37 ms against 15.88 ms and the CPU
 mask medians 0.92 ms against 0.97 ms. 1-minute load at the start of the cave
 runs was 11.63, 9.69, and 7.45 (base) and 9.64, 7.85, and 10.85 (glint).

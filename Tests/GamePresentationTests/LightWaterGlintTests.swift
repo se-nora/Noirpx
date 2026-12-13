@@ -123,6 +123,44 @@ final class LightWaterGlintTests: XCTestCase {
         }
     }
 
+    /// Water touching any of the four world coordinate limits does not glint
+    /// there: the cell past the limit is unknown, never empty.
+    func testNoGlintAtWorldCoordinateLimit() throws {
+        let limit = Simulation.coordinateBounds.upperBound
+        XCTAssertEqual(Simulation.coordinateBounds.lowerBound, -limit)
+        let water = Float(Material.water.rawValue)
+        // (edge, block, cells on the limit line, a free-surface cell of the same block, its normal)
+        let cases: [(String, [(CellPosition, Material)], [(Int, Int)], (Int, Int), SIMD2<Float>)] = [
+            (
+                "east", Self.block(x: (limit - 5)...limit, y: -35...(-30), .water),
+                (-35...(-30)).map { (limit, $0) }, (limit - 1, -30), SIMD2(0, -4)
+            ),
+            (
+                "west", Self.block(x: (-limit)...(-limit + 5), y: -35...(-30), .water),
+                (-35...(-30)).map { (-limit, $0) }, (-limit + 1, -30), SIMD2(0, -4)
+            ),
+            (
+                "north", Self.block(x: -3...2, y: (limit - 5)...limit, .water),
+                (-3...2).map { ($0, limit) }, (-3, limit - 2), SIMD2(-4, 0)
+            ),
+            (
+                "south", Self.block(x: -3...2, y: (-limit)...(-limit + 5), .water),
+                (-3...2).map { ($0, -limit) }, (-3, -limit + 2), SIMD2(-4, 0)
+            )
+        ]
+        for (name, cells, onLimit, control, normal) in cases {
+            let scene = try GlintScene(cells, center: CellPosition(x: onLimit[0].0, y: onLimit[0].1))
+            let glint = scene.masks.glint
+            for (x, y) in onLimit {
+                XCTAssertEqual(glint[scene.index(x, y)], .zero, "\(name): (\(x), \(y)) borders the world limit")
+            }
+            XCTAssertEqual(
+                glint[scene.index(control.0, control.1)], SIMD4(normal.x, normal.y, water, 1),
+                "\(name): the same pool glints away from the limit"
+            )
+        }
+    }
+
     /// The glint term is exactly zero for a light level with the surface
     /// (cos = 0), below it, hard-shadowed by a rock wall, and on the cell itself.
     func testZeroTermCases() throws {
@@ -137,6 +175,14 @@ final class LightWaterGlintTests: XCTestCase {
         let below = Self.light(2, 0, -50, radius: 40, intensity: 0.8, softness: 2)
         let shadowed = Self.light(3, -60, -10, radius: 60, intensity: 0.8, softness: 0)
         let onCell = Self.light(4, 0, -30, radius: 30, intensity: 0.8, softness: 2)
+        // Lit controls: without them a dark texel would pass the zero-glint check.
+        // The level light runs along the pool, so only its near end is lit well.
+        for (name, light, texels) in [("level", level, Array(topRow.prefix(8))), ("below", below, topRow)] {
+            let plain = open.map([light], strength: 0)
+            for (x, y) in texels {
+                XCTAssertGreaterThan(plain[open.index(x, y) * 4 + 2], 8, "\(name): (\(x), \(y)) must be lit")
+            }
+        }
         let cases: [(String, GlintScene, RenderLightSource, [(Int, Int)])] = [
             ("level", open, level, topRow),
             ("below", open, below, topRow),
@@ -250,6 +296,50 @@ final class LightWaterGlintTests: XCTestCase {
         XCTAssertGreaterThan(right, overhead)
         XCTAssertGreaterThan(left, overhead)
         XCTAssertLessThanOrEqual(abs(right - left), 1, "left \(left), right \(right)")
+    }
+
+    /// Both `FixturePixels` light-map entry points hand `residentChunks` to the
+    /// glint: a pool under a non-resident chunk loses its surface glint.
+    func testFixturePixelsForwardResidentChunks() throws {
+        // Chunk (-1, -2) holds the water; the air above it is chunk (-1, -1).
+        let scene = try GlintScene(
+            Self.block(x: -40...(-20), y: -80...(-65), .water), center: CellPosition(x: -30, y: -70)
+        )
+        var inView = Set<ChunkPosition>()
+        for row in 0..<scene.height {
+            for column in 0..<scene.width {
+                inView.insert(ChunkPosition(cell: scene.cell(column: column, row: row)))
+            }
+        }
+        let withoutAir = inView.subtracting([ChunkPosition(x: -1, y: -1)])
+        XCTAssertLessThan(withoutAir.count, inView.count)
+        let character = FixtureCharacter(position: CellPosition(x: -32, y: -49))
+        let frame = RenderFrame(
+            materialDirtyRects: [], creatures: [], particleEmitters: [],
+            lightSources: [Self.light(1, -30, -45, radius: 60, intensity: 0.6, softness: 2)],
+            camera: CameraData(targetCenter: SIMD2<Float>(-30, -70)), tick: 0
+        )
+        let entryPoints: [(String, (Set<ChunkPosition>?) -> [UInt8])] = [
+            ("lightMap", {
+                FixturePixels.lightMap(
+                    snapshot: scene.snapshot, viewport: scene.viewport, character: character, residentChunks: $0
+                )
+            }),
+            ("lightMapFromRenderFrame", {
+                FixturePixels.lightMapFromRenderFrame(
+                    renderFrame: frame, viewport: scene.viewport, snapshot: scene.snapshot, residentChunks: $0
+                )
+            })
+        ]
+        for (name, map) in entryPoints {
+            let unmasked = map(nil)
+            let masked = map(withoutAir)
+            XCTAssertEqual(map(inView), unmasked, "\(name): every chunk resident equals no mask")
+            for x in -39...(-21) {
+                let blue = scene.index(x, -65) * 4 + 2
+                XCTAssertGreaterThan(unmasked[blue], masked[blue], "\(name): (\(x), -65) must lose its glint")
+            }
+        }
     }
 
     #if canImport(Metal)

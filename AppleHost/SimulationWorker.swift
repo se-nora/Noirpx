@@ -229,6 +229,13 @@ final class SimulationWorker {
         doubleBuffer.read()
     }
 
+    /// Reads the front buffer with its publication time (`ProcessInfo.systemUptime`
+    /// seconds), both from one lock acquisition. Called from MainActor each frame.
+    func readFrontPublished() -> (bundle: SnapshotBundle, publishedAt: Double) {
+        let published = doubleBuffer.readPublished()
+        return (bundle: published.value, publishedAt: published.publishedAt)
+    }
+
     /// Enqueues a world-mutating command with a target tick (main thread).
     func enqueueCommand(_ command: SimulationCommand, targetTick: UInt64) {
         inputSlot.enqueueCommand(command, targetTick: targetTick)
@@ -307,8 +314,9 @@ final class SimulationWorker {
 
     /// Writes `bundle` to the front buffer, as a publish would. Valid only
     /// while the thread is not running.
-    internal func publishForTesting(_ bundle: SnapshotBundle) {
-        doubleBuffer.write(bundle)
+    internal func publishForTesting(_ bundle: SnapshotBundle,
+                                    publishedAt: Double = ProcessInfo.processInfo.systemUptime) {
+        doubleBuffer.write(bundle, publishedAt: publishedAt)
     }
 
     // MARK: - Worker Thread Loop

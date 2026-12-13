@@ -549,6 +549,12 @@ final class GameModel: ObservableObject {
         simulationWorker.readFront()
     }
 
+    /// Returns the latest bundle with its publication time (`ProcessInfo.systemUptime`
+    /// seconds); the renderer stamps the camera's tick arrival with it.
+    var currentPublication: (bundle: SnapshotBundle, publishedAt: Double)? {
+        simulationWorker.readFrontPublished()
+    }
+
     // MARK: - Telemetry
 
     struct TelemetrySummary {

@@ -279,6 +279,94 @@ final class RenderGraphTests: XCTestCase {
         XCTAssertEqual(Array(lit[0..<3]), [litByte(60, 128), litByte(70, 64), litByte(80, 0)], "The scene is lit")
     }
 
+    /// A dynamic point light brightens a creature in the lit composite, and a
+    /// wall between the two dims it without covering it.
+    func testDynamicLightModulatesCreatureAndWallOccludesIt() throws {
+        let viewport = try XCTUnwrap(FixtureViewport(
+            drawableWidth: 410, drawableHeight: 410, center: CellPosition(x: 0, y: 0), longEdgeCells: 41
+        ))
+        let camera = RenderCamera(
+            position: .zero, columns: viewport.columns, rows: viewport.rows, longEdgeCells: FixtureViewport.longEdgeCells
+        )
+        let pixelCount = viewport.columns * viewport.rows
+        let crawler = RenderCreature(
+            id: 1,
+            position: CellPosition(x: 6, y: 0),
+            kind: .crawler,
+            velocity: .zero,
+            animationState: .idle,
+            facing: 1,
+            hitFlashTicks: 0
+        )
+        let light = RenderLightSource(
+            id: 1,
+            type: .point,
+            position: CellPosition(x: 0, y: 0),
+            color: SIMD3<Float>(repeating: 1),
+            radius: 20,
+            castsOcclusion: true,
+            intensity: 1,
+            shadowSoftness: 0
+        )
+        let wall = (-5...8).flatMap { y in (3...4).map { x in (CellPosition(x: x, y: y), Material.solid) } }
+
+        func render(
+            lights: [RenderLightSource],
+            materials: [(CellPosition, Material)]
+        ) throws -> (layers: [LayerOutput], composite: [UInt8]) {
+            let frame = RenderFrame(
+                materialDirtyRects: [],
+                creatures: [crawler],
+                particleEmitters: [],
+                lightSources: lights,
+                camera: CameraData(targetCenter: .zero),
+                tick: 1
+            )
+            let layers = RenderGraph.executeHeadless(
+                frame: frame,
+                viewport: viewport,
+                camera: camera,
+                snapshot: try LightingFixtureScene.snapshot(materials)
+            )
+            let composite = RenderGraph.composite(
+                layers,
+                viewport: viewport,
+                frame: frame,
+                camera: camera,
+                lighting: .lit(ambient: RenderLightSource.defaultAmbientLevel)
+            )
+            return (layers, composite)
+        }
+
+        let unlit = try render(lights: [], materials: [])
+        let lit = try render(lights: [light], materials: [])
+        let occluded = try render(lights: [light], materials: wall)
+
+        let creatureLayer = unlit.layers[4].pixels
+        let creaturePixels = (0..<pixelCount).filter { creatureLayer[$0 * 4 + 3] == 255 }
+        XCTAssertFalse(creaturePixels.isEmpty, "The creature is drawn")
+        XCTAssertEqual(lit.layers[4].pixels, creatureLayer)
+        XCTAssertEqual(occluded.layers[4].pixels, creatureLayer)
+        func materialBytes(_ layers: [LayerOutput]) -> [UInt8] {
+            creaturePixels.flatMap { layers[1].pixels[$0 * 4..<$0 * 4 + 4] }
+        }
+        XCTAssertEqual(materialBytes(lit.layers), materialBytes(unlit.layers))
+        XCTAssertEqual(materialBytes(occluded.layers), materialBytes(unlit.layers), "The wall never draws over the creature")
+
+        func brightness(_ composite: [UInt8], _ pixel: Int) -> Int {
+            (0..<3).reduce(0) { $0 + Int(composite[pixel * 4 + $1]) }
+        }
+        for pixel in creaturePixels {
+            XCTAssertLessThanOrEqual(brightness(unlit.composite, pixel), brightness(occluded.composite, pixel))
+            XCTAssertLessThanOrEqual(brightness(occluded.composite, pixel), brightness(lit.composite, pixel))
+        }
+        let unlitSum = creaturePixels.reduce(0) { $0 + brightness(unlit.composite, $1) }
+        let litSum = creaturePixels.reduce(0) { $0 + brightness(lit.composite, $1) }
+        let occludedSum = creaturePixels.reduce(0) { $0 + brightness(occluded.composite, $1) }
+        XCTAssertLessThan(unlitSum, occludedSum, "Some light passes the wall")
+        XCTAssertLessThan(occludedSum, litSum, "The wall occludes the light")
+    }
+
     // MARK: - Parity-risky fixtures
 
     /// Test pass order: projectile drawn before creature means creature overwrites projectile at overlap.

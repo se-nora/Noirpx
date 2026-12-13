@@ -1,4 +1,5 @@
 @testable import CaptureComparison
+import Darwin
 import Foundation
 import GamePresentation
 import SandboxScenarios
@@ -17,13 +18,18 @@ private struct MissingCaptureExecutable: LocalizedError {
 
 /// A shell script standing in for ffmpeg. It records its pid, its parent's
 /// pid, and the output path it was given (the partial file, which it creates),
-/// then prints "stub ffmpeg: exit 1" to stderr and exits 1.
+/// then ends as its behavior says.
 private struct FFmpegStub {
     enum Behavior {
-        /// Exits without reading a byte, so the renderer's next write hits a closed pipe.
+        /// Prints "stub ffmpeg: exit 1" to stderr and exits 1 without reading a
+        /// byte, so the renderer's next write hits a closed pipe.
         case exitBeforeReading
-        /// Reads its input to the end (recording the byte count), then exits.
+        /// Reads its input to the end (recording the byte count), then prints
+        /// the same line and exits 1.
         case drainThenExit
+        /// Becomes `sleep` (same pid), so the renderer's write stays blocked
+        /// until someone kills it.
+        case neverReadsOrExits
     }
 
     let root: String
@@ -41,16 +47,169 @@ private struct FFmpegStub {
     }
 }
 
-/// Set from the watchdog's timer queue, read on the test's thread.
+/// One look at what a watchdog watches.
+private struct WatchdogSample: Equatable {
+    /// Total CPU time (user plus system) of each watched process.
+    var processCPU: [pid_t: UInt64]
+    /// Watched threads that are running or waiting for a processor.
+    var runnableThreads: Int
+}
+
+private enum WatchdogVerdict: Equatable { case waiting, stalled, abandon }
+
+/// Decides from samples when watched work is stuck. A sample shows progress
+/// when a watched thread is runnable (a starved one is), the set of watched
+/// processes changed, or one of them used CPU time. Each sample without
+/// progress adds the time since the previous one, at most `maxQuietPerSample`,
+/// so a late sample cannot fire the rule on its own.
+private struct WatchdogStallRule {
+    static let defaultStallSeconds = 60.0
+    static let abandonSeconds = 120.0
+    static let sampleInterval = 0.25
+    static let maxQuietPerSample = 1.0
+
+    let stallSeconds: Double
+    private(set) var fired = false
+    private(set) var longestQuietSeconds = 0.0
+    private var quietSeconds = 0.0
+    private var previousSample: WatchdogSample?
+    private var previousTime: Double
+
+    init(stallSeconds: Double, start: Double) {
+        self.stallSeconds = stallSeconds
+        previousTime = start
+    }
+
+    /// `.stalled` exactly once, after `stallSeconds` without progress; then
+    /// `.abandon` after `abandonSeconds` more without it.
+    mutating func observe(_ sample: WatchdogSample, at now: Double) -> WatchdogVerdict {
+        defer {
+            previousSample = sample
+            previousTime = now
+        }
+        guard let previous = previousSample else { return .waiting }
+        if sample.runnableThreads > 0 || sample.processCPU != previous.processCPU {
+            quietSeconds = 0
+            return .waiting
+        }
+        quietSeconds += min(now - previousTime, Self.maxQuietPerSample)
+        longestQuietSeconds = max(longestQuietSeconds, quietSeconds)
+        if !fired && quietSeconds >= stallSeconds {
+            fired = true
+            quietSeconds = 0
+            return .stalled
+        }
+        return fired && quietSeconds >= Self.abandonSeconds ? .abandon : .waiting
+    }
+}
+
+/// Samples every descendant of the test process that did not exist at `init`
+/// and, when `watchCallingThread`, the run state of the thread that called it.
+private final class WatchdogProbe: Sendable {
+    private let baseline: Set<pid_t>
+    private let thread: thread_act_t?
+
+    init(watchCallingThread: Bool) {
+        baseline = Self.allDescendants()
+        thread = watchCallingThread ? mach_thread_self() : nil
+    }
+
+    func descendants() -> Set<pid_t> { Self.allDescendants().subtracting(baseline) }
+
+    /// `pids` are the new descendants; one that has exited has no CPU entry.
+    func sample() -> (WatchdogSample, pids: Set<pid_t>) {
+        let pids = descendants()
+        var sample = WatchdogSample(processCPU: [:], runnableThreads: isThreadRunnable() ? 1 : 0)
+        for pid in pids {
+            var info = proc_taskinfo()
+            let size = Int32(MemoryLayout<proc_taskinfo>.stride)
+            if proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, size) == size {
+                sample.processCPU[pid] = info.pti_total_user + info.pti_total_system
+                sample.runnableThreads += Int(info.pti_numrunning)
+            }
+        }
+        return (sample, pids)
+    }
+
+    /// Frees the thread port; no `sample` may follow.
+    func close() {
+        if let thread { mach_port_deallocate(mach_task_self_, thread) }
+    }
+
+    private func isThreadRunnable() -> Bool {
+        guard let thread else { return false }
+        var info = thread_basic_info()
+        var count = mach_msg_type_number_t(MemoryLayout<thread_basic_info>.stride / MemoryLayout<integer_t>.stride)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                thread_info(thread, thread_flavor_t(THREAD_BASIC_INFO), $0, &count)
+            }
+        }
+        return result == KERN_SUCCESS && info.run_state == TH_STATE_RUNNING
+    }
+
+    private static func allDescendants() -> Set<pid_t> {
+        var found: Set<pid_t> = []
+        var parents = [getpid()]
+        while let parent = parents.popLast() {
+            for child in children(of: parent) where found.insert(child).inserted { parents.append(child) }
+        }
+        return found
+    }
+
+    /// Never lists a pid <= 1 or the test process itself.
+    private static func children(of parent: pid_t) -> [pid_t] {
+        let bytes = proc_listpids(UInt32(PROC_PPID_ONLY), UInt32(parent), nil, 0)
+        guard bytes > 0 else { return [] }
+        var pids = [pid_t](repeating: 0, count: Int(bytes) / MemoryLayout<pid_t>.stride + 16)
+        let returned = pids.withUnsafeMutableBytes {
+            proc_listpids(UInt32(PROC_PPID_ONLY), UInt32(parent), $0.baseAddress, Int32($0.count))
+        }
+        guard returned > 0 else { return [] }
+        let count = min(Int(returned) / MemoryLayout<pid_t>.stride, pids.count)
+        return pids.prefix(count).filter { $0 > 1 && $0 != getpid() }
+    }
+}
+
+/// The watchdog's rule and what it has done: written on its timer queue, read
+/// on the test's thread.
 private final class WatchdogState: @unchecked Sendable {
     private let lock = NSLock()
-    private var firedFlag = false
-    let child: Process?
+    private var rule: WatchdogStallRule
+    private var killed: Set<pid_t> = []
+    private var lastSample = WatchdogSample(processCPU: [:], runnableThreads: 0)
 
-    init(child: Process?) { self.child = child }
+    init(stallSeconds: Double) {
+        rule = WatchdogStallRule(stallSeconds: stallSeconds, start: ProcessInfo.processInfo.systemUptime)
+    }
 
-    var fired: Bool { lock.withLock { firedFlag } }
-    func fire() { lock.withLock { firedFlag = true } }
+    /// Takes one sample. Once the rule has fired, SIGKILLs every new
+    /// descendant, on this call and each later one.
+    func tick(_ probe: WatchdogProbe) {
+        lock.withLock {
+            let (sample, pids) = probe.sample()
+            let verdict = rule.observe(sample, at: ProcessInfo.processInfo.systemUptime)
+            lastSample = sample
+            guard rule.fired else { return }
+            for pid in pids where pid > 1 && pid != getpid() {
+                kill(pid, SIGKILL)
+                killed.insert(pid)
+            }
+            if verdict == .abandon {
+                fatalError("ScenarioCaptureTests watchdog: still no progress \(WatchdogStallRule.abandonSeconds) s "
+                    + "after killing \(killed.sorted()); \(sample)")
+            }
+        }
+    }
+
+    /// The test failure to report; nil while the rule has not fired.
+    var failure: String? {
+        lock.withLock {
+            guard rule.fired else { return nil }
+            return "ScenarioCaptureTests watchdog: no progress for \(rule.stallSeconds) s; "
+                + "killed \(killed.sorted()); last sample \(lastSample)"
+        }
+    }
 }
 
 final class ScenarioCaptureTests: XCTestCase {
@@ -398,7 +557,12 @@ final class ScenarioCaptureTests: XCTestCase {
         for directory in ["bin", "record", "out"] {
             try FileManager.default.createDirectory(atPath: root + "/" + directory, withIntermediateDirectories: true)
         }
-        let drain = behavior == .drainThenExit ? "wc -c > \"$rec/bytes\"\n" : ""
+        let failure = "echo \"stub ffmpeg: exit 1\" >&2\nexit 1"
+        let ending = switch behavior {
+        case .exitBeforeReading: failure
+        case .drainThenExit: "wc -c > \"$rec/bytes\"\n" + failure
+        case .neverReadsOrExits: "exec /bin/sleep 3600"
+        }
         let script = """
             #!/bin/sh
             rec='\(stub.record)'
@@ -407,8 +571,7 @@ final class ScenarioCaptureTests: XCTestCase {
             for last in "$@"; do :; done
             : > "$last"
             printf '%s\\n' "$last" > "$rec/partial"
-            \(drain)echo "stub ffmpeg: exit 1" >&2
-            exit 1
+            \(ending)
 
             """
         try script.write(toFile: stub.ffmpeg, atomically: true, encoding: .utf8)
@@ -471,38 +634,30 @@ final class ScenarioCaptureTests: XCTestCase {
         try body()
     }
 
-    /// After `seconds`, SIGKILLs the stub (pid from `record/pid`) and `child`
-    /// so a blocked render can fail instead of hanging; if `body` is still
-    /// blocked 10 s later the test process stops.
-    private func withWatchdog(stub: FFmpegStub, child: Process? = nil, seconds: Int = 30,
+    /// Runs `body` while a timer samples its progress (`WatchdogProbe`). After
+    /// `stallSeconds` without any, SIGKILLs the processes started since the
+    /// call, so a blocked render fails instead of hanging; after
+    /// `WatchdogStallRule.abandonSeconds` more, the test process stops.
+    /// `workRunsInChild`: the calling thread only waits for a child, so its run
+    /// state is not progress.
+    private func withWatchdog(workRunsInChild: Bool = false,
+                              stallSeconds: Double = WatchdogStallRule.defaultStallSeconds,
                               file: StaticString = #filePath, line: UInt = #line,
                               _ body: () throws -> Void) rethrows {
-        let state = WatchdogState(child: child)
-        let pidFile = stub.record + "/pid"
-        let killer = DispatchSource.makeTimerSource(queue: .global())
-        killer.schedule(deadline: .now() + .seconds(seconds))
-        killer.setEventHandler {
-            state.fire()
-            if let text = try? String(contentsOfFile: pidFile, encoding: .utf8),
-               let pid = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines)), pid > 0 {
-                kill(pid, SIGKILL)
-            }
-            if let child = state.child, child.processIdentifier > 0 {
-                kill(child.processIdentifier, SIGKILL)
-            }
-        }
-        let stopper = DispatchSource.makeTimerSource(queue: .global())
-        stopper.schedule(deadline: .now() + .seconds(seconds + 10))
-        stopper.setEventHandler {
-            fatalError("ScenarioCaptureTests watchdog: render still blocked")
-        }
-        killer.resume()
-        stopper.resume()
+        let probe = WatchdogProbe(watchCallingThread: !workRunsInChild)
+        let state = WatchdogState(stallSeconds: stallSeconds)
+        let queue = DispatchQueue(label: "ScenarioCaptureTests.watchdog")
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + WatchdogStallRule.sampleInterval,
+                       repeating: WatchdogStallRule.sampleInterval)
+        timer.setEventHandler { state.tick(probe) }
+        timer.resume()
         defer {
-            killer.cancel()
-            stopper.cancel()
-            if state.fired {
-                XCTFail("watchdog fired after \(seconds) s: the render blocked", file: file, line: line)
+            timer.cancel()
+            queue.sync {}
+            probe.close()
+            if let failure = state.failure {
+                XCTFail(failure, file: file, line: line)
             }
         }
         try body()
@@ -515,7 +670,7 @@ final class ScenarioCaptureTests: XCTestCase {
         let command = try XCTUnwrap(ScenarioCommand.parse(renderArguments(stub)))
         let logsBefore = ffmpegLogs(pid: getpid())
         try preservingSignalDispositions(file: file, line: line) {
-            try withWatchdog(stub: stub, file: file, line: line) {
+            try withWatchdog(file: file, line: line) {
                 XCTAssertThrowsError(try command.execute(ffmpegPath: stub.ffmpeg), file: file, line: line) { error in
                     XCTAssertEqual((error as? FFmpegFailure)?.status, 1, "\(error)", file: file, line: line)
                     let text = String(describing: error)
@@ -648,7 +803,7 @@ final class ScenarioCaptureTests: XCTestCase {
             }
             process.standardOutput = stdoutHandle
             process.standardError = stderrHandle
-            try withWatchdog(stub: stub, child: process) {
+            try withWatchdog(workRunsInChild: true) {
                 try process.run()
                 process.waitUntilExit()
             }
@@ -678,5 +833,131 @@ final class ScenarioCaptureTests: XCTestCase {
         XCTAssertEqual(rejected.stdout, "")
         XCTAssertEqual(stub.outContents(), [])
         XCTAssertEqual(ffmpegLogs(pid: rejected.pid), [])
+    }
+
+    // MARK: - Watchdog
+
+    /// Gives `rule` `sample(time)` every 0.25 s from `first` through `last` and
+    /// returns the verdicts other than `.waiting` by time.
+    private func feed(_ rule: inout WatchdogStallRule, from first: Double, through last: Double,
+                      _ sample: (Double) -> WatchdogSample) -> [Double: WatchdogVerdict] {
+        var verdicts: [Double: WatchdogVerdict] = [:]
+        for time in stride(from: first, through: last, by: 0.25) {
+            let verdict = rule.observe(sample(time), at: time)
+            if verdict != .waiting { verdicts[time] = verdict }
+        }
+        return verdicts
+    }
+
+    func testWatchdogStallRuleFiresOnlyWithoutProgress() {
+        XCTAssertGreaterThanOrEqual(WatchdogStallRule.abandonSeconds, WatchdogStallRule.defaultStallSeconds)
+        func rule(stallSeconds: Double = WatchdogStallRule.defaultStallSeconds) -> WatchdogStallRule {
+            WatchdogStallRule(stallSeconds: stallSeconds, start: 0)
+        }
+        func processes(_ processCPU: [pid_t: UInt64]) -> WatchdogSample {
+            WatchdogSample(processCPU: processCPU, runnableThreads: 0)
+        }
+        let blocked = processes([10: 5, 11: 5])
+
+        var starved = rule()
+        XCTAssertEqual(feed(&starved, from: 0, through: 100) { _ in
+            WatchdogSample(processCPU: [10: 5], runnableThreads: 1)
+        }, [:])
+        XCTAssertEqual(starved.longestQuietSeconds, 0)
+
+        var slow = rule()
+        XCTAssertEqual(feed(&slow, from: 0, through: 100) { processes([10: UInt64($0 / 10)]) }, [:])
+        XCTAssertEqual(slow.longestQuietSeconds, 9.75)
+
+        var stuck = rule()
+        XCTAssertEqual(feed(&stuck, from: 0, through: 100) { _ in blocked }, [60: .stalled])
+        XCTAssertTrue(stuck.fired)
+        XCTAssertEqual(stuck.longestQuietSeconds, 60)
+
+        // Progress just before the limit: CPU time, an exit, a replaced pid.
+        for changed in [processes([10: 6, 11: 5]), processes([10: 5]), processes([10: 5, 12: 5])] {
+            var reset = rule()
+            XCTAssertEqual(feed(&reset, from: 0, through: 59.5) { _ in blocked }, [:])
+            XCTAssertEqual(reset.observe(changed, at: 59.75), .waiting)
+            XCTAssertEqual(reset.longestQuietSeconds, 59.5)
+            XCTAssertEqual(feed(&reset, from: 60, through: 130) { _ in changed }, [119.75: .stalled])
+            XCTAssertEqual(reset.longestQuietSeconds, 60)
+        }
+
+        var abandoned = rule(stallSeconds: 5)
+        XCTAssertEqual(feed(&abandoned, from: 0, through: 125) { _ in blocked }, [5: .stalled, 125: .abandon])
+        XCTAssertEqual(abandoned.longestQuietSeconds, WatchdogStallRule.abandonSeconds)
+
+        var freed = rule(stallSeconds: 5)
+        XCTAssertEqual(feed(&freed, from: 0, through: 64.75) { _ in blocked }, [5: .stalled])
+        XCTAssertEqual(freed.longestQuietSeconds, 59.75)
+        XCTAssertEqual(feed(&freed, from: 65, through: 185) { _ in processes([10: 5]) }, [185: .abandon])
+        XCTAssertEqual(freed.longestQuietSeconds, WatchdogStallRule.abandonSeconds)
+
+        // One late sample is credited `maxQuietPerSample`, not the whole gap.
+        var late = rule()
+        XCTAssertEqual(late.observe(blocked, at: 0), .waiting)
+        XCTAssertEqual(late.observe(blocked, at: 100), .waiting)
+        XCTAssertEqual(late.longestQuietSeconds, 1.0)
+        XCTAssertEqual(feed(&late, from: 100.25, through: 200) { _ in blocked }, [159: .stalled])
+        XCTAssertEqual(late.longestQuietSeconds, 60)
+    }
+
+    func testWatchdogProbeListsOnlyNewDescendants() throws {
+        func sleeper() throws -> Process {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+            process.arguments = ["30"]
+            try process.run()
+            return process
+        }
+        func stop(_ process: Process) {
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+            process.waitUntilExit()
+        }
+        let earlier = try sleeper()
+        defer { stop(earlier) }
+        let probe = WatchdogProbe(watchCallingThread: false)
+        defer { probe.close() }
+        let later = try sleeper()
+        defer { stop(later) }
+
+        let listed = probe.descendants()
+        XCTAssertEqual(listed, [later.processIdentifier])
+        XCTAssertTrue(listed.allSatisfy { $0 > 1 && $0 != getpid() }, "\(listed)")
+        XCTAssertNotNil(probe.sample().0.processCPU[later.processIdentifier])
+
+        stop(earlier)
+        stop(later)
+        XCTAssertEqual(probe.descendants(), [])
+    }
+
+    /// The guard itself: a stub that neither reads nor exits blocks the first
+    /// write, and the watchdog kills it and fails the test.
+    func testWatchdogFailsARenderWhoseFFmpegNeitherReadsNorExits() throws {
+        let stub = try makeStub(.neverReadsOrExits)
+        defer { try? FileManager.default.removeItem(atPath: stub.root) }
+        let command = try XCTUnwrap(ScenarioCommand.parse(renderArguments(stub)))
+        let logsBefore = ffmpegLogs(pid: getpid())
+        try preservingSignalDispositions {
+            let probe = WatchdogProbe(watchCallingThread: false)
+            defer { probe.close() }
+            let expected = XCTExpectedFailure.Options()
+            expected.isStrict = true
+            expected.issueMatcher = { $0.compactDescription.contains("ScenarioCaptureTests watchdog: no progress") }
+            try XCTExpectFailure("the stub blocks the render", options: expected) {
+                try withWatchdog(stallSeconds: 5) {
+                    XCTAssertThrowsError(try command.execute(ffmpegPath: stub.ffmpeg)) { error in
+                        XCTAssertEqual((error as? FFmpegFailure)?.status, SIGKILL, "\(error)")
+                    }
+                }
+            }
+            XCTAssertNotNil(stub.recorded("partial"))
+            let pid = try XCTUnwrap(stub.recorded("pid").flatMap { pid_t($0) })
+            assertProcessGone(pid)
+            XCTAssertEqual(stub.outContents(), [])
+            XCTAssertEqual(ffmpegLogs(pid: getpid()).subtracting(logsBefore), [])
+            XCTAssertEqual(probe.descendants(), [])
+        }
     }
 }

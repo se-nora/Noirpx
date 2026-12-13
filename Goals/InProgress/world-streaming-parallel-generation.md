@@ -1,7 +1,7 @@
 ---
 id: world-streaming-parallel-generation
 title: Generate streamed chunks ahead on background workers
-status: todo
+status: inprogress
 priority: 5
 complexity: 8
 track: perf

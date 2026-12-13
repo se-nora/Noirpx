@@ -63,18 +63,32 @@ A streamed run now shows a depth readout (-1 - the character's y) in the play
 HUD and opens an explored-world map with spawn and character markers through the
 existing map control. Cave Run's display list is unchanged. Two UI catalog
 entries, a headless route and the `guide-corridor-descent` showcase readout
-were added. Code review, tests, visual check and product-owner acceptance
-passed; QA accepted with limits.
+were added. Code review, tests and product-owner acceptance passed; QA accepted
+the feature with limits.
+
+A delivery gate run failed because the `sanctuary` headless route ended on
+`died`: the headless `dig-to-exit` command, issued early in a run, let material
+pour into the shaft under the character. The command now keeps clearing the
+shaft while the character falls, with tests over several dig ticks and a 1-cell
+fall. The feature code is unchanged by this.
 
 Unverified:
 
+- The full checks did not run on the final code before the delivery gate; the
+  hosted transition and headless route tests passed (19 of 19).
+- The visual check of the final code is recorded as unverified: walked-path,
+  map-edge, marker-size and showcase-rise criteria rest on the earlier passing
+  check and the unit tests of the unchanged feature code.
+- Spawn and character markers sit close together on the map at landscape size.
+- `dig-to-exit` covers falls of 2 to 20 cells by analysis only, and a main
+  thread stall of 31 ticks or more can still make its batches land on one tick
+  (`headless-dig-to-exit-timing-independent`, `sanctuary-route-load-flake`).
 - No agent viewed the MP4 frames (`ffmpeg` denied); the readout is proven in
   frames before encoding.
-- Earlier delivery gate runs failed under machine load on tests outside this
-  change: the `sanctuary` headless route ended on `died`
-  (`sanctuary-route-load-flake`), two streamed-descent P95 budgets were missed
-  at load average 49 (`streamed-descent-budget-load-flake`), and the unit-test
-  runner self-test matched another session's process
+- Earlier gate runs also failed under machine load outside this change: two
+  streamed-descent P95 budgets at load average 49
+  (`streamed-descent-budget-load-flake`) and the unit-test runner self-test
+  matching another session's process
   (`checks-run-unit-tests-selftest-cross-session`).
 - iOS Simulator runtime of the streamed HUD and map; portrait and touch map
   appearance, the MAP button and tap-to-close are covered by tests only.
@@ -87,4 +101,5 @@ Unverified:
   explored area is visible (`streamed-map-local-view`).
 
 Follow-ups: `streamed-map-local-view`, `showcase-frame-export`,
-`streamed-descent-budget-load-flake`.
+`streamed-descent-budget-load-flake`,
+`headless-dig-to-exit-timing-independent`.

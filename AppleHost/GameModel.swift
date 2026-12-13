@@ -1400,11 +1400,14 @@ func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, even
         let shaft = stride(from: 0, to: cells.count, by: batchSize).map {
             cells[$0..<min($0 + batchSize, cells.count)]
         }
-        // What the shaft cuts through pours into it and would catch the character above
-        // the band, so the deepest batch is cleared again on every tick of the fall. A
-        // fall takes more ticks than this (at most 3 cells each), so none of these are
-        // still queued to paint the next world.
-        let refills = Array(repeating: shaft[0], count: (body.y - bandTop) / 3)
+        // The shaft keeps filling with what it cuts through, and the character would
+        // overtake that and land on it above the exit band. So the rows from just under
+        // the band to 16 above it are cleared again, one batch per tick from the first
+        // tick of the fall. The last of these batches is queued no later than the next
+        // level, so none of them paints the next world.
+        let refillRows = (bandTop - 4)..<(bandTop - 4 + batchSize / columns.count)
+        let refill = ArraySlice(cells.filter { refillRows.contains($0.y) })
+        let refills = Array(repeating: refill, count: (body.y - bandTop) / 3 + 3)
         // The worker can be some ticks past the last bundle; batches due in the past
         // would all land on one tick and be truncated.
         let firstTick = nextTargetTick + 30

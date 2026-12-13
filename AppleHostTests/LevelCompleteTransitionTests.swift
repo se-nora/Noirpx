@@ -617,6 +617,77 @@ final class LevelCompleteTransitionTests: XCTestCase {
             return false
         })
     }
+
+    /// The headless route digs after a wall-clock wait, so on a loaded machine it
+    /// digs early in the run, while loose ice still pours into the shaft (seed 42
+    /// with an app-sized viewport). The dig must reach the sanctuary alive from any
+    /// run tick, with nothing left queued to paint the sanctuary or the next level.
+    func testDigToExitReachesTheSanctuaryWhateverTickItDigsOn() throws {
+        for digTick in [0, 40, 70, 80, 200] {
+            let model = makeModel()
+            model.startTitleRun(seed: 42)
+            step(model, 0)
+            model.setViewport(try XCTUnwrap(FixtureViewport(drawableWidth: 1343, drawableHeight: 767)))
+            step(model, digTick)
+            XCTAssertTrue(model.digToExit(), "dig tick \(digTick)")
+            for _ in 0..<2000 {
+                if case .inSanctuary = model.sanctuaryState { break }
+                if model.currentBundle?.outcome != .playing { break }
+                step(model, 1)
+            }
+            XCTAssertNil(model.currentBundle?.causeOfDeath, "dig tick \(digTick)")
+            assertInSanctuary(model, level: 2)
+            XCTAssertFalse(model.simulationWorker.drainTestCommands(upToTick: .max).contains {
+                if case .paint = $0 { return true }
+                return false
+            }, "dig tick \(digTick)")
+        }
+    }
+
+    /// Lowers the character onto a solid floor on the exit band's top row, in
+    /// drops too short to hurt, so it stands one cell above the band.
+    private func standOneCellAboveTheBand(_ model: GameModel) throws {
+        let start = try XCTUnwrap(model.currentBundle)
+        let bounds = try XCTUnwrap(start.worldBounds)
+        let bandTop = bounds.y.lowerBound + start.worldSize.height / CaveRun.completionBandFraction
+        for _ in 0..<100 {
+            let character = try XCTUnwrap(model.currentBundle).character
+            let position = character.position
+            if position.y == bandTop + 1, character.grounded { return }
+            let floor = max(bandTop, position.y - 17)
+            for x in (position.x - 1)...(position.x + FixtureCharacter.width) {
+                model.simulationWorker.enqueueCommand(
+                    .paint(at: CellPosition(x: x, y: floor), material: .solid), targetTick: 0)
+                for y in (floor + 1)..<position.y {
+                    model.simulationWorker.enqueueCommand(
+                        .paint(at: CellPosition(x: x, y: y), material: .empty), targetTick: 0)
+                }
+            }
+            step(model, 40)
+        }
+        XCTFail("the character never stood one cell above the exit band")
+    }
+
+    /// The shortest fall latches within a few ticks, so a refill batch too many
+    /// is still queued when the next level restarts the tick count, and would
+    /// clear cells in the sanctuary.
+    func testDigToExitFromOneCellAboveTheBandLeavesNoPaintQueued() throws {
+        let model = makeModel()
+        startRun(model)
+        try standOneCellAboveTheBand(model)
+        XCTAssertTrue(model.digToExit())
+        for _ in 0..<2000 {
+            if case .inSanctuary = model.sanctuaryState { break }
+            if model.currentBundle?.outcome != .playing { break }
+            step(model, 1)
+        }
+        XCTAssertNil(model.currentBundle?.causeOfDeath)
+        assertInSanctuary(model, level: 2)
+        XCTAssertFalse(model.simulationWorker.drainTestCommands(upToTick: .max).contains {
+            if case .paint = $0 { return true }
+            return false
+        })
+    }
     #endif
 
     func testTwoContinueTapsEnterLevelTwoOnce() throws {

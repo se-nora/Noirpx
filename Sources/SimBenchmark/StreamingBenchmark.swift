@@ -238,7 +238,7 @@ enum StreamingBenchmark {
         if let screenshotsDirectory {
             try FileManager.default.createDirectory(atPath: screenshotsDirectory, withIntermediateDirectories: true)
         }
-        var world = try StreamedWorld(seed: seed, workers: workers)
+        var world = try StreamedWorld(seed: seed, workers: workers, pregeneration: false)
         result.workers = world.workerCount
         let path = path(generator: world.generator)
         result.descentTicks = path.descentTicks

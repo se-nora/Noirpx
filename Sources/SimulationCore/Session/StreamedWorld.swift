@@ -20,6 +20,13 @@
 /// (`SimulationSchedule.phased(workers:)`) on `workerCount` workers, 1...64,
 /// default 1. Results do not depend on the worker count.
 ///
+/// With `pregeneration` (the default), `pregenerationWorkerCount` background
+/// workers generate the chunks the next steps are likely to install, at most
+/// `maxPregeneratedChunks` ahead; an install that does not come from the
+/// store takes such a chunk, or generates it on the tick when none is ready.
+/// The tick never waits for a worker, and results do not depend on
+/// pre-generation or its timing (`pregenerationStats` counts both paths).
+///
 /// A run is reproducible for a given seed, install budget and sequence of
 /// calls, whatever the worker count. It is not invariant across install
 /// budgets or recenter timing: what is resident decides what is simulated.
@@ -60,6 +67,12 @@ public struct StreamedWorld {
     public static let priorityKeepGap = 5
     /// Install cap of priority-driven steps (visibility inequality, §6).
     public static let maxPriorityInstallsPerTick = 8
+    /// Most chunks pre-generated ahead (cached plus in flight): 64 × 77,824
+    /// bytes of chunk content (4,096 cells × 19 bytes) = 4.75 MiB, outside
+    /// the residency ceilings.
+    public static let maxPregeneratedChunks = 64
+    /// Background workers that pre-generate chunks.
+    public static let pregenerationWorkerCount = 2
 
     /// Residency and load figures of the current state.
     public struct Stats: Equatable, Sendable {
@@ -92,6 +105,27 @@ public struct StreamedWorld {
         public let stats: Stats
     }
 
+    /// What background pre-generation did. Counts outside `Stats` and
+    /// `StepReport`: they depend on worker timing, which results never do.
+    public struct PregenerationStats: Equatable, Sendable {
+        /// Whether background workers pre-generate chunks.
+        public let enabled: Bool
+        /// Installs generated on the tick since the world was made.
+        public let tickGeneratedChunks: Int
+        /// Installs taken from the pre-generation cache since the world was made.
+        public let cacheHits: Int
+        /// The installs of the last step generated on the tick, in install order.
+        public let lastStepTickGenerated: [ChunkPosition]
+        /// Chunks cached now; 0 when disabled, like the fields below.
+        public let cachedChunks: Int
+        /// Most chunks cached at once.
+        public let peakCachedChunks: Int
+        /// Worker results put into the cache.
+        public let workerGenerations: Int
+        /// Worker results dropped because their chunk was no longer wanted.
+        public let discardedGenerations: Int
+    }
+
     /// Residency ceilings a plan must respect; the shipped values are the
     /// public constants, and tests lower them to reach `ceilingExceeded`.
     struct Ceilings: Equatable {
@@ -118,25 +152,46 @@ public struct StreamedWorld {
     public private(set) var store = ModifiedChunkStore()
     /// The focus cell of the last step; nil until the first `recenter` or `stream`.
     public private(set) var focus: CellPosition?
+    /// Background pre-generation; nil when disabled. Copies of the world
+    /// share it, and releasing the last copy stops its workers.
+    /// Two stepped copies replace each other's requests and share its workers
+    /// and cache, with their counters; same results.
+    let pregenerator: ChunkPregenerator?
+    private var tickGeneratedChunks = 0
+    private var cacheHits = 0
+    private var lastStepTickGenerated: [ChunkPosition] = []
+    /// Per-axis sign (-1, 0 or 1) of the last focus movement on that axis;
+    /// (0, 0) after a jump. Pre-generation reaches ahead on its non-zero axes.
+    private var travelDirection = (x: 0, y: 0)
 
     /// An empty world: nothing resident, nothing allocated. Its material pass
-    /// runs the phased schedule on `workers` workers.
+    /// runs the phased schedule on `workers` workers, and with
+    /// `pregeneration` background workers pre-generate chunks.
     /// - Throws: `StreamedWorldError.invalidInstallBudget` unless
     ///   `1...maxInstallsPerTick` contains `installBudgetPerTick`, then
     ///   `SimulationError.invalidWorkerCount` unless
     ///   `1...SimulationSchedule.maximumWorkerCount` contains `workers`.
-    public init(seed: UInt64, installBudgetPerTick: Int = maxInstallsPerTick, workers: Int = 1) throws {
-        try self.init(seed: seed, installBudgetPerTick: installBudgetPerTick, ceilings: .shipped, workers: workers)
+    public init(seed: UInt64, installBudgetPerTick: Int = maxInstallsPerTick, workers: Int = 1,
+                pregeneration: Bool = true) throws {
+        try self.init(seed: seed, installBudgetPerTick: installBudgetPerTick, ceilings: .shipped, workers: workers,
+                      pregeneration: pregeneration)
     }
 
-    init(seed: UInt64, installBudgetPerTick: Int, ceilings: Ceilings, workers: Int) throws {
+    /// `pregenerationCapacity` (at least 1) replaces `maxPregeneratedChunks`.
+    init(seed: UInt64, installBudgetPerTick: Int, ceilings: Ceilings, workers: Int, pregeneration: Bool = true,
+         pregenerationCapacity: Int = maxPregeneratedChunks) throws {
         guard (1...Self.maxInstallsPerTick).contains(installBudgetPerTick) else {
             throw StreamedWorldError.invalidInstallBudget(installBudgetPerTick)
         }
+        precondition(pregenerationCapacity >= 1, "pre-generation capacity must be at least 1")
         simulation = try Simulation(seed: seed, streamingWorldRect: Self.worldChunks, workers: workers)
         generator = StreamedWorldGenerator(seed: seed)
         self.installBudgetPerTick = installBudgetPerTick
         self.ceilings = ceilings
+        pregenerator = pregeneration
+            ? ChunkPregenerator(generator: generator, capacity: pregenerationCapacity,
+                                maxWorkers: Self.pregenerationWorkerCount)
+            : nil
     }
 
     /// Workers of the phased material pass; results do not depend on it.
@@ -212,6 +267,21 @@ public struct StreamedWorld {
                      actingCellsInSimulatedRegion: simulatedRegion.map { simulation.actingCellCount(in: $0) } ?? 0)
     }
 
+    /// Where this world's installs were generated and what its workers have
+    /// done so far; for tests and measurement, as no plan reads it.
+    public var pregenerationStats: PregenerationStats {
+        let core = pregenerator?.core
+        let counters = core?.counters ?? ChunkPregenerator.Counters()
+        return PregenerationStats(enabled: core != nil,
+                                  tickGeneratedChunks: tickGeneratedChunks,
+                                  cacheHits: cacheHits,
+                                  lastStepTickGenerated: lastStepTickGenerated,
+                                  cachedChunks: core?.cachedChunkCount ?? 0,
+                                  peakCachedChunks: counters.peakCachedChunks,
+                                  workerGenerations: counters.workerGenerations,
+                                  discardedGenerations: counters.discardedGenerations)
+    }
+
     /// Acting cells (cells whose material draws on the random stream every
     /// tick, resting or not) of the chunks of `snapshot` inside `region`, or
     /// of every chunk when `region` is nil. The tick-cost input of the
@@ -243,7 +313,9 @@ public struct StreamedWorld {
             throw StreamedWorldError.commandsPending
         }
         let plan = try plan(focus: focus, installBudget: nil)
-        return apply(plan)
+        let report = apply(plan)
+        refreshPregeneration(previous: nil, priority: nil)
+        return report
     }
 
     /// One tick: simulates the region around the current focus, then evicts
@@ -256,18 +328,23 @@ public struct StreamedWorld {
         // which the tick changes, so it stays valid after the tick.
         let plan = try plan(focus: focus, installBudget: installBudgetPerTick)
         try simulation.advance(activeChunks: Self.chunkWindow(around: previous, radius: Self.simulatedRadius))
-        return apply(plan)
+        let report = apply(plan)
+        refreshPregeneration(previous: previous, priority: nil)
+        return report
     }
 
     /// One streaming step without a tick; allowed on a fresh world.
     public mutating func stream(focus: CellPosition) throws -> StepReport {
-        if let previous = self.focus {
+        let previous = self.focus
+        if let previous {
             try Self.validateStep(from: previous, to: focus)
         } else {
             try Self.validateInWorld(focus)
         }
         let plan = try plan(focus: focus, installBudget: installBudgetPerTick)
-        return apply(plan)
+        let report = apply(plan)
+        refreshPregeneration(previous: previous, priority: nil)
+        return report
     }
 
     // MARK: Priority-driven streaming steps
@@ -290,7 +367,9 @@ public struct StreamedWorld {
         try Self.validateVisible(visible, focus: focus)
         try Self.validatePriorities(priorities, visible: visible)
         let plan = try priorityPlan(focus: focus, visible: visible, priorities: priorities, installBudget: nil)
-        return apply(plan)
+        let report = apply(plan)
+        refreshPregeneration(previous: nil, priority: (visible, priorities))
+        return report
     }
 
     /// One tick driven by the camera: simulates the region around the current
@@ -308,14 +387,17 @@ public struct StreamedWorld {
         let plan = try priorityPlan(focus: focus, visible: visible, priorities: priorities,
                                     installBudget: Self.maxPriorityInstallsPerTick)
         try simulation.advance(activeChunks: Self.chunkWindow(around: previous, radius: Self.simulatedRadius))
-        return apply(plan)
+        let report = apply(plan)
+        refreshPregeneration(previous: previous, priority: (visible, priorities))
+        return report
     }
 
     /// One priority-driven streaming step without a tick; allowed on a fresh
     /// world.
     public mutating func stream(focus: CellPosition, visible: ChunkRegion,
                                 priorities: [ChunkPosition: ChunkPriority]) throws -> StepReport {
-        if let previous = self.focus {
+        let previous = self.focus
+        if let previous {
             try Self.validateStep(from: previous, to: focus)
         } else {
             try Self.validateInWorld(focus)
@@ -324,7 +406,9 @@ public struct StreamedWorld {
         try Self.validatePriorities(priorities, visible: visible)
         let plan = try priorityPlan(focus: focus, visible: visible, priorities: priorities,
                                     installBudget: Self.maxPriorityInstallsPerTick)
-        return apply(plan)
+        let report = apply(plan)
+        refreshPregeneration(previous: previous, priority: (visible, priorities))
+        return report
     }
 
     // MARK: Writers
@@ -453,7 +537,16 @@ public struct StreamedWorld {
         }
         evictions.sort { ($0.y, $0.x) < ($1.y, $1.x) }
 
-        let wanted = Self.chunkWindow(around: focus, radius: Self.wantedRadius)
+        let missing = Self.missingWanted(around: focus, resident: resident)
+        let installs = installBudget.map { Array(missing.prefix($0)) } ?? missing
+        return try checkedPlan(focus: focus, evictions: evictions, installs: installs)
+    }
+
+    /// The chunks within `wantedRadius` of `focus` missing from `resident`,
+    /// in (distance, y, x) order.
+    private static func missingWanted(around focus: CellPosition, resident: Set<ChunkPosition>) -> [ChunkPosition] {
+        let center = ChunkPosition(cell: focus)
+        let wanted = chunkWindow(around: focus, radius: wantedRadius)
         var missing: [ChunkPosition] = []
         for y in wanted.y {
             for x in wanted.x where !resident.contains(ChunkPosition(x: x, y: y)) {
@@ -461,10 +554,9 @@ public struct StreamedWorld {
             }
         }
         missing.sort {
-            (Self.distance($0, center), $0.y, $0.x) < (Self.distance($1, center), $1.y, $1.x)
+            (distance($0, center), $0.y, $0.x) < (distance($1, center), $1.y, $1.x)
         }
-        let installs = installBudget.map { Array(missing.prefix($0)) } ?? missing
-        return try checkedPlan(focus: focus, evictions: evictions, installs: installs)
+        return missing
     }
 
     /// Evictions of resident chunks farther than `priorityKeepGap` from
@@ -482,6 +574,16 @@ public struct StreamedWorld {
         }
         evictions.sort { ($0.y, $0.x) < ($1.y, $1.x) }
 
+        let ordered = Self.missingPriority(visible: visible, priorities: priorities, resident: resident)
+        let installs = installBudget.map { Array(ordered.prefix($0)) } ?? ordered
+        return try checkedPlan(focus: focus, evictions: evictions, installs: installs)
+    }
+
+    /// The in-world `.critical` and `.high` chunks of `priorities` within
+    /// `priorityLoadGap` of `visible` missing from `resident`, in
+    /// (priority, gap, y, x) order.
+    private static func missingPriority(visible: ChunkRegion, priorities: [ChunkPosition: ChunkPriority],
+                                        resident: Set<ChunkPosition>) -> [ChunkPosition] {
         var wanted: [(rank: Int, gap: Int, position: ChunkPosition)] = []
         for (position, priority) in priorities {
             let rank: Int
@@ -490,17 +592,15 @@ public struct StreamedWorld {
             case .high: rank = 1
             case .low, .frozen: continue
             }
-            guard Self.worldChunks.contains(position), !resident.contains(position) else { continue }
-            let gap = Self.chunkGap(position, to: visible)
-            guard gap <= Self.priorityLoadGap else { continue }
+            guard worldChunks.contains(position), !resident.contains(position) else { continue }
+            let gap = chunkGap(position, to: visible)
+            guard gap <= priorityLoadGap else { continue }
             wanted.append((rank, gap, position))
         }
         wanted.sort {
             ($0.rank, $0.gap, $0.position.y, $0.position.x) < ($1.rank, $1.gap, $1.position.y, $1.position.x)
         }
-        let ordered = wanted.map(\.position)
-        let installs = installBudget.map { Array(ordered.prefix($0)) } ?? ordered
-        return try checkedPlan(focus: focus, evictions: evictions, installs: installs)
+        return wanted.map(\.position)
     }
 
     /// The plan of `evictions` and `installs` around `focus`, or
@@ -555,14 +655,20 @@ public struct StreamedWorld {
             stored.append(position)
         }
         var fromStore: [ChunkPosition] = []
+        lastStepTickGenerated = []
         for position in plan.installs {
             do {
                 if let content = store.remove(at: position) {
                     try simulation.installResidentChunk(content, externallyModified: true)
                     fromStore.append(position)
+                } else if let content = pregenerator?.core.take(position) {
+                    try simulation.installResidentChunk(content, externallyModified: false)
+                    cacheHits += 1
                 } else {
                     try simulation.installResidentChunk(generator.simulationChunkContent(at: position),
                                                         externallyModified: false)
+                    tickGeneratedChunks += 1
+                    lastStepTickGenerated.append(position)
                 }
             } catch {
                 preconditionFailure("planned install of \(position) failed: \(error)")
@@ -571,5 +677,76 @@ public struct StreamedWorld {
         focus = plan.focus
         return StepReport(installed: plan.installs, installedFromStore: fromStore,
                           evicted: plan.evictions, stored: stored, stats: stats)
+    }
+
+    // MARK: Background pre-generation
+
+    /// After a step: updates the travel direction from `previous` (nil after
+    /// a jump: a recenter, or a stream on a fresh world) to the new focus and
+    /// requests the chunks the next steps are likely to install, most wanted
+    /// first. For a focus step (`priority` nil) those are the missing wanted
+    /// chunks in plan order, then the chunks at Chebyshev distance
+    /// `wantedRadius + 1` on the leading sides; for a priority step, the
+    /// missing `.critical` and `.high` chunks within `priorityLoadGap` in plan
+    /// order, then the chunks at gap `priorityKeepGap` on the leading sides.
+    /// Both lie inside the keep range. For focus steps, at
+    /// `maxFocusStepPerTick` cells per tick the next step's load band lies
+    /// within this step's band and leading edge; a priority step takes its
+    /// visible range and priorities from the caller, so there it is not
+    /// guaranteed (a miss only means that chunk is generated on the tick).
+    /// Never requests a resident, stored or out-of-world chunk.
+    /// Reads residency, the store and the step inputs; no plan reads what it
+    /// writes.
+    private mutating func refreshPregeneration(previous: CellPosition?,
+                                               priority: (visible: ChunkRegion,
+                                                          priorities: [ChunkPosition: ChunkPriority])?) {
+        guard let pregenerator, let focus else { return }
+        if let previous {
+            let dx = (focus.x - previous.x).signum()
+            let dy = (focus.y - previous.y).signum()
+            travelDirection = (x: dx != 0 ? dx : travelDirection.x, y: dy != 0 ? dy : travelDirection.y)
+        } else {
+            travelDirection = (x: 0, y: 0)
+        }
+        let resident = simulation.residentChunks
+        let band: [ChunkPosition]
+        let ahead: ChunkRegion
+        if let priority {
+            band = Self.missingPriority(visible: priority.visible, priorities: priority.priorities, resident: resident)
+            let visible = priority.visible
+            let gap = Self.priorityKeepGap
+            ahead = ChunkRegion(x: (visible.x.lowerBound - gap)...(visible.x.upperBound + gap),
+                                y: (visible.y.lowerBound - gap)...(visible.y.upperBound + gap))
+        } else {
+            band = Self.missingWanted(around: focus, resident: resident)
+            let center = ChunkPosition(cell: focus)
+            let radius = Self.wantedRadius + 1
+            ahead = ChunkRegion(x: (center.x - radius)...(center.x + radius),
+                                y: (center.y - radius)...(center.y + radius))
+        }
+        var requests = band.filter { store.chunk(at: $0) == nil }
+        for position in Self.leadingEdge(of: ahead, direction: travelDirection)
+        where Self.worldChunks.contains(position) && !resident.contains(position) && store.chunk(at: position) == nil {
+            requests.append(position)
+        }
+        pregenerator.core.update(requests: requests)
+    }
+
+    /// The border chunks of `region` on the sides `direction` points to, in
+    /// (y, x) order; a corner once when both axes lead, none for (0, 0).
+    private static func leadingEdge(of region: ChunkRegion, direction: (x: Int, y: Int)) -> [ChunkPosition] {
+        var edge: [ChunkPosition] = []
+        for y in region.y {
+            if (direction.y > 0 && y == region.y.upperBound) || (direction.y < 0 && y == region.y.lowerBound) {
+                for x in region.x {
+                    edge.append(ChunkPosition(x: x, y: y))
+                }
+            } else if direction.x < 0 {
+                edge.append(ChunkPosition(x: region.x.lowerBound, y: y))
+            } else if direction.x > 0 {
+                edge.append(ChunkPosition(x: region.x.upperBound, y: y))
+            }
+        }
+        return edge
     }
 }

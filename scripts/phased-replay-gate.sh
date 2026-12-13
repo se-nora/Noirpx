@@ -9,11 +9,11 @@
 # "phased-replay ... workers N rows R trace 0x..." line per worker count.
 # Passes only if the 8 tests passed, all 24 trace lines were printed, and no
 # test failed or was skipped; exits 1 otherwise (fail-closed).
-# --tsan mode: runs the same tests plus PhasedScheduleTests and
-# PhasedScheduleBoundaryTests under ThreadSanitizer (--sanitize=thread) in the
-# separate scratch path .build/tsan, so .build is not invalidated. Also
-# requires every test of those two classes to pass and 0 ThreadSanitizer
-# warnings.
+# --tsan mode: runs the same tests plus PhasedScheduleTests,
+# PhasedScheduleBoundaryTests and StreamedPregenerationTests under
+# ThreadSanitizer (--sanitize=thread) in the separate scratch path .build/tsan,
+# so .build is not invalidated. Also requires every test of those three
+# classes to pass and 0 ThreadSanitizer warnings.
 #
 # Env override:
 #   PHASED_REPLAY_GATE_LOG=<path>   log file (default: <scratch>/phased-replay-gate[-tsan].log)
@@ -36,7 +36,7 @@ cd "$wt"
 
 if [ "$tsan" -eq 1 ]; then
   SCRATCH=".build/tsan"
-  filter='PhasedScheduleTests/|PhasedScheduleBoundaryTests/|/testPhasedReplay'
+  filter='PhasedScheduleTests/|PhasedScheduleBoundaryTests/|StreamedPregenerationTests/|/testPhasedReplay'
   default_log="$SCRATCH/phased-replay-gate-tsan.log"
 else
   SCRATCH=".build"
@@ -75,7 +75,7 @@ bad_cases=$(grep -cE "' (failed|skipped)" "$log" || true)
 [ "$bad_cases" = 0 ] || note_failure "$bad_cases test cases failed or were skipped"
 
 if [ "$tsan" -eq 1 ]; then
-  for class in PhasedScheduleTests PhasedScheduleBoundaryTests; do
+  for class in PhasedScheduleTests PhasedScheduleBoundaryTests StreamedPregenerationTests; do
     expected=$(grep -c '^    func test' "Tests/SimulationCoreTests/$class.swift" || true)
     passed=$(grep -oE "Test Case '-\[SimulationCoreTests\.$class test[A-Za-z0-9_]+\]' passed" "$log" | wc -l | tr -d ' ')
     if [ "$expected" = 0 ] || [ "$passed" != "$expected" ]; then
@@ -95,7 +95,7 @@ if [ -n "$failed" ]; then
 fi
 
 if [ "$tsan" -eq 1 ]; then
-  echo "phased-replay-gate: tsan: 8 replay tests, 24 trace lines, PhasedSchedule suites passed, 0 ThreadSanitizer warnings (log: $log)"
+  echo "phased-replay-gate: tsan: 8 replay tests, 24 trace lines, PhasedSchedule and StreamedPregeneration suites passed, 0 ThreadSanitizer warnings (log: $log)"
 else
   echo "phased-replay-gate: 8 replay tests passed, 24 trace lines (log: $log)"
 fi

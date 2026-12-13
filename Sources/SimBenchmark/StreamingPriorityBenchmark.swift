@@ -5,7 +5,10 @@
 /// `priorityKeepGap` gives the priority map. It measures the camera step, the
 /// tick (plan, simulation and apply), residency against the first tenth of the
 /// run, the ceilings, visibility of the visible and simulated chunks after
-/// every tick, and memory.
+/// every tick, and memory. It runs with the world's background
+/// pre-generation on or off and counts the installs generated on the tick and
+/// taken from the pre-generation cache; the generation time of the former is
+/// re-timed after each tick on the tick thread (an estimate).
 ///
 /// Wall-clock timing, RSS and load average are harness-only measurements of
 /// the local Mac; the simulation core reads no clock.
@@ -91,8 +94,28 @@ enum StreamingPriorityBenchmark {
         var rssAfterFillMiB = 0
         var rssEndMiB = 0
         var loadAverages: [Double] = [0, 0, 0]
+        var pregeneration = true
+        /// Installs generated on the tick after the fill.
+        var tickGeneratedChunks = 0
+        /// Re-timed generation of those installs, summed over the run.
+        var tickGenerationMicroseconds: UInt64 = 0
+        /// The same per tick, over every tick (0 for a tick that generated none).
+        var tickGeneration = StreamingBenchmark.Percentiles()
+        /// Installs taken from the pre-generation cache after the fill.
+        var cacheHits = 0
+        /// Most chunks cached at once.
+        var peakCachedChunks = 0
+        /// Worker results put into the cache after the fill.
+        var workerGenerations = 0
 
         var memoryGrowthMiB: Int { rssEndMiB - rssAfterFillMiB }
+
+        /// Cache hits as a percentage of the installs generated on the tick or
+        /// taken from the cache; 0 when there were none.
+        var hitRatePercent: Double {
+            let installed = cacheHits + tickGeneratedChunks
+            return installed == 0 ? 0 : Double(cacheHits) / Double(installed) * 100
+        }
 
         /// Failure reasons in rule order; empty when the run passes.
         var failures: [String] {
@@ -116,15 +139,22 @@ enum StreamingPriorityBenchmark {
 
         var lines: [String] {
             let failures = failures
+            let pregenerationToken = "PREGEN=\(pregeneration ? "ON" : "OFF")"
             return [
                 "STREAMING_PRIORITY_WORLD SEED=\(String(format: "%016llx", StreamingPriorityBenchmark.seed)) " +
                     "VIEW=\(viewColumns)x\(viewRows) CAMERA_SPEED=\(StreamedWorld.maxFocusStepPerTick) " +
                     "INSTALL_CAP=\(StreamedWorld.maxPriorityInstallsPerTick) " +
                     "LOAD_GAP=\(StreamedWorld.priorityLoadGap) KEEP_GAP=\(StreamedWorld.priorityKeepGap) " +
-                    "SIMULATED_RADIUS=\(StreamedWorld.simulatedRadius) WORKERS=\(workers)",
+                    "SIMULATED_RADIUS=\(StreamedWorld.simulatedRadius) WORKERS=\(workers) \(pregenerationToken)",
                 "STREAMING_PRIORITY_FILL CHUNKS=\(fillChunks) MS=\(fillMilliseconds)",
                 "STREAMING_PRIORITY_TICKS TOTAL=\(totalTicks) P50_TICK_US=\(tick.p50) P95_TICK_US=\(tick.p95) " +
                     "P99_TICK_US=\(tick.p99) MAX_TICK_US=\(tick.max)",
+                "STREAMING_PRIORITY_GENERATION \(pregenerationToken) TICK_GEN_CHUNKS=\(tickGeneratedChunks) " +
+                    "TICK_GEN_TOTAL_US=\(tickGenerationMicroseconds) TICK_GEN_P99_TICK_US=\(tickGeneration.p99) " +
+                    "TICK_GEN_MAX_TICK_US=\(tickGeneration.max) CACHE_HITS=\(cacheHits) " +
+                    "HIT_RATE_PCT=\(String(format: "%.1f", hitRatePercent)) " +
+                    "CACHE_PEAK=\(peakCachedChunks)/\(StreamedWorld.maxPregeneratedChunks) " +
+                    "WORKER_GENERATIONS=\(workerGenerations)",
                 "STREAMING_PRIORITY_STEP P50_US=\(step.p50) P95_US=\(step.p95) MAX_US=\(step.max) " +
                     "TRACKER_REGION_MAX=\(trackerRegionMax)",
                 "STREAMING_PRIORITY_RESIDENCY PEAK=\(peakResident) FIRST10PCT_PEAK=\(firstTenthPeakResident) " +
@@ -149,11 +179,14 @@ enum StreamingPriorityBenchmark {
     // MARK: - Running
 
     /// Runs the descent of `StreamingBenchmark.path(generator:)`, or its first
-    /// `tickLimit` ticks, and returns the measurements.
-    static func run(tickLimit: Int? = nil, workers: Int = StreamingBenchmark.workerCount) throws -> Result {
+    /// `tickLimit` ticks, with background pre-generation on or off, and returns
+    /// the measurements.
+    static func run(tickLimit: Int? = nil, workers: Int = StreamingBenchmark.workerCount,
+                    pregeneration: Bool = true) throws -> Result {
         var result = Result()
-        var world = try StreamedWorld(seed: seed, workers: workers)
+        var world = try StreamedWorld(seed: seed, workers: workers, pregeneration: pregeneration)
         result.workers = world.workerCount
+        result.pregeneration = world.pregenerationStats.enabled
         let path = StreamingBenchmark.path(generator: world.generator)
         let steps = path.steps.prefix(min(tickLimit ?? path.descentTicks, path.descentTicks))
         result.totalTicks = steps.count
@@ -168,12 +201,15 @@ enum StreamingPriorityBenchmark {
         result.fillChunks = fill.installed.count
         record(fill.stats, into: &result)
         result.rssAfterFillMiB = Int(SnapshotMetrics.peakMemoryMiB())
+        let filled = world.pregenerationStats
 
         let firstTenth = (steps.count + 9) / 10
         var tickSamples: [UInt64] = []
         var stepSamples: [UInt64] = []
+        var generationSamples: [UInt64] = []
         tickSamples.reserveCapacity(steps.count)
         stepSamples.reserveCapacity(steps.count)
+        generationSamples.reserveCapacity(steps.count)
         var lastVisible = start.visible
 
         for (index, focus) in steps.enumerated() {
@@ -184,6 +220,15 @@ enum StreamingPriorityBenchmark {
             let t2 = nowMicroseconds()
             stepSamples.append(t1 - t0)
             tickSamples.append(t2 - t1)
+            // Re-timed outside the timed windows: the core reads no clock.
+            var generation: UInt64 = 0
+            for position in world.pregenerationStats.lastStepTickGenerated {
+                let start = nowMicroseconds()
+                let content = world.generator.simulationChunkContent(at: position)
+                generation += nowMicroseconds() - start
+                precondition(content.position == position)
+            }
+            generationSamples.append(generation)
             result.trackerRegionMax = max(result.trackerRegionMax, input.keep.chunkCount)
             result.installs += report.installed.count
             result.evictions += report.evicted.count
@@ -205,6 +250,13 @@ enum StreamingPriorityBenchmark {
 
         result.tick = StreamingBenchmark.Percentiles(tickSamples)
         result.step = StreamingBenchmark.Percentiles(stepSamples)
+        result.tickGeneration = StreamingBenchmark.Percentiles(generationSamples)
+        result.tickGenerationMicroseconds = generationSamples.reduce(0, +)
+        let pregenerated = world.pregenerationStats
+        result.tickGeneratedChunks = pregenerated.tickGeneratedChunks - filled.tickGeneratedChunks
+        result.cacheHits = pregenerated.cacheHits - filled.cacheHits
+        result.peakCachedChunks = pregenerated.peakCachedChunks
+        result.workerGenerations = pregenerated.workerGenerations - filled.workerGenerations
         let resident = world.residentChunks
         result.finalResident = resident.count
         result.beyondKeepAtEnd = resident.filter {
@@ -225,13 +277,19 @@ enum StreamingPriorityBenchmark {
     }
 }
 
-/// Runs `--streaming-priority`, prints every line and exits 1 when the run fails.
+/// Runs `--streaming-priority` with pre-generation on, then off, prints every
+/// line of each run and exits 1 when either fails. Peak RSS never decreases
+/// within a process, so only the first run's memory growth is independent.
 func runStreamingPriorityMode() throws {
-    let result = try StreamingPriorityBenchmark.run()
-    for line in result.lines {
-        print(line)
+    var passed = true
+    for pregeneration in [true, false] {
+        let result = try StreamingPriorityBenchmark.run(pregeneration: pregeneration)
+        for line in result.lines {
+            print(line)
+        }
+        passed = passed && result.failures.isEmpty
     }
-    if !result.failures.isEmpty {
+    if !passed {
         exit(1)
     }
 }

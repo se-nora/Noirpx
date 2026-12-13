@@ -68,9 +68,12 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         let lines = passingResult().lines
         let prefixes = [
             "STREAMING_PRIORITY_WORLD SEED=5717ea3d00000001 VIEW=509x286 CAMERA_SPEED=8 INSTALL_CAP=8 " +
-                "LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=2",
+                "LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=2 PREGEN=ON",
             "STREAMING_PRIORITY_FILL CHUNKS=238 MS=",
             "STREAMING_PRIORITY_TICKS TOTAL=4096 P50_TICK_US=",
+            "STREAMING_PRIORITY_GENERATION PREGEN=ON TICK_GEN_CHUNKS=0 TICK_GEN_TOTAL_US=0 " +
+                "TICK_GEN_P99_TICK_US=0 TICK_GEN_MAX_TICK_US=0 CACHE_HITS=0 HIT_RATE_PCT=0.0 CACHE_PEAK=0/64 " +
+                "WORKER_GENERATIONS=0",
             "STREAMING_PRIORITY_STEP P50_US=",
             "STREAMING_PRIORITY_RESIDENCY PEAK=304 FIRST10PCT_PEAK=304 FINAL=338 SLACK=34 INSTALLS=1200 " +
                 "EVICTIONS=1100 STORED=0",
@@ -81,6 +84,7 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
             "STREAMING_PRIORITY_LOAD LOADAVG_1M=",
             "STREAMING_PRIORITY_RESULT PASS",
         ]
+        XCTAssertEqual(lines.count, 11)
         XCTAssertEqual(lines.count, prefixes.count)
         for (line, prefix) in zip(lines, prefixes) {
             XCTAssertTrue(line.hasPrefix(prefix), "\(line) does not start with \(prefix)")
@@ -91,6 +95,23 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
             XCTAssertTrue(text.contains(key), "missing \(key)")
         }
         XCTAssertEqual(lines.last, "STREAMING_PRIORITY_RESULT PASS")
+    }
+
+    func testGenerationLineReportsPregenerationAndHitRate() {
+        var result = passingResult()
+        result.pregeneration = false
+        result.tickGeneratedChunks = 1
+        result.tickGenerationMicroseconds = 75
+        result.tickGeneration.p99 = 60
+        result.tickGeneration.max = 75
+        result.cacheHits = 2
+        result.peakCachedChunks = 37
+        result.workerGenerations = 40
+        XCTAssertTrue(result.lines[0].hasSuffix(" PREGEN=OFF"), result.lines[0])
+        XCTAssertEqual(result.lines[3],
+                       "STREAMING_PRIORITY_GENERATION PREGEN=OFF TICK_GEN_CHUNKS=1 TICK_GEN_TOTAL_US=75 " +
+                           "TICK_GEN_P99_TICK_US=60 TICK_GEN_MAX_TICK_US=75 CACHE_HITS=2 HIT_RATE_PCT=66.7 " +
+                           "CACHE_PEAK=37/64 WORKER_GENERATIONS=40")
     }
 
     func testResultFailsOnEachRule() {
@@ -131,5 +152,22 @@ final class StreamingPriorityBenchmarkTests: XCTestCase {
         XCTAssertGreaterThan(result.evictions, 0)
         XCTAssertEqual(result.viewColumns, 509)
         XCTAssertEqual(result.viewRows, 286)
+        // Nothing is stored on this path, so every install was generated on
+        // the tick or taken from the cache, however the workers were timed.
+        XCTAssertTrue(result.pregeneration)
+        XCTAssertEqual(result.stored, 0)
+        XCTAssertEqual(result.cacheHits + result.tickGeneratedChunks, result.installs)
+    }
+
+    func testTruncatedRunWithoutPregenerationGeneratesEveryInstallOnTheTick() throws {
+        let result = try StreamingPriorityBenchmark.run(tickLimit: 400, pregeneration: false)
+        XCTAssertFalse(result.pregeneration)
+        XCTAssertGreaterThan(result.installs, 0)
+        XCTAssertEqual(result.stored, 0)
+        XCTAssertEqual(result.tickGeneratedChunks, result.installs)
+        XCTAssertEqual(result.cacheHits, 0)
+        XCTAssertEqual(result.peakCachedChunks, 0)
+        XCTAssertEqual(result.workerGenerations, 0)
+        XCTAssertGreaterThan(result.tickGenerationMicroseconds, 0)
     }
 }

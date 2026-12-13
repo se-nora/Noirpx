@@ -22,6 +22,10 @@
 /// dropped, never allocated. A run is reproducible for a given seed, start
 /// and input sequence when its residency is a function of the focus sequence
 /// alone, as a fresh `StreamedRunCamera`'s is, whatever the worker count.
+///
+/// The world pre-generates chunks on background workers (`StreamedWorld`'s
+/// default `pregeneration`); a run has no switch to turn that off, and its
+/// results do not depend on it.
 public struct StreamedRun {
     /// What the camera asks of the world for one focus: the chunks a view
     /// centered on it shows, and a priority for every chunk around them.

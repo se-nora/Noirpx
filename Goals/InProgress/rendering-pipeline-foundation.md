@@ -52,8 +52,8 @@ This parent goal tracks the full rendering pipeline foundation. It is broken int
 ## Result
 
 All seven sub-goals were already merged. This pass audited the parent's criteria, fixed camera
-follow interpolation and added one creature-lighting test. Two faults kept the camera from
-interpolating in the app. It compared the display clock (system uptime) with `tick * interval`,
+follow interpolation and added one creature-lighting test. Code reading and tests show two faults that
+kept the camera from interpolating in the app. It compared the display clock (system uptime) with `tick * interval`,
 so it always snapped to the newest tick; it now measures from the time each snapshot was
 published. The renderer also rebuilt the camera on every SwiftUI update, losing the previous
 frame, shake and pending events; it now keeps them for the same game model
@@ -76,7 +76,8 @@ Parent criteria (not every one is met):
    (`testWallThicknessFarSideTransmission`,
    `testBuiltLightsUseSemanticKindsAndCastOcclusion`, `LightingMetalTests`,
    `testDynamicLightModulatesCreatureAndWallOccludesIt`).
-6. Camera follows smoothly with shake and zoom: follow is MET
+6. Camera follows smoothly with shake and zoom: follow logic is MET by tests, smoothness on
+   screen is UNVERIFIED (`camera-subpixel-follow`)
    (`testAlphaIgnoresDisplayClockBase` and the other `CameraInterpolationTests`,
    `testRepeatSetGameModelKeepsCameraState`). Shake is NOT
    MET: only explosions emit events and the offsets are too small to survive cell rounding
@@ -89,8 +90,8 @@ Parent criteria (not every one is met):
 Limits of the camera fix:
 
 - With draws and ticks both at a steady 60 Hz, the publication stamp gives a constant lag of
-  under one tick, not extra in-between positions. Smoothing shows when snapshots arrive unevenly
-  or the display draws faster than the tick rate.
+  under one tick, not extra in-between positions. Smoothing should show when snapshots arrive
+  unevenly or the display draws faster than the tick rate; neither was observed in the app.
 - A camera event for a tick older than the newest one drawn is still dropped, as before
   (`camera-shake-visible`).
 - One test's time input changed: `testMultiTickGapNormalization` is now

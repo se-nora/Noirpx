@@ -350,9 +350,12 @@ step. Focus steps stay within 17 × 17. `ceilingExceeded` is reachable only
 through lowered internal ceilings.
 
 **Cost.** The plan scans the map (about 300 entries) and the resident set and
-sorts the wanted chunks; nothing scans the 131,072 chunk slots. Generation of
-8 installs costs about 0.5 ms at the measured 60 µs p95 per chunk, within the
-2,000 µs streaming share of the tick budget.
+sorts the wanted chunks; nothing scans the 131,072 chunk slots. An install
+taken from the [pre-generation cache](#background-pre-generation) generates
+nothing on the tick. A step whose chunks are not cached generates them on the
+tick: 8 installs cost about 0.5 ms at the measured 60 µs p95 per chunk, so the
+step stays within the 2,000 µs streaming share of the tick budget even with no
+cache hit.
 
 ### SimBenchmark `--streaming-priority`
 
@@ -362,17 +365,21 @@ mode, including `--screenshots`; a combination is a
 `0x5717EA3D00000001` along the 4,096-tick descent of the `--streaming` path
 with a 509 × 286-cell camera (1,920 × 1,080 drawable) through
 `FixtureViewport` and one `ViewportTracker` over the visible range grown by 5.
+It runs the descent twice, each on a fresh world: first with
+[pre-generation](#background-pre-generation) on, then with it off.
 The initial fill is a priority `recenter`; each timed tick is
 `advance(focus:visible:priorities:)` (plan, simulation and apply). The camera
 step, which covers the viewport, the keep rectangle and the tracker update, is
 timed separately. Both streaming benchmarks run the phased
 schedule at the host worker count (2 with 2 or more active cores, else 1),
-printed as `WORKERS`. It prints:
+printed as `WORKERS`. Each run prints these 11 lines, so the output is 22
+lines:
 
 ```text
-STREAMING_PRIORITY_WORLD SEED=<hex16> VIEW=<w>x<h> CAMERA_SPEED=8 INSTALL_CAP=8 LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=<n>
+STREAMING_PRIORITY_WORLD SEED=<hex16> VIEW=<w>x<h> CAMERA_SPEED=8 INSTALL_CAP=8 LOAD_GAP=4 KEEP_GAP=5 SIMULATED_RADIUS=4 WORKERS=<n> PREGEN=ON|OFF
 STREAMING_PRIORITY_FILL CHUNKS=<n> MS=<ms>
 STREAMING_PRIORITY_TICKS TOTAL=<n> P50_TICK_US=<us> P95_TICK_US=<us> P99_TICK_US=<us> MAX_TICK_US=<us>
+STREAMING_PRIORITY_GENERATION PREGEN=ON|OFF TICK_GEN_CHUNKS=<n> TICK_GEN_TOTAL_US=<us> TICK_GEN_P99_TICK_US=<us> TICK_GEN_MAX_TICK_US=<us> CACHE_HITS=<n> HIT_RATE_PCT=<x.x> CACHE_PEAK=<n>/64 WORKER_GENERATIONS=<n>
 STREAMING_PRIORITY_STEP P50_US=<us> P95_US=<us> MAX_US=<us> TRACKER_REGION_MAX=<chunks>
 STREAMING_PRIORITY_RESIDENCY PEAK=<n> FIRST10PCT_PEAK=<n> FINAL=<n> SLACK=34 INSTALLS=<n> EVICTIONS=<n> STORED=<n>
 STREAMING_PRIORITY_PEAKS GEN_CHUNKS=<n>/16 SIM_CHUNKS=<n>/1024 RESIDENT_CELLS=<n>/4194304 ACTING_CELLS=<n>/256
@@ -387,7 +394,23 @@ resident simulation chunk count including the fill, `FIRST10PCT_PEAK` the
 largest after any of the first ⌈ticks / 10⌉ advance steps, and
 `TRACKER_REGION_MAX` the largest keep region, in chunks, given to the tracker.
 `INSTALLS`, `EVICTIONS` and `STORED` sum the step reports over the run (the
-fill excluded). The run exits 1 with a reason on any of: p95 tick above
+fill excluded).
+
+The `GENERATION` line also excludes the fill, except `CACHE_PEAK`.
+`TICK_GEN_CHUNKS` counts the installs generated on the tick. `TICK_GEN_TOTAL_US`
+is their generation time summed over the run, and `TICK_GEN_P99_TICK_US` and
+`TICK_GEN_MAX_TICK_US` are the p99 and maximum of that sum per tick, over every
+tick. These times are re-timed after each tick on the tick thread (an estimate;
+`SimulationCore` reads no clock), outside the timed tick. `CACHE_HITS` counts
+the installs taken from the cache, `HIT_RATE_PCT` is
+`CACHE_HITS / (CACHE_HITS + TICK_GEN_CHUNKS)` as a percentage (0.0 when both
+are 0), `CACHE_PEAK` is the most chunks cached at once and `WORKER_GENERATIONS`
+the worker results put into the cache. The benchmark does not pace its ticks to
+a frame rate, so the workers get less time between ticks than in a paced host,
+and the hit rate here is expected to understate a paced one.
+
+Each run is judged on its own, and the process exits 1 when either run fails. A
+run fails with a reason on any of: p95 tick above
 8,000 µs (`P95`), a residency ceiling exceeded (`CEILING`), an acting-cell peak
 above the 256-cell budget (`ACTING_CEILING`), RSS growth above
 128 MiB after the fill (`MEMORY`), a visible in-world chunk not resident after
@@ -396,8 +419,89 @@ a tick (`VISIBLE_MISSING`), a simulated chunk not resident after a tick
 range at the end (`BEYOND_KEEP`), or a final resident count above the
 first-tenth peak plus 34 (`RESIDENT_GROWTH`; 34 is one row and one column of
 the 19 × 16 keep shell, because the view alternates between 8 and 9 columns
-and 5 and 6 rows). Times, RSS and load are local measurements of the
-development Mac, not iPhone results.
+and 5 and 6 rows). RSS is the peak of the process and never decreases, so only
+the first run's `MEMORY` growth (pre-generation on) is independent: the second
+run starts at the first one's peak. Times, RSS and load are local measurements
+of the development Mac, not iPhone results.
+
+## Background pre-generation
+
+With `pregeneration` (the default of `StreamedWorld(seed:)`), background
+workers generate the chunks the next steps are likely to install, so those
+installs cost the tick a cache lookup instead of a generation. It serves both
+focus steps and priority steps.
+
+```swift
+StreamedWorld(seed: UInt64, installBudgetPerTick: Int = 4, workers: Int = 1, pregeneration: Bool = true) throws
+static let maxPregeneratedChunks = 64
+static let pregenerationWorkerCount = 2
+var pregenerationStats: StreamedWorld.PregenerationStats
+// enabled, tickGeneratedChunks, cacheHits, lastStepTickGenerated,
+// cachedChunks, peakCachedChunks, workerGenerations, discardedGenerations
+```
+
+`tickGeneratedChunks` and `cacheHits` count since the world was made,
+`lastStepTickGenerated` lists the last step's installs generated on the tick in
+install order, and the cache figures are 0 when pre-generation is off. None of
+this is part of `Stats` or `StepReport`, because it depends on worker timing.
+`StreamedRun` has no off switch: its world always pre-generates. Only
+`StreamedWorld.init` turns it off.
+
+**Ownership and threads.** The thread that steps the world (the tick thread)
+owns the requests. It takes cached chunks during apply and, once after every
+step, replaces the request list. The workers (`ChunkPregenerator`,
+`Session/ChunkPregenerator.swift`) run on the global utility queue, at most 2
+at once, and exit when nothing is left to generate, so no thread stays idle.
+They share only the pregenerator's lock-protected state and the generator, a
+pure value used outside the lock. A chunk generated on a worker is handed over
+under the lock, and the cache drops its reference when the tick takes it, so
+the install copies no cells. The tick never waits for a worker.
+
+**Install.** For each planned install: the modified-chunk store first, else
+the cached chunk, else generation on the tick.
+
+**Requests.** After a step, the request list holds, most wanted first, the
+chunks that are not resident, not stored and inside the world:
+
+| Step | First | Then |
+| --- | --- | --- |
+| Focus | the missing chunks within `wantedRadius`, in plan order | the chunks at Chebyshev distance `wantedRadius + 1` (7) on the leading sides |
+| Priority | the missing `.critical` and `.high` chunks within `priorityLoadGap`, in plan order | the chunks at gap `priorityKeepGap` (5) from `visible` on the leading sides |
+
+The leading sides follow the last non-zero focus movement on each axis, with
+the corner included when both axes lead. A `recenter`, or a `stream` on a fresh
+world, is a jump: it has no leading side. Both rings lie inside the keep range.
+The camera moves at most 8 cells per tick, less than a chunk, so the next
+step's load band lies within the current band and its leading edge. A focus
+step is served wholly from the cache when the workers have finished, the
+previous step was an `advance` or a `stream` from a focus, every non-zero
+movement of this step has the same sign as the travel direction and the previous
+request list fit the bound. Otherwise (the first step after a jump, a new
+direction, a reversal, or workers that are behind) some chunks are generated on
+the tick. A priority step may still generate a chunk on the tick, because the
+caller can change `visible` and `priorities` independently of movement.
+
+**Bound.** At most `maxPregeneratedChunks` (64) chunks are cached or in flight,
+counted together; requests past the first 64 are cut, and a full cache stops
+the workers. A cached chunk that leaves the request list is dropped, and a
+worker result that is no longer requested is discarded. One chunk is 4,096
+cells of 19 bytes (material 1, thermal state 10, velocity 4, travel remainder
+4), 77,824 bytes, so the cache holds at most 4,980,736 bytes (4.75 MiB) of
+chunk content, plus up to 2 chunks in flight. This is outside the residency
+ceilings.
+
+**Shutdown.** Copies of a `StreamedWorld` (and of a `StreamedRun`) share one
+pregenerator, which only affects each other's hit rate. Releasing the last copy
+shuts it down: the cache empties, and a worker that is generating finishes that
+one chunk, discards it and exits.
+
+**Determinism.** Plans, evictions and install order never read the
+pregenerator, and a chunk's content is a pure function of the seed and its
+position. The store is read first and a stored chunk is never requested.
+Workers draw no random numbers and write nothing to the simulation. So random
+state, dirty and removed sets, step reports, snapshots and digests are equal
+with pre-generation on or off, whatever the workers' timing; only the split
+between cache hits and tick generation changes.
 
 ## Streamed run in the app
 
@@ -653,7 +757,9 @@ feeds a sort or an order-independent loop. A streamed run is reproducible for
 a given seed, install budget, call sequence (focus, recenter, commands,
 projectiles, explosions) and build, and invariant across worker counts. It
 is not invariant across install budgets or recenter timing: residency decides
-what is simulated, so the digest depends on it. `StreamedWorldReplayTests`
+what is simulated, so the digest depends on it.
+[Background pre-generation](#background-pre-generation) changes neither a
+result nor a digest. `StreamedWorldReplayTests`
 compares two workers-1 runs and runs on 2 and 4 workers every tick, and pins
 a final digest (`GoldenDigests`: generator v2, radii 6/8/4, cap 4, phased
 schedule, workers-independent, digest v20).
@@ -723,7 +829,9 @@ acting-cell peak exceeds the budget.
 the other modes) drives the world with seed `0x5717EA3D00000001` along a
 scripted path: a descent along the guide corridor from the top row to the
 bottom row in steps of 8 (4,096 ticks), a climb to y = -32,256, a move to the
-left edge, and a full-width traverse to x = 16,383 (2,048 ticks). Each timed
+left edge, and a full-width traverse to x = 16,383 (2,048 ticks). The world
+runs with [pre-generation](#background-pre-generation) off, so every install
+on the path is generated on the tick. Each timed
 tick is `advance(focus:)` (streaming step plus `Simulation.advance`); the
 snapshot is timed separately as the publish proxy; chunk generation is
 re-timed per generated chunk after the run, as the fastest of three

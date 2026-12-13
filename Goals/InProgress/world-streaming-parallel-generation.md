@@ -58,3 +58,25 @@ later). Serves PLAN.md pillar "Scale and performance".
 - The cache never holds more than its stated bound (test), and RSS growth in
   the benchmark stays under the existing 128 MiB limit.
 - Showcase scenario: exempt (performance pass, no visible change).
+
+## Result
+`StreamedWorld` now pre-generates chunk content on two background workers
+(`ChunkPregenerator`), on by default. A streaming step takes a stored chunk,
+then a cached one, and generates on the tick otherwise; installs, eviction,
+replay digests and step reports are identical with pre-generation off, on and
+delayed (tests), and the replay goldens and scenario fingerprints are unchanged.
+
+`SimBenchmark --streaming-priority` on the development Mac (unpaced, one run per
+mode, load average 4.7 to 7.1), on against off: tick P50 84 against 73 µs, P95
+151 against 587, P99 268 against 620, max 747 against 953; tick-thread
+generation 15.9 against 544.9 ms; cache hit rate 97.6 %; RSS growth 24 MiB with
+pre-generation on (limit 128). P50 is higher with it on. 235 of 9639 installs
+were still generated on the tick, and jumps and reversals can always be.
+ThreadSanitizer: 0 warnings.
+
+The cache has its own bound (64 chunks, 4,980,736 bytes, up to 2 more in
+flight) outside the residency ceilings. `maxFocusStepPerTick` stays 8: the
+visibility inequality was not re-proven for a higher value.
+
+Unverified: iPhone performance, thermals, power and memory; the cache hit rate
+in the paced app.

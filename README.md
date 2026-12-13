@@ -675,11 +675,15 @@ reasons are in
 included. It drives the same world down the same 4,096-tick descent with
 priority-driven residency: a 509 × 286-cell camera gives the visible chunk
 range and the `ViewportTracker` priority map, and `StreamedWorld` installs and
-evicts by them instead of by distance from the focus. It prints its tick,
-camera-step, residency, ceiling, visibility, memory and load lines and a
-`STREAMING_PRIORITY_RESULT PASS|FAIL` line; it exits 1 when the run misses its
-budget, a ceiling, visibility of the visible or simulated chunks, or when
-residency grows. The line format and the failure reasons are in
+evicts by them instead of by distance from the focus. It runs the descent twice,
+with background chunk pre-generation on and then off, and each run prints its
+tick, generation (chunks generated on the tick, their time re-timed after each
+tick on the tick thread as an estimate, and the cache hit rate), camera-step,
+residency, ceiling, visibility, memory and load lines and a
+`STREAMING_PRIORITY_RESULT PASS|FAIL` line. Only the first run's memory growth
+is independent, because peak RSS never decreases. It exits 1 when either run
+misses its budget, a ceiling, visibility of the visible or simulated chunks, or
+when residency grows. The line format and the failure reasons are in
 [docs/interfaces/world-streaming.md](docs/interfaces/world-streaming.md):
 
 ```sh

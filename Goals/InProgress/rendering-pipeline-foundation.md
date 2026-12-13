@@ -97,5 +97,10 @@ Limits of the camera fix:
   `testMultiTickGapMovesWithinOneInterval`, draw time 1.25/60 instead of 1.5/60, same asserted
   position.
 
+Not verified on screen: the camera follow was never watched in the running app. Headless driving
+was denied by the pass's permission mode, so the visual check is recorded UNVERIFIED with no
+captures. The Release app was only launched muted, stayed up for a few seconds and was closed.
+Nothing was run on a physical device.
+
 No showcase scenario fits: sandbox playback uses a fixed framing and bypasses the follow camera,
 and the lighting change is a test only.

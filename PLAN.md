@@ -722,6 +722,87 @@ same base, and rejected:
 | one `rgba32Float` texture, 16 B/texel | +23.3 % / +29.8 % | +11.4 % | cave lowest-to-lowest, +29.8 % (base spread over 25 %) |
 | `rg16Float` depth plane, `rgba16Float` tint plane read only in tinted cells | +17.8 % / +34.8 % | +34.9 % | cave lowest-to-lowest, +34.8 %, and lava median, +34.9 % |
 
+### Lighting pass bimodality investigation (measured 2026-12-11 and 2026-12-13 on agent/lighting-cave-gpu-timing-bimodality)
+
+Cave lighting GPU times can fall into a fast band (≤8 ms) and a slow band (≥10 ms).
+The cause is not found: no variant removes or reproduces the bands on demand. The
+2026-12-13 run of the current benchmark shows one cluster only, the fast one.
+
+The 2026-12-13 runs are Release:
+`NOIRPX_BENCHMARK=1 swift test -c release --filter LightingBenchmarkTests --scratch-path .build`.
+The Swift build configuration of the 2026-12-11 run is not recorded in its log, so it may
+differ between the two table columns. All use a 509x318 light map, 32x20 tiles, 17 lights,
+GPU command buffer timestamps and 16x16
+threadgroups except where noted. "Tile-list" is the shipping kernel. The historical
+all-lights kernel was extracted from affd0f20 (same source as 578ad32d) with only the
+binding index adapted and the interpolated constants written out; it does no tint work.
+The tinted all-lights kernel is the shipping source with only the tile-list loop replaced
+by a loop over every light. Before timing, the benchmark checks on the cave frame (200
+tinted texels) that the tinted kernel writes the shipping bytes and that the historical
+kernel matches the shipping kernel with tint cleared; both show no byte difference.
+Every variant allocates its buffers per dispatch in the same way (the all-lights kernels
+add one 4-byte count buffer), outside the timed GPU interval. Allocation therefore does not
+differ between variants; its effect on the GPU clock between dispatches was not tested.
+The GPU clock was not measured (no public API; `powermetrics` needs root).
+
+The 2026-12-11 run, and a first 2026-12-13 run that stayed fast throughout, used an
+earlier harness: the consecutive baseline ran after the interleaved loop, the tile-list
+kernel was dispatched first in every pair, and E repeated B. The current harness runs the
+baseline before the loop, swaps the first dispatch every round in B and E (C keeps
+tile-list first), and gives E the tinted kernel.
+
+Each cell is p50 in ms (the upper median of 30) and fast/slow/between sample counts.
+The first three rows are interleaved in one loop with two no-ray variants.
+
+| Variant | 2026-12-11 (earlier harness) | 2026-12-13 (current) |
+| --- | --- | --- |
+| tile-list (`culled`) | 12.293 (6/23/1) | 3.559 (30/0/0) |
+| every light in every tile list (`unculled`) | 12.467 (7/23/0) | 3.634 (30/0/0) |
+| tile-list, thread-width x 4 threadgroup (`culled_tew4`) | 13.311 (4/23/3) | 3.859 (30/0/0) |
+| tile-list, consecutive baseline | 12.431 (0/30/0) | 3.174 (30/0/0) |
+| A: tile-list, consecutive | 5.267 (30/0/0) | 4.580 (30/0/0) |
+| B: tile-list, alternating with historical all-lights | 12.242 (9/20/1) | 4.298 (30/0/0) |
+| B: historical all-lights | 11.501 (6/19/5) | 4.161 (30/0/0) |
+| C: tile-list, alternating with historical all-lights at 32x4 | 12.464 (0/30/0) | 4.099 (30/0/0) |
+| C: historical all-lights at 32x4 | 12.639 (0/30/0) | 4.194 (30/0/0) |
+| D: tile-list, untimed no-ray dispatch after each | 12.513 (0/30/0) | 4.368 (30/0/0) |
+| E: tile-list, alternating with all-lights | 8.629 (15/13/2) | 4.746 (30/0/0) |
+| E: all-lights (historical, then tinted) | 7.393 (16/13/1) | 4.688 (30/0/0) |
+
+**Tile-list against all-lights.** In the fast band, the cave tile-list kernel is not
+measurably slower than an all-lights kernel doing the same work. In pattern E of the 2026-12-13 run,
+over 30 fast-band pairs sharing a dispatch index, the median difference (tile-list minus
+tinted all-lights) is -0.010 ms and the tile-list dispatch is the slower one in 12; the
+p50s are 4.746 and 4.688 ms (+0.058 ms). That run has no slow-band pairs, so the slow
+band has no same-work comparison.
+
+A difference against the historical kernel also includes the tint work. Pattern B of the
+same run: +0.172 ms over 30 fast pairs, tile-list slower in 21. The 2026-12-11 pattern E
+(tile-list first in every pair): +0.289 ms over 14 fast pairs, +0.843 ms over 12 slow pairs.
+
+**Hypotheses.** Only the 2026-12-11 run has both bands, so the results rest on it.
+
+1. List length: `culled` and `unculled` both occur in both bands. It does not select the band.
+2. Kernel source: tile-list and historical all-lights both occur in both bands (B, E). It
+   does not select the band.
+3. Threadgroup geometry: `culled_tew4` occurs in both bands. It does not select the band.
+4. Dispatch pattern: not settled. The consecutive baseline is all slow, but it followed the
+   interleaved loop; A (same shader, lists and geometry, its own pipeline and queue, after
+   CPU-only work) is all fast. Alternating dispatch, tile-list first, occurs in both bands.
+   The current harness runs the baseline first and it is fast, as is everything else in
+   that run, so it does not test this.
+5. Shadow rays: the slowdown also shows without them. In the interleaved loop all five
+   variants climb in the first nine rounds and hold from index 9. Medians of indices 0-2 and
+   9-29: `culled` 5.392 to 12.400 ms (2.30x), `unculled` 6.080 to 12.569 (2.07x),
+   `culled_tew4` 6.604 to 13.363 (2.02x), tile-list no-ray 0.017 to 0.039 (2.29x),
+   every-light no-ray 0.091 to 0.212 (2.33x).
+6. Machine load: A (fast), C and D (slow) all record a 1-minute load of 9.26 at start and
+   end, so the markers cannot separate the bands. The 2026-12-13 patterns, all fast,
+   record 2.83.
+7. GPU clock or power state: untested. A change of GPU rate over time would fit the common
+   step in item 5, but nothing measures it. Pairing by band does not show that two
+   dispatches ran at the same clock.
+
 ## Architecture and invariants
 
 ### Simulation

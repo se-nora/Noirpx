@@ -323,9 +323,23 @@ final class PerkExpansionTests: XCTestCase {
         XCTAssertEqual(run.health, 70)
     }
 
+    func testSanctuaryHealsBloodMoneyOnlyToTheReducedMaximum() throws {
+        var run = try generatedRun(perks: [.bloodMoney])
+        run.testSetHealth(40)
+        var sanctuary = try completeLevel(&run)
+        XCTAssertEqual(sanctuary.healthThousandths, 70_000)
+        let next = try XCTUnwrap(sanctuary.exitSanctuary())
+        XCTAssertEqual(next.healthThousandths, 70_000)
+        XCTAssertEqual(next.effectiveMaxHealth, 70)
+    }
+
     // MARK: - Glass cannon
 
     func testGlassCannonRaisesPlayerDamageByHalfRoundedUp() throws {
+        var control = try flatRun()
+        control.damagePlayer(thousandths: 1000, cause: .fire)
+        XCTAssertEqual(control.healthThousandths, 99_000)
+
         var run = try flatRun(perks: [.glassCannon])
         run.damagePlayer(thousandths: 0, cause: .fire)
         XCTAssertEqual(run.healthThousandths, 100_000)

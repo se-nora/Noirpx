@@ -12,7 +12,7 @@ areas: [tests-infra, app-host]
 ## Why
 
 Delivery gates run at background priority, sometimes at load averages near 70,
-where hosted tests run 50 to 100 times slower than usual. A 30 s async wait
+where hosted tests run 20 to over 100 times slower than usual. A 30 s async wait
 failed two gates of `world-streaming-run-hud-map` that way. The `fulfillment`
 waits are now 600 s, but other waits still use their own short wall-clock
 deadlines, such as `pumpUntilLoaded` and the polling loops in

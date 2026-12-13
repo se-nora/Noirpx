@@ -750,10 +750,106 @@ regenerates: material moved only by the simulation (sand that settled, a
 pocket that drained) reverts, and mass that physics moved into such a chunk is
 lost. Both are accepted inconsistencies of a big world.
 
+## Creatures
+
+`StreamedWorldGenerator.creatureSpawns(in:)`
+(`World/StreamedCreatureSpawn.swift`) plans the creatures of one
+simulation chunk as a pure function of (seed, chunk). It is integer-only and
+reads only generated terrain: the chunk, the 4 cells around it
+(`creatureRuleMargin`, the reach of the spawn rules) and, near the spawn pad,
+the pad room rows that locate the pad start, so a chunk's list never depends on
+other chunks or on the order chunks are asked for. A chunk outside
+`worldChunks` has no spawns. A spawn (`StreamedCreatureSpawn`) is a kind and
+the bottom-left cell of its body; its identity is its chunk and its index in
+that chunk's list.
+
+**Slots.** A chunk has `maxCreatureSpawnsPerChunk` = 2 slots, so it holds at
+most 2 spawns and the 9 × 9 chunks of the simulated region (radius 4) at most
+162. Slot s draws from its own SplitMix64 stream, seeded by a hash of the seed,
+salt 24 (`creatureSpawnSalt`; salts 1 to 23 belong to the terrain layers), the
+chunk's x and y and s (`creatureSlotSeed`):
+
+1. The first draw picks an anchor cell in the chunk. The anchor's band picks
+   the roster: `CaveBiomeRoster` level b + 1, the biome of band b.
+2. The second draw's top 16 bits are a roll in 0...65,535. Each roster entry
+   weighs round(256 × countBudget × depthScaling); the first entry whose
+   cumulative weight exceeds the roll is the slot's kind, and a roll past the
+   total leaves the slot empty.
+3. The third draw picks one of the kind's sites in the chunk uniformly (draw
+   modulo site count). A slot with no site stays empty.
+
+Slot 0 is placed before slot 1. A site is a bottom-left cell where the body
+and its floor row lie inside the chunk, every floor cell blocks a character,
+every body cell is empty, the site cell lies in the slot's band
+(`band(at:)`), body and floor row stay clear of the body and floor row of an
+earlier spawn, the body keeps the safe distance below, and the entry's rules
+hold (`satisfiesRules`, the rules Cave Run spawns by). A precondition rejects a
+roster entry that carries a rarity or metadata tag instead of spatial rules.
+
+**Safe distance.** `creatureSafeDistance` D = 48: the largest detection radius
+among rostered kinds (40, emberwing) plus a margin of 8. More than D cells
+separate every spawn's body from the 5 × 9 character body at every
+`StreamedRun.Start` (the Chebyshev gap, counting the cells strictly between
+them): the spawn pad, the gallery start of each band, and the corridor start at
+every accepted depth 80...32,000. A rostered kind whose detection radius
+exceeds D fails `testSafeDistanceCoversEveryRosteredDetectionRadius`.
+
+**Density.** Before sites are checked, a chunk expects 2 × 256 × W_b / 65,536 =
+W_b / 128 spawns, where W_b is the sum of countBudget × depthScaling over band
+b's Cave Run roster, spread over the 128 chunks of a default 1,024 × 512 level.
+Cave Run's own budget also applies sub-band and level weights and a cap of 20;
+the plan does not. The measured column is
+`testSweepHoldsEveryRuleInEveryBandAndPrintsDensity` for seed
+`0x5717EA3D00000001`, 4,096 chunks per band entirely inside the band's nominal
+depths:
+
+| Band | W_b | Target | Measured | Kinds placed / rolled |
+| --- | --- | --- | --- | --- |
+| 0 | 6.8 | 0.053 | 0.043 | crawler 88/96, scuttler 59/67, bounder 30/34, slimeskimmer 0/29 |
+| 1 | 5.7 | 0.045 | 0.019 | basher 61/75, crawler 0/77, skitter 18/19, emberwing 0/42 |
+| 2 | 4.5 | 0.035 | 0.026 | basher 51/62, bounder 54/57, emberwing 0/18 |
+| 3 | 6.4 | 0.050 | 0.026 | crawler 54/55, scuttler 54/56, slimeskimmer 0/92 |
+| 4 | 4.2 | 0.033 | 0.021 | basher 27/35, crawler 59/66, crystalstalker 0/26 |
+| 5 | 5.0 | 0.039 | 0.020 | scuttler 83/88, slimeskimmer 0/56 |
+| 6 | 3.4 | 0.027 | 0.004 | basher 16/18, emberwing 0/81 |
+| 7 | 3.0 | 0.023 | 0.007 | bounder 28/30, crystalstalker 0/66 |
+
+A rolled kind with no site leaves its slot empty, so the measured density
+stays below the target. Two kinds cannot spawn on generated terrain at all:
+slimeskimmer's `inSlime` needs a slime floor cell, but every floor cell must
+block a character and slime does not; band 7's crystalstalker needs crystal
+(`inCrystal`), and no band's pockets hold crystal. Crawler in band 1, emberwing
+in bands 1, 2 and 6, and crystalstalker in band 4 are not seen in this sample.
+The reason is a prediction: lava and gunpowder lie only in the pockets of
+bands 1 and 6, more than 24 cells from every carved path, so few floors have
+them within 3 cells of the body (`nearLava`; in band 2 only a band 1 pocket
+across the boundary could), and few cavern floors have both a ceiling within 2 rows
+above the body (`onCeiling`) and ice within 2 cells (`inIce`). These kinds
+take 119 of band 1's 213 rolls, 81 of band 6's 99 and 66 of band 7's 96, which
+puts those three bands below half their target.
+
+**Cost (estimated, unmeasured).** A chunk whose slots roll nothing costs two
+hashes, four draws and two `band(at:)` calls: well under 1 µs. A chunk with a
+rolled kind generates its 72 × 72-cell window (about 1.3 times a 64 × 64
+chunk generation, 73 µs P50 in the PLAN.md baselines) and scans at most 4,096
+sites per rolled slot: about 100 to 200 µs. At the roll rates above, a call
+averaged over the bands takes under 10 µs.
+
+**Budget (estimated, unmeasured).** Assuming creatures get 1,000 µs of the
+8 ms tick, the bound of 162 creatures in the simulated region leaves about
+6.2 µs per creature per tick.
+
+**Generated terrain only.** The plan reads the generator, never the resident
+world: a chunk the simulation changed, or one restored from
+`ModifiedChunkStore`, keeps the list of its generated terrain. `StreamedRun`
+does not place planned creatures.
+
 ## Determinism
 
 Streaming draws no random numbers, plans are sorted, and every unordered set
-feeds a sort or an order-independent loop. A streamed run is reproducible for
+feeds a sort or an order-independent loop. The creature spawn plan draws only
+from streams hashed from (seed, chunk, slot) (see [Creatures](#creatures)).
+A streamed run is reproducible for
 a given seed, install budget, call sequence (focus, recenter, commands,
 projectiles, explosions) and build, and invariant across worker counts. It
 is not invariant across install budgets or recenter timing: residency decides

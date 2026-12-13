@@ -32,39 +32,6 @@ class FlameBehavior: ReactiveBehavior, @unchecked Sendable {
         abs(target.x - source.x) + abs(target.y - source.y) == 1
     }
 
-    /// Burning cells eat into rock: a neighbouring `solid` becomes cold `pitch`
-    /// with a fixed 1/16 chance per turn and per burning neighbour.
-    ///
-    /// The roll is derived from the source position, the source age and the
-    /// neighbour position, so it never consumes the seeded random stream and
-    /// both simulation modes reach the same result for the same scene.
-    func charAdjacentSolids(source: CellPosition, age: UInt16,
-                            canVisit: (CellPosition) -> Bool,
-                            material: (CellPosition) -> Material,
-                            action: inout MaterialAction) {
-        for (dx, dy) in FlameBehavior.neighborOffsets {
-            let neighbor = CellPosition(x: source.x + dx, y: source.y + dy)
-            guard canVisit(neighbor), material(neighbor) == .solid else { continue }
-            guard charsSolid(age: age, source: source, neighbor: neighbor) else { continue }
-            action.writes.append((neighbor, .pitch))
-            action.thermalWrites.append((neighbor, .zero))
-        }
-    }
-
-    private func charsSolid(age: UInt16, source: CellPosition, neighbor: CellPosition) -> Bool {
-        var value = UInt64(bitPattern: Int64(source.x))
-        value = value &* 0x9e3779b97f4a7c15 &+ UInt64(bitPattern: Int64(source.y))
-        value = value &* 0x9e3779b97f4a7c15 &+ UInt64(age)
-        value = value &* 0x9e3779b97f4a7c15 &+ UInt64(bitPattern: Int64(neighbor.x))
-        value = value &* 0x9e3779b97f4a7c15 &+ UInt64(bitPattern: Int64(neighbor.y))
-        value ^= value >> 30
-        value = value &* 0xbf58476d1ce4e5b9
-        value ^= value >> 27
-        value = value &* 0x94d049bb133111eb
-        value ^= value >> 31
-        return (value & 0x0F) == 0
-    }
-
     func spread(destinations: [CellPosition], age: UInt16, canVisit: (CellPosition) -> Bool,
                 material: (CellPosition) -> Material, thermal: (CellPosition) -> ThermalCellState,
                 moved: MovedTracker, action: inout MaterialAction) {

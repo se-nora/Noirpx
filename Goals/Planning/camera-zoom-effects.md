@@ -19,7 +19,8 @@ projection ignores `zoom` and the frame builder always publishes 1.0.
 ## Scope
 
 - Decide whether zoom is wanted on an integer pixel grid and which events use it.
-- Either apply it in the projection with those triggers, or delete the unused zoom code.
+- Either apply it in the projection with those triggers, or delete the unused zoom code, including
+  the unused `zoom` value carried by the camera event queue in `GameModel`.
 
 ## Acceptance
 

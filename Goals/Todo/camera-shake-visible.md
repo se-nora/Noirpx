@@ -25,6 +25,8 @@ for a tick older than the newest one already drawn is dropped (`CameraController
 - Tune falloff and magnitude so each event moves the view at least one cell and then decays.
 - Deliver events that arrive one tick late instead of dropping them.
 - Presentation only: no change to simulation results, saves or fingerprints.
+- Tidy in `AppleHost/MetalRenderer.swift` while there: `lastDeliveredFrameTick` is written but
+  never read, and the run-seed comment near the camera update is inaccurate.
 
 Out of scope: zoom effects (camera-zoom-effects), sub-cell scrolling (camera-subpixel-follow).
 

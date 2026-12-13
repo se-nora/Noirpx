@@ -76,11 +76,10 @@ Parent criteria (not every one is met):
    (`testWallThicknessFarSideTransmission`,
    `testBuiltLightsUseSemanticKindsAndCastOcclusion`, `LightingMetalTests`,
    `testDynamicLightModulatesCreatureAndWallOccludesIt`).
-6. Camera follows smoothly with shake and zoom: follow logic is MET by tests, smoothness on
-   screen is UNVERIFIED (`camera-subpixel-follow`)
+6. Camera follows smoothly with shake and zoom: NOT MET. Follow logic is MET by tests
    (`testAlphaIgnoresDisplayClockBase` and the other `CameraInterpolationTests`,
-   `testRepeatSetGameModelKeepsCameraState`). Shake is NOT
-   MET: only explosions emit events and the offsets are too small to survive cell rounding
+   `testRepeatSetGameModelKeepsCameraState`); on-screen smoothness is UNVERIFIED
+   (`camera-subpixel-follow`). Shake is NOT MET: only explosions emit events and the offsets are too small to survive cell rounding
    (`camera-shake-visible`). Zoom is NOT MET: nothing triggers it and the projection ignores it
    (`camera-zoom-effects`). Scrolling is still in whole cells (`camera-subpixel-follow`).
 7. Headless frame structure test: MET (`RenderFrameContractTests`, `testHeadlessNoDevice`).

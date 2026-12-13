@@ -9,6 +9,7 @@ depends: [render-frame-contract, render-graph-infrastructure, material-tile-atla
 blocked-by: []
 areas: [rendering, platform, sim-engine]
 group: ""
+runner: claude
 ---
 
 ## Why

@@ -9,6 +9,10 @@ public struct WandController: Equatable, Sendable {
     /// Seeded from run seed + wand index; never touches Simulation.randomState.
     public var rng: SplitMix64
 
+    /// Perk effects on mana cost and recharge. Not part of `WandRuntimeState`:
+    /// the owner sets it after building or restoring a controller.
+    public var perkValues: WandPerkValues = .none
+
     /// Per-tick cast events for consumers (recoil, HUD). Drained each tick like pendingAimOffsets.
     /// Core-internal only: not part of the snapshot digest; consumed by recoil in a later goal.
     public var castEvents: [CastEvent] = []
@@ -181,7 +185,7 @@ public struct WandController: Equatable, Sendable {
             return .onCooldown(ticksRemaining: Int(spell.cooldownRemaining))
         }
         // Check mana availability (do NOT deduct yet; deducted at fire time in tick)
-        let cost = spell.blueprint.manaCost
+        let cost = perkValues.manaCost(spell.blueprint.manaCost)
         if !manaPool.canAfford(cost) {
             return .insufficientMana(required: cost, available: manaPool.current)
         }
@@ -234,7 +238,7 @@ public struct WandController: Equatable, Sendable {
     /// modifiers that found no spell to modify.
     private mutating func endSequence() {
         modifierQueue.removeAll()
-        castState = .recharging(remaining: wand.rechargeTimeTicks)
+        castState = .recharging(remaining: perkValues.rechargeTicks(wand.rechargeTimeTicks))
     }
 
     /// Advances cooldowns by one tick.
@@ -297,7 +301,7 @@ public struct WandController: Equatable, Sendable {
             }
 
             // Check mana at fire time
-            let cost = spell.blueprint.manaCost
+            let cost = perkValues.manaCost(spell.blueprint.manaCost)
             if !manaPool.canAfford(cost) {
                 // Insufficient mana: abort sequence → recharge
                 endSequence()
@@ -339,8 +343,8 @@ public struct WandController: Equatable, Sendable {
                 if let index = payloadSlotIndex(after: spellIndex),
                    var payload = wand.slots[index],
                    payload.cooldownRemaining == 0,
-                   manaPool.canAfford(payload.blueprint.manaCost) {
-                    _ = manaPool.spend(payload.blueprint.manaCost)
+                   manaPool.canAfford(perkValues.manaCost(payload.blueprint.manaCost)) {
+                    _ = manaPool.spend(perkValues.manaCost(payload.blueprint.manaCost))
                     payload.cooldownRemaining = payload.blueprint.cooldownTicks
                     payload.modifierApplied = false
                     wand.slots[index] = payload

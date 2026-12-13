@@ -10,5 +10,7 @@ public struct ExtraLevitationEffect: PerkEffect {
 
     public func revert(from caveRun: inout CaveRun) {
         caveRun.character.perkExtraLevitationMultiplier = 1.0
+        caveRun.character.levitationEnergy = min(caveRun.character.levitationEnergy,
+                                                 caveRun.character.effectiveMaxLevitationEnergy)
     }
 }

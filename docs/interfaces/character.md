@@ -26,7 +26,12 @@ edge-only collision permits it to leave such an overlap.
 ### Levitation energy
 
 - `FixtureCharacter.maxLevitationEnergy = 180` (integer ticks, 3 seconds at 60 Hz).
-- `levitationEnergy: Int` (0…max), initialized to full energy.
+  The HUD meter scales against this static value.
+- `effectiveMaxLevitationEnergy`: 180, x1.5 per levitation perk (`extraLevitation`,
+  `levitationMaster`): 270 with one, 405 with both.
+- `levitationEnergy: Int` (0…effective max), initialized to full energy. A character
+  built by a Cave Run (sanctuary entry, next level, restore) starts at the effective
+  max; reverting a levitation perk clamps to the new max.
 - **Drain**: 1 energy/tick while `heldJump && !grounded && energy > 0 && post-gravity verticalVelocity <= levitationClimbCap`. Applies upward impulse
   of +3 quarter-cells after gravity (−1) → net +2 quarter-cells/tick, capped at 6
   quarter-cells/tick (`levitationClimbCap`), a 1.5 cells/tick climb. Ceiling collision
@@ -38,6 +43,7 @@ edge-only collision permits it to leave such an overlap.
 - **Ledges**: holding jump at full climb speed past a ledge top does not land on it (a
   sideways move onto the ledge while rising lifts off again). Release, or descend at a
   safe speed, to land.
-- **Recharge**: 2 energy/tick while `grounded && energy < max`.
+- **Recharge**: 2 energy/tick while `grounded && energy < effectiveMaxLevitationEnergy`,
+  capped there.
 - Zero energy produces no upward force; normal gravity applies.
 - `levitationEnergy` resets to full on new character creation (no cross-session persistence).

@@ -27,7 +27,7 @@ public struct SandboxRunner {
     public private(set) var tick: Int = 0
     private var heldMove: Int = 0
     private var heldJump = false
-    private var wandController: WandController
+    private(set) var wandController: WandController
     private var wandAim: CellPosition?
     private let actionsByTick: [Int: [SandboxAction]]
 
@@ -71,6 +71,9 @@ public struct SandboxRunner {
         }
         if slots.isEmpty { slots.append(nil) }
         run.wands = [Wand(slots: slots, capacity: slots.count)]
+        for perk in cave.layout.perks {
+            _ = run.selectPerk(perk)
+        }
         for (index, creature) in cave.layout.creatures.enumerated() {
             guard run.addCreature(kind: creature.kind, at: creature.position, direction: creature.direction) != nil else {
                 throw SandboxError.creatureOutsideWorld(index: index, position: creature.position)
@@ -78,6 +81,7 @@ public struct SandboxRunner {
         }
         self.run = run
         wandController = WandController(wand: run.wands[0], manaPool: ManaPool(), seed: scenario.seed, wandIndex: 0)
+        wandController.perkValues = run.wandPerkValues
         actionsByTick = scenario.actionsByTick
     }
 

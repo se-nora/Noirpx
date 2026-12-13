@@ -9,6 +9,12 @@ public enum PerkType: Equatable, Sendable, CaseIterable {
     /// Craft during play, not only in a sanctuary. Never offered; saves encode
     /// perks by case index, so new cases go at the end.
     case craftAnywhere
+    case meleeImmunity
+    case spellEfficiency
+    case quickHands
+    case levitationMaster
+    case bloodMoney
+    case glassCannon
 
     /// Deterministic description for sorted iteration in reapplyActivePerks.
     public var description: String {
@@ -20,6 +26,12 @@ public enum PerkType: Equatable, Sendable, CaseIterable {
         case .explosionImmunity: return "explosionImmunity"
         case .goldMagnet: return "goldMagnet"
         case .craftAnywhere: return "craftAnywhere"
+        case .meleeImmunity: return "meleeImmunity"
+        case .spellEfficiency: return "spellEfficiency"
+        case .quickHands: return "quickHands"
+        case .levitationMaster: return "levitationMaster"
+        case .bloodMoney: return "bloodMoney"
+        case .glassCannon: return "glassCannon"
         }
     }
 }

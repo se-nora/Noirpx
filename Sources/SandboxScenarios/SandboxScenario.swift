@@ -130,7 +130,8 @@ public struct SandboxScenario: Equatable, Sendable {
     }
 }
 
-/// The world at tick 0: material shapes, the player, creatures, and the wand.
+/// The world at tick 0: material shapes, the player, creatures, the wand, and
+/// the run's perks.
 /// The runner always adds a one-cell `SandboxRunner.borderMaterial` ring on the
 /// world edge.
 public struct SandboxLayout: Equatable, Sendable {
@@ -142,13 +143,16 @@ public struct SandboxLayout: Equatable, Sendable {
     public let creatures: [SandboxCreature]
     /// Blueprint ids loaded into the single wand, in slot order (at most 8).
     public let spells: [String]
+    /// Perks the run starts with, selected in this order; none repeats.
+    public let perks: [PerkType]
 
     public init(shapes: [SandboxShape], player: CellPosition,
-                creatures: [SandboxCreature] = [], spells: [String] = []) {
+                creatures: [SandboxCreature] = [], spells: [String] = [], perks: [PerkType] = []) {
         self.shapes = shapes
         self.player = player
         self.creatures = creatures
         self.spells = spells
+        self.perks = perks
     }
 }
 

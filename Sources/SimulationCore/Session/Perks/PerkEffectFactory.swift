@@ -10,6 +10,12 @@ public struct PerkEffectFactory: Sendable {
         case .explosionImmunity: return ExplosionImmunityEffect()
         case .goldMagnet: return GoldMagnetEffect()
         case .craftAnywhere: return CraftAnywhereEffect()
+        case .meleeImmunity: return MeleeImmunityEffect()
+        case .spellEfficiency: return SpellEfficiencyEffect()
+        case .quickHands: return QuickHandsEffect()
+        case .levitationMaster: return LevitationMasterEffect()
+        case .bloodMoney: return BloodMoneyEffect()
+        case .glassCannon: return GlassCannonEffect()
         }
     }
 }

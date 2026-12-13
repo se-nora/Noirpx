@@ -63,12 +63,16 @@ public struct FixtureCharacter: Equatable, Sendable {
     /// Extra levitation perk: multiplies max levitation energy by 1.5.
     public var perkExtraLevitationMultiplier: Double = 1.0
 
+    /// Levitation master perk: multiplies max levitation energy by 3/2.
+    public var perkLevitationMaster = false
+
     /// Gold magnet perk: multiplies gold pickup radius by 2.0.
     public var perkGoldMagnetMultiplier: Double = 1.0
 
-    /// Effective maximum levitation energy including perk multiplier.
+    /// Effective maximum levitation energy including both levitation perks.
     public var effectiveMaxLevitationEnergy: Int {
-        Int((Double(FixtureCharacter.maxLevitationEnergy) * perkExtraLevitationMultiplier).rounded())
+        let base = Int((Double(FixtureCharacter.maxLevitationEnergy) * perkExtraLevitationMultiplier).rounded())
+        return perkLevitationMaster ? base * 3 / 2 : base
     }
 
     /// Camera center for viewport tracking (body center).
@@ -170,8 +174,8 @@ public struct FixtureCharacter: Equatable, Sendable {
             }
         }
         // Recharge while grounded (after landing / while standing).
-        if grounded && levitationEnergy < Self.maxLevitationEnergy {
-            levitationEnergy = min(levitationEnergy + Self.levitationRechargePerTick, Self.maxLevitationEnergy)
+        if grounded && levitationEnergy < effectiveMaxLevitationEnergy {
+            levitationEnergy = min(levitationEnergy + Self.levitationRechargePerTick, effectiveMaxLevitationEnergy)
         }
 
         // Takeoff (jump or walking off a ledge): record the cell Y before the

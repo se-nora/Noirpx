@@ -16,13 +16,15 @@ enum SandboxFixture {
                          player: CellPosition = CellPosition(x: 10, y: 6),
                          creatures: [SandboxCreature] = [],
                          spells: [String] = [],
+                         perks: [PerkType] = [],
                          inputs: [SandboxInput] = [],
                          camera: SandboxCamera = SandboxCamera(center: CellPosition(x: 16, y: 16), longEdgeCells: 32))
         -> SandboxScenario {
         SandboxScenario(id: id, title: title, summary: summary,
                         durationTicks: durationTicks, durationRationale: durationRationale,
                         worldWidth: worldWidth, worldHeight: worldHeight, seed: 1,
-                        layout: SandboxLayout(shapes: shapes, player: player, creatures: creatures, spells: spells),
+                        layout: SandboxLayout(shapes: shapes, player: player, creatures: creatures, spells: spells,
+                                              perks: perks),
                         inputs: inputs, camera: camera)
     }
 
@@ -188,6 +190,12 @@ final class SandboxValidationTests: XCTestCase {
         for id in uncastable {
             assertRejects(SandboxFixture.scenario(spells: [id]), .spellNotCastable(id))
         }
+    }
+
+    func testRepeatedLayoutPerkRejected() throws {
+        try SandboxFixture.scenario(perks: PerkType.allCases).validate()
+        assertRejects(SandboxFixture.scenario(perks: [.glassCannon, .meleeImmunity, .glassCannon]),
+                      .duplicatePerk(.glassCannon))
     }
 
     func testModifiersNeedACastableSpell() throws {

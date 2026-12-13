@@ -653,9 +653,12 @@ Tests spawn a pickup through the same path with the internal
   `(healthThousandths + 999) / 1000`, so a living player never shows 0, and the
   run ends exactly when `healthThousandths` reaches 0.
 - A run starts with `maxHealth` (`CaveRun.baseMaxHealth` = 100 HP; 1 HP in
-  hardcore). The max-health perk adds `maxHealthPerkBonus` = 30 HP to the
-  maximum and heals the same amount once on selection, keeping the fraction.
-  The sanctuary heals to the full maximum.
+  hardcore). The full maximum is `effectiveMaxHealth` =
+  `maxHealth + perkMaxHealthBonus`, where the bonus is the max-health perk's
+  grant (`maxHealthPerkBonus` = 30 HP) minus the blood-money penalty (30 HP);
+  holding both cancels out. Selecting max health heals 30 HP once, keeping the
+  fraction, capped at the effective maximum. The sanctuary heals to
+  `effectiveMaxHealth`.
 - There is no protection window: every source applies on each tick it is
   present, and the losses of one tick add up. Every loss goes through
   `damagePlayer(thousandths:cause:)`, which does nothing for a zero amount or
@@ -737,6 +740,41 @@ Tests spawn a pickup through the same path with the internal
   effect on movement yet.
 - **Sound.** A hurt sound plays when the shown health dropped in the tick, at
   most once per 20 ticks ([host and input](host-and-input.md)).
+
+### Perks
+
+A run holds each perk at most once in `activePerks`. `selectPerk(_:)` adds one
+and returns `false` for a perk already held; `reapplyActivePerks()` rebuilds
+the perk state from the set without stacking. `PerkGenerator` offers three
+perks from a seed, level and pool, never `craftAnywhere`. Saves encode perks by
+case index, so new cases go at the end.
+
+| Perk | Rule |
+|---|---|
+| `fireImmunity` | Fire, lava and acid do no damage and apply no status. |
+| `extraLevitation` | Maximum levitation energy x1.5 ([character](character.md#levitation-energy)). |
+| `maxHealth` | Maximum health +30 HP, healed once on selection. |
+| `fasterManaRegen` | Each wand's `manaRegenPerTick` x1.5, rounded up. |
+| `explosionImmunity` | Explosions do no damage to the player. |
+| `goldMagnet` | Gold pickup radius x2. |
+| `craftAnywhere` | Crafting during play ([spells and crafting](spells-crafting.md)); never offered. |
+| `meleeImmunity` | Creature bites (`.contact`) do no damage. Creatures still bite and pause; shots, blasts and hazards are unchanged. |
+| `spellEfficiency` | A spell costs `cost - cost / 4` mana (10 -> 8, 1 -> 1), for the affordability check and the spend, trigger and timer payloads included. |
+| `quickHands` | Wand recharge takes `ticks - ticks / 4` ticks (20 -> 15). Cast delay and spell cooldown are unchanged. |
+| `levitationMaster` | Maximum levitation energy x1.5, on top of `extraLevitation`. |
+| `bloodMoney` | A gold pickup of `n` pays `n + n / 2 + n % 2`; mined gold cells are unchanged. Maximum health -30 HP. Selecting it caps health at the new maximum; reverting it does not heal. |
+| `glassCannon` | A player-owned projectile hit on a creature counts twice, its damage bonus included. Every loss through `damagePlayer` is raised by half, rounded up to the thousandth, after the immunity checks. |
+
+`glassCannon` doubles projectile hits only: explosion damage to creatures,
+spell explosions included, is not doubled. When player and creature projectiles
+hit one creature in the same tick, the extra damage is
+`(projectileDamage + player bonus) * player hits`.
+
+`spellEfficiency` and `quickHands` act in the wand: `CaveRun.wandPerkValues`
+derives a `WandPerkValues` from `activePerks`, and the owner of a
+`WandController` assigns it to `WandController.perkValues` after building or
+restoring one. It is not part of the saved wand state. The sandbox runner sets
+it; the app's Cave Run controller keeps `.none`.
 
 ### Determinism and replay
 
@@ -827,7 +865,7 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
   `globalExcavatedCells`, `nextCreatureId`, `nextHazardId`), recomputes
   `maxGlobalExcavations` for the sanctuary world, builds the shop inventory via
   `SanctuaryShopGenerator.generate(seed:level:unlockedSpellIds:)`, applies full
-  heal (`healthThousandths = (maxHealth + perkMaxHealthBonus) * 1000`), clears
+  heal (`healthThousandths = effectiveMaxHealth * 1000`), clears
   `playerStatuses`, replaces `world`,
   `simulation` and `character`, sets `biomeName = "sanctuary"` and
   `sanctuaryState = .inSanctuary(...)`. It does not capture carried state: the
@@ -855,11 +893,12 @@ public struct SanctuaryShopOffer: Equatable, Sendable {
 - **Carried state helper** (private) — `CarriedRunState` with
   `captureCarriedState()` / `applyCarriedState(_:)` copies the run-scoped
   state into the new level's run: `wands`, `runGold`, `flask`,
-  `materialPalette`, `runKills`, `activePerks`, `perkMaxHealthBonus`, `perkFasterManaRegenMultiplier`,
+  `materialPalette`, `runKills`, `activePerks`, `perkFasterManaRegenMultiplier`,
   `baseWandManaRegen`, `healthThousandths`, `playTimeTicks` (applied as
   `runStartTick = currentTick &- playTimeTicks` in the new run's tick frame),
-  `causeOfDeath` and `lastDamageCause`, then reapplies the perks (which caps
-  health at the new maximum). Per-level state (creatures,
+  `causeOfDeath` and `lastDamageCause`, then reapplies the perks (which derives
+  the max-health bonus and caps health at the effective maximum). The new
+  character starts with full effective levitation energy. Per-level state (creatures,
   biome hazards, excavation totals, id counters) is not carried: a new run
   starts it fresh. Used by `exitSanctuary()` and by the `.noSanctuary` branch
   of `nextLevel`.

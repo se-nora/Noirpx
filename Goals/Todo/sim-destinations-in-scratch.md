@@ -22,9 +22,18 @@ runner: claude
 - Preserve destination order and RNG consumption; digests unchanged.
 
 ## Acceptance
-- Instruments (Release): 0 `[CellPosition]` allocations from `destinations`/`secondaryDestinations` per tick.
+- No `MaterialBehavior` destination method returns `[CellPosition]`; the Result
+  shows the grep over `Sources/SimulationCore/Materials` and its empty output.
 - All behavior-level tests pass.
-- Digest identical for all 5 `SimBenchmark` scenes.
-- P95 tick ≤ 3.5µs (baseline 2.7µs); P50/P95/MAX recorded in PLAN.md.
+- `SimBenchmark --allocations` (Release) is run before and after on every scene
+  and schedule it measures; both tables go into the Result. Allocations per tick
+  drop on sand_avalanche, water_oil_pool and fire_oil_burn on the scan and
+  phased-1 lines, and rise on no scan or phased-1 line; phased-4 lines move by
+  no more than the spread recorded in PLAN.md's allocation baseline.
+- `scripts/replay-gate.sh` and `scripts/phased-replay-gate.sh` pass with no
+  golden digest re-recorded; `SimBenchmark --digest` matches `main`.
+- `SimBenchmark --phased` P50 tick is not worse than `main` on any scene (local
+  Release numbers, both recorded in the Result; not iPhone evidence).
+- No showcase scenario: pure performance change with identical output.
 
 ## Result

@@ -1,39 +1,34 @@
 ---
 id: material-palette-accounting-and-persistence
-title: Count each collected cell once and save the material palette
+title: One owner for every collected liquid cell
 status: planning
 priority: 38
-complexity: 7
+complexity: 6
 track: noita
 depends: [character-paint-inventory]
-blocked-by: []
-areas: [character, sim-rules]
+blocked-by: [nora-decision-palette-vs-flask]
+areas: [character, sim-rules, persistence-core]
 runner: claude
 ---
 
 ## Why
-`collectFluid` counts one cell in both the flask and the material palette, so
-collecting a liquid, pouring it back and collecting it again copies palette
-cells. Save/load drops the palette but keeps the flask. Only water, oil, acid
-and blood are collectible (`Sources/SimulationCore/Session/Flask.swift`), so
-the 8-material cap is unreachable, and `MaterialDiscovery` gates nothing in the
-palette (it only filters the app's brush picker).
+PLAN.md pillar 2 (the player character and its tools). `CaveRun.collectFluid` (`Sources/SimulationCore/Session/CaveRun.swift`, line 1670) adds a collected cell to both the flask and `materialPalette`, while `pourFluid` takes it from the flask only. Collect, pour back, collect again therefore copies a palette cell each round (up to 99). The flask is saved (`SaveCodec` run state, `flaskContents`) and the palette is not (docs/interfaces/save-format.md line 457), so a reload keeps the flask and loses the palette. Only water, oil, acid and blood are collectible (`Flask.collectibleLiquids`, `Sources/SimulationCore/Session/Flask.swift`), so the 8-material palette cap is unreachable, and `MaterialDiscovery` (GamePresentation) only filters the brush picker, not the palette.
 
 ## Scope
-Single ownership of collected cells, palette persistence in the save format,
-the list of collectible materials, and where the discovery gate applies. Out of
-scope: paint input, palette HUD, sanctuary refills.
+Make every collected cell have exactly one owner and one persistence rule, according to the answer below:
+- Option 1: the flask is the only liquid inventory. Remove `materialPalette`, `paletteCount`, `paletteMaterials`, `paintFromPalette`, `addToPalette` and the palette in `CarriedRunState`; `CaveRun` gains one call that places a chosen flask material at a cell in reach and spends one flask cell (the call the paint input goals use). No save change. PLAN.md lines 891-894 are rewritten.
+- Option 2: keep both stocks, with an explicit transfer action; the palette is added to the save (`SaveCodec.rulesVersion` bump, `persistence-core` area), and a collect never fills both.
+
+Either way: the collectible set stays water, oil, acid, blood (lava, steam, slime and magic liquid stay uncollectible, written in `docs/interfaces/cave-world-and-cave-run.md`), and the discovery gate is documented as presentation-only. Out of scope: paint input, HUD, shop offers, the 148-command drop.
 
 ## Acceptance
-- One collected cell has exactly one owner, so collect, pour, collect again
-  cannot raise palette counts; a test shows this.
-- The palette survives save and load exactly as the flask does (save-format
-  version bump, round-trip test).
-- A documented decision says which materials can be collected (including lava,
-  slime, steam and magicLiquid), with tests that each can be collected or is
-  refused.
-- Where the `MaterialDiscovery` gate applies (simulation or HUD) is written in
-  `INTERFACES.md` or `PLAN.md`.
+- A test shows collect, pour, collect again cannot raise any inventory count above the cells actually taken from the world.
+- The inventory left after save and load equals the inventory before it, with a round-trip test (and, for option 2, a `rulesVersion` bump plus a load test of an older save).
+- `grep -rn "paintFromPalette\|materialPalette" Sources AppleHost` matches the chosen design only (option 1: no hits outside migration-free docs).
+- `docs/interfaces/cave-world-and-cave-run.md` and `docs/interfaces/save-format.md` describe the one rule.
 
-Open before Todo: should the palette replace the flask as the single liquid
-inventory instead of sitting beside it?
+## Blocked
+Which liquid inventory model does the run use? Today one collected cell counts in both the flask and the material palette (PLAN.md lines 891-894, merged 0.273.0 `character-paint-inventory`). A pour returns only the flask's copy, so collect, pour, collect again adds a palette cell each round, and a save keeps the flask and drops the palette.
+1. The flask is the only liquid inventory: the palette is removed and paint spends flask cells. Recommended: no save change, and the flask fills of Todo `sanctuary-shop-mix` cover refills (`sanctuary-palette-refills` is then dropped). This removes the palette merged in 0.273.0.
+2. Flask and palette stay as two stocks: a collect fills the flask only, an explicit transfer moves cells into the palette, and the palette is saved (`SaveCodec.rulesVersion` bump).
+3. Something else.

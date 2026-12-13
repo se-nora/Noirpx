@@ -65,3 +65,22 @@ distortion, and new light types.
   launches.
 
 ## Result
+
+Water surface cells now glint under light: Schlick reflectance x arriving light x reflection tint (water
+IOR 1.33, tint 0.3/0.5/1.0, strength 1) is added into the light map from a precomputed glint mask (3x3
+occupancy normal; clear neighbour = empty, fire, steam; no glint next to unloaded or out-of-world cells).
+CPU and Metal agree within 2/255; the multiplicative composite is unchanged. New showcase scenario
+water-glint (mean composite blue +14.2 levels on 83 surface cells, glint on vs off); no other fingerprint moved.
+Moved golden CPU light-map digests (scenes contain water); cave, lava and untinted unchanged:
+- fixture f358e462d6a7557b7267b6818d353cd64cf6b16db034418b69b84bbb180d125f -> 9c616d4722ebd604b6883cf81106980a54571d06209107946a3ab0c18cc21925
+- seeded efb3b5e3c56016a9c8ef044a64ac137982260a87add215176e28b4c361b1d229 -> fc471e969da699c6a7f050c1e7389ad9b91305669d5d6d3dfef2fa148dada493
+
+Cave GPU kernel p50 (ms, base vs glint, three runs each, one Mac under load):
+- round 1, bimodal, rerun per spec: 5.11/3.22/3.20 vs 5.06/5.21/3.40, medians +57% (fast-mode samples only +4.5%)
+- round 2, single slow mode, decides the gate: 5.28/4.88/4.82 vs 4.98/5.14/4.95, medians +2.0%
+- in-process A/B on the same inputs: median ratio 1.027. The cave view holds no glinting cell.
+
+Unverified: iPhone look and performance; no glint-off app capture (Metal on/off inferred from CPU on/off
+plus parity; visual check UNVERIFIED); the spec's surface-row vs submerged-row pixel reading of the app
+capture; 45-degree normal banding in motion; GPU cost of a lit glinting surface; fast GPU mode in round 2.
+The glint is subtle; whether it makes pools readable in normal play is the owner's call.

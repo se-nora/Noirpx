@@ -1,7 +1,7 @@
 ---
 id: lighting-cave-gpu-timing-bimodality
 title: Explain the bimodal cave GPU lighting timings
-status: todo
+status: inprogress
 priority: 1
 complexity: 3
 track: infra

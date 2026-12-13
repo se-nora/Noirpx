@@ -1,7 +1,7 @@
 ---
 id: checks-full-rerun-release-testability
 title: A second checks.sh --full run in one worktree builds its hosted tests
-status: inprogress
+status: todo
 priority: 3
 complexity: 4
 track: infra

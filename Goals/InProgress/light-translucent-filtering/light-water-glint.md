@@ -1,7 +1,7 @@
 ---
 id: light-water-glint
 title: Water surfaces glint under light, strongest at shallow angles
-status: todo
+status: inprogress
 priority: 31
 complexity: 4
 track: noita

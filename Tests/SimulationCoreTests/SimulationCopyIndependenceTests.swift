@@ -323,6 +323,23 @@ final class SimulationCopyIndependenceTests: XCTestCase {
         }
     }
 
+    func testEditingAnOverflowChunkOfOneCopyLeavesTheOtherUnchanged() throws {
+        // Past the default `worldRect`, so the chunk lives in the overflow dictionary.
+        let outside = CellPosition(x: 600, y: 300)
+        for (name, schedule) in try Self.schedules() {
+            try expectChangeStaysOnOneSide("\(name) overflow edit", setUp: {
+                var simulation = try scene(schedule, ticks: 10)
+                XCTAssertFalse(simulation.worldRect.contains(SimulationGrid.locate(outside).0))
+                simulation.set(.solid, at: outside)
+                XCTAssertTrue(try simulation.setThermalState(.init(heat: 40), at: outside))
+                return simulation
+            }) { simulation in
+                simulation.set(.sand, at: outside)
+                XCTAssertTrue(try simulation.setThermalState(.init(heat: 90), at: outside))
+            }
+        }
+    }
+
     func testEditingOneCopyOutsideATickLeavesTheOtherUnchanged() throws {
         for (name, schedule) in try Self.schedules() {
             try expectChangeStaysOnOneSide("\(name) edit", setUp: { try scene(schedule, ticks: 10) }) { simulation in

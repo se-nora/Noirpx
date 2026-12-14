@@ -42,8 +42,7 @@ final class ExplosionBlastShapeTests: XCTestCase {
         return cells
     }
 
-    /// Materials of the cells in `x` by `y`, recorded by value (a copied
-    /// `Simulation` shares its chunk storage).
+    /// Materials of the cells in `x` by `y`, recorded by value.
     private func materials(_ sim: Simulation, x: ClosedRange<Int>, y: ClosedRange<Int>) -> [CellPosition: Material] {
         var cells: [CellPosition: Material] = [:]
         for cellY in y {

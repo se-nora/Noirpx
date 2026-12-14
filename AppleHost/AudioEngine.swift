@@ -146,9 +146,12 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         public let tick: UInt64
         public let duckGain: Float
         public let effectiveVolume: Float
+        /// Doppler pitch multiplier the drained item carries (`PendingItem.rate`); `.skipped` never resamples.
+        public let rate: Float
 
         public init(soundID: AudioRouter.SoundID, bus: AudioRouter.Bus, priority: UInt8,
-                    voiceIndex: Int?, tick: UInt64, duckGain: Float, effectiveVolume: Float) {
+                    voiceIndex: Int?, tick: UInt64, duckGain: Float, effectiveVolume: Float,
+                    rate: Float) {
             self.soundID = soundID
             self.bus = bus
             self.priority = priority
@@ -156,6 +159,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             self.tick = tick
             self.duckGain = duckGain
             self.effectiveVolume = effectiveVolume
+            self.rate = rate
         }
     }
 
@@ -243,6 +247,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     // resampled; accessed only on audioQueue.
     private var playbackBufferRequestCount = 0
     private var resampledBufferCount = 0
+    // Rate of each of the last 16 playbackBuffer requests, indexed by request
+    // number modulo capacity; written in place, no allocation. audioQueue only.
+    private static let playbackRateLogCapacity = 16
+    private var playbackRateLog = [Float](repeating: 0, count: playbackRateLogCapacity)
     private var graphConfigured = false
     private var started = false
     private var failed = false
@@ -286,6 +294,16 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// Buffers chosen for playback and how many of them were resampled.
     internal var playbackBufferCountsForTesting: (requested: Int, resampled: Int) {
         audioQueue.sync { (playbackBufferRequestCount, resampledBufferCount) }
+    }
+
+    /// Rates of the most recent playbackBuffer requests (at most 16), oldest first.
+    internal var recentPlaybackRatesForTesting: [Float] {
+        audioQueue.sync {
+            let capacity = Self.playbackRateLogCapacity
+            let count = min(playbackBufferRequestCount, capacity)
+            return (playbackBufferRequestCount - count ..< playbackBufferRequestCount)
+                .map { playbackRateLog[$0 % capacity] }
+        }
     }
 
     /// Synchronously drain the pending buffer on the audio queue (for tests).
@@ -848,7 +866,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                     voiceIndex: allocation?.voiceIndex,
                     tick: batchTick,
                     duckGain: 1.0,
-                    effectiveVolume: item.volume
+                    effectiveVolume: item.volume,
+                    rate: item.rate
                 )
                 mixerSinkLock.withLock { _mixerSink?(trace) }
             }
@@ -904,8 +923,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                         priority: item.soundID.priority,
                         tick: item.tick
                     )
-                    // Pitch rate stays 1.0 until the Doppler goal wires item.rate.
-                    schedule(request, rate: 1.0, volume: item.volume, pan: item.pan, buffer: buffer)
+                    schedule(request, rate: item.rate, volume: item.volume, pan: item.pan, buffer: buffer)
                 }
             }
         }
@@ -924,8 +942,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
 
     /// The buffer a pooled voice schedules to play `buffer` at pitch `rate`:
     /// the same instance at exactly 1.0, otherwise a resampled copy, or nil
-    /// when `AudioRateResampler` rejects the input. Called ONLY on audioQueue.
+    /// when `AudioRateResampler` rejects the input. Records `rate` in the
+    /// playback rate log. Called ONLY on audioQueue.
     internal func playbackBuffer(_ buffer: AVAudioPCMBuffer, rate: Float) -> AVAudioPCMBuffer? {
+        playbackRateLog[playbackBufferRequestCount % Self.playbackRateLogCapacity] = rate
         playbackBufferRequestCount += 1
         if rate == 1.0 { return buffer }
         let resampled = AudioRateResampler.resample(buffer, rate: rate)

@@ -2,10 +2,69 @@ import XCTest
 @testable import SimulationCore
 @testable import Noirpx
 
+// Thread-safe trace collector mirroring TraceCollector (AudioEngineMixerTests.swift).
+// `mixerSink` is invoked from `AudioEngine`'s serial `audioQueue`, so captured
+// state must itself be Sendable.
+private final class TraceCollector: @unchecked Sendable {
+    let lock = NSLock()
+    private var items: [AudioEngine.MixerTrace] = []
+
+    func append(_ trace: AudioEngine.MixerTrace) {
+        lock.lock(); defer { lock.unlock() }
+        items.append(trace)
+    }
+
+    var all: [AudioEngine.MixerTrace] {
+        lock.lock(); defer { lock.unlock() }
+        return items
+    }
+}
+
+// Captures the triples `router.sink` receives, for the same reason.
+private final class SinkTripleCollector: @unchecked Sendable {
+    let lock = NSLock()
+    private var items: [(soundID: AudioRouter.SoundID, volume: Float, pan: Float)] = []
+
+    func append(_ soundID: AudioRouter.SoundID, _ volume: Float, _ pan: Float) {
+        lock.lock(); defer { lock.unlock() }
+        items.append((soundID, volume, pan))
+    }
+
+    var all: [(soundID: AudioRouter.SoundID, volume: Float, pan: Float)] {
+        lock.lock(); defer { lock.unlock() }
+        return items
+    }
+}
+
 final class AudioEngineDopplerTests: XCTestCase {
 
     private func makeEngine() -> AudioEngine {
         AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .skipped)
+    }
+
+    /// A `.skipped` engine at full volume with the listener at (10, 10).
+    private func makeListeningEngine() -> AudioEngine {
+        let engine = makeEngine()
+        engine.router.setMasterVolume(1.0)
+        engine.router.setSfxVolume(1.0)
+        engine.listenerPosition = CellPosition(x: 10, y: 10)
+        engine.listenerVelocity = .zero
+        return engine
+    }
+
+    private func drainedTraces(_ engine: AudioEngine, _ events: [AudioEvent]) -> [AudioEngine.MixerTrace] {
+        let collector = TraceCollector()
+        engine.mixerSink = { collector.append($0) }
+        for event in events {
+            engine.play(event)
+        }
+        engine.drainPendingForTesting()
+        return collector.all
+    }
+
+    /// An explosion 24 cells right of the listener at (10, 10).
+    private func explosionRight(velocity: CellVelocity) -> AudioEvent {
+        .explosion(center: CellPosition(x: 34, y: 10), power: 50, velocity: velocity, tick: 1)
     }
 
     // MARK: - Doppler rate tests (.skipped mode with drain disabled)
@@ -190,5 +249,106 @@ final class AudioEngineDopplerTests: XCTestCase {
         let items = engine.pendingItems
         XCTAssertEqual(items.count, 1)
         XCTAssertEqual(items[0].rate, 1.5, accuracy: 0.001, "Listener moving toward stationary source should change rate")
+    }
+
+    // MARK: - Drained rate (.skipped mixer trace)
+
+    func testSkippedTraceApproachingExplosionRateIsOnePointFive() throws {
+        let traces = drainedTraces(makeListeningEngine(), [explosionRight(velocity: CellVelocity(dx: -20, dy: 0))])
+
+        XCTAssertEqual(traces.count, 1)
+        let trace = try XCTUnwrap(traces.first)
+        XCTAssertEqual(trace.soundID, .explosionLow)
+        XCTAssertEqual(trace.rate, 1.5, accuracy: 0.001)
+    }
+
+    func testSkippedTraceRecedingExplosionRateIsZeroPointSevenFive() throws {
+        let traces = drainedTraces(makeListeningEngine(), [explosionRight(velocity: CellVelocity(dx: 20, dy: 0))])
+
+        XCTAssertEqual(traces.count, 1)
+        XCTAssertEqual(try XCTUnwrap(traces.first).rate, 0.75, accuracy: 0.001)
+    }
+
+    func testSkippedTraceAmbientBedRateIsOne() throws {
+        let engine = makeListeningEngine()
+        engine.router.setMusicVolume(1.0)
+
+        let traces = drainedTraces(engine, [.ambientBed(biome: "Surface", tick: 1)])
+
+        XCTAssertEqual(traces.count, 1)
+        let trace = try XCTUnwrap(traces.first)
+        XCTAssertEqual(trace.soundID, .ambientBed)
+        XCTAssertNil(trace.voiceIndex)
+        XCTAssertEqual(trace.rate, 1.0)
+    }
+
+    func testSkippedTraceWithoutListenerRateIsOne() throws {
+        let engine = makeEngine()
+        engine.router.setMasterVolume(1.0)
+        engine.router.setSfxVolume(1.0)
+
+        let traces = drainedTraces(engine, [explosionRight(velocity: CellVelocity(dx: -20, dy: 0))])
+
+        XCTAssertEqual(traces.count, 1)
+        XCTAssertEqual(try XCTUnwrap(traces.first).rate, 1.0)
+    }
+
+    func testSkippedSinkStillReceivesVolumeAndPanForShiftedEvent() throws {
+        let engine = makeListeningEngine()
+        let sinkTriples = SinkTripleCollector()
+        engine.router.sink = { sinkTriples.append($0, $1, $2) }
+        let collector = TraceCollector()
+        engine.mixerSink = { collector.append($0) }
+        engine.setDrainEnabled(false)
+
+        engine.play(explosionRight(velocity: CellVelocity(dx: -20, dy: 0)))
+        let pendingPan = try XCTUnwrap(engine.pendingItems.first).pan
+
+        engine.setDrainEnabled(true)
+        engine.drainPendingForTesting()
+
+        XCTAssertEqual(collector.all.count, 1)
+        XCTAssertEqual(sinkTriples.all.count, 1)
+        let trace = try XCTUnwrap(collector.all.first)
+        let triple = try XCTUnwrap(sinkTriples.all.first)
+        XCTAssertEqual(trace.rate, 1.5, accuracy: 0.001)
+        XCTAssertEqual(triple.soundID, trace.soundID)
+        XCTAssertEqual(triple.volume, trace.effectiveVolume)
+        XCTAssertEqual(triple.pan, pendingPan)
+    }
+
+    // MARK: - Drained rate (.real playback)
+
+    func testRealDrainHandsEachPendingRateToPlayback() throws {
+        let engine = AudioEngine(router: AudioRouter(storage: InMemoryAudioSettingsStorage()), engineStartMode: .real)
+        engine.waitForPreloadForTesting()
+        engine.configureGraphIfNeededForTesting()
+        // Mute so the test makes no sound.
+        engine.masterMixerNode.outputVolume = 0
+        engine.listenerPosition = CellPosition(x: 10, y: 10)
+        engine.listenerVelocity = .zero
+        engine.setDrainEnabled(false)
+
+        engine.play(explosionRight(velocity: CellVelocity(dx: -20, dy: 0)))
+        engine.play(.explosion(center: CellPosition(x: 10, y: 40), power: 50, velocity: .zero, tick: 1))
+        engine.play(.explosion(center: CellPosition(x: -14, y: 10), power: 50,
+                               velocity: CellVelocity(dx: -20, dy: 0), tick: 1))
+        engine.play(.ambientBed(biome: "Surface", tick: 1))
+
+        let items = engine.pendingItems
+        XCTAssertEqual(items.count, 4)
+        for (item, rate) in zip(items, [1.5, 1.0, 0.75, 1.0] as [Float]) {
+            XCTAssertEqual(item.rate, rate, accuracy: 0.001)
+        }
+        let expected = items.filter { $0.soundID != .ambientBed }.map(\.rate)
+
+        engine.setDrainEnabled(true)
+        engine.drainPendingForTesting()
+        try XCTSkipUnless(engine.isEngineRunningForTesting, "no audio output device")
+
+        XCTAssertEqual(engine.recentPlaybackRatesForTesting, expected)
+        let counts = engine.playbackBufferCountsForTesting
+        XCTAssertEqual(counts.requested, 3)
+        XCTAssertEqual(counts.resampled, 2)
     }
 }

@@ -1,7 +1,7 @@
 ---
 id: streamed-run-save-slots
 title: Save & Quit and Continue for a streamed run
-status: todo
+status: inprogress
 priority: 19
 complexity: 5
 track: noita

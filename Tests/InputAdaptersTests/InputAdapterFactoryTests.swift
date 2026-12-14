@@ -22,7 +22,7 @@ final class InputAdapterFactoryTests: XCTestCase {
     func testUpdateBindingsDefaultIsNoOp() {
         let adapter = ShimInputAdapter(bindings: BindingStore())
         adapter.gameplayInput.setKeyboard(GameplayControls(right: true))
-        adapter.updateBindings(BindingStore(bindings: [.moveRight: ["key:2"]]))
+        adapter.updateBindings(BindingStore(keyboard: [.moveRight: ["key:2"]]))
         let snapshot = adapter.tick(previous: .empty)
         XCTAssertEqual(snapshot.horizontal, 1)
     }

@@ -9,6 +9,7 @@ depends: [explosion-blast-shape, explosion-damage-events, explosion-camera-shake
 blocked-by: []
 areas: [sim-engine, sim-rules, entities, rendering]
 group: explosion-propagation
+runner: claude
 ---
 
 ## Why

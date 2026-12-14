@@ -1025,7 +1025,9 @@ In the tables, times are in ms and are the median of the three runs. GPU p50 is
 the median of the run p50s with their range, GPU max the largest of the three,
 and the ratio the median (Q1 to Q3) of the 96 per-round variant over shipping
 ratios. Differences are light-map steps of 255 against the shipping list, over
-all texels.
+all texels. The cave and lava "Lights" counts include the ambient entry, which
+`LightingPass.packedLights` drops (hence 18 and 2,898 here against 17 and 2,897
+in earlier subsections).
 
 Cave (509 × 318):
 
@@ -1056,10 +1058,10 @@ The shipping list's lava GPU p50 is 15.72 ms here, next to the recorded 13.96 ms
 (before the material tint) and 15.55 ms (with it) above.
 
 **Recommended for `emissive-light-merging`: `block2`.** The whole lava p50 range
-of every variant is at or below 8.3 ms, and `block2` changes the fewest lava
-texels by more than 8/255 (3.33 %, against 3.35 % for the rim variants and
+of every merging variant is at or below 8.3 ms, and `block2` changes the fewest
+lava texels by more than 8/255 (3.33 %, against 3.35 % for the rim variants and
 3.97 % for `block4`) with the smallest mean difference. The lead in that share
-over the rim variants is small, its p50 is only 0.6 ms under the target, and its
+over the rim variants is small, its p50 is only 0.7 ms under the target, and its
 slowest dispatch (10.11 ms) is over it.
 
 The share of changed texels hides where the variants differ, which a 30 × 20

@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 @testable import GamePresentation
-import SimulationCore
+@testable import SimulationCore
 
 /// The measurement-only emitter light reductions: determinism, pass-through of
 /// non-emitter lights, intensity preservation and world anchoring of the block
@@ -145,6 +145,56 @@ final class EmitterLightReductionTests: XCTestCase {
             XCTAssertLessThan(first.count, 40 * 16, reduction.label)
             XCTAssertEqual(first, reducedPerViewport[1][reduction], reduction.label)
         }
+    }
+
+    /// Every (material, burning) pair that emits light is recognised from the
+    /// real `fixtureLightSources` output, so two such cells of one 2 x 2 block
+    /// merge. Fails if an emitter's tuple is missing from the reduction's kinds.
+    func testEveryEmittingCellStateMergesInsideABlock() throws {
+        let cells = [CellPosition(x: -2, y: -2), CellPosition(x: -1, y: -1)]
+        let viewport = try Self.viewport(center: CellPosition(x: 0, y: 0))
+        let camera = LightingPass.projectionCamera(for: nil, viewport: viewport)
+        var emitting = 0
+        for material in Material.allCases where material != .empty {
+            for burning in [false, true] {
+                let state = "\(material) burning=\(burning)"
+                var simulation = Simulation(seed: 817)
+                for cell in cells {
+                    try simulation.enqueue(.init(tick: 1, position: cell, material: material))
+                }
+                try simulation.advance(activeChunks: ChunkRegion(x: 1000...1000, y: 1000...1000))
+                for cell in cells {
+                    try simulation.setThermalState(.init(heat: burning ? 100 : 0, isBurning: burning), at: cell)
+                }
+                let sources = LightingPass.fixtureLightSources(
+                    snapshot: simulation.snapshot, viewport: viewport, character: nil
+                )
+                guard FixturePixels.emissiveLight(material: material, isBurning: burning) != nil else {
+                    XCTAssertEqual(sources, [], state)
+                    continue
+                }
+                emitting += 1
+                XCTAssertEqual(sources.map(\.position), cells, state)
+                XCTAssertEqual(
+                    EmitterLightReduction.emitterTexels(
+                        of: sources, camera: camera, width: viewport.columns, height: viewport.rows
+                    ).count,
+                    2, state
+                )
+                for reduction in [EmitterLightReduction.block2, .block4] {
+                    let merged = reduction.reduce(sources)
+                    XCTAssertEqual(merged.count, 1, "\(state) \(reduction.label)")
+                    XCTAssertEqual(merged.first?.type, sources.first?.type, "\(state) \(reduction.label)")
+                    XCTAssertEqual(merged.first?.color, sources.first?.color, "\(state) \(reduction.label)")
+                    XCTAssertEqual(
+                        merged.first?.intensity, sources.reduce(0) { $0 + $1.intensity },
+                        "\(state) \(reduction.label)"
+                    )
+                }
+            }
+        }
+        // Fire, lava and magic liquid in both states; pitch and oil burning only.
+        XCTAssertEqual(emitting, 8)
     }
 
     // MARK: - Rim

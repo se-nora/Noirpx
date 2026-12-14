@@ -49,10 +49,11 @@ alongside the full `SimulationSnapshot`. It contains three fields:
 **Call order (single simulation worker thread, per tick):**
 
 1. `snapshot` — the full snapshot, assembled from a cache of chunk entries kept
-   on the simulation (shared by copies of it, used only on the thread that
-   owns the value). Every build checks the cached position set against the live
-   chunks (in-rect allocated slots plus overflow) and re-sorts the positions
-   only when the set changed. It then rebuilds each entry from the live chunk
+   on the simulation (shared with a copy until either is first advanced or
+   written; used only on the thread that owns the value). Every build checks
+   the cached position set against the live chunks (in-rect allocated slots
+   plus overflow) and re-sorts the positions only when the set changed. It
+   then rebuilds each entry from the live chunk
    storage and writes it into the cache only when its buffers differ from the
    stored entry, so a build that changes no entry never copies the chunk
    table or its key set (it can still allocate the dirty array and the entity
@@ -80,6 +81,16 @@ alongside the full `SimulationSnapshot`. It contains three fields:
 3. `takeDirtyChunks()` / `takeRemovedChunks()` — drain the internal dirty and
    removed sets, bumping `dirtyGeneration`. These must be called after both
    snapshots are captured, exactly once per tick.
+
+**Copies.** A copy shares chunk storage and the snapshot cache until its first
+advance or cell write, when it takes its own chunk storage and an empty
+snapshot cache. Draining dirty or removed chunks changes only the value's own
+sets. Reading `snapshot` on an unmutated copy may refresh the shared cache;
+every build checks it against the live chunks, so this never changes what
+another copy publishes. A value and its unmutated copies must stay on one
+thread or isolation domain (`Simulation` is not `Sendable`).
+`storageCopyCount` counts the replacements; a value that is never copied keeps
+it at zero.
 
 The `SimulationSnapshot.digest` (FNV-1a v23) is computed from the full snapshot
 only. The incremental path does not affect the digest; equal full snapshots

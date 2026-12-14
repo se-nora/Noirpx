@@ -480,10 +480,10 @@ chunks (allocated slots plus overflow), re-sorts the positions only when the
 set changed, rebuilds each entry from live chunk storage and writes it into the
 cache only when its buffers differ from the stored entry
 (`ChunkSnapshot.sharesStorage`). No generation, tick or stamp is stored and no
-buffer pool is kept: copies of a `Simulation` share the cache box, so any stamp
-kept per value or per box can collide between copies, while a check of the live
-set on every build leaves the cache correct after a skipped build, a copy or a
-build on another copy. `incrementalSnapshot` only reads the cache, so it is
+buffer pool is kept: unmutated copies of a `Simulation` share the cache box
+until the first advance or cell write, so any stamp kept per value or per box
+can collide between copies, while a check of the live set on every build leaves
+the cache correct after a skipped build, a copy or a build on another copy. `incrementalSnapshot` only reads the cache, so it is
 order-independent towards `snapshot`.
 
 Lifetime: the cache holds the buffer it stored, so `COWArray`'s uniqueness
@@ -505,10 +505,11 @@ its entries are freed on whichever thread lets go of it last. A
 build that changes no entry never copies the chunk table or its key set (it can
 still allocate the dirty array and the entity arrays).
 
-Rejected: a generation or tick stamp per value or per box (copies share the
-box); a process-wide atomic counter (global mutable state); a per-table
-identity token (a missed bump fails silently); copy-on-divergence of the box
-(allocates the whole cache on any copy's mutation); a cross-thread buffer pool
+Rejected: a generation or tick stamp per value or per box (unmutated copies
+share the box); a process-wide atomic counter (global mutable state); a
+per-table identity token (a missed bump fails silently); copying the box when a
+copy is mutated (the two boxes would share their `SnapshotChunkTable` objects;
+the mutated value takes an empty box instead); a cross-thread buffer pool
 (wall-clock-dependent return order); a new representation of `all`;
 `reserveCapacity` on the temporaries (a ring table is not a temporary: it
 persists and is reused across builds); a ring whose free tables stay filled
@@ -1551,6 +1552,22 @@ emitter and are the same as without it.
   determines which regions advance — this is a deliberate simulation input, not
   a renderer mutation. This ensures a single simulation owner, deterministic
   tick order, and that the renderer itself never mutates state.
+- **Simulation copies are independent values:** A copy shares chunk storage
+  and the snapshot cache until its first advance or cell write, when it takes
+  its own chunk storage and an empty snapshot cache. Draining dirty or removed
+  chunks changes only the value's own sets. Reading `snapshot` on an unmutated
+  copy may refresh the shared cache; every build checks it against the live
+  chunks, so this never changes what another copy publishes. A value and its
+  unmutated copies must stay on one thread or isolation domain (`Simulation` is
+  not `Sendable`). Why: a copied `CaveRun` must not change the other copy's
+  results, and the tick must not pay for the copy. The first mutation replaces
+  the whole chunk table (each chunk sharing its cell buffers until either side
+  writes) rather than checking uniqueness per chunk, so writes inside
+  `advance()` do no chunk-storage uniqueness checks. A host that holds its run
+  in more than one place pays that copy on every tick: `storageCopyCount` makes
+  it visible, and a value that is never copied keeps it at zero. Copies of a
+  streamed world also share its pregenerator, which affects timing only, never
+  results.
 
 ### Camera clamp and safe area
 

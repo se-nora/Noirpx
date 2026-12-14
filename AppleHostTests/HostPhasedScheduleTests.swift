@@ -129,6 +129,27 @@ final class HostPhasedScheduleTests: XCTestCase {
         }
     }
 
+    // MARK: - Run storage ownership
+
+    /// Painting, pouring and advancing mutate the worker's run in place, so it
+    /// never copies the chunk storage it already owns.
+    func testAdvancingAndCommandsMutateTheRunWithoutCopyingItsStorage() throws {
+        let worker = startedWorker()
+        // Read single values: a run held across the pump would share the
+        // worker's storage and force the copy this test counts.
+        let copies = try XCTUnwrap(worker.caveRunForTesting?.simulation.storageCopyCount)
+        let startTick = try XCTUnwrap(worker.caveRunForTesting?.currentTick)
+        let spawn = try XCTUnwrap(worker.caveRunForTesting?.character.position)
+        let cell = CellPosition(x: spawn.x + 10, y: spawn.y + FixtureCharacter.height + 8)
+
+        worker.enqueueCommand(.paint(at: cell, material: .sand), targetTick: 1)
+        worker.enqueueCommand(.fluidAction(.pour(at: cell)), targetTick: 2)
+        worker.pump(steps: 30)
+
+        XCTAssertEqual(worker.caveRunForTesting?.currentTick, startTick + 30)
+        XCTAssertEqual(worker.caveRunForTesting?.simulation.storageCopyCount, copies)
+    }
+
     // MARK: - Host worker count
 
     func testHostWorkerCountIsTwoOnMultiCoreMachinesAndDefaultsNewRuns() {

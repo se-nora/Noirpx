@@ -672,9 +672,8 @@ final class SimulationWorker {
                 exitShaftGeneration = caveRun != nil && generation == runGeneration ? generation : nil
             default:
                 // Regular commands require existing caveRun
-                if var run = caveRun {
-                    applyCommand(command, run: &run)
-                    caveRun = run
+                if caveRun != nil {
+                    applyCommand(command, run: &caveRun!)
                 } else if streamedRun != nil {
                     applyStreamedCommand(command)
                 }
@@ -1057,7 +1056,8 @@ final class SimulationWorker {
     /// Advances the simulation by one tick and publishes the bundle.
     /// Consumes transient input exactly once per tick via `consumeTransient()` so
     /// edges (jump press, cast press) do not repeat on catch-up ticks. Drains commands due at or
-    /// before the next worker tick (`totalSteps + 1`).
+    /// before the next worker tick (`totalSteps + 1`). Mutates `caveRun` in
+    /// place: a local copy would duplicate its chunk storage every tick.
     private func advanceRun() {
         refreshOcclusionWorld()
         defer { clearOcclusionWorld() }
@@ -1065,7 +1065,7 @@ final class SimulationWorker {
             advanceStreamedRun()
             return
         }
-        guard var run = caveRun else { return }
+        guard caveRun != nil else { return }
 
         // One atomic read: this tick's input including its edges (jump press,
         // cast press); the slot keeps only held state for later ticks.
@@ -1073,7 +1073,7 @@ final class SimulationWorker {
         let movement = input.characterInput
 
         // Compute active chunks from worker's viewport + character camera center
-        let activeChunks = computeActiveChunks(run: run)
+        let activeChunks = computeActiveChunks(run: caveRun!)
 
         // Held cast: start a cast sequence when held & not already casting.
         // tryStartCast's .idle guard plus cooldown already prevents double-fire.
@@ -1084,7 +1084,7 @@ final class SimulationWorker {
                 castHeld: input.castHeld,
                 castPressed: input.castPressed,
                 isCasting: isCasting,
-                attackBlocked: run.playerAttackBlocked
+                attackBlocked: caveRun!.playerAttackBlocked
             )
             if shouldAttempt {
                 _ = wc.tryStartCast()
@@ -1112,35 +1112,32 @@ final class SimulationWorker {
         let runStarted = drainTickCommands()
         recordReplayTick(input)
 
-        // Re-fetch run after drain (run-control may have replaced it).
-        guard let newRun = caveRun else { return }
-        run = newRun
+        // The drain may have removed the run (run-control commands).
+        guard caveRun != nil else { return }
 
-        // Spawn pending casts on the authoritative run copy. Must run after
-        // `run = newRun` (above): castSpell mutates only this local copy, and
-        // the earlier re-fetch would overwrite it, silently dropping the
-        // projectile.
+        // Spawn pending casts after the drain, so they reach a run it installed.
         if let aim = input.castAim, !pendingCasts.isEmpty {
             let origin = CellPosition(
-                x: run.character.position.x + FixtureCharacter.width / 2,
-                y: run.character.position.y + FixtureCharacter.height / 2
+                x: caveRun!.character.position.x + FixtureCharacter.width / 2,
+                y: caveRun!.character.position.y + FixtureCharacter.height / 2
             )
             for pending in pendingCasts {
                 let aimed = CellPosition(x: aim.x + pending.aimOffset.x, y: aim.y + pending.aimOffset.y)
-                run.castSpell(blueprint: pending.blueprint, origin: origin, toward: aimed)
+                caveRun!.castSpell(blueprint: pending.blueprint, origin: origin, toward: aimed)
             }
         }
 
         // Held brush: this tick's dab or painted blast
         switch heldBrushAction(for: input, runStarted: runStarted) {
         case let .stroke(from, to, radius, material):
-            try? run.enqueuePaintStroke(from: from, to: to, radius: radius, material: material, clip: activeChunks)
+            try? caveRun!.enqueuePaintStroke(from: from, to: to, radius: radius, material: material,
+                                             clip: activeChunks)
         case let .blast(center, radius):
-            _ = try? run.enqueuePaintedBlast(center: center, radius: radius)
+            _ = try? caveRun!.enqueuePaintedBlast(center: center, radius: radius)
         case nil:
             break
         }
-        enqueueExitShaft(into: &run)
+        enqueueExitShaft(into: &caveRun!)
 
         // Tick the simulation
         let tickStartUs = timingClock()
@@ -1149,13 +1146,13 @@ final class SimulationWorker {
                 failsNextAdvanceForTesting = false
                 throw InjectedAdvanceFailure()
             }
-            try run.advance(input: movement, activeChunks: activeChunks)
+            try caveRun!.advance(input: movement, activeChunks: activeChunks)
         } catch {
             let tickMicroseconds = timingClock() - tickStartUs
             exitShaftGeneration = nil
             let errorPublishStartUs = timingClock()
             let errorBundle = SnapshotBundle.from(
-                &run,
+                &caveRun!,
                 wandController: wandController ?? WandController(),
                 totalSteps: totalSteps + 1,
                 simulatedToWallRatio: scheduler.simulatedToWallRatio,
@@ -1175,8 +1172,8 @@ final class SimulationWorker {
         totalSteps += 1
 
         // Update world bounds (for viewport)
-        worldBounds = computeWorldBounds(run: run)
-        worldSize = (run.world.size.width, run.world.size.height)
+        worldBounds = computeWorldBounds(run: caveRun!)
+        worldSize = (caveRun!.world.size.width, caveRun!.world.size.height)
 
         // Build and publish snapshot bundle
         let publishStartUs = timingClock()
@@ -1186,7 +1183,7 @@ final class SimulationWorker {
 
         // from() reads incrementalSnapshot before draining dirty/removed sets internally.
         let bundle = SnapshotBundle.from(
-            &run,
+            &caveRun!,
             wandController: wandController ?? WandController(),
             totalSteps: totalSteps,
             simulatedToWallRatio: scheduler.simulatedToWallRatio,
@@ -1200,7 +1197,6 @@ final class SimulationWorker {
                          tickMicroseconds: tickMicroseconds)
         onBundlePublished?(bundle)
 
-        caveRun = run
         deleteRunSavesIfDead()
     }
 

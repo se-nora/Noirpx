@@ -1565,9 +1565,11 @@ emitter and are the same as without it.
   writes) rather than checking uniqueness per chunk, so writes inside
   `advance()` do no chunk-storage uniqueness checks. A host that holds its run
   in more than one place pays that copy on every tick: `storageCopyCount` makes
-  it visible, and a value that is never copied keeps it at zero. Copies of a
-  streamed world also share its pregenerator, which affects timing only, never
-  results.
+  it visible, and a value that is never copied keeps it at zero. The simulation
+  worker therefore steps its run in place, so a Cave Run tick that throws keeps
+  the effects already applied that tick, as the streamed step does
+  (`Simulation.advance` throws only before it mutates). Copies of a streamed
+  world also share its pregenerator, which affects timing only, never results.
 
 ### Camera clamp and safe area
 

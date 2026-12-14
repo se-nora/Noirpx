@@ -1008,6 +1008,36 @@ final class StreamedRunHostTests: XCTestCase {
         }
     }
 
+    /// The worker steps, publishes and streams its run in place, so it never
+    /// copies the chunk storage it already owns.
+    func testStreamedStepsMutateTheRunWithoutCopyingItsStorage() throws {
+        let worker = SimulationWorker()
+        var bundle = startResidencyRun(worker, start: ResidencyScript.descent.start)
+        // Measures streaming, not survival: the descent's falls would kill.
+        keepAlive(worker)
+        var driver = ScriptDriver(.descent, generator: StreamedWorldGenerator(seed: Self.residencySeed))
+        // Read the count alone: a run held across a step would share the
+        // worker's storage and force the copy this test counts.
+        XCTAssertEqual(worker.streamedRunForTesting?.world.simulation.storageCopyCount, 0, "before the first step")
+        var sawInstall = false
+        var sawRemoval = false
+        var ticksAfterBoth = 0
+        for tick in 1...600 where ticksAfterBoth < 10 {
+            if sawInstall, sawRemoval { ticksAfterBoth += 1 }
+            let before = try XCTUnwrap(bundle.residentChunks, "tick \(tick)")
+            bundle = step(worker, driver.input(for: bundle.character))
+            XCTAssertEqual(bundle.tick, UInt64(tick))
+            let after = try XCTUnwrap(bundle.residentChunks, "tick \(tick)")
+            let removed = try XCTUnwrap(bundle.incrementalSnapshot, "tick \(tick)").removed
+            if !after.isSubset(of: before) { sawInstall = true }
+            if !before.subtracting(after).isDisjoint(with: removed) { sawRemoval = true }
+            XCTAssertEqual(worker.streamedRunForTesting?.world.simulation.storageCopyCount, 0, "tick \(tick)")
+        }
+        XCTAssertTrue(sawInstall, "no chunk was installed within 600 ticks")
+        XCTAssertTrue(sawRemoval, "no evicted chunk was published as removed within 600 ticks")
+        XCTAssertEqual(ticksAfterBoth, 10, "ticks after both events")
+    }
+
     /// Every streamed run start gives the run a fresh camera: a second start
     /// after the first run's view has settled (past `ViewportTracker`'s
     /// 30-update still limit) prioritizes like a camera that has seen only

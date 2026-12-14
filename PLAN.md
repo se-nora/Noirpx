@@ -1094,6 +1094,11 @@ where `<dir>` is an absolute path (the test fails on a relative one).
 A factor on the rim intensity that compensates the glow of the dropped interior
 lights is not built or measured.
 
+**Owner decision (2026-12-14): `emissive-light-merging` uses `block4`, for
+now.** It looks acceptable to the owner and has more headroom under 8.3 ms than
+`block2`, at a larger light-map difference. The pictures are compared in
+`docs/comparisons/emissive-light-merging-spike/index.html`.
+
 ## Architecture and invariants
 
 ### Simulation

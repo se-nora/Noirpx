@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emissive light merging</title>
+<meta name="claude:search" content="Image comparison viewer for light merging variants in a pixel game renderer. Swipe, blink or view variants in a grid with synced zoom, pan and brightness boost, plus amplified difference images and measured figures.">
+<style>
+:root{--bg:#f4f4f2;--panel:#fff;--fg:#1b1b1d;--dim:#66666c;--line:#d8d8d4;--accent:#c4461a;--on:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141416;--panel:#1e1e21;--fg:#eaeaec;--dim:#9a9aa2;--line:#313136;--accent:#f0733f;--on:#161616}}
+:root[data-theme="dark"]{--bg:#141416;--panel:#1e1e21;--fg:#eaeaec;--dim:#9a9aa2;--line:#313136;--accent:#f0733f;--on:#161616}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1280px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+p{margin:4px 0;color:var(--dim)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:12px 0}
+.group{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.group b{font-weight:500;color:var(--dim);margin-right:4px}
+button,select{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+input[type=range]{accent-color:var(--accent);width:120px}
+.view{position:relative;overflow:hidden;background:#000;border-radius:6px;cursor:grab;touch-action:none;user-select:none}
+.view:active{cursor:grabbing}
+.view img{display:block;width:100%;height:100%;transform-origin:0 0;image-rendering:pixelated;pointer-events:none}
+.layer{position:absolute;inset:0;overflow:hidden}
+.tag{position:absolute;top:6px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;pointer-events:none}
+.tag.l{left:6px}.tag.r{right:6px}
+.split{position:absolute;top:0;bottom:0;width:1px;background:#fff;pointer-events:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:10px}
+.card .view{width:100%}
+.card div.name{margin:0 0 3px;font-weight:600}
+.card div.name span{font-weight:400;color:var(--dim)}
+.scroll{overflow-x:auto;margin-top:18px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:5px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--dim);font-weight:500}
+</style>
+</head>
+<body>
+<main>
+<h1>Emissive light merging</h1>
+<p>Still images of the light pass only: nothing here shows how a variant behaves while lava flows or the camera moves. Spike recommendation: block2. Decided on 2026-12-14: <strong>block4</strong>, for now.</p>
+<div class="bar">
+  <div class="group" id="scenes"><b>Scene</b></div>
+  <div class="group" id="modes"><b>Mode</b></div>
+</div>
+<div class="bar">
+  <div class="group" id="pick"><label>A <select id="a"></select></label><label>B <select id="b"></select></label></div>
+  <div class="group"><b>Zoom</b><input type="range" id="zoom" min="1" max="12" step="0.25" aria-label="Zoom"><span id="zoomv"></span></div>
+  <div class="group"><b>Brightness</b><input type="range" id="bright" min="1" max="8" step="0.25" value="1" aria-label="Brightness"><span id="brightv"></span></div>
+  <div class="group"><button id="diff" aria-pressed="false">Show B as difference x8</button><button id="reset">Reset view</button></div>
+</div>
+<p id="help"></p>
+<div id="stage"></div>
+<div class="scroll"><table id="table"></table></div>
+</main>
+<script>
+const V=['shipping','block2','block4','rim-dark','rim-floor'];
+const S={
+ 'pool-30x20':{label:'30 x 20 pool',w:512,h:288,cx:.5,cy:.5,z:2.25,
+  head:['Variant','Lights','Mean diff R/G/B','Texels off by > 8'],
+  rows:[['600','0/0/0','0 %'],['150','4.36/1.71/0.18','18.26 %'],['40','8.97/2.92/0.26','23.85 %'],['96','16.78/10.95/1.05','15.86 %'],['96','13.92/4.20/7.43','15.86 %']]},
+ 'lava':{label:'Dense lava scene',w:1018,h:636,cx:.62,cy:.65,z:3,
+  head:['Variant','Lights','GPU p50 ms (target 8.3)','GPU max ms','Mean diff R/G/B','Texels off by > 8'],
+  rows:[['2,898','15.72','22.25','0/0/0','0 %'],['741','7.62','10.11','0.79/0.99/0.14','3.33 %'],['222','4.73','6.08','1.32/1.52/0.20','3.97 %'],['299','3.98','4.47','3.94/3.85/0.37','3.35 %'],['299','shared with rim-dark','shared','2.89/1.90/2.00','3.35 %']]},
+ 'stream-fire':{label:'Lava stream and lone fire',w:512,h:288,cx:.45,cy:.55,z:2,
+  head:['Variant','Lights'],
+  rows:[['17'],['10'],['6'],['17'],['17']]}
+};
+const MODES={swipe:'Swipe',blink:'Blink',grid:'All five'};
+const $=id=>document.getElementById(id);
+const st={scene:'pool-30x20',mode:'swipe',a:'shipping',b:'block2',diff:false,split:.5,showB:false,z:2.25,cx:.5,cy:.5,bright:1};
+const src=(v,d)=>`img/${st.scene}-${v}${d&&v!=='shipping'?'-diff-x8':''}.png`;
+let timer=null;
+
+function buttons(host,items,key,after){
+ for(const [k,label] of items){
+  const el=document.createElement('button');el.textContent=label;el.dataset.k=k;
+  el.onclick=()=>{st[key]=k;after&&after();render()};
+  $(host).appendChild(el);
+ }
+}
+function home(){const s=S[st.scene];st.z=s.z;st.cx=s.cx;st.cy=s.cy}
+function place(){
+ const half=.5/st.z;
+ st.cx=Math.min(1-half,Math.max(half,st.cx));st.cy=Math.min(1-half,Math.max(half,st.cy));
+ const t=`translate(${(.5-st.cx*st.z)*100}%,${(.5-st.cy*st.z)*100}%) scale(${st.z})`;
+ for(const img of document.querySelectorAll('.view img')){img.style.transform=t;img.style.filter=`brightness(${st.bright})`}
+ $('zoom').value=st.z;$('zoomv').textContent=st.z.toFixed(2)+'x';$('brightv').textContent=st.bright.toFixed(2)+'x';
+}
+function view(){
+ const s=S[st.scene],el=document.createElement('div');
+ el.className='view';el.style.aspectRatio=`${s.w}/${s.h}`;
+ let last=null,moved=0;
+ el.onpointerdown=e=>{last=[e.clientX,e.clientY];moved=0;el.setPointerCapture(e.pointerId)};
+ el.onpointermove=e=>{
+  const r=el.getBoundingClientRect();
+  if(st.mode==='swipe'&&!last&&e.pointerType==='mouse'){setSplit(el,(e.clientX-r.left)/r.width);return}
+  if(!last)return;
+  moved+=Math.abs(e.clientX-last[0])+Math.abs(e.clientY-last[1]);
+  st.cx-=(e.clientX-last[0])/r.width/st.z;st.cy-=(e.clientY-last[1])/r.height/st.z;
+  last=[e.clientX,e.clientY];place();
+ };
+ el.onpointerup=e=>{if(last&&moved<4&&st.mode==='swipe'){const r=el.getBoundingClientRect();setSplit(el,(e.clientX-r.left)/r.width)}last=null};
+ el.onpointercancel=()=>{last=null};
+ el.addEventListener('wheel',e=>{
+  if(!e.ctrlKey&&!e.metaKey)return;
+  e.preventDefault();st.z=Math.min(12,Math.max(1,st.z*Math.exp(-e.deltaY*.01)));place();
+ },{passive:false});
+ return el;
+}
+function layer(el,v,d){const l=document.createElement('div');l.className='layer';const i=new Image();i.src=src(v,d);i.alt=`${st.scene} ${v}`;l.appendChild(i);el.appendChild(l);return l}
+function tag(el,text,side){const t=document.createElement('span');t.className='tag '+side;t.textContent=text;el.appendChild(t);return t}
+function setSplit(el,x){
+ st.split=Math.min(1,Math.max(0,x));
+ el.children[1].style.clipPath=`inset(0 0 0 ${st.split*100}%)`;
+ el.querySelector('.split').style.left=st.split*100+'%';
+}
+const bName=()=>st.b+(st.diff&&st.b!=='shipping'?' (difference x8)':'');
+
+function render(){
+ clearInterval(timer);timer=null;
+ for(const [host,key] of [['scenes','scene'],['modes','mode']])
+  for(const el of $(host).querySelectorAll('button'))el.setAttribute('aria-pressed',el.dataset.k===st[key]);
+ $('a').value=st.a;$('b').value=st.b;$('pick').hidden=st.mode==='grid';
+ $('diff').setAttribute('aria-pressed',st.diff);
+ $('diff').textContent=st.mode==='grid'?'Show differences x8':'Show B as difference x8';
+ $('help').textContent={swipe:'Move the mouse or click to move the divider. Drag to pan. Ctrl or Cmd with scroll, or pinch, zooms. Keys 1 to 5 pick B.',
+  blink:'A and B alternate in place. Press space to stop and flip by hand. Keys 1 to 5 pick B.',
+  grid:'All views pan and zoom together. Drag any of them.'}[st.mode];
+ const stage=$('stage');stage.textContent='';stage.className=st.mode==='grid'?'grid':'';
+ if(st.mode==='grid'){
+  V.forEach((v,i)=>{
+   const card=document.createElement('div');card.className='card';
+   const name=document.createElement('div');name.className='name';name.textContent=v;
+   const note=document.createElement('span');note.textContent=` ${S[st.scene].rows[i][0]} lights`;name.appendChild(note);
+   const el=view();layer(el,v,st.diff);card.append(name,el);stage.appendChild(card);
+  });
+ }else{
+  const el=view();layer(el,st.a,false);const top=layer(el,st.b,st.diff);stage.appendChild(el);
+  if(st.mode==='swipe'){
+   const line=document.createElement('div');line.className='split';el.appendChild(line);
+   tag(el,'A: '+st.a,'l');tag(el,'B: '+bName(),'r');setSplit(el,st.split);
+  }else{
+   const label=tag(el,'','l');
+   const show=()=>{top.style.visibility=st.showB?'visible':'hidden';label.textContent=st.showB?'B: '+bName():'A: '+st.a};
+   st.flip=()=>{st.showB=!st.showB;show()};show();
+   timer=setInterval(st.flip,700);
+  }
+ }
+ const s=S[st.scene];
+ $('table').innerHTML='<tr>'+s.head.map(h=>`<th>${h}</th>`).join('')+'</tr>'+V.map((v,i)=>`<tr><td>${v}</td>${s.rows[i].map(c=>`<td>${c}</td>`).join('')}</tr>`).join('');
+ place();
+}
+buttons('scenes',Object.entries(S).map(([k,s])=>[k,s.label]),'scene',home);
+buttons('modes',Object.entries(MODES),'mode');
+for(const id of ['a','b']){
+ for(const v of V)$(id).add(new Option(v,v));
+ $(id).onchange=e=>{st[id]=e.target.value;e.target.blur();render()};
+}
+$('zoom').oninput=e=>{st.z=+e.target.value;place()};
+$('bright').oninput=e=>{st.bright=+e.target.value;place()};
+$('diff').onclick=()=>{st.diff=!st.diff;render()};
+$('reset').onclick=()=>{home();st.bright=1;$('bright').value=1;st.split=.5;render()};
+addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='SELECT')return;
+ if(/^[1-5]$/.test(e.key)){st.b=V[e.key-1];render()}
+ else if(e.key===' '&&st.mode==='blink'){e.preventDefault();clearInterval(timer);timer=null;st.flip()}
+});
+render();
+</script>
+</body>
+</html>

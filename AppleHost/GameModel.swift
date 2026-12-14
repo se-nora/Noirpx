@@ -824,13 +824,12 @@ final class GameModel: ObservableObject {
                 self.sandboxError = message
             }
         }
-        // Capture camera events at publication boundary (worker thread) and
-        // forward to renderer via thread-safe queue.
-        simulationWorker.onBundlePublished = { [weak self] bundle in
-            guard let self else { return }
-            Task { @MainActor in
-                self.handleBundlePublished(bundle)
-            }
+        // On the publishing thread, copy this tick's camera events into the
+        // lock-protected queue. Captures only the queue: neither the bundle nor
+        // the model outlives the call.
+        let cameraEvents = pendingCameraEvents
+        simulationWorker.onBundlePublished = { @Sendable bundle in
+            cameraEvents.enqueueCameraEvents(of: bundle)
         }
         if startsSimulationThread {
             simulationWorker.start()
@@ -877,9 +876,10 @@ final class GameModel: ObservableObject {
         }
     }
 
-/// Thread-safe queue of camera events published at bundle publication boundary.
-/// Drained by renderer in draw(). Uses OSAllocatedUnfairLock for low-overhead
-/// synchronization between worker thread (publish) and main thread (drain).
+/// Thread-safe queue of camera events: one entry per published tick that
+/// carries events, added on the publishing thread and drained on the main actor
+/// by the renderer in draw(). Uses OSAllocatedUnfairLock for low-overhead
+/// synchronization between the two.
 /// Unbounded retention: capacity is effectively unlimited (bounded only by memory).
 /// Overflow policy: events are never dropped; this is a deliberate choice to
 /// guarantee exactly-once delivery. If memory pressure is a concern, the
@@ -889,9 +889,13 @@ private final class CameraEventQueue: @unchecked Sendable {
     private let lock = OSAllocatedUnfairLock()
     private var events: [(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float, runGeneration: UInt64)] = []
     
-    func enqueue(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float, runGeneration: UInt64) {
+    func enqueueCameraEvents(of bundle: SnapshotBundle) {
+        guard let renderFrame = bundle.renderFrame, !renderFrame.camera.events.isEmpty else { return }
+        let entry = (tick: renderFrame.tick, events: renderFrame.camera.events,
+                     targetCenter: renderFrame.camera.targetCenter, zoom: renderFrame.camera.zoom,
+                     runGeneration: bundle.runGeneration)
         lock.lock()
-        self.events.append((tick: tick, events: events, targetCenter: targetCenter, zoom: zoom, runGeneration: runGeneration))
+        self.events.append(entry)
         lock.unlock()
     }
     
@@ -906,23 +910,8 @@ private final class CameraEventQueue: @unchecked Sendable {
 
 private let pendingCameraEvents = CameraEventQueue()
 
-/// Called on MainActor when a bundle is published (via onBundlePublished from worker thread).
-/// Extracts camera events and queues them for the renderer.
-@MainActor
-private func handleBundlePublished(_ bundle: SnapshotBundle) {
-    guard let renderFrame = bundle.renderFrame, !renderFrame.camera.events.isEmpty else { return }
-    // Enqueue in worker publication order; CameraEventQueue preserves FIFO order.
-    pendingCameraEvents.enqueue(
-        tick: renderFrame.tick,
-        events: renderFrame.camera.events,
-        targetCenter: renderFrame.camera.targetCenter,
-        zoom: renderFrame.camera.zoom,
-        runGeneration: bundle.runGeneration
-    )
-}
-
 /// Drains and returns all pending camera events for the given run generation (called by renderer on MainActor).
-/// Events from other generations are discarded.
+/// Events from other generations stay queued.
 @MainActor
 func drainPendingCameraEvents(for runGeneration: UInt64) -> [(tick: UInt64, events: [CameraEvent], targetCenter: SIMD2<Float>, zoom: Float)] {
     return pendingCameraEvents.drain(for: runGeneration)

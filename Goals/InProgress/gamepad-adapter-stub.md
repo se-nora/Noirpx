@@ -1,7 +1,7 @@
 ---
 id: gamepad-adapter-stub
 title: Implement GamepadAdapter stub (GCController → InputSnapshot)
-status: todo
+status: inprogress
 priority: 42
 complexity: 2
 track: platform

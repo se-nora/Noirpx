@@ -2,7 +2,7 @@
 id: emissive-light-merging-spike
 title: Measure what merging emitter cells into fewer lights saves and how it changes the image
 status: todo
-priority: 34
+priority: 1
 complexity: 5
 track: perf
 depends: [lighting-tile-light-culling]

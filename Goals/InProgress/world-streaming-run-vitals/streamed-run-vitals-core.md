@@ -70,6 +70,10 @@ dead run ignores move, jump and levitate and refuses paint, blast and cast while
 the world keeps ticking. The character's body cells are the streamed world's
 `ownerBodyCells` each tick, so owned shots pass through the character.
 
+The streamed save format (NRSW) moves to version 2 with a vitals section, so a
+resumed run keeps its health, cause and outcome. Version 1 streamed saves no
+longer load.
+
 The state digest and streamed fingerprints include health and outcome. The
 `StreamedRun` golden is re-pinned (its script runs at 100,000 HP, so it never
 covers death). Fingerprints moved for that reason only:

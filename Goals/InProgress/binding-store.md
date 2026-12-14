@@ -76,3 +76,28 @@ Create `Sources/InputAdapters/BindingStore.swift`:
 - Manual: macOS app launches with default keyboard bindings working
 - Manual: iOS Simulator app launches with default touch regions working
 - No `UserDefaults` used (explicit JSON file)
+
+## Result
+
+`BindingStore` now holds separate keyboard, gamepad and touch sections with
+built-in defaults and per-platform lookup, and loads and saves
+`Application Support/Noirpx/bindings.json` (`NOIRPX_SAVE_DIR` overrides the
+directory). Only a missing file gives the defaults; an unreadable or malformed
+file, a missing section, or an unknown key or action is an error and the file is
+left as it is. The three named sections replace the single `bindings` property
+shown under Scope, following the file format given there.
+
+The app does not read or write the file yet, so no control changes. No showcase
+scenario: nothing visible or behavioral changes. The keyboard-mouse adapter goal
+should take its C/V/B meanings from `BindingStore.defaults` (C crafting, V
+collect, B pour), which match the current macOS app.
+
+Unverified:
+
+- "iOS Simulator app launches with default touch regions working": the app shows
+  its title screen on the Simulator, but touch was not driven and the touch
+  entries are placeholder names that nothing reads.
+- "macOS app launches with default keyboard bindings working": checked headless
+  (the right-move key moved the character); a direct muted app launch was denied
+  by the runner's permission mode. The keys are still the app's own, not read
+  from the file.

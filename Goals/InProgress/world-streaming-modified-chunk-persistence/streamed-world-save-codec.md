@@ -75,12 +75,14 @@ Figures (Release, this Mac):
 - Encoded size at the bound 8,415,333 B (generated content with one painted
   cell per chunk, not the worst case; format maximum 278,698,102 B).
 - Encode 44-49 ms, decode 47-48 ms at the bound.
-- Heavy dig: 1,536 chunks kept (1,506 stored, 30 still resident), 0 reverted.
+- Heavy dig (scripted focus path, one painted cell per chunk): 1,536 chunks
+  kept (1,506 stored, 30 still resident), 0 reverted.
 
 Deviations:
-- Acceptance asks for "install backlog > 0" at the save point. It is 0 there:
-  priority residency keeps the counted window full. The resume test saves with
-  priority installs pending instead.
+- Acceptance asks for "install backlog > 0" at the save point. It is 0 at this
+  save point. The resume test saves with priority installs pending instead.
+- A character outside the world's cells but inside the coordinate bounds loads;
+  only one beyond the bounds is rejected (a live run can reach there).
 - The install backlog is not stored; it is recomputed after load from the
   caller's camera.
 - The generator fingerprint is pinned to current `main` output (biome bands
@@ -94,5 +96,7 @@ Deviations:
 Existing streamed goldens and scenario fingerprints are unchanged. QA ran; no
 visual check (no visual area or path); showcase exempt.
 
-Unverified: iPhone memory and timing; the time of the worst-case restored
-brush tick (about 0.76 s, extrapolated, not measured).
+Unverified: iPhone memory and timing; peak memory while decoding; encoded size
+and time for content-heavy chunks; the time of the worst-case restored brush
+tick (about 0.76 s, extrapolated, not measured). The full release test suite
+and the app builds run in the delivery checks.

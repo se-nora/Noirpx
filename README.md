@@ -503,6 +503,18 @@ type TEXT | ui | click-tag TAG | state | dig-to-exit
 capture NAME | record start NAME | record stop | quit
 ```
 
+`state` also replies with `footprintBytes` and `footprintPeakBytes`, the app
+process's physical memory footprint now and at its highest.
+`python3 scripts/footprint-run.py cave-run|streamed-run --out <new dir>` drives
+one of those states for `--seconds` (default 420), painting water or sand on
+the left and right of the screen (a spawn showing neither is first painted with
+sand, the default brush), and samples the footprint every `--interval`
+seconds (default and maximum 30) into `footprint.jsonl` and
+`footprint-summary.json`, against a 2 GB limit that is reported, not enforced.
+It fails if the app leaves the run, stops ticking or answering, or changes seed.
+To protect the machine, a sample above 16 GB (`--ceiling-bytes`) stops the run
+as failed. `--app` picks another binary.
+
 Each run needs a new `--out` folder and writes `NAME.png`, `NAME.mp4`,
 `trace.jsonl` and `manifest.json` there. `scripts/headless-smoke.sh` captures
 the main screens and checks them; `--wait-for-lock` waits until you lock the

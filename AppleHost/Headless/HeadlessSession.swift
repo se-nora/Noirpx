@@ -42,6 +42,7 @@ final class HeadlessSession {
     private(set) var isFinished = false
 
     private let trace: FileHandle
+    private let readFootprint: () throws -> MemoryFootprint
     private let startTime = ProcessInfo.processInfo.systemUptime
     private var quitRequested = false
     private var heldButtons: Set<HeadlessHost.MouseButton> = []
@@ -73,9 +74,11 @@ final class HeadlessSession {
         return FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
     }
 
-    init(host: HeadlessHost, trace: FileHandle) {
+    init(host: HeadlessHost, trace: FileHandle,
+         readFootprint: @escaping () throws -> MemoryFootprint = { try MemoryFootprint.read() }) {
         self.host = host
         self.trace = trace
+        self.readFootprint = readFootprint
         host.onQuit = { [weak self] in self?.quitRequested = true }
         host.onFrame = { [weak self] in self?.recordFrame() }
     }
@@ -205,7 +208,7 @@ final class HeadlessSession {
             try await click(element.center, .left)
             return ["x": element.center.x, "y": element.center.y]
         case .state:
-            return state()
+            return try state()
         case .digToExit:
             guard host.model.digToExit() else {
                 throw CommandFailure(message: "dig-to-exit needs a cave run being played")
@@ -396,7 +399,13 @@ final class HeadlessSession {
         host.model.currentBundle.map { $0.totalSteps as Any } ?? NSNull()
     }
 
-    private func state() -> [String: Any] {
+    private func state() throws -> [String: Any] {
+        let footprint: MemoryFootprint
+        do {
+            footprint = try readFootprint()
+        } catch {
+            throw CommandFailure(message: "memory footprint: \(error)")
+        }
         let model = host.model
         let inRun = [AppScreen.playing, .paused, .died].contains(model.appScreen)
         let run = inRun ? model.currentBundle : nil
@@ -419,6 +428,8 @@ final class HeadlessSession {
             "heldKeys": heldKeys.sorted(),
             "heldButtons": heldButtons.map { String(describing: $0) }.sorted(),
             "recording": recorder.map { $0.url.lastPathComponent as Any } ?? NSNull(),
+            "footprintBytes": footprint.currentBytes,
+            "footprintPeakBytes": footprint.peakBytes,
         ]
     }
 

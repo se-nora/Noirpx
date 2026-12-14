@@ -45,6 +45,7 @@ there; `HeadlessStateRouteTests` fails if a route stops working or an
   `died`, `sandboxList` or `sandbox`. In a run (`playing`, `paused`, `died`) it
   also gives `world` (`cave` or `streamed`) and `position` (`x`, `y`; falling
   lowers `y`). Take numbers from here, not from pixels in a capture.
+  `footprintBytes` and `footprintPeakBytes` are the app's memory footprint.
 - The seed keypad also reports `title`; its `seedEntry` is not null.
 - `playing` covers cave, daily and streamed runs, and the map, inventory and
   material overlays. `key ^` opens the debug panel, which names the mode

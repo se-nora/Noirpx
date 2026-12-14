@@ -25,6 +25,9 @@ DEFAULT_BINARY = os.path.join(
     os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
     "DerivedData/mac-release/Build/Products/Release/Noirpx.app/Contents/MacOS/Noirpx")
 START_TIMEOUT_SECONDS = 60
+# How long `stop` waits for the reply to `quit` before it signals the app. The
+# variable shortens it for scripts/test-footprint-run.sh.
+QUIT_TIMEOUT_SECONDS = float(os.environ.get("NOIRPX_HEADLESS_QUIT_TIMEOUT", "15"))
 ROUTES = os.path.join(os.path.dirname(os.path.realpath(__file__)), "headless-states")
 
 
@@ -41,9 +44,10 @@ def session_of(out):
         fail(f"no session in {out} (never started, or already ended)")
 
 
-def request(session, command):
+def request(session, command, timeout=None):
     """Sends one command line and returns the reply line."""
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+        client.settimeout(timeout)
         client.connect(session["socket"])
         client.sendall((command + "\n").encode())
         reply = b""
@@ -189,7 +193,7 @@ def stop(options):
     pid, out = session["pid"], session["out"]
     if is_our_process(pid, out):
         try:
-            print(request(session, "quit"))
+            print(request(session, "quit", timeout=QUIT_TIMEOUT_SECONDS))
         except OSError as error:
             print(f"noirpx-headless: quit not delivered: {error}", file=sys.stderr)
         for number in (signal.SIGTERM, signal.SIGKILL):

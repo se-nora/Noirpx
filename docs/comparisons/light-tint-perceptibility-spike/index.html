@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light tint perceptibility</title>
+<style>
+:root{--bg:#f4f4f2;--panel:#fff;--fg:#1b1b1d;--dim:#66666c;--line:#d8d8d4;--accent:#c4461a;--on:#fff;--hit:#1c6b34}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141416;--panel:#1e1e21;--fg:#eaeaec;--dim:#9a9aa2;--line:#313136;--accent:#f0733f;--on:#161616;--hit:#6fd08c}}
+:root[data-theme="dark"]{--bg:#141416;--panel:#1e1e21;--fg:#eaeaec;--dim:#9a9aa2;--line:#313136;--accent:#f0733f;--on:#161616;--hit:#6fd08c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+main{max-width:1280px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:16px;margin:22px 0 4px}
+p,ul{margin:4px 0;color:var(--dim)}
+strong{color:var(--fg)}
+a{color:var(--accent)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;margin:12px 0}
+.group{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.group b{font-weight:500;color:var(--dim);margin-right:4px}
+button,select{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+input[type=range]{accent-color:var(--accent);width:120px}
+.view{position:relative;overflow:hidden;background:#000;border-radius:6px;cursor:grab;touch-action:none;user-select:none;aspect-ratio:128/40}
+.view:active{cursor:grabbing}
+.view img{display:block;width:100%;height:100%;transform-origin:0 0;image-rendering:pixelated;pointer-events:none}
+.layer{position:absolute;inset:0;overflow:hidden}
+.tag{position:absolute;top:6px;padding:2px 8px;border-radius:4px;background:rgba(0,0,0,.7);color:#fff;font-size:12px;pointer-events:none}
+.tag.l{left:6px}.tag.r{right:6px}
+.split{position:absolute;top:0;bottom:0;width:1px;background:#fff;pointer-events:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:10px}
+.patches{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:12px}
+.patches img{display:block;width:100%;image-rendering:pixelated;border-radius:4px}
+.name{margin:0 0 3px;font-weight:600}
+.name span{font-weight:400;color:var(--dim)}
+.hit,.name span.hit{color:var(--hit);font-weight:600}
+.scroll{overflow-x:auto;margin-top:14px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:5px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--dim);font-weight:500}
+</style>
+</head>
+<body>
+<main>
+<h1>Light tint perceptibility</h1>
+<p>Can submerged sand be made to read <strong>blue</strong>, not only darker? Measured: three options pass the colour-difference threshold. By eye: none makes it plainly blue. None of these options ships yet. Every frame is the CPU composite that the measurement read; it is a proxy for the app, not a capture of it.</p>
+<p>Spike recommendation: <strong>a, the water-column ambient tint</strong>. The question for you is at <a href="#question">the end of the page</a>.</p>
+<p>Phone-sized stills of every option: <a href="overview-1.png">sand, 11 cells</a>, <a href="overview-2.png">sand, 11 cells, lightness-matched patches</a>, <a href="overview-3.png">sand, 15 cells</a>, <a href="overview-4.png">rock, 11 cells</a>.</p>
+
+<div class="bar">
+  <div class="group" id="scenes"><b>Scene</b></div>
+  <div class="group" id="modes"><b>Mode</b></div>
+</div>
+<div class="bar">
+  <div class="group" id="pick"><label>A <select id="a"></select></label><label>B <select id="b"></select></label></div>
+  <div class="group"><b>Zoom</b><input type="range" id="zoom" min="1" max="12" step="0.25" value="1" aria-label="Zoom"><span id="zoomv"></span></div>
+  <div class="group"><b>Brightness</b><input type="range" id="bright" min="1" max="8" step="0.25" value="1" aria-label="Brightness"><span id="brightv"></span></div>
+  <div class="group"><button id="diff" aria-pressed="false">Show B as difference x8</button><button id="reset">Reset view</button></div>
+</div>
+<p id="help"></p>
+<div id="stage"></div>
+
+<h2>Measured figures, <span id="tableScene"></span></h2>
+<p>dE00 is the CIEDE2000 difference between the dry patch and the submerged patch after matching their lightness. The threshold is <strong>2.3</strong>. A setting <em>reaches</em> it when sand under 11 cells has dE00 of at least 2.3 and the control (same setting, water that absorbs nothing) at most 1.15; the harness states "reaches" for that scene only. da and db are submerged minus dry: negative db is bluer, negative da greener, positive da redder. Gain is the submerged over the dry blue/red light factor. L* dry and L* sub are the lightness before matching.</p>
+<div class="scroll"><table id="table"></table></div>
+
+<h2>Lightness-matched patches: what dE00 compares</h2>
+<p>Not what the game shows. Each block is the dry patch (left half) beside the submerged patch brightened until it is as light as the dry one (right half): the 8 sampled cells on the top row, their mean colour below. Removing the darkening makes the measured hue visible. Shown for the scene selected above.</p>
+<div class="patches" id="patches"></div>
+
+<h2>What each option changes</h2>
+<ul>
+  <li><strong>shipping</strong>: ambient light is 0.15 and neutral; only the player's light is tinted by water on its way down.</li>
+  <li><strong>a, column tint</strong>: the ambient light on each cell is also tinted by the transmission of every cell above it, up to the top of the world (water passes 0.981 red, 0.989 green, 1.000 blue per cell). Hue only, no depth dimming of the ambient. By construction a scene with nothing translucent renders byte-identical.</li>
+  <li><strong>b, stronger water transmittance</strong>: water absorbs more red and green, so that over 15 cells it passes R/B of 0.60, 0.45 or 0.30 (shipping water is 0.75, so the 0.75 row is shipping). Scenes without translucent material stay byte-identical.</li>
+  <li><strong>c, light chroma gain</strong>: exaggerates the colour of the light on every cell, k = 2, 4 or 8 times its distance from grey. It applies to every coloured light in the game, not only light through water.</li>
+  <li><strong>d, ambient level</strong>: raises the neutral ambient from 0.15 to 0.25, 0.35 or 0.50. None reaches 2.3, and it brightens every scene.</li>
+</ul>
+
+<h2>Recommendation</h2>
+<p><strong>a, the water-column ambient tint.</strong> Under 11 cells the sand bed goes from dE00 1.815 (below the threshold) to 5.192, with db from -2.673 to -6.659: bluer than shipping, and also greener than the dry bed (da -4.976). It changes only what lies under translucent cells. The harness line: <code id="recommendation"></code></p>
+<p>Reaching 2.3 means the difference in colour should be noticeable, not that the sand reads blue. By eye on the lightness-matched patches (sand, 11 cells), a turns the submerged sand olive and c at k = 8 turns it grey-green; no swept setting makes it plainly blue.</p>
+
+<h2>Not verified</h2>
+<ul>
+  <li><strong>The app and iPhone.</strong> No option was built into the app or seen on a device. The CPU composite is only a proxy: for shipping, the submerged over dry blue/red gain is 1.099 here and 1.064 as measured in the app. Display colour space and adaptation are not modelled.</li>
+  <li><strong>Motion.</strong> Still frames only: flowing water, a moving camera or a moving light were not looked at.</li>
+  <li><strong>Candidate a under a roof.</strong> It has no opaque cut-off, so water above a rock roof would tint the cave below. This is unmeasured: the pool here has open air over it. The frames on this page apply the per-cell rule to every cell.</li>
+  <li><strong>Readability in the dark.</strong> The submerged bed is very dark (L* 16.58 under 11 cells with a, 18.43 in shipping, against 51.02 dry). dE00 is taken after lightness matching, so it does not show that the hue can be read at that darkness. Compare the frames above, not only the patches.</li>
+  <li><strong>Depth.</strong> Several b, c and d settings do not grow steadily with depth (for example b 0.45 on sand: 4.228, 4.869, 3.866 at 5, 11 and 15 cells).</li>
+  <li><strong>Rock.</strong> On rock receivers several settings lean red (positive da), for example b 0.30 and c k=8, so the shift there is towards violet more than pure blue.</li>
+  <li><strong>The threshold.</strong> 2.3 is the just-noticeable difference of CIE76, applied to CIEDE2000, which is often smaller for the same pair. It is on the strict side and was not checked by eye.</li>
+</ul>
+
+<h2 id="question">Question for you</h2>
+<p><strong>Which should the next goal build?</strong></p>
+<ul>
+  <li><strong>Adopt a</strong>, the water-column ambient tint (recommended). Sand, 11 cells: dE00 5.192. By eye it reads olive on the brightened patches and almost the same as shipping at real brightness. Still open: whether water above a rock roof should tint the cave below.</li>
+  <li><strong>Adopt b</strong>, a water transmittance change. The smallest swept setting that reaches 2.3 is water passing R/B 0.60 over 15 cells (sand under 11 cells: dE00 3.020), so it needs a ratio below the current 0.75. Values between 0.75 and 0.60 were not swept.</li>
+  <li><strong>Adopt c</strong>, a light chroma gain. The smallest swept that reaches is k = 2 (sand under 11 cells: dE00 4.267). It changes the colour of every coloured light, and scenes without translucent material are no longer guaranteed identical. At k = 4 and 8 it also deepens the water's blue and turns the wall at the pool's right edge orange-brown.</li>
+  <li><strong>Keep shipping</strong> (dE00 1.815, below the threshold) and drop the follow-up goal.</li>
+  <li><strong>None of these, try something else</strong>: another approach (for example tinting the water cells more, or lightening the bed under water), or a different threshold than 2.3.</li>
+</ul>
+</main>
+<script src="data.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const NAMES={'baseline-ambient015':'shipping','a-column':'a: column tint','c-k2':'c: chroma gain k=2','c-k4':'c: chroma gain k=4','c-k8':'c: chroma gain k=8','d-ambient025':'d: ambient 0.25','d-ambient035':'d: ambient 0.35','d-ambient050':'d: ambient 0.50','b-rb15075':'b: water R/B 0.75 (shipping water)','b-rb15060':'b: water R/B 0.60','b-rb15045':'b: water R/B 0.45','b-rb15030':'b: water R/B 0.30'};
+const SHIPPING='baseline-ambient015';
+const V=[...new Set(DATA.rows.map(r=>r.slug))];
+const SCENES=[...new Set(DATA.rows.map(r=>r.layout))];
+const label=scene=>{const [receiver,depth]=scene.split('-');return `${receiver}, ${depth} cells`};
+const row=(scene,v)=>DATA.rows.find(r=>r.layout===scene&&r.slug===v);
+const MODES={swipe:'Swipe',blink:'Blink',grid:'All options'};
+const st={scene:'sand-11',mode:'swipe',a:SHIPPING,b:'a-column',diff:false,split:.5,showB:false,z:1,cx:.5,cy:.5,bright:1};
+const src=(v,d)=>`img/${st.scene}-${v}${d&&v!==SHIPPING?'-diff-x8':''}.png`;
+let timer=null;
+
+function buttons(host,items,key){
+ for(const [k,text] of items){
+  const el=document.createElement('button');el.textContent=text;el.dataset.k=k;
+  el.onclick=()=>{st[key]=k;render()};
+  $(host).appendChild(el);
+ }
+}
+function place(){
+ const half=.5/st.z;
+ st.cx=Math.min(1-half,Math.max(half,st.cx));st.cy=Math.min(1-half,Math.max(half,st.cy));
+ const t=`translate(${(.5-st.cx*st.z)*100}%,${(.5-st.cy*st.z)*100}%) scale(${st.z})`;
+ for(const img of document.querySelectorAll('.view img')){img.style.transform=t;img.style.filter=`brightness(${st.bright})`}
+ $('zoom').value=st.z;$('zoomv').textContent=st.z.toFixed(2)+'x';$('brightv').textContent=st.bright.toFixed(2)+'x';
+}
+function view(){
+ const el=document.createElement('div');
+ el.className='view';
+ let last=null,moved=0;
+ el.onpointerdown=e=>{last=[e.clientX,e.clientY];moved=0;el.setPointerCapture(e.pointerId)};
+ el.onpointermove=e=>{
+  const r=el.getBoundingClientRect();
+  if(st.mode==='swipe'&&!last&&e.pointerType==='mouse'){setSplit(el,(e.clientX-r.left)/r.width);return}
+  if(!last)return;
+  moved+=Math.abs(e.clientX-last[0])+Math.abs(e.clientY-last[1]);
+  st.cx-=(e.clientX-last[0])/r.width/st.z;st.cy-=(e.clientY-last[1])/r.height/st.z;
+  last=[e.clientX,e.clientY];place();
+ };
+ el.onpointerup=e=>{if(last&&moved<4&&st.mode==='swipe'){const r=el.getBoundingClientRect();setSplit(el,(e.clientX-r.left)/r.width)}last=null};
+ el.onpointercancel=()=>{last=null};
+ el.addEventListener('wheel',e=>{
+  if(!e.ctrlKey&&!e.metaKey)return;
+  e.preventDefault();st.z=Math.min(12,Math.max(1,st.z*Math.exp(-e.deltaY*.01)));place();
+ },{passive:false});
+ return el;
+}
+function layer(el,v,d){const l=document.createElement('div');l.className='layer';const i=new Image();i.src=src(v,d);i.alt=`${label(st.scene)}, ${NAMES[v]}`;l.appendChild(i);el.appendChild(l);return l}
+function tag(el,text,side){const t=document.createElement('span');t.className='tag '+side;t.textContent=text;el.appendChild(t);return t}
+function setSplit(el,x){
+ st.split=Math.min(1,Math.max(0,x));
+ el.children[1].style.clipPath=`inset(0 0 0 ${st.split*100}%)`;
+ el.querySelector('.split').style.left=st.split*100+'%';
+}
+function heading(v){
+ const r=row(st.scene,v),name=document.createElement('div');name.className='name';name.textContent=NAMES[v];
+ const note=document.createElement('span');
+ note.textContent=` dE00 ${r.dE00}`+(r.reaches==='yes'?' reaches 2.3':r.reaches==='no'?' below 2.3':'');
+ if(r.reaches==='yes')note.className='hit';
+ name.appendChild(note);return name;
+}
+const bName=()=>NAMES[st.b]+(st.diff&&st.b!==SHIPPING?' (difference x8)':'');
+
+function render(){
+ clearInterval(timer);timer=null;
+ for(const [host,key] of [['scenes','scene'],['modes','mode']])
+  for(const el of $(host).querySelectorAll('button'))el.setAttribute('aria-pressed',el.dataset.k===st[key]);
+ $('a').value=st.a;$('b').value=st.b;$('pick').hidden=st.mode==='grid';
+ $('diff').setAttribute('aria-pressed',st.diff);
+ $('diff').textContent=st.mode==='grid'?'Show differences x8':'Show B as difference x8';
+ $('help').textContent={swipe:'Move the mouse or click to move the divider. Drag to pan. Zoom with the slider, or Ctrl or Cmd with scroll (trackpad pinch). Left and right arrow keys change B.',
+  blink:'A and B alternate in place. Press space to stop and flip by hand. Left and right arrow keys change B.',
+  grid:'All views pan and zoom together. Drag any of them. With differences on, shipping stays as the reference picture.'}[st.mode];
+ const stage=$('stage');stage.textContent='';stage.className=st.mode==='grid'?'grid':'';
+ if(st.mode==='grid'){
+  for(const v of V){
+   const card=document.createElement('div');
+   const el=view();layer(el,v,st.diff);card.append(heading(v),el);stage.appendChild(card);
+  }
+ }else{
+  const el=view();layer(el,st.a,false);const top=layer(el,st.b,st.diff);stage.appendChild(el);
+  if(st.mode==='swipe'){
+   const line=document.createElement('div');line.className='split';el.appendChild(line);
+   tag(el,'A: '+NAMES[st.a],'l');tag(el,'B: '+bName(),'r');setSplit(el,st.split);
+  }else{
+   const text=tag(el,'','l');
+   const show=()=>{top.style.visibility=st.showB?'visible':'hidden';text.textContent=st.showB?'B: '+bName():'A: '+NAMES[st.a]};
+   st.flip=()=>{st.showB=!st.showB;show()};show();
+   timer=setInterval(st.flip,700);
+  }
+ }
+ $('tableScene').textContent=label(st.scene);
+ const columns=['dE00','da','db','gain','control_dE00','L_dry','L_sub','reaches'];
+ const heads=['Option','dE00','da','db','gain','control dE00','L* dry','L* sub','reaches 2.3'];
+ $('table').innerHTML='<tr>'+heads.map(h=>`<th>${h}</th>`).join('')+'</tr>'+V.map(v=>{
+  const r=row(st.scene,v);
+  return `<tr><td>${NAMES[v]}</td>`+columns.map(c=>`<td${c==='reaches'&&r[c]==='yes'?' class="hit"':''}>${c==='reaches'&&r[c]==='-'?'not stated':r[c]}</td>`).join('')+'</tr>';
+ }).join('');
+ const patches=$('patches');patches.textContent='';
+ for(const v of V){
+  const card=document.createElement('div'),i=new Image();
+  i.src=`img/${st.scene}-${v}-matched.png`;i.alt=`${NAMES[v]}: dry patch and lightness-matched submerged patch`;
+  card.append(heading(v),i);patches.appendChild(card);
+ }
+ place();
+}
+buttons('scenes',SCENES.map(s=>[s,label(s)]),'scene');
+buttons('modes',Object.entries(MODES),'mode');
+for(const id of ['a','b']){
+ for(const v of V)$(id).add(new Option(NAMES[v],v));
+ $(id).onchange=e=>{st[id]=e.target.value;e.target.blur();render()};
+}
+$('recommendation').textContent=DATA.recommendation;
+$('zoom').oninput=e=>{st.z=+e.target.value;place()};
+$('bright').oninput=e=>{st.bright=+e.target.value;place()};
+$('diff').onclick=()=>{st.diff=!st.diff;render()};
+$('reset').onclick=()=>{st.z=1;st.cx=.5;st.cy=.5;st.bright=1;$('bright').value=1;st.split=.5;render()};
+addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.metaKey||e.altKey||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
+ const step={ArrowLeft:-1,ArrowRight:1}[e.key];
+ if(step){e.preventDefault();st.b=V[(V.indexOf(st.b)+step+V.length)%V.length];render()}
+ else if(e.key===' '&&st.mode==='blink'){e.preventDefault();clearInterval(timer);timer=null;st.flip()}
+});
+render();
+</script>
+</body>
+</html>

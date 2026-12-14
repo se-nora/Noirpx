@@ -88,7 +88,15 @@ is lethal; `streamed-descent-survivable-route` (Planning) covers it. Until
 `streamed-run-vitals-host`, the app shows full health and a dead character
 stands frozen.
 
+Also on this branch, outside the goal's scope: `scripts/hosted-test-watchdog.py`
+stops the hosted `AppleHostTests` host above 6 GiB of memory (exit 125). It
+guards against the published-bundle leak that
+`published-bundle-task-retention` fixes; the headroom under that cap has not
+been measured.
+
+QA skipped: review APPROVE and tester PASS give command results for all twelve
+criteria, and the diff touches no app-host, presentation or shader file.
 Unverified: the showcase video frames were not viewed; damage and death were not
-seen in the app (the direct muted launch was denied by permissions; a headless
-streamed-run launch reached play); no iPhone or performance measurement;
+seen in the app (a headless `streamed-run` session reached play with a full HP
+bar and no input sent); no iPhone or performance measurement;
 `AppleHostTests` ran in no pass stage and are left to the merge checks.

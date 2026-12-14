@@ -1,7 +1,7 @@
 ---
 id: audio-spatial-3d-doppler
 title: Doppler pitch shift on positional sounds
-status: todo
+status: inprogress
 priority: 28
 complexity: 3
 track: noita

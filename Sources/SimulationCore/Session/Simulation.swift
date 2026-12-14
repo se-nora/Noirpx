@@ -752,6 +752,14 @@ public struct Simulation {
         commands[command.tick, default: []].append(command)
     }
 
+    /// Drops every queued command and explosion: a streamed run whose player
+    /// died this tick keeps no write its creature step queued.
+    mutating func discardQueuedWrites() {
+        commands.removeAll()
+        pendingExplosions.removeAll()
+        explosionQueueHead = 0
+    }
+
     /// Game rules may remove sand after physics, before publishing the completed game tick.
     mutating func excavateSand(at position: CellPosition) {
         guard isInBounds(position), material(at: position) == .sand else { return }

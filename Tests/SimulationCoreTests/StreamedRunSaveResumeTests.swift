@@ -52,6 +52,8 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         var run = try StreamedRun(seed: Self.seed, start: .gallery(band: 0), workers: 1) {
             driver.residency(focus: $0)
         }
+        // A save drops creatures, so the exact resume runs without them.
+        run.testDisableCreatures()
         var settleTicks = 0
         while !run.character.grounded, settleTicks < 60 {
             try run.advance(horizontal: 0, jump: false) { driver.residency(focus: $0) }
@@ -159,6 +161,7 @@ final class StreamedRunSaveResumeTests: XCTestCase {
         let bytes = try codec.encode(run)
         var uninterrupted = run
         var restored = try codec.decode(bytes, workers: 4)
+        restored.testDisableCreatures()
         XCTAssertEqual(uninterrupted.workerCount, 1)
         XCTAssertEqual(restored.workerCount, 4)
         XCTAssertEqual(try codec.encode(restored), bytes, "the decoded run encodes to the saved bytes")

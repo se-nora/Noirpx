@@ -317,6 +317,18 @@ public struct StreamedWorld {
         set { simulation.ownerBodyCells = newValue }
     }
 
+    /// Runs `body` on the world's simulation between ticks: the streamed
+    /// run's creature step, which reads the completed tick and queues writes
+    /// for the next one.
+    mutating func withSimulation<R>(_ body: (inout Simulation) -> R) -> R {
+        body(&simulation)
+    }
+
+    /// Drops every queued command and explosion (`Simulation.discardQueuedWrites`).
+    mutating func discardQueuedWrites() {
+        simulation.discardQueuedWrites()
+    }
+
     public var stats: Stats {
         let resident = simulation.residentChunks
         let footprint = Footprint(resident)

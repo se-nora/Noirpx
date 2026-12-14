@@ -641,7 +641,7 @@ extension Creature {
     /// Heal all nearby allied creatures (within 8 cells Chebyshev).
     private mutating func healAllies(materialAt: (CellPosition) -> Material,
                                      result: inout TickResult) {
-        // Actual ally lookup happens in CaveRun.advanceCreatures where all creatures are visible.
+        // Actual ally lookup happens in CreatureTick.advance where all creatures are visible.
         // Here we just mark that heal was requested.
         result.healRequested = true
     }

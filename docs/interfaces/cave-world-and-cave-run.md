@@ -509,7 +509,9 @@ tick ends after step 7):
    pass, pickups, material damage, player statuses, fall damage, fall limit and
    completion steps below do not run.
 8. **Creature pass** (`advanceCreatures()`): spawns, AI, movement, hazards,
-   and projectile, explosion and bite damage. It runs with no creatures too,
+   and projectile, explosion and bite damage. The creature step itself is
+   `CreatureTick.advance`, which reads cells through `CaveCreatureCells`;
+   `CaveRun` adds loot, kills and the player's damage. It runs with no creatures too,
    because a blast or a shot can outlive every creature. Deaths of this tick
    leave their remains and loot after the projectile and explosion spawns (see
    [Creature death outputs](#creature-death-outputs)). The player's damage
@@ -577,7 +579,8 @@ snapshot tick.
 ### Creature death outputs
 
 Every creature that dies in the creature pass is processed exactly once, in
-ascending creature id, by `spawnDeathOutputs`. Each death leaves remains cells
+ascending creature id: `CreatureTick.advance` lays its remains, then
+`CaveRun.spawnDeathLoot` its loot. Each death leaves remains cells
 and spawns loot pickups.
 
 **Remains.** `CreatureRemains.layout(species:origin:isPlaceable:)` lists the

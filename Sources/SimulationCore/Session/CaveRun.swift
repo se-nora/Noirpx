@@ -527,263 +527,29 @@ public struct CaveRun {
     /// shot damage to the player follows the creature pass, which runs with no
     /// creatures too: a blast or a shot can outlive every creature.
     mutating func advanceCreatures() {
-        let bounds = Simulation.coordinateBounds
-                func materialAt(_ pos: CellPosition) -> Material { simulation.materialForGameplay(at: pos) }
-        let characterBody = creatures.isEmpty ? [] : character.bodyCells
-
-        // Projectiles that traversed a creature body this tick. Each projectile
-        // contributes one hit; the path includes the origin and impact cells.
-        // Hits and damageBonus are accumulated per damage type so a mixed-type
-        // volley in one tick cannot make an earlier hit inherit a later hit's type.
-        var projectileHitsByType: [UInt64: [DamageType: Int]] = [:]
-        var projectileDamageBonusByType: [UInt64: [DamageType: Int]] = [:]
-        // Glass cannon: the player's own hits count a second time. Kept apart so
-        // creature-owned shots in the same tick are not doubled.
-        var playerHitsByType: [UInt64: [DamageType: Int]] = [:]
-        var playerDamageBonusByType: [UInt64: [DamageType: Int]] = [:]
-        let glassCannon = activePerks.contains(.glassCannon)
-        // Player damage from creature shots that newly crossed the character body.
-        let playerBody = simulation.ownerBodyCells
-        var shotThousandths = 0
-        for path in simulation.lastProjectilePaths {
-            var shooterId: UInt64? = nil
-            if case .creature(let id, let kind) = path.owner {
-                shooterId = id
-                if !playerHitProjectileIds.contains(path.projectileId),
-                   path.cells.contains(where: playerBody.contains) {
-                    shotThousandths += species(for: kind).shotHitPoints * 1000
-                    playerHitProjectileIds.append(path.projectileId)
-                }
-            }
-            for creature in creatures where creature.alive && creature.id != shooterId {
-                if creature.bodyCells.contains(where: path.cells.contains) {
-                    projectileHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
-                    projectileDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
-                    if glassCannon && path.owner == .player {
-                        playerHitsByType[creature.id, default: [:]][path.damageType, default: 0] += 1
-                        playerDamageBonusByType[creature.id, default: [:]][path.damageType, default: 0] += path.damageBonus
-                    }
-                }
-            }
-        }
-
-        // A shot that is gone cannot cross the body again.
-        let liveProjectiles = simulation.projectiles
-        playerHitProjectileIds.removeAll { id in !liveProjectiles.contains { $0.id == id } }
-
-        let explosion = simulation.lastExplosionDamage
-        var biteThousandths = 0
-        var deathIndices: [Int] = []
-        var pendingProjectiles: [Creature.ProjectileSpawn] = []
-        var pendingExplosions: [Creature.ExplosionSpawn] = []
-        // Excavation tracking for this tick (per worm) and persistent totals.
-        var excavationTrackerThisTick: [UInt64: Int] = [:]
-        var allExcavations: [(creatureId: UInt64, cells: [CellPosition])] = []
-
-        // Iterate over all creatures to handle both advancement (for alive)
-        // and death/split logic (for creatures that died this tick or were already dead).
-        for index in creatures.indices {
-            var creature = creatures[index]
-            let wasAlive = creature.alive
-
-            if creature.alive {
-                let result = creature.advance(
-                    bounds: bounds,
-                    materialAt: materialAt,
-                    characterPosition: character.position,
-                    characterBody: characterBody
-                )
-
-                // Material-hazard damage (fire, acid, lava, etc.) applied inside creature.advance.
-                if result.materialDamage > 0 {
-                    let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
-                                                dy: Int8(clamping: creature.velocity.y))
-                    simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
-                                                     damage: result.materialDamage, velocity: velocity, kind: creature.kind)
-                }
-
-                // Collect attack outputs from the creature.
-                pendingProjectiles.append(contentsOf: result.projectileSpawns)
-                pendingExplosions.append(contentsOf: result.explosionSpawns)
-
-                // Collect burrower excavations.
-                if let excavations = result.excavations, !excavations.isEmpty {
-                    allExcavations.append((creature.id, excavations))
-                }
-
-                if creature.alive, let hitsByType = projectileHitsByType[creature.id] {
-                    var projectileHurt = false
-                    for (type, hits) in hitsByType.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-                        let bonus = projectileDamageBonusByType[creature.id]?[type] ?? 0
-                        let playerHits = playerHitsByType[creature.id]?[type] ?? 0
-                        let playerBonus = playerDamageBonusByType[creature.id]?[type] ?? 0
-                        let damage = (creature.projectileDamage + bonus) * hits
-                            + (creature.projectileDamage + playerBonus) * playerHits
-                        let result = creature.applyDamage(damage, type: type,
-                                                          source: .projectile, statusSource: .projectile)
-                        if result.healthDamage > 0 {
-                            projectileHurt = true
-                            let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
-                                                        dy: Int8(clamping: creature.velocity.y))
-                            simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
-                                                             damage: result.healthDamage, velocity: velocity, kind: creature.kind)
-                        }
-                        if !creature.alive { break }
-                    }
-                    if projectileHurt {
-                        simulation.emitSpellHitAudio(position: creature.position)
-                    }
-                    creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
-                }
-
-                if creature.alive, let explosion {
-                    if explosionReachesCreature(dx: creature.center.x - explosion.center.x,
-                                                dy: creature.center.y - explosion.center.y,
-                                                radius: explosion.radius) {
-                        let result = creature.applyDamage(explosion.power, type: explosion.damageType,
-                                                          source: .explosion, statusSource: .explosion)
-                        if result.healthDamage > 0 {
-                            let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
-                                                        dy: Int8(clamping: creature.velocity.y))
-                            simulation.emitCreatureHurtAudio(creatureId: creature.id, position: creature.position,
-                                                             damage: result.healthDamage, velocity: velocity, kind: creature.kind)
-                        }
-                        creature.hitFlashTicksRemaining = Creature.hitFlashDurationTicks
-                    }
-                }
-
-                // Apply charge dash movement with solid collision (step along path).
-                if let dash = result.chargeDash, creature.alive {
-                    let dir = dash.direction
-                    var dashPos = creature.position
-                    let spec = species(for: creature.kind)
-                    let dashDistance = max(1, spec.dashDistance)
-                    for _ in 0..<dashDistance {
-                        let nextPos = CellPosition(x: dashPos.x + dir, y: dashPos.y)
-                        // Stop if out of bounds.
-                        if nextPos.x < bounds.lowerBound || nextPos.x > bounds.upperBound { break }
-                        // Stop if solid material in the way.
-                        let mat = materialAt(nextPos)
-                        if mat.blocksCharacter { break }
-                        dashPos = nextPos
-                    }
-                    creature.position = dashPos
-                    creature.chargeDirection = nil // (already nil in executeAttack, but be safe)
-                }
-
-                // Heal requested: apply to nearby allies now.
-                if result.healRequested, creature.alive {
-                    let spec = species(for: creature.kind)
-                    for allyIndex in creatures.indices where creatures[allyIndex].id != creature.id && creatures[allyIndex].alive {
-                        var ally = creatures[allyIndex]
-                        let distance = max(abs(creature.center.x - ally.center.x),
-                                           abs(creature.center.y - ally.center.y))
-                        if distance <= 8 {
-                            ally.health = min(ally.maxHealth, ally.health + spec.healAmount)
-                            creatures[allyIndex] = ally
-                        }
-                    }
-                }
-
-                // One bite, then a pause that runs down whether or not the
-                // creature still touches or can attack.
-                if creature.bitePauseRemaining > 0 {
-                    creature.bitePauseRemaining -= 1
-                }
-                if creature.alive, result.contact, !result.attackBlocked, creature.bitePauseRemaining == 0 {
-                    let spec = species(for: creature.kind)
-                    if spec.biteHitPoints > 0 {
-                        let multiplier = creature.statuses[.berserk] != nil ? 2 : 1
-                        biteThousandths += multiplier * spec.biteHitPoints * 1000
-                        creature.bitePauseRemaining = spec.bitePauseTicks
-                    }
-                }
-            }
-
-            // Death handling: runs for creatures that died this tick (wasAlive && !creature.alive)
-            // or were already dead at start of tick (!wasAlive && !creature.alive).
-            if !creature.alive {
-                // Only process death effects once - use diedThisTick for creatures that died this tick,
-                // and a separate flag for creatures that were already dead.
-                // For manually killed creatures (tests), we process split on first advanceCreatures call.
-                let shouldProcessDeath = wasAlive || (creature.diedThisTick == false && creature.health <= 0)
-                if shouldProcessDeath {
-                    runKills += 1
-                    
-                    // Death audio for alive->dead transition (wasAlive && !creature.alive)
-                    if wasAlive {
-                        let velocity = CellVelocity(dx: Int8(clamping: creature.velocity.x),
-                                                    dy: Int8(clamping: creature.velocity.y))
-                        simulation.emitCreatureDeathAudio(creatureId: creature.id, position: creature.position, velocity: velocity, kind: creature.kind)
-                    }
-                    
-                    deathIndices.append(index)
-
-                    // Split-on-death: spawn children of this species' split profile.
-                    let speciesProfile = species(for: creature.kind).splitProfile
-                    if let profile = speciesProfile {
-                        let parentPos = creature.position
-                        var childrenSpawned = 0
-                        for offset in profile.childOffsets where childrenSpawned < profile.childCount {
-                            let childPos = CellPosition(x: parentPos.x + offset.x, y: parentPos.y + offset.y)
-                            if requestCreatureSpawn(kind: profile.childKind, at: childPos) != nil {
-                                childrenSpawned += 1
-                            }
-                        }
-                    }
-                    // Mark as processed so we don't double-split if advanceCreatures is called again.
-                    creature.diedThisTick = true
-                }
-            }
-
-            creatures[index] = creature
-        }
-
-        // Enforce excavation caps (per-tick per worm, per-worm total, global run cap)
-        // and enqueue spell commands for each allowed excavation.
-        let perWormPerTickCap = 3
-        let perWormTotalCap = 5000
-        let nextTick = simulation.snapshot.tick.addingReportingOverflow(1).partialValue
-        for (creatureId, cells) in allExcavations {
-            for cell in cells {
-                guard Simulation.coordinateBounds.contains(cell.x),
-                      Simulation.coordinateBounds.contains(cell.y) else { continue }
-                let mat = simulation.material(at: cell)
-                guard !mat.isIndestructible, !Material.isPassThrough(mat) else { continue }
-                let wormTickCount = excavationTrackerThisTick[creatureId, default: 0]
-                let wormTotal = wormExcavationTotals[creatureId, default: 0]
-                guard wormTickCount < perWormPerTickCap,
-                      wormTotal < perWormTotalCap,
-                      globalExcavatedCells < maxGlobalExcavations else { continue }
-                excavationTrackerThisTick[creatureId] = wormTickCount + 1
-                wormExcavationTotals[creatureId] = wormTotal + 1
-                globalExcavatedCells += 1
-                try? enqueueSpellCommand(SimulationCommand(tick: nextTick, position: cell, material: .empty))
-            }
-        }
-
-        // Spawn collected projectiles.
-        for spawn in pendingProjectiles {
-            if let blueprint = RecipeRegistry.blueprintById[spawn.blueprintId] {
-                _ = simulation.spawnProjectile(blueprint: blueprint, origin: spawn.origin,
-                                               target: spawn.target, owner: spawn.owner)
-            }
-        }
-
-        // Queue collected explosions (applied next simulation tick).
-        for explosion in pendingExplosions {
-            simulation.pendingExplosions.append(ExplosionInput(center: explosion.center,
-                                                               radius: explosion.radius,
-                                                               power: explosion.power))
-        }
-
-        spawnDeathOutputs(deathIndices.sorted { creatures[$0].id < creatures[$1].id },
-                          deathTick: simulation.snapshot.tick)
+        var state = CreatureTick.State(nextCreatureId: nextCreatureId,
+                                       playerHitProjectileIds: playerHitProjectileIds,
+                                       wormExcavationTotals: wormExcavationTotals,
+                                       globalExcavatedCells: globalExcavatedCells)
+        let rules = CreatureTick.Rules(glassCannon: activePerks.contains(.glassCannon),
+                                       maxAlive: maxAliveCreatures,
+                                       maxGlobalExcavations: maxGlobalExcavations)
+        let extents = worldCells
+        let tick = simulation.snapshot.tick
+        let creatureOutcome = CreatureTick.advance(creatures: &creatures, state: &state, simulation: &simulation,
+                                                   cells: CaveCreatureCells(), rules: rules, character: character,
+                                                   bounds: Simulation.coordinateBounds, extents: extents, tick: tick)
+        nextCreatureId = state.nextCreatureId
+        playerHitProjectileIds = state.playerHitProjectileIds
+        wormExcavationTotals = state.wormExcavationTotals
+        globalExcavatedCells = state.globalExcavatedCells
+        runKills += creatureOutcome.kills
+        spawnDeathLoot(creatureOutcome.deaths, deathTick: tick)
 
         // Player damage, applied after the pass so a creature that died this
         // tick has not bitten. Bites and shots of one tick add up.
         if !activePerks.contains(.meleeImmunity) {
-            damagePlayer(thousandths: biteThousandths, cause: .contact)
+            damagePlayer(thousandths: creatureOutcome.biteThousandths, cause: .contact)
         }
 
         // Every blast of this tick that reaches the body, sized by its radius.
@@ -791,7 +557,8 @@ public struct CaveRun {
         if !character.perkExplosionImmunity {
             var blastThousandths = 0
             for event in simulation.explosionDamageEvents
-            where blastReachesBody(center: event.center, radius: event.radius) {
+            where CreatureTick.blastReachesBody(center: event.center, radius: event.radius,
+                                                characterPosition: character.position) {
                 let hitPoints = min(CaveRun.maxExplosionHitPoints,
                                     CaveRun.explosionHitPointsPerRadiusCell * event.radius)
                 blastThousandths += hitPoints * 1000
@@ -800,7 +567,7 @@ public struct CaveRun {
             damagePlayer(thousandths: blastThousandths, cause: .explosion)
         }
 
-        damagePlayer(thousandths: shotThousandths, cause: .creatureProjectile)
+        damagePlayer(thousandths: creatureOutcome.shotThousandths, cause: .creatureProjectile)
 
         // A blast that reached the body stuns it, unless the tick's damage ended the run.
         if blastReached {
@@ -815,12 +582,10 @@ public struct CaveRun {
         simulation.lastProjectilePaths.removeAll(keepingCapacity: true)
     }
 
-    /// Whether a blast of `radius` cells around `center` reaches any body cell.
-    private func blastReachesBody(center: CellPosition, radius: Int) -> Bool {
-        let origin = character.position
-        let dx = center.x - min(max(center.x, origin.x), origin.x + FixtureCharacter.width - 1)
-        let dy = center.y - min(max(center.y, origin.y), origin.y + FixtureCharacter.height - 1)
-        return dx * dx + dy * dy <= radius * radius
+    /// The world's cells, which bound creature bodies and death remains.
+    private var worldCells: CellRect {
+        let extents = world.extents
+        return CellRect(minX: extents.minX, minY: extents.minY, maxX: extents.maxX, maxY: extents.maxY)
     }
 
     /// Session-level digest for replay verification. `SimulationSnapshot.digest`
@@ -833,61 +598,16 @@ public struct CaveRun {
     /// from offset 0):
     ///   - simulation.snapshot.digest (word)
     ///   - healthThousandths (word)
-    ///   - creature count (word)
-    ///   - per creature, ascending id:
-    ///     id (word), kind index (word), state index (word),
-    ///     position.x (word, two's-complement Int64 bit pattern),
-    ///     position.y (word, two's-complement Int64 bit pattern),
-    ///     direction (word, two's-complement Int64 bit pattern),
-    ///     health (word), armor (word),
-    ///     damageCooldown (word), stateTicks (word), phase (word), movementPhase (word),
-    ///     bitePauseRemaining (word), statuses count (word)
-    ///   - per active status, rawValue order:
-    ///     status rawValue (word), remainingTicks (word, two's-complement),
-    ///     source rawValue (word), potency (word, two's-complement)
-    ///   - only while the player has a status: player statuses count (word),
-    ///     then per active status the same four words
+    ///   - the creatures (`CreatureTick.appendCreatures`)
+    ///   - only while the player has a status: the player statuses
+    ///     (`CreatureTick.appendStatuses`)
     public var sessionDigest: UInt64 {
         var digest: UInt64 = 0
         digest = fnv1aAppendWord(digest, simulation.snapshot.digest)
         digest = fnv1aAppendWord(digest, UInt64(healthThousandths))
-        digest = fnv1aAppendWord(digest, UInt64(creatures.count))
-        for creature in creatures.sorted(by: { $0.id < $1.id }) {
-            digest = fnv1aAppendWord(digest, creature.id)
-            digest = fnv1aAppendWord(digest, UInt64(Creature.Kind.allCases.firstIndex(of: creature.kind) ?? 0))
-            digest = fnv1aAppendWord(digest, UInt64(Creature.State.allCases.firstIndex(of: creature.state) ?? 0))
-            // Signed fields are hashed via their two's-complement bit pattern so
-            // negative coordinates and direction == -1 do not trap.
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.position.x)))
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.position.y)))
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.direction)))
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.health)))
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.armor)))
-            // Fields that drive future ticks so replay equality cannot hold while
-            // movement/damage diverges.
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.damageCooldown)))
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.stateTicks)))
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.phase)))
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.movementPhase)))
-            digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(creature.bitePauseRemaining)))
-            digest = fnv1aAppendStatuses(digest, creature.statuses)
-        }
+        digest = CreatureTick.appendCreatures(digest, creatures)
         if playerStatuses.count > 0 {
-            digest = fnv1aAppendStatuses(digest, playerStatuses)
-        }
-        return digest
-    }
-
-    /// The status count, then four words per active status in rawValue order.
-    private func fnv1aAppendStatuses(_ hash: UInt64, _ statuses: StatusSlots) -> UInt64 {
-        var digest = fnv1aAppendWord(hash, UInt64(statuses.count))
-        for status in CreatureStatus.allCases {
-            if let effect = statuses[status] {
-                digest = fnv1aAppendWord(digest, UInt64(effect.status.rawValue))
-                digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(effect.remainingTicks)))
-                digest = fnv1aAppendWord(digest, UInt64(effect.source.rawValue))
-                digest = fnv1aAppendWord(digest, UInt64(bitPattern: Int64(effect.potency)))
-            }
+            digest = CreatureTick.appendStatuses(digest, playerStatuses)
         }
         return digest
     }
@@ -895,35 +615,17 @@ public struct CaveRun {
     /// Horizontal offsets from the dead creature's center for drop k of a death.
     private static let dropOffsets = [0, 1, -1, 2]
 
-    /// Leaves remains and spawns loot pickups for the creatures at
-    /// `deathIndices`, which the caller orders by ascending creature id. A
-    /// per-call claimed set keeps same-tick deaths from painting the same cell.
-    private mutating func spawnDeathOutputs(_ deathIndices: [Int], deathTick: UInt64) {
-        guard !deathIndices.isEmpty else { return }
+    /// Spawns loot pickups for `deaths`, which `CreatureTick.advance` orders by
+    /// ascending creature id.
+    private mutating func spawnDeathLoot(_ deaths: [Creature], deathTick: UInt64) {
+        guard !deaths.isEmpty else { return }
         let extents = world.extents
-        let characterCells = character.bodyCells
-        var claimed: Set<CellPosition> = []
-        for index in deathIndices {
-            let dead = creatures[index]
+        for dead in deaths {
             let deadSpecies = species(for: dead.kind)
-            let remains = CreatureRemains.layout(species: deadSpecies, origin: dead.position) { cell in
-                guard cell.x >= extents.minX, cell.x <= extents.maxX,
-                      cell.y >= extents.minY, cell.y <= extents.maxY else { return false }
-                let material = simulation.materialForGameplay(at: cell)
-                guard material == .empty || Material.isPassThrough(material) else { return false }
-                guard !characterCells.contains(cell), !claimed.contains(cell) else { return false }
-                return !creatures.contains { $0.contains(cell) }
-            }
-            for cell in remains {
-                claimed.insert(cell.position)
-            }
-            enqueueRemains(remains)
-
             let lootSeed = LootTable.seed(runSeed: seed, creatureId: dead.id, deathTick: deathTick)
             let drops = LootTable.deathDrops(for: deadSpecies, partLoot: WandPartDropTable.loot(for: dead.kind),
                                              carriedFlask: dead.carriedFlask, seed: lootSeed,
                                              level: level, creatureId: dead.id)
-            creatures[index].carriedFlask = nil
             for (k, drop) in drops.enumerated() {
                 let x = dead.center.x + CaveRun.dropOffsets[k % CaveRun.dropOffsets.count]
                 let y = dead.position.y + dead.height
@@ -931,17 +633,6 @@ public struct CaveRun {
                                             y: min(max(y, extents.minY), extents.maxY))
                 appendPickup(drop, at: position)
             }
-        }
-    }
-
-    /// Writes a death's remains through the ordinary material command path
-    /// (tick+1 paint commands, subject to the per-tick command truncation).
-    private mutating func enqueueRemains(_ cells: [RemainsCell]) {
-        guard !cells.isEmpty else { return }
-        let (tick, overflow) = simulation.snapshot.tick.addingReportingOverflow(1)
-        guard !overflow else { return }
-        for cell in cells {
-            try? simulation.enqueue(SimulationCommand(tick: tick, position: cell.position, material: cell.material))
         }
     }
 
@@ -1825,48 +1516,11 @@ public struct CaveRun {
     /// Returns the assigned creature ID, or `nil` if cap reached or placement invalid.
     @discardableResult
     mutating func requestCreatureSpawn(kind: Creature.Kind, at position: CellPosition, direction: Int = 1) -> UInt64? {
-        // Cap check: count alive creatures
-        var aliveCount = 0
-        for c in creatures where c.alive { aliveCount += 1 }
-        guard aliveCount < maxAliveCreatures else { return nil }
-
-        let speciesEntry = species(for: kind)
-
-        // Bounds check per body rect against world extents
-        let ext = world.extents
-        for dy in 0..<speciesEntry.height {
-            for dx in 0..<speciesEntry.width {
-                let cell = CellPosition(x: position.x + dx, y: position.y + dy)
-                guard cell.x >= ext.minX && cell.x <= ext.maxX &&
-                      cell.y >= ext.minY && cell.y <= ext.maxY else { return nil }
-            }
-        }
-
-        // Exclude character body overlap
-        let characterBody = character.bodyCells
-        for dy in 0..<speciesEntry.height {
-            for dx in 0..<speciesEntry.width {
-                let cell = CellPosition(x: position.x + dx, y: position.y + dy)
-                if characterBody.contains(cell) { return nil }
-            }
-        }
-
-        // Exclude overlap with existing alive creatures
-        for existing in creatures where existing.alive {
-            let existingSpecies = species(for: existing.kind)
-            let overlap = position.x < existing.position.x + existingSpecies.width
-                && existing.position.x < position.x + speciesEntry.width
-                && position.y < existing.position.y + existingSpecies.height
-                && existing.position.y < position.y + speciesEntry.height
-            if overlap { return nil }
-        }
-
-        let id = nextCreatureId
-        nextCreatureId &+= 1
-        var c = Creature(id: id, kind: kind, position: position, direction: direction)
-        c.movementStepper = MovementStepperFactory.stepper(for: speciesEntry)
-        creatures.append(c)
-        return id
+        let bounds = worldCells
+        let maxAlive = maxAliveCreatures
+        return CreatureTick.requestSpawn(kind: kind, at: position, direction: direction, creatures: &creatures,
+                                         nextCreatureId: &nextCreatureId, character: character,
+                                         bounds: bounds, maxAlive: maxAlive)
     }
 
     /// Public: returns the creature with `id`, or nil if not found.

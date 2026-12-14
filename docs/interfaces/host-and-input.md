@@ -481,7 +481,7 @@ not play until `audio-contact-emitters` lands.
 
 **Event contract.** `AudioEvent.creatureHurt` and `.creatureDeath` carry
 `kind: Creature.Kind`. `Simulation.emitCreatureHurtAudio` /
-`emitCreatureDeathAudio` emit them from `CaveRun.advanceCreatures` at 3 hurt
+`emitCreatureDeathAudio` emit them from `CreatureTick.advance` at 3 hurt
 sites (material hazard, projectile, explosion) and 1 death site. Parent death
 audio fires at `wasAlive && !creature.alive`, before split-on-death children
 spawn. After the tick's last step `CaveRun` emits the player's summed gold once,

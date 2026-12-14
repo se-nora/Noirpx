@@ -1700,6 +1700,28 @@ delivery moves its file to `Goals/Merged/<version>.<id>.md` with a `## Result`.
 
 ## Consequential decisions
 
+- **Creature pathfinding grid:** A* runs on 8-cell tiles, and a tile is a wall
+  below 24 open cells, so a stray rock cell does not close it and a 5-cell
+  tunnel stays open. Tile classes are cached for 64 to 127 ticks (1 to 2 s),
+  spread by tile index, instead of being re-read every tick or invalidated by a
+  terrain change feed that does not exist: world reads through `Simulation`
+  (about 36 ns per cell) dominate the cost, and this lifetime cuts them from
+  about 13,700 to 2,300 cells per tick after warm-up; a follower must therefore
+  check the cells ahead and fall back to stepping, for new walls and new
+  hazards alike. The start and goal tiles are admitted
+  even when they read as walls, so a target standing on a thick floor is
+  reachable. The default node cap is 250, not 2000, because the slowest ticks
+  are those that classify tiles for the first time, at a cost that grows with
+  the cap and does not depend on the lifetime: with 50 requesters on the
+  1024 x 512 cave, p95 measures 640-806 us at load averages 10-32 and 823-908 us
+  at 30-39 on a Mac (not iPhone evidence), against 745-910 us at cap 300 and
+  about 1.3 ms at cap 1024. The cap can rise once a first read is cheaper (a
+  faster cell read or a per-tile read contract) or counts against the step's
+  budget. At that cap 8 ticks give 2000 nodes, fewer than the 8192 tiles of a
+  1024 x 512 cave, so a long or unreachable search at the head of the queue
+  whose goal tile changes every 8 ticks can hold back the requesters behind it,
+  and 42 of 50 requesters find a path within 200 ticks. See
+  [creature pathfinding](docs/interfaces/cave-world-and-cave-run.md#creature-pathfinding).
 - **Explosion camera shake radius formula (goal `explosion-camera-shake`, 2026-12-09):** The shake radius is computed from the blast flash bounding box as half the larger side, minimum 1.0 cell. No additional scale factor is applied. The raw radius is passed to CameraController, which applies its own trauma formula. If the radius formula changes, update `RenderFrameBuilder.computeExplosionCameraEvent` and re-verify with `CameraInterpolationTests.testExplosionTraumaFalloff`.
 - **Streamed world bands and pocket palette:** the streamed world stacks one
   band per `CaveBiomeRoster` biome, in roster order, with hard boundaries and

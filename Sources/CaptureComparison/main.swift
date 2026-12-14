@@ -118,8 +118,8 @@ struct BeaconCapture {
     let hudEnabled: Bool
     let viewport: FixtureViewport
     var character: FixtureCharacter
-    var challenge: BeaconRun?
-    var simulation: Simulation
+    var challenge: BeaconRun
+    var simulation: Simulation { challenge.simulation }
 
     init(width: Int, height: Int, seed: UInt64, version: String, hudEnabled: Bool) throws {
         self.width = width
@@ -138,7 +138,6 @@ struct BeaconCapture {
             throw NSError(domain: "capture", code: 1, userInfo: [NSLocalizedDescriptionKey: "Failed to create viewport"])
         }
         self.viewport = vp
-        self.simulation = run.simulation
     }
 
     mutating func captureFrame() -> [UInt8] {
@@ -150,7 +149,7 @@ struct BeaconCapture {
         // through the HUD canvas (`HeadlessHUD`), so frames show the HUD the launched game shows.
         var outPixels = upscaleNearest(lit, fromWidth: viewport.columns, fromHeight: viewport.rows, toWidth: width, toHeight: height)
         guard hudEnabled else { return outPixels }
-        guard let run = challenge else { return outPixels }
+        let run = challenge
         // The HUD canvas for the output size, as the app builds it for its drawable.
         guard let canvas = HUDCanvas(destinationWidth: width, destinationHeight: height) else { return outPixels }
         let collectedBeacons = run.collected.filter { $0 }.count
@@ -186,11 +185,8 @@ struct BeaconCapture {
 
     mutating func advanceTick(horizontal: Int, jump: Bool, pulse: Bool) throws {
         let activeChunks = viewport.activeChunks
-        guard var run = challenge else { return }
-        try run.advance(horizontal: horizontal, jump: jump, pulse: pulse, activeChunks: activeChunks)
-        self.challenge = run
-        self.character = run.character
-        self.simulation = run.simulation
+        try challenge.advance(horizontal: horizontal, jump: jump, pulse: pulse, activeChunks: activeChunks)
+        self.character = challenge.character
     }
 
     mutating func runAuto(ticks: Int) throws -> [[UInt8]] {

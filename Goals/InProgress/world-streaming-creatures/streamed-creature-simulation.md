@@ -1,7 +1,7 @@
 ---
 id: streamed-creature-simulation
 title: Simulate and show creatures in the streamed run
-status: todo
+status: inprogress
 priority: 18
 complexity: 8
 track: noita

@@ -69,9 +69,9 @@ final class GameModelSettingsDispatchTests: XCTestCase {
         let model = makeModel()
         model.handleActionTag(.titleSettings)
 
-        model.handleActionTag(.setMasterVolume(1.0))
-        model.handleActionTag(.setSfxVolume(1.0))
-        model.handleActionTag(.setMusicVolume(1.0))
+        for tag in sliderTags(percent: 100) {
+            model.handleActionTag(tag)
+        }
 
         let state = model.displayState
         XCTAssertNotNil(state)
@@ -108,13 +108,77 @@ final class GameModelSettingsDispatchTests: XCTestCase {
         let model = makeModel()
         model.handleActionTag(.titleSettings)
 
-        model.handleActionTag(.setMasterVolume(0.5))
-        model.handleActionTag(.setSfxVolume(0.3))
-        model.handleActionTag(.setMusicVolume(0.7))
+        for (slider, percent) in [50, 30, 70].enumerated() {
+            model.handleActionTag(sliderTags(percent: percent)[slider])
+        }
 
         XCTAssertEqual(model.displayState!.masterVolume, 0.5, accuracy: 0.001)
         XCTAssertEqual(model.displayState!.sfxVolume, 0.3, accuracy: 0.001)
         XCTAssertEqual(model.displayState!.musicVolume, 0.7, accuracy: 0.001)
+    }
+
+    // MARK: - Volume sliders
+
+    private func makeModel(audioStorage: AudioRouter.AudioSettingsStorage) -> GameModel {
+        GameModel(settingsStorage: InMemorySettingsStorage(),
+                  audioEngine: AudioEngine(router: AudioRouter(storage: audioStorage),
+                                           engineStartMode: .disabled))
+    }
+
+    /// The Master, SFX and Music slider tags as a press at `percent` sends them.
+    private func sliderTags(percent: Int) -> [DisplayActionTag] {
+        [.adjustMasterVolume(trackX: 0, trackY: 0, trackW: 100, trackH: 8, thumbSize: 10, progress: percent),
+         .adjustSfxVolume(trackX: 0, trackY: 0, trackW: 100, trackH: 8, thumbSize: 10, progress: percent),
+         .adjustMusicVolume(trackX: 0, trackY: 0, trackW: 100, trackH: 8, thumbSize: 10, progress: percent)]
+    }
+
+    private func volumes(of model: GameModel) -> [Float] {
+        [model.masterVolume, model.sfxVolume, model.musicVolume]
+    }
+
+    func testEachSliderSetsOnlyItsOwnVolume() {
+        let model = makeModel(audioStorage: InMemoryAudioSettingsStorage())
+        for percent in [0, 25, 50, 75, 100] {
+            for (slider, tag) in sliderTags(percent: percent).enumerated() {
+                var expected = volumes(of: model)
+                expected[slider] = Float(percent) / 100
+                model.handleActionTag(tag)
+                XCTAssertEqual(volumes(of: model), expected, tag.jsonString)
+            }
+        }
+    }
+
+    func testSliderVolumesPersistToANewRouterAndModel() throws {
+        let suite = "noirpx-slider-tests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let writer = makeModel(audioStorage: UserDefaultsStorage(defaults))
+        for (slider, percent) in [25, 53, 75].enumerated() {
+            writer.handleActionTag(sliderTags(percent: percent)[slider])
+        }
+
+        let reader = makeModel(audioStorage: UserDefaultsStorage(defaults))
+        XCTAssertEqual(volumes(of: reader), [0.25, 0.53, 0.75])
+    }
+
+    func testSlidersAreAccessibleWithLabelHintAndValue() throws {
+        let model = makeModel(audioStorage: InMemoryAudioSettingsStorage())
+        model.handleActionTag(.titleSettings)
+        for (slider, percent) in [25, 53, 75].enumerated() {
+            model.handleActionTag(sliderTags(percent: percent)[slider])
+        }
+        let state = try XCTUnwrap(model.displayState)
+
+        let regions = HUDLayout.settingsScreen(width: 480, height: 270, state: state).items.compactMap { item -> HitRegion? in
+            if case .hitRegion(let rect, let tag) = item, tag.isSliderDrag { return HitRegion(rect: rect, tag: tag) }
+            return nil
+        }
+        let specs = HUDAccessibility.elementSpecs(for: regions, state: state)
+
+        XCTAssertEqual(specs.map(\.label), ["Master volume", "Sound effects volume", "Music volume"])
+        XCTAssertEqual(specs.map(\.hint), ["Adjusts master volume", "Adjusts sound effects volume", "Adjusts music volume"])
+        XCTAssertEqual(specs.map(\.value), ["25%", "53%", "75%"])
     }
 
     // MARK: - Settings tab switching

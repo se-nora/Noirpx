@@ -69,3 +69,28 @@ volume from the click position within the slider track bounds.
   - Music slider movable to 25%, 50%, 75%, 100%
   - Volume persists after app restart
   - Accessibility voiceover reads correct values
+
+## Result
+
+The Master, SFX and Music sliders in Settings now set the volume from where they are
+clicked or dragged (0 to 100%), on macOS and iOS (iOS is compiled only, never run). A
+left-button press that starts on a slider (and, by the same code, a touch on iOS)
+drives only that slider until release, even past its track or the panel, and never
+paints the world or activates another control. The value shown matches the value set, and each slider's accessibility
+value is its percentage.
+
+No showcase scenario: sandbox scenarios cannot express the Settings screen.
+
+Checked: unit tests including a regression test that fails on `main`; macOS host tests
+that press, drag and release through the real input view; persistence through a fresh
+router and model on the same stored settings; an iOS Simulator build; headless captures
+of clicks at 25, 50, 75 and 100%.
+
+Not verified: dragging by hand in the running app (the headless drag command was denied),
+any iOS behaviour at runtime (tap or drag), audible volume, VoiceOver by hand, a screen
+recording, and relaunching the real app.
+
+Known limits, filed as follow-up goals: VoiceOver presents the sliders as buttons with no
+increment or decrement action, so a VoiceOver user cannot choose a volume (activating a
+slider sets it to its middle); a right-click on the HUD still casts, as before. Pressing
+Escape during a drag is untested.

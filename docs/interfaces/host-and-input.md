@@ -577,8 +577,9 @@ with the first world frame published), with a 60 000 ms default timeout.
 `ui` lists each HUD element a click would reach: `tag`
 (`DisplayActionTag.jsonString`), `rect` in capture pixels, and `label`; panel
 backgrounds and covered elements are omitted. `click-tag` clicks the centre of
-a listed element. `state` reports the screen, loading stage, error, seed, tick,
-seed-entry text, frame, pointer, size, held input and recording. `dig-to-exit`
+a listed element. `click-tag` finds a slider by its type and track, whatever
+its stored percentage. `state` reports the screen, loading stage, error, seed,
+tick, seed-entry text, frame, pointer, size, held input and recording. `dig-to-exit`
 paints a shaft of empty cells under a Cave Run's character down past the exit
 band, over the next ticks, and fails outside a played Cave Run; it exists to
 reach the sanctuary without aiming drags. `grant-gold N` (1...1000000, headless

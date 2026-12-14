@@ -50,6 +50,13 @@ aim, cast); a press elsewhere goes to the world.
   `DisplayActionTag.releaseAction(pressed:released:)`, which is non-nil only
   for a wand slot dragged onto a wand drop target, so a wand edit works as
   tap-tap or drag-and-drop.
+- **Sliders**: the volume tags (`adjustMasterVolume`, `adjustSfxVolume`,
+  `adjustMusicVolume`) carry their track geometry and a 0...100 progress.
+  `hitTest` sets the progress from x (`DisplayActionTag.sliderTag(atListX:)`).
+  A press that starts on a slider captures it: until release only x drives it
+  (`MetalRenderer.sliderDrag`), clamped to the track, over any other region or
+  off the HUD. A slider is identified by its case and geometry, not by its
+  progress.
 - **`handleActionTag` is exhaustive**: every tag has an explicit case, with no
   default. Tags with no current emitter are explicit no-ops.
 - **Accessibility**: `HUDAccessibility` gives every tag a label and hint (and a

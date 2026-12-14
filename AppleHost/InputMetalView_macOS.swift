@@ -292,6 +292,12 @@ final class InputMetalView: MTKView, InputMetalViewProtocol {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        // A press that began on a slider captures it: only x drives it.
+        if let pressed = hudPressTag, pressed.isSliderDrag {
+            let x = Int(convert(event.locationInWindow, from: nil).x - bounds.minX)
+            if let tag = (delegate as? MetalRenderer)?.sliderDrag(pressed, toX: x, view: self) { onActionTag?(tag) }
+            return
+        }
         // A press that began on the HUD never paints, wherever it is dragged.
         guard hudPressTag == nil else { return }
         paint(event)

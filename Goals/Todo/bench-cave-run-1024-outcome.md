@@ -8,7 +8,7 @@ track: perf
 depends: []
 blocked-by: []
 areas: [perf, tests-infra]
-runner: claude
+runner: opencode
 ---
 
 ## Why

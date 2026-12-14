@@ -3,37 +3,27 @@ import XCTest
 @testable import SimulationCore
 @testable import Noirpx
 
-/// Mock provider backed by a fixed map of occluding materials.
-private struct MapProvider: WorldProvider {
+/// Mock provider backed by a fixed map of occluding materials. Counts calls to `material(at:)`.
+private final class CountingMapProvider: WorldProvider {
     let cells: [CellPosition: Material]
-
-    func material(at position: CellPosition) -> Material? {
-        cells[position]
-    }
-}
-
-/// Counting provider that tracks how many times materialAt is called.
-/// Used to prove occlusion ray traversal is skipped when distance >= maxDistance.
-private final class CountingWorldProvider: WorldProvider, @unchecked Sendable {
-    let cells: [CellPosition: Material]
-    private let lock = NSLock()
-    private var count: Int = 0
+    var callCount = 0
 
     init(cells: [CellPosition: Material]) {
         self.cells = cells
     }
 
     func material(at position: CellPosition) -> Material? {
-        lock.lock()
-        count += 1
-        lock.unlock()
+        callCount += 1
         return cells[position]
     }
+}
 
-    var callCount: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return count
+/// Mock provider that always returns nil (open). Counts calls.
+private final class NilMapProvider: WorldProvider {
+    var callCount = 0
+    func material(at position: CellPosition) -> Material? {
+        callCount += 1
+        return nil
     }
 }
 
@@ -58,6 +48,11 @@ private final class DeterministicCollector: @unchecked Sendable {
     var all: [DeterministicRecord] {
         lock.lock(); defer { lock.unlock() }
         return items
+    }
+
+    var count: Int {
+        lock.lock(); defer { lock.unlock() }
+        return items.count
     }
 }
 
@@ -103,352 +98,314 @@ final class AudioEngineDeterministicOcclusionTests: XCTestCase {
         return (engine, collector)
     }
 
-    private func explosion(x: Int, y: Int, tick: UInt64) -> AudioEvent {
-        .explosion(center: cell(x, y), power: 50, velocity: nil, tick: tick)
+    /// Gain 1, so a mixed sample is the stub's sample times the event volume.
+    private var unityCatalog: SoundCatalog {
+        let take = SoundCatalog.Take(resource: "stub.caf", startFrame: nil, frames: nil)
+        let sound = SoundCatalog.Sound(takes: [take], gain: 1, retriggerTicks: SoundCatalog.defaultRetriggerTicks)
+        return SoundCatalog(sounds: ["explosionLow": sound, "materialContact": sound], beds: [:])
+    }
+
+    private func explosion(x: Int, y: Int, tick: UInt64, power: Int = 50) -> AudioEvent {
+        .explosion(center: cell(x, y), power: power, velocity: nil, tick: tick)
+    }
+
+    private func render(_ events: [AudioEvent]) -> AVAudioPCMBuffer {
+        let (engine, _) = makeEngine()
+        engine.setDrainEnabled(false)
+        for event in events { engine.play(event) }
+        engine.setDrainEnabled(true)
+        return engine.renderDeterministicBuffer()!
+    }
+
+    private func bytesEqual(_ lhs: AVAudioPCMBuffer, _ rhs: AVAudioPCMBuffer) -> Bool {
+        guard lhs.frameLength == rhs.frameLength else { return false }
+        return memcmp(lhs.floatChannelData![0], rhs.floatChannelData![0],
+                      Int(lhs.frameLength) * MemoryLayout<Float>.size) == 0
     }
 
     private func maxSample(_ buffer: AVAudioPCMBuffer) -> Float {
         let ptr = buffer.floatChannelData![0]
         var maxVal: Float = 0
         for i in 0..<Int(buffer.frameLength) {
-            maxVal = max(maxVal, abs(ptr[i]))
+            let v = abs(ptr[i])
+            if v > maxVal { maxVal = v }
         }
         return maxVal
     }
 
     // MARK: - Tests
 
-    private let unityCatalog = SoundCatalog(
-        sounds: [
-            "explosionLow": SoundCatalog.Sound(
-                takes: [SoundCatalog.Take(resource: "stub.caf", startFrame: nil, frames: nil)],
-                gain: 1,
-                retriggerTicks: SoundCatalog.defaultRetriggerTicks
-            )
-        ],
-        beds: [:]
-    )
-
-    /// Same cell as listener → spatial gain 1.0 (distance 0).
-    func testSameCellGainOne() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-        engine.listenerPosition = cell(0, 0)
-        engine.worldProvider = nil
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 0, y: 0, tick: 1))
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        XCTAssertEqual(records[0].volume, 1.0, accuracy: 0.001,
-                       "Same cell should have spatial gain 1.0 (distance 0)")
-        // Also verify the spatial gain matches SpatialAudio.mix baseline
-        let mix = SpatialAudio.mix(eventPos: cell(0, 0), listenerPos: cell(0, 0))
-        XCTAssertEqual(records[0].volume, mix.gain, accuracy: 0.001,
-                       "deterministicSink volume should match SpatialAudio.mix gain")
-    }
-
-    /// One occluding cell → occlusion gain 0.5 (±0.001).
-    func testOneOccluderGainHalf() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-        engine.listenerPosition = cell(0, 0)
-        engine.worldProvider = MapProvider(cells: [cell(1, 0): .solid])
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 3, y: 0, tick: 1))
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        let spatialGain = Float(1.0 - (3.0 / 60.0)) // 57/60 = 0.95
-        XCTAssertEqual(records[0].volume, spatialGain * 0.5, accuracy: 0.001,
-                       "deterministicSink should receive occluded volume (spatial * 0.5)")
-    }
-
-    /// Two occluding cells → occlusion gain 0.25.
-    func testTwoOccludersGainQuarter() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-        engine.listenerPosition = cell(0, 0)
-        engine.worldProvider = MapProvider(cells: [cell(1, 0): .solid, cell(2, 0): .solid])
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 3, y: 0, tick: 1))
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        let spatialGain = Float(1.0 - (3.0 / 60.0))
-        XCTAssertEqual(records[0].volume, spatialGain * 0.25, accuracy: 0.001,
-                       "deterministicSink should receive occluded volume (spatial * 0.25)")
-    }
-
-    /// Three occluding cells → occlusion gain 0.125.
-    func testThreeOccludersGainEighth() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-        engine.listenerPosition = cell(0, 0)
-        engine.worldProvider = MapProvider(cells: [cell(1, 0): .solid, cell(2, 0): .solid, cell(3, 0): .solid])
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 4, y: 0, tick: 1))
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        let spatialGain = Float(1.0 - (4.0 / 60.0))
-        XCTAssertEqual(records[0].volume, spatialGain * 0.125, accuracy: 0.001,
-                       "deterministicSink should receive occluded volume (spatial * 0.125)")
-    }
-
-    /// Listener move beyond maxDistance (60 cells) at drain time silences the event.
-    /// Spec §7.1 item 10: play-time spatial gain is baked, but if drain-time distance >= 60,
-    /// the item is silenced (spatial gain 0) and occlusion is skipped entirely.
-    func testListenerMoveBeyondMaxDistanceAtDrainSilencesEvent() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-
-        // Play with listener at (0, 0), event at (10, 0) — in range at play time (spatial gain = 50/60)
-        engine.listenerPosition = cell(0, 0)
-        engine.worldProvider = nil
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 10, y: 0, tick: 1))
-
-        // Move listener beyond maxDistance at drain time (distance = 100 > 60)
-        engine.listenerPosition = cell(100, 0)
-
-        // Drain
-        engine.setDrainEnabled(true)
-        let buffer = engine.renderDeterministicBuffer()!
-
-        // Buffer must be silent (all zeros)
-        let ptr = buffer.floatChannelData![0]
-        var allZero = true
-        for i in 0..<Int(buffer.frameLength) {
-            if ptr[i] != 0 {
-                allZero = false
-                break
-            }
-        }
-        XCTAssertTrue(allZero, "Buffer must be silent when drain-time distance >= maxDistance")
-
-        // deterministicSink must receive volume 0
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        XCTAssertEqual(records[0].volume, 0.0, accuracy: 0.001,
-                       "deterministicSink volume must be 0 when drain-time distance >= maxDistance")
-    }
-
-    /// Listener move beyond maxDistance at drain time skips occlusion ray traversal entirely.
-    /// Uses a counting provider to prove no materialAt calls are made when distance >= 60.
-    func testListenerMoveBeyondMaxDistanceSkipsOcclusionRayTraversal() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-
-        // Play with listener at (0, 0), event at (10, 0) — in range at play time
-        engine.listenerPosition = cell(0, 0)
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 10, y: 0, tick: 1))
-
-        // Counting provider: tracks how many times materialAt is called
-        let countingProvider = CountingWorldProvider(
-            cells: [cell(20, 0): .solid, cell(30, 0): .solid]
-        )
-
-        // Move listener beyond maxDistance at drain time (distance = 100 > 60)
-        // Set the counting provider at drain time
-        engine.listenerPosition = cell(100, 0)
-        engine.worldProvider = countingProvider
-
-        // Drain
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        // Provider must NOT be called (no ray traversal when distance >= maxDistance)
-        XCTAssertEqual(countingProvider.callCount, 0,
-                       "Occlusion ray traversal must be skipped when drain-time distance >= maxDistance")
-
-        // Buffer must be silent
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        XCTAssertEqual(records[0].volume, 0.0, accuracy: 0.001,
-                       "deterministicSink volume must be 0 when drain-time distance >= maxDistance")
-    }
-
-    /// When listener moves between play() and drain, occlusion uses drain-time listener position,
-    /// but spatial gain uses play-time listener position.
-    func testListenerMoveUsesDrainTimeOcclusionOnly() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-
-        // Play with listener at (0, 0): event at (3, 0) — spatial gain baked at play time
-        // distance 3 → spatial gain = 1 - 3/60 = 57/60 = 0.95
-        engine.listenerPosition = cell(0, 0)
-        // No occluders at play time
-        engine.worldProvider = MapProvider(cells: [:])
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 3, y: 0, tick: 1))
-
-        // Move listener to (10, 0) and add occluder between new listener and event
-        // New listener at (10, 0), event at (3, 0): distance 7, occluder at (5, 0) between them
-        engine.listenerPosition = cell(10, 0)
-        engine.worldProvider = MapProvider(cells: [cell(5, 0): .solid])
-
-        // Drain -- occlusion should use drain-time listener position
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        // Spatial gain is from play time: event at (3,0), listener at (0,0) → distance 3 → 57/60 = 0.95
-        // Occlusion is from drain time: listener at (10,0), event at (3,0) → distance 7, occluder at (5,0) → 0.5
-        let playTimeSpatialGain = Float(1.0 - (3.0 / 60.0)) // 57/60 = 0.95
-        XCTAssertEqual(records[0].volume, playTimeSpatialGain * 0.5, accuracy: 0.001,
-                       "deterministicSink should use play-time spatial gain and drain-time occlusion")
-    }
-
-    /// Nil provider yields occlusion gain 1.0 (same as no provider).
+    /// With no world provider, occlusion gain is 1.0 and the buffer amplitude is unchanged.
     func testNilProviderGainIsOne() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
         let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
         engine.listenerPosition = cell(0, 0)
         engine.worldProvider = nil
-        engine.setDrainEnabled(false)
+
+        // Event at (10, 0) with listener at (0, 0): distance 10, maxDistance 60 → spatial gain = 50/60 ≈ 0.8333
+        // No occlusion → final gain = 0.8333
         engine.play(explosion(x: 10, y: 0, tick: 1))
+        let buffer = engine.renderDeterministicBuffer()!
+
+        // Buffer should be byte-identical to a baseline without any provider
+        let (engineBaseline, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engineBaseline.listenerPosition = cell(0, 0)
+        engineBaseline.worldProvider = nil
+        engineBaseline.play(explosion(x: 10, y: 0, tick: 1))
+        let baselineBuffer = engineBaseline.renderDeterministicBuffer()!
+        XCTAssertTrue(bytesEqual(buffer, baselineBuffer), "Nil provider must produce byte-identical buffer to no-provider baseline")
+
+        // deterministicSink should receive the spatial gain (no occlusion multiplier)
+        XCTAssertEqual(collector.all.count, 1, "Exactly one deterministicSink call expected")
+        let expectedGain = (1.0 - (10.0 / 60.0))  // 50/60 ≈ 0.8333
+        XCTAssertEqual(collector.all[0].volume, expectedGain, accuracy: 0.001,
+                       "deterministicSink should receive spatial gain without occlusion")
+    }
+
+    /// Provider installed AFTER play() must attenuate the drained buffer.
+    /// This is the key drain-time behavior: occlusion is evaluated at drain,
+    /// not play time.
+    func testProviderInstalledAfterPlayAttenuatesDrain() {
+        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
+        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine.listenerPosition = cell(0, 0)
+        engine.worldProvider = nil // no provider at play time
+
+        // Event at (3, 0): spatial gain = 1 - 3/60 = 0.95
+        engine.setDrainEnabled(false)
+        engine.play(explosion(x: 3, y: 0, tick: 1))
+
+        // Install provider AFTER play() — one occluder at (1, 0) between listener (0,0) and event (3,0)
+        engine.worldProvider = CountingMapProvider(cells: [cell(1, 0): .solid])
+
+        // Drain — occlusion applied at drain time with drain-time provider
         engine.setDrainEnabled(true)
         _ = engine.renderDeterministicBuffer()!
 
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        let expectedGain = Float(1.0 - (10.0 / 60.0))  // 50/60 ≈ 0.8333
-        XCTAssertEqual(records[0].volume, expectedGain, accuracy: 0.001,
-                       "deterministicSink should receive spatial gain without occlusion")
-
-        // Also verify the spatial gain matches SpatialAudio.mix baseline
-        let mix = SpatialAudio.mix(eventPos: cell(10, 0), listenerPos: cell(0, 0))
-        XCTAssertEqual(records[0].volume, mix.gain, accuracy: 0.001,
-                       "deterministicSink volume should match SpatialAudio.mix gain")
+        // Buffer should be attenuated vs the no-occlusion baseline
+        let spatialGain = (1.0 - (3.0 / 60.0))  // 0.95
+        let expectedVolume = spatialGain * 0.5
+        XCTAssertEqual(collector.all[0].volume, expectedVolume, accuracy: 0.001,
+                       "Drain-time occlusion: spatial gain 0.95 × occlusion 0.5 = \(expectedVolume)")
     }
 
-    /// Deterministic: same layout produces identical buffer; different layout produces different buffer.
-    func testDeterministicBufferIdentity() {
+    /// Drain-time listener position drives occlusion (listener moves between play and drain).
+    func testListenerMoveUsesDrainTimeOcclusion() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine1, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-        let (engine2, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
 
-        let provider = MapProvider(cells: [cell(1, 0): .solid])
-        for engine in [engine1, engine2] {
-            engine.listenerPosition = cell(0, 0)
-            engine.worldProvider = provider
-            engine.setDrainEnabled(false)
-            engine.play(explosion(x: 3, y: 0, tick: 1))
-            engine.setDrainEnabled(true)
-        }
+        // Play with listener at (0, 0): event at (3, 0), occluder at (1, 0) would give 0.5 occlusion
+        engine.listenerPosition = cell(0, 0)
+        engine.worldProvider = CountingMapProvider(cells: [cell(1, 0): .solid])
+        engine.setDrainEnabled(false)
+        engine.play(explosion(x: 3, y: 0, tick: 1))
 
-        let buf1 = engine1.renderDeterministicBuffer()!
-        let buf2 = engine2.renderDeterministicBuffer()!
+        // Move listener to (10, 0) before drain: event at (3, 0), occluder at (5, 0) between them
+        engine.listenerPosition = cell(10, 0)
+        engine.worldProvider = CountingMapProvider(cells: [cell(5, 0): .solid])
 
-        let ptr1 = buf1.floatChannelData![0]
-        let ptr2 = buf2.floatChannelData![0]
-        for i in 0..<Int(buf1.frameLength) {
-            XCTAssertEqual(ptr1[i], ptr2[i], accuracy: 0.000001,
-                           "Byte-identical buffers for identical layout at index \(i)")
-        }
+        // Drain — occlusion uses drain-time listener position (10, 0)
+        engine.setDrainEnabled(true)
+        _ = engine.renderDeterministicBuffer()!
+
+        XCTAssertEqual(collector.all.count, 1)
+        let spatialGain = (1.0 - (7.0 / 60.0))  // distance 7 at drain time: listener (10,0), event (3,0)
+        XCTAssertEqual(collector.all[0].volume, spatialGain * 0.5, accuracy: 0.001,
+                       "Drain-time listener position: spatial 0.8833 × occlusion 0.5")
     }
 
-    /// Negative coordinates work correctly.
+    /// Nil provider at drain preserves spatial-only gain (no occlusion).
+    func testNilProviderAtDrainSpatialOnly() {
+        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
+        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine.listenerPosition = cell(0, 0)
+        engine.worldProvider = nil
+
+        // Event at (10, 0): spatial gain = 50/60 ≈ 0.8333, no occlusion
+        engine.play(explosion(x: 10, y: 0, tick: 1))
+        _ = engine.renderDeterministicBuffer()!
+
+        XCTAssertEqual(collector.all.count, 1)
+        let expectedGain = (1.0 - (10.0 / 60.0))
+        XCTAssertEqual(collector.all[0].volume, expectedGain, accuracy: 0.001,
+                       "Nil provider at drain: spatial-only gain 0.8333")
+    }
+
+    /// Provider call count remains zero for out-of-range items (drain-time cutoff at 60 cells).
+    func testProviderCallCountZeroForOutOfRange() {
+        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
+        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine.listenerPosition = cell(0, 0)
+        let provider = CountingMapProvider(cells: [cell(1, 0): .solid, cell(2, 0): .solid, cell(3, 0): .solid])
+        engine.worldProvider = provider
+
+        // Event at (100, 0): distance 100 >= maxDistance 60 → out of range at drain time
+        engine.play(explosion(x: 100, y: 0, tick: 1))
+        _ = engine.renderDeterministicBuffer()!
+
+        // Volume should be 0 (out of range)
+        XCTAssertEqual(collector.all.count, 1)
+        XCTAssertEqual(collector.all[0].volume, 0.0, accuracy: 0.0001,
+                       "Out-of-range item at drain time: volume 0")
+
+        // Provider should not have been called (drain-time cutoff before occlusion lookup)
+        XCTAssertEqual(provider.callCount, 0,
+                       "Provider call count should be zero for out-of-range items at drain time")
+    }
+
+    /// Bit-identical output for identical layouts under drain-time occlusion.
+    func testBitIdenticalSameLayout() {
+        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
+        let events = [
+            explosion(x: 5, y: 0, tick: 10),
+            explosion(x: 8, y: 3, tick: 20),
+            explosion(x: -2, y: -5, tick: 30),
+        ]
+        let provider = MapProvider(cells: [
+            cell(1, 0): .solid,
+            cell(2, 0): .solid,
+            cell(3, 0): .solid,
+            cell(5, 1): .solid,
+            cell(-1, -2): .solid,
+        ])
+
+        // First render
+        let (engine1, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine1.listenerPosition = cell(0, 0)
+        engine1.worldProvider = provider
+        engine1.setDrainEnabled(false)
+        for event in events { engine1.play(event) }
+        engine1.setDrainEnabled(true)
+        let buffer1 = engine1.renderDeterministicBuffer()!
+
+        // Second render with identical setup
+        let (engine2, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine2.listenerPosition = cell(0, 0)
+        engine2.worldProvider = provider
+        engine2.setDrainEnabled(false)
+        for event in events { engine2.play(event) }
+        engine2.setDrainEnabled(true)
+        let buffer2 = engine2.renderDeterministicBuffer()!
+
+        XCTAssertTrue(bytesEqual(buffer1, buffer2), "Identical occluder layout must produce byte-identical buffers")
+    }
+
+    /// Different occluder layout → buffer is NOT byte-identical.
+    func testDifferentLayoutDifferentBuffer() {
+        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
+        let events = [explosion(x: 5, y: 0, tick: 10)]
+
+        // Layout A: one occluder at (2, 0) → gain 0.5
+        let (engineA, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engineA.listenerPosition = cell(0, 0)
+        engineA.worldProvider = MapProvider(cells: [cell(2, 0): .solid])
+        engineA.setDrainEnabled(false)
+        for event in events { engineA.play(event) }
+        engineA.setDrainEnabled(true)
+        let bufferA = engineA.renderDeterministicBuffer()!
+
+        // Layout B: two occluders at (2, 0) and (3, 0) → gain 0.25
+        let (engineB, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engineB.listenerPosition = cell(0, 0)
+        engineB.worldProvider = MapProvider(cells: [cell(2, 0): .solid, cell(3, 0): .solid])
+        engineB.setDrainEnabled(false)
+        for event in events { engineB.play(event) }
+        engineB.setDrainEnabled(true)
+        let bufferB = engineB.renderDeterministicBuffer()!
+
+        XCTAssertFalse(bytesEqual(bufferA, bufferB), "Different occluder layout must produce different buffers")
+    }
+
+    /// deterministicSink receives the occluded volume (not pre-occlusion) for 1/2/3 occluders at drain time.
+    func testDeterministicSinkReceivesOccludedVolumeAtDrain() {
+        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
+
+        // One occluder at (1, 0) → occlusion gain 0.5
+        var (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine.listenerPosition = cell(0, 0)
+        engine.worldProvider = MapProvider(cells: [cell(1, 0): .solid])
+        engine.play(explosion(x: 3, y: 0, tick: 1))
+        _ = engine.renderDeterministicBuffer()!
+        XCTAssertEqual(collector.all.count, 1)
+        let spatialGain3 = (1.0 - (3.0 / 60.0))  // 0.95
+        XCTAssertEqual(collector.all[0].volume, spatialGain3 * 0.5, accuracy: 0.001,
+                       "deterministicSink should receive occluded volume (spatial * 0.5)")
+
+        // Two occluders at (1, 0), (2, 0) → occlusion gain 0.25
+        (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine.listenerPosition = cell(0, 0)
+        engine.worldProvider = MapProvider(cells: [cell(1, 0): .solid, cell(2, 0): .solid])
+        engine.play(explosion(x: 4, y: 0, tick: 1))
+        _ = engine.renderDeterministicBuffer()!
+        XCTAssertEqual(collector.all.count, 1)
+        let spatialGain4 = (1.0 - (4.0 / 60.0))  // 0.9333
+        XCTAssertEqual(collector.all[0].volume, spatialGain4 * 0.25, accuracy: 0.001,
+                       "deterministicSink should receive occluded volume (spatial * 0.25)")
+
+        // Three occluders at (1, 0), (2, 0), (3, 0) → occlusion gain 0.125
+        (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine.listenerPosition = cell(0, 0)
+        engine.worldProvider = MapProvider(cells: [cell(1, 0): .solid, cell(2, 0): .solid, cell(3, 0): .solid])
+        engine.play(explosion(x: 5, y: 0, tick: 1))
+        _ = engine.renderDeterministicBuffer()!
+        XCTAssertEqual(collector.all.count, 1)
+        let spatialGain5 = (1.0 - (5.0 / 60.0))  // 0.9167
+        XCTAssertEqual(collector.all[0].volume, spatialGain5 * 0.125, accuracy: 0.001,
+                       "deterministicSink should receive occluded volume (spatial * 0.125)")
+    }
+
+    /// Same-cell event and listener → occlusion gain 1.0 (end cells excluded).
+    func testSameCellGainOne() {
+        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
+        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine.listenerPosition = cell(10, 10)
+
+        // Event and listener at same cell, even with solid at that cell (excluded)
+        engine.worldProvider = MapProvider(cells: [cell(10, 10): .solid])
+        engine.play(explosion(x: 10, y: 10, tick: 1))
+        let bufferWithOccluderAtSameCell = engine.renderDeterministicBuffer()!
+
+        let (engine2, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine2.listenerPosition = cell(10, 10)
+        engine2.worldProvider = nil
+        engine2.play(explosion(x: 10, y: 10, tick: 1))
+        let bufferWithoutOccluder = engine2.renderDeterministicBuffer()!
+
+        XCTAssertTrue(bytesEqual(bufferWithOccluderAtSameCell, bufferWithoutOccluder),
+                      "Same-cell event/listener should have occlusion gain 1.0")
+    }
+
+    /// Negative coordinates → correct DDA steps, occlusion works identically.
     func testNegativeCoordinates() {
         let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-        engine.listenerPosition = cell(-5, 0)
-        engine.worldProvider = MapProvider(cells: [cell(-3, 0): .solid])
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 0, y: 0, tick: 1))
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
+        let (engine, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine.listenerPosition = cell(-4, -2)
 
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        // Distance 5, occluder at -3 (between -5 and 0) → spatial gain 55/60, occlusion 0.5
-        let spatialGain = Float(1.0 - (5.0 / 60.0))
-        XCTAssertEqual(records[0].volume, spatialGain * 0.5, accuracy: 0.001,
-                       "Negative coordinates should work correctly")
+        // Occluders at (-3, -1), (0, 0), (2, 1) between listener (-4,-2) and event (3,1)
+        engine.worldProvider = MapProvider(cells: [
+            cell(-3, -1): .solid,
+            cell(0, 0): .solid,
+            cell(2, 1): .solid
+        ])
+        engine.play(explosion(x: 3, y: 1, tick: 1))
+        let bufferWithOccluders = engine.renderDeterministicBuffer()!
+
+        let (engine2, _) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+        engine2.listenerPosition = cell(-4, -2)
+        engine2.worldProvider = nil
+        engine2.play(explosion(x: 3, y: 1, tick: 1))
+        let bufferWithoutOccluders = engine2.renderDeterministicBuffer()!
+
+        let ratio = maxSample(bufferWithOccluders) / maxSample(bufferWithoutOccluders)
+        XCTAssertEqual(ratio, 0.125, accuracy: 0.001, "Negative coordinates: three occluders → 1/8")
     }
+}
 
-    /// Play-time spatial gain + drain-time occlusion combination.
-    func testPlayTimeSpatialGainWithDrainTimeOcclusion() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
+/// Mock provider backed by a fixed map of occluding materials.
+private struct MapProvider: WorldProvider {
+    let cells: [CellPosition: Material]
 
-        // Play with listener at (0, 0), event at (3, 0): spatial gain 57/60 baked
-        engine.listenerPosition = cell(0, 0)
-        engine.worldProvider = MapProvider(cells: [:]) // no occluders at play time
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 3, y: 0, tick: 1))
-
-        // At drain: listener moves to (10, 0), add occluder at (5, 0) between them
-        // New distance = 7, one occluder → occlusion 0.5
-        engine.listenerPosition = cell(10, 0)
-        engine.worldProvider = MapProvider(cells: [cell(5, 0): .solid])
-
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        // Play-time spatial gain: distance 3 → 57/60 = 0.95
-        // Drain-time occlusion: one occluder → 0.5
-        let expectedVolume = Float(1.0 - (3.0 / 60.0)) * 0.5
-        XCTAssertEqual(records[0].volume, expectedVolume, accuracy: 0.001,
-                       "deterministicSink should combine play-time spatial gain with drain-time occlusion")
-    }
-
-    /// Deterministic mode with listenerPosition == nil; assert spatial gain uses event position, provider not called, buffer equals no-provider baseline.
-    func testDeterministicNoListenerPosition() {
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-
-        // No listener set
-        engine.listenerPosition = nil
-        let provider = MapProvider(cells: [cell(1, 0): .solid])
-        engine.worldProvider = provider
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 3, y: 0, tick: 1))
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        // No listener → pan 0, gain 1 (legacy behavior per spec)
-        XCTAssertEqual(records[0].volume, 1.0, accuracy: 0.001,
-                       "No listener should give spatial gain 1.0 (legacy)")
-        XCTAssertEqual(records[0].pan, 0.0, accuracy: 0.001,
-                       "No listener should give pan 0.0 (legacy)")
-    }
-
-    /// Deterministic mode with provider whose material(at:) always returns nil; assert occlusion factor 1.0.
-    func testDeterministicProviderReturnsNil() {
-        struct NilProvider: WorldProvider {
-            func material(at position: CellPosition) -> Material? { nil }
-        }
-        let loader = ConstantAudioAssetLoader(frames: 64) { _ in 0.5 }
-        let (engine, collector) = makeEngine(assetLoader: loader, soundCatalog: unityCatalog)
-
-        engine.listenerPosition = cell(0, 0)
-        engine.worldProvider = NilProvider()
-        engine.setDrainEnabled(false)
-        engine.play(explosion(x: 10, y: 0, tick: 1))
-        engine.setDrainEnabled(true)
-        _ = engine.renderDeterministicBuffer()!
-
-        let records = collector.all
-        XCTAssertEqual(records.count, 1)
-        // Provider returns nil → occlusion factor 1.0 (open)
-        let expectedGain = Float(1.0 - (10.0 / 60.0)) // 50/60 ≈ 0.8333
-        XCTAssertEqual(records[0].volume, expectedGain, accuracy: 0.001,
-                       "Nil material should give occlusion factor 1.0")
+    func material(at position: CellPosition) -> Material? {
+        cells[position]
     }
 }

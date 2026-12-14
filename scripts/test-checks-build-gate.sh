@@ -2,22 +2,23 @@
 # Self-test of the build limit and the gate marker of scripts/checks.sh: it
 # runs a copy of the scripts' checks.sh in a throwaway worktree with fake
 # xcodebuild and swift, and checks that a hung build is stopped at the limit or
-# on a signal with its whole process tree gone, that an in-time build behaves
-# as it did, and that only a warning the legitimate baseline lacks leaves
+# on a signal with its whole process tree gone, that an in-time build is not
+# disturbed, and that only a warning the legitimate baseline lacks leaves
 # <build>.gate-failed. --full's Release app builds and the xcodebuild cleans of
 # an invalidated build run under the same limit. A run with NOIRPX_SLOT_WRAPPER
-# set takes the slot once, before its first step. Takes about 110 s.
+# set takes the slot once, before its first step. Each case runs in its own copy
+# of the throwaway worktree. The seven that mostly wait (T2, T3, R1, R2, C1, I,
+# M3) run at once and the others one after another beside them, so that at most
+# eight run together; their output is printed in case order once all have ended.
+# Takes about 22 s.
 #
 # usage: scripts/test-checks-build-gate.sh
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
-work="$(mktemp -d "${TMPDIR:-/tmp}/checks-build-gate-selftest.XXXXXX")"
-work="$(cd "$work" && pwd -P)"
-wt="$work/work tree"
-logs="$wt/.build/checks-logs"
-failures="$work/failures"
 case_name=setup
+case_pids=""
+reported=""
 
 # Kill what the running case started: checks.sh's process group and the
 # processes the hang fake recorded. The group gets TERM and up to 5 s first, so
@@ -38,32 +39,94 @@ kill_recorded() {
         while read -r pid; do kill -KILL "$pid" 2>/dev/null || :; done < "$work/pids"
     fi
 }
-trap 'kill_recorded; rm -rf "$work"' EXIT
 
-mkdir -p "$wt/scripts" "$wt/Tests" "$work/bin"
-cp -R "$here/." "$wt/scripts/"
+# The script's exit on every path: stop the cases still running, then remove
+# the scratch tree. A case has cleaned up once it has written `cleaned`; only a
+# case without it is signalled. A signal handler passes its exit status.
+stop_all() {
+    status="${1:-$?}"
+    set +e
+    trap '' INT TERM HUP PIPE
+    : > "$top/stopping"
+    for entry in $case_pids; do
+        [ -e "$top/${entry#*:}/cleaned" ] || kill -TERM "${entry%:*}" 2>/dev/null
+    done
+    # Up to 40 s for the cases to clean up. One that has not started after 1 s
+    # is not going to: the signal reached it first, or it will see `stopping`.
+    tries=0
+    while [ "$tries" -lt 200 ]; do
+        running=""
+        for dir in "$top"/[0-9][0-9]; do
+            [ -d "$dir" ] && [ ! -e "$dir/cleaned" ] || continue
+            [ ! -e "$dir/started" ] && [ "$tries" -ge 5 ] || running=1
+        done
+        [ -n "$running" ] || break
+        sleep 0.2
+        tries=$((tries + 1))
+    done
+    for dir in "$top"/[0-9][0-9]; do
+        [ -d "$dir" ] && [ ! -e "$dir/cleaned" ] || continue
+        : > "$dir/stop"
+        for entry in $case_pids; do
+            [ "${entry#*:}" != "${dir##*/}" ] || kill -KILL "${entry%:*}" 2>/dev/null
+        done
+        (work="$dir"; kill_recorded)
+    done
+    wait
+    rm -rf "$top"
+    if [ -z "$reported" ]; then
+        echo "test-checks-build-gate: aborted in $case_name" >&2
+        [ "$status" -ne 0 ] || status=1
+    fi
+    exit "$status"
+}
+
+# A signal handler cleans up itself instead of calling exit: an exit in a
+# handler that a signal starts inside the EXIT trap, before that ignores
+# signals, would end the script there. A handler that another signal starts
+# before this one ignores signals cleans up in its place. A child just forked
+# runs the handler for a signal that reached it before it reset its traps; $$
+# names the script there too, so only the shell whose own pid it is cleans up.
+stop_on() {
+    trap '' INT TERM HUP PIPE
+    trap - EXIT
+    [ "$(exec sh -c 'echo $PPID')" != "$$" ] || stop_all "$1"
+    exit "$1"
+}
+
+top="$(mktemp -d "${TMPDIR:-/tmp}/checks-build-gate-selftest.XXXXXX")"
+trap stop_all EXIT
+trap 'stop_on 130' INT
+trap 'stop_on 143' TERM
+trap 'stop_on 129' HUP
+top="$(cd "$top" && pwd -P)"
+
+# What the cases share: the fakes, and the worktree each of them copies.
+template="$top/shared/template"
+mkdir -p "$template/scripts" "$template/Tests" "$top/shared/bin"
+cp -R "$here/." "$template/scripts/"
 # The copied checks.sh runs every step script: all become no-ops except what
 # the cases exercise (checks.sh, the limit, the tree killer it loads, the gate).
-for stub in "$wt/scripts/"*.sh; do
+for stub in "$template/scripts/"*.sh; do
     [ "${stub##*/}" = checks.sh ] || echo 'exit 0' > "$stub"
 done
-for stub in "$wt/scripts/"*.py; do
+for stub in "$template/scripts/"*.py; do
     case "${stub##*/}" in
       build-limit.py|hosted-test-watchdog.py|warning-gate.py) ;;
       *) echo 'raise SystemExit(0)' > "$stub" ;;
     esac
 done
-: > "$wt/Package.swift"
-printf '1\t-\told tool warning\n' > "$wt/Tests/WarningBaseline.txt"
-git -C "$wt" init -q -b main
-git -C "$wt" config user.name test
-git -C "$wt" config user.email test@test.invalid
-git -C "$wt" add -A
-git -C "$wt" commit -qm base
-git -C "$wt" checkout -q -b topic
+: > "$template/Package.swift"
+printf '1\t-\told tool warning\n' > "$template/Tests/WarningBaseline.txt"
+git -C "$template" init -q -b main
+git -C "$template" config user.name test
+git -C "$template" config user.email test@test.invalid
+git -C "$template" add -A
+git -C "$template" commit -qm base
+git -C "$template" checkout -q -b topic
 
-ln -s /bin/sleep "$work/bin/fake-sleeper"
-cat > "$work/bin/xcodebuild" <<'EOF'
+ln -s /bin/sleep "$top/shared/bin/fake-sleeper"
+cat > "$top/shared/bin/xcodebuild" <<'EOF'
 #!/bin/sh
 # Fake xcodebuild and swift: records the call, then plays the mode that
 # FAKE_MAC, FAKE_IOS or FAKE_SWIFT names.
@@ -108,11 +171,12 @@ case "$mode" in
     # little enough that the fake exits while its end is still undelivered.
     yes 'fake: a line of build output that fills the pipes while nobody reads' | head -n 3400
     echo 'ld: warning: trailing warning'
+    : > "$work/flooded"
     ;;
   queued)
     [ -n "$mark" ] || { echo 'fake: no wait mark'; exit 1; }
     i=0
-    while [ "$i" -lt 32 ]; do
+    while [ "$i" -lt 20 ]; do
         touch "$mark"; sleep 1; i=$((i + 1))
     done
     echo 'Build succeeded'
@@ -146,11 +210,11 @@ os.execv(sys.argv[2], sys.argv[2:])' "$work/ready" "$work/bin/fake-sleeper" 3600
   *) exit 1 ;;
 esac
 EOF
-chmod +x "$work/bin/xcodebuild"
-ln -s xcodebuild "$work/bin/swift"
+chmod +x "$top/shared/bin/xcodebuild"
+ln -s xcodebuild "$top/shared/bin/swift"
 
-mkdir -p "$work/slot wrapper"
-cat > "$work/slot wrapper/with-slot" <<'EOF'
+mkdir -p "$top/shared/slot wrapper"
+cat > "$top/shared/slot wrapper/with-slot" <<'EOF'
 #!/bin/sh
 # Fake slot wrapper: records the request, then execs the command as the real
 # one does once it holds a slot.
@@ -159,7 +223,7 @@ echo "$1 $2" >> "$FAKE_WORK/slot-calls"
 shift 2
 exec "$@"
 EOF
-chmod +x "$work/slot wrapper/with-slot"
+chmod +x "$top/shared/slot wrapper/with-slot"
 
 # checks.sh gets its own process group, which its pid names, and takes SIGINT
 # and SIGHUP (a background or nohup'd shell command ignores them).
@@ -185,7 +249,9 @@ checks() {
 # start <mode> [VAR=value...]: checks in the background; its exit status goes to
 # $work/rc. The shell's own notice of a signalled run is dropped.
 start() {
+    starter=pending
     ( rc=0; checks "$@" > "$work/out" || rc=$?; echo "$rc" > "$work/rc" ) 2>/dev/null &
+    starter=$!
 }
 
 bad() {
@@ -241,13 +307,15 @@ gone() {
     done
 }
 
+# A case's own copy of the throwaway worktree, beside the shared fakes.
 begin() {
-    case_name="$1"
-    rm -rf "$wt/.build" "$work/calls" "$work/pids" "$work/pgid" "$work/rc" "$work/out" "$work/ready" "$work/slot-calls"
-    git -C "$wt" checkout -q Tests/WarningBaseline.txt
+    ln -s "$top/shared/bin" "$work/bin"
+    ln -s "$top/shared/slot wrapper" "$work/slot wrapper"
+    cp -R "$top/shared/template" "$wt"
 }
 
 finish() {
+    : > "$work/stop"
     kill_recorded
     wait
     rm -f "$work/pids" "$work/pgid"
@@ -264,233 +332,378 @@ called() { grep -qsxF -- "$1" "$work/calls"; }
 rc_of() { cat "$logs/$1.log.rc" 2>/dev/null || echo none; }
 no_marker() { [ -z "$(find "$logs" -name '*.gate-failed' 2>/dev/null)" ]; }
 
-begin "T2 a hung xcodebuild is stopped at the limit"
-mkdir -p "$logs"
-echo sentinel > "$logs/mac-debug.gate-failed"
-start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=hang NOIRPX_CHECKS_BUILD_LIMIT=15
-if await 60; then
-    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
-    want "the build step's status is not 124" [ "$(rc_of build-mac-debug)" = 124 ]
-    want "no timeout error naming the build" has 'build mac-debug timeout' "$work/out"
-    want "the limit is not named" has '15s wall-clock limit' "$work/out"
-    want "the output before the hang is not in the log" has 'fake: compiled before hang' "$logs/mac-debug.log"
-    want "the earlier marker changed" [ "$(cat "$logs/mac-debug.gate-failed" 2>/dev/null)" = sentinel ]
-    want "the clean had no wait mark" called 'xcodebuild clean-mac mark=build-wait'
-    want "the build had no wait mark" called 'xcodebuild mac mark=build-wait'
-fi
-gone
-finish
+case_T2() {
+    mkdir -p "$logs"
+    echo sentinel > "$logs/mac-debug.gate-failed"
+    start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=hang NOIRPX_CHECKS_BUILD_LIMIT=15
+    if await 60; then
+        want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+        want "the build step's status is not 124" [ "$(rc_of build-mac-debug)" = 124 ]
+        want "no timeout error naming the build" has 'build mac-debug timeout' "$work/out"
+        want "the limit is not named" has '15s wall-clock limit' "$work/out"
+        want "the output before the hang is not in the log" has 'fake: compiled before hang' "$logs/mac-debug.log"
+        want "the earlier marker changed" [ "$(cat "$logs/mac-debug.gate-failed" 2>/dev/null)" = sentinel ]
+        want "the clean had no wait mark" called 'xcodebuild clean-mac mark=build-wait'
+        want "the build had no wait mark" called 'xcodebuild mac mark=build-wait'
+    fi
+    gone
+    finish
+}
 
-begin "T3 a hung swift test list is stopped at the limit"
-start --quick FAKE_SWIFT=hang NOIRPX_CHECKS_BUILD_LIMIT=15
-if await 60; then
-    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
-    want "the build step's status is not 124" [ "$(rc_of build-package-release)" = 124 ]
-    want "no timeout error naming the build" has 'build package-release timeout' "$work/out"
-    want "the output before the hang is not in the log" has 'fake: compiled before hang' "$logs/package-release.log"
-    want "a test id is in the log" lacks 'Fake.T/testA' "$logs/package-release.log"
-    want "the test id is not in .tests" has 'Fake.T/testA' "$logs/package-release.tests"
-    want "a marker was left" no_marker
-fi
-gone
-finish
+case_T3() {
+    start --quick FAKE_SWIFT=hang NOIRPX_CHECKS_BUILD_LIMIT=15
+    if await 60; then
+        want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+        want "the build step's status is not 124" [ "$(rc_of build-package-release)" = 124 ]
+        want "no timeout error naming the build" has 'build package-release timeout' "$work/out"
+        want "the output before the hang is not in the log" has 'fake: compiled before hang' "$logs/package-release.log"
+        want "a test id is in the log" lacks 'Fake.T/testA' "$logs/package-release.log"
+        want "the test id is not in .tests" has 'Fake.T/testA' "$logs/package-release.tests"
+        want "a marker was left" no_marker
+    fi
+    gone
+    finish
+}
 
-begin "R1 a hung hosted-tests Release build is stopped at the limit"
-start --full FAKE_RELEASE_TESTS=hang NOIRPX_CHECKS_BUILD_LIMIT=8
-if await 60; then
-    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
-    want "the build step's status is not 124" \
-        [ "$(rc_of hosted-tests-macOS-Release-build)" = 124 ]
-    want "the limit is not named" has '8s wall-clock limit' "$work/out"
-    want "no timeout error naming the step" \
-        has 'build hosted tests macOS Release build timeout' "$work/out"
-    want "the build had no wait mark" called 'xcodebuild release-tests mark=build-wait'
-    want "the output before the hang is not in the log" \
-        has 'fake: compiled before hang' "$logs/hosted-tests-macOS-Release-build.log"
-fi
-gone
-finish
+case_R1() {
+    start --full FAKE_RELEASE_TESTS=hang NOIRPX_CHECKS_BUILD_LIMIT=8
+    if await 60; then
+        want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+        want "the build step's status is not 124" \
+            [ "$(rc_of hosted-tests-macOS-Release-build)" = 124 ]
+        want "the limit is not named" has '8s wall-clock limit' "$work/out"
+        want "no timeout error naming the step" \
+            has 'build hosted tests macOS Release build timeout' "$work/out"
+        want "the build had no wait mark" called 'xcodebuild release-tests mark=build-wait'
+        want "the output before the hang is not in the log" \
+            has 'fake: compiled before hang' "$logs/hosted-tests-macOS-Release-build.log"
+    fi
+    gone
+    finish
+}
 
-begin "R2 a hung headless smoke app build is stopped at the limit"
-start --full FAKE_RELEASE_APP=hang NOIRPX_CHECKS_BUILD_LIMIT=8
-if await 60; then
-    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
-    want "the build step's status is not 124" [ "$(rc_of headless-smoke-app-build)" = 124 ]
-    want "the limit is not named" has '8s wall-clock limit' "$work/out"
-    want "no timeout error naming the step" \
-        has 'build headless smoke app build timeout' "$work/out"
-    want "the build had no wait mark" called 'xcodebuild release-app mark=build-wait'
-    want "the hosted-tests Release build did not pass" \
-        [ "$(rc_of hosted-tests-macOS-Release-build)" = 0 ]
-    want "the hosted tests did not run under a heavy slot mark" \
-        called 'xcodebuild release-host-tests mark=host-slot-'
-fi
-gone
-finish
+case_R2() {
+    start --full FAKE_RELEASE_APP=hang NOIRPX_CHECKS_BUILD_LIMIT=8
+    if await 60; then
+        want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+        want "the build step's status is not 124" [ "$(rc_of headless-smoke-app-build)" = 124 ]
+        want "the limit is not named" has '8s wall-clock limit' "$work/out"
+        want "no timeout error naming the step" \
+            has 'build headless smoke app build timeout' "$work/out"
+        want "the build had no wait mark" called 'xcodebuild release-app mark=build-wait'
+        want "the hosted-tests Release build did not pass" \
+            [ "$(rc_of hosted-tests-macOS-Release-build)" = 0 ]
+        want "the hosted tests did not run under a heavy slot mark" \
+            called 'xcodebuild release-host-tests mark=host-slot-'
+    fi
+    gone
+    finish
+}
 
-begin "C1 a hung invalidate clean is stopped at the limit"
-mkdir -p "$logs"
-echo sentinel > "$logs/mac-debug.gate-failed"
-start --quick NOIRPX_WARNING_GATE=1 FAKE_CLEAN=hang NOIRPX_CHECKS_BUILD_LIMIT=8
-if await 60; then
-    want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
-    want "the clean step's status is not 124" \
-        [ "$(rc_of invalidate-mac-debug-warning-gate-failed-)" = 124 ]
-    want "the limit is not named" has '8s wall-clock limit' "$work/out"
-    want "no timeout error naming the clean" has 'build invalidate mac-debug timeout' "$work/out"
-    want "the clean had no wait mark" called 'xcodebuild clean-mac mark=build-wait'
-    want "the build ran after the hung clean" lacks 'xcodebuild mac ' "$work/calls"
-    want "the earlier marker changed" [ "$(cat "$logs/mac-debug.gate-failed" 2>/dev/null)" = sentinel ]
-fi
-gone
-finish
+case_C1() {
+    mkdir -p "$logs"
+    echo sentinel > "$logs/mac-debug.gate-failed"
+    start --quick NOIRPX_WARNING_GATE=1 FAKE_CLEAN=hang NOIRPX_CHECKS_BUILD_LIMIT=8
+    if await 60; then
+        want "not exit status 124" [ "$(cat "$work/rc")" = 124 ]
+        want "the clean step's status is not 124" \
+            [ "$(rc_of invalidate-mac-debug-warning-gate-failed-)" = 124 ]
+        want "the limit is not named" has '8s wall-clock limit' "$work/out"
+        want "no timeout error naming the clean" has 'build invalidate mac-debug timeout' "$work/out"
+        want "the clean had no wait mark" called 'xcodebuild clean-mac mark=build-wait'
+        want "the build ran after the hung clean" lacks 'xcodebuild mac ' "$work/calls"
+        want "the earlier marker changed" [ "$(cat "$logs/mac-debug.gate-failed" 2>/dev/null)" = sentinel ]
+    fi
+    gone
+    finish
+}
 
-begin "C2 the ios-simulator clean runs under the limit"
-mkdir -p "$logs"
-: > "$logs/ios-simulator.gate-failed"
-start --quick NOIRPX_WARNING_GATE=1
-if await 60; then
-    want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
-    want "the clean step did not pass" \
-        [ "$(rc_of invalidate-ios-simulator-warning-gate-failed-)" = 0 ]
-    want "the clean had no wait mark" called 'xcodebuild clean-ios mark=build-wait'
-    want "a marker was left" no_marker
-fi
-finish
+case_C2() {
+    mkdir -p "$logs"
+    : > "$logs/ios-simulator.gate-failed"
+    start --quick NOIRPX_WARNING_GATE=1
+    if await 60; then
+        want "the run did not pass" [ "$(cat "$work/rc")" = 0 ]
+        want "the clean step did not pass" \
+            [ "$(rc_of invalidate-ios-simulator-warning-gate-failed-)" = 0 ]
+        want "the clean had no wait mark" called 'xcodebuild clean-ios mark=build-wait'
+        want "a marker was left" no_marker
+    fi
+    finish
+}
 
-# stop_case <name> <signal> <kill target prefix>: signal a run whose build
-# hangs. The prefix "-" signals checks.sh's process group, "" checks.sh alone.
+# stop_case <signal> <kill target prefix>: signal a run whose build hangs. The
+# prefix "-" signals checks.sh's process group, "" checks.sh alone.
 stop_case() {
-    begin "$1"
     start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=hang
     if hung; then
-        kill "-$2" -- "$3$(cat "$work/pgid")"
+        kill "-$1" -- "$2$(cat "$work/pgid")"
         if await 30; then
             gone 30
         fi
     fi
     finish
 }
-stop_case "S1 SIGTERM of the process group" TERM -
-stop_case "S2 SIGINT of the process group" INT -
-stop_case "S3 SIGTERM of checks.sh alone" TERM ""
-stop_case "S4 SIGHUP of the process group" HUP -
 
-begin "I time queued for a build slot does not count"
-start --ios FAKE_MAC=queued NOIRPX_CHECKS_BUILD_LIMIT=15
-if await 120; then
-    want "the queued build did not pass" [ "$(rc_of build-mac-debug)" = 0 ]
-    want "a timeout was reported" lacks timeout "$work/out"
-    for call in 'xcodebuild mac' 'xcodebuild ios' 'swift list-debug'; do
-        want "$call had no wait mark" called "$call mark=build-wait"
-    done
-    want "a marker was left" no_marker
-fi
-finish
+case_I() {
+    start --ios FAKE_MAC=queued NOIRPX_CHECKS_BUILD_LIMIT=15
+    if await 120; then
+        want "the queued build did not pass" [ "$(rc_of build-mac-debug)" = 0 ]
+        want "a timeout was reported" lacks timeout "$work/out"
+        for call in 'xcodebuild mac' 'xcodebuild ios' 'swift list-debug'; do
+            want "$call had no wait mark" called "$call mark=build-wait"
+        done
+        want "a marker was left" no_marker
+    fi
+    finish
+}
 
-begin "P1 an in-time swift test list"
-start --quick
-if await 60; then
-    want "the build failed" [ "$(rc_of build-package-release)" = 0 ]
-    want "the gate failed" [ "$(rc_of warning-gate-package-release)" = 0 ]
-    want "the build output is not in the log" has 'fake: compiling' "$logs/package-release.log"
-    want "a test id is in the log" lacks 'Fake\.T/' "$logs/package-release.log"
-    want "testA is not in .tests" has 'Fake.T/testA' "$logs/package-release.tests"
-    want "testB is not in .tests" has 'Fake.T/testB' "$logs/package-release.tests"
-    want "the build output is not on the screen" has 'fake: compiling' "$work/out"
-    want "the build had no wait mark" called 'swift list-release mark=build-wait'
-    want "a marker was left" no_marker
-fi
-finish
+case_P1() {
+    start --quick
+    if await 60; then
+        want "the build failed" [ "$(rc_of build-package-release)" = 0 ]
+        want "the gate failed" [ "$(rc_of warning-gate-package-release)" = 0 ]
+        want "the build output is not in the log" has 'fake: compiling' "$logs/package-release.log"
+        want "a test id is in the log" lacks 'Fake\.T/' "$logs/package-release.log"
+        want "testA is not in .tests" has 'Fake.T/testA' "$logs/package-release.tests"
+        want "testB is not in .tests" has 'Fake.T/testB' "$logs/package-release.tests"
+        want "the build output is not on the screen" has 'fake: compiling' "$work/out"
+        want "the build had no wait mark" called 'swift list-release mark=build-wait'
+        want "a marker was left" no_marker
+    fi
+    finish
+}
 
-begin "P2 an in-time failing build"
-start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42
-if await 60; then
-    want "not the build's exit status" [ "$(cat "$work/rc")" = 42 ]
-    want "a marker was left" no_marker
-fi
-finish
+case_P2() {
+    start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42
+    if await 60; then
+        want "not the build's exit status" [ "$(cat "$work/rc")" = 42 ]
+        want "a marker was left" no_marker
+    fi
+    finish
+}
 
-# baseline_case <name> <baseline line> [VAR=value...]: a run whose baseline has
-# the line added, up to its gate failure.
+# baseline_case <baseline line> [VAR=value...]: a run whose baseline has the
+# line added, up to its gate failure.
 baseline_case() {
-    begin "$1"
-    printf '%b\n' "$2" >> "$wt/Tests/WarningBaseline.txt"
-    shift 2
+    printf '%b\n' "$1" >> "$wt/Tests/WarningBaseline.txt"
+    shift
     start --quick NOIRPX_WARNING_GATE=1 "$@"
 }
 
-baseline_case "M1 a grown baseline leaves no marker" '1\t-\tbranch only'
-if await 60; then
-    want "the gate passed" [ "$(rc_of warning-gate-mac-debug)" != 0 ]
-    want "a marker was left" no_marker
-fi
-finish
+case_M1() {
+    baseline_case '1\t-\tbranch only'
+    if await 60; then
+        want "the gate passed" [ "$(rc_of warning-gate-mac-debug)" != 0 ]
+        want "a marker was left" no_marker
+    fi
+    finish
+}
 
-baseline_case "M2 a malformed baseline leaves no marker" 'not a baseline'
-if await 60; then
-    want "the gate passed" [ "$(rc_of warning-gate-mac-debug)" != 0 ]
-    want "a marker was left" no_marker
-fi
-finish
+case_M2() {
+    baseline_case 'not a baseline'
+    if await 60; then
+        want "the gate passed" [ "$(rc_of warning-gate-mac-debug)" != 0 ]
+        want "a marker was left" no_marker
+    fi
+    finish
+}
+
+# The case has not been told to stop and its directory is still there: stop_all
+# removes it soon after writing `stop`.
+staying() { [ -d "$work" ] && [ ! -e "$work/stop" ]; }
+
+# M3's reader: wait until the fake has printed everything, then stay away long
+# enough to outlast build-limit.py's 5 s idle drain bound. If checks.sh takes
+# more than 30 s to finish the flood, M3 passes without testing the drain.
+stall() {
+    deadline=$(($(date +%s) + 30))
+    while staying && [ ! -e "$work/flooded" ] && [ "$(date +%s)" -lt "$deadline" ]; do
+        sleep 0.1
+    done
+    resume=$(($(date +%s) + 8)) # whole seconds: at least 7 s from here
+    while staying && [ "$(date +%s)" -lt "$resume" ]; do sleep 0.1; done
+}
 
 # Whether M3 catches a too-short drain depends on pipe buffer sizes: against a
 # short join it was observed to fail for 3000-3700 flood lines. Correct code
 # passes at any size.
-begin "M3 a stalled reader loses no output"
-( checks --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=flood | { sleep 8; cat > "$work/out"; }
-  echo x > "$work/rc" ) &
-if await 60; then
-    want "the log lacks its end" \
-        sh -c 'grep . "$1" | tail -n 1 | grep -q "trailing warning"' sh "$logs/mac-debug.log"
-    want "no marker for the warning" [ -e "$logs/mac-debug.gate-failed" ]
-fi
-finish
+case_M3() {
+    starter=pending
+    ( checks --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=flood | { stall; cat > "$work/out"; }
+      echo x > "$work/rc" ) &
+    starter=$!
+    if await 60; then
+        want "the log lacks its end" \
+            sh -c 'grep . "$1" | tail -n 1 | grep -q "trailing warning"' sh "$logs/mac-debug.log"
+        want "no marker for the warning" [ -e "$logs/mac-debug.gate-failed" ]
+    fi
+    finish
+}
 
-baseline_case "M4 a warning the branch baselined marks" '1\t-\tfresh warning' FAKE_MAC=warn
-if await 60; then
-    want "no marker for the warning" [ -e "$logs/mac-debug.gate-failed" ]
-fi
-finish
+case_M4() {
+    baseline_case '1\t-\tfresh warning' FAKE_MAC=warn
+    if await 60; then
+        want "no marker for the warning" [ -e "$logs/mac-debug.gate-failed" ]
+    fi
+    finish
+}
 
-begin "W1 a run takes one heavy slot before its first step"
-start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42 "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"
-if await 60; then
-    want "not the build's exit status through the wrapper" [ "$(cat "$work/rc")" = 42 ]
-    want "not one request for heavy 2" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "heavy 2" ]
-    want "something ran before the slot was held" [ "$(head -n 1 "$work/out")" = "fake-wrapper: heavy 2" ]
-fi
-finish
+case_W1() {
+    start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42 "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"
+    if await 60; then
+        want "not the build's exit status through the wrapper" [ "$(cat "$work/rc")" = 42 ]
+        want "not one request for heavy 2" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "heavy 2" ]
+        want "something ran before the slot was held" [ "$(head -n 1 "$work/out")" = "fake-wrapper: heavy 2" ]
+    fi
+    finish
+}
 
-begin "W2 an unknown mode takes no slot"
-start --bogus "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"
-if await 60; then
-    want "not the usage status" [ "$(cat "$work/rc")" = 2 ]
-    want "a slot was requested" [ ! -e "$work/slot-calls" ]
-fi
-finish
+case_W2() {
+    start --bogus "NOIRPX_SLOT_WRAPPER=$work/slot wrapper/with-slot"
+    if await 60; then
+        want "not the usage status" [ "$(cat "$work/rc")" = 2 ]
+        want "a slot was requested" [ ! -e "$work/slot-calls" ]
+    fi
+    finish
+}
 
-begin "W3 with no variable the installed wrapper under HOME is used"
-mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
-cp "$work/slot wrapper/with-slot" "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts/with-slot.sh"
-start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42
-if await 60; then
-    want "not one request for heavy 2" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "heavy 2" ]
-fi
-finish
+# The slot wrapper where checks.sh looks for it when no variable names one.
+install_wrapper() {
+    mkdir -p "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts"
+    cp "$work/slot wrapper/with-slot" "$work/home/.config/opencode/skills/noirpx-loop-v2/scripts/with-slot.sh"
+}
 
-begin "W4 an empty variable turns the slot off"
-start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42 NOIRPX_SLOT_WRAPPER=
-if await 60; then
-    want "not the build's exit status" [ "$(cat "$work/rc")" = 42 ]
-    want "a slot was requested" [ ! -e "$work/slot-calls" ]
-fi
-finish
-rm -rf "$work/home"
+case_W3() {
+    install_wrapper
+    start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42
+    if await 60; then
+        want "not one request for heavy 2" [ "$(cat "$work/slot-calls" 2>/dev/null)" = "heavy 2" ]
+    fi
+    finish
+}
 
-if [ -s "$failures" ]; then
+case_W4() {
+    install_wrapper
+    start --quick NOIRPX_WARNING_GATE=1 FAKE_MAC=fail42 NOIRPX_SLOT_WRAPPER=
+    if await 60; then
+        want "not the build's exit status" [ "$(cat "$work/rc")" = 42 ]
+        want "a slot was requested" [ ! -e "$work/slot-calls" ]
+    fi
+    finish
+}
+
+# A case's subshell ends here on every path. It ignores SIGINT, as every
+# background job of a script does; stop_all stops it with SIGTERM. A signal
+# handler passes its exit status.
+case_exit() {
+    status="${1:-$?}"
+    set +e
+    trap '' TERM HUP
+    : > "$work/stop"
+    # A start just forked may not have written pgid yet: wait up to 10 s.
+    if [ -n "$starter" ] && [ ! -s "$work/rc" ]; then
+        tries=0
+        while [ ! -s "$work/pgid" ] && [ ! -s "$work/rc" ] && [ "$tries" -lt 100 ]; do
+            sleep 0.1
+            tries=$((tries + 1))
+        done
+    fi
+    kill_recorded
+    wait
+    rm -f "$work/pids" "$work/pgid"
+    # bash 3.2 gives this trap status 0 when set -u ends a subshell.
+    [ -e "$work/case-done" ] || [ "$status" -ne 0 ] || status=1
+    echo "$status" > "$work/exit-status"
+    : > "$work/cleaned"
+}
+
+# A case's signal handler, for the reasons stop_on gives.
+case_stop() {
+    trap '' TERM HUP
+    trap - EXIT
+    [ "$(exec sh -c 'echo $PPID')" != "$case_pid" ] || case_exit "$1"
+    exit "$1"
+}
+
+# run_case <directory> <case name> <command...>: one case, in its own directory.
+run_case() {
+    work="$1"; case_name="$2"; shift 2
+    wt="$work/work tree"
+    logs="$wt/.build/checks-logs"
+    failures="$work/failures"
+    starter=""
+    case_pid="$(exec sh -c 'echo $PPID')"
+    trap case_exit EXIT
+    trap 'case_stop 143' TERM
+    trap 'case_stop 129' HUP
+    : > "$work/started"
+    [ ! -e "$top/stopping" ] || exit 143
+    begin
+    # Called plainly, never in if, || or &&, so that set -e stays in force.
+    "$@"
+    : > "$work/case-done"
+}
+
+# spawn <NN> <case name> <command...>: run a case in the background in directory
+# NN, its place in the report, with its output in the log there.
+spawn() {
+    nn="$1"; name="$2"; shift 2
+    mkdir "$top/$nn"
+    printf '%s\n' "$name" > "$top/$nn/name"
+    ( run_case "$top/$nn" "$name" "$@" ) > "$top/$nn/log" 2>&1 &
+    case_pids="$case_pids $!:$nn"
+}
+
+# spawn_and_wait <spawn's arguments>: run a case to its end. The report, not
+# this status, says how it went.
+spawn_and_wait() {
+    spawn "$@"
+    wait "$!" || :
+}
+
+case_name="the cases"
+# The cases that mostly wait run at once.
+spawn 01 "T2 a hung xcodebuild is stopped at the limit" case_T2
+spawn 02 "T3 a hung swift test list is stopped at the limit" case_T3
+spawn 03 "R1 a hung hosted-tests Release build is stopped at the limit" case_R1
+spawn 04 "R2 a hung headless smoke app build is stopped at the limit" case_R2
+spawn 05 "C1 a hung invalidate clean is stopped at the limit" case_C1
+spawn 11 "I time queued for a build slot does not count" case_I
+spawn 16 "M3 a stalled reader loses no output" case_M3
+# The others run one after another beside them.
+spawn_and_wait 06 "C2 the ios-simulator clean runs under the limit" case_C2
+spawn_and_wait 07 "S1 SIGTERM of the process group" stop_case TERM -
+spawn_and_wait 08 "S2 SIGINT of the process group" stop_case INT -
+spawn_and_wait 09 "S3 SIGTERM of checks.sh alone" stop_case TERM ""
+spawn_and_wait 10 "S4 SIGHUP of the process group" stop_case HUP -
+spawn_and_wait 12 "P1 an in-time swift test list" case_P1
+spawn_and_wait 13 "P2 an in-time failing build" case_P2
+spawn_and_wait 14 "M1 a grown baseline leaves no marker" case_M1
+spawn_and_wait 15 "M2 a malformed baseline leaves no marker" case_M2
+spawn_and_wait 17 "M4 a warning the branch baselined marks" case_M4
+spawn_and_wait 18 "W1 a run takes one heavy slot before its first step" case_W1
+spawn_and_wait 19 "W2 an unknown mode takes no slot" case_W2
+spawn_and_wait 20 "W3 with no variable the installed wrapper under HOME is used" case_W3
+spawn_and_wait 21 "W4 an empty variable turns the slot off" case_W4
+wait
+case_pids=""
+
+case_name=report
+for dir in "$top"/[0-9][0-9]; do
+    [ ! -s "$dir/log" ] || cat "$dir/log" >&2
+    [ ! -f "$dir/failures" ] || cat "$dir/failures" >> "$top/failures"
+    if [ ! -e "$dir/case-done" ]; then
+        status="$(cat "$dir/exit-status" 2>/dev/null || echo unknown)"
+        echo "$(cat "$dir/name"): aborted before its end (exit status $status)" |
+            tee -a "$top/failures" >&2
+    fi
+done
+
+reported=1
+if [ -s "$top/failures" ]; then
     echo "test-checks-build-gate: FAIL" >&2
-    cat "$failures" >&2
+    cat "$top/failures" >&2
     exit 1
 fi
 echo "test-checks-build-gate: PASS"

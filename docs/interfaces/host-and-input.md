@@ -233,6 +233,8 @@ the running app cover is in that section's "Verification status" paragraph.
 - **Determinism**: Pure `Float` arithmetic (`hypotf`, division, clamp); no SIMD, transcendental functions, or RNG. Deterministic for identical inputs on a given platform; repeated calls produce identical results. The occlusion walk is integer-only.
 - **Non-goals**: True 3D audio (AVAudioEnvironmentNode), Doppler, reverb, elevation, y-panning, ambientBed spatialization.
 
+A pooled voice changes pitch through `AudioRateResampler` (linear interpolation, rate 0.25 to 4, same format as the input), applied on `audioQueue` before the buffer is scheduled. `AVAudioPlayerNode.rate` has no effect outside an `AVAudioEnvironmentNode`, and one Varispeed unit per voice would bypass the bus-mixer volume and pan. Every caller passes rate 1.0, so no pitch shift is heard: `PendingItem.rate` is computed but not applied to playback.
+
 #### Music
 
 The host chooses the music from what it shows. `GameModel` asks

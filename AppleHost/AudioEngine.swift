@@ -239,6 +239,10 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     private var voiceBusMap: [Int: AudioRouter.Bus] = [:]
     // Pure voice allocator with priority stealing (Foundation-only).
     private var voiceAllocator = VoiceAllocator()
+    // Buffers asked of playbackBuffer(_:rate:) and how many of those it
+    // resampled; accessed only on audioQueue.
+    private var playbackBufferRequestCount = 0
+    private var resampledBufferCount = 0
     private var graphConfigured = false
     private var started = false
     private var failed = false
@@ -277,6 +281,11 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
     /// True once the audio output engine has been started.
     internal var isEngineRunningForTesting: Bool {
         audioQueue.sync { engine.isRunning }
+    }
+
+    /// Buffers chosen for playback and how many of them were resampled.
+    internal var playbackBufferCountsForTesting: (requested: Int, resampled: Int) {
+        audioQueue.sync { (playbackBufferRequestCount, resampledBufferCount) }
     }
 
     /// Synchronously drain the pending buffer on the audio queue (for tests).
@@ -895,10 +904,8 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
                         priority: item.soundID.priority,
                         tick: item.tick
                     )
-                    if let allocation = voiceAllocator.allocate(request) {
-                        schedule(request, allocation: allocation, volume: item.volume, pan: item.pan, buffer: buffer)
-                    }
-                    // If allocation is nil, the request is dropped (pool exhausted).
+                    // Pitch rate stays 1.0 until the Doppler goal wires item.rate.
+                    schedule(request, rate: 1.0, volume: item.volume, pan: item.pan, buffer: buffer)
                 }
             }
         }
@@ -913,6 +920,17 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
             Logger.audio.info("sfx first play \(key) take \(index)")
         }
         return sound.takes[index]
+    }
+
+    /// The buffer a pooled voice schedules to play `buffer` at pitch `rate`:
+    /// the same instance at exactly 1.0, otherwise a resampled copy, or nil
+    /// when `AudioRateResampler` rejects the input. Called ONLY on audioQueue.
+    internal func playbackBuffer(_ buffer: AVAudioPCMBuffer, rate: Float) -> AVAudioPCMBuffer? {
+        playbackBufferRequestCount += 1
+        if rate == 1.0 { return buffer }
+        let resampled = AudioRateResampler.resample(buffer, rate: rate)
+        if resampled != nil { resampledBufferCount += 1 }
+        return resampled
     }
 
     /// Adds `source` (channel 0, times `item.volume`) into the
@@ -1006,8 +1024,15 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         return "\(bx)|\(by)"
     }
 
-    private func schedule(_ request: VoiceAllocator.VoiceRequest, allocation: VoiceAllocator.VoiceAllocation, volume: Float, pan: Float, buffer: AVAudioPCMBuffer?) {
-        guard let buffer else { return }
+    private func schedule(_ request: VoiceAllocator.VoiceRequest, rate: Float, volume: Float, pan: Float, buffer: AVAudioPCMBuffer) {
+        // Choose the buffer before allocating: a failure after allocating would
+        // release a stolen slot whose player is still sounding.
+        guard let playable = playbackBuffer(buffer, rate: rate) else {
+            assertionFailure("AudioEngine: cannot resample \(request.soundID) at rate \(rate)")
+            return
+        }
+        // A nil allocation drops the request (pool exhausted).
+        guard let allocation = voiceAllocator.allocate(request) else { return }
         let voiceIndex = allocation.voiceIndex
         let player = voicePool[voiceIndex]
 
@@ -1033,7 +1058,7 @@ final class AudioEngine: AudioPlayback, @unchecked Sendable {
         player.volume = volume
         player.pan = pan
         let options: AVAudioPlayerNodeBufferOptions = []
-        player.scheduleBuffer(buffer, at: nil, options: options) { [weak self] in
+        player.scheduleBuffer(playable, at: nil, options: options) { [weak self] in
             guard let self else { return }
             // Release the voice back to the allocator on the audio queue
             // when the buffer finishes playing. This keeps the pool from

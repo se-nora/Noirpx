@@ -88,3 +88,33 @@ caching resampled buffers, changing rate while a voice is playing.
   `scripts/checks.sh <worktree> --full` passes.
 - No showcase scenario: nothing visible or audible changes. Say so in
   `## Result`.
+
+## Result
+
+`AppleHost/AudioRateResampler.swift` resamples a float32 buffer by linear
+interpolation (rate 0.25 to 4.0, output in the input's format,
+floor(frames / rate) frames, last frame held; `nil` for a bad rate or an empty
+or non-float buffer). `AudioEngine` chooses each pooled voice's buffer through
+`playbackBuffer(_:rate:)`: the same instance at exactly 1.0, a resampled copy
+otherwise, with internal counters for tests.
+
+Deviation from scope: `schedule` takes `rate` in place of `allocation` and
+picks the buffer before allocating a voice, because a resample failure after
+allocating a voice (possibly a stolen one) would release a player that is still
+sounding. Every caller passes 1.0; `PendingItem.rate` is computed but not
+applied until `audio-spatial-3d-doppler` wires it. Looping music players do not
+go through the resampler.
+
+Evidence: targeted macOS Debug `xcodebuild test` (AudioRateResamplerTests,
+AudioEngineTests, AudioEngineMixerTests), 29 tests, 0 failures, 0 skipped; a
+real drain with an item rate of 1.5 schedules at 1.0 and creates no resampled
+buffer. Release `measure` block: 0.30 ms per call for a 0.5 s mono buffer at
+rate 1.5 (local Mac, testability build). Debug measured about 0.12 ms; why
+Release read higher was not investigated. Delivery runs `checks.sh --full`.
+
+No showcase scenario: nothing visible or audible changes (every caller plays at
+rate 1.0).
+
+Unverified: audible pitch change (no caller uses a rate other than 1.0),
+real-window macOS launch (headless title and cave-run captures only), iPhone
+resample cost, burst and stereo resample timing.

@@ -92,7 +92,7 @@ public enum SandboxError: Error, Equatable, Sendable, CustomStringConvertible {
             return "streamed start \(start) is outside its range: corridor depth \(StreamedRun.corridorStartDepths), "
                 + "gallery band 0..<\(StreamedWorldGenerator.bandCount)"
         case .actionNotSupportedInStreamedRun(let tick):
-            return "input at tick \(tick) is not move, jump or levitate, the only actions of a streamed run"
+            return "input at tick \(tick) is not move, jump, levitate or cast, the only actions of a streamed run"
         case .wrongRunKind(let id, let actual):
             return "scenario \"\(id)\" is a \(actual.rawValue) run, which this runner does not play"
         case .castFailed(let tick, let spell):

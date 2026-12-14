@@ -3,9 +3,10 @@
 /// tick a 509 × 286 camera centred on the focus gives the visible chunk range,
 /// and one `ViewportTracker.update` over that range grown by
 /// `priorityKeepGap` gives the priority map. It measures the camera step, the
-/// tick (plan, simulation and apply), residency against the first tenth of the
-/// run, the ceilings, visibility of the visible and simulated chunks after
-/// every tick, and memory. It runs with the world's background
+/// tick (plan, simulation and apply, then the `StreamedCreatures` step against
+/// a character at the focus), residency against the first tenth of the run, the
+/// ceilings, the live creature count, visibility of the visible and simulated
+/// chunks after every tick, and memory. It runs with the world's background
 /// pre-generation on or off and counts the installs generated on the tick and
 /// taken from the pre-generation cache; the generation time of the former is
 /// re-timed after each tick on the tick thread (an estimate).
@@ -88,6 +89,7 @@ enum StreamingPriorityBenchmark {
         var peakSimulationChunks = 0
         var peakResidentCells = 0
         var peakActingCells = 0
+        var creatures = StreamingBenchmark.CreatureLoad()
         var missingVisibleTicks = 0
         var missingSimulatedTicks = 0
         var beyondKeepAtEnd = 0
@@ -127,6 +129,7 @@ enum StreamingPriorityBenchmark {
                 reasons.append("CEILING")
             }
             if peakActingCells > StreamedWorld.maxActingCellsInSimulatedRegion { reasons.append("ACTING_CEILING") }
+            reasons.append(contentsOf: creatures.failures)
             if memoryGrowthMiB > StreamingBenchmark.memoryGrowthLimitMiB { reasons.append("MEMORY") }
             if missingVisibleTicks > 0 { reasons.append("VISIBLE_MISSING") }
             if missingSimulatedTicks > 0 { reasons.append("SIMULATED_MISSING") }
@@ -164,6 +167,7 @@ enum StreamingPriorityBenchmark {
                     "SIM_CHUNKS=\(peakSimulationChunks)/\(StreamedWorld.maxResidentSimulationChunks) " +
                     "RESIDENT_CELLS=\(peakResidentCells)/\(StreamedWorld.maxResidentCells) " +
                     "ACTING_CELLS=\(peakActingCells)/\(StreamedWorld.maxActingCellsInSimulatedRegion)",
+                creatures.line(prefix: "STREAMING_PRIORITY_CREATURES"),
                 "STREAMING_PRIORITY_VISIBILITY MISSING_VISIBLE_TICKS=\(missingVisibleTicks) " +
                     "MISSING_SIMULATED_TICKS=\(missingSimulatedTicks) BEYOND_KEEP_AT_END=\(beyondKeepAtEnd)",
                 "STREAMING_PRIORITY_MEMORY RSS_AFTER_FILL_MIB=\(rssAfterFillMiB) RSS_END_MIB=\(rssEndMiB) " +
@@ -211,15 +215,18 @@ enum StreamingPriorityBenchmark {
         stepSamples.reserveCapacity(steps.count)
         generationSamples.reserveCapacity(steps.count)
         var lastVisible = start.visible
+        var creatures = StreamedCreatures()
 
         for (index, focus) in steps.enumerated() {
             let t0 = nowMicroseconds()
             let input = try camera.input(focus)
             let t1 = nowMicroseconds()
             let report = try world.advance(focus: focus, visible: input.visible, priorities: input.priorities)
+            _ = creatures.advance(world: &world, character: FixtureCharacter(position: focus), stepCreatures: true)
             let t2 = nowMicroseconds()
             stepSamples.append(t1 - t0)
             tickSamples.append(t2 - t1)
+            result.creatures.sample(creatures.creatures)
             // Re-timed outside the timed windows: the core reads no clock.
             var generation: UInt64 = 0
             for position in world.pregenerationStats.lastStepTickGenerated {

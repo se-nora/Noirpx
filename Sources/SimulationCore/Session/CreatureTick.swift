@@ -1,38 +1,3 @@
-/// How a creature tick sees the world's cells: the material a creature walks
-/// on, and whether a creature may write a cell (excavation, remains, a shot's
-/// origin or a blast's centre). Passed by value, so it never holds the
-/// simulation that the tick mutates.
-protocol CreatureCells {
-    /// The material a creature sees at `position`.
-    func material(at position: CellPosition, in simulation: Simulation) -> Material
-    /// Whether a creature may write `position`.
-    func acceptsWrite(at position: CellPosition, in simulation: Simulation) -> Bool
-}
-
-/// A Cave Run's cells: every cell is loaded, so a creature sees the gameplay
-/// material and may write anywhere.
-struct CaveCreatureCells: CreatureCells {
-    func material(at position: CellPosition, in simulation: Simulation) -> Material {
-        simulation.materialForGameplay(at: position)
-    }
-
-    func acceptsWrite(at position: CellPosition, in simulation: Simulation) -> Bool {
-        true
-    }
-}
-
-/// A streamed world's cells: a cell outside the resident chunks reads as
-/// `.sanctuaryWall`, which nothing walks into or digs, and refuses writes.
-struct StreamedCreatureCells: CreatureCells {
-    func material(at position: CellPosition, in simulation: Simulation) -> Material {
-        simulation.isResident(ChunkPosition(cell: position)) ? simulation.materialForGameplay(at: position) : .sanctuaryWall
-    }
-
-    func acceptsWrite(at position: CellPosition, in simulation: Simulation) -> Bool {
-        simulation.isResident(ChunkPosition(cell: position))
-    }
-}
-
 /// One creature tick, shared by every run that holds creatures. The caller
 /// owns the creature list, the counters in `State`, loot and the player's
 /// damage; the tick moves and hurts creatures, kills and splits them, and

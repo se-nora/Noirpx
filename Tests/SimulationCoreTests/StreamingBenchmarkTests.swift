@@ -68,6 +68,8 @@ final class StreamingBenchmarkTests: XCTestCase {
         result.peakAllocatedChunks = 250
         result.peakResidentCells = 289 * 4_096
         result.peakActingCells = StreamedWorld.maxActingCellsInSimulatedRegion
+        result.creatures.peakLive = 12
+        result.creatures.ticksWithCreatures = 6_000
         result.rssAfterFillMiB = 50
         result.rssEndMiB = 70
         result.screenshotsRequested = true
@@ -97,6 +99,7 @@ final class StreamingBenchmarkTests: XCTestCase {
             "STREAMING_GENERATION CHUNKS=", "MAX_US=",
             "STREAMING_PEAKS GEN_CHUNKS=9/16", "SIM_CHUNKS=289/1024", "ALLOCATED_CHUNKS=250/1024",
             "RESIDENT_CELLS=1183744/4194304", "ACTING_CELLS=", "ACTING_CELLS_P95=",
+            "STREAMING_CREATURES PEAK_LIVE=12/162 TICKS_WITH_CREATURES=6000 KILLED=0",
             "STREAMING_MEMORY RSS_AFTER_FILL_MIB=50 RSS_END_MIB=70 GROWTH_MIB=20 LIMIT_MIB=128",
             "STREAMING_LOAD LOADAVG_1M=", "LOADAVG_5M=", "LOADAVG_15M=",
             "STREAMING_SCREENSHOT LABEL=band0 CENTER=8192,-32256 DEPTH=32255 MATERIALS=3 CROSSES_512=xy " +
@@ -136,6 +139,8 @@ final class StreamingBenchmarkTests: XCTestCase {
             ("CEILING", { $0.peakAllocatedChunks = 1_025 }),
             ("CEILING", { $0.peakResidentCells = 4_194_305 }),
             ("ACTING_CEILING", { $0.peakActingCells = StreamedWorld.maxActingCellsInSimulatedRegion + 1 }),
+            ("NO_CREATURES", { $0.creatures.peakLive = 0 }),
+            ("CREATURE_CEILING", { $0.creatures.peakLive = StreamedCreatures.maxLiveCreatures + 1 }),
             ("MEMORY", { $0.rssEndMiB = $0.rssAfterFillMiB + 129 }),
             ("SCREENSHOT_MISSING", { $0.captures.removeLast() }),
             ("SCREENSHOT_MISSING", { result in
@@ -164,6 +169,25 @@ final class StreamingBenchmarkTests: XCTestCase {
                                        crosses512: $0.crosses512, path: nil)
         }
         XCTAssertEqual(unwritten.failures, [], "without a directory no PNG is expected")
+    }
+
+    func testCreatureLoadCountsLivePeakTicksAndDistinctKills() {
+        var load = StreamingBenchmark.CreatureLoad()
+        let first = Creature(id: 1, kind: .crawler, position: CellPosition(x: 0, y: -100))
+        let second = Creature(id: 2, kind: .crawler, position: CellPosition(x: 20, y: -100))
+        var dead = second
+        dead.state = .dead
+        load.sample([])
+        load.sample([first, second])
+        load.sample([first, dead])
+        load.sample([first, dead])
+        XCTAssertEqual(load.peakLive, 2)
+        XCTAssertEqual(load.ticksWithCreatures, 3)
+        XCTAssertEqual(load.killedIds, [2], "a dead creature listed over several ticks counts once")
+        XCTAssertEqual(load.line(prefix: "STREAMING_CREATURES"),
+                       "STREAMING_CREATURES PEAK_LIVE=2/162 TICKS_WITH_CREATURES=3 KILLED=1")
+        XCTAssertEqual(load.failures, [])
+        XCTAssertEqual(StreamingBenchmark.CreatureLoad().failures, ["NO_CREATURES"])
     }
 
     func testCrossingsAndVisibleMaterials() throws {

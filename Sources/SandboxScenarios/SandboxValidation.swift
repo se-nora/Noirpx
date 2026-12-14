@@ -124,7 +124,8 @@ extension SandboxScenario {
     }
 
     /// The start (checked against the generator of `seed`), the inputs (only
-    /// `move`, `jump` and `levitate`), then the follow camera.
+    /// `move`, `jump`, `levitate` and `cast` of a spell that flies, aimed
+    /// inside the streamed world), then the follow camera.
     private func validateStreamed(_ streamed: SandboxStreamedWorld) throws {
         do {
             _ = try StreamedRun.startPosition(streamed.start, generator: StreamedWorldGenerator(seed: seed))
@@ -138,7 +139,10 @@ extension SandboxScenario {
                 guard (-1...1).contains(value) else { throw SandboxError.invalidMove(tick: input.tick, value: value) }
             case .jump, .levitate:
                 break
-            case .cast, .castWand, .paint, .paintedBlast:
+            case .cast(let spell, let aim):
+                guard StreamedWorld.worldCells.contains(aim) else { throw SandboxError.aimOutsideWorld(tick: input.tick) }
+                guard Self.flies(spell) else { throw SandboxError.spellNotCastable(spell) }
+            case .castWand, .paint, .paintedBlast:
                 throw SandboxError.actionNotSupportedInStreamedRun(tick: input.tick)
             }
         }

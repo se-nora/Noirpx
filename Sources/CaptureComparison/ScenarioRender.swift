@@ -167,8 +167,8 @@ enum ScenarioRender {
             creatures: run.creatures, pickups: run.pickups, residentChunks: nil, frame: frame)
     }
 
-    /// The same for a streamed run, which has no creatures or pickups; visible
-    /// chunks that are not resident still need `fillUnloadedChunks`.
+    /// The same for a streamed run, which has no pickups; visible chunks that
+    /// are not resident still need `fillUnloadedChunks`.
     static func streamedLitCells(run: StreamedRun, viewport: FixtureViewport, frame: UInt64) -> [UInt8] {
         lit(snapshot: run.snapshot, viewport: viewport, character: run.character,
             creatures: run.creatures, pickups: [], residentChunks: run.residentChunks, frame: frame)

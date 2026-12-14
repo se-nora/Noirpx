@@ -78,8 +78,9 @@ contracts are in [INTERFACES.md](INTERFACES.md); commands are in
   `SimBenchmark --streaming` and `--streaming-priority`, and in the app
   through the opt-in `StreamedRun` session (launch argument
   `-noirpx.settings.debug.streamedRun spawn`; Cave Run stays the default; a
-  depth readout and an explored map; contact and fall damage can kill but the
-  app does not show health or death yet, and there are no creatures or save).
+  depth readout and an explored map; the planned creatures live in the
+  simulated region, and creature, contact and fall damage can kill, but the
+  app does not show health or death yet, and there is no save).
   It is wired into the app
   behind that launch argument; core, planner and viewport behaviour is
   verified by tests. The headless Release app shows deep starts
@@ -139,8 +140,10 @@ about 61% of the base map) and keeps at most 17 × 17 (focus steps) or 19 × 19
 memory or tick cost. The app starts it from the title screen's Streamed Run
 button (or the launch argument `-noirpx.settings.debug.streamedRun`) through
 the opt-in `StreamedRun`, which uses priority steps and so holds at most
-19 × 19 chunks, with a depth readout, an explored map and Cave Run's contact
-and fall damage but no creatures. Closing the gap in play also requires a
+19 × 19 chunks, with a depth readout, an explored map, the generator's
+planned creatures (populated as their chunks enter the simulated region,
+stepped by Cave Run's creature step, a kill remembered) and Cave Run's
+creature, contact and fall damage. Closing the gap in play also requires a
 continuous run (`world-continuous-descent`), health and death in the app
 (`streamed-run-vitals-host`), and content per biome
 (`biome-roster-expansion`, `cave-side-areas`, `biome-creature-rosters`,
@@ -1508,10 +1511,11 @@ scenarios instead.
   advertised interaction inside its time box.
   `StreamedSandboxRunner` plays a streamed scenario: it builds a `StreamedRun`
   from the scenario's seed and start, and per tick applies the tick's `move`,
-  `jump` and `levitate` actions in declaration order (any other action is
-  `SandboxError.actionNotSupportedInStreamedRun`), then advances the streamed
-  run once, which moves the character, ticks the world and streams the chunks
-  its residency source ranks for the new focus. The source is a
+  `jump`, `levitate` and `cast` actions in declaration order (a cast fires a
+  flying spell from the character's body center while it lives; any other
+  action is `SandboxError.actionNotSupportedInStreamedRun`), then advances the
+  streamed run once, which moves the character, ticks the world, streams the
+  chunks its residency source ranks for the new focus and steps the creatures. The source is a
   `SimulationCore` `StreamedRunResidencySource` the caller passes in (the
   render, the fingerprint and the tests pass a fresh `StreamedRunCamera`, the
   app's residency), so the library streams by the camera's chunk priorities

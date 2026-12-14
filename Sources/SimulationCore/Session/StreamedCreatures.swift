@@ -184,7 +184,7 @@ public struct StreamedCreatures {
     /// count and (id, tick) per entry in ascending id, then the queued blast
     /// count and (center x, center y, radius, power) per blast. Signed values
     /// are hashed via their two's-complement bit pattern.
-    func appendCreatureDigest(_ hash: UInt64) -> UInt64 {
+    public func appendCreatureDigest(_ hash: UInt64) -> UInt64 {
         func signed(_ value: Int) -> UInt64 { UInt64(bitPattern: Int64(value)) }
         var digest = CreatureTick.appendCreatures(hash, creatures)
         digest = fnv1aAppendWord(digest, tickState.nextCreatureId)

@@ -2,11 +2,12 @@
 /// along a scripted focus path (a full descent along the guide corridor, a
 /// short climb, a move to the left edge and a full-width traverse) at the
 /// declared camera speed, and measures each tick (streaming step plus
-/// `Simulation.advance(activeChunks:)`), the snapshot publish proxy, chunk
-/// generation, residency peaks, acting-cell load and memory against the
-/// streamed-world budget, and each depth band's acting-cell growth
-/// (`StreamingGrowth`). With a directory it writes PNG screenshots of the
-/// live resident snapshot at fixed capture points.
+/// `Simulation.advance(activeChunks:)`, then the `StreamedCreatures` step
+/// against a character at the focus), the snapshot publish proxy, chunk
+/// generation, residency peaks, acting-cell load, the live creature count
+/// and memory against the streamed-world budget, and each depth band's
+/// acting-cell growth (`StreamingGrowth`). With a directory it writes PNG
+/// screenshots of the live resident snapshot at fixed capture points.
 ///
 /// Wall-clock timing, RSS and load average are harness-only measurements of
 /// the local Mac; the simulation core reads no clock.
@@ -134,6 +135,7 @@ enum StreamingBenchmark {
         var peakResidentCells = 0
         var peakActingCells = 0
         var actingCellsP95 = 0
+        var creatures = CreatureLoad()
         var rssAfterFillMiB = 0
         var rssEndMiB = 0
         var loadAverages: [Double] = [0, 0, 0]
@@ -156,6 +158,7 @@ enum StreamingBenchmark {
                 reasons.append("CEILING")
             }
             if peakActingCells > StreamedWorld.maxActingCellsInSimulatedRegion { reasons.append("ACTING_CEILING") }
+            reasons.append(contentsOf: creatures.failures)
             if memoryGrowthMiB > StreamingBenchmark.memoryGrowthLimitMiB { reasons.append("MEMORY") }
             let captured = Set(captures.map(\.label))
             if !StreamingBenchmark.captureLabels.allSatisfy(captured.contains)
@@ -191,6 +194,7 @@ enum StreamingBenchmark {
                     "RESIDENT_CELLS=\(peakResidentCells)/\(StreamedWorld.maxResidentCells) " +
                     "ACTING_CELLS=\(peakActingCells)/\(StreamedWorld.maxActingCellsInSimulatedRegion) " +
                     "ACTING_CELLS_P95=\(actingCellsP95)",
+                creatures.line(prefix: "STREAMING_CREATURES"),
                 "STREAMING_MEMORY RSS_AFTER_FILL_MIB=\(rssAfterFillMiB) RSS_END_MIB=\(rssEndMiB) " +
                     "GROWTH_MIB=\(memoryGrowthMiB) LIMIT_MIB=\(StreamingBenchmark.memoryGrowthLimitMiB)",
                 "STREAMING_LOAD " + zip(["LOADAVG_1M", "LOADAVG_5M", "LOADAVG_15M"], loadAverages)
@@ -202,6 +206,41 @@ enum StreamingBenchmark {
             lines.append(failures.isEmpty ? "STREAMING_RESULT PASS"
                                           : "STREAMING_RESULT FAIL REASONS=\(failures.joined(separator: ","))")
             return lines
+        }
+    }
+
+    /// The creature population a streamed benchmark steps each tick: the
+    /// most creatures alive at once, the ticks with at least one alive, and
+    /// the distinct creatures seen dead (each stays listed through its death
+    /// pose, so a death between samples is still seen).
+    struct CreatureLoad: Equatable {
+        var peakLive = 0
+        var ticksWithCreatures = 0
+        var killedIds: Set<UInt64> = []
+
+        mutating func sample(_ creatures: [Creature]) {
+            var live = 0
+            for creature in creatures {
+                if creature.alive {
+                    live += 1
+                } else {
+                    killedIds.insert(creature.id)
+                }
+            }
+            peakLive = max(peakLive, live)
+            if live > 0 { ticksWithCreatures += 1 }
+        }
+
+        /// `NO_CREATURES` when none was ever alive, `CREATURE_CEILING` when
+        /// more than `StreamedCreatures.maxLiveCreatures` were.
+        var failures: [String] {
+            if peakLive == 0 { return ["NO_CREATURES"] }
+            return peakLive > StreamedCreatures.maxLiveCreatures ? ["CREATURE_CEILING"] : []
+        }
+
+        func line(prefix: String) -> String {
+            "\(prefix) PEAK_LIVE=\(peakLive)/\(StreamedCreatures.maxLiveCreatures) " +
+                "TICKS_WITH_CREATURES=\(ticksWithCreatures) KILLED=\(killedIds.count)"
         }
     }
 
@@ -253,6 +292,7 @@ enum StreamingBenchmark {
         result.rssAfterFillMiB = Int(SnapshotMetrics.peakMemoryMiB())
 
         var installed = fill.installed
+        var creatures = StreamedCreatures()
         var tickSamples: [UInt64] = []
         var publishSamples: [UInt64] = []
         var actingSamples: [Int] = []
@@ -265,12 +305,14 @@ enum StreamingBenchmark {
         for (index, focus) in path.steps.enumerated() {
             let t0 = nowMicroseconds()
             let report = try world.advance(focus: focus)
+            _ = creatures.advance(world: &world, character: FixtureCharacter(position: focus), stepCreatures: true)
             let t1 = nowMicroseconds()
             let snapshot = world.snapshot
             let t2 = nowMicroseconds()
             tickSamples.append(t1 - t0)
             publishSamples.append(t2 - t1)
             actingSamples.append(report.stats.actingCellsInSimulatedRegion)
+            result.creatures.sample(creatures.creatures)
             installed.append(contentsOf: report.installed.filter { !report.installedFromStore.contains($0) })
             record(report.stats, into: &result)
             growth.sample(tick: index, focus: focus, region: world.simulatedRegion,

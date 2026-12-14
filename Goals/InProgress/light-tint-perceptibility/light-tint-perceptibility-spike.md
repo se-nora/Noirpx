@@ -1,7 +1,7 @@
 ---
 id: light-tint-perceptibility-spike
 title: Measure which light-tint candidate makes submerged sand look blue
-status: todo
+status: inprogress
 priority: 1
 complexity: 4
 track: noita

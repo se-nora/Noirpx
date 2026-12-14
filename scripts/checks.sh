@@ -250,6 +250,7 @@ case "$mode" in
     run_step "unit tests" python3 scripts/run-unit-tests.py -c release --scratch-path "$SCRATCH"
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
     run_step "test inventory" python3 scripts/check-test-inventory.py
     run_step "replay-gate" build_tool replay-gate sh scripts/replay-gate.sh "$wt" --cross-check-only
     run_step "simcore-layout" sh scripts/simcore-layout.sh
@@ -277,6 +278,7 @@ case "$mode" in
     run_step "diagnose-goal-queue self-test" sh scripts/test-diagnose-goal-queue.sh
     run_step "showcase-videos self-test" sh scripts/test-showcase-videos.sh "$SCRATCH/release/CaptureComparison"
     run_step "hosted-test-watchdog self-test" sh scripts/test-hosted-test-watchdog.sh
+    run_step "footprint-run self-test" sh scripts/test-footprint-run.sh
     run_step "bundle-music-assets self-test" sh scripts/test-bundle-music-assets.sh
     run_step "bundle-sfx-assets self-test" sh scripts/test-bundle-sfx-assets.sh
     run_step "bundle audio origin self-test" sh scripts/test-check-bundle-audio-origin.sh

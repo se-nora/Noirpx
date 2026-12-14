@@ -36,12 +36,16 @@ final class HeadlessHostTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    private func startOnTitle() async throws {
+    private func startOnTitle(readFootprint: (() throws -> MemoryFootprint)? = nil) async throws {
         var options = HeadlessOptions(outputDirectory: directory, mode: .serve(idleTimeoutSeconds: 60))
         options.scale = 1
         let trace = try HeadlessSession.claimTrace(in: directory)
         host = try HeadlessHost(options: options)
-        session = HeadlessSession(host: host, trace: trace)
+        if let readFootprint {
+            session = HeadlessSession(host: host, trace: trace, readFootprint: readFootprint)
+        } else {
+            session = HeadlessSession(host: host, trace: trace)
+        }
         await host.step(frames: HeadlessHost.titleSettleFrames)
         XCTAssertEqual(host.model.appScreen, .title)
     }
@@ -402,6 +406,24 @@ final class HeadlessHostTests: XCTestCase {
         spyOnPaint()
         host.mouseUp(x: worldX, y: worldY)
         XCTAssertGreaterThan(paintCalls, 0)
+    }
+
+    func testStateReportsPositiveCurrentAndPeakFootprint() async throws {
+        try await startOnTitle()
+        let reply = await run("state")
+        let current = try XCTUnwrap(reply.fields["footprintBytes"] as? Int)
+        let peak = try XCTUnwrap(reply.fields["footprintPeakBytes"] as? Int)
+        XCTAssertGreaterThan(current, 0)
+        XCTAssertGreaterThanOrEqual(peak, current)
+    }
+
+    func testStateFailsWhenTheFootprintCannotBeRead() async throws {
+        try await startOnTitle { throw MemoryFootprint.ReadError.kernel(KERN_FAILURE) }
+        let reply = await session.execute("state")
+        XCTAssertFalse(reply.ok)
+        let message = try XCTUnwrap(reply.fields["error"] as? String)
+        XCTAssertTrue(message.contains("memory footprint"), message)
+        XCTAssertTrue(message.contains("TASK_VM_INFO"), message)
     }
 
     func testCaptureRecordsItsFrameAndNeverOverwrites() async throws {

@@ -451,6 +451,52 @@ These are allocation counts, not tick time or memory footprint.
 | streamed | app | 40 / 0 | 779,520 / 0 | 20.000 / 0 | 389,760 / 0 |
 | streamed | stress | 40 / 5 | 779,520 / 97,440 | 20.000 / 2.500 | 389,760 / 48,720 |
 
+### Physical footprint (development Mac: Apple M3, 8 cores, measured 2026-12-14)
+
+The headless `state` reply carries `footprintBytes` and `footprintPeakBytes`:
+the process's current physical footprint and its lifetime peak, in bytes, from
+the kernel's task VM info. `scripts/footprint-run.py` reads them from a Release
+build over 420 s, sampling every 10 s (43 samples per run, each on screen
+`playing` with an advancing tick):
+
+`python3 scripts/footprint-run.py <cave-run|streamed-run> --seconds 420 --interval 10 --out <new dir> --app <Release Noirpx binary>`
+
+Input, in a 2686x1534 view with no movement keys: `key q`, `ui`,
+`click-tag selectMaterial:3` (water; else `selectMaterial:2`, sand), `key q`.
+A fresh streamed save lists neither, so the script first paints one stroke pair
+with the default brush (sand), sends `wait 1000` and looks again. Then every
+10 s: `drag 269 307 806 307 1500`, `wait 1000`,
+`drag 1880 307 2417 307 1500`.
+
+Current rows are the code with `snapshot-allocation-churn` and the probe.
+Baseline rows are bbb49d84, which lacks `snapshot-allocation-churn`, with only
+the probe change applied. Footprints are bytes, current / lifetime peak.
+
+| Run | World seed | Material | Start | Minute 7 | Max current / max peak | Load average 1/5/15, start -> end |
+| --- | --- | --- | --- | --- | --- | --- |
+| current cave | 42 | water | 354,812,912 / 354,812,912 | 254,772,184 / 381,895,664 | 381,862,896 / 381,895,664 | 10.52 14.76 17.61 -> 14.21 14.06 15.92 |
+| current streamed | 16625897663341210577 | sand | 248,529,808 / 248,529,808 | 221,135,736 / 259,785,616 | 259,785,616 / 259,785,616 | 13.05 13.81 15.80 -> 32.23 44.80 31.62 |
+| baseline cave | 42 | water | 401,654,792 / 401,671,176 | 289,981,424 / 417,367,048 | 417,317,896 / 417,367,048 | 27.96 43.47 31.30 -> 22.46 26.73 26.93 |
+| baseline streamed | 11660875089944957816 | sand | 261,456,784 / 261,456,784 | 226,689,912 / 265,175,952 | 265,044,880 / 265,175,952 | 23.06 26.69 26.91 -> 32.68 22.02 23.46 |
+
+All four runs stay under 2,000,000,000 bytes; the highest peak is 417,367,048.
+The baseline is under 2 GB too, so this headless proxy does not reproduce the
+reported 84 GB footprint. The runs therefore show neither that
+`snapshot-allocation-churn` fixed it nor that it is fixed at all, and what
+produces 84 GB is not measured here.
+
+Limits of these numbers:
+
+- Each row is one run under varying machine load, so the differences between
+  current and baseline are not a comparison claim.
+- A streamed run draws a new world seed on every start
+  ([docs/game-states.md](docs/game-states.md)), so the two streamed rows are
+  different worlds. The cave rows share seed 42.
+- The input is light (a thin brush line along two strokes), not a stress test,
+  and how much a timed drag paints depends on wall-clock time and load.
+- Not covered: windowed play, iOS devices, and agreement with the macOS
+  `footprint` tool.
+
 ### Device runs (iPhone 16 Pro, iOS 27.3, measured 2026-12-07)
 
 Release build on a physical iPhone; local Mac numbers are not device evidence. The run covers the three dense scenes plus `cave_run` (CaveRun seed 42, 256×128, 600-tick scripted input), each under scan and phased on 1, 2 and 4 workers (WORKERS=0|1|2|4), recording P50/P95 tick time and thermal state before and after each run. The host `--phased` run has no `cave_run`; its sparse scenes are `idle_cave` and `cave_run_512x256`. The rows come from `iOSDeviceTests` ([procedure](docs/device-benchmark-procedure.md)). Its workloads are not the host `--phased` scenes (narrower water and oil, fixed active regions, no following camera in `cave_run`), so do not compare these rows with host rows.

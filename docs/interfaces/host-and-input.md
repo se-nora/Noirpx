@@ -627,7 +627,12 @@ with the first world frame published), with a 60 000 ms default timeout.
 backgrounds and covered elements are omitted. `click-tag` clicks the centre of
 a listed element. `click-tag` finds a slider by its type and track, whatever
 its stored percentage. `state` reports the screen, loading stage, error, seed,
-tick, seed-entry text, frame, pointer, size, held input and recording. `dig-to-exit`
+tick, seed-entry text, frame, pointer, size, held input and recording, and the
+process's physical footprint in bytes: `footprintBytes` now and
+`footprintPeakBytes`, its highest so far (`MemoryFootprint`, from
+`task_info(TASK_VM_INFO)`, so Metal and every other charge to the process
+count). When the footprint cannot be read, `state` fails instead of omitting
+the fields. `dig-to-exit`
 paints a shaft of empty cells under a Cave Run's character down past the exit
 band, over the next ticks, and fails outside a played Cave Run; it exists to
 reach the sanctuary without aiming drags. `grant-gold N` (1...1000000, headless
